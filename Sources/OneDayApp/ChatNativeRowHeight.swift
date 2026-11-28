@@ -2486,12 +2486,13 @@ struct ChatNativeRowHeightComposer {
         return "执行完成"
     }
 
-    /// Toggle 开关本体高（277 普查校准常数）：
-    /// UISwitch 定高 31，字行更矮时以它为准
-    private static let elicitationToggleHeight: CGFloat = 31
-    /// Menu Picker 本体高（277 普查校准常数）：
-    /// 菜单钮按选中项文行＋钮内距渲染
-    private static let elicitationPickerHeight: CGFloat = 27.33
+    /// Toggle 开关本体高（277 对拍校准常数）：
+    /// 开关单型形态实测 28（非 UISwitch 名义 31，
+    /// 以托管拟合读数为准）
+    private static let elicitationToggleHeight: CGFloat = 28
+    /// Menu Picker 本体高（277 对拍校准常数）：
+    /// 菜单单型形态实测 34.33（选中项文行＋钮内距）
+    private static let elicitationPickerHeight: CGFloat = 34.33
 
     /// MCPElicitationCardView 高（277 逐值复刻，
     /// 未提交默认形态——提交态是视图 @State、
@@ -2502,8 +2503,8 @@ struct ChatNativeRowHeightComposer {
     /// Elicitation」胶囊取大）＋行间 1＋消息
     /// caption 折行；字段列行间 8——每字段＝标
     /// 签 caption semibold 一行＋行间 4＋控件
-    /// （文本/密码＝subheadline 行＋20、开关＝
-    /// 定高 31、菜单＝27.33，两常数见上注）；
+    /// （文本＝subheadline 行＋20、密码＝行＋16、
+    /// 开关＝定高 28、菜单＝34.33，两常数见上注）；
     /// 钮行＝footnote 行＋纵内距 16
     func elicitationCardHeight(
         _ prompt: MCPElicitationPrompt, width: CGFloat
@@ -2544,10 +2545,16 @@ struct ChatNativeRowHeightComposer {
         for field in prompt.fields {
             let controlHeight: CGFloat
             switch field.kind {
-            case .text, .secret:
+            case .text:
                 controlHeight = swiftLineHeight(
                     plainFont(.subheadline)
                 ) + 20
+            case .secret:
+                // 密码框本体比文本框矮 4（277 对拍
+                // 实证：四字段全型中 secret 单独解出）
+                controlHeight = swiftLineHeight(
+                    plainFont(.subheadline)
+                ) + 16
             case .boolean:
                 controlHeight = Self.elicitationToggleHeight
             case .choice:
