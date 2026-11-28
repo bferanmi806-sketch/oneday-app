@@ -28,6 +28,10 @@ import SwiftUI
 /// 2.25.0 语义步/总结段渲染；端点拉不到或步为空
 /// 才回落 271 的 history 变迁派生（LedgerBoard.
 /// steps），现状不许倒退。
+/// 分段展开（276，服务端 2.26.0）：列表已按根条
+/// 目出（一句话一条、续接由服务端扣下），详情步
+/// 区按回执 segments 分段呈现（回合段＋委派段，
+/// 段内步名仍走 274 解析链）；无段/单段回落平铺。
 struct LedgerDetailView: View {
     var store: LedgerStore
     /// 列表快照行（详情回执到达前先以它渲染）
@@ -303,6 +307,33 @@ struct LedgerDetailView: View {
         return rows.isEmpty ? nil : rows
     }
 
+    /// 分段分组（服务端 2.26.0）：回执带 segments 且
+    /// 形状可信、段数＞1 才分组——把呈现行按段下标
+    /// 切回各段（回合/委派段分开看，与服务端「一
+    /// 句话一条、条内按回合分段」同构）；单段任务
+    /// 与旧服务端回落平铺（274 口径），不加段头噪音
+    private func groupedThreadRows(
+        _ rows: [LedgerThreadStepRow]
+    ) -> [(segment: LedgerThreadSegment,
+           rows: [LedgerThreadStepRow])]? {
+        guard store.threadDetailItemID == item.id,
+              let detail = store.threadDetail,
+              let groups = LedgerThreading.stepGroups(
+                  for: detail
+              ),
+              groups.count > 1
+        else { return nil }
+        return groups.map { group in
+            (
+                segment: group.segment,
+                rows: group.stepIndices.compactMap { idx in
+                    rows.indices.contains(idx)
+                        ? rows[idx] : nil
+                }
+            )
+        }
+    }
+
     /// 点达执行：落点落 AppState 后关枢纽回聊天格
     /// （ChatView 消费请求切线程定位，与原审核段同）
     private func goToAnchor(
@@ -413,12 +444,33 @@ struct LedgerDetailView: View {
                 .font(.subheadline)
                 .foregroundStyle(Palette.inkSecondary)
         } else if let rows = threadStepRows(serverNow: serverNow) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
-                    threadStepRow(
-                        row,
-                        isLast: row.index == rows.count - 1
-                    )
+            if let grouped = groupedThreadRows(rows) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(
+                        Array(grouped.enumerated()),
+                        id: \.offset
+                    ) { groupIndex, group in
+                        segmentHeader(
+                            group.segment,
+                            isFirst: groupIndex == 0
+                        )
+                        ForEach(group.rows) { row in
+                            threadStepRow(
+                                row,
+                                isLast: row.index
+                                    == rows.count - 1
+                            )
+                        }
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        threadStepRow(
+                            row,
+                            isLast: row.index == rows.count - 1
+                        )
+                    }
                 }
             }
         } else if store.detail?.id == item.id {
@@ -509,6 +561,34 @@ struct LedgerDetailView: View {
             }
             .padding(.bottom, isLast ? 0 : OneDayMetrics.spacingSM)
         }
+    }
+
+    /// 分段头（2.26.0）：段别词（回合／委派分身）＋
+    /// 段题（服务端给的成员标题，如委派段的批次归
+    /// 一题）；段题与页首卡题同文时不重复显（根回
+    /// 合段题即卡题本体）
+    private func segmentHeader(
+        _ segment: LedgerThreadSegment, isFirst: Bool
+    ) -> some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            Text(segment.isDelegation ? "委派分身" : "回合")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(
+                    segment.isDelegation
+                        ? Palette.tintLavenderInk
+                        : Palette.inkSecondary
+                )
+            if !segment.title.isEmpty,
+               segment.title != current.title {
+                Text(segment.title)
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, isFirst ? 0 : OneDayMetrics.spacingSM)
+        .padding(.bottom, OneDayMetrics.spacingS)
     }
 
     /// 真步一行：与 history 步行同版式（状态图标＋

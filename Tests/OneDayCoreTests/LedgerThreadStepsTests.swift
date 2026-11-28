@@ -371,4 +371,147 @@ final class LedgerThreadStepsTests: XCTestCase {
         XCTAssertNil(item.detailSummary)
         XCTAssertTrue(item.stepsHuman.isEmpty)
     }
+
+    // MARK: - 分段契约（服务端 2.26.0，276 接线）
+
+    /// 2.26.0 实形：一句话一条根任务——根回合段＋
+    /// 委派续接段，段偏移指全量步序列
+    private var segmentedThreadJSON: String {
+        """
+        {
+          "threadId": "thread:run:r-9",
+          "rootItemId": "turn:sess-1:118",
+          "inProgress": false,
+          "status": "completed",
+          "startedAt": 1764000000,
+          "endedAt": 1764000600,
+          "steps": [
+            {"tool": "terminal", "preview": "ls", "ok": true},
+            {"tool": "delegate_task", "preview": "开分身",
+             "ok": true},
+            {"tool": "web_search", "preview": "查资料",
+             "ok": true},
+            {"tool": "terminal", "preview": "汇总", "ok": true}
+          ],
+          "stepsTotal": 4,
+          "segments": [
+            {"itemId": "turn:sess-1:118", "kind": "turn",
+             "title": "把这件事办了", "status": "completed",
+             "startedAt": 1764000000, "endedAt": 1764000300,
+             "stepStart": 0, "stepCount": 2},
+            {"itemId": "turn:sess-1:119", "kind": "delegation",
+             "title": "委派任务批次（共 2 件）",
+             "status": "completed",
+             "startedAt": 1764000300, "endedAt": 1764000600,
+             "stepStart": 2, "stepCount": 2}
+          ],
+          "items": []
+        }
+        """
+    }
+
+    func testSegmentsDecodeServerShape() throws {
+        let detail = try decode(
+            LedgerThreadDetail.self, segmentedThreadJSON
+        )
+        XCTAssertEqual(detail.rootItemId, "turn:sess-1:118")
+        XCTAssertEqual(detail.segments.count, 2)
+        XCTAssertEqual(detail.segments[0].kind, "turn")
+        XCTAssertFalse(detail.segments[0].isDelegation)
+        XCTAssertEqual(detail.segments[0].stepStart, 0)
+        XCTAssertEqual(detail.segments[0].stepCount, 2)
+        XCTAssertTrue(detail.segments[1].isDelegation)
+        XCTAssertEqual(
+            detail.segments[1].title, "委派任务批次（共 2 件）"
+        )
+        XCTAssertEqual(detail.segments[1].stepStart, 2)
+    }
+
+    func testStepGroupsSliceBySegmentOffsets() throws {
+        let detail = try decode(
+            LedgerThreadDetail.self, segmentedThreadJSON
+        )
+        let groups = LedgerThreading.stepGroups(for: detail)
+        XCTAssertEqual(groups?.count, 2)
+        XCTAssertEqual(groups?[0].stepIndices, [0, 1])
+        XCTAssertEqual(groups?[1].stepIndices, [2, 3])
+        XCTAssertEqual(
+            groups?[1].segment.kind, "delegation"
+        )
+    }
+
+    func testStepGroupsNilWithoutSegments() throws {
+        let detail = try decode(
+            LedgerThreadDetail.self, threadJSON
+        )
+        XCTAssertTrue(detail.segments.isEmpty)
+        XCTAssertNil(detail.rootItemId)
+        XCTAssertNil(LedgerThreading.stepGroups(for: detail))
+    }
+
+    func testStepGroupsNilOnGapOrCoverageMismatch() throws {
+        // 段间有缝（stepStart 不接续）→ 整页回落平铺
+        let gapJSON = segmentedThreadJSON.replacingOccurrences(
+            of: "\"stepStart\": 2, \"stepCount\": 2",
+            with: "\"stepStart\": 3, \"stepCount\": 1"
+        )
+        let gapDetail = try decode(
+            LedgerThreadDetail.self, gapJSON
+        )
+        XCTAssertNil(
+            LedgerThreading.stepGroups(for: gapDetail)
+        )
+        // 段覆盖与 stepsTotal 对不上 → 同样回落
+        let shortJSON = segmentedThreadJSON
+            .replacingOccurrences(
+                of: "\"stepStart\": 2, \"stepCount\": 2",
+                with: "\"stepStart\": 2, \"stepCount\": 1"
+            )
+        let shortDetail = try decode(
+            LedgerThreadDetail.self, shortJSON
+        )
+        XCTAssertNil(
+            LedgerThreading.stepGroups(for: shortDetail)
+        )
+    }
+
+    func testStepGroupsTruncationTailRidesLastGroup() throws {
+        // stepsTotal 55、实下发 50 真步＋1 截断尾行：
+        // 段二范围越过截断位时只收已下发部分，尾行
+        // 挂末组
+        var stepDicts: [String] = []
+        for i in 0..<50 {
+            stepDicts.append(
+                "{\"tool\": \"t\(i)\", \"ok\": true}"
+            )
+        }
+        stepDicts.append(
+            "{\"summary\": \"共 55 步，仅显示前 50 步\"}"
+        )
+        let json = """
+        {
+          "threadId": "thread:run:r-10",
+          "inProgress": false, "status": "completed",
+          "steps": [\(stepDicts.joined(separator: ","))],
+          "stepsTotal": 55,
+          "segments": [
+            {"itemId": "turn:s:1", "kind": "turn",
+             "title": "根回合", "status": "completed",
+             "stepStart": 0, "stepCount": 30},
+            {"itemId": "turn:s:2", "kind": "delegation",
+             "title": "委派段", "status": "completed",
+             "stepStart": 30, "stepCount": 25}
+          ],
+          "items": []
+        }
+        """
+        let detail = try decode(LedgerThreadDetail.self, json)
+        let groups = LedgerThreading.stepGroups(for: detail)
+        XCTAssertEqual(groups?.count, 2)
+        XCTAssertEqual(groups?[0].stepIndices.count, 30)
+        // 段二真步收到截断位 50（下标 30..<50 共 20）
+        // ＋尾行下标 50
+        XCTAssertEqual(groups?[1].stepIndices.count, 21)
+        XCTAssertEqual(groups?[1].stepIndices.last, 50)
+    }
 }

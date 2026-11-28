@@ -484,13 +484,67 @@ public struct LedgerThreadStep: Equatable, Sendable {
     }
 }
 
+/// 线程分段（服务端 2.26.0 _ledger_thread_detail
+/// 的 segments 数组一项）：一个用户任务（根条目）
+/// 内部按成员条目切段——kind 为 turn（用户回合）
+/// 或 delegation（委派批次续接段），其余成员类别
+/// 原样带出。stepStart/stepCount 是本段在全量步
+/// 序列（截断前）中的偏移与长度，客户端据此把已
+/// 下发的 steps 切回段里（分组口径在 Ledger-
+/// Threading.stepGroups）
+public struct LedgerThreadSegment: Equatable, Sendable {
+    public let itemId: String?
+    public let kind: String
+    public let title: String
+    public let status: String?
+    public let startedAt: Double?
+    public let endedAt: Double?
+    public let stepStart: Int
+    public let stepCount: Int
+
+    public var isDelegation: Bool { kind == "delegation" }
+
+    public init(
+        itemId: String?, kind: String, title: String,
+        status: String?, startedAt: Double?,
+        endedAt: Double?, stepStart: Int, stepCount: Int
+    ) {
+        self.itemId = itemId
+        self.kind = kind
+        self.title = title
+        self.status = status
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.stepStart = stepStart
+        self.stepCount = stepCount
+    }
+}
+
+/// 分段分组（LedgerThreading.stepGroups 的产物）：
+/// 一段＋它在已下发 steps 中的下标集（下标与呈现
+/// 行 index 同序，视图按下标取行渲染）
+public struct LedgerThreadStepGroup: Equatable, Sendable {
+    public let segment: LedgerThreadSegment
+    public var stepIndices: [Int]
+
+    public init(
+        segment: LedgerThreadSegment, stepIndices: [Int]
+    ) {
+        self.segment = segment
+        self.stepIndices = stepIndices
+    }
+}
+
 /// 线程详情回执（服务端 _ledger_thread_detail 同
 /// 形）：线程本体字段＋steps（原始步，上限 50）＋
 /// stepsTotal＋items（成员条目详情）。2.25.0 契约
 /// 字段两处都宽容接：线程级 stepsHuman/detail-
 /// Summary 与成员条目自带同名字段（解析优先序在
 /// LedgerThreading）；旧服务端两处皆无，步名与摘
-/// 要全走回落链，页面不许因此空白或倒退
+/// 要全走回落链，页面不许因此空白或倒退。
+/// 2.26.0 增补：segments 分段数组＋rootItemId（根
+/// 条目 id）——旧服务端皆无，segments 缺失时详情
+/// 页回落整段平铺（274 口径），不许因此空白
 public struct LedgerThreadDetail: Equatable, Sendable {
     public let threadId: String
     public let prototype: String?
@@ -509,6 +563,10 @@ public struct LedgerThreadDetail: Equatable, Sendable {
     /// 成员，见 LedgerThreading.detailSummary）
     public let detailSummary: String?
     public let items: [LedgerItem]
+    /// 分段数组（2.26.0；旧服务端为空，详情回落平铺）
+    public let segments: [LedgerThreadSegment]
+    /// 根条目 id（2.26.0 线程 dict 增补；旧服务端为 nil）
+    public let rootItemId: String?
 
     public init(
         threadId: String, prototype: String?,
@@ -516,7 +574,9 @@ public struct LedgerThreadDetail: Equatable, Sendable {
         startedAt: Double?, endedAt: Double?,
         steps: [LedgerThreadStep], stepsTotal: Int,
         stepsHuman: [LedgerHumanStep],
-        detailSummary: String?, items: [LedgerItem]
+        detailSummary: String?, items: [LedgerItem],
+        segments: [LedgerThreadSegment] = [],
+        rootItemId: String? = nil
     ) {
         self.threadId = threadId
         self.prototype = prototype
@@ -529,6 +589,8 @@ public struct LedgerThreadDetail: Equatable, Sendable {
         self.stepsHuman = stepsHuman
         self.detailSummary = detailSummary
         self.items = items
+        self.segments = segments
+        self.rootItemId = rootItemId
     }
 }
 
@@ -587,6 +649,57 @@ public enum LedgerThreading {
             return detail.stepsHuman
         }
         return detail.items.flatMap { $0.stepsHuman }
+    }
+
+    /// 分段分组（2.26.0）：把已下发的 steps 按
+    /// segments 的偏移切回各段——返回 nil＝形状不
+    /// 可信（无段／段偏移不连续／段覆盖与 stepsTotal
+    /// 对不上），调用方整段回落平铺（274 口径），不
+    /// 许半分段半平铺。步下标与 detail.steps 及呈现
+    /// 行（LedgerBoard.threadStepRows 的 index）同
+    /// 序；服务端截断时（stepsTotal＞50）段范围按截
+    /// 断前偏移给、超出已下发部分自然收空，截断尾
+    /// 行（summary 伪步）挂到末组尾随
+    public static func stepGroups(
+        for detail: LedgerThreadDetail
+    ) -> [LedgerThreadStepGroup]? {
+        let segments = detail.segments
+        guard !segments.isEmpty else { return nil }
+        var expected = 0
+        for segment in segments {
+            guard segment.stepStart == expected,
+                  segment.stepCount >= 0
+            else { return nil }
+            expected += segment.stepCount
+        }
+        guard expected == detail.stepsTotal else {
+            return nil
+        }
+        // 已下发的真步数：截断时 steps 尾多挂一行
+        // summary 伪步（下标＝截断位），真步只到截断位
+        let served = detail.steps.count
+        let hasTail = served > 0
+            && detail.steps[served - 1].summary != nil
+            && detail.stepsTotal > served - 1
+        let realServed = hasTail ? served - 1 : served
+        var groups: [LedgerThreadStepGroup] = []
+        for segment in segments {
+            let start = segment.stepStart
+            let end = min(start + segment.stepCount, realServed)
+            let indices = start < end
+                ? Array(start..<end) : []
+            groups.append(
+                LedgerThreadStepGroup(
+                    segment: segment, stepIndices: indices
+                )
+            )
+        }
+        if hasTail, !groups.isEmpty {
+            groups[groups.count - 1].stepIndices.append(
+                served - 1
+            )
+        }
+        return groups
     }
 
     /// 总结段解析：本条目成员自带优先，其次线程级
@@ -1012,6 +1125,33 @@ extension LedgerThreadDetail: Decodable {
         items = (try? container.decode(
             [LedgerItem].self, forKey: LedgerAnyKey("items")
         )) ?? []
+        segments = (try? container.decode(
+            [LedgerThreadSegment].self,
+            forKey: LedgerAnyKey("segments")
+        )) ?? []
+        rootItemId = ledgerString(
+            container, ["rootItemId", "root_item_id"]
+        )
+    }
+}
+
+extension LedgerThreadSegment: Decodable {
+    public init(from decoder: Decoder) throws {
+        let container = try ledgerContainer(decoder)
+        itemId = ledgerString(container, ["itemId", "item_id"])
+        kind = ledgerString(container, ["kind"]) ?? "turn"
+        title = ledgerString(container, ["title"]) ?? ""
+        status = ledgerString(container, ["status"])
+        startedAt = ledgerEpoch(
+            container, ["startedAt", "started_at"]
+        )
+        endedAt = ledgerEpoch(container, ["endedAt", "ended_at"])
+        stepStart = ledgerInt(
+            container, ["stepStart", "step_start"]
+        ) ?? 0
+        stepCount = ledgerInt(
+            container, ["stepCount", "step_count"]
+        ) ?? 0
     }
 }
 
