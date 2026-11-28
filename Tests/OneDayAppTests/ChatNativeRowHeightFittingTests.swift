@@ -566,6 +566,141 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
+    /// 276 第 0 件自验场景（截图证据）：按原生列表
+    /// 几何复刻皇上截图同形场景——委派卡行（喂入高
+    /// ＋行间 spacingL）下紧随一条长助手气泡，卡的
+    /// 托管视图不裁剪（与生产 cell 同：视图按自身
+    /// 高绘制、下一行按喂入高落位压上）。修前口径
+    /// （通用公式 44）与修后口径（委派卡专属公式）
+    /// 各渲一张 PNG 落盘 tmp，供人工核对重合/不重
+    /// 合；断言只钉两口径的喂入高之差与修后高等于
+    /// 拟合高（±1），像素判读留给人眼
+    func testDelegationOverlapSceneSnapshots() throws {
+        let ledger = ChatRowStateLedger()
+        let composer = makeComposer(ledger: ledger)
+        let batchCard = ToolCard(
+            id: "tc-scene-delegate",
+            toolName: "delegate_task",
+            category: .task,
+            title: "分身委派",
+            summary: "已派出 2 个并行分身",
+            result: "两个分身均已完成汇报。",
+            resultFailed: false,
+            arguments: "{\"tasks\":[{\"goal\":\"设计一个现代、简洁的界面原型\"},{\"goal\":\"调研同类产品的做法并汇总成表\"}]}"
+        )
+        let parsed = try XCTUnwrap(
+            SubagentDelegationParser.parse(from: batchCard)
+        )
+        let fitted = fit(
+            AnyView(
+                SubagentDelegationCardView(card: parsed)
+                    .environment(\.dynamicTypeSize, .large)
+            ),
+            width: contentW
+        )
+        let afterHeight = composer.delegationCardHeight(
+            parsed, width: contentW
+        )
+        XCTAssertEqual(
+            afterHeight, fitted, accuracy: 1.0,
+            "修后喂入高须等于卡拟合高"
+        )
+        let beforeHeight = OneDayMetrics.minTapTarget
+        XCTAssertGreaterThan(
+            fitted, beforeHeight + 60,
+            "截图同形卡真高须显著大于旧通用公式 44（重合前提）"
+        )
+
+        let bubbleText = """
+        已创建 2 个分身，正在后台运行：UI 设计分身专注界面设计和原型制作；调研分析分身专注信息收集和市场调研。它们已就位等待具体任务，完成后会自动返回结果。
+        """
+        func renderScene(fedHeight: CGFloat) -> Data? {
+            let bubbleHeight: CGFloat = 190
+            let totalHeight = fedHeight
+                + OneDayMetrics.spacingL + bubbleHeight + 16
+            let container = UIView(
+                frame: CGRect(
+                    x: 0, y: 0, width: contentW,
+                    height: totalHeight
+                )
+            )
+            container.backgroundColor = .systemBackground
+            let cardHost = UIHostingController(
+                rootView: SubagentDelegationCardView(
+                    card: parsed
+                )
+                .environment(\.dynamicTypeSize, .large)
+            )
+            cardHost.view.backgroundColor = .clear
+            cardHost.view.frame = CGRect(
+                x: 0, y: 0, width: contentW,
+                height: fitted
+            )
+            container.addSubview(cardHost.view)
+            let bubbleHost = UIHostingController(
+                rootView: Text(bubbleText)
+                    .font(.body)
+                    .foregroundStyle(Palette.ink)
+                    .frame(
+                        width: contentW
+                            - OneDayMetrics.bubblePaddingH * 2,
+                        alignment: .leading
+                    )
+                    .padding(OneDayMetrics.bubblePaddingH)
+                    .background(
+                        Palette.bubbleFill,
+                        in: RoundedRectangle(
+                            cornerRadius: OneDayMetrics
+                                .bubbleCorner,
+                            style: .continuous
+                        )
+                    )
+                    .environment(\.dynamicTypeSize, .large)
+            )
+            bubbleHost.view.backgroundColor = .clear
+            bubbleHost.view.frame = CGRect(
+                x: 0,
+                y: fedHeight + OneDayMetrics.spacingL,
+                width: contentW, height: bubbleHeight
+            )
+            container.addSubview(bubbleHost.view)
+            // 托管视图须入窗才完成 SwiftUI 布局/绘制
+            let window = UIWindow(frame: container.bounds)
+            window.addSubview(container)
+            window.makeKeyAndVisible()
+            container.layoutIfNeeded()
+            let renderer = UIGraphicsImageRenderer(
+                size: container.bounds.size
+            )
+            let image = renderer.image { _ in
+                container.drawHierarchy(
+                    in: container.bounds,
+                    afterScreenUpdates: true
+                )
+            }
+            return image.pngData()
+        }
+
+        let dir = FileManager.default.temporaryDirectory
+        if let before = renderScene(fedHeight: beforeHeight) {
+            try before.write(
+                to: dir.appendingPathComponent(
+                    "scene276-before44.png"
+                )
+            )
+        }
+        if let after = renderScene(fedHeight: afterHeight) {
+            try after.write(
+                to: dir.appendingPathComponent(
+                    "scene276-after.png"
+                )
+            )
+        }
+        print(
+            "SCENE276_DIR \(dir.path) fitted=\(fitted) after=\(afterHeight)"
+        )
+    }
+
     func testToolGroupFitsComposer() {
         let ledger = ChatRowStateLedger()
         let composer = makeComposer(ledger: ledger)
