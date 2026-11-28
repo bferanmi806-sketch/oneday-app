@@ -710,21 +710,101 @@ struct VoiceCallSheetView: View {
             commitCurrentTranscript()
         }
 
-        // 同时核查麦克风权限 + 语音识别权限，任何一项缺失立即提示并响异常音
-        AVAudioApplication.requestRecordPermission { micGranted in
-            SFSpeechRecognizer.requestAuthorization { speechStatus in
-                Task { @MainActor in
-                    micPermissionIssue = micGranted ? nil : "麦克风权限未开启"
-                    speechPermissionIssue = (speechStatus == .authorized) ? nil : "语音识别权限未开启"
-                    if micGranted && speechStatus == .authorized {
-                        VoiceCallEarcon.playConnected()
-                        // 接通即播报一句简短问候，既像真人接起，又立即验证扬声器有声
-                        speechQueue.enqueue("已接通，我在听。", appState: appState, forceLocal: true)
-                    } else {
-                        VoiceCallEarcon.playError()
-                    }
-                }
+        // 权限体检（麦克风＋语音识别）守系统授权铁律：
+        // 先同步读两项现态再决策——双已授权直达业务；
+        // 已拒绝/受限的一项只置问题文案走降级、零请求；
+        // 只有真未决定的一项才发那一次请求，已决定的
+        // 不陪跑（旧写法两项无条件串联异步回调，已决定
+        // 状态下回调在系统特殊线程投递、入口隔离断言
+        // 即崩，礼记/听写同案实锤）
+        let micStatus = Self.micPermissionStatusNow()
+        let speechState = Self.speechPermissionStateNow()
+        let micNeedsRequest = MicPermissionGate.action(
+            for: micStatus) == .requestOnce
+        let speechNeedsRequest = DevicePermissionGate.decision(
+            for: speechState) == .requestOnce
+        if !micNeedsRequest && !speechNeedsRequest {
+            settleCallPermissions(
+                micGranted: micStatus == .granted,
+                speechAuthorized: speechState == .granted)
+        } else {
+            Task { @MainActor in
+                let micGranted = micNeedsRequest
+                    ? await Self.requestMicPermissionOnce()
+                    : micStatus == .granted
+                let speechAuthorized = speechNeedsRequest
+                    ? await Self.requestSpeechAuthorizationOnce()
+                    : speechState == .granted
+                settleCallPermissions(
+                    micGranted: micGranted,
+                    speechAuthorized: speechAuthorized)
             }
+        }
+    }
+
+    /// 麦克风现态同步读：系统枚举 → Core 口径枚举，
+    /// 判定走 MicPermissionGate 单点，不散写
+    private static func micPermissionStatusNow() -> MicPermissionStatus {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: return .granted
+        case .denied: return .denied
+        case .undetermined: return .undetermined
+        @unknown default: return .undetermined
+        }
+    }
+
+    /// 语音识别现态同步读：系统枚举 → Core 口径枚举，
+    /// 判定走 DevicePermissionGate 单点
+    private static func speechPermissionStateNow() -> DevicePermissionState {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: return .granted
+        case .denied: return .denied
+        case .restricted: return .restricted
+        case .notDetermined: return .notDetermined
+        @unknown default: return .notDetermined
+        }
+    }
+
+    /// 麦克风唯一一次请求（仅真未决定时调用）：
+    /// nonisolated＋continuation——授权回调闭包只碰
+    /// Sendable 的续体、出生地钉死在无隔离上下文，
+    /// 不继承任何 actor 隔离（回调隔离铁律，与
+    /// DictationController.requestMicrophonePermission
+    /// 同口径）
+    nonisolated private static func requestMicPermissionOnce()
+        async -> Bool {
+        await withCheckedContinuation { continuation in
+            AVAudioApplication.requestRecordPermission { granted in
+                continuation.resume(returning: granted)
+            }
+        }
+    }
+
+    /// 语音识别唯一一次请求（仅真未决定时调用）：
+    /// nonisolated＋continuation，回调只回 Bool 进续体
+    nonisolated private static func requestSpeechAuthorizationOnce()
+        async -> Bool {
+        await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(
+                    returning: status == .authorized)
+            }
+        }
+    }
+
+    /// 权限体检落定：双过→接通耳标＋问候语立即验声；
+    /// 任一不过→置问题文案＋异常耳标，呈现层走降级
+    private func settleCallPermissions(
+        micGranted: Bool, speechAuthorized: Bool
+    ) {
+        micPermissionIssue = micGranted ? nil : "麦克风权限未开启"
+        speechPermissionIssue = speechAuthorized ? nil : "语音识别权限未开启"
+        if micGranted && speechAuthorized {
+            VoiceCallEarcon.playConnected()
+            // 接通即播报一句简短问候，既像真人接起，又立即验证扬声器有声
+            speechQueue.enqueue("已接通，我在听。", appState: appState, forceLocal: true)
+        } else {
+            VoiceCallEarcon.playError()
         }
     }
 
