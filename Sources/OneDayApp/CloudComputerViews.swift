@@ -213,9 +213,10 @@ struct CloudComputerDetailView: View {
         store.connections.first { $0.id == connectionID }
     }
 
-    private var canDelete: Bool {
-        connectionID != "box"
-    }
+    /// 276 第 3 件：box 删除放行——Hermes 本体对自己
+    /// 登记的连接全可删，「box 不可删」只是自有段旧
+    /// 设计；客户端不再对 box 藏删除钮，与自加连接
+    /// 同路（服务端放行由服务端列车 2.26.1 落地）
 
     var body: some View {
         List {
@@ -441,10 +442,8 @@ struct CloudComputerDetailView: View {
                     Button("断开这台主机", role: .destructive) {
                         pendingDisconnect = true
                     }
-                    if canDelete {
-                        Button("删除这台主机", role: .destructive) {
-                            pendingDelete = true
-                        }
+                    Button("删除这台主机", role: .destructive) {
+                        pendingDelete = true
                     }
                 } footer: {
                     Text(connection.provider == "simular_box"
@@ -538,7 +537,12 @@ struct CloudComputerDetailView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将永久删除该主机记录及其保存的密钥或密码。")
+            // 276 第 3 件：box 的确认文案说清删的是什
+            // 么——连接记录＋服务端保存的钥匙一并清，
+            // 不是把厂商侧的云电脑本体销掉
+            Text(connection?.provider == "simular_box"
+                ? "将删除这条连接记录，服务端保存的云电脑钥匙也会一并清除；之后重新添加并填入钥匙即可恢复。"
+                : "将永久删除该主机记录及其保存的密钥或密码。")
         }
     }
 
