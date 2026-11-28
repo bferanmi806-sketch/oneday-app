@@ -1966,7 +1966,7 @@ struct ChatNativeRowHeightComposer {
         total += OneDayMetrics.spacingS + tasksHeight
         if let output = card.output, !output.isEmpty {
             total += OneDayMetrics.spacingS
-                + swiftLineHeight(weightedFont(.caption, .medium))
+                + swiftLineHeight(weightedFont(.caption1, .medium))
         }
         return total
     }
@@ -2037,7 +2037,7 @@ struct ChatNativeRowHeightComposer {
         var rowsHeight: CGFloat = 0
         for report in data.individualReports {
             let titleLine = swiftLineHeight(
-                weightedFont(.caption, .semibold)
+                weightedFont(.caption1, .semibold)
             )
             let summaryHeight = swiftTextHeight(
                 measured: plainHeight(
@@ -2050,7 +2050,7 @@ struct ChatNativeRowHeightComposer {
             let column = titleLine + 2 + summaryHeight
             rowsHeight += 20 + max(
                 column,
-                swiftLineHeight(plainFont(.caption)),
+                swiftLineHeight(plainFont(.caption1)),
                 swiftLineHeight(
                     weightedFont(.caption2, .medium)
                 )
