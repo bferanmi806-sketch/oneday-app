@@ -2061,9 +2061,34 @@ struct ChatNativeRowHeightComposer {
                 * CGFloat(data.individualReports.count - 1)
         }
         total += OneDayMetrics.spacingS + rowsHeight
-        total += OneDayMetrics.spacingS
-            + swiftLineHeight(weightedFont(.caption2, .medium))
+        // 尾行是 Label（pin.fill＋字）：行高取字行与
+        // 符号渲染高的大者——符号高于字行，纯字行口径
+        // 系统性低估（276 校准实证差 1.67）
+        total += OneDayMetrics.spacingS + max(
+            swiftLineHeight(weightedFont(.caption2, .medium)),
+            symbolHeight(
+                "pin.fill", style: .caption2, weight: .medium
+            )
+        )
         return total
+    }
+
+    /// SF Symbol 在指定字阶/字重下的渲染高（与
+    /// TabBarDiag 的 SymbolConfiguration 量测同栈）：
+    /// Label/图标行的真实占高是符号框高，不是字行高
+    private func symbolHeight(
+        _ systemName: String,
+        style: UIFont.TextStyle,
+        weight: UIFont.Weight
+    ) -> CGFloat {
+        let config = UIImage.SymbolConfiguration(
+            font: weightedFont(style, weight)
+        )
+        guard let image = UIImage(
+            systemName: systemName, withConfiguration: config
+        ) else { return 0 }
+        return (image.size.height * displayScale)
+            .rounded(.up) / displayScale
     }
 
     /// 回告卡副题行（AsyncDelegationResultCardView.

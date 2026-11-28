@@ -564,6 +564,49 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
                 parsed!
             )
         )
+        // 校准三形态（276 探针分解后定版）：单分身带
+        // 副题／无副题（头部落图标框 28）／短摘要单行
+        let shapes: [(String, String)] = [
+            ("回告卡·单分身带副题", """
+            [ASYNC DELEGATION BATCH COMPLETE — batch-s1]
+            Model: claude-sonnet
+            Total duration: 3m 20s
+
+            --- Subagent 1: UI 设计 ---
+            设计完成，界面原型已出，包含首页与详情页两屏，细节在阅读页里。
+            """),
+            ("回告卡·单分身无副题", """
+            [ASYNC DELEGATION BATCH COMPLETE — batch-s2]
+
+            --- Subagent 1: UI 设计 ---
+            设计完成，界面原型已出，包含首页与详情页两屏，细节在阅读页里。
+            """),
+            ("回告卡·单分身短摘要", """
+            [ASYNC DELEGATION BATCH COMPLETE — batch-s3]
+            Model: claude-sonnet
+
+            --- Subagent 1: UI 设计 ---
+            已完成。
+            """),
+        ]
+        for (name, shapeContent) in shapes {
+            let shapeParsed = AsyncDelegationCallbackParser
+                .parse(from: shapeContent)
+            XCTAssertNotNil(shapeParsed, name)
+            assertFit(
+                name,
+                view: AnyView(
+                    AsyncDelegationResultCardView(
+                        data: shapeParsed!,
+                        onPinAsResident: {}
+                    )
+                    .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer
+                    .delegationResultCardHeight(shapeParsed!)
+            )
+        }
     }
 
     /// 276 第 0 件自验场景（截图证据）：按原生列表
@@ -699,68 +742,6 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         print(
             "SCENE276_DIR \(dir.path) fitted=\(fitted) after=\(afterHeight)"
         )
-    }
-
-    /// 276 校准探针（临时）：回告卡逐形态拟合打印，
-    /// 分解公式差 1.41 的落点；校准完成后本例删除、
-    /// 形态并入正式对拍
-    func testDelegationResultCardCalibrationProbe() {
-        let composer = makeComposer(
-            ledger: ChatRowStateLedger()
-        )
-        func probe(_ name: String, _ content: String) {
-            guard let parsed = AsyncDelegationCallbackParser
-                .parse(from: content) else {
-                print("PROBE \(name) parse-failed")
-                return
-            }
-            let fitted = fit(
-                AnyView(
-                    AsyncDelegationResultCardView(
-                        data: parsed, onPinAsResident: {}
-                    )
-                    .environment(\.dynamicTypeSize, .large)
-                ),
-                width: contentW
-            )
-            let formula = composer
-                .delegationResultCardHeight(parsed)
-            print(
-                "PROBE \(name) fitted=\(fitted) formula=\(formula) diff=\(fitted - formula) reports=\(parsed.individualReports.count)"
-            )
-        }
-        probe("two-reports-meta", """
-        [ASYNC DELEGATION BATCH COMPLETE — batch-p1]
-        Model: claude-sonnet
-        Total duration: 3m 20s
-
-        --- Subagent 1: UI 设计 ---
-        设计完成，界面原型已出，包含首页与详情页两屏，细节在阅读页里。
-
-        --- Subagent 2: 调研 ---
-        汇总了三家同类产品的做法与取舍，结论清单附后逐条可查。
-        """)
-        probe("one-report-meta", """
-        [ASYNC DELEGATION BATCH COMPLETE — batch-p2]
-        Model: claude-sonnet
-        Total duration: 3m 20s
-
-        --- Subagent 1: UI 设计 ---
-        设计完成，界面原型已出，包含首页与详情页两屏，细节在阅读页里。
-        """)
-        probe("one-report-nometa", """
-        [ASYNC DELEGATION BATCH COMPLETE — batch-p3]
-
-        --- Subagent 1: UI 设计 ---
-        设计完成，界面原型已出，包含首页与详情页两屏，细节在阅读页里。
-        """)
-        probe("one-report-shortsummary", """
-        [ASYNC DELEGATION BATCH COMPLETE — batch-p4]
-        Model: claude-sonnet
-
-        --- Subagent 1: UI 设计 ---
-        已完成。
-        """)
     }
 
     func testToolGroupFitsComposer() {
