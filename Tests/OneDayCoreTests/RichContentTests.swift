@@ -549,15 +549,12 @@ final class RichContentTests: XCTestCase {
         }
     }
 
-    /// 设备扩容批三：在场交互七工具同归设备类（特
-    /// 别是 vision_ 三件——不许被「vision」通用类
-    /// 抢走，它们是手机本地能力、不是服务端看图），
-    /// 标题各有中文映射
+    /// 设备扩容批三：在场交互两工具同归设备类，
+    /// 标题各有中文映射（识别/翻译/端上智能三工具
+    /// 已于 275 剔除；服务端看图工具仍归视觉类）
     func testClassifierDevicePresenceTools() {
         for name in [
-            "camera_capture", "vision_ocr", "vision_scan_code",
-            "vision_document_scan", "translate_text",
-            "ondevice_model_run", "auth_biometric",
+            "camera_capture", "auth_biometric",
         ] {
             XCTAssertEqual(
                 ToolCardClassifier.category(forToolName: name),
@@ -571,11 +568,6 @@ final class RichContentTests: XCTestCase {
         )
         let titles: [(String, String)] = [
             ("camera_capture", "拍照"),
-            ("vision_ocr", "识别图片文字"),
-            ("vision_scan_code", "扫描条码"),
-            ("vision_document_scan", "扫描文档"),
-            ("translate_text", "翻译文字"),
-            ("ondevice_model_run", "端上智能回答"),
             ("auth_biometric", "本人确认"),
         ]
         for (name, expected) in titles {

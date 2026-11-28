@@ -75,9 +75,8 @@ extension DevicePermissions {
         case .contacts:
             let engine = ContactsEngine()
             return await engine.requestAccess()
-        case .clipboard, .files, .opener, .vision, .translate,
-             .ondevice, .biometric, .compose, .shortcuts,
-             .deviceinfo:
+        case .clipboard, .files, .opener, .biometric,
+             .compose, .shortcuts, .deviceinfo:
             // 无系统权限概念：没有可发的系统请求，
             // 现态即 notApplicable
             return .notApplicable
@@ -103,8 +102,6 @@ extension DevicePermissions {
         case .notifications:
             let engine = NotificationEngine()
             return await engine.requestAccess()
-        case .health, .home:
-            return .notDetermined
         }
     }
 }

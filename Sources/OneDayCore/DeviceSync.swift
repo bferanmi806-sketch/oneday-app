@@ -52,10 +52,9 @@ public enum DeviceSyncDataset: String, CaseIterable, Identifiable, Sendable, Cod
         case .reminders: return .reminders
         case .photos: return .photos
         case .motion: return .motion
-        case .health, .home, .clipboard, .files,
+        case .clipboard, .files,
              .alarm, .notifications, .opener,
-             .camera, .vision, .translate, .ondevice,
-             .biometric, .location, .media, .compose,
+             .camera, .biometric, .location, .media, .compose,
              .shortcuts, .deviceinfo: return nil
         }
     }

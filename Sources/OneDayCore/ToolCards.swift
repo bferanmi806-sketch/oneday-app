@@ -154,15 +154,11 @@ public enum ToolCardClassifier {
         // 手机设备系（0.36.10）：须排在 search 之前——
         // contacts_search 含 search 字样、归设备不归搜索
         if short.hasPrefix("calendar_") || short.hasPrefix("reminders_")
-            || short.hasPrefix("contacts_") || short.hasPrefix("health_")
-            || short.hasPrefix("home_") || short.hasPrefix("device_")
+            || short.hasPrefix("contacts_") || short.hasPrefix("device_")
             || short.hasPrefix("clipboard_") || short.hasPrefix("files_")
             || short.hasPrefix("alarm_") || short.hasPrefix("notify_")
             || short.hasPrefix("open_")
-            || short.hasPrefix("camera_") || short.hasPrefix("translate_")
-            || short.hasPrefix("ondevice_") || short.hasPrefix("auth_")
-            || short == "vision_ocr" || short == "vision_scan_code"
-            || short == "vision_document_scan"
+            || short.hasPrefix("camera_") || short.hasPrefix("auth_")
             // 批四日常面：前缀五组＋无前缀四件逐名
             // （file_preview/file_print 须抢在下方
             // contains("file") 的文件类之前落设备类）
@@ -242,11 +238,6 @@ public enum ToolCardClassifier {
         case "notify_post": return L10n.string("发送本地通知", locale: locale)
         case "open_target": return L10n.string("打开指定页面", locale: locale)
         case "camera_capture": return L10n.string("拍照", locale: locale)
-        case "vision_ocr": return L10n.string("识别图片文字", locale: locale)
-        case "vision_scan_code": return L10n.string("扫描条码", locale: locale)
-        case "vision_document_scan": return L10n.string("扫描文档", locale: locale)
-        case "translate_text": return L10n.string("翻译文字", locale: locale)
-        case "ondevice_model_run": return L10n.string("端上智能回答", locale: locale)
         case "auth_biometric": return L10n.string("本人确认", locale: locale)
         case "location_current": return L10n.string("查看当前位置", locale: locale)
         case "location_search_places": return L10n.string("搜索附近地点", locale: locale)
@@ -263,8 +254,6 @@ public enum ToolCardClassifier {
         case "device_info": return L10n.string("查看设备信息", locale: locale)
         case "file_preview": return L10n.string("预览文件", locale: locale)
         case "file_print": return L10n.string("打印文件", locale: locale)
-        case "health_daily_summary": return L10n.string("查看健康摘要", locale: locale)
-        case "home_status": return L10n.string("查看家庭状态", locale: locale)
         case "web_search": return L10n.string("联网搜索", locale: locale)
         case "tool_describe": return L10n.string("查阅工具说明", locale: locale)
         case "tool_call": return L10n.string("调用工具", locale: locale)

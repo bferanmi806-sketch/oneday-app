@@ -76,9 +76,9 @@ struct DeviceAppIconView: View {
         case .alarm:
             // 时钟应用官方图即黑底
             return .black
-        case .calendar, .reminders, .photos, .motion, .health, .home,
+        case .calendar, .reminders, .photos, .motion,
              .clipboard, .files, .notifications, .opener,
-             .camera, .vision, .translate, .ondevice, .biometric,
+             .camera, .biometric,
              .location, .media, .compose, .shortcuts, .deviceinfo:
             return .white
         }
@@ -92,17 +92,12 @@ struct DeviceAppIconView: View {
         case .contacts: contactsArtwork
         case .photos: photosArtwork
         case .motion: motionArtwork
-        case .health: healthArtwork
-        case .home: homeArtwork
         case .clipboard: clipboardArtwork
         case .files: filesArtwork
         case .alarm: alarmArtwork
         case .notifications: notificationsArtwork
         case .opener: openerArtwork
         case .camera: cameraArtwork
-        case .vision: visionArtwork
-        case .translate: translateArtwork
-        case .ondevice: ondeviceArtwork
         case .biometric: biometricArtwork
         case .location: locationArtwork
         case .media: mediaArtwork
@@ -175,34 +170,14 @@ struct DeviceAppIconView: View {
         .frame(width: size, height: size)
     }
 
-    // 在场交互五件（设备扩容批三）：都无对应的系
-    // 统应用图标可复刻（相机/翻译虽有系统应用，但
-    // 这里的条目是「能力」不是那个应用本身），沿
-    // 批二自绘语汇——彩色圆角底＋白色 SF 字形，不
-    // 冒充任何 App 图标
+    // 在场交互两件（设备扩容批三）：都无对应的系
+    // 统应用图标可复刻（相机虽有系统应用，但这里
+    // 的条目是「能力」不是那个应用本身），沿批二
+    // 自绘语汇——彩色圆角底＋白色 SF 字形，不冒充
+    // 任何 App 图标
     private var cameraArtwork: some View {
         glyphArtwork(
             colorHex: 0x48484A, symbol: "camera.fill", scale: 0.40
-        )
-    }
-
-    private var visionArtwork: some View {
-        glyphArtwork(
-            colorHex: 0x00A79E, symbol: "text.viewfinder",
-            scale: 0.42
-        )
-    }
-
-    private var translateArtwork: some View {
-        glyphArtwork(
-            colorHex: 0x0A84FF, symbol: "translate", scale: 0.42
-        )
-    }
-
-    private var ondeviceArtwork: some View {
-        glyphArtwork(
-            colorHex: 0xBF5AF2, symbol: "apple.intelligence",
-            scale: 0.44
         )
     }
 
@@ -430,112 +405,6 @@ struct DeviceAppIconView: View {
                 .position(x: size * 0.44, y: size * 0.80)
         }
         .frame(width: size, height: size)
-    }
-
-    // 健康：白底＋粉红渐变心（采样：中段 ≈
-    // (255, 2, 74)、下段 ≈ (255, 0, 34)），
-    // 无心电折线（见本节头注的出入登记）
-    private var healthArtwork: some View {
-        heartPath(
-            in: CGRect(
-                x: size * 0.19, y: size * 0.21,
-                width: size * 0.62, height: size * 0.58
-            )
-        )
-        .fill(
-            LinearGradient(
-                colors: [
-                    Color(red: 255 / 255, green: 59 / 255, blue: 109 / 255),
-                    Color(red: 255 / 255, green: 2 / 255, blue: 74 / 255),
-                    Color(red: 255 / 255, green: 0 / 255, blue: 34 / 255),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-        )
-    }
-
-    /// 心形（100×100 设计盒，四段贝塞尔的圆润心）
-    private func heartPath(in rect: CGRect) -> Path {
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(
-                x: rect.minX + x / 100 * rect.width,
-                y: rect.minY + y / 100 * rect.height
-            )
-        }
-        var path = Path()
-        path.move(to: pt(50, 88))
-        path.addCurve(
-            to: pt(8, 40),
-            control1: pt(28, 70), control2: pt(8, 56)
-        )
-        path.addCurve(
-            to: pt(30, 10),
-            control1: pt(8, 26), control2: pt(16, 10)
-        )
-        path.addCurve(
-            to: pt(50, 26),
-            control1: pt(40, 10), control2: pt(47, 17)
-        )
-        path.addCurve(
-            to: pt(70, 10),
-            control1: pt(53, 17), control2: pt(60, 10)
-        )
-        path.addCurve(
-            to: pt(92, 40),
-            control1: pt(84, 10), control2: pt(92, 26)
-        )
-        path.addCurve(
-            to: pt(50, 88),
-            control1: pt(92, 56), control2: pt(72, 70)
-        )
-        path.closeSubpath()
-        return path
-    }
-
-    // 家庭：白底＋橙黄实心房子（经典轮廓扁平复
-    // 刻：宽檐屋顶＋门洞凹口；现行官方图的玻璃
-    // 多层嵌套不复刻——扁平轮廓辨识度优先）
-    private var homeArtwork: some View {
-        housePath(
-            in: CGRect(
-                x: size * 0.08, y: size * 0.14,
-                width: size * 0.84, height: size * 0.72
-            )
-        )
-        .fill(
-            LinearGradient(
-                colors: [
-                    Color(red: 255 / 255, green: 204 / 255, blue: 0 / 255),
-                    Color(red: 255 / 255, green: 149 / 255, blue: 0 / 255),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-        )
-    }
-
-    /// 房子轮廓（100×100 设计盒：屋顶宽檐出挑、
-    /// 底部中央门洞以路径凹口成形）
-    private func housePath(in rect: CGRect) -> Path {
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(
-                x: rect.minX + x / 100 * rect.width,
-                y: rect.minY + y / 100 * rect.height
-            )
-        }
-        var path = Path()
-        path.move(to: pt(50, 8))
-        path.addLine(to: pt(97, 46))
-        path.addLine(to: pt(88, 46))
-        path.addLine(to: pt(88, 90))
-        path.addLine(to: pt(64, 90))
-        path.addLine(to: pt(64, 66))
-        path.addLine(to: pt(36, 66))
-        path.addLine(to: pt(36, 90))
-        path.addLine(to: pt(12, 90))
-        path.addLine(to: pt(12, 46))
-        path.addLine(to: pt(3, 46))
-        path.closeSubpath()
-        return path
     }
 
     // 剪贴板（设备扩容批一）：没有对应的系统应用
@@ -2375,7 +2244,7 @@ struct CameraDetailView: View {
                     )
                 }
             } header: {
-                headerText("拍过的照片与扫描")
+                headerText("拍过的照片")
             } footer: {
                 Text("都在 OneDay 文件夹的 captures 里，文件页也能看到；不进系统相册。")
             }
@@ -2410,221 +2279,6 @@ struct CameraDetailView: View {
                 note = error.localizedDescription
             }
         }
-    }
-}
-
-// MARK: - 识别详情（设备扩容批三）
-
-/// 识别详情：状态头（无系统权限、单开关）＋本地试
-/// 认区——列 captures/ 里的图片，点一张当场认文字
-/// 给用户看（与工具同一条引擎路）。识别只在本地
-/// 做，图不出手机，文案如实
-struct VisionDetailView: View {
-    @Environment(AppState.self) private var appState
-    @State private var items: [DeviceFileItem] = []
-    @State private var recognized: String?
-    @State private var note: String?
-
-    private var controller: DeviceSessionController {
-        appState.deviceSession
-    }
-
-    var body: some View {
-        List {
-            DeviceStatusHeader(source: .vision)
-            Section {
-                if items.isEmpty {
-                    ContentUnavailableView {
-                        Label(
-                            "OneDay 文件夹里还没有图片。先用相机拍一张、或把图片放进文件夹，再回来认。",
-                            systemImage: "text.viewfinder"
-                        )
-                    }
-                }
-                ForEach(items) { item in
-                    Button {
-                        recognize(item)
-                    } label: {
-                        HStack(
-                            spacing: OneDayMetrics.spacingSM
-                        ) {
-                            Text(item.name)
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            Spacer(
-                                minLength: OneDayMetrics.spacingS
-                            )
-                            Text("认文字")
-                                .font(.footnote)
-                                .foregroundStyle(
-                                    Palette.inkSecondary
-                                )
-                        }
-                        .frame(
-                            minHeight: OneDayMetrics
-                                .settingsRowHeight
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.odPressable)
-                }
-                if let recognized {
-                    Text(recognized)
-                        .font(.body)
-                        .foregroundStyle(Palette.ink)
-                        .textSelection(.enabled)
-                } else if let note {
-                    Text(note)
-                        .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-            } header: {
-                headerText("在这台手机上试认")
-            } footer: {
-                Text("识别在手机本地完成，图片不上传；智能体也是读同一批图片。")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(deviceRowInsets)
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
-        .task {
-            items = controller.dispatcher.files.captureItems()
-                .sorted { $0.modifiedAt > $1.modifiedAt }
-        }
-    }
-
-    private func recognize(_ item: DeviceFileItem) {
-        Task {
-            do {
-                let result = try await controller.dispatcher.vision
-                    .recognizeText(path: item.path)
-                recognized = result.text.isEmpty
-                    ? "（这张图里没认出文字）"
-                    : result.text
-                note = nil
-            } catch let error as DeviceToolError {
-                note = error.message
-                recognized = nil
-            } catch {
-                note = error.localizedDescription
-                recognized = nil
-            }
-        }
-    }
-}
-
-// MARK: - 翻译详情（设备扩容批三）
-
-/// 翻译详情：状态头（无系统权限、单开关）＋常用语
-/// 言对的下载状态（LanguageAvailability 现查）：
-/// 没下载的组合翻不了、如实列明，免得用户对着工
-/// 具报错才知道差语言包
-struct TranslateDetailView: View {
-    @Environment(AppState.self) private var appState
-    @State private var rows: [(label: String, status: String)] = []
-
-    private var controller: DeviceSessionController {
-        appState.deviceSession
-    }
-
-    private static let pairs: [(String, String, String)] = [
-        ("en", "zh-Hans", "英语 → 简体中文"),
-        ("zh-Hans", "en", "简体中文 → 英语"),
-        ("ja", "zh-Hans", "日语 → 简体中文"),
-        ("ko", "zh-Hans", "韩语 → 简体中文"),
-        ("zh-Hant", "zh-Hans", "繁体中文 → 简体中文"),
-    ]
-
-    var body: some View {
-        List {
-            DeviceStatusHeader(source: .translate)
-            Section {
-                ForEach(
-                    Array(rows.enumerated()), id: \.offset
-                ) { _, row in
-                    HStack(
-                        spacing: OneDayMetrics.spacingSM
-                    ) {
-                        Text(row.label)
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Spacer(minLength: OneDayMetrics.spacingS)
-                        Text(row.status)
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .frame(
-                        minHeight: OneDayMetrics.settingsRowHeight
-                    )
-                }
-            } header: {
-                headerText("常用语言对")
-            } footer: {
-                Text("语言包在系统「翻译」里管理：没下载的组合，先去那里把语言包下载好就能翻。")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(deviceRowInsets)
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
-        .task { await reload() }
-    }
-
-    private func reload() async {
-        var loaded: [(label: String, status: String)] = []
-        for (source, target, label) in Self.pairs {
-            let status = await controller.dispatcher.translate.status(
-                from: Locale.Language(identifier: source),
-                to: Locale.Language(identifier: target)
-            )
-            loaded.append(
-                (label, TranslateEngine.statusText(status))
-            )
-        }
-        rows = loaded
-    }
-}
-
-// MARK: - 端上智能详情（设备扩容批三）
-
-/// 端上智能详情：状态头（无系统权限、单开关）＋可
-/// 用性一行（机型事实现读：可用/不支持/未开启/
-/// 未就绪逐档如实）。不可用时机型上这一件不会进
-/// 智能体的可调用清单，详情页把原因写明
-struct OnDeviceDetailView: View {
-    var body: some View {
-        List {
-            DeviceStatusHeader(source: .ondevice)
-            Section {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    Text("这台手机")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    Text(OnDeviceModelEngine.availabilityLine())
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .multilineTextAlignment(.trailing)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            } header: {
-                headerText("可用状态")
-            } footer: {
-                Text("每次调用都是一次单次问答，不记上文；回答在本机生成，不联网。")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(deviceRowInsets)
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
     }
 }
 
