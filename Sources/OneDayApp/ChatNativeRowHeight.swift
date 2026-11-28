@@ -1902,6 +1902,188 @@ struct ChatNativeRowHeightComposer {
         return total
     }
 
+    // MARK: - 结构化分身卡族（276 第 0 件）
+
+    /// sparkles 图标在行内的占宽（量测口径）：只影响
+    /// 同行文本的可用宽（折行点），由拟合测试逐值钉住
+    private static let sparklesCaption2Width: CGFloat = 12
+    private static let sparklesCaptionWidth: CGFloat = 14
+
+    /// SubagentDelegationCardView 高（InlineAgentCards-
+    /// View 逐值复刻）：卡内距 spacingSM；头行＝max(图
+    /// 标盒 28, 标题折行高, 徽标高)；任务列 spacing 6
+    /// ——每任务块内距 8＋目标行（sparkles caption2＋
+    /// footnote 折行）＋可选标签行（胶囊 caption2＋纵
+    /// 内距 2×2、与目标行间 spacingXS）；有产出时尾行
+    /// 「查看分身完整汇报」caption 一行
+    func delegationCardHeight(
+        _ card: SubagentDelegationCard, width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - OneDayMetrics.spacingSM * 2
+        let badgeHeight = swiftLineHeight(
+            weightedFont(.caption2, .semibold)
+        ) + 6
+        let badgeWidth = weightedNaturalWidth(
+            delegationBadgeText(for: card.state),
+            .caption2, .semibold
+        ) + 16 + (card.state == .running ? 20 : 0)
+        let titleWidth = innerWidth
+            - 28 - OneDayMetrics.spacingS * 2 - badgeWidth
+        let titleHeight = swiftTextHeight(
+            measured: weightedHeight(
+                delegationHeaderTitle(card),
+                .subheadline, .semibold, width: titleWidth
+            ),
+            stepStyle: .subheadline,
+            firstLineFont: weightedFont(.subheadline, .semibold)
+        )
+        var total = OneDayMetrics.spacingSM * 2
+            + max(28, titleHeight, badgeHeight)
+        let taskTextWidth = innerWidth - 16
+            - Self.sparklesCaption2Width - 6
+        var tasksHeight: CGFloat = 0
+        for task in card.tasks {
+            let goalHeight = swiftTextHeight(
+                measured: plainHeight(
+                    task.goal, .footnote, width: taskTextWidth
+                ),
+                stepStyle: .footnote,
+                firstLineFont: plainFont(.footnote)
+            )
+            var block = 16 + max(
+                goalHeight,
+                swiftLineHeight(plainFont(.caption2)) + 3
+            )
+            if task.profile != nil || !task.toolsets.isEmpty {
+                block += OneDayMetrics.spacingXS
+                    + swiftLineHeight(plainFont(.caption2)) + 4
+            }
+            tasksHeight += block
+        }
+        if card.tasks.count > 1 {
+            tasksHeight += 6 * CGFloat(card.tasks.count - 1)
+        }
+        total += OneDayMetrics.spacingS + tasksHeight
+        if let output = card.output, !output.isEmpty {
+            total += OneDayMetrics.spacingS
+                + swiftLineHeight(weightedFont(.caption, .medium))
+        }
+        return total
+    }
+
+    /// 委派卡头行标题（SubagentDelegationCardView.
+    /// headerTitle 同逻辑复刻）
+    private func delegationHeaderTitle(
+        _ card: SubagentDelegationCard
+    ) -> String {
+        card.tasks.count > 1
+            ? "已派出 \(card.tasks.count) 个并行分身"
+            : "已派出专属分身"
+    }
+
+    /// 委派卡状态徽标文（SubagentDelegationCardView.
+    /// statusBadge 同逻辑复刻）
+    private func delegationBadgeText(
+        for state: ToolCardPresentation.State
+    ) -> String {
+        switch state {
+        case .running: return "执行中"
+        case .succeeded: return "已完成"
+        case .failed: return "未完成"
+        }
+    }
+
+    /// AsyncDelegationResultCardView 高（逐值复刻）：
+    /// 卡内距 spacingSM；头行＝max(图标盒 28, 标题列
+    /// （题 subheadline semibold 折行＋副题 caption2
+    /// 一行、行间 1）, 徽标高)；分身行列 spacing 6
+    /// ——每行内距 10＋max(文字列（题 caption semi-
+    /// bold 一行＋间距 2＋摘要 caption2 ≤2 行）, 图
+    /// 标/查看列单行高)；尾行常驻钮 caption2 一行
+    /// （bubble 分流恒传 onPinAsResident、在席恒定）
+    func delegationResultCardHeight(
+        _ data: AsyncDelegationCallbackData
+    ) -> CGFloat {
+        let innerWidth = contentWidth
+            - OneDayMetrics.spacingSM * 2
+        let badgeHeight = swiftLineHeight(
+            weightedFont(.caption2, .semibold)
+        ) + 6
+        let badgeWidth = weightedNaturalWidth(
+            data.kind.badgeText, .caption2, .semibold
+        ) + 16
+        let titleWidth = innerWidth
+            - 28 - OneDayMetrics.spacingS * 2 - badgeWidth
+        let titleHeight = swiftTextHeight(
+            measured: weightedHeight(
+                data.kind.title, .subheadline, .semibold,
+                width: titleWidth
+            ),
+            stepStyle: .subheadline,
+            firstLineFont: weightedFont(.subheadline, .semibold)
+        )
+        var headerColumn = titleHeight
+        if delegationResultMetaLine(data) != nil {
+            headerColumn += 1
+                + swiftLineHeight(plainFont(.caption2))
+        }
+        var total = OneDayMetrics.spacingSM * 2
+            + max(28, headerColumn, badgeHeight)
+        let chevronWidth = weightedNaturalWidth(
+            "查看", .caption2, .medium
+        ) + 2 + 10
+        let textWidth = innerWidth - 20
+            - Self.sparklesCaptionWidth - 8 - chevronWidth - 4
+        var rowsHeight: CGFloat = 0
+        for report in data.individualReports {
+            let titleLine = swiftLineHeight(
+                weightedFont(.caption, .semibold)
+            )
+            let summaryHeight = swiftTextHeight(
+                measured: plainHeight(
+                    report.summary, .caption2,
+                    width: textWidth, lineLimit: 2
+                ),
+                stepStyle: .caption2,
+                firstLineFont: plainFont(.caption2)
+            )
+            let column = titleLine + 2 + summaryHeight
+            rowsHeight += 20 + max(
+                column,
+                swiftLineHeight(plainFont(.caption)),
+                swiftLineHeight(
+                    weightedFont(.caption2, .medium)
+                )
+            )
+        }
+        if data.individualReports.count > 1 {
+            rowsHeight += 6
+                * CGFloat(data.individualReports.count - 1)
+        }
+        total += OneDayMetrics.spacingS + rowsHeight
+        total += OneDayMetrics.spacingS
+            + swiftLineHeight(weightedFont(.caption2, .medium))
+        return total
+    }
+
+    /// 回告卡副题行（AsyncDelegationResultCardView.
+    /// compactMetaLine 同逻辑复刻）
+    private func delegationResultMetaLine(
+        _ data: AsyncDelegationCallbackData
+    ) -> String? {
+        var parts: [String] = []
+        if let count = data.subagentCount, count > 0 {
+            parts.append("\(count) 个分身")
+        }
+        if let model = data.modelName, !model.isEmpty {
+            parts.append(model)
+        }
+        if let duration = data.duration, !duration.isEmpty {
+            parts.append("耗时 \(duration)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// ToolCardGroupView 高（§330 备忘包装＋
     /// §331 适配器）：键见 toolGroupMemoKey
     @MainActor
@@ -2701,6 +2883,19 @@ struct ChatNativeRowHeightComposer {
             return total + echoHeight(entry)
         }
         if let card = entry.toolCard {
+            // 276 第 0 件：结构化分身委派卡先行——与
+            // ChatView.bubble 的分流同序（解析器同
+            // 源）。通用公式只建模 ToolCardView 形态
+            // （落定压线 44），套到委派卡上恒矮（真
+            // 高随任务行数 100+），行高单权威下拟合
+            // 高永不回写、44 即确定高——275 真机批
+            // 次卡被下一气泡压住的根因在此
+            if let delegation = SubagentDelegationParser
+                .parse(from: card) {
+                return total + delegationCardHeight(
+                    delegation, width: contentWidth
+                )
+            }
             return total + toolCardHeightUncached(
                 card: card, width: contentWidth,
                 expanded: facetExpansionOverride(
@@ -2712,6 +2907,16 @@ struct ChatNativeRowHeightComposer {
             )
         }
         if entry.role == "user" {
+            // 276 第 0 件：分身回告卡同理同序——
+            // bubble 先解析回告再落普通用户泡；旧口
+            // 径把整段原始回报文当纯文本泡量高，恒
+            // 虚高、卡下留大段空白
+            if let callback = AsyncDelegationCallbackParser
+                .parse(from: entry.content) {
+                return total + delegationResultCardHeight(
+                    callback
+                ) + reactionReserve(entry)
+            }
             return total + userEntryHeight(entry)
                 + reactionReserve(entry)
         }

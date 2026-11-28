@@ -434,6 +434,138 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
+    /// 276 第 0 件：分身委派卡（SubagentDelegation-
+    /// CardView）——275 真机重合的当事卡：合成器旧
+    /// 口径只有 ToolCardView 通用公式（落定 44），
+    /// 本例逐形态对拍委派卡专属公式（头行＋逐任务
+    /// 行＋产出尾行）
+    func testDelegationCardFitsComposer() {
+        let ledger = ChatRowStateLedger()
+        let composer = makeComposer(ledger: ledger)
+
+        // 形态一：截图同形——2 个短目标任务、已落
+        // 定、有产出尾行
+        let batchCard = ToolCard(
+            id: "tc-fit-delegate-1",
+            toolName: "delegate_task",
+            category: .task,
+            title: "分身委派",
+            summary: "已派出 2 个并行分身",
+            result: "两个分身均已完成汇报。",
+            resultFailed: false,
+            arguments: "{\"tasks\":[{\"goal\":\"设计一个现代、简洁的界面原型\"},{\"goal\":\"调研同类产品的做法并汇总成表\"}]}"
+        )
+        let parsedBatch = SubagentDelegationParser.parse(
+            from: batchCard
+        )
+        XCTAssertNotNil(parsedBatch)
+        assertFit(
+            "委派卡·双任务带产出",
+            view: AnyView(
+                SubagentDelegationCardView(card: parsedBatch!)
+                    .environment(\.dynamicTypeSize, .large)
+            ),
+            width: contentW,
+            expected: composer.delegationCardHeight(
+                parsedBatch!, width: contentW
+            )
+        )
+
+        // 形态二：单任务带 profile＋工具集标签行、
+        // 无产出
+        let singleCard = ToolCard(
+            id: "tc-fit-delegate-2",
+            toolName: "delegate_task",
+            category: .task,
+            title: "分身委派",
+            summary: "已派出专属分身",
+            result: nil,
+            resultFailed: false,
+            arguments: "{\"goal\":\"核查服务端日志并定位 401 的来源链路\",\"profile\":\"运维分身\",\"toolsets\":[\"terminal\",\"files\"]}"
+        )
+        let parsedSingle = SubagentDelegationParser.parse(
+            from: singleCard
+        )
+        XCTAssertNotNil(parsedSingle)
+        assertFit(
+            "委派卡·单任务带标签行",
+            view: AnyView(
+                SubagentDelegationCardView(card: parsedSingle!)
+                    .environment(\.dynamicTypeSize, .large)
+            ),
+            width: contentW,
+            expected: composer.delegationCardHeight(
+                parsedSingle!, width: contentW
+            )
+        )
+
+        // 形态三：3 个任务、其一目标长文折行
+        let tripleCard = ToolCard(
+            id: "tc-fit-delegate-3",
+            toolName: "delegate_task",
+            category: .task,
+            title: "分身委派",
+            summary: "已派出 3 个并行分身",
+            result: "全部完成。",
+            resultFailed: false,
+            arguments: "{\"tasks\":[{\"goal\":\"写周报\"},{\"goal\":\"把活动列表与详情页的全部文案逐条核对一遍，找出与服务端字段对不上的地方并列成清单交回来\"},{\"goal\":\"出图\"}]}"
+        )
+        let parsedTriple = SubagentDelegationParser.parse(
+            from: tripleCard
+        )
+        XCTAssertNotNil(parsedTriple)
+        assertFit(
+            "委派卡·三任务长目标折行",
+            view: AnyView(
+                SubagentDelegationCardView(card: parsedTriple!)
+                    .environment(\.dynamicTypeSize, .large)
+            ),
+            width: contentW,
+            expected: composer.delegationCardHeight(
+                parsedTriple!, width: contentW
+            )
+        )
+    }
+
+    /// 276 第 0 件：分身回告卡（AsyncDelegation-
+    /// ResultCardView）——旧口径把原始回报全文当纯
+    /// 文本用户泡量高（恒虚高留白），本例对拍回告
+    /// 卡专属公式（头行＋逐分身行＋常驻尾行）
+    func testDelegationResultCardFitsComposer() {
+        let ledger = ChatRowStateLedger()
+        let composer = makeComposer(ledger: ledger)
+        let content = """
+        [ASYNC DELEGATION BATCH COMPLETE — batch-276fit]
+        Dispatched: 2026-11-29 00:40
+        Model: claude-sonnet
+        Total duration: 3m 20s
+
+        --- Subagent 1: UI 设计 ---
+        设计完成，界面原型已出，包含首页与详情页两屏，细节在阅读页里。
+
+        --- Subagent 2: 调研 ---
+        汇总了三家同类产品的做法与取舍，结论清单附后逐条可查。
+        """
+        let parsed = AsyncDelegationCallbackParser.parse(
+            from: content
+        )
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.individualReports.count, 2)
+        assertFit(
+            "回告卡·双分身",
+            view: AnyView(
+                AsyncDelegationResultCardView(
+                    data: parsed!, onPinAsResident: {}
+                )
+                .environment(\.dynamicTypeSize, .large)
+            ),
+            width: contentW,
+            expected: composer.delegationResultCardHeight(
+                parsed!
+            )
+        )
+    }
+
     func testToolGroupFitsComposer() {
         let ledger = ChatRowStateLedger()
         let composer = makeComposer(ledger: ledger)
