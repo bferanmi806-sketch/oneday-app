@@ -2109,6 +2109,463 @@ struct ChatNativeRowHeightComposer {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    // MARK: - 结构化卡族横扫（277）
+
+    /// 定尺寸字体（.system(size:)）的 SF Symbol
+    /// 渲染尺寸：视图里图标走定尺寸字体的（Todo
+    /// 头行 14pt/Clarify 头行 15pt）走本口，与
+    /// symbolHeight（字阶口）分工
+    private func fixedSymbolSize(
+        _ systemName: String, size: CGFloat,
+        weight: UIFont.Weight
+    ) -> CGSize {
+        let config = UIImage.SymbolConfiguration(
+            font: UIFont.systemFont(
+                ofSize: size, weight: weight
+            )
+        )
+        guard let image = UIImage(
+            systemName: systemName, withConfiguration: config
+        ) else { return .zero }
+        return CGSize(
+            width: (image.size.width * displayScale)
+                .rounded(.up) / displayScale,
+            height: (image.size.height * displayScale)
+                .rounded(.up) / displayScale
+        )
+    }
+
+    /// 字阶字体的 SF Symbol 渲染宽（Cloud 接管钮
+    /// 图标占宽用；高口径走 symbolHeight）
+    private func symbolWidth(
+        _ systemName: String,
+        style: UIFont.TextStyle,
+        weight: UIFont.Weight
+    ) -> CGFloat {
+        let config = UIImage.SymbolConfiguration(
+            font: weightedFont(style, weight)
+        )
+        guard let image = UIImage(
+            systemName: systemName, withConfiguration: config
+        ) else { return 0 }
+        return (image.size.width * displayScale)
+            .rounded(.up) / displayScale
+    }
+
+    /// 等宽＋钉字重量测（Terminal 命令行 .caption
+    /// monospaced medium）：与 monospacedHeight 同
+    /// 备忘纪律，变体含字重与限行
+    private func monospacedWeightedHeight(
+        _ text: String,
+        _ style: UIFont.TextStyle,
+        _ weight: UIFont.Weight,
+        width: CGFloat,
+        lineLimit: Int? = nil
+    ) -> CGFloat {
+        memoized(
+            "mw|\(style.rawValue)|\(weight.rawValue)"
+                + "|\(lineLimit ?? -1)",
+            text, width
+        ) {
+            let preferred = UIFont.preferredFont(
+                forTextStyle: style,
+                compatibleWith: UITraitCollection(
+                    preferredContentSizeCategory:
+                        sizeCategory
+                )
+            )
+            let mono = preferred.fontDescriptor
+                .withDesign(.monospaced)
+                .map { UIFont(descriptor: $0, size: 0) }
+                ?? preferred
+            let weighted = mono.fontDescriptor
+                .addingAttributes([
+                    UIFontDescriptor.AttributeName.traits: [
+                        UIFontDescriptor.TraitKey.weight:
+                            weight.rawValue,
+                    ],
+                ])
+            return measurePlain(
+                text,
+                font: UIFont(
+                    descriptor: weighted, size: 0
+                ),
+                width: width, lineLimit: lineLimit,
+                styleForLimit: style
+            )
+        }
+    }
+
+    /// TodoChecklistCardView 高（277 逐值复刻）：
+    /// 卡内距 spacingSM；头行＝max(图标 14pt 符号
+    /// 高, 题 subheadline semibold 行, 计数 cap-
+    /// tion medium 行, chevron caption2 符号高)；
+    /// 进度条定高 4（277 普查两组差分实证：三项
+    /// 与六项形态逐值对平）；展开默认形态（视图
+    /// @State 初值 true）——项列首距 2、行间 6，
+    /// 每项＝max(状态图标框 18, footnote 折行高)
+    /// （项文宽＝内宽−图标框 16−spacingS）
+    func todoCardHeight(
+        _ items: [TodoChecklistItem], width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - OneDayMetrics.spacingSM * 2
+        let header = max(
+            fixedSymbolSize(
+                "checklist", size: 14, weight: .semibold
+            ).height,
+            swiftLineHeight(
+                weightedFont(.subheadline, .semibold)
+            ),
+            swiftLineHeight(
+                weightedFont(.caption1, .medium)
+            ),
+            symbolHeight(
+                "chevron.up", style: .caption2,
+                weight: .semibold
+            )
+        )
+        var total = OneDayMetrics.spacingSM * 2 + header
+            + OneDayMetrics.spacingS + 4
+        let textWidth = innerWidth - 16
+            - OneDayMetrics.spacingS
+        var itemsHeight: CGFloat = 0
+        for item in items {
+            itemsHeight += max(
+                18,
+                swiftTextHeight(
+                    measured: plainHeight(
+                        item.content, .footnote,
+                        width: textWidth
+                    ),
+                    stepStyle: .footnote,
+                    firstLineFont: plainFont(.footnote)
+                )
+            )
+        }
+        if items.count > 1 {
+            itemsHeight += 6 * CGFloat(items.count - 1)
+        }
+        total += OneDayMetrics.spacingS + 2 + itemsHeight
+        return total
+    }
+
+    /// ClarifyPromptCardView 高（277 逐值复刻）：
+    /// 卡内距 spacingSM；头行＝max(图标 15pt 符号
+    /// 高＋顶距 1, 问题 subheadline medium 折行
+    /// 高)（问文宽＝内宽−图标宽−spacingS）；选项
+    /// 列行间 6——每项＝选项文 subheadline 折行
+    /// 高＋纵内距 18（文宽＝内宽−项内距 24−
+    /// spacingS−箭头符号宽）
+    func clarifyCardHeight(
+        _ prompt: ClarifyPromptCard, width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - OneDayMetrics.spacingSM * 2
+        let icon = fixedSymbolSize(
+            "questionmark.bubble.fill", size: 15,
+            weight: .regular
+        )
+        let questionHeight = swiftTextHeight(
+            measured: weightedHeight(
+                prompt.question, .subheadline, .medium,
+                width: innerWidth - icon.width
+                    - OneDayMetrics.spacingS
+            ),
+            stepStyle: .subheadline,
+            firstLineFont: weightedFont(
+                .subheadline, .medium
+            )
+        )
+        var total = OneDayMetrics.spacingSM * 2
+            + max(icon.height + 1, questionHeight)
+        if !prompt.choices.isEmpty {
+            let arrowWidth = fixedSymbolSize(
+                "arrow.up.right", size: 12,
+                weight: .semibold
+            ).width
+            let choiceTextWidth = innerWidth
+                - OneDayMetrics.spacingSM * 2
+                - OneDayMetrics.spacingS - arrowWidth
+            var choicesHeight: CGFloat = 0
+            for choice in prompt.choices {
+                choicesHeight += swiftTextHeight(
+                    measured: plainHeight(
+                        choice, .subheadline,
+                        width: choiceTextWidth
+                    ),
+                    stepStyle: .subheadline,
+                    firstLineFont: plainFont(.subheadline)
+                ) + 18
+            }
+            if prompt.choices.count > 1 {
+                choicesHeight += 6
+                    * CGFloat(prompt.choices.count - 1)
+            }
+            total += OneDayMetrics.spacingS + choicesHeight
+        }
+        return total
+    }
+
+    /// TerminalExecutionCardView 高（277 逐值复
+    /// 刻，默认收起形态——视图 @State 初值未展
+    /// 开）：卡内距 spacingSM；头行＝max(图标框
+    /// 26, 徽标高＝caption2 semibold 行＋纵内距
+    /// 6)；命令块＝等宽 caption medium 折行高
+    /// （限 2 行）＋纵内距 16（文宽＝内宽−20）；
+    /// 有产出时尾行「查看终端输出」caption
+    /// medium 一行
+    func terminalCardHeight(
+        _ card: TerminalExecutionCard, width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - OneDayMetrics.spacingSM * 2
+        let badgeHeight = swiftLineHeight(
+            weightedFont(.caption2, .semibold)
+        ) + 6
+        var total = OneDayMetrics.spacingSM * 2
+            + max(26, badgeHeight)
+        let commandHeight = swiftTextHeight(
+            measured: monospacedWeightedHeight(
+                "$ \(card.command)", .caption1, .medium,
+                width: innerWidth - 20, lineLimit: 2
+            ),
+            stepStyle: .caption1,
+            firstLineFont: monospacedFont(.caption1)
+        )
+        total += OneDayMetrics.spacingS + commandHeight + 16
+        if let output = card.output, !output.isEmpty {
+            total += OneDayMetrics.spacingS
+                + swiftLineHeight(
+                    weightedFont(.caption1, .medium)
+                )
+        }
+        return total
+    }
+
+    /// CloudComputerActionCardView 高（277 逐值
+    /// 复刻）：卡内距 spacingSM；单行 HStack——
+    /// 高＝max(图标框 34, 文字列, 接管钮)；文字
+    /// 列＝标题 subheadline semibold 折行＋行间
+    /// 2＋详情 caption 一行（限行 1）；列宽＝内
+    /// 宽−图标 34−三段 spacingSM−Spacer 最小 4
+    /// −接管钮宽（钮＝图标 caption2 符号＋间距 4
+    /// ＋「接管」caption semibold 文宽＋横内距
+    /// 20、高＝字行＋纵内距 12）；运行中标题行
+    /// 另有 mini 进度圈占宽（间距 6＋圈宽 16）
+    func cloudCardHeight(
+        _ card: CloudComputerActionCard, width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - OneDayMetrics.spacingSM * 2
+        let buttonHeight = max(
+            swiftLineHeight(
+                weightedFont(.caption1, .semibold)
+            ),
+            symbolHeight(
+                "hand.tap.fill", style: .caption2,
+                weight: .semibold
+            )
+        ) + 12
+        let buttonWidth = symbolWidth(
+            "hand.tap.fill", style: .caption2,
+            weight: .semibold
+        ) + 4 + weightedNaturalWidth(
+            "接管", .caption1, .semibold
+        ) + 20
+        var columnWidth = innerWidth - 34 - buttonWidth
+            - OneDayMetrics.spacingSM * 3 - 4
+        if card.state == .running {
+            columnWidth -= 6 + 16
+        }
+        let titleHeight = swiftTextHeight(
+            measured: weightedHeight(
+                card.title, .subheadline, .semibold,
+                width: columnWidth
+            ),
+            stepStyle: .subheadline,
+            firstLineFont: weightedFont(
+                .subheadline, .semibold
+            )
+        )
+        let columnHeight = titleHeight + 2
+            + swiftLineHeight(plainFont(.caption1))
+        return OneDayMetrics.spacingSM * 2
+            + max(34, columnHeight, buttonHeight)
+    }
+
+    /// CodeExecutionCardView 高（277 逐值复刻，
+    /// 默认形态——代码收起 @State 初值 false、
+    /// 输出展开初值 true）：卡内距 12、段间 10；
+    /// 头行＝max(图标框 26, 题列)——题列＝题行
+    /// （题 subheadline semibold 行与「持久
+    /// RPC」胶囊 caption2 medium 行＋纵内距 4
+    /// 取大）＋行间 1＋状态副题 caption 折行；
+    /// 代码段（code 非空）＝切换行（题 caption
+    /// medium 行与复制 Label 的 doc.on.doc 符
+    /// 号高取大）；输出段（stdout/stderr 任一
+    /// 非空）＝切换行 caption medium 一行＋段
+    /// 间 4＋内容块（等宽 caption 折行、stdout
+    /// 截 1200 字/stderr 截 800 字、两段间 4、
+    /// 块内距 20）；产物行（artifacts 非空）＝
+    /// 胶囊 caption medium 行＋纵内距 12
+    func codeCardHeight(
+        _ card: CodeExecutionCardData, width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - 24
+        let titleRow = max(
+            swiftLineHeight(
+                weightedFont(.subheadline, .semibold)
+            ),
+            swiftLineHeight(
+                weightedFont(.caption2, .medium)
+            ) + 4
+        )
+        let subtitleHeight = swiftTextHeight(
+            measured: plainHeight(
+                codeStatusSubtitle(card), .caption1,
+                width: innerWidth - 26
+                    - OneDayMetrics.spacingS - 20
+            ),
+            stepStyle: .caption1,
+            firstLineFont: plainFont(.caption1)
+        )
+        var total = 24 + max(26, titleRow + 1 + subtitleHeight)
+        if !card.code.isEmpty {
+            total += 10 + max(
+                swiftLineHeight(
+                    weightedFont(.caption1, .medium)
+                ),
+                symbolHeight(
+                    "doc.on.doc", style: .caption2,
+                    weight: .medium
+                )
+            )
+        }
+        if !card.stdout.isEmpty || !card.stderr.isEmpty {
+            var content: CGFloat = 0
+            if !card.stdout.isEmpty {
+                content += swiftTextHeight(
+                    measured: monospacedHeight(
+                        String(card.stdout.prefix(1200)),
+                        .caption1, width: innerWidth - 20
+                    ),
+                    stepStyle: .caption1,
+                    firstLineFont: monospacedFont(.caption1)
+                )
+            }
+            if !card.stderr.isEmpty {
+                if content > 0 { content += 4 }
+                content += swiftTextHeight(
+                    measured: monospacedHeight(
+                        String(card.stderr.prefix(800)),
+                        .caption1, width: innerWidth - 20
+                    ),
+                    stepStyle: .caption1,
+                    firstLineFont: monospacedFont(.caption1)
+                )
+            }
+            total += 10 + swiftLineHeight(
+                weightedFont(.caption1, .medium)
+            ) + 4 + content + 20
+        }
+        if !card.artifacts.isEmpty {
+            total += 10 + swiftLineHeight(
+                weightedFont(.caption1, .medium)
+            ) + 12
+        }
+        return total
+    }
+
+    /// 代码卡状态副题（CodeExecutionCardView.
+    /// statusSubtitle 同逻辑复刻）
+    private func codeStatusSubtitle(
+        _ card: CodeExecutionCardData
+    ) -> String {
+        if card.isRunning { return "正在持久内核中运行代码…" }
+        if card.isFailed { return "执行遇到异常，可展开查看 stderr" }
+        if !card.artifacts.isEmpty {
+            return "已完成 · 生成 \(card.artifacts.count) 个产物文件"
+        }
+        return "执行完成"
+    }
+
+    /// Toggle 开关本体高（277 普查校准常数）：
+    /// UISwitch 定高 31，字行更矮时以它为准
+    private static let elicitationToggleHeight: CGFloat = 31
+    /// Menu Picker 本体高（277 普查校准常数）：
+    /// 菜单钮按选中项文行＋钮内距渲染
+    private static let elicitationPickerHeight: CGFloat = 27.33
+
+    /// MCPElicitationCardView 高（277 逐值复刻，
+    /// 未提交默认形态——提交态是视图 @State、
+    /// 合成器无从得知，同 Todo 折叠/Terminal 展
+    /// 开的初值口径）：卡内距 12、段间 10；头
+    /// 行＝max(图标框 26, 题列)——题列＝题行
+    /// （题 subheadline semibold 折行与「MCP
+    /// Elicitation」胶囊取大）＋行间 1＋消息
+    /// caption 折行；字段列行间 8——每字段＝标
+    /// 签 caption semibold 一行＋行间 4＋控件
+    /// （文本/密码＝subheadline 行＋20、开关＝
+    /// 定高 31、菜单＝27.33，两常数见上注）；
+    /// 钮行＝footnote 行＋纵内距 16
+    func elicitationCardHeight(
+        _ prompt: MCPElicitationPrompt, width: CGFloat
+    ) -> CGFloat {
+        let innerWidth = width - 24
+        let capsuleWidth = weightedNaturalWidth(
+            "MCP Elicitation", .caption2, .medium
+        ) + 12
+        let titleHeight = swiftTextHeight(
+            measured: weightedHeight(
+                prompt.title, .subheadline, .semibold,
+                width: innerWidth - 26
+                    - OneDayMetrics.spacingS
+                    - capsuleWidth - 6
+            ),
+            stepStyle: .subheadline,
+            firstLineFont: weightedFont(
+                .subheadline, .semibold
+            )
+        )
+        let titleRow = max(
+            titleHeight,
+            swiftLineHeight(
+                weightedFont(.caption2, .medium)
+            ) + 4
+        )
+        let messageHeight = swiftTextHeight(
+            measured: plainHeight(
+                prompt.message, .caption1,
+                width: innerWidth - 26
+                    - OneDayMetrics.spacingS
+            ),
+            stepStyle: .caption1,
+            firstLineFont: plainFont(.caption1)
+        )
+        var total = 24 + max(26, titleRow + 1 + messageHeight)
+        var fieldsHeight: CGFloat = 0
+        for field in prompt.fields {
+            let controlHeight: CGFloat
+            switch field.kind {
+            case .text, .secret:
+                controlHeight = swiftLineHeight(
+                    plainFont(.subheadline)
+                ) + 20
+            case .boolean:
+                controlHeight = Self.elicitationToggleHeight
+            case .choice:
+                controlHeight = Self.elicitationPickerHeight
+            }
+            fieldsHeight += swiftLineHeight(
+                weightedFont(.caption1, .semibold)
+            ) + 4 + controlHeight
+        }
+        if prompt.fields.count > 1 {
+            fieldsHeight += 8
+                * CGFloat(prompt.fields.count - 1)
+        }
+        total += 10 + fieldsHeight + 10
+            + swiftLineHeight(plainFont(.footnote)) + 16
+        return total
+    }
+
     /// ToolCardGroupView 高（§330 备忘包装＋
     /// §331 适配器）：键见 toolGroupMemoKey
     @MainActor
@@ -2908,17 +3365,58 @@ struct ChatNativeRowHeightComposer {
             return total + echoHeight(entry)
         }
         if let card = entry.toolCard {
-            // 276 第 0 件：结构化分身委派卡先行——与
-            // ChatView.bubble 的分流同序（解析器同
-            // 源）。通用公式只建模 ToolCardView 形态
-            // （落定压线 44），套到委派卡上恒矮（真
-            // 高随任务行数 100+），行高单权威下拟合
-            // 高永不回写、44 即确定高——275 真机批
-            // 次卡被下一气泡压住的根因在此
+            // 276 第 0 件＋277 横扫：结构化卡逐卡专
+            // 属公式——与 ChatView.bubble 的分流逐
+            // 字同序（解析器同源；顺序关乎 execute_
+            // code 被 Terminal 先行认领、Elicitation
+            // 内容判定垫底）。通用公式只建模 Tool-
+            // CardView 形态（落定压线 44），套到结
+            // 构化卡上恒错（真高随内容 40–340），
+            // 行高单权威下拟合高永不回写——275 真
+            // 机批次卡被下一气泡压住的根因在此；末
+            // 尾通用支只剩「无解析器命中」的防御兜
+            // 底（此形态条目不进行列，见 ChatView
+            // isInlineInteractiveToolCard 过滤）
+            if let items = TodoChecklistParser
+                .parse(from: card) {
+                return total + todoCardHeight(
+                    items, width: contentWidth
+                )
+            }
+            if let prompt = ClarifyPromptParser
+                .parse(from: card) {
+                return total + clarifyCardHeight(
+                    prompt, width: contentWidth
+                )
+            }
             if let delegation = SubagentDelegationParser
                 .parse(from: card) {
                 return total + delegationCardHeight(
                     delegation, width: contentWidth
+                )
+            }
+            if let terminal = TerminalExecutionParser
+                .parse(from: card) {
+                return total + terminalCardHeight(
+                    terminal, width: contentWidth
+                )
+            }
+            if let cloud = CloudComputerActionParser
+                .parse(from: card) {
+                return total + cloudCardHeight(
+                    cloud, width: contentWidth
+                )
+            }
+            if let code = CodeExecutionParser
+                .parse(from: card) {
+                return total + codeCardHeight(
+                    code, width: contentWidth
+                )
+            }
+            if let elicitation = MCPElicitationParser
+                .parse(from: card) {
+                return total + elicitationCardHeight(
+                    elicitation, width: contentWidth
                 )
             }
             return total + toolCardHeightUncached(

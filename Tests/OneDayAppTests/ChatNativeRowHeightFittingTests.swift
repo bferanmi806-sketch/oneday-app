@@ -744,6 +744,345 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
+    // MARK: - 结构化卡族横扫（277）
+
+    /// 277 分流断言：entryHeightCore 对结构化卡
+    /// 条目须走专属公式（与 bubble 同序解析），
+    /// 不许落回通用公式
+    private func assertRouting(
+        _ name: String, card: ToolCard, dedicated: CGFloat,
+        composer: ChatNativeRowHeightComposer,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let entry = ChatEntry(
+            role: "assistant", content: "", thread: nil,
+            toolCard: card
+        )
+        let snapshot = ChatEntryHeightSnapshot(entry)
+        XCTAssertEqual(
+            composer.entryHeightCore(
+                snapshot, dividerText: nil
+            ),
+            dedicated, accuracy: 1.0,
+            "\(name)：分流须命中专属公式",
+            file: file, line: line
+        )
+    }
+
+    private func structuredCard(
+        _ id: String, _ tool: String, title: String = "",
+        summary: String = "", result: String? = nil,
+        failed: Bool = false, arguments: String? = nil
+    ) -> ToolCard {
+        ToolCard(
+            id: id, toolName: tool, category: .task,
+            title: title, summary: summary, result: result,
+            resultFailed: failed, arguments: arguments
+        )
+    }
+
+    /// 277：Todo 清单卡——旧通用公式落定 44/运
+    /// 行 66，真高随项数 82–202；专属公式逐形态
+    /// 对拍（默认展开形态）
+    func testTodoCardFitsComposer() {
+        let composer = makeComposer(
+            ledger: ChatRowStateLedger()
+        )
+        let forms: [(String, String)] = [
+            ("单项短", #"{"todos":[{"content":"写周报","status":"pending"}]}"#),
+            ("三项混合", #"{"todos":[{"content":"查日志","status":"completed"},{"content":"改配置","status":"in_progress"},{"content":"重启服务","status":"pending"}]}"#),
+            ("单项长文折行", #"{"todos":[{"content":"把活动列表与详情页的全部文案逐条核对一遍，找出与服务端字段对不上的地方并列成清单交回来确认后再统一修正","status":"pending"}]}"#),
+            ("六项", #"{"todos":[{"content":"一","status":"completed"},{"content":"二","status":"completed"},{"content":"三","status":"in_progress"},{"content":"四","status":"pending"},{"content":"五","status":"pending"},{"content":"六","status":"cancelled"}]}"#),
+        ]
+        for (index, form) in forms.enumerated() {
+            let card = structuredCard(
+                "fit-todo-\(index)", "todo",
+                arguments: form.1
+            )
+            let items = TodoChecklistParser.parse(from: card)!
+            assertFit(
+                "Todo卡·\(form.0)",
+                view: AnyView(
+                    TodoChecklistCardView(items: items)
+                        .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer.todoCardHeight(
+                    items, width: contentW
+                )
+            )
+            if index == 0 {
+                assertRouting(
+                    "Todo卡", card: card,
+                    dedicated: composer.todoCardHeight(
+                        items, width: contentW
+                    ),
+                    composer: composer
+                )
+            }
+        }
+    }
+
+    /// 277：Clarify 澄清卡——真高随问长与选项数
+    /// 42–210，专属公式逐形态对拍（含长选项折行）
+    func testClarifyCardFitsComposer() {
+        let composer = makeComposer(
+            ledger: ChatRowStateLedger()
+        )
+        let forms: [(String, String)] = [
+            ("短问无选项", #"{"question":"继续吗？"}"#),
+            ("短问两选项", #"{"question":"要现在部署吗？","choices":["好的，现在部署","先等等"]}"#),
+            ("长问三选项", #"{"question":"这条记录在服务端有两份口径不一致的副本，一份是上周部署时留下的旧账，一份是今天新写的，你希望我以哪一份为准继续处理？","choices":["以今天新写的为准","以旧账为准","先把两份都导出给我看一遍再决定"]}"#),
+            ("长选项折行", #"{"question":"选哪种处理方式？","choices":["直接删掉旧的那一份记录，不再保留任何备份"]}"#),
+        ]
+        for (index, form) in forms.enumerated() {
+            let card = structuredCard(
+                "fit-clarify-\(index)", "clarify",
+                arguments: form.1
+            )
+            let prompt = ClarifyPromptParser.parse(from: card)!
+            assertFit(
+                "Clarify卡·\(form.0)",
+                view: AnyView(
+                    ClarifyPromptCardView(prompt: prompt) { _ in }
+                        .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer.clarifyCardHeight(
+                    prompt, width: contentW
+                )
+            )
+            if index == 0 {
+                assertRouting(
+                    "Clarify卡", card: card,
+                    dedicated: composer.clarifyCardHeight(
+                        prompt, width: contentW
+                    ),
+                    composer: composer
+                )
+            }
+        }
+    }
+
+    /// 277：Terminal 终端卡——默认收起形态对拍
+    /// （命令限 2 行、有产出多一行切换行）
+    func testTerminalCardFitsComposer() {
+        let composer = makeComposer(
+            ledger: ChatRowStateLedger()
+        )
+        let forms: [(String, ToolCard)] = [
+            ("短命令运行中", structuredCard(
+                "fit-term-0", "terminal",
+                arguments: #"{"command":"ls"}"#
+            )),
+            ("长命令带输出", structuredCard(
+                "fit-term-1", "terminal",
+                result: "line1\nline2\nline3\nline4",
+                arguments: #"{"command":"docker logs hermes --since 2026-11-29T00:00:00 --tail 200 | grep -E \"error|401\" | head -50"}"#
+            )),
+            ("短命令失败带输出", structuredCard(
+                "fit-term-2", "terminal", result: "boom",
+                failed: true,
+                arguments: #"{"command":"systemctl restart hermes"}"#
+            )),
+            ("短命令落定无输出", structuredCard(
+                "fit-term-3", "terminal", result: "",
+                arguments: #"{"command":"pwd"}"#
+            )),
+        ]
+        for form in forms {
+            let parsed = TerminalExecutionParser.parse(
+                from: form.1
+            )!
+            assertFit(
+                "Terminal卡·\(form.0)",
+                view: AnyView(
+                    TerminalExecutionCardView(card: parsed)
+                        .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer.terminalCardHeight(
+                    parsed, width: contentW
+                )
+            )
+            if form.0 == "短命令运行中" {
+                assertRouting(
+                    "Terminal卡", card: form.1,
+                    dedicated: composer.terminalCardHeight(
+                        parsed, width: contentW
+                    ),
+                    composer: composer
+                )
+            }
+        }
+    }
+
+    /// 277：Cloud 云电脑卡——单行形态，标题折行
+    /// 是唯一变量（长题 3 行实证）
+    func testCloudCardFitsComposer() {
+        let composer = makeComposer(
+            ledger: ChatRowStateLedger()
+        )
+        let forms: [(String, ToolCard)] = [
+            ("短题短详情", structuredCard(
+                "fit-cloud-0", "computer_act",
+                title: "打开浏览器",
+                summary: "导航到示例页面", result: "done"
+            )),
+            ("长题长详情", structuredCard(
+                "fit-cloud-1", "computer_act",
+                title: "在云电脑上打开电子表格并把第三季度的汇总数据逐行核对一遍",
+                summary: "正在逐行核对汇总数据与源表是否一致，发现差异会停下来标注",
+                result: "done"
+            )),
+            ("运行中", structuredCard(
+                "fit-cloud-2", "screenshot",
+                title: "截取当前屏幕",
+                summary: "等待画面返回"
+            )),
+        ]
+        for form in forms {
+            let parsed = CloudComputerActionParser.parse(
+                from: form.1
+            )!
+            assertFit(
+                "Cloud卡·\(form.0)",
+                view: AnyView(
+                    CloudComputerActionCardView(
+                        card: parsed
+                    ) { }
+                    .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer.cloudCardHeight(
+                    parsed, width: contentW
+                )
+            )
+            if form.0 == "短题短详情" {
+                assertRouting(
+                    "Cloud卡", card: form.1,
+                    dedicated: composer.cloudCardHeight(
+                        parsed, width: contentW
+                    ),
+                    composer: composer
+                )
+            }
+        }
+    }
+
+    /// 277：Code 代码卡——默认形态（代码收起、
+    /// 输出展开）对拍；输出块内距 20 与截断口径
+    /// （stdout 1200/stderr 800）入公式
+    func testCodeCardFitsComposer() {
+        let composer = makeComposer(
+            ledger: ChatRowStateLedger()
+        )
+        let forms: [(String, ToolCard)] = [
+            ("短代码运行中", structuredCard(
+                "fit-code-0", "python_repl",
+                arguments: #"{"code":"print(1)"}"#
+            )),
+            ("两行输出", structuredCard(
+                "fit-code-1", "python_repl",
+                result: #"{"stdout":"hello\nworld"}"#,
+                arguments: #"{"code":"print('hello')\nprint('world')"}"#
+            )),
+            ("长输出带错误带产物", structuredCard(
+                "fit-code-2", "python_repl",
+                result: #"{"stdout":"row1 ok\nrow2 ok\nrow3 ok\nrow4 ok\nrow5 ok\nrow6 ok\nrow7 ok\nrow8 ok","stderr":"warn: slow query\nwarn: retry once","note":"saved to /tmp/out/report.pdf"}"#,
+                arguments: #"{"code":"import pandas as pd\ndf = pd.read_csv('q3.csv')\nprint(df.head(8))"}"#
+            )),
+            ("无代码一段输出", structuredCard(
+                "fit-code-3", "python_repl",
+                result: #"{"stdout":"42"}"#,
+                arguments: ""
+            )),
+        ]
+        for form in forms {
+            let parsed = CodeExecutionParser.parse(
+                from: form.1
+            )!
+            assertFit(
+                "Code卡·\(form.0)",
+                view: AnyView(
+                    CodeExecutionCardView(card: parsed)
+                        .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer.codeCardHeight(
+                    parsed, width: contentW
+                )
+            )
+            if form.0 == "短代码运行中" {
+                assertRouting(
+                    "Code卡", card: form.1,
+                    dedicated: composer.codeCardHeight(
+                        parsed, width: contentW
+                    ),
+                    composer: composer
+                )
+            }
+        }
+    }
+
+    /// 277：Elicitation 表单卡——未提交默认形态
+    /// 对拍；四字段全型与开关/菜单单型形态共同
+    /// 钉住两件控件定高常数（开关 31/菜单 27.33）
+    func testElicitationCardFitsComposer() {
+        let composer = makeComposer(
+            ledger: ChatRowStateLedger()
+        )
+        let forms: [(String, ToolCard)] = [
+            ("兜底单字段", structuredCard(
+                "fit-eli-0", "mcp_elicitation",
+                arguments: "plain"
+            )),
+            ("四字段全型", structuredCard(
+                "fit-eli-1", "mcp_elicitation",
+                result: #"{"server":"filesvc","title":"文件服务参数确认","message":"请补齐以下参数。","requestedSchema":{"type":"object","required":["name","token"],"properties":{"name":{"type":"string","title":"文件名","description":"要处理的文件名"},"token":{"type":"string","format":"password","title":"访问令牌"},"agree":{"type":"boolean","title":"是否覆盖","description":"覆盖已有文件"},"mode":{"type":"string","title":"模式","enum":["快速","完整"]}}}}"#
+            )),
+            ("长消息两字段", structuredCard(
+                "fit-eli-2", "mcp_elicitation",
+                result: #"{"server":"db","message":"这个操作会改动生产库里的一张表，需要你确认目标库名与执行窗口，两项都填好才能继续往下走。","requestedSchema":{"type":"object","properties":{"db":{"type":"string","title":"目标库名"},"window":{"type":"string","title":"执行窗口"}}}}"#
+            )),
+            ("开关单型", structuredCard(
+                "fit-eli-3", "mcp_elicitation",
+                result: #"{"server":"svc","message":"请确认。","requestedSchema":{"type":"object","properties":{"agree":{"type":"boolean","title":"是否覆盖","description":"覆盖已有文件"}}}}"#
+            )),
+            ("菜单单型", structuredCard(
+                "fit-eli-4", "mcp_elicitation",
+                result: #"{"server":"svc","message":"请确认。","requestedSchema":{"type":"object","properties":{"mode":{"type":"string","title":"模式","enum":["快速","完整"]}}}}"#
+            )),
+        ]
+        for form in forms {
+            let parsed = MCPElicitationParser.parse(
+                from: form.1
+            )!
+            assertFit(
+                "Elicitation卡·\(form.0)",
+                view: AnyView(
+                    MCPElicitationCardView(
+                        prompt: parsed
+                    ) { _ in }
+                    .environment(\.dynamicTypeSize, .large)
+                ),
+                width: contentW,
+                expected: composer.elicitationCardHeight(
+                    parsed, width: contentW
+                )
+            )
+            if form.0 == "兜底单字段" {
+                assertRouting(
+                    "Elicitation卡", card: form.1,
+                    dedicated: composer.elicitationCardHeight(
+                        parsed, width: contentW
+                    ),
+                    composer: composer
+                )
+            }
+        }
+    }
+
     func testToolGroupFitsComposer() {
         let ledger = ChatRowStateLedger()
         let composer = makeComposer(ledger: ledger)
