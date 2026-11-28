@@ -3,6 +3,7 @@ import OneDayDesign
 import SwiftUI
 
 /// 连接器页（大厂标杆重构版）：
+/// - 面顶分类导航（275）：分段控件四分——全部／本机权限／MCP 服务／企业生态／可安装，点选过滤对应段，搜索态跨分类全局过滤；
 /// - 严格分层：①「你的设备」（iOS 本机权限 + 按需同步开关）②「已接 MCP 服务」③「可安装的 MCP 目录」；
 /// - 修复 `.searchable` 搜索：跨三段实时过滤，无结果给原生 `ContentUnavailableView.search`；
 /// - 图标严格合规：统一 36×36 连续圆角 + `.hierarchical` SF Symbol 语义色块（零 Apple 原生 App 图标）；
@@ -13,9 +14,40 @@ struct ConnectorsView: View {
 
     @State private var facade = ConnectorsFacade()
     @State private var query = ""
+    @State private var category: ConnectorCategory = .all
     @State private var detailTarget: DetailTarget?
     @State private var showAddCustomMCPSheet = false
     @State private var activeEnterprisePreset: EnterpriseEcosystemPreset?
+
+    /// 连接器分类导航口径（按注册表实况四分）：本机
+    /// 权限＝设备源名册、MCP 服务＝已接服务、企业生态
+    /// ＝生态预设、可安装＝目录未装项；「全部」默认档。
+    /// 搜索态跨分类全局过滤（既有口径），分类只在
+    /// 浏览态生效
+    private enum ConnectorCategory: String, CaseIterable, Identifiable {
+        case all
+        case device
+        case mcp
+        case enterprise
+        case catalog
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .all: return "全部"
+            case .device: return "本机权限"
+            case .mcp: return "MCP 服务"
+            case .enterprise: return "企业生态"
+            case .catalog: return "可安装"
+            }
+        }
+    }
+
+    /// 分类门：搜索态恒放行（全局搜），浏览态按选中分类
+    private func categoryShows(_ target: ConnectorCategory) -> Bool {
+        !trimmedQuery.isEmpty || category == .all || category == target
+    }
 
     private enum DetailTarget: Identifiable {
         case device(DeviceSourceID)
@@ -90,6 +122,18 @@ struct ConnectorsView: View {
                     statusText: paidCount > 0 ? "\(enabledMCPCount) 个启用 · \(paidCount) 个预算门" : "\(enabledMCPCount) 个 MCP 已启用",
                     statusTone: enabledMCPCount > 0 ? .healthy : .neutral
                 )
+                Section {
+                    Picker("连接器分类", selection: $category) {
+                        ForEach(ConnectorCategory.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(
+                        EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
+                    )
+                }
+                .listRowBackground(Color.clear)
             }
             if let notice = facade.catalogNotice ?? facade.notice {
                 Section {
@@ -120,16 +164,18 @@ struct ConnectorsView: View {
                 ContentUnavailableView.search(text: trimmedQuery)
                     .listRowBackground(Color.clear)
             } else {
-                if !filteredDevices.isEmpty {
+                if !filteredDevices.isEmpty && categoryShows(.device) {
                     deviceSection
                 }
-                if trimmedQuery.isEmpty || !filteredServers.isEmpty {
+                if (trimmedQuery.isEmpty || !filteredServers.isEmpty)
+                    && categoryShows(.mcp) {
                     mcpSection
                 }
-                if trimmedQuery.isEmpty {
+                if trimmedQuery.isEmpty && categoryShows(.enterprise) {
                     enterpriseEcosystemSection
                 }
-                if trimmedQuery.isEmpty || !filteredCatalogEntries.isEmpty {
+                if (trimmedQuery.isEmpty || !filteredCatalogEntries.isEmpty)
+                    && categoryShows(.catalog) {
                     catalogSection
                 }
             }
