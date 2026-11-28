@@ -209,6 +209,19 @@ struct UsageDetailView: View {
         let avgTokens = usage.daily.isEmpty
             ? 0
             : usage.daily.map(\.tokens).reduce(0, +) / Double(usage.daily.count)
+        // 横轴防重叠（275）：标签用 11/22 短格式，且
+        // 按个数定步长只显至多 6 个（首尾必显）——
+        // 7/30 个分类全显时任何宽度都会叠字
+        let dayLabels = usage.daily.map {
+            AdminFormat.usageDayShort($0.day)
+        }
+        let axisStride = max(
+            1, Int(ceil(Double(dayLabels.count) / 6.0))
+        )
+        let axisValues = dayLabels.enumerated().filter {
+            $0.offset % axisStride == 0
+                || $0.offset == dayLabels.count - 1
+        }.map(\.element)
 
         return Section {
             if usage.daily.isEmpty {
@@ -221,7 +234,7 @@ struct UsageDetailView: View {
                     if loadedDays >= 30 {
                         ForEach(usage.daily) { day in
                             AreaMark(
-                                x: .value("日期", AdminFormat.usageDay(day.day)),
+                                x: .value("日期", AdminFormat.usageDayShort(day.day)),
                                 y: .value("Token", day.tokens)
                             )
                             .interpolationMethod(.catmullRom)
@@ -233,7 +246,7 @@ struct UsageDetailView: View {
                                 )
                             )
                             LineMark(
-                                x: .value("日期", AdminFormat.usageDay(day.day)),
+                                x: .value("日期", AdminFormat.usageDayShort(day.day)),
                                 y: .value("Token", day.tokens)
                             )
                             .interpolationMethod(.catmullRom)
@@ -243,7 +256,7 @@ struct UsageDetailView: View {
                     } else {
                         ForEach(usage.daily) { day in
                             BarMark(
-                                x: .value("日期", AdminFormat.usageDay(day.day)),
+                                x: .value("日期", AdminFormat.usageDayShort(day.day)),
                                 y: .value("Token", day.tokens)
                             )
                             .foregroundStyle(Palette.primary.gradient)
@@ -276,7 +289,7 @@ struct UsageDetailView: View {
                     }
                 }
                 .chartXAxis {
-                    AxisMarks(preset: .extended) { value in
+                    AxisMarks(values: axisValues) { value in
                         AxisValueLabel {
                             if let label = value.as(String.self) {
                                 Text(label)
