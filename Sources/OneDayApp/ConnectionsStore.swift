@@ -70,6 +70,19 @@ final class ConnectionsStore {
                 config: config
             ).map { sanitized($0) }
             loadError = nil
+            // 276 第 2 件（一把钥匙）：同步触发点补齐
+            // ——凡经本口进连接列表/连接器面的刷新，顺
+            // 手把 box 凭据镜像同步一次（复用 fetchBox-
+            // Credential 既有同步逻辑：Hermes 真源→本
+            // 机 Keychain，服务端改了下次进面自动跟
+            // 上），不再只等用户点进云电脑详情页才同步
+            if let box = cloudComputers.first(where: {
+                $0.provider == "simular_box"
+            }) {
+                await fetchBoxCredential(
+                    id: box.id, appState: appState
+                )
+            }
         } catch let error as OneDayBridgeError {
             loadError = error == .noKey
                 ? L10n.string("还没有登录凭据，读不到电脑列表。")

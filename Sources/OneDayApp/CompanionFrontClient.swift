@@ -17,10 +17,13 @@ enum CompanionProbe: Sendable {
     case unreachable
 }
 
-/// 伴生 front 客户端（0.37.0）：连接记录与网关渠道两
-/// 面都挂在服务器根 /api/companion/*（front 8650），
-/// 鉴权走 App 既有单钥 Bearer（BridgeCredential；
-/// front 对 App 通道免 CSRF、写口与面板同权）。连接凭据只出不进：
+/// 伴生 front 客户端（0.37.0）：连接清单/创建挂服务
+/// 器根 /api/companion/*（front 8650）；凭据提交/
+/// 密钥生成/验活/断开/删除自 276 起走统一网关正口
+/// /v1/front/*（/api/companion 子路径被 nginx 落穿
+/// 401、是死路）。鉴权走 App 既有单钥 Bearer
+/// （BridgeCredential；front 对 App 通道免 CSRF、
+/// 写口与面板同权）。连接凭据只出不进：
 /// 本客户端只有提交口、没有任何读回凭据值的接口。
 final class CompanionFrontClient: @unchecked Sendable {
     /// C-10 收敛：连接/单钥/管线/文案全走统一基座，
@@ -127,18 +130,23 @@ final class CompanionFrontClient: @unchecked Sendable {
         return response.credential
     }
 
-    /// 提交/更换凭据：front 内部验活＋失败回滚
+    /// 提交/更换凭据：front 内部验活＋失败回滚。
+    /// 276 第 2 件：迁统一网关正口 /v1/front——旧
+    /// /api/companion 子路径被 nginx 落穿 401（子路
+    /// 径无转发规则），与 fetchCredential 同口径走
+    /// 全路径＋Hermes 单钥
     func submitCredential(
         config: ServerConfig, id: String, body: [String: JSONValue]
     ) async throws -> (ok: Bool, detail: String, connection: CompanionConnection?, pairing: ReverseNodePairing?) {
-        let response: CredentialResponse = try await post(
-            config: config, path: "/connections/\(id)/credential",
+        let response: CredentialResponse = try await postFullPath(
+            config: config, fullPath: "/v1/front/connections/\(id)/credential",
             body: body, endpoint: L10n.string("保存凭据")
         )
         return (response.ok, response.detail ?? "", response.connection, response.pairing)
     }
 
     /// 服务端生成 Ed25519 SSH 密钥对（私钥仅保存在服务端，返回公钥与一键授权命令）
+    /// 276 第 2 件：同 submitCredential 迁 /v1/front 正口
     func generateSSHKeypair(
         config: ServerConfig, id: String
     ) async throws -> SSHKeygenReceipt {
@@ -148,8 +156,8 @@ final class CompanionFrontClient: @unchecked Sendable {
             let installCommand: String
             let connection: CompanionConnection?
         }
-        let response: KeygenResponse = try await post(
-            config: config, path: "/connections/\(id)/keygen",
+        let response: KeygenResponse = try await postFullPath(
+            config: config, fullPath: "/v1/front/connections/\(id)/keygen",
             body: [:], endpoint: L10n.string("生成 SSH 密钥")
         )
         return SSHKeygenReceipt(
@@ -160,62 +168,44 @@ final class CompanionFrontClient: @unchecked Sendable {
     }
 
     /// 重新验活（已配置的连接）
+    /// 276 第 2 件：同 submitCredential 迁 /v1/front 正口
     func verify(
         config: ServerConfig, id: String
     ) async throws -> (ok: Bool, detail: String, connection: CompanionConnection?) {
-        let response: CredentialResponse = try await post(
-            config: config, path: "/connections/\(id)/verify",
+        let response: CredentialResponse = try await postFullPath(
+            config: config, fullPath: "/v1/front/connections/\(id)/verify",
             body: [:], endpoint: L10n.string("测试连接")
         )
         return (response.ok, response.detail ?? "", response.connection)
     }
 
-    /// 断开（摘凭据）：优先走统一网关正口 /v1/front/connections/{id}/disconnect，
-    /// 404/405 时兼容回落旧伴生口 /api/companion/connections/{id}/disconnect
+    /// 断开（摘凭据）：统一网关正口 /v1/front/connections/{id}/disconnect。
+    /// 276 第 2 件：旧伴生口回落删除——/api/companion 子路径是
+    /// nginx 落穿 401 的死路，回落只会把正口的真错误换成假 401
     func disconnect(
         config: ServerConfig, id: String
     ) async throws -> CompanionConnection? {
-        do {
-            let response: CredentialResponse = try await postFullPath(
-                config: config, fullPath: "/v1/front/connections/\(id)/disconnect",
-                body: [:], endpoint: L10n.string("断开连接")
-            )
-            return response.connection
-        } catch OneDayBridgeError.recordGone {
-            let response: CredentialResponse = try await post(
-                config: config, path: "/connections/\(id)/disconnect",
-                body: [:], endpoint: L10n.string("断开连接")
-            )
-            return response.connection
-        }
+        let response: CredentialResponse = try await postFullPath(
+            config: config, fullPath: "/v1/front/connections/\(id)/disconnect",
+            body: [:], endpoint: L10n.string("断开连接")
+        )
+        return response.connection
     }
 
-    /// 删除用户自行添加的远程主机记录：优先走统一网关正口 DELETE /v1/front/connections/{id}，
-    /// 404/405 时兼容回落旧伴生口 DELETE /api/companion/connections/{id}
+    /// 删除连接记录：统一网关正口 DELETE /v1/front/connections/{id}。
+    /// 276 第 2 件：旧伴生口回落同 disconnect 一并删除（死路）
     func deleteConnection(
         config: ServerConfig, id: String
     ) async throws {
         struct DeleteResponse: Decodable { let ok: Bool }
-        do {
-            let request = try base.makeRequest(
-                config: config,
-                fullPath: "/v1/front/connections/\(id)",
-                method: "DELETE"
-            )
-            let (data, http) = try await base.performRaw(request)
-            if http.statusCode == 405 {
-                throw OneDayBridgeError.recordGone
-            }
-            try checkStatus(http, data: data, endpoint: L10n.string("删除电脑"))
-            _ = try? decoder.decode(DeleteResponse.self, from: data)
-        } catch OneDayBridgeError.recordGone {
-            let _: DeleteResponse = try await base.send(
-                config: config, path: "/connections/\(id)", method: "DELETE",
-                body: nil as [String: String]?, endpoint: L10n.string("删除电脑")
-            ) { http, data in
-                try self.checkStatus(http, data: data, endpoint: L10n.string("删除电脑"))
-            }
-        }
+        let request = try base.makeRequest(
+            config: config,
+            fullPath: "/v1/front/connections/\(id)",
+            method: "DELETE"
+        )
+        let (data, http) = try await base.performRaw(request)
+        try checkStatus(http, data: data, endpoint: L10n.string("删除电脑"))
+        _ = try? decoder.decode(DeleteResponse.self, from: data)
     }
 
     private func postFullPath<T: Decodable>(
