@@ -721,8 +721,11 @@ struct VoiceCallSheetView: View {
         let speechState = Self.speechPermissionStateNow()
         let micNeedsRequest = MicPermissionGate.action(
             for: micStatus) == .requestOnce
-        let speechNeedsRequest = DevicePermissionGate.decision(
-            for: speechState) == .requestOnce
+        // 显式限定 OneDayCore：App 层另有同名 SwiftUI
+        // 视图 DevicePermissionGate（DeviceViews），
+        // 不限定会被它遮蔽（275 首轮构建实证）
+        let speechNeedsRequest = OneDayCore.DevicePermissionGate
+            .decision(for: speechState) == .requestOnce
         if !micNeedsRequest && !speechNeedsRequest {
             settleCallPermissions(
                 micGranted: micStatus == .granted,

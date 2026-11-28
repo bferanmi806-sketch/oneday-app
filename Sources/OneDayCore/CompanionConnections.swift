@@ -24,6 +24,16 @@ public struct CompanionConnection: Codable, Equatable, Identifiable, Sendable {
     /// 非敏感展示元数据（主机/端口/系统/认证方式/公钥等，永不含密码或私钥）
     public var meta: ConnectionMeta?
 
+    /// 服务端侧生效中（275 合并接缝补定）：凭据已
+    /// 配置且最近一次验活通过——呈现层据此区分
+    /// 「服务端云电脑已在线、本机未同步钥匙」与
+    /// 「压根没配置」。v23 支线（58975d7d）引用此
+    /// 语义但定义未随五笔入册，按模型自有字段落义：
+    /// 只有验活通过才算「在线」，不拿已配置冒充
+    public var isActive: Bool {
+        configured == true && (lastVerify?.ok ?? false)
+    }
+
     public struct ConnectionMeta: Codable, Equatable, Sendable {
         public var host: String?
         public var port: Int?

@@ -331,7 +331,7 @@ struct CloudComputerDetailView: View {
 
                 if connection.provider == "reverse_node",
                    let pairing = store.latestPairings[connectionID] {
-                    let resolvedCommand = Self.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseURL)
+                    let resolvedCommand = Self.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseString)
                     Section {
                         Text(resolvedCommand)
                             .font(.system(.caption, design: .monospaced))
@@ -1116,7 +1116,7 @@ struct AddComputerView: View {
                 } else if let created {
                     if created.provider == "reverse_node",
                        let pairing = store.latestPairings[created.id] {
-                        let resolvedCommand = CloudComputerDetailView.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseURL)
+                        let resolvedCommand = CloudComputerDetailView.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseString)
                         Section {
                             Text("「\(created.name)」已创建。复制下方命令到目标机器终端运行即可自动上线：")
                                 .font(.callout)
