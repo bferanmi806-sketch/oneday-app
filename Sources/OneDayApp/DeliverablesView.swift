@@ -161,7 +161,6 @@ struct DeliverablesView: View {
         )
         return NavigationStack {
             VStack(spacing: 0) {
-                identityHeader
                 pageTitleRow
                 if searchVisible {
                     searchFieldRow
@@ -172,6 +171,11 @@ struct DeliverablesView: View {
                 } else {
                     libraryContent(snapshot)
                 }
+            }
+            // 与动态／点子／目标同挂顶栏——原先塞进
+            // VStack 会矮一截，且不进安全区顶缘
+            .safeAreaBar(edge: .top, spacing: 0) {
+                identityHeader
             }
             // 0.43.0（A11Y-V7）：「文件」Rotor——条目
             // 与行/卡标记同名对位（见 fileRotorNames-
@@ -1180,17 +1184,18 @@ struct DeliverablesView: View {
         among siblings: [WorkspaceFileEntry]
     ) {
         openHistory.record(path: entry.path)
-        if entry.mediaKind == .image {
+        let isSVG = (entry.name as NSString).pathExtension.lowercased() == "svg"
+        if entry.mediaKind == .image && !isSVG {
             let images = siblings.filter {
                 $0.mediaKind == .image
+                    && ($0.name as NSString).pathExtension.lowercased() != "svg"
             }
             viewerRoute = ImageViewerRoute(
                 entries: images,
                 initialIndex: images.firstIndex(of: entry) ?? 0
             )
         } else {
-            // §125：文本类不再从本面直达阅读页——与
-            // 聊天/文件浏览器同路先进中间页（单源壳）
+            // §125：非光栅图片（含 SVG / HTML / 文本 / Office）一律进统一打开页渲染
             previewEntry = entry
         }
     }

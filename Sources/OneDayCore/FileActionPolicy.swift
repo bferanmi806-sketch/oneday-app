@@ -156,6 +156,10 @@ public enum FileActionPolicy {
         forFileName name: String,
         mediaKind: WorkspaceFileEntry.MediaKind?
     ) -> FileItemCategory {
+        let ext = (name as NSString).pathExtension.lowercased()
+        if ext == "svg" || ext == "html" || ext == "htm" {
+            return .html
+        }
         let mediaKind = mediaKind ?? WorkspaceFileEntry(
             name: name, path: name, isDirectory: false,
             size: nil, mtime: nil, mimeType: nil
@@ -170,11 +174,9 @@ public enum FileActionPolicy {
         if DocumentTextKind.kind(forFileName: name) != nil {
             return .text
         }
-        switch (name as NSString).pathExtension.lowercased() {
+        switch ext {
         case "pdf":
             return .pdf
-        case "html", "htm":
-            return .html
         case "doc", "docx", "xls", "xlsx", "ppt", "pptx",
              "pages", "numbers", "key", "rtf", "odt", "epub":
             return .office
