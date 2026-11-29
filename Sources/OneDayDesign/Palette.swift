@@ -226,42 +226,28 @@ private func appleColor(
 }
 
 public enum Palette {
-    /// 页面底（冷纸白 #F5F8FC——对齐大厂聊天纸面层次；
-    /// 暗档挂 systemBackground＝纯黑 #000）
+    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT / Apple 原生层次；暗档挂 systemBackground）
     public static let pageBG = appleColor(
-        light: 0xF5F8FC, dark: .systemBackground
+        light: 0xFFFFFF, dark: .systemBackground
     )
-    /// 卡面（OpenMuse card #FFFFFF，ui.tsx:20；暗档
-    /// secondarySystemBackground #1C1C1E——层级步对齐
-    /// 苹果梯：#000→#1C1C1E 步幅 1.23:1，旧派生
-    /// #1B2226 步幅被压缩且全程带蓝，审计 D2）
+    /// 卡面（纯白 #FFFFFF / 暗档 secondarySystemBackground #1C1C1E）
     public static let surface = appleColor(
         light: 0xFFFFFF, dark: .secondarySystemBackground
     )
-    /// AI 底衬卡面（§503 改判：原「助手泡」#EEEEF0——
-    /// OpenMuse chat.tsx:593 旧值自本版让位给用户
-    /// 18:36 终裁的 Muse 式全宽卡：浅 #E9EAEC＝Muse
-    /// 本 App 逐像素实测、暗 #2C2C2E＝原语义三级面定
-    /// 值）。§503 起本令牌归当前主题整包辖（读主题
-    /// aiCard 行：默认款即上述两值、微信款浅档为收泡
-    /// 取样 #FFFFFF）；消费面＝助手卡本体及一切助手
-    /// 承载面（附件面板/交付卡/图片行衬底同源跟随）
+    /// AI 底衬卡面（由当前整包主题协调输出）
     public static var bubbleFill: Color {
         let theme = currentChatTheme
         return themedColor(
             light: theme.aiCardLight, dark: theme.aiCardDark
         )
     }
-    /// 字段面（OpenMuse input 底 #FFF，ui.tsx:62；暗档
-    /// 同取三级面 #2C2C2E——字段恒落在页底/卡面上、
-    /// 取高一级使输入区在两面都可辨）
+    /// 字段面
     public static let fieldFill = appleColor(
         light: 0xFFFFFF, dark: .tertiarySystemBackground
     )
-    /// 聊天表面（冷纸白，与 pageBG 同族；暗档同锚
-    /// systemBackground #000）
+    /// 聊天表面（纯净纸白 #FFFFFF / 暗档 systemBackground）
     public static let chatSurface = appleColor(
-        light: 0xF5F8FC, dark: .systemBackground
+        light: 0xFFFFFF, dark: .systemBackground
     )
     /// 聊天页背景（台账 179，OB-I1，DESIGN §391）：只供
     /// 聊天页背景层现读——默认档与 chatSurface 逐值相
@@ -278,10 +264,16 @@ public enum Palette {
             )
         case .standard:
             return chatSurface
+        case .warmPaper:
+            return themedColor(light: 0xFAF8F4, dark: 0x181715)
+        case .mistBlue:
+            return themedColor(light: 0xF4F7FB, dark: 0x11161F)
+        case .sagePaper:
+            return themedColor(light: 0xF4F8F5, dark: 0x111713)
         case .mist:
-            return themedColor(light: 0xF0F0F2, dark: 0x111113)
+            return themedColor(light: 0xF2F3F5, dark: 0x141416)
         case .slate:
-            return themedColor(light: 0xE6E6EA, dark: 0x1A1A1E)
+            return themedColor(light: 0xE8E9EC, dark: 0x1B1C20)
         case .wechatGray:
             // §503 取样值：浅 #EDEDED（WeUI --weui-
             // BG-0）；暗档无取样、沿用雾灰暗值
@@ -408,15 +400,8 @@ public enum Palette {
     /// 作深档，保其上浅字对比）
     /// 0.26.0 起主题化：值自当前主题表——默认「三狗」
     /// 行与上述旧值逐字相同，切回默认即回原貌。
+    /// 用户泡底：始终由当前大厂整包主题协调输出（不再被强调色暴力染成刺眼高饱和色块）
     public static var userBubbleFill: Color {
-        // 强调色联动（用户 2026-11-25 裁定，TG 口径）：
-        // 外观页选了预设强调色时，用户泡＝该强调色（明暗
-        // 同值），与链接/勾选/选中同源同色；未设/复位＝
-        // 当前主题气泡行（台账 197 定版，处理经 Core 解
-        // 析出口，本层不硬编码色值）
-        if let override = AppearancePreferences.accentOverride() {
-            return omColor(light: omHex(override), dark: softenedDarkAccent(override))
-        }
         let theme = currentChatTheme
         return themedColor(
             light: theme.bubbleFill(dark: false),
@@ -424,19 +409,8 @@ public enum Palette {
         )
     }
 
-    /// 用户泡上的文字（0.26.0 新增）：默认「三狗」浅
-    /// 档＝主墨 #11191C（与此前 bodyInk 呈现一致）；暗
-    /// 档＝纯白——此前泡上字走 bodyInk 暗档反演墨
-    /// #EDF1F3、对暗泡实算对比仅 4.28 压线，本版随主
-    /// 题表修正为 4.87（§53 登记）
+    /// 用户泡上的文字：与 userBubbleFill 成对取自当前整包主题，保证全档舒适可读
     public static var userBubbleText: Color {
-        // 强调色联动（用户 2026-11-25 裁定）：覆盖态下
-        // 泡字按该强调色明度自动取黑/白，保证可读；未
-        // 设/复位＝当前主题泡字行（台账 197 定版成对取
-        // 值，浅深字/暗现泡字）
-        if let override = AppearancePreferences.accentOverride() {
-            return contrastText(forHex: override)
-        }
         let theme = currentChatTheme
         return themedColor(
             light: theme.bubbleText(dark: false),

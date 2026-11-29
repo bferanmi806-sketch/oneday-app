@@ -75,17 +75,21 @@ public enum ChatBubbleStyle: String, CaseIterable, Equatable, Sendable {
 public enum ChatBackgroundStyle: String, CaseIterable, Equatable, Sendable {
     /// 跟随主题（§503）：取当前主题整包的背景行
     case theme
-    /// 自家定版（默认，与 Palette.chatSurface 同值）
+    /// 纯白纸面（默认，与 Palette.chatSurface 同值）
     case standard
+    /// 暖米纸（Claude 护眼羊皮纸色调）
+    case warmPaper
+    /// 柔雾蓝（Linear 现代冷灰蓝纸面）
+    case mistBlue
+    /// 淡鼠尾草（低饱和护眼浅绿纸面）
+    case sagePaper
     /// 雾灰：比定版深一档的浅灰
     case mist
     /// 石板：再深一档
     case slate
-    /// 微信灰（§503）：#EDEDED，微信聊天背景取样值
-    /// （WeUI --weui-BG-0）；暗档无取样、沿用雾灰暗值
+    /// 微信灰（§503）：#EDEDED，兼容存量配置
     case wechatGray
-    /// 浅灰（§503）：#F4F4F4，ChatGPT 浅面取样值；
-    /// 暗档沿用石板暗值
+    /// 浅灰（§503）：#F4F4F4，兼容存量配置
     case gptGray
     /// 点阵图案（§503）：定版底色＋低对比圆点阵
     case dots
@@ -97,10 +101,13 @@ public enum ChatBackgroundStyle: String, CaseIterable, Equatable, Sendable {
     public var displayName: String {
         switch self {
         case .theme: return "跟随主题"
-        case .standard: return "默认"
+        case .standard: return "纯白"
+        case .warmPaper: return "暖米纸"
+        case .mistBlue: return "柔雾蓝"
+        case .sagePaper: return "鼠尾草"
         case .mist: return "雾灰"
         case .slate: return "石板"
-        case .wechatGray: return "微信灰"
+        case .wechatGray: return "柔和灰"
         case .gptGray: return "浅灰"
         case .dots: return "点阵"
         case .grid: return "网格"
