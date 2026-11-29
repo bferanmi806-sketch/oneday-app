@@ -1199,7 +1199,7 @@ struct FileOpenDetailsView: View {
 /// - 基于系统原生 WKWebView，完整支持 HTML5 / CSS3 / JS / Canvas / SVG 渲染与双指缩放；
 /// - 顶部原生分段切换「预览 / 源码」，源码视图复用 NativeCodePreviewView 词法高亮与复制；
 /// - 安全导航拦截：仅放行初始文档渲染，外部 http(s) 链接交由系统 Safari 打开，防劫持。
-private struct SandboxedWebArtifactPreview: View {
+struct SandboxedWebArtifactPreview: View {
     let html: String
     let rawSource: String
     let language: String
@@ -1236,7 +1236,7 @@ private struct SandboxedWebArtifactPreview: View {
     }
 }
 
-private struct ArtifactWKWebView: UIViewRepresentable {
+struct ArtifactWKWebView: UIViewRepresentable {
     let html: String
 
     func makeCoordinator() -> Coordinator {

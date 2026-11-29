@@ -25,6 +25,8 @@ struct ChatView: View {
     /// 0.6.0 的 onOpenActivity 切格注入自此退役）
     @State var showHub = false
     @State var showPendingApprovalSheet = false
+    /// 云电脑全屏接管（实时流 / 免登直控）；对话卡与预览入口共用
+    @State var activeCloudTakeover: CloudComputerTarget?
     @State var showQuickProfilesSheet = false
     @State var showQuickConnectorsSheet = false
     @State var showContextMeterSheet = false
@@ -1142,6 +1144,15 @@ struct ChatView: View {
             PendingApprovalSheetView(store: appState.sharedHubStore())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $activeCloudTakeover) { target in
+            CloudComputerTakeoverSheet(
+                target: target,
+                onHandBackWithContext: { summary in
+                    input = summary
+                    send()
+                }
+            )
         }
 
         .sheet(isPresented: $showQuickProfilesSheet, onDismiss: {
@@ -2354,31 +2365,26 @@ struct ChatView: View {
                 }
                 return nil
             }(),
-            // 直播舱：审批/澄清/分身/待办 + 后台步骤折叠卡；
-            // 终端全文仍不进主时间线，过程进折叠卡与胶囊
+            // 直播舱：只在有「必须动手」的内容时出现——
+            // 审批 / 澄清 / 分身·待办卡 / 待发队列。
+            // 「回复中」归顶栏胶囊；停止归发送键变形；
+            // 后台 CLI 步骤不再占输入框上方（大厂口径）。
             liveRunDockVisible: (isStreaming || activeRunThreadID != nil)
                 && (activeRunApproval != nil
                     || activeRunClarify != nil
                     || !userFacingLiveToolCards.isEmpty
-                    || !backgroundLiveToolCards.isEmpty
                     || !queuedFollowUpMessages.isEmpty),
             liveRunDockView: {
                 guard (isStreaming || activeRunThreadID != nil),
                       (activeRunApproval != nil
                         || activeRunClarify != nil
                         || !userFacingLiveToolCards.isEmpty
-                        || !backgroundLiveToolCards.isEmpty
                         || !queuedFollowUpMessages.isEmpty) else { return nil }
                 let activeRunID = (activeRunThreadID ?? currentThread?.id)
                     .flatMap { appState.runLedger.entry(forThreadID: $0)?.runID }
-                let phrase = appState.liveActivityPhrase
-                    ?? assistantActivityStatus
-                    ?? "处理中"
                 return AnyView(
                     ChatLiveRunDockView(
-                        activityPhrase: phrase,
                         liveToolCards: userFacingLiveToolCards,
-                        backgroundToolCards: backgroundLiveToolCards,
                         canSteer: activeRunID != nil,
                         pendingApproval: activeRunApproval,
                         pendingClarify: activeRunClarify,
@@ -2405,7 +2411,6 @@ struct ChatView: View {
                                 )
                             }
                         },
-                        onStop: { requestRunStop() },
                         queuedMessages: queuedFollowUpMessages,
                         onQueueMessage: { text in
                             queuedFollowUpMessages.append(text)
@@ -2502,6 +2507,9 @@ struct ChatView: View {
     /// 巨链上只留一行调用——闭包内联百行语句曾
     /// 令类型检查器在链上超时，CI 实证 2026-11-20）
     func handleChatAppear() {
+        // 进对话即跟一次身份名（AI 可能已在工作区改
+        // 过 SOUL／IDENTITY，胶囊不能还挂旧名）
+        Task { await appState.refreshIdentitySurfaces(force: true) }
         // H2-a：进对话页刷新朗读可用性（节流在播
         // 放器内；拉不到保持未知、菜单先按未确认
         // 处理，不造假）
@@ -4704,6 +4712,7 @@ struct ChatView: View {
         TodoChecklistParser.parse(from: card) != nil
             || ClarifyPromptParser.parse(from: card) != nil
             || SubagentDelegationParser.parse(from: card) != nil
+            || CloudComputerActionParser.parse(from: card) != nil
             || MCPElicitationParser.parse(from: card) != nil
     }
 
@@ -5692,6 +5701,14 @@ struct ChatView: View {
                 }
             } else if let subagentCard = SubagentDelegationParser.parse(from: card) {
                 SubagentDelegationCardView(card: subagentCard)
+            } else if let cloudCard = CloudComputerActionParser.parse(from: card) {
+                CloudComputerActionCardView(card: cloudCard) {
+                    activeCloudTakeover = CloudComputerTarget(
+                        id: "live-box",
+                        boxID: nil,
+                        liveURL: ""
+                    )
+                }
             } else if let elicitation = MCPElicitationParser.parse(from: card) {
                 MCPElicitationCardView(prompt: elicitation) { responseText in
                     input = responseText
@@ -6162,6 +6179,13 @@ struct ChatView: View {
                     )
                     .modifier(messageMenu(for: entry))
                 }
+                // 云电脑实时预览卡：拦截操作网址，点进全屏接管
+                ForEach(scans.cloudComputer.targets) { target in
+                    CloudComputerChatPreviewCard(target: target) {
+                        activeCloudTakeover = target
+                    }
+                    .modifier(messageMenu(for: entry))
+                }
 
                 // 聊天可靠性包：整条裸路径的附件区——
                 // 呈现与 remoteImagePaths 行同口径（图
@@ -6330,6 +6354,24 @@ struct ChatView: View {
                     // §265（S3）：文件牌组是铬件——整行
                     // 菜单挂载面之一
                     .modifier(messageMenu(for: entry))
+                }
+                // 0.51.2：iOS 聊天页安全密码卡（优先消费结构化块，旧消息回落 [[vreq:...]] 标记）
+                if let threadID = currentThread?.id,
+                   let rowID = entry.serverRowID,
+                   let vaultBlock = appState.vaultRequestOverlay.block(
+                       threadID: threadID, serverRowID: rowID
+                   ) {
+                    VaultRequestCardView(block: vaultBlock)
+                        .modifier(messageMenu(for: entry))
+                }
+                let fallbackVaultIDs = scans.vaultRequest.requestIDs.filter {
+                    !vaultCoveredRequestIDs.contains($0)
+                }
+                if !fallbackVaultIDs.isEmpty {
+                    ForEach(fallbackVaultIDs, id: \.self) { reqID in
+                        VaultRequestCardView(requestID: reqID)
+                            .modifier(messageMenu(for: entry))
+                    }
                 }
                 // §441：选择框挂气泡下方随行滚动（与
                 // 审批卡的输入栏上方固定面分工不同）；
@@ -7714,19 +7756,11 @@ struct ChatView: View {
     /// 里（服务端原因已由 openServerSession 写进
     /// errorMessage），本行只承动作：重试（以原出处
     /// 重走 runImport）与关闭
-    /// 同步状态行（§331，会话头安静标记）：当前线
-    /// 程历史未同步完/种子有欠账时在发送区上方给
-    /// 一行小字——事实可见、不弹窗、不带按钮（重
-    /// 试由后台调度自理，用户无事可做就不许给动
-    /// 作）。文案口径：未同步完带进度（已载入 N/
-    /// 共 M 条，M 未知时只报 N）；种子仅文本落定
-    /// 是这条线程的长久事实、常驻呈现，不许把「仅
-    /// 文本」冒充全量同步。2026-11-22 抽屉量测对
-    /// 齐包订正：仅本地保留（.localOnly）的常驻文
-    /// 案「部分早期历史仅保存在本机」按用户亲令整
-    /// 句删除——该状态用户同样无事可做、常驻一行
-    /// 只是长期占位（状态与同步逻辑本体不动，落
-    /// 定时的一次性通知保留）
+    /// 同步状态行：只报**进行中／失败**（大厂＋§140
+    /// 提示纪律）。成功态（已同步／仅文本／仅本地）
+    /// 一律静默——用户无事可做就不占发送区上方。
+    /// 状态机与后台重试逻辑不动；设置页「主线会话」
+    /// 仍可查详细同步事实。
     @ViewBuilder
     var historySyncBar: some View {
         if let thread = currentThread,
@@ -7759,14 +7793,7 @@ struct ChatView: View {
             return "本地历史同步中…"
         case .failed:
             return "本地历史同步失败，稍后自动重试"
-        case .localOnly:
-            // 2026-11-22：常驻文案按用户亲令删除
-            // （见 historySyncBar 注）——状态本体与
-            // 同步逻辑不动，本行只是不再呈现
-            return nil
-        case .syncedTextOnly:
-            return "本地历史已同步（仅文本）"
-        case .notOwed, .serverHeld:
+        case .localOnly, .syncedTextOnly, .notOwed, .serverHeld:
             return nil
         }
     }
@@ -10249,6 +10276,9 @@ struct ComposerBarLayout: Layout {
             items: unseen, into: thread, context: modelContext
         )
         try? modelContext.save()
+        if Self.richItemsAffectFileLibrary(unseen) {
+            appState.noteFileLibraryChanged()
+        }
     }
 
     /// 打开服务端会话的结果（0.36.29）：频道消费口
@@ -10288,6 +10318,34 @@ struct ComposerBarLayout: Layout {
         SessionHistoryInserter.insert(
             messages: messages, into: thread, context: modelContext
         )
+        let items = SessionHistoryImport.richItems(from: messages)
+        if !messages.flatMap(\.attachments).isEmpty
+            || Self.richItemsAffectFileLibrary(items) {
+            appState.noteFileLibraryChanged()
+        }
+    }
+
+    /// 历史富内容项是否含进资源库的聊天交付
+    static func richItemsAffectFileLibrary(
+        _ items: [SessionHistoryImport.RichItem]
+    ) -> Bool {
+        for item in items {
+            if !item.imagePaths.isEmpty || !item.fileRefs.isEmpty {
+                return true
+            }
+            let scans = EntryScanMemo.scans(
+                entryID: UUID(),
+                content: item.content,
+                remoteImagePaths: item.imagePaths
+            )
+            if !scans.delivery.deliveryIDs.isEmpty
+                || !scans.media.imagePaths.isEmpty
+                || !scans.standalonePaths.isEmpty
+                || !scans.inlineCandidates.isEmpty {
+                return true
+            }
+        }
+        return false
     }
 
     func openServerSession(

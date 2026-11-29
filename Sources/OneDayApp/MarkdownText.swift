@@ -248,46 +248,80 @@ struct MarkdownText: View {
 
     /// 代码块：头行左语言标（小字次墨，无标不占位）＋
     /// 右复制钮；正文轻量高亮（Core CodeHighlight 五
-    /// 类词法），横向可滚（长行不折行撑版），文字可选
+    /// 类词法），横向可滚（长行不折行撑版），文字可选；
+    /// 若为 HTML / SVG 代码块，提供内联沙盒实时预览与全屏查看
+    @ViewBuilder
     private func codeView(_ code: String, language: String?) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-            HStack(alignment: .center) {
-                if let language {
-                    Text(language)
-                        .font(.meta)
-                        .foregroundStyle(Palette.inkSecondaryOnFill)
-                }
-                Spacer(minLength: 0)
-                CopyButton(text: code)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(
-                    findHighlighted(
-                        highlighted(code, language: language),
-                        code: code
-                    )
+        if let webKind = Self.renderableWebKind(code: code, language: language) {
+            InlineWebCodeBlockCard(
+                code: code,
+                language: language ?? webKind.rawValue,
+                kind: webKind,
+                highlightedCode: findHighlighted(
+                    highlighted(code, language: language),
+                    code: code
                 )
-                .textSelection(.enabled)
-            }
-            // 右滑引用排除区（0.36.26 §95）：本区横
-            // 滑归代码横滚，起始点落在此不触发本行
-            // 右滑引用（SwipeReplyModifier 同款）
-            .swipeReplyExcluded()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(OneDayMetrics.spacingSM)
-        // §334（台账 191）：块面改 codeFill 次档——
-        // 正文进泡后本块是「泡中块」：fieldFill 暗档
-        // 与泡面同值 #2C2C2E、块界会整块消失；
-        // codeFill 本是在册代码面令牌（浅 #E2E4E7／
-        // 暗 secondarySystemFill 压泡面合成 ≈(68,68,
-        // 72)），且高亮三色对比账正以它为基面实算
-        .background(
-            Palette.codeFill,
-            in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.codeCorner
             )
-        )
+        } else {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                HStack(alignment: .center) {
+                    if let language {
+                        Text(language)
+                            .font(.meta)
+                            .foregroundStyle(Palette.inkSecondaryOnFill)
+                    }
+                    Spacer(minLength: 0)
+                    CopyButton(text: code)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(
+                        findHighlighted(
+                            highlighted(code, language: language),
+                            code: code
+                        )
+                    )
+                    .textSelection(.enabled)
+                }
+                // 右滑引用排除区（0.36.26 §95）：本区横
+                // 滑归代码横滚，起始点落在此不触发本行
+                // 右滑引用（SwipeReplyModifier 同款）
+                .swipeReplyExcluded()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(OneDayMetrics.spacingSM)
+            // §334（台账 191）：块面改 codeFill 次档——
+            // 正文进泡后本块是「泡中块」：fieldFill 暗档
+            // 与泡面同值 #2C2C2E、块界会整块消失；
+            // codeFill 本是在册代码面令牌（浅 #E2E4E7／
+            // 暗 secondarySystemFill 压泡面合成 ≈(68,68,
+            // 72)），且高亮三色对比账正以它为基面实算
+            .background(
+                Palette.codeFill,
+                in: RoundedRectangle(
+                    cornerRadius: OneDayMetrics.codeCorner
+                )
+            )
+        }
+    }
+
+    enum RenderableWebKind: String {
+        case html
+        case svg
+    }
+
+    private static func renderableWebKind(code: String, language: String?) -> RenderableWebKind? {
+        let lang = (language ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard trimmed.count >= 24 else { return nil }
+        if lang == "svg" || (trimmed.hasPrefix("<svg") && trimmed.contains("</svg>")) {
+            return .svg
+        }
+        if lang == "html" || lang == "htm"
+            || trimmed.hasPrefix("<!doctype html")
+            || (trimmed.hasPrefix("<html") && trimmed.contains("</html>")) {
+            return .html
+        }
+        return nil
     }
 
     /// §503：代码块查找着色——词法拼装的属性串字
@@ -895,4 +929,129 @@ private enum HighlightrCache {
     }
 }
 #endif
+
+// MARK: - 聊天页 HTML / SVG 沙盒内联预览卡（支持「预览 / 源码」切换与全屏交互查看）
+
+private struct InlineWebCodeBlockCard: View {
+    let code: String
+    let language: String
+    let kind: MarkdownText.RenderableWebKind
+    let highlightedCode: AttributedString
+
+    @State private var showPreview = true
+    @State private var showFullscreen = false
+
+    private var preparedHTML: String {
+        switch kind {
+        case .svg:
+            return """
+            <!doctype html>
+            <html>
+            <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+            <style>
+              html, body {
+                margin: 0; padding: 12px; width: 100%; height: 100%;
+                box-sizing: border-box;
+                display: flex; align-items: center; justify-content: center;
+                background: #FFFFFF;
+                overflow: hidden;
+              }
+              svg { max-width: 100%; max-height: 100%; height: auto; display: block; }
+            </style>
+            </head>
+            <body>\(code)</body>
+            </html>
+            """
+        case .html:
+            return code
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Label(
+                    kind == .svg ? "SVG" : "HTML",
+                    systemImage: kind == .svg ? "sparkles.rectangle.stack" : "globe"
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.inkSecondaryOnFill)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.18)) {
+                        showPreview.toggle()
+                    }
+                } label: {
+                    Text(showPreview ? "源码" : "预览")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Palette.surface, in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Haptics.selection()
+                    showFullscreen = true
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.inkSecondaryOnFill)
+                        .frame(width: 26, height: 26)
+                        .background(Palette.surface, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("全屏预览")
+
+                CopyButton(text: code)
+            }
+
+            if showPreview {
+                ArtifactWKWebView(html: preparedHTML)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: kind == .svg ? 220 : 280)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    }
+                    .swipeReplyExcluded()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(highlightedCode)
+                        .textSelection(.enabled)
+                }
+                .swipeReplyExcluded()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(OneDayMetrics.spacingSM)
+        .background(
+            Palette.codeFill,
+            in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
+        )
+        .sheet(isPresented: $showFullscreen) {
+            NavigationStack {
+                SandboxedWebArtifactPreview(
+                    html: preparedHTML,
+                    rawSource: code,
+                    language: language
+                )
+                .navigationTitle(kind == .svg ? "SVG 预览" : "HTML 预览")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { showFullscreen = false }
+                    }
+                }
+            }
+        }
+    }
+}
 
