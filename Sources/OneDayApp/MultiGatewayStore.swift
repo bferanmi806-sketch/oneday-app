@@ -96,46 +96,38 @@ struct MultiGatewaySection: View {
         Section {
             ForEach(store.instances) { item in
                 let isActive = item.serverAddress == appState.config?.baseString
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(
-                        symbol: isActive ? "checkmark.circle.fill" : "server.rack",
-                        color: isActive ? Palette.tintGreenInk : Palette.tintSkyInk
-                    )
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
+                Button {
+                    if !isActive {
+                        Task { await switchTo(item) }
+                    }
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(item.name)
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
-                            if isActive {
-                                SettingsStatusPill(text: "当前", tone: .healthy)
-                            }
-                        }
-                        Text(item.serverAddress)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        if !item.note.isEmpty {
-                            Text(item.note)
-                                .font(.caption2)
-                                .foregroundStyle(Palette.inkMuted)
+                            Text(item.serverAddress)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer(minLength: OneDayMetrics.spacingS)
+                        if switchingID == item.id {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else if isActive {
+                            Image(systemName: "checkmark")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.primary)
                         }
                     }
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    if switchingID == item.id {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else if !isActive {
-                        Button("切换") {
-                            Task { await switchTo(item) }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
+                    .padding(.vertical, 8)
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .buttonStyle(.plain)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !isActive {
                         Button("删除", role: .destructive) {
@@ -154,22 +146,24 @@ struct MultiGatewaySection: View {
                 showAddSheet = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "plus.circle.fill", color: Palette.primary)
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Palette.primary)
                     Text("添加网关实例")
-                        .font(.rowTitleL.weight(.medium))
+                        .font(.rowTitleL)
                         .foregroundStyle(Palette.primary)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         } header: {
-            SettingsSectionHeader("多网关实例切换")
+            SettingsSectionHeader("已保存网关")
         } footer: {
             if let switchError {
                 Text(switchError)
                     .font(.footnote)
                     .foregroundStyle(Palette.danger)
             } else {
-                Text("支持在自宅 Mac、云端 VPS、团队测试服等多台 Hermes 网关之间一键热切换。")
+                Text("支持在自宅 Mac、云端 VPS、团队测试服等多台 Hermes 网关之间一键切换。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }

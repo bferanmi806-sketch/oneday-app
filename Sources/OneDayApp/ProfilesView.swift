@@ -52,60 +52,38 @@ struct ProfilesView: View {
     var body: some View {
         List {
             if !profiles.isEmpty {
-                // 0.3.7 卡 7：摘要卡——当前档案名＋「使用中」
-                if let activeName {
-                    Section {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            Text(activeName)
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Spacer()
-                            Text("使用中")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.successText)
-                        }
-                        .padding(.horizontal, OneDayMetrics.spacingM)
-                        .frame(minHeight: OneDayMetrics.rowHeight)
-                    } header: {
-                        SettingsSectionHeader("现在用的")
-                    }
-                    .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
-                }
                 Section {
                     ForEach(profiles) { profile in
                         profileRow(profile)
                     }
                 } header: {
-                    SettingsSectionHeader("全部分身与档案")
+                    SettingsSectionHeader("配置档案")
                 } footer: {
-                    Text("每个分身拥有独立的 SOUL.md 人设、模型、技能与记忆库；长按可导出分身包跨机分发，或通过新建快速克隆出专业分身。")
-                        .font(.caption)
+                    Text("每个档案拥有独立的人设、模型、技能与记忆库；长按可导出档案包或删除。")
+                        .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
-                // 人设组（台账 198 收敛 S12）：当前档
-                // 案的人设在设置内的正式入口——行本
-                // 体是就绪闸门（PersonaEntryRow），
-                // 点达既有 SoulEditorView、不新建编辑器
+
                 Section {
                     PersonaEntryRow()
                 } header: {
-                    SettingsSectionHeader("人设")
+                    SettingsSectionHeader("当前档案人设")
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else if let errorMessage {
                 Section {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                         InlineError(errorMessage)
                         Button("重试") { Task { await load() } }
-                            .buttonStyle(.odSecondary)
-                            .padding(.top, OneDayMetrics.spacingSM)
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.primary)
                     }
+                    .padding(.vertical, OneDayMetrics.spacingS)
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
@@ -115,30 +93,11 @@ struct ProfilesView: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
-            // 新建/导入动作行（P10）
-            Section {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    Button {
-                        showCreateSheet = true
-                    } label: {
-                        Label("新建档案", systemImage: "plus")
-                    }
-                    .buttonStyle(.odSecondary)
-                    Button {
-                        showImportSheet = true
-                    } label: {
-                        Label("导入档案", systemImage: "square.and.arrow.down")
-                    }
-                    .buttonStyle(.odSecondary)
-                    Spacer()
-                }
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
             if let notice {
                 Section {
                     Text(notice)
@@ -155,6 +114,25 @@ struct ProfilesView: View {
         .background(Palette.settingsBG)
         .navigationTitle("配置档案")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        showCreateSheet = true
+                    } label: {
+                        Label("新建档案", systemImage: "plus")
+                    }
+                    Button {
+                        showImportSheet = true
+                    } label: {
+                        Label("导入档案", systemImage: "square.and.arrow.down")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("新建或导入档案")
+            }
+        }
         .refreshable { await load() }
         .task { await load() }
         .confirmationDialog(
@@ -228,68 +206,54 @@ struct ProfilesView: View {
 
     private func profileRow(_ profile: ProfileItem) -> some View {
         let isActive = profile.name == activeName
-        return Button {
-            if !isActive {
-                pendingSwitch = profile
-            }
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                Image(systemName: isActive ? "person.crop.circle.badge.checkmark" : "person.crop.circle.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(isActive ? Palette.tintSkyInk : Palette.tintLavenderInk)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        isActive ? Palette.tintSky : Palette.tintLavender,
-                        in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusTile, style: .continuous)
-                    )
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                    HStack(spacing: OneDayMetrics.spacingXS) {
-                        Text(profile.name)
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        if profile.isDefault == true {
-                            Text("默认")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(Palette.inkSecondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Palette.fillTertiary, in: Capsule())
+        return HStack(spacing: OneDayMetrics.spacingSM) {
+            Button {
+                if !isActive {
+                    pendingSwitch = profile
+                }
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(profile.name)
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            if profile.isDefault == true {
+                                Text("默认")
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkMuted)
+                            }
                         }
+                        Text(subtitle(profile))
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
                     }
-                    Text(subtitle(profile))
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    if isActive {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Palette.primary)
+                    }
                 }
-                Spacer(minLength: OneDayMetrics.spacingS)
-                if isActive {
-                    Text("使用中")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.successText)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Palette.tintGreen, in: Capsule())
-                }
-                Button {
-                    editingProfile = profile
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
-                        .padding(6)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("编辑分身 \(profile.name)")
+                .padding(.vertical, 8)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, OneDayMetrics.spacingM)
-            .padding(.vertical, OneDayMetrics.spacingS)
-            .frame(minHeight: OneDayMetrics.rowHeight)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            Button {
+                editingProfile = profile
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("编辑档案 \(profile.name)")
         }
-        .buttonStyle(.odPressable)
         .contextMenu {
             Button("编辑分身配置与专属模型") {
                 editingProfile = profile
@@ -1109,8 +1073,7 @@ private struct PersonaEntryRow: View {
                     }
                     .font(.rowTitleL)
                 }
-                .padding(.horizontal, OneDayMetrics.spacingM)
-                .frame(minHeight: OneDayMetrics.rowHeight)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             } else {
                 HStack(spacing: OneDayMetrics.spacingS) {
@@ -1119,23 +1082,16 @@ private struct PersonaEntryRow: View {
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.inkSecondary)
                 }
-                .padding(.horizontal, OneDayMetrics.spacingM)
-                .frame(minHeight: OneDayMetrics.rowHeight)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .task { await store.loadIdentityIfNeeded() }
             }
         }
     }
 
     private var rowLabel: some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            Text("编辑人设")
-                .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
-            Spacer(minLength: OneDayMetrics.spacingS)
-            DisclosureChevron(font: .system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
-        }
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .frame(minHeight: OneDayMetrics.rowHeight)
-        .contentShape(Rectangle())
+        Text("编辑人设")
+            .font(.rowTitleL)
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, minHeight: OneDayMetrics.settingsRowHeight, alignment: .leading)
     }
 }

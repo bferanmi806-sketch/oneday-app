@@ -251,7 +251,7 @@ struct SettingsView: View {
                 case .vault:
                     EnvVarsView()
                 case .cloudComputers:
-                    ConnectorsView()
+                    CloudComputerSettingsView()
                 case .agentWorkspace:
                     agentWorkspaceView
                 case .proactiveAutomation:
@@ -409,10 +409,11 @@ struct SettingsView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 2. 扩展（面向用户的两大直观能力：连接器 + 技能）
+    // MARK: - 2. 扩展（面向用户的三大直观能力：云电脑 + 连接器 + 技能）
 
     private var serverAndSecuritySection: some View {
         Section {
+            navRow(icon: "desktopcomputer", title: L10n.string("云电脑"), route: .cloudComputers)
             navRow(icon: "cable.connector", title: L10n.string("连接器"), route: .agent(.mcp))
             navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
         } header: {

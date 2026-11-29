@@ -124,45 +124,47 @@ struct LearningMemorySection: View {
     @State private var selectedNode: LearningNode?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("它记住的事")
-                .padding(.bottom, OneDayMetrics.spacingXS)
-
+        Group {
             switch store.loadState {
             case .loading:
-                loadingRow
-            case .failed(let message):
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                    InlineError(message)
-                    Button("重试") {
-                        Task { await store.load(appState: appState) }
+                Section {
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        ProgressView()
+                        Text("正在读取它记住的事…")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
                     }
-                    .buttonStyle(.odSecondary)
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                } header: {
+                    SettingsSectionHeader("它记住的事")
                 }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            case .failed(let message):
+                Section {
+                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                        InlineError(message)
+                        Button("重试") {
+                            Task { await store.load(appState: appState) }
+                        }
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.primary)
+                    }
+                    .padding(.vertical, OneDayMetrics.spacingS)
+                } header: {
+                    SettingsSectionHeader("它记住的事")
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
             case .ready:
                 readyContent
             }
-            if let notice = store.notice {
-                Text(notice)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .padding(.top, OneDayMetrics.spacingS)
-            }
         }
-        .padding(.bottom, OneDayMetrics.sectionOuterSpacing)
         .sheet(item: $selectedNode) { node in
             LearningNodeDetailView(store: store, node: node)
         }
-    }
-
-    private var loadingRow: some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
-            ProgressView()
-            Text("正在读取它记住的事…")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-        }
-        .padding(.vertical, OneDayMetrics.spacingS)
     }
 
     @ViewBuilder
@@ -170,46 +172,56 @@ struct LearningMemorySection: View {
         let memoryNodes = store.graph.memoryNodes
         let skillNodes = store.graph.skillNodes
         if memoryNodes.isEmpty && skillNodes.isEmpty {
-            EmptyState(
-                icon: "brain",
-                title: "还没有记住什么",
-                message: "它还没有积累长期记忆、也没学会新技能；聊得多了，这里会慢慢长出来。"
-            )
+            Section {
+                VStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundStyle(Palette.inkMuted)
+                    Text("还没有积累经验")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Text("聊得多了，它记住的要点和学会的技能会自动整理在这里。")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, OneDayMetrics.spacingL)
+            } header: {
+                SettingsSectionHeader("它记住的事")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
             if !memoryNodes.isEmpty {
-                groupTitle("记住的事")
-                groupCard {
+                Section {
                     ForEach(memoryNodes) { node in
-                        if node.id != memoryNodes.first?.id { Divider() }
                         memoryRow(node)
                     }
+                } header: {
+                    SettingsSectionHeader("记住的事")
                 }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             if !skillNodes.isEmpty {
-                groupTitle("学会的技能")
-                    .padding(.top, OneDayMetrics.spacingM)
-                groupCard {
+                Section {
                     ForEach(skillNodes) { node in
-                        if node.id != skillNodes.first?.id { Divider() }
                         skillRow(node)
                     }
+                } header: {
+                    SettingsSectionHeader("学会的技能")
+                } footer: {
+                    if let notice = store.notice {
+                        Text(notice)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
                 }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
-    }
-
-    private func groupTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.ink)
-            .padding(.bottom, OneDayMetrics.spacingXS)
-    }
-
-    private func groupCard<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 0) { content() }
-            .odGroup()
     }
 
     private func memoryRow(_ node: LearningNode) -> some View {
@@ -217,35 +229,35 @@ struct LearningMemorySection: View {
         return Button {
             selectedNode = node
         } label: {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(memoryRowTitle(node, card: card))
-                    .font(.body.weight(.medium))
+                    .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 if let body = card?.body, !body.isEmpty {
                     Text(body)
-                        .font(.subheadline)
+                        .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(2)
                 }
                 Text(memoryMetaLine(node, card: card))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(Palette.inkMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, OneDayMetrics.spacingS)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.odPressable)
+        .buttonStyle(.plain)
     }
 
     private func skillRow(_ node: LearningNode) -> some View {
         Button {
             selectedNode = node
         } label: {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(node.label)
-                    .font(.body.weight(.medium))
+                    .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Text(skillMetaLine(node))
@@ -253,14 +265,12 @@ struct LearningMemorySection: View {
                     .foregroundStyle(Palette.inkSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, OneDayMetrics.spacingS)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.odPressable)
+        .buttonStyle(.plain)
     }
 
-    /// 记忆行标题：卡标题优先（图谱组装的块首行），
-    /// 卡缺失/标题空退回节点 label
     private func memoryRowTitle(
         _ node: LearningNode, card: LearningMemoryCard?
     ) -> String {
@@ -268,8 +278,6 @@ struct LearningMemorySection: View {
         return node.label
     }
 
-    /// 记忆行小字：来源人话＋时刻（来源："profile"
-    /// ＝关于你、"memory"＝它的备忘）
     private func memoryMetaLine(
         _ node: LearningNode, card: LearningMemoryCard?
     ) -> String {
@@ -282,12 +290,24 @@ struct LearningMemorySection: View {
         return parts.joined(separator: " · ")
     }
 
-    /// 技能行小字：分类＋用过几次＋时刻（分类是服
-    /// 务端原样短词，属内容不是系统量、照原样出）
+    private func localizedCategory(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "skills", "general": return "通用技能"
+        case "productivity": return "效率协作"
+        case "autonomous-ai-agents", "agents": return "智能体能力"
+        case "development", "coding", "engineering": return "开发工程"
+        case "research", "analysis": return "信息调研"
+        case "creative", "writing": return "内容创作"
+        case "media", "design": return "设计媒体"
+        case "devops", "ops": return "运维部署"
+        default: return raw
+        }
+    }
+
     private func skillMetaLine(_ node: LearningNode) -> String {
         var parts: [String] = []
         if let category = node.category, !category.isEmpty {
-            parts.append(category)
+            parts.append(localizedCategory(category))
         }
         if node.useCount > 0 {
             parts.append("用过 \(node.useCount) 次")

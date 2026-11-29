@@ -16,20 +16,13 @@ struct MemoryView: View {
     @State private var learningStore = LearningGraphStore()
     @State private var showMemoryEditorSheet = false
     @State private var showMemoryRewindSheet = false
+    @State private var showCreateMemorySheet = false
 
     var body: some View {
         List {
-            Section {
-                MemoryEntriesSection(store: memoriesStore)
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            MemoryEntriesSection(store: memoriesStore)
 
-            Section {
-                LearningMemorySection(store: learningStore)
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            LearningMemorySection(store: learningStore)
 
             if let status {
                 builtinSection(status)
@@ -71,6 +64,20 @@ struct MemoryView: View {
         .background(Palette.settingsBG)
         .navigationTitle("记忆")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if memoriesStore.loadState == .ready && memoriesStore.memoryGateEnabled != false {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.selection()
+                        memoriesStore.clearProposeError()
+                        showCreateMemorySheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("新建记忆")
+                }
+            }
+        }
         .refreshable {
             await load()
             await memoriesStore.load(appState: appState)
@@ -80,6 +87,9 @@ struct MemoryView: View {
             await load()
             await memoriesStore.loadIfNeeded(appState: appState)
             await learningStore.loadIfNeeded(appState: appState)
+        }
+        .sheet(isPresented: $showCreateMemorySheet) {
+            MemoryEntryEditorView(store: memoriesStore, mode: .create)
         }
         .sheet(isPresented: $showMemoryEditorSheet) {
             MemoryMarkdownEditorSheet(appState: appState) {
@@ -322,14 +332,6 @@ struct MemoryProviderConfigView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "brain.head.profile",
-                tint: .purple,
-                title: provider.name,
-                subtitle: "配置外接记忆引擎参数或切换为当前默认提供方。",
-                statusText: isActive ? "使用中" : (provider.available == true ? "可用" : "不可用"),
-                statusTone: isActive ? .healthy : (provider.available == true ? .neutral : .warning)
-            )
             statusGroup
             if let config, !config.fields.isEmpty {
                 fieldsGroup(config)

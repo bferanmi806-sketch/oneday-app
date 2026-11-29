@@ -149,21 +149,54 @@ struct ServerVersionSection: View {
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
         } else {
-            SettingsValueRow(symbol: "tag", tint: .blue, title: "当前版本", value: versionText)
-            SettingsValueRow(
-                symbol: "calendar", tint: .indigo,
-                title: "发布日期",
-                value: store.statusFailed
-                    ? "拉取失败" : store.facts.releaseDateText
+            versionRow("当前版本", value: versionText)
+            versionRow(
+                "发布日期",
+                value: store.statusFailed ? "—" : store.facts.releaseDateText
             )
-            SettingsValueRow(
-                symbol: "gearshape.2", tint: .secondary,
-                title: "配置版本",
-                value: store.statusFailed
-                    ? "拉取失败" : store.facts.configVersionText
+            versionRow(
+                "配置版本",
+                value: store.statusFailed ? "—" : store.facts.configVersionText
             )
-            SettingsValueRow(symbol: "checkmark.seal", tint: .green, title: "更新回执", value: receiptText)
+            if case .present(let text) = store.receiptState {
+                versionRow("更新记录", value: text)
+            } else {
+                Button {
+                    Task { await store.load(appState: appState) }
+                } label: {
+                    HStack {
+                        Text("检查更新")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.primary)
+                        Spacer()
+                        if store.isLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else if case .absent = store.receiptState {
+                            Text("暂无更新记录")
+                                .font(.rowSubtitle)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .disabled(store.isLoading)
+            }
         }
+    }
+
+    private func versionRow(_ title: String, value: String) -> some View {
+        LabeledContent {
+            Text(value)
+                .font(.rowSubtitle)
+                .foregroundStyle(Palette.inkSecondary)
+                .lineLimit(1)
+        } label: {
+            Text(title)
+                .font(.rowTitleL)
+                .foregroundStyle(Palette.ink)
+        }
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 
     @ViewBuilder
