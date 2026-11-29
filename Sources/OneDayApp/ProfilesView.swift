@@ -59,7 +59,7 @@ struct ProfilesView: View {
                 } header: {
                     SettingsSectionHeader("配置档案")
                 } footer: {
-                    Text("每个档案拥有独立的人设、模型、技能与记忆库；长按可导出档案包或删除。")
+                    Text("每个档案拥有独立的人设、模型、技能与记忆库；左滑可删除或导出档案包（当前使用中与默认档案不可删除）。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
@@ -254,22 +254,37 @@ struct ProfilesView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("编辑档案 \(profile.name)")
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !isActive && profile.isDefault != true {
+                Button(role: .destructive) {
+                    Haptics.impact(.light)
+                    deleteTarget = profile
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            }
+            Button {
+                Haptics.selection()
+                exportingProfile = profile
+            } label: {
+                Label("导出", systemImage: "square.and.arrow.up")
+            }
+            .tint(Palette.inkSecondary)
+        }
         .contextMenu {
-            Button("编辑分身配置与专属模型") {
+            Button("编辑档案配置与专属模型") {
                 editingProfile = profile
             }
             if !isActive {
-                Button("切换到此分身") {
+                Button("切换到此档案") {
                     pendingSwitch = profile
                 }
             }
-            Button("导出分身包") {
+            Button("导出档案包") {
                 exportingProfile = profile
             }
-            // 当前档案与默认档案不给删：删当前会让服务端
-            // 无档案可用，删默认没有退路
             if !isActive && profile.isDefault != true {
-                Button("删除分身", role: .destructive) {
+                Button("删除档案", role: .destructive) {
                     deleteTarget = profile
                 }
             }
