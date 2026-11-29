@@ -1173,139 +1173,327 @@ private struct AddCustomMCPServerSheet: View {
     }
 }
 
-// MARK: - MCP 目录安装表（透明展示命令/地址 + 必填环境变量表单）
+// MARK: - 连接器一键授权底弹页（对标大厂授权确认卡：品牌大图标 + 3条权益说明 + 蓝渐变「连接」一键拉起网页 OAuth）
 
 private struct MCPCatalogInstallSheet: View {
     let entry: MCPCatalogEntry
     let facade: ConnectorsFacade
     let appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     @State private var envValues: [String: String] = [:]
-    @State private var enableAfterInstall = true
+    @State private var isConnecting = false
+    @State private var statusMessage: String?
+    @State private var errorMessage: String?
+    @State private var oauthPollTask: Task<Void, Never>?
 
-    private var isInstalling: Bool {
-        facade.installingCatalog.contains(entry.name)
+    private var displayName: String {
+        ConnectorBrandStyle.displayName(for: entry.name)
     }
 
-    private var canInstall: Bool {
+    private var subtitleText: String {
+        let desc = entry.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return desc.isEmpty ? ConnectorBrandStyle.defaultDescription(for: entry.name) : desc
+    }
+
+    private var canConnect: Bool {
+        guard !isConnecting, !facade.installingCatalog.contains(entry.name) else { return false }
         for spec in entry.requiredEnv where spec.required {
             let value = envValues[spec.name]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if value.isEmpty { return false }
         }
-        return !isInstalling
+        return true
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("服务说明") {
-                    if !entry.description.isEmpty {
-                        Text(entry.description)
-                            .font(.subheadline)
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 22) {
+                    // 顶部品牌图标 + 标题 + 一句话说明
+                    VStack(spacing: 10) {
+                        ConnectorBrandBadge(name: entry.name, size: 56)
+                            .padding(.top, 26)
+
+                        Text(displayName)
+                            .font(.title2.weight(.bold))
                             .foregroundStyle(Palette.ink)
-                    }
-                    if let transport = entry.transport, !transport.isEmpty {
-                        LabeledContent("传输协议", value: transport.uppercased())
-                    }
-                    if let url = entry.url, !url.isEmpty {
-                        LabeledContent("接口地址") {
-                            Text(url)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                    if let cmd = entry.commandLine {
-                        LabeledContent("启动命令") {
-                            Text(cmd)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                }
+                            .multilineTextAlignment(.center)
 
-                if !entry.requiredEnv.isEmpty {
-                    Section("所需凭据与环境变量") {
-                        ForEach(entry.requiredEnv) { spec in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(spec.name)
-                                        .font(.caption.monospaced().weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
-                                    if spec.required {
-                                        Text("必填")
-                                            .font(.caption2)
-                                            .foregroundStyle(Palette.danger)
+                        if !subtitleText.isEmpty {
+                            Text(subtitleText)
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 12)
+                        }
+                    }
+
+                    // 三条大厂标准权限与安全说明
+                    VStack(alignment: .leading, spacing: 18) {
+                        consentFeatureRow(
+                            symbol: "sparkles",
+                            title: "随时获取最新内容",
+                            detail: "OneDay 会按你的指令读取 \(displayName) 中的最新信息，帮助你高效处理日常工作。"
+                        )
+                        consentFeatureRow(
+                            symbol: "slider.horizontal.3",
+                            title: "你可以选择 OneDay 能执行的操作",
+                            detail: "默认情况下，OneDay 会先询问确认，再执行涉及写入或修改的操作。你随时可以在设置中管理权限或断开连接。"
+                        )
+                        consentFeatureRow(
+                            symbol: "eye",
+                            title: "时刻保持关注",
+                            detail: "OneDay 可能会按流程自动执行操作，请留意审批提示。所有数据仅在你的 Hermes 服务器与 \(displayName) 之间流转。"
+                        )
+                    }
+                    .padding(.top, 4)
+
+                    // 仅当该服务明确需要 API Key / 凭据时才展示极简输入框
+                    if !entry.requiredEnv.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(entry.requiredEnv) { spec in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Text(spec.prompt.isEmpty ? spec.name : spec.prompt)
+                                            .font(.footnote.weight(.medium))
+                                            .foregroundStyle(Palette.ink)
+                                        if spec.required {
+                                            Text("必填")
+                                                .font(.caption2)
+                                                .foregroundStyle(Palette.danger)
+                                        }
                                     }
-                                }
-                                if !spec.prompt.isEmpty {
-                                    Text(spec.prompt)
-                                        .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
-                                }
-                                let binding = Binding<String>(
-                                    get: { envValues[spec.name] ?? "" },
-                                    set: { envValues[spec.name] = $0 }
-                                )
-                                if spec.looksSecret {
-                                    SecureField("输入 \(spec.name)", text: binding)
-                                        .autocorrectionDisabled()
-                                        .textInputAutocapitalization(.never)
-                                } else {
-                                    TextField("输入 \(spec.name)", text: binding)
-                                        .autocorrectionDisabled()
-                                        .textInputAutocapitalization(.never)
+                                    let binding = Binding<String>(
+                                        get: { envValues[spec.name] ?? "" },
+                                        set: { envValues[spec.name] = $0 }
+                                    )
+                                    Group {
+                                        if spec.looksSecret {
+                                            SecureField("输入 \(spec.name)", text: binding)
+                                        } else {
+                                            TextField("输入 \(spec.name)", text: binding)
+                                        }
+                                    }
+                                    .font(.subheadline)
+                                    .autocorrectionDisabled()
+                                    .textInputAutocapitalization(.never)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 44)
+                                    .background(Palette.settingsBG, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                             }
-                            .padding(.vertical, 2)
                         }
                     }
-                }
 
-                Section {
-                    Toggle("安装后立即启用", isOn: $enableAfterInstall)
+                    // 实时授权状态或错误提示
+                    if let statusMessage {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(statusMessage)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Palette.settingsBG, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+
+                    if let errorMessage {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Palette.danger)
+                            Text(errorMessage)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.danger)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Palette.errorSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+
+                    // 底部细分隔线 + 隐私说明
+                    VStack(alignment: .leading, spacing: 10) {
+                        Divider()
+                        Text("连接后，OneDay 会通过你的 Hermes 服务器与 \(displayName) 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 2)
                 }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
             }
-            .navigationTitle("安装 \(entry.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+
+            // 底部固定双按钮：大厂蓝渐变胶囊「连接」+「取消」
+            VStack(spacing: 10) {
+                Button {
+                    Haptics.selection()
+                    Task { await performOneTapConnect() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isConnecting {
+                            ProgressView()
+                                .tint(.white)
+                                .controlSize(.small)
+                        }
+                        Text(isConnecting ? "正在跳转授权…" : "连接")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(
+                        LinearGradient(
+                            colors: canConnect
+                                ? [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)]
+                                : [Color(hex: 0x8E8E93), Color(hex: 0x8E8E93)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        in: Capsule()
+                    )
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isInstalling ? "连接中…" : "去连接") {
-                        Task {
-                            let cleaned = envValues
-                                .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                                .filter { !$0.value.isEmpty }
-                            if entry.source == "official_preset"
-                                && !facade.catalogEntries.contains(where: { $0.name.lowercased() == entry.name.lowercased() }) {
-                                _ = await facade.addCustomServer(
-                                    name: entry.name,
-                                    url: entry.url,
-                                    command: entry.command,
-                                    args: entry.args,
-                                    env: cleaned,
-                                    auth: entry.authType ?? "oauth",
-                                    bearerToken: nil,
-                                    appState: appState
-                                )
-                            } else {
-                                await facade.installCatalogEntry(
-                                    entry,
-                                    env: cleaned,
-                                    enable: enableAfterInstall,
-                                    appState: appState
-                                )
+                .buttonStyle(.plain)
+                .disabled(!canConnect)
+
+                Button {
+                    Haptics.selection()
+                    oauthPollTask?.cancel()
+                    dismiss()
+                } label: {
+                    Text("取消")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+        }
+        .background(Palette.surface.ignoresSafeArea())
+        .presentationDetents([.fraction(0.84), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
+        .onDisappear {
+            oauthPollTask?.cancel()
+        }
+    }
+
+    private func consentFeatureRow(symbol: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 24, height: 24)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// 一键连接：自动注册服务 → 立即拉起官方 OAuth 网页授权 → 后台轮询回执自动完成
+    private func performOneTapConnect() async {
+        isConnecting = true
+        errorMessage = nil
+        statusMessage = "正在准备 \(displayName) 连接…"
+
+        let cleaned = envValues
+            .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.value.isEmpty }
+
+        // 1. 若服务端尚未登记该连接器，自动后台注册
+        var server = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
+        if server == nil {
+            if entry.source == "official_preset"
+                && !facade.catalogEntries.contains(where: { $0.name.lowercased() == entry.name.lowercased() }) {
+                _ = await facade.addCustomServer(
+                    name: entry.name,
+                    url: entry.url,
+                    command: entry.command,
+                    args: entry.args,
+                    env: cleaned,
+                    auth: entry.authType ?? "oauth",
+                    bearerToken: nil,
+                    appState: appState
+                )
+            } else {
+                await facade.installCatalogEntry(
+                    entry,
+                    env: cleaned,
+                    enable: true,
+                    appState: appState
+                )
+            }
+            server = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
+        }
+
+        // 2. 若支持 OAuth / 远程 HTTP，直接拉起官方网页授权
+        if let targetServer = server,
+           (entry.authType == "oauth" || targetServer.url != nil) {
+            statusMessage = "正在打开 \(displayName) 官方授权页…"
+            if let authURL = await facade.startOAuth(for: targetServer, appState: appState) {
+                openURL(authURL)
+                statusMessage = "请在浏览器完成 \(displayName) 授权，授权后将自动返回生效…"
+                if let flowID = facade.oauthFlows[targetServer.name]?.flowID {
+                    oauthPollTask?.cancel()
+                    oauthPollTask = Task {
+                        await facade.pollOAuthUntilSettled(
+                            serverName: targetServer.name,
+                            flowID: flowID,
+                            appState: appState
+                        )
+                        await MainActor.run {
+                            isConnecting = false
+                            if let flow = facade.oauthFlows[targetServer.name] {
+                                if flow.isSuccess {
+                                    statusMessage = nil
+                                    dismiss()
+                                } else if flow.isTerminal {
+                                    statusMessage = nil
+                                    errorMessage = flow.error ?? "授权未完成，请重试。"
+                                }
                             }
-                            dismiss()
                         }
                     }
-                    .disabled(!canInstall)
+                    return
                 }
+            } else if facade.oauthFlows[targetServer.name]?.isSuccess == true {
+                isConnecting = false
+                statusMessage = nil
+                dismiss()
+                return
+            } else {
+                isConnecting = false
+                statusMessage = nil
+                if let notice = facade.notice, !notice.isEmpty, notice.contains("失败") {
+                    errorMessage = notice
+                } else {
+                    dismiss()
+                }
+                return
             }
+        }
+
+        isConnecting = false
+        statusMessage = nil
+        if server != nil {
+            dismiss()
+        } else {
+            errorMessage = facade.catalogNotice ?? facade.notice ?? "连接失败，请检查 Hermes 服务器网络后重试。"
         }
     }
 }
