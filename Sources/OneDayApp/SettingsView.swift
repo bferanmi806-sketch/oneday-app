@@ -251,7 +251,10 @@ struct SettingsView: View {
                 case .vault:
                     EnvVarsView()
                 case .cloudComputers:
-                    CloudComputerSettingsView()
+                    // 名单真源＝ConnectionsStore（托管 Box / VPS /
+                    // 穿透）；中枢「电脑」段跟当前选中台，不写死。
+                    // 终端后端（Daytona/Modal…）归「工具」页，不混进本页。
+                    CloudComputerListView()
                 case .agentWorkspace:
                     agentWorkspaceView
                 case .proactiveAutomation:
@@ -470,6 +473,7 @@ struct SettingsView: View {
         Group {
             Section {
                 navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
+                navRow(icon: "key", title: L10n.string("安全凭证库"), route: .vault)
                 navRow(icon: "chart.bar", title: L10n.string("用量"), route: .usage)
             } header: {
                 sectionHeader("账户与服务")
