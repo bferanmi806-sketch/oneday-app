@@ -214,6 +214,7 @@ struct SkillDetailView: View {
     @State private var errorMessage: String?
     @State private var notice: String?
     @State private var isSaving = false
+    @State private var showSource = false
 
     init(skill: SkillItem) {
         self.skill = skill
@@ -223,14 +224,15 @@ struct SkillDetailView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "puzzlepiece.extension.fill",
-                tint: .indigo,
-                title: skill.name,
-                subtitle: skill.description ?? "查看或编辑此技能的 SKILL.md 指令定义。",
-                statusText: isLocked ? "已锁定" : (isEnabled ? "已启用" : "已停用"),
-                statusTone: isLocked ? .warning : (isEnabled ? .healthy : .neutral)
-            )
+            if let desc = skill.description, !desc.isEmpty {
+                Section {
+                    Text(desc)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
+            }
             metaGroup
             contentGroup
             if let notice {
@@ -254,33 +256,26 @@ struct SkillDetailView: View {
 
     private var metaGroup: some View {
         Section {
-            Toggle(isOn: $isEnabled) {
-                Text("启用")
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
-            }
-            .disabled(isLocked)
-            .onChange(of: isEnabled) { _, newValue in
-                Task { await setEnabled(newValue) }
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-
-            Toggle(isOn: $isLocked) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("锁定")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Text("锁定后不能改内容、不能停用")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+            Toggle("启用", isOn: $isEnabled)
+                .font(.rowTitleL)
+                .disabled(isLocked)
+                .onChange(of: isEnabled) { _, newValue in
+                    Haptics.selection()
+                    Task { await setEnabled(newValue) }
                 }
-            }
-            .onChange(of: isLocked) { _, newValue in
-                Task { await setLocked(newValue) }
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-        } header: {
-            SettingsSectionHeader("状态控制")
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+
+            Toggle("锁定技能", isOn: $isLocked)
+                .font(.rowTitleL)
+                .onChange(of: isLocked) { _, newValue in
+                    Haptics.selection()
+                    Task { await setLocked(newValue) }
+                }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        } footer: {
+            Text("锁定后将防止误修改技能指令或意外停用。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -288,63 +283,58 @@ struct SkillDetailView: View {
 
     private var contentGroup: some View {
         Section {
-            VStack(alignment: .leading, spacing: 0) {
-                if isEditing {
-                    TextEditor(text: $draft)
-                        .font(.metaMonospaced)
-                        .frame(minHeight: 320)
-                        .scrollContentBackground(.hidden)
-                        .padding(OneDayMetrics.spacingS)
-                } else if let content {
-                    Text(content)
-                        .font(.metaMonospaced)
-                        .foregroundStyle(Palette.ink)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(OneDayMetrics.spacingM)
-                } else if let errorMessage {
-                    InlineError(errorMessage)
-                        .padding(OneDayMetrics.spacingM)
-                } else {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取内容…")
+            DisclosureGroup("技能指令源码（SKILL.md）", isExpanded: $showSource) {
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                    HStack {
+                        Spacer()
+                        if isEditing {
+                            Button("取消") {
+                                draft = content ?? ""
+                                isEditing = false
+                            }
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            Button(isSaving ? "保存中…" : "保存") {
+                                Task { await saveContent() }
+                            }
+                            .font(.footnote.weight(.medium))
+                            .disabled(isSaving)
+                        } else if content != nil {
+                            Button("编辑") {
+                                draft = content ?? ""
+                                isEditing = true
+                            }
+                            .font(.footnote.weight(.medium))
+                            .disabled(isLocked)
+                        }
                     }
-                    .padding(OneDayMetrics.spacingM)
+                    if isEditing {
+                        TextEditor(text: $draft)
+                            .font(.metaMonospaced)
+                            .frame(minHeight: 280)
+                            .scrollContentBackground(.hidden)
+                    } else if let content {
+                        Text(content)
+                            .font(.metaMonospaced)
+                            .foregroundStyle(Palette.ink)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let errorMessage {
+                        InlineError(errorMessage)
+                    } else {
+                        HStack(spacing: OneDayMetrics.spacingS) {
+                            ProgressView()
+                            Text("正在读取指令…")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
                 }
+                .padding(.vertical, OneDayMetrics.spacingXS)
             }
-            .background(
-                Palette.fieldFill,
-                in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
-            )
-        } header: {
-            HStack(alignment: .firstTextBaseline) {
-                SettingsSectionHeader("内容（SKILL.md）")
-                Spacer()
-                if isEditing {
-                    Button("取消") {
-                        draft = content ?? ""
-                        isEditing = false
-                    }
-                    .font(.callout)
-                    Button(isSaving ? "保存中…" : "保存") {
-                        Task { await saveContent() }
-                    }
-                    .font(.callout)
-                    .disabled(isSaving)
-                } else if content != nil {
-                    Button("编辑") {
-                        draft = content ?? ""
-                        isEditing = true
-                    }
-                    .font(.callout)
-                    .disabled(isLocked)
-                }
-            }
+            .font(.rowTitleL)
+            .foregroundStyle(Palette.ink)
         }
-        .listRowBackground(Color.clear)
+        .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 

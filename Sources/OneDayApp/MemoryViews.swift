@@ -9,6 +9,7 @@ struct MemoryView: View {
     @State private var status: MemoryStatus?
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var showClearOptions = false
     @State private var resetTarget: String?
     @State private var notice: String?
     @State private var memoriesStore = MemoriesStore()
@@ -18,9 +19,6 @@ struct MemoryView: View {
 
     var body: some View {
         List {
-
-            LayeredMemorySection()
-
             Section {
                 MemoryEntriesSection(store: memoriesStore)
             }
@@ -34,8 +32,8 @@ struct MemoryView: View {
             .listRowInsets(EdgeInsets())
 
             if let status {
-                providersSection(status)
                 builtinSection(status)
+                providersSection(status)
                 resetSection
             } else if let errorMessage {
                 Section {
@@ -55,6 +53,8 @@ struct MemoryView: View {
                 }
                 .listRowBackground(Palette.surface)
             }
+
+            LayeredMemorySection()
 
             if let notice {
                 Section {
@@ -94,14 +94,30 @@ struct MemoryView: View {
             }
         }
         .confirmationDialog(
-            "重置记忆？",
+            "选择要清空的范围",
+            isPresented: $showClearOptions,
+            titleVisibility: .visible
+        ) {
+            Button("清空全部记忆与档案", role: .destructive) {
+                resetTarget = "all"
+            }
+            Button("仅清空长期记忆（MEMORY）", role: .destructive) {
+                resetTarget = "memory"
+            }
+            Button("仅清空用户档案（USER）", role: .destructive) {
+                resetTarget = "user"
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "确认清空？",
             isPresented: Binding(
                 get: { resetTarget != nil },
                 set: { if !$0 { resetTarget = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("确认重置", role: .destructive) {
+            Button("确认清空", role: .destructive) {
                 if let target = resetTarget {
                     Task { await reset(target) }
                 }
@@ -235,11 +251,15 @@ struct MemoryView: View {
 
     private var resetSection: some View {
         Section {
-            resetRow(title: "重置全部记忆", target: "all")
-            resetRow(title: "只重置 MEMORY", target: "memory")
-            resetRow(title: "只重置 USER", target: "user")
-        } header: {
-            SettingsSectionHeader("危险操作")
+            Button(role: .destructive) {
+                Haptics.impact(.light)
+                showClearOptions = true
+            } label: {
+                Text("清空记忆…")
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.danger)
+                    .frame(maxWidth: .infinity, minHeight: OneDayMetrics.settingsRowHeight, alignment: .center)
+            }
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)

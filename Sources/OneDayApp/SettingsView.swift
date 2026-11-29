@@ -394,41 +394,38 @@ struct SettingsView: View {
         ServerLabels.gatewayStateWord(for: status)
     }
 
-    // MARK: - 1. 智能体与能力（大厂 IA：核心生产力收口，零重复入口）
+    // MARK: - 1. 个性化（大厂 IA：记忆、人设、主动提醒、模型）
 
     private var agentCapabilitiesSection: some View {
         Section {
-            navRow(icon: "person.crop.circle", title: L10n.string("配置档案与分身"), route: .profiles)
-            navRow(icon: "cpu", title: L10n.string("模型与服务商"), route: .models)
-            navRow(icon: "cable.connector", title: L10n.string("连接器与 MCP"), route: .agent(.mcp))
-            navRow(icon: "square.grid.2x2", title: L10n.string("智能体工作台"), route: .agentWorkspace)
+            navRow(icon: "brain.head.profile", title: L10n.string("记忆"), route: .agent(.memory))
+            navRow(icon: "person.crop.circle", title: L10n.string("人设与档案"), route: .profiles)
+            navRow(icon: "sparkles", title: L10n.string("定时与主动提醒"), route: .proactiveAutomation)
+            navRow(icon: "cpu", title: L10n.string("模型"), route: .models)
         } header: {
-            sectionHeader("能力")
+            sectionHeader("个性化")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 2. Hermes 本体与用量（100% 官方 Hermes 接口）
+    // MARK: - 2. 扩展（面向用户的两大直观能力：连接器 + 技能）
 
     private var serverAndSecuritySection: some View {
         Section {
-            navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
-            navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
-            navRow(icon: "chart.bar", title: L10n.string("用量统计"), route: .usage)
-            navRow(icon: "wrench.and.screwdriver", title: L10n.string("运维与诊断"), route: .advancedDiagnostics)
+            navRow(icon: "cable.connector", title: L10n.string("连接器"), route: .agent(.mcp))
+            navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
         } header: {
-            sectionHeader("服务器")
+            sectionHeader("扩展")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 3. 偏好与主动功能（本机体验 + 官方技能/定时开关）
+    // MARK: - 3. 通用（外观、语言、语音、通知、互动、触感）
 
     private var preferencesSection: some View {
         Section {
-            navRow(icon: "sparkles", title: L10n.string("主动动态与点子"), route: .proactiveAutomation)
             navRow(icon: "sun.max", title: L10n.string("外观"), route: .appearance)
             navRow(icon: "globe", title: L10n.string("语言"), route: .language)
             if let voiceAvailabilityWord {
@@ -460,66 +457,49 @@ struct SettingsView: View {
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .settingsSeparatorToIconEdge()
         } header: {
-            sectionHeader("偏好设置")
+            sectionHeader("通用")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 4. 支持与关于
+    // MARK: - 4. 账户与服务 + 开发者选项 + 关于
 
     private var advancedAndSupportSection: some View {
-        Section {
-            navRow(icon: "questionmark.circle", color: Palette.tintSkyInk, title: L10n.string("帮助与反馈"), route: .help)
-            navRow(icon: "info.circle", color: Palette.inkSecondary, title: L10n.string("关于 OneDay"), route: .about)
-        } header: {
-            sectionHeader("支持与关于")
+        Group {
+            Section {
+                navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
+                navRow(icon: "chart.bar", title: L10n.string("用量"), route: .usage)
+            } header: {
+                sectionHeader("账户与服务")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
+                navRow(icon: "chevron.left.forwardslash.chevron.right", title: L10n.string("开发者选项"), route: .agentWorkspace)
+                navRow(icon: "questionmark.circle", title: L10n.string("帮助与反馈"), route: .help)
+                navRow(icon: "info.circle", title: L10n.string("关于 OneDay"), route: .about)
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    /// 二级收口页：智能体工作台（大厂极简单行分组，按常用能力与开发者进阶清晰分层）
+    /// 二级收口页：开发者选项（收纳全部极客、运行时、宿主机与运维诊断能力，不污染普通用户主设置流）
     private var agentWorkspaceView: some View {
         List {
             Section {
-                navRow(icon: "memorychip", title: L10n.string("记忆管理"), route: .agent(.memory))
-                navRow(icon: "puzzlepiece.extension", title: L10n.string("技能库"), route: .agent(.skills))
-                navRow(icon: "clock.arrow.2.circlepath", title: L10n.string("定时任务"), route: .agent(.cron))
+                navRow(icon: "wrench.and.screwdriver", title: L10n.string("工具集与终端后端"), route: .agent(.toolsets))
+                navRow(icon: "clock.arrow.2.circlepath", title: L10n.string("定时任务管理"), route: .agent(.cron))
                 navRow(icon: "shippingbox", title: L10n.string("插件市场"), route: .agent(.plugins))
-                navRow(icon: "wrench.and.screwdriver", title: L10n.string("工具集与终端"), route: .agent(.toolsets))
+                navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
             } header: {
-                sectionHeader("常用能力")
+                sectionHeader("运行时与配置")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            Section {
-                navRow(icon: "arrow.triangle.branch", title: L10n.string("委派路由"), route: .agent(.delegation))
-                navRow(icon: "point.3.connected.trianglepath.dotted", title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
-                navRow(icon: "cpu", title: L10n.string("本地模型管理"), route: .agent(.localModels))
-                navRow(icon: "arrow.triangle.pull", title: L10n.string("Git 与 Worktree 工作台"), route: .agent(.gitWorkbench))
-                navRow(icon: "terminal", title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
-                navRow(icon: "person.2", title: L10n.string("专家分身花名册"), route: .agent(.botRoster))
-                navRow(icon: "person.3", title: L10n.string("Bot Mode 多体协作"), route: .agent(.botMode))
-                navRow(icon: "laptopcomputer.and.iphone", title: L10n.string("ACP 编辑器直连"), route: .acpEditorBridge)
-            } header: {
-                sectionHeader("开发者与进阶")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
-        .navigationTitle("智能体工作台")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// 二级收口页：运维与诊断（大厂极简单行分组，仅在有真实动态状态时展示副行）
-    private var advancedDiagnosticsView: some View {
-        List {
             Section {
                 statusNavRow(
                     icon: "network",
@@ -528,17 +508,9 @@ struct SettingsView: View {
                     status: gatewayStateWord,
                     route: .gateway
                 )
-                navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
                 navRow(icon: "link", title: L10n.string("主会话"), route: .mainSession)
-                navRow(icon: "square.and.arrow.down.on.square", title: L10n.string("外部会话导入"), route: .externalSessionImport)
                 navRow(icon: "person.badge.key", title: L10n.string("平台用户配对"), route: .pairingManagement)
-            } header: {
-                sectionHeader("运维")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
+                navRow(icon: "square.and.arrow.down.on.square", title: L10n.string("外部会话导入"), route: .externalSessionImport)
                 if let lastSelfCheckWord {
                     statusNavRow(
                         icon: "antenna.radiowaves.left.and.right",
@@ -564,7 +536,22 @@ struct SettingsView: View {
                 navRow(icon: "doc.text", title: L10n.string("系统日志"), route: .logs)
                 navRow(icon: "doc.text.magnifyingglass", title: L10n.string("聊天诊断"), route: .chatDiagnostics)
             } header: {
-                sectionHeader("诊断与日志")
+                sectionHeader("运维与诊断")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
+                navRow(icon: "arrow.triangle.branch", title: L10n.string("委派路由"), route: .agent(.delegation))
+                navRow(icon: "point.3.connected.trianglepath.dotted", title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
+                navRow(icon: "cpu", title: L10n.string("本地模型管理"), route: .agent(.localModels))
+                navRow(icon: "arrow.triangle.pull", title: L10n.string("Git 与 Worktree"), route: .agent(.gitWorkbench))
+                navRow(icon: "terminal", title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
+                navRow(icon: "person.2", title: L10n.string("专家分身花名册"), route: .agent(.botRoster))
+                navRow(icon: "person.3", title: L10n.string("多体协作（Bot Mode）"), route: .agent(.botMode))
+                navRow(icon: "laptopcomputer.and.iphone", title: L10n.string("ACP 编辑器直连"), route: .acpEditorBridge)
+            } header: {
+                sectionHeader("实验室与高阶能力")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -573,8 +560,13 @@ struct SettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("运维与诊断")
+        .navigationTitle("开发者选项")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 兼容路由：运维与诊断（由搜索或旧深链进入时与开发者选项保持一致）
+    private var advancedDiagnosticsView: some View {
+        agentWorkspaceView
     }
 
     @State private var healthSummaryStore = HealthSummaryStore.shared

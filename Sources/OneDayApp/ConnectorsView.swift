@@ -27,19 +27,15 @@ struct ConnectorsView: View {
     private enum ConnectorCategory: String, CaseIterable, Identifiable {
         case all
         case device
-        case mcp
-        case enterprise
-        case catalog
+        case services
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .all: return "全部"
-            case .device: return "本机权限"
-            case .mcp: return "MCP 服务"
-            case .enterprise: return "企业生态"
-            case .catalog: return "可安装"
+            case .device: return "本机"
+            case .services: return "云端服务"
             }
         }
     }
@@ -112,16 +108,6 @@ struct ConnectorsView: View {
     var body: some View {
         List {
             if trimmedQuery.isEmpty {
-                let enabledMCPCount = facade.servers.filter(\.enabled).count
-                let paidCount = MCPBudgetStore.shared.paidServerCount()
-                SettingsHeroCard(
-                    symbol: "cable.connector",
-                    tint: Palette.tintGreenInk,
-                    title: "连接器与权限",
-                    subtitle: "统一治理本机 iOS 权限、云端 MCP 服务、工具读写审批档位与付费 spend_limit 预算门。",
-                    statusText: paidCount > 0 ? "\(enabledMCPCount) 个启用 · \(paidCount) 个预算门" : "\(enabledMCPCount) 个 MCP 已启用",
-                    statusTone: enabledMCPCount > 0 ? .healthy : .neutral
-                )
                 Section {
                     Picker("连接器分类", selection: $category) {
                         ForEach(ConnectorCategory.allCases) { item in
@@ -129,8 +115,9 @@ struct ConnectorsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .sensoryFeedback(.selection, trigger: category)
                     .listRowInsets(
-                        EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
+                        EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)
                     )
                 }
                 .listRowBackground(Color.clear)
@@ -164,18 +151,18 @@ struct ConnectorsView: View {
                 ContentUnavailableView.search(text: trimmedQuery)
                     .listRowBackground(Color.clear)
             } else {
+                if (trimmedQuery.isEmpty || !filteredServers.isEmpty)
+                    && categoryShows(.services) {
+                    mcpSection
+                }
                 if !filteredDevices.isEmpty && categoryShows(.device) {
                     deviceSection
                 }
-                if (trimmedQuery.isEmpty || !filteredServers.isEmpty)
-                    && categoryShows(.mcp) {
-                    mcpSection
-                }
-                if trimmedQuery.isEmpty && categoryShows(.enterprise) {
+                if trimmedQuery.isEmpty && categoryShows(.services) {
                     enterpriseEcosystemSection
                 }
                 if (trimmedQuery.isEmpty || !filteredCatalogEntries.isEmpty)
-                    && categoryShows(.catalog) {
+                    && categoryShows(.services) {
                     catalogSection
                 }
             }
@@ -237,14 +224,13 @@ struct ConnectorsView: View {
         ink: Color
     ) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 17, weight: .semibold))
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(ink)
-            .frame(width: 36, height: 36)
+            .font(.system(size: 17, weight: .regular))
+            .foregroundStyle(Palette.ink.opacity(0.82))
+            .frame(width: 34, height: 34)
             .background(
-                tint,
+                Palette.fillTertiary,
                 in: RoundedRectangle(
-                    cornerRadius: OneDayMetrics.radiusTile,
+                    cornerRadius: 8.5,
                     style: .continuous
                 )
             )
