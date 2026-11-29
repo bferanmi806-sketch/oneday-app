@@ -34,7 +34,7 @@ struct NativeKnowledgeTabView: View {
                     case .memory:
                         MemoryView()
                     case .files:
-                        FilesView()
+                        FilesBrowserView()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
