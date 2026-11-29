@@ -110,17 +110,17 @@ struct HubAuditSection: View {
                 quietRow("当前没有待审批的平台配对申请")
             } else {
                 ForEach(pending) { req in
-                    let busy = actingIDs.contains(req.requestId)
+                    let busy = actingIDs.contains(req.requestID)
                     HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: "person.badge.clock")
                             .font(.system(size: 20))
                             .foregroundStyle(Palette.primary)
                             .frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(req.displayName)
+                            Text(req.userName)
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
-                            Text("\(req.platform) · 申请码 \(req.requestId)")
+                            Text("\(req.platform) · 申请码 \(req.requestID)")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
@@ -174,10 +174,10 @@ struct HubAuditSection: View {
                             .foregroundStyle(Palette.success)
                             .frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(user.displayName)
+                            Text(user.userName)
                                 .font(.body.weight(.medium))
                                 .foregroundStyle(Palette.ink)
-                            Text("\(user.platform) · \(user.userId)")
+                            Text("\(user.platform) · \(user.userID)")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
@@ -222,21 +222,21 @@ struct HubAuditSection: View {
         }
     }
 
-    private func approve(_ req: PairingPendingItem) async {
-        actingIDs.insert(req.requestId)
+    private func approve(_ req: PairingPendingEntry) async {
+        actingIDs.insert(req.requestID)
         notice = nil
         errorText = nil
-        defer { actingIDs.remove(req.requestId) }
+        defer { actingIDs.remove(req.requestID) }
         do {
             _ = try await appState.performAdmin { client, config in
                 try await client.pairingApprove(
                     config: config,
                     platform: req.platform,
-                    requestID: req.requestId
+                    requestID: req.requestID
                 )
             }
             await loadPairing()
-            notice = "已批准 \(req.displayName)（\(req.platform)）。"
+            notice = "已批准 \(req.userName)（\(req.platform)）。"
             Haptics.success()
         } catch {
             errorText = (error as? HermesError)?.userMessage ?? "批准失败，请下拉刷新重试。"
@@ -244,7 +244,7 @@ struct HubAuditSection: View {
         }
     }
 
-    private func revoke(_ user: PairingApprovedItem) async {
+    private func revoke(_ user: PairingApprovedEntry) async {
         actingIDs.insert(user.id)
         notice = nil
         errorText = nil
@@ -254,11 +254,11 @@ struct HubAuditSection: View {
                 try await client.pairingRevoke(
                     config: config,
                     platform: user.platform,
-                    userID: user.userId
+                    userID: user.userID
                 )
             }
             await loadPairing()
-            notice = "已撤销 \(user.displayName) 的访问权限。"
+            notice = "已撤销 \(user.userName) 的访问权限。"
             Haptics.success()
         } catch {
             errorText = (error as? HermesError)?.userMessage ?? "撤销失败，请下拉刷新重试。"

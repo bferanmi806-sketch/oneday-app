@@ -423,7 +423,8 @@ final class ConnectorsFacade {
             try await client.memoryStatus(config: config)
         }
         var parts: [String] = []
-        if let provider = memStatus?.activeProvider, !provider.isEmpty {
+        if let provider = memStatus?.active?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !provider.isEmpty {
             parts.append("记忆 \(provider)")
         }
         if let skillCount { parts.append("技能 \(skillCount)") }

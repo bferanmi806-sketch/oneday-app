@@ -158,7 +158,7 @@ final class ProactiveAutomationStore {
     }
 
     func scheduledTime(for kind: ProactiveFeatureKind) -> Date {
-        if let schedule = job(for: kind)?.schedule,
+        if let schedule = job(for: kind).flatMap(Self.cronExpression(from:)),
            let parsed = Self.parseDailyCronTime(schedule) {
             return parsed
         }
@@ -175,12 +175,13 @@ final class ProactiveAutomationStore {
         if let display = job.scheduleDisplay, !display.isEmpty {
             return display
         }
-        if let date = Self.parseDailyCronTime(job.schedule) {
+        if let schedule = Self.cronExpression(from: job),
+           let date = Self.parseDailyCronTime(schedule) {
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
             return "每天 \(f.string(from: date))"
         }
-        return job.schedule
+        return job.scheduleText
     }
 
     func refresh(appState: AppState) async {
@@ -387,6 +388,22 @@ final class ProactiveAutomationStore {
             return nil
         }
         return date(hour: hour, minute: minute)
+    }
+
+    private static func cronExpression(from job: CronJob) -> String? {
+        switch job.scheduleRaw {
+        case .string(let value):
+            return value
+        case .object(let object):
+            for key in ["expression", "expr", "cron"] {
+                if let value = object[key]?.stringValue, !value.isEmpty {
+                    return value
+                }
+            }
+            return nil
+        default:
+            return nil
+        }
     }
 
     private static func date(hour: Int, minute: Int) -> Date {

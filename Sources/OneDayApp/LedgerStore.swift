@@ -136,9 +136,8 @@ final class LedgerStore {
         let end = session.endedDate?.timeIntervalSince1970
         let isRunning = (end == nil && (session.endReason?.isEmpty ?? true))
         let status: LedgerStatus = isRunning ? .running : .completed
-        let title = (session.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-            ? session.title!
-            : "Hermes 会话"
+        let trimmedTitle = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmedTitle.isEmpty ? "Hermes 会话" : session.title
         let msgCount = session.messageCount ?? 0
         let summaryText = msgCount > 0 ? "\(msgCount) 条消息" : nil
         return LedgerItem(
