@@ -411,28 +411,25 @@ struct SettingsView: View {
         Section {
             statusNavRow(
                 icon: "person.crop.circle.badge.checkmark",
-                color: Palette.tintLavenderInk,
                 title: L10n.string("配置档案与分身"),
-                status: "原生 Profiles · 人设 · 专属模型",
+                status: "人设与专属模型",
                 route: .profiles
             )
-            navRow(icon: "cpu", color: Palette.tintSkyInk, title: L10n.string("模型与服务商"), route: .models)
+            navRow(icon: "cpu", title: L10n.string("模型与服务商"), route: .models)
             statusNavRow(
                 icon: "cable.connector",
-                color: Palette.tintGreenInk,
                 title: L10n.string("连接器与 MCP"),
-                status: "官方 MCP 服务与工具集",
+                status: "外部工具与服务",
                 route: .agent(.mcp)
             )
             statusNavRow(
                 icon: "square.grid.2x2",
-                color: Palette.tintOrangeInk,
                 title: L10n.string("智能体工作台"),
-                status: "记忆 · 技能 · 插件 · 终端 · 定时",
+                status: "记忆 · 技能 · 定时 · 终端",
                 route: .agentWorkspace
             )
         } header: {
-            sectionHeader("Hermes 原生能力")
+            sectionHeader("能力")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -442,18 +439,17 @@ struct SettingsView: View {
 
     private var serverAndSecuritySection: some View {
         Section {
-            navRow(icon: "server.rack", color: Palette.tintSkyInk, title: L10n.string("当前服务器"), route: .serverDetail)
-            navRow(icon: "key", color: Palette.tintGreenInk, title: L10n.string("环境变量与密钥"), route: .envVars)
-            navRow(icon: "chart.bar", color: Palette.tintOrangeInk, title: L10n.string("用量统计"), route: .usage)
+            navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
+            navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
+            navRow(icon: "chart.bar", title: L10n.string("用量统计"), route: .usage)
             statusNavRow(
                 icon: "wrench.and.screwdriver",
-                color: Palette.tintLavenderInk,
-                title: L10n.string("本体运维与诊断"),
+                title: L10n.string("运维与诊断"),
                 status: "网关 · 日志 · 体检 · 配对",
                 route: .advancedDiagnostics
             )
         } header: {
-            sectionHeader("Hermes 本体")
+            sectionHeader("服务器")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -465,32 +461,33 @@ struct SettingsView: View {
         Section {
             statusNavRow(
                 icon: "sparkles",
-                color: Palette.tintOrangeInk,
                 title: L10n.string("主动动态与点子"),
-                status: "每日动态 · 点子提炼 · 定时与 AI 定制",
+                status: "每日简报、灵感提炼与定时",
                 route: .proactiveAutomation
             )
-            navRow(icon: "sun.max", color: Palette.tintOrangeInk, title: L10n.string("外观"), route: .appearance)
-            navRow(icon: "globe", color: Palette.tintSkyInk, title: L10n.string("语言"), route: .language)
+            navRow(icon: "sun.max", title: L10n.string("外观"), route: .appearance)
+            navRow(icon: "globe", title: L10n.string("语言"), route: .language)
             if let voiceAvailabilityWord {
                 statusNavRow(
                     icon: "speaker.wave.2",
-                    color: Palette.tintLavenderInk,
                     title: L10n.string("语音"),
                     status: voiceAvailabilityWord,
                     route: .voice
                 )
             } else {
-                navRow(icon: "speaker.wave.2", color: Palette.tintLavenderInk, title: L10n.string("语音"), route: .voice)
+                navRow(icon: "speaker.wave.2", title: L10n.string("语音"), route: .voice)
             }
-            navRow(icon: "bell", color: Palette.danger, title: L10n.string("通知"), route: .notifications)
-            navRow(icon: "face.smiling", color: Palette.tintGreenInk, title: L10n.string("互动"), route: .interaction)
+            navRow(icon: "bell", title: L10n.string("通知"), route: .notifications)
+            navRow(icon: "face.smiling", title: L10n.string("互动"), route: .interaction)
             Toggle(isOn: Binding(
                 get: { Haptics.isEnabled },
-                set: { UserDefaults.standard.set($0, forKey: Haptics.enabledStorageKey) }
+                set: {
+                    UserDefaults.standard.set($0, forKey: Haptics.enabledStorageKey)
+                    if $0 { Haptics.selection() }
+                }
             )) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    rowIcon("iphone.radiowaves.left.and.right", color: Palette.tintSkyInk)
+                    rowIcon("iphone.radiowaves.left.and.right")
                     Text("触感反馈")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -1099,8 +1096,8 @@ enum SettingsStatusTone {
     }
 }
 
-/// 设置子页顶部 Hero 摘要卡（对标 iOS 设置 / Telegram / ChatGPT）：
-/// 顶部居中或左对齐大图标块 + 标题 + 一句话说明 + 可选状态胶囊
+/// 设置子页顶部轻导语（纸墨克制风格：无渐变大图标方块、无厚重卡片框，
+/// 仅在导航栏下方以紧凑单列说明 + 可选状态胶囊领读，把首屏空间留给真实操作）
 struct SettingsHeroCard: View {
     let symbol: String
     let tint: Color
@@ -1111,44 +1108,26 @@ struct SettingsHeroCard: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                HStack(alignment: .center, spacing: OneDayMetrics.spacingM) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(tint.gradient)
-                            .frame(width: 48, height: 48)
-                        Image(systemName: symbol)
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: OneDayMetrics.spacingS) {
-                            Text(title)
-                                .font(.headline)
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            if let statusText {
-                                SettingsStatusPill(text: statusText, tone: statusTone)
-                            }
-                        }
-                        Text(subtitle)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 6) {
+                if let statusText {
+                    SettingsStatusPill(text: statusText, tone: statusTone)
                 }
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.vertical, OneDayMetrics.spacingS)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 2)
+            .padding(.bottom, 2)
+            .listRowSeparator(.hidden)
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
     }
 }
 
-/// 语义状态胶囊（带状态点，不单靠颜色传意）
+/// 语义状态胶囊（克制轻态，仅在需要实时状态反馈时呈现）
 struct SettingsStatusPill: View {
     let text: String
     let tone: SettingsStatusTone
@@ -1169,23 +1148,24 @@ struct SettingsStatusPill: View {
     }
 }
 
-/// 统一设置行图标（大厂 Apple Settings 规范）：
-/// 29×29 连续圆角 `.hierarchical` SF Symbol 语义色块，与连接器/分身视觉体系完全统一
+/// 统一设置行图标（现代极简纸墨风格：无彩色方底块，统一 22pt 线性单色图标；
+/// 仅在异常/警示语义时保留红色提示，视觉安静高级）
 struct SettingsRowIcon: View {
     let symbol: String
     var color: Color? = nil
 
+    private var resolvedColor: Color {
+        if let color, color == .red || color == Palette.danger {
+            return Palette.danger
+        }
+        return Palette.ink.opacity(0.76)
+    }
+
     var body: some View {
-        let ink = color ?? Palette.inkSecondary
         Image(systemName: symbol)
-            .font(.system(size: 14, weight: .semibold))
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(ink)
-            .frame(width: 29, height: 29)
-            .background(
-                ink.opacity(0.13),
-                in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-            )
+            .font(.system(size: 16.5, weight: .regular))
+            .foregroundStyle(resolvedColor)
+            .frame(width: 24, height: 24)
             .accessibilityHidden(true)
     }
 }

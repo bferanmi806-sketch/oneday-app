@@ -69,20 +69,16 @@ struct HubAuditSection: View {
     private var liveToolApprovalCard: some View {
         Section {
             HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-                Image(systemName: "checkmark.shield.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Palette.tintGreenInk)
-                    .frame(width: 34, height: 34)
-                    .background(
-                        Palette.tintGreen,
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    )
+                Image(systemName: "checkmark.shield")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Palette.ink.opacity(0.76))
+                    .frame(width: 24, height: 24)
+                    .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("对话内实时审批已就绪")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(Palette.ink)
-                    Text("当 Hermes 执行高危命令或需要你确认工具调用时，审批卡片会直接出现在当前对话中（官方原生运行审批通道）。")
+                    Text("高危命令与工具调用确认会直接出现在当前对话中。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)

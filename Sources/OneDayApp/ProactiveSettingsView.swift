@@ -531,6 +531,7 @@ struct ProactiveSettingsView: View {
             Toggle(isOn: Binding(
                 get: { enabled },
                 set: { wantOn in
+                    Haptics.selection()
                     if wantOn {
                         pendingConsent = kind
                     } else {
@@ -596,6 +597,7 @@ struct ProactiveSettingsView: View {
     }
 
     private func askHermesToCustomize() {
+        Haptics.impact(.light)
         let thread = ChatThread()
         modelContext.insert(thread)
         try? modelContext.save()
@@ -635,14 +637,10 @@ struct ProactiveConsentSheet: View {
                         ForEach(Array(kind.consentItems.enumerated()), id: \.offset) { _, item in
                             HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
                                 Image(systemName: item.symbol)
-                                    .font(.system(size: 17, weight: .semibold))
-                                    .symbolRenderingMode(.hierarchical)
-                                    .foregroundStyle(Palette.primary)
-                                    .frame(width: 32, height: 32)
-                                    .background(
-                                        Palette.primary.opacity(0.12),
-                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    )
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(Palette.ink.opacity(0.78))
+                                    .frame(width: 24, height: 24)
+                                    .padding(.top, 2)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.title)
                                         .font(.callout.weight(.semibold))

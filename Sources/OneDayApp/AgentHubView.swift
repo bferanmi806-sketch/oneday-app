@@ -124,6 +124,7 @@ struct AgentHubView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var segmentNamespace
 
     /// 共享 store 同步直取（§449 第 4 条）：本体是
     /// AppState 的同步单例（0.36.21 起）——body 求
@@ -429,6 +430,7 @@ struct AgentHubView: View {
     /// 选择模型紧凑胶囊（居中轻胶囊，避免与下方分段条形成两条大胶囊叠罗汉）
     private func modelEntryRow(_ entry: HubModelEntry) -> some View {
         Button {
+            Haptics.impact(.light)
             showModelPicker = true
         } label: {
             HStack(spacing: OneDayMetrics.spacingXS) {
@@ -716,7 +718,15 @@ struct AgentHubView: View {
             ForEach(effectiveSegments(considering: store)) { item in
                 let selected = segment == item
                 Button {
-                    segment = item
+                    guard segment != item else { return }
+                    Haptics.selection()
+                    withAnimation(
+                        MotionTokens.resolved(
+                            MotionTokens.selectionSpring, reduceMotion: reduceMotion
+                        )
+                    ) {
+                        segment = item
+                    }
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: item.systemImage)
@@ -728,10 +738,13 @@ struct AgentHubView: View {
                     .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.hubSegCapsuleHeight)
-                    .background(
-                        selected ? Palette.selectionFill : Color.clear,
-                        in: Capsule()
-                    )
+                    .background {
+                        if selected {
+                            Capsule()
+                                .fill(Palette.selectionFill)
+                                .matchedGeometryEffect(id: "hubSegmentPill", in: segmentNamespace)
+                        }
+                    }
                     .frame(height: OneDayMetrics.minTapTarget)
                     .contentShape(Rectangle())
                     .padding(
@@ -751,12 +764,6 @@ struct AgentHubView: View {
         .padding(.horizontal, OneDayMetrics.hubGutter)
         .padding(.top, OneDayMetrics.spacingSM)
         .padding(.bottom, OneDayMetrics.spacingSM)
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: segment
-        )
     }
 
     /// 关页单点（§502）：卡片宿主在场走飞出动画关

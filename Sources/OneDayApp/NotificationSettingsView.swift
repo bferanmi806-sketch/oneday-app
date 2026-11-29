@@ -79,6 +79,11 @@ struct NotificationSettingsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("通知")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: approvalEnabled)
+        .sensoryFeedback(.selection, trigger: failureEnabled)
+        .sensoryFeedback(.selection, trigger: runCompletedEnabled)
+        .sensoryFeedback(.selection, trigger: systemEnabled)
+        .sensoryFeedback(.selection, trigger: liveActivityEnabled)
     }
 
     private func categoryToggle(
