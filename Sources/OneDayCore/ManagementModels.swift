@@ -260,6 +260,7 @@ public struct MCPServerItem: Decodable, Sendable, Identifiable {
     public let transport: String?
     public let url: String?
     public let command: String?
+    public let auth: String?
     public let enabled: Bool
     /// "plugin"＝插件预置（非用户手配），其余/缺失＝手动配置
     public let source: String?
@@ -270,6 +271,7 @@ public struct MCPServerItem: Decodable, Sendable, Identifiable {
     public var id: String { name }
 
     public var isPluginProvided: Bool { source == "plugin" }
+    public var requiresOAuth: Bool { auth?.lowercased() == "oauth" }
 
     /// 来源人话：插件预置的如实标插件名，施工图 P10 口径
     public var originLabel: String {
@@ -290,7 +292,7 @@ public struct MCPServerItem: Decodable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, transport, url, command, enabled, source, plugin, tools
+        case name, transport, url, command, auth, enabled, source, plugin, tools
     }
 
     public init(from decoder: Decoder) throws {
@@ -299,6 +301,7 @@ public struct MCPServerItem: Decodable, Sendable, Identifiable {
         transport = try container.decodeIfPresent(String.self, forKey: .transport)
         url = try container.decodeIfPresent(String.self, forKey: .url)
         command = try container.decodeIfPresent(String.self, forKey: .command)
+        auth = try container.decodeIfPresent(String.self, forKey: .auth)
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         source = try container.decodeIfPresent(String.self, forKey: .source)
         plugin = try container.decodeIfPresent(String.self, forKey: .plugin)
@@ -316,13 +319,14 @@ public struct MCPServerItem: Decodable, Sendable, Identifiable {
 
     public init(
         name: String, transport: String? = nil, url: String? = nil,
-        command: String? = nil, enabled: Bool = true,
+        command: String? = nil, auth: String? = nil, enabled: Bool = true,
         source: String? = nil, plugin: String? = nil, tools: Int? = nil
     ) {
         self.name = name
         self.transport = transport
         self.url = url
         self.command = command
+        self.auth = auth
         self.enabled = enabled
         self.source = source
         self.plugin = plugin

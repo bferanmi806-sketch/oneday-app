@@ -71,7 +71,7 @@ struct ConnectorsView: View {
 
     private func connectedServer(for rawName: String) -> MCPServerItem? {
         let lower = rawName.lowercased()
-        return facade.servers.first { $0.name.lowercased() == lower }
+        return facade.servers.first { $0.name.lowercased() == lower && facade.isTrulyConnected($0) }
     }
 
     private var featuredEntries: [MCPCatalogEntry] {
@@ -116,9 +116,10 @@ struct ConnectorsView: View {
     }
 
     private var filteredConnectedServers: [MCPServerItem] {
-        guard !trimmedQuery.isEmpty else { return facade.servers }
+        let active = facade.servers.filter { facade.isTrulyConnected($0) }
+        guard !trimmedQuery.isEmpty else { return active }
         let needle = trimmedQuery.lowercased()
-        return facade.servers.filter { server in
+        return active.filter { server in
             server.name.lowercased().contains(needle)
                 || ConnectorBrandStyle.displayName(for: server.name).lowercased().contains(needle)
         }
@@ -1156,7 +1157,8 @@ private struct MCPCatalogInstallSheet: View {
     @State private var envValues: [String: String] = [:]
     @State private var isConnecting = false
     @State private var statusMessage: String?
-    @State private var errorMessage: String?
+    @State private var alertMessage: String?
+    @State private var showErrorAlert = false
     @State private var oauthPollTask: Task<Void, Never>?
 
     private var displayName: String {
@@ -1257,7 +1259,7 @@ private struct MCPCatalogInstallSheet: View {
                         }
                     }
 
-                    // 实时授权状态或错误提示
+                    // 实时授权进度条（仅授权进行中显示）
                     if let statusMessage {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
@@ -1269,20 +1271,6 @@ private struct MCPCatalogInstallSheet: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Palette.settingsBG, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-
-                    if let errorMessage {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Palette.danger)
-                            Text(errorMessage)
-                                .font(.footnote)
-                                .foregroundStyle(Palette.danger)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Palette.errorSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     // 底部细分隔线 + 隐私说明
@@ -1352,6 +1340,11 @@ private struct MCPCatalogInstallSheet: View {
         .presentationDetents([.fraction(0.84), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
+        .alert("无法连接 \(displayName)", isPresented: $showErrorAlert) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text(alertMessage ?? "授权未完成，请稍后重试。")
+        }
         .onDisappear {
             oauthPollTask?.cancel()
         }
@@ -1376,22 +1369,51 @@ private struct MCPCatalogInstallSheet: View {
         }
     }
 
+    private func presentError(_ raw: String?) {
+        alertMessage = Self.humanizedOAuthError(raw, displayName: displayName)
+        showErrorAlert = true
+    }
+
+    /// 把后端 OAuth 2.1 原始英文 JSON 翻译成清晰易懂的中文引导（绝不向用户吐原始 JSON）
+    private static func humanizedOAuthError(_ raw: String?, displayName: String) -> String {
+        let text = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = text.lowercased()
+        if lower.contains("invalid_redirect_uri") || lower.contains("plaintext http") || lower.contains("loopback") {
+            return "当前 Hermes 服务器通过 HTTP 地址访问，\(displayName) 官方 OAuth 2.1 强制要求回调地址使用 HTTPS。\n\n请为 Hermes 配置 HTTPS 公网域名（如 Cloudflare Tunnel 或反向代理）并设置 HERMES_DASHBOARD_PUBLIC_URL 后重试。"
+        }
+        if lower.contains("already in progress") || lower.contains("409") {
+            return "\(displayName) 的授权流程正在进行中，请稍等片刻后重试。"
+        }
+        if lower.contains("pre-approved") || lower.contains("403") || lower.contains("registration failed") {
+            return "\(displayName) 暂未开放动态 OAuth 注册，建议前往「自定义连接器」使用 API 密钥方式接入。"
+        }
+        if lower.contains("timeout") || lower.contains("timed out") {
+            return "连接 \(displayName) 授权服务超时，请检查 Hermes 服务器网络后重试。"
+        }
+        if lower.contains("cancel") {
+            return "你已取消 \(displayName) 授权，连接未生效。"
+        }
+        if text.isEmpty || text.contains("{\"error\"") || text.contains("Registration failed") {
+            return "未能完成 \(displayName) 授权，请检查 Hermes 服务端网络与 HTTPS 配置后重试。"
+        }
+        return text
+    }
+
     /// 一键连接（对标大厂真实链路）：
-    /// 1. 自动登记服务并向 Hermes 申请真实 OAuth 2.1 授权链接；
+    /// 1. 自动静默登记服务并向 Hermes 申请真实 OAuth 2.1 授权链接；
     /// 2. 通过苹果原生 `ASWebAuthenticationSession` 拉起系统级应用内授权页；
     /// 3. 只有真正授权成功才保留连接并变为「查看」，取消或失败时自动回滚，绝不假显示「查看」。
     private func performOneTapConnect() async {
         isConnecting = true
-        errorMessage = nil
         statusMessage = "正在向 \(displayName) 发起官方授权…"
 
         let cleaned = envValues
             .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.value.isEmpty }
 
-        // 1. 若服务端尚未登记该连接器，静默后台登记，并记录是否新建（失败/取消时自动回滚）
+        // 1. 若服务端尚未登记该连接器，静默后台登记，并记录是否需在失败时清理
         let existingServer = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
-        let wasNewlyCreated = (existingServer == nil)
+        let shouldRollbackOnFailure = (existingServer == nil) || (existingServer.map { !facade.isTrulyConnected($0) } ?? false)
         let targetName = existingServer?.name ?? entry.name
         var registeredOK = (existingServer != nil)
 
@@ -1406,7 +1428,8 @@ private struct MCPCatalogInstallSheet: View {
                     env: cleaned,
                     auth: entry.authType ?? "oauth",
                     bearerToken: nil,
-                    appState: appState
+                    appState: appState,
+                    silent: true
                 )
             } else {
                 registeredOK = await facade.installCatalogEntry(
@@ -1422,7 +1445,7 @@ private struct MCPCatalogInstallSheet: View {
         guard registeredOK else {
             isConnecting = false
             statusMessage = nil
-            errorMessage = facade.notice ?? "无法在 Hermes 服务端登记 \(displayName)，请检查服务器连接。"
+            presentError(facade.lastOAuthError ?? "无法在 Hermes 服务端登记 \(displayName)，请检查服务器连接。")
             return
         }
 
@@ -1432,7 +1455,7 @@ private struct MCPCatalogInstallSheet: View {
             || (existingServer?.url?.isEmpty == false)
 
         if supportsOAuth {
-            if let authURL = await facade.startOAuth(serverName: targetName, appState: appState) {
+            if let authURL = await facade.startOAuth(serverName: targetName, appState: appState, silent: true) {
                 statusMessage = "请在弹出的 \(displayName) 官方页面完成登录授权…"
                 let flowID = facade.oauthFlows[targetName]?.flowID
 
@@ -1442,7 +1465,8 @@ private struct MCPCatalogInstallSheet: View {
                         await facade.pollOAuthUntilSettled(
                             serverName: targetName,
                             flowID: flowID,
-                            appState: appState
+                            appState: appState,
+                            silent: true
                         )
                         await MainActor.run {
                             if facade.oauthFlows[targetName]?.isSuccess == true {
@@ -1469,11 +1493,12 @@ private struct MCPCatalogInstallSheet: View {
                     Haptics.success()
                     dismiss()
                 } else {
+                    let rawErr = facade.oauthFlows[targetName]?.error
                     await facade.cancelOAuth(for: targetName, appState: appState)
-                    if wasNewlyCreated {
+                    if shouldRollbackOnFailure {
                         _ = await facade.deleteServer(name: targetName, appState: appState, silent: true)
                     }
-                    errorMessage = facade.oauthFlows[targetName]?.error ?? "尚未完成 \(displayName) 网页授权，连接已取消。"
+                    presentError(rawErr ?? "尚未完成 \(displayName) 网页授权，连接已取消。")
                 }
                 return
             } else if facade.oauthFlows[targetName]?.isSuccess == true {
@@ -1484,14 +1509,13 @@ private struct MCPCatalogInstallSheet: View {
                 dismiss()
                 return
             } else {
-                if wasNewlyCreated {
+                let rawErr = facade.oauthFlows[targetName]?.error ?? facade.lastOAuthError
+                if shouldRollbackOnFailure {
                     _ = await facade.deleteServer(name: targetName, appState: appState, silent: true)
                 }
                 isConnecting = false
                 statusMessage = nil
-                errorMessage = facade.oauthFlows[targetName]?.error
-                    ?? facade.notice
-                    ?? "\(displayName) 暂未返回可用的 OAuth 授权链接，请检查 Hermes 服务端网络。"
+                presentError(rawErr)
                 return
             }
         }
@@ -1588,7 +1612,7 @@ private struct ConnectorCategoryDetailView: View {
 
     private func connectedServer(for rawName: String) -> MCPServerItem? {
         let lower = rawName.lowercased()
-        return facade.servers.first { $0.name.lowercased() == lower }
+        return facade.servers.first { $0.name.lowercased() == lower && facade.isTrulyConnected($0) }
     }
 
     var body: some View {
@@ -1829,7 +1853,7 @@ private final class ConnectorBrandIconCache {
     }
 }
 
-// MARK: - 原生 iOS 风格设备图标（日历实时日期 / 提醒三色圆点 / 通讯录彩色标签页 / 系统配色渐变）
+// MARK: - 原生 iOS 风格设备图标（日历实时日期 / 提醒三色圆点 / 通讯录四色标签 / 照片八瓣彩虹花 / 文件 / 相机 / 闹钟 / 快捷指令 / 定位 / 音乐）
 
 private struct NativeDeviceAppIcon: View {
     let descriptor: DeviceSourceDescriptor
@@ -1848,6 +1872,11 @@ private struct NativeDeviceAppIcon: View {
         let day = Calendar.current.component(.day, from: Date())
         return "\(day)"
     }
+
+    private static let photoPetalColors: [Color] = [
+        Color(hex: 0xFF9500), Color(hex: 0xFFCC00), Color(hex: 0x34C759), Color(hex: 0x30B0C7),
+        Color(hex: 0x007AFF), Color(hex: 0xAF52DE), Color(hex: 0xFF2D55), Color(hex: 0xFF3B30),
+    ]
 
     var body: some View {
         Group {
@@ -1900,9 +1929,118 @@ private struct NativeDeviceAppIcon: View {
             case .photos:
                 ZStack {
                     Color.white
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .symbolRenderingMode(.multicolor)
-                        .font(.system(size: size * 0.52, weight: .semibold))
+                    ForEach(0..<8, id: \.self) { idx in
+                        Capsule()
+                            .fill(Self.photoPetalColors[idx].opacity(0.84))
+                            .frame(width: size * 0.19, height: size * 0.34)
+                            .offset(y: -size * 0.21)
+                            .rotationEffect(.degrees(Double(idx) * 45))
+                    }
+                }
+
+            case .files:
+                ZStack {
+                    Color.white
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: size * 0.56, weight: .regular))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color(hex: 0x4DA6FF), Color(hex: 0x007AFF)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                }
+
+            case .camera:
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(hex: 0xE5E5EA), Color(hex: 0xAEAEB2)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+                        .fill(Color(hex: 0x2C2C2E))
+                        .frame(width: size * 0.72, height: size * 0.50)
+                        .offset(y: size * 0.03)
+                    Circle()
+                        .fill(Color(hex: 0x1C1C1E))
+                        .frame(width: size * 0.32, height: size * 0.32)
+                        .overlay(Circle().stroke(Color(hex: 0x636366), lineWidth: max(1, size * 0.045)))
+                        .offset(y: size * 0.03)
+                    Circle()
+                        .fill(Color(hex: 0xFFD60A))
+                        .frame(width: size * 0.08, height: size * 0.08)
+                        .offset(x: size * 0.21, y: -size * 0.11)
+                }
+
+            case .alarm:
+                ZStack {
+                    Color(hex: 0x1C1C1E)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: size * 0.76, height: size * 0.76)
+                    Rectangle()
+                        .fill(Color(hex: 0x1C1C1E))
+                        .frame(width: max(1.2, size * 0.05), height: size * 0.22)
+                        .offset(y: -size * 0.09)
+                        .rotationEffect(.degrees(-45))
+                    Rectangle()
+                        .fill(Color(hex: 0x1C1C1E))
+                        .frame(width: max(1.2, size * 0.045), height: size * 0.28)
+                        .offset(y: -size * 0.11)
+                        .rotationEffect(.degrees(60))
+                    Rectangle()
+                        .fill(Color(hex: 0xFF9500))
+                        .frame(width: max(1, size * 0.03), height: size * 0.30)
+                        .offset(y: -size * 0.11)
+                        .rotationEffect(.degrees(160))
+                    Circle()
+                        .fill(Color(hex: 0xFF9500))
+                        .frame(width: size * 0.09, height: size * 0.09)
+                }
+
+            case .shortcuts:
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(hex: 0x1D1E42), Color(hex: 0x141533)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(hex: 0x38D4C9), Color(hex: 0x2F7CF6)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: size * 0.44, height: size * 0.44)
+                        .rotationEffect(.degrees(45))
+                        .offset(y: size * 0.11)
+                    RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(hex: 0xFF6B81), Color(hex: 0xFF3B6B)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: size * 0.44, height: size * 0.44)
+                        .rotationEffect(.degrees(45))
+                        .offset(y: -size * 0.09)
+                }
+
+            case .location:
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(hex: 0xE8F4FD), Color(hex: 0xD2E9FB)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    Image(systemName: "location.fill")
+                        .font(.system(size: size * 0.48, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x007AFF))
+                }
+
+            case .media:
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(hex: 0xFF5E7E), Color(hex: 0xFA243C)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    Image(systemName: "music.note")
+                        .font(.system(size: size * 0.50, weight: .bold))
+                        .foregroundStyle(.white)
                 }
 
             default:
