@@ -70,195 +70,65 @@ protocol WriteGateClientProtocol: Sendable {
 /// Hermes 登录令牌，桥面直接验令牌）——
 /// 读不到钥匙一律以 noKey 落「通道未接通」诚实态，
 /// 不发任何请求、不冒充已接通。
+/// 纯原生 Hermes 模式占位实现：旧私有伴生写闸桥 `/api/write-gate` 已废除，
+/// 不再发起任何网络请求；实时工具审批走官方 `/v1/runs/{id}/approval`，
+/// 平台配对审批走官方 `/api/pairing`。
 final class WriteGateClient: WriteGateClientProtocol, @unchecked Sendable {
-    /// C-10 收敛：连接/单钥/管线/文案走统一基座，本类
-    /// 只留路径、DTO 与 write-gate 状态口径
-    private let base = BridgeClientBase<WriteGateError>(
-        pathPrefix: "/api/write-gate", timeout: 30,
-        noKey: .noKey, failed: WriteGateError.failed
-    )
-
     func gateStatus(config: ServerConfig) async throws -> WriteGateStatus {
-        try await get(config: config, path: "/status", endpoint: L10n.string("审批状态"))
+        throw WriteGateError.bridgeMissing
     }
 
     func pendingList(config: ServerConfig) async throws -> WriteGatePendingList {
-        try await get(config: config, path: "/pending", endpoint: L10n.string("待批列表"))
+        WriteGatePendingList(records: [], supported: false)
     }
 
     func detail(
         config: ServerConfig, subsystem: WriteGateSubsystem, id: String
     ) async throws -> WriteGateDetail {
-        guard let segment = subsystem.pathSegment else {
-            throw WriteGateError.failed(L10n.string("这类审批 App 里还处理不了，请在 Hermes 网页端处理。"))
-        }
-        return try await get(
-            config: config, path: "/pending/\(segment)/\(id)",
-            endpoint: L10n.string("待批详情"), isDetail: true
-        )
+        throw WriteGateError.bridgeMissing
     }
 
     func approve(
         config: ServerConfig, subsystem: WriteGateSubsystem, id: String
     ) async throws -> WriteGateDecisionResponse {
-        try await decide(config: config, subsystem: subsystem, id: id, action: "approve")
+        throw WriteGateError.bridgeMissing
     }
 
     func reject(
         config: ServerConfig, subsystem: WriteGateSubsystem, id: String
     ) async throws -> WriteGateDecisionResponse {
-        try await decide(config: config, subsystem: subsystem, id: id, action: "reject")
+        throw WriteGateError.bridgeMissing
     }
 
     func decisions(
         config: ServerConfig, limit: Int
     ) async throws -> [WriteGateDecisionRecord] {
-        let response: WriteGateDecisionsResponse = try await get(
-            config: config, path: "/decisions?limit=\(limit)",
-            endpoint: L10n.string("已决记录")
-        )
-        return response.decisions
+        []
     }
 
-    /// 锚点回溯专用（§165）：decisions 桥侧按新近序返回
-    /// 且 8646 读面只取最近一页——50 条窗口外的带锚已
-    /// 决记录（回溯窗 30 天）会被日常历史刷新漏掉，故
-    /// 锚点物化单独走大 limit 拉取，不动日常历史的 50
-    /// 条口径（枢纽历史呈现与角标对账都不受影响）
     func decisionsForAnchor(
         config: ServerConfig, limit: Int
     ) async throws -> [WriteGateDecisionRecord] {
-        let response: WriteGateDecisionsResponse = try await get(
-            config: config, path: "/decisions?limit=\(limit)",
-            endpoint: L10n.string("已决记录")
-        )
-        return response.decisions
+        []
     }
 
     func rules(config: ServerConfig) async throws -> [WriteGateRule] {
-        let response: WriteGateRulesResponse = try await get(
-            config: config, path: "/rules", endpoint: L10n.string("审批规则")
-        )
-        return response.rules
+        []
     }
 
     func createRule(
         config: ServerConfig, subsystem: WriteGateSubsystem,
         origin: String
     ) async throws -> WriteGateRule {
-        guard let segment = subsystem.pathSegment else {
-            throw WriteGateError.failed(L10n.string("这类审批 App 里还处理不了，请在 Hermes 网页端处理。"))
-        }
-        let body = try JSONSerialization.data(
-            withJSONObject: ["subsystem": segment, "origin": origin]
-        )
-        let (data, http) = try await base.perform(
-            config: config, path: "/rules", method: "POST",
-            bodyData: body, endpoint: L10n.string("建立规则")
-        )
-        switch http.statusCode {
-        case 200...299:
-            let response: WriteGateRuleResponse = try base.decode(
-                data,
-                orThrow: WriteGateError.failed(L10n.string("建立规则回执格式无法识别"))
-            )
-            return response.rule
-        case 401:
-            throw WriteGateError.unauthorized
-        case 404, 501:
-            throw WriteGateError.bridgeMissing
-        case 409:
-            throw WriteGateError.conflict
-        default:
-            throw WriteGateError.failed(L10n.format("建立规则返回 %@", String(http.statusCode)))
-        }
+        throw WriteGateError.bridgeMissing
     }
 
     func deleteRule(config: ServerConfig, id: String) async throws {
-        let (_, http) = try await base.perform(
-            config: config, path: "/rules/\(id)", method: "DELETE",
-            bodyData: nil, endpoint: L10n.string("撤销规则")
-        )
-        switch http.statusCode {
-        case 200...299:
-            return
-        case 401:
-            throw WriteGateError.unauthorized
-        case 404:
-            // 规则已不在（可能已在别处撤销）：按「撤销
-            // 未生效」如实上报，调用方保留列表并提示，
-            // 不许假装撤成
-            throw WriteGateError.failed(L10n.string("这条规则已不存在，可能已被撤销。"))
-        case 501:
-            throw WriteGateError.bridgeMissing
-        default:
-            throw WriteGateError.failed(L10n.format("撤销规则返回 %@", String(http.statusCode)))
-        }
+        throw WriteGateError.bridgeMissing
     }
 
     func activity(config: ServerConfig, limit: Int) async throws -> WriteGateActivityResponse {
-        try await get(
-            config: config, path: "/activity?limit=\(limit)",
-            endpoint: L10n.string("动态分组")
-        )
-    }
-
-    // MARK: - 请求底座（基座代行，本类只给状态口径）
-
-    private func get<T: Decodable>(
-        config: ServerConfig, path: String, endpoint: String,
-        isDetail: Bool = false
-    ) async throws -> T {
-        try await base.get(
-            config: config, path: path, endpoint: endpoint
-        ) { http, _ in
-            switch http.statusCode {
-            case 200:
-                return
-            case 401:
-                throw WriteGateError.unauthorized
-            case 404, 501:
-                // status/pending 上的 404＝桥不存在；detail 上
-                // 的 404＝这条记录已不在了
-                throw isDetail ? WriteGateError.recordGone : WriteGateError.bridgeMissing
-            case 409:
-                throw WriteGateError.conflict
-            default:
-                throw WriteGateError.failed(
-                    L10n.format("%@返回 %@", endpoint, String(http.statusCode))
-                )
-            }
-        }
-    }
-
-    private func decide(
-        config: ServerConfig, subsystem: WriteGateSubsystem,
-        id: String, action: String
-    ) async throws -> WriteGateDecisionResponse {
-        guard let segment = subsystem.pathSegment else {
-            throw WriteGateError.failed(L10n.string("这类审批 App 里还处理不了，请在 Hermes 网页端处理。"))
-        }
-        let (data, http) = try await base.perform(
-            config: config,
-            path: "/pending/\(segment)/\(id)/\(action)",
-            method: "POST", bodyData: nil,
-            endpoint: L10n.string("审批裁决")
-        )
-        switch http.statusCode {
-        case 200...299:
-            return try base.decode(
-                data,
-                orThrow: WriteGateError.failed(L10n.string("裁决回执格式无法识别"))
-            )
-        case 401:
-            throw WriteGateError.unauthorized
-        case 404:
-            throw WriteGateError.recordGone
-        case 409:
-            throw WriteGateError.conflict
-        default:
-            throw WriteGateError.failed(L10n.format("裁决返回 %@", String(http.statusCode)))
-        }
+        WriteGateActivityResponse(groups: [], grouped: false)
     }
 }
 

@@ -461,17 +461,6 @@ public enum SettingsCatalog {
             keywords: ["外部服务", "设备", "远程电脑", "mcp", "connector"],
             destination: .connectors
         ),
-        SettingsCatalogEntry(
-            id: "devicePermissions", group: .preferences,
-            title: "设备与权限",
-            summary: "本机数据授权与同步",
-            keywords: ["权限", "授权", "同步", "设备", "隐私"],
-            destination: .devicePermissions
-        ),
-        // 审批规则条目已退役（§493，D3，用户 2026-
-        // 11-24 12:23 亲批、改判 §244）：审批规则整
-        // 页迁中枢审核段（与授权账本/审批记录合家），
-        // 设置目录不再设门；目的地枚举保留备查
         // 支持
         SettingsCatalogEntry(
             id: "help", group: .support,
@@ -501,24 +490,12 @@ public enum SettingsCatalog {
             keywords: ["协议", "条款", "terms"],
             destination: .terms, showsInBrowse: false
         ),
-        // 聊天诊断（台账 189/190）：台账 198 收敛
-        // S13——入口迁关于页内部实验节、根页不再成
-        // 行，本条目只进搜索索引（与隐私/协议同例）
         SettingsCatalogEntry(
             id: "chatDiagnostics", group: .support,
             title: "聊天诊断",
             summary: "卡顿探针、量测积压与诊断留痕",
             keywords: ["诊断", "卡顿", "探针", "量测", "diagnostics", "lag"],
             destination: .chatDiagnostics, showsInBrowse: false
-        ),
-        // 崩溃报告（G-14，DESIGN §384）：与聊天诊断
-        // 同例——入口迁关于页内部实验节、只进搜索索引
-        SettingsCatalogEntry(
-            id: "crashReports", group: .support,
-            title: "崩溃报告",
-            summary: "本机崩溃与卡死诊断（已脱敏）",
-            keywords: ["崩溃", "闪退", "报告", "crash", "diagnostics"],
-            destination: .crashReports, showsInBrowse: false
         ),
     ]
 

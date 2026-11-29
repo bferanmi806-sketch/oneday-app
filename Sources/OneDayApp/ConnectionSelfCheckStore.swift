@@ -74,13 +74,10 @@ final class ConnectionSelfCheckStore {
             try await client.status(config: config)
         }
 
-        // 带鉴权四面（能力/深度健康/待批/授权账本）：
-        // 无密钥时不发请求、直接记 missingCredentials，
-        // 对应行显「未配置密钥」未探，不假装探过
+        // 纯官方 Hermes 模式：仅探测官方原生四面（health / status / capabilities / healthDetailed），
+        // 不再探测已废除的私有补丁路由（/v1/approvals、/v1/grants、/v1/enrollment/claim、/v1/reactions）。
         let capabilitiesFetch: SelfCheckFetch<CapabilitiesResponse>
         let detailedFetch: SelfCheckFetch<HealthDetailedResponse>
-        let approvalsFetch: SelfCheckFetch<ApprovalsListResponse>
-        let grantsFetch: SelfCheckFetch<GrantsListResponse>
         if let apiKey {
             async let capsFetch = Self.fetch {
                 try await client.capabilities(
@@ -92,42 +89,11 @@ final class ConnectionSelfCheckStore {
                     config: config, apiKey: apiKey
                 )
             }
-            async let appFetch = Self.fetch {
-                try await client.listApprovals(
-                    config: config, apiKey: apiKey
-                )
-            }
-            async let grFetch = Self.fetch {
-                try await client.listGrants(
-                    config: config, apiKey: apiKey
-                )
-            }
             capabilitiesFetch = await capsFetch
             detailedFetch = await detFetch
-            approvalsFetch = await appFetch
-            grantsFetch = await grFetch
         } else {
             capabilitiesFetch = .failure(.missingCredentials)
             detailedFetch = .failure(.missingCredentials)
-            approvalsFetch = .failure(.missingCredentials)
-            grantsFetch = .failure(.missingCredentials)
-        }
-
-        // 认领探针免鉴权、恒跑（405＝路由在位）
-        let enrollmentProbe = await client.routeProbe(
-            config: config, apiKey: apiKey,
-            path: "/v1/enrollment/claim"
-        )
-        let enrollmentFetch: SelfCheckFetch<RouteProbeResult> =
-            enrollmentProbe.map { .success($0) }
-                ?? .failure(.unreachable)
-
-        // 反应探针须先有一条会话作目标；无密钥不探
-        var reactionsFetch: SelfCheckFetch<RouteProbeResult>?
-        if let apiKey {
-            reactionsFetch = await Self.probeReactions(
-                client: client, config: config, apiKey: apiKey
-            )
         }
 
         let built = SelfCheckReportBuilder.build(
@@ -135,10 +101,10 @@ final class ConnectionSelfCheckStore {
             capabilities: capabilitiesFetch,
             detailed: detailedFetch,
             status: await statusFetch,
-            approvals: approvalsFetch,
-            grants: grantsFetch,
-            enrollmentProbe: enrollmentFetch,
-            reactionsProbe: reactionsFetch,
+            approvals: .failure(.httpStatus(404)),
+            grants: .failure(.httpStatus(404)),
+            enrollmentProbe: .failure(.httpStatus(404)),
+            reactionsProbe: nil,
             checkedAt: Date()
         )
         report = built
