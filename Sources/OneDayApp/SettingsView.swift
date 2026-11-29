@@ -83,9 +83,7 @@ struct SettingsView: View {
     /// 时才有值、其余恒 nil 不占行）。旧 @State 自
     /// §164 续存起从未被赋值、该行实际恒不渲染，本
     /// 轮接真源
-    private var notice: String? {
-        appState.companionProbe.status?.footerNote()
-    }
+
     /// 设置注册表（§437）：能力位亮且拉到才有值；nil
     /// ＝回落内置目录（与注册表上线前逐字一致）——注
     /// 册表是增益不是依赖，失败对用户零感知
@@ -163,13 +161,7 @@ struct SettingsView: View {
             .task {
                 await loadSummaries()
                 await loadSettingsRegistry()
-                // 伴生探测（DESIGN §110）：打开设置时
-                // 节流补探一次——RootView 的登录/前台触
-                // 发是主路，本处保证用户直奔设置时版本
-                // 组也是近鲜的（节流口径在 Store）
-                await appState.companionProbe.probeIfNeeded(
-                    appState: appState
-                )
+
             }
             .onAppear {
                 consumePendingRoutes()
@@ -257,9 +249,9 @@ struct SettingsView: View {
                 case .crashReports:
                     CrashReportsView()
                 case .vault:
-                    VaultListView()
+                    EnvVarsView()
                 case .cloudComputers:
-                    CloudComputerListView()
+                    ConnectorsView()
                 case .agentWorkspace:
                     agentWorkspaceView
                 }
@@ -701,16 +693,7 @@ struct SettingsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            if let notice {
-                Section {
-                    Text(notice)
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
-                } header: {
-                    sectionHeader("伴生服务状态")
-                }
-                .listRowBackground(Palette.surface)
-            }
+
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)

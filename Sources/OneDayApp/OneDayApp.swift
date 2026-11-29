@@ -398,89 +398,24 @@ struct RootView: View {
         )
         .tint(Palette.primary)
         .background(Palette.pageBG)
-        // 设备会话（0.34.0）：连接成立且在前台→激活；
-        // 退后台/断开→停会话。桥侧另有 45 秒无心跳自
-        // 动判离线兜底，杀进程也不会留假在线
+        // 纯原生 Hermes 生命周期钩子：仅触发官方 API（身份名刷新），
+        // 不再向旧部署端发送伴生探测、设备桥或头像仓请求。
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
-                appState.deviceSession.activate(
-                    config: appState.config, isDemo: appState.isDemo
-                )
-                if !appState.isDemo {
-                    appState.deviceSync.foregroundCheck(
-                        config: appState.config
-                    )
-                }
-                // 伴生探测（DESIGN §110）：回前台节流
-                // 再探（距上次尝试 <60 秒跳过，口径在
-                // CompanionProbeStore）
                 Task {
-                    await appState.companionProbe.probeIfNeeded(
-                        appState: appState
-                    )
-                    // 头像仓同步（P1）：与伴生探测同拍
-                    await appState.syncAgentAvatarFromBridge()
-                    // 身份名刷新（身份反映修复）：同拍，
-                    // 服务器改名回前台即反映＋覆盖对账
                     await appState.refreshIdentityName()
-                    await appState.pushRegistration.synchronize(appState: appState)
-                    _ = await CrashDiagnosticsCollector.shared.uploadPendingIfNeeded(appState: appState)
                 }
-            } else if newPhase == .background {
-                appState.deviceSession.deactivate()
             }
         }
         .onChange(of: appState.phase == .connected) { _, connected in
             if connected {
-                appState.deviceSession.activate(
-                    config: appState.config, isDemo: appState.isDemo
-                )
-                if !appState.isDemo {
-                    appState.deviceSync.foregroundCheck(
-                        config: appState.config
-                    )
-                }
-                // 伴生探测（DESIGN §110）：登录成功即
-                // 探一次（不受回前台节流约束）
                 Task {
-                    await appState.companionProbe.probe(
-                        appState: appState
-                    )
-                    // 头像仓同步（P1）：与伴生探测同拍
-                    await appState.syncAgentAvatarFromBridge()
-                    // 身份名刷新（身份反映修复）：同拍
                     await appState.refreshIdentityName()
-                    await appState.pushRegistration.synchronize(appState: appState)
-                    _ = await CrashDiagnosticsCollector.shared.uploadPendingIfNeeded(appState: appState)
                 }
-            } else {
-                appState.deviceSession.deactivate()
             }
         }
         .task {
-            // 冷启恢复的连接不触发 onChange，设备会话
-            // 在此补一次激活（activate 内部幂等）
-            appState.deviceSession.activate(
-                config: appState.config, isDemo: appState.isDemo
-            )
-            if !appState.isDemo {
-                appState.deviceSync.foregroundCheck(
-                    config: appState.config
-                )
-            }
-            // 伴生探测（DESIGN §110）：冷启恢复连接同
-            // 样在此补一次（节流口径，刚登录探过的不会
-            // 立刻重探）
-            await appState.companionProbe.probeIfNeeded(
-                appState: appState
-            )
-            // 头像仓同步（P1）：冷启恢复同拍补一次
-            await appState.syncAgentAvatarFromBridge()
-            // 身份名刷新（身份反映修复）：冷启同拍
             await appState.refreshIdentityName()
-            await appState.pushRegistration.synchronize(appState: appState)
-            _ = await CrashDiagnosticsCollector.shared.uploadPendingIfNeeded(appState: appState)
-            // 演示样本播种：内存库为空时种一轮拟真对话（仅演示模式）
             if DemoMode.current.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }
