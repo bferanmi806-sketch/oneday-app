@@ -1,3 +1,4 @@
+import AuthenticationServices
 import OneDayCore
 import OneDayDesign
 import SwiftUI
@@ -74,7 +75,7 @@ struct ConnectorsView: View {
     }
 
     private var featuredEntries: [MCPCatalogEntry] {
-        let picks = ["notion", "google-calendar", "github"]
+        let picks = ["notion", "github", "figma"]
         let matched = picks.compactMap { key in
             allCatalogEntries.first { $0.name.lowercased() == key }
         }
@@ -332,8 +333,7 @@ struct ConnectorsView: View {
     }
 
     private func categoryGroupSection(group: ServiceGroup, items: [MCPCatalogEntry]) -> some View {
-        let isExpanded = expandedGroups.contains(group.rawValue) || !trimmedQuery.isEmpty
-        let visibleItems = isExpanded ? items : Array(items.prefix(5))
+        let visibleItems = trimmedQuery.isEmpty ? Array(items.prefix(5)) : items
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -341,19 +341,16 @@ struct ConnectorsView: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer()
-                if items.count > 5 && trimmedQuery.isEmpty {
-                    Button {
-                        Haptics.selection()
-                        withAnimation(.snappy(duration: 0.22)) {
-                            if isExpanded {
-                                expandedGroups.remove(group.rawValue)
-                            } else {
-                                expandedGroups.insert(group.rawValue)
-                            }
-                        }
+                if trimmedQuery.isEmpty {
+                    NavigationLink {
+                        ConnectorCategoryDetailView(
+                            title: group.rawValue,
+                            entries: items,
+                            facade: facade
+                        )
                     } label: {
                         HStack(spacing: 2) {
-                            Text(isExpanded ? "收起" : "查看全部")
+                            Text("查看全部")
                             Image(systemName: "chevron.right")
                                 .font(.caption2.weight(.semibold))
                         }
@@ -368,13 +365,11 @@ struct ConnectorsView: View {
             VStack(spacing: 0) {
                 ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, entry in
                     let connected = connectedServer(for: entry.name)
-                    let isInstalling = facade.installingCatalog.contains(entry.name)
+                    let isBusy = facade.installingCatalog.contains(entry.name) || facade.startingOAuth.contains(entry.name)
                     Button {
                         Haptics.selection()
                         if let connected {
                             detailTarget = .mcpServer(connected.name)
-                        } else if let enterprise = EnterpriseEcosystemPreset.all.first(where: { $0.serverName.lowercased() == entry.name.lowercased() }) {
-                            activeEnterprisePreset = enterprise
                         } else {
                             detailTarget = .catalogEntry(entry)
                         }
@@ -386,7 +381,7 @@ struct ConnectorsView: View {
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
-                            if isInstalling {
+                            if isBusy {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Text(connected != nil ? "查看" : "连接")
@@ -399,7 +394,7 @@ struct ConnectorsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(isInstalling)
+                    .disabled(isBusy)
 
                     if index < visibleItems.count - 1 {
                         Divider().padding(.leading, 60)
@@ -450,8 +445,7 @@ struct ConnectorsView: View {
     }
 
     private var devicesSection: some View {
-        let isExpanded = expandedGroups.contains("devices") || !trimmedQuery.isEmpty
-        let visibleDevices = isExpanded ? filteredDevices : Array(filteredDevices.prefix(5))
+        let visibleDevices = trimmedQuery.isEmpty ? Array(filteredDevices.prefix(5)) : filteredDevices
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -460,18 +454,11 @@ struct ConnectorsView: View {
                     .foregroundStyle(Palette.ink)
                 Spacer()
                 if filteredDevices.count > 5 && trimmedQuery.isEmpty {
-                    Button {
-                        Haptics.selection()
-                        withAnimation(.snappy(duration: 0.22)) {
-                            if isExpanded {
-                                expandedGroups.remove("devices")
-                            } else {
-                                expandedGroups.insert("devices")
-                            }
-                        }
+                    NavigationLink {
+                        ConnectorDevicesDetailView(devices: filteredDevices)
                     } label: {
                         HStack(spacing: 2) {
-                            Text(isExpanded ? "收起" : "查看全部")
+                            Text("查看全部")
                             Image(systemName: "chevron.right")
                                 .font(.caption2.weight(.semibold))
                         }
@@ -635,29 +622,19 @@ struct ConnectorsView: View {
     }
 
     private static let featuredOrder: [String: Int] = [
-        "gmail": 1, "google-calendar": 2, "google-drive": 3, "google-sheets": 4,
-        "notion": 5, "feishu": 6, "linear": 7, "microsoft-365": 8,
-        "github": 9, "figma": 10, "supabase": 11, "vercel": 12, "cloudflare": 13,
-        "slack": 14, "dropbox": 15, "canva": 16, "zoom": 17, "stripe": 18,
-        "spotify": 19, "instagram": 20, "discord": 21,
-        "atlassian": 22, "sentry": 23, "n8n-official": 24, "n8n": 24,
-        "asana": 25, "airtable": 26, "todoist": 27, "clickup": 28,
-        "miro": 29, "calendly": 30, "intercom": 31, "paypal": 32, "webflow": 33,
+        "notion": 1, "linear": 2, "atlassian": 3, "asana": 4, "todoist": 5, "airtable": 6, "clickup": 7,
+        "github": 8, "figma": 9, "supabase": 10, "vercel": 11, "sentry": 12, "cloudflare": 13,
+        "canva": 14, "stripe": 15, "miro": 16, "intercom": 17, "paypal": 18, "webflow": 19,
     ]
 
+    /// 仅保留 100% 真实支持官方 Remote MCP OAuth 2.1 动态注册的服务端点（绝不放无法 OAuth 授权的假链接）
     private static let officialFeaturedPresets: [MCPCatalogEntry] = [
-        MCPCatalogEntry(name: "gmail", description: "收发、搜索与整理你的 Gmail 邮件", source: "official_preset", transport: "http", authType: "oauth", url: "https://gmail.googleapis.com"),
-        MCPCatalogEntry(name: "google-calendar", description: "管理日历活动和日程安排", source: "official_preset", transport: "http", authType: "oauth", url: "https://www.googleapis.com/calendar/v3"),
-        MCPCatalogEntry(name: "google-drive", description: "查找、读取与整理 Google 云端硬盘文件", source: "official_preset", transport: "http", authType: "oauth", url: "https://www.googleapis.com/drive/v3"),
-        MCPCatalogEntry(name: "google-sheets", description: "读取与编辑 Google 表格数据", source: "official_preset", transport: "http", authType: "oauth", url: "https://sheets.googleapis.com/v4"),
         MCPCatalogEntry(name: "notion", description: "读写 Notion 页面、数据库与知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.notion.com/mcp"),
-        MCPCatalogEntry(name: "feishu", description: "连接飞书文档、群消息与审批流", source: "official_preset", transport: "http", authType: "header", url: "https://open.feishu.cn"),
         MCPCatalogEntry(name: "linear", description: "创建与追踪 Linear Issue、周期与项目状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.linear.app/mcp"),
-        MCPCatalogEntry(name: "microsoft-365", description: "连接 Outlook 邮件、日历与 OneDrive", source: "official_preset", transport: "http", authType: "oauth", url: "https://graph.microsoft.com"),
         MCPCatalogEntry(name: "atlassian", description: "连接 Jira 工单与 Confluence 文档知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.atlassian.com/v1/sse"),
         MCPCatalogEntry(name: "asana", description: "同步 Asana 任务清单与项目进度", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.asana.com/sse"),
-        MCPCatalogEntry(name: "airtable", description: "查询与更新 Airtable 多维表格", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.airtable.com/mcp"),
         MCPCatalogEntry(name: "todoist", description: "管理 Todoist 待办事项与日程清单", source: "official_preset", transport: "http", authType: "oauth", url: "https://ai.todoist.net/mcp"),
+        MCPCatalogEntry(name: "airtable", description: "查询与更新 Airtable 多维表格", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.airtable.com/mcp"),
         MCPCatalogEntry(name: "clickup", description: "管理 ClickUp 空间、任务与文档", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.clickup.com/mcp"),
         MCPCatalogEntry(name: "github", description: "访问代码仓库、Pull Request 与 Issue", source: "official_preset", transport: "http", authType: "oauth", url: "https://api.githubcopilot.com/mcp/"),
         MCPCatalogEntry(name: "figma", description: "读取 Figma 设计稿节点、组件样式与标注", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.figma.com/mcp"),
@@ -665,18 +642,12 @@ struct ConnectorsView: View {
         MCPCatalogEntry(name: "vercel", description: "查看 Vercel 部署记录与日志", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.vercel.com"),
         MCPCatalogEntry(name: "sentry", description: "检索 Sentry 线上报错堆栈与异常趋势", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.sentry.dev/mcp"),
         MCPCatalogEntry(name: "cloudflare", description: "管理 Cloudflare 域名 DNS、Workers 与 Pages", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.cloudflare.com/mcp"),
-        MCPCatalogEntry(name: "slack", description: "连接 Slack 团队频道、消息与通知", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.slack.com"),
-        MCPCatalogEntry(name: "dropbox", description: "访问 Dropbox 云端文件与共享目录", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.dropbox.com/mcp"),
-        MCPCatalogEntry(name: "canva", description: "在线平面设计与品牌素材模板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.canva.com/mcp"),
-        MCPCatalogEntry(name: "zoom", description: "管理 Zoom 视频会议与日程", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.zoom.us"),
+        MCPCatalogEntry(name: "canva", description: "创建和检索 Canva 设计稿与素材模板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.canva.com/mcp"),
         MCPCatalogEntry(name: "stripe", description: "查询 Stripe 账单、订阅与支付状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.stripe.com"),
         MCPCatalogEntry(name: "miro", description: "读取与协作编辑 Miro 在线白板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.miro.com/mcp"),
         MCPCatalogEntry(name: "intercom", description: "读取 Intercom 客户会话与工单", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.intercom.com/sse"),
         MCPCatalogEntry(name: "paypal", description: "查询 PayPal 订单、发票与交易流水", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.paypal.com/mcp"),
         MCPCatalogEntry(name: "webflow", description: "管理 Webflow 站点 CMS 与发布状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.webflow.com/sse"),
-        MCPCatalogEntry(name: "spotify", description: "搜索音乐、管理歌单与播放状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://api.spotify.com"),
-        MCPCatalogEntry(name: "instagram", description: "了解好友和你喜爱的创作者的最新动态", source: "official_preset", transport: "http", authType: "oauth", url: "https://instagram.com"),
-        MCPCatalogEntry(name: "discord", description: "连接 Discord 频道与社区消息", source: "official_preset", transport: "http", authType: "header", url: "https://discord.com"),
     ]
 
     // MARK: - 详情页
@@ -1405,18 +1376,22 @@ private struct MCPCatalogInstallSheet: View {
         }
     }
 
-    /// 一键连接：自动注册服务 → 立即拉起官方 OAuth 网页授权 → 后台轮询回执自动完成
+    /// 一键连接（对标大厂真实链路）：
+    /// 1. 自动登记服务并向 Hermes 申请真实 OAuth 2.1 授权链接；
+    /// 2. 通过苹果原生 `ASWebAuthenticationSession` 拉起系统级应用内授权页；
+    /// 3. 只有真正授权成功才保留连接并变为「查看」，取消或失败时自动回滚，绝不假显示「查看」。
     private func performOneTapConnect() async {
         isConnecting = true
         errorMessage = nil
-        statusMessage = "正在准备 \(displayName) 连接…"
+        statusMessage = "正在向 \(displayName) 发起官方授权…"
 
         let cleaned = envValues
             .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.value.isEmpty }
 
-        // 1. 若服务端尚未登记该连接器，自动后台注册
+        // 1. 若服务端尚未登记该连接器，自动后台注册，并记录是否新建（失败/取消时需回滚）
         var server = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
+        let wasNewlyCreated = (server == nil)
         if server == nil {
             if entry.source == "official_preset"
                 && !facade.catalogEntries.contains(where: { $0.name.lowercased() == entry.name.lowercased() }) {
@@ -1441,14 +1416,15 @@ private struct MCPCatalogInstallSheet: View {
             server = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
         }
 
-        // 2. 若支持 OAuth / 远程 HTTP，直接拉起官方网页授权
+        // 2. 若支持 OAuth / 远程 HTTP，必须拿到真实官方授权链接并通过 ASWebAuthenticationSession 完成授权
         if let targetServer = server,
            (entry.authType == "oauth" || targetServer.url != nil) {
-            statusMessage = "正在打开 \(displayName) 官方授权页…"
             if let authURL = await facade.startOAuth(for: targetServer, appState: appState) {
-                openURL(authURL)
-                statusMessage = "请在浏览器完成 \(displayName) 授权，授权后将自动返回生效…"
-                if let flowID = facade.oauthFlows[targetServer.name]?.flowID {
+                statusMessage = "请在弹出的 \(displayName) 官方页面完成登录授权…"
+                let flowID = facade.oauthFlows[targetServer.name]?.flowID
+
+                // 后台并发轮询 Hermes 服务端 OAuth 回调结果
+                if let flowID {
                     oauthPollTask?.cancel()
                     oauthPollTask = Task {
                         await facade.pollOAuthUntilSettled(
@@ -1457,33 +1433,52 @@ private struct MCPCatalogInstallSheet: View {
                             appState: appState
                         )
                         await MainActor.run {
-                            isConnecting = false
-                            if let flow = facade.oauthFlows[targetServer.name] {
-                                if flow.isSuccess {
-                                    statusMessage = nil
-                                    dismiss()
-                                } else if flow.isTerminal {
-                                    statusMessage = nil
-                                    errorMessage = flow.error ?? "授权未完成，请重试。"
-                                }
+                            if facade.oauthFlows[targetServer.name]?.isSuccess == true {
+                                ConnectorWebAuthSession.shared.cancelActive()
                             }
                         }
                     }
-                    return
                 }
+
+                // 拉起苹果原生应用内授权弹窗（与 Muse 同款 "OneDay"想要使用"..."登录）
+                await ConnectorWebAuthSession.shared.present(url: authURL)
+
+                // 用户关闭或完成后再给服务端短暂落盘确认
+                if let flowID, facade.oauthFlows[targetServer.name]?.isTerminal != true {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    await facade.loadServers(appState: appState)
+                }
+                oauthPollTask?.cancel()
+
+                let succeeded = facade.oauthFlows[targetServer.name]?.isSuccess == true
+                isConnecting = false
+                statusMessage = nil
+                if succeeded {
+                    Haptics.success()
+                    dismiss()
+                } else {
+                    // 未真正授权成功：取消挂起流并回滚新建记录，确保界面不假显示「查看」
+                    await facade.cancelOAuth(for: targetServer.name, appState: appState)
+                    if wasNewlyCreated {
+                        _ = await facade.deleteServer(targetServer, appState: appState)
+                    }
+                    errorMessage = facade.oauthFlows[targetServer.name]?.error ?? "尚未完成 \(displayName) 网页授权，连接已取消。"
+                }
+                return
             } else if facade.oauthFlows[targetServer.name]?.isSuccess == true {
                 isConnecting = false
                 statusMessage = nil
+                Haptics.success()
                 dismiss()
                 return
             } else {
+                // 服务端未能生成真实 OAuth 链接：立刻回滚新建记录，绝不假变成「查看」
+                if wasNewlyCreated {
+                    _ = await facade.deleteServer(targetServer, appState: appState)
+                }
                 isConnecting = false
                 statusMessage = nil
-                if let notice = facade.notice, !notice.isEmpty, notice.contains("失败") {
-                    errorMessage = notice
-                } else {
-                    dismiss()
-                }
+                errorMessage = facade.notice ?? "\(displayName) 暂未返回可用的 OAuth 授权链接，请检查 Hermes 服务端网络与版本。"
                 return
             }
         }
@@ -1491,9 +1486,319 @@ private struct MCPCatalogInstallSheet: View {
         isConnecting = false
         statusMessage = nil
         if server != nil {
+            Haptics.success()
             dismiss()
         } else {
             errorMessage = facade.catalogNotice ?? facade.notice ?? "连接失败，请检查 Hermes 服务器网络后重试。"
+        }
+    }
+}
+
+// MARK: - 苹果原生应用内 OAuth 授权会话（ASWebAuthenticationSession）
+
+@MainActor
+private final class ConnectorWebAuthSession: NSObject, ASWebAuthenticationPresentationContextProviding {
+    static let shared = ConnectorWebAuthSession()
+    private var activeSession: ASWebAuthenticationSession?
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let key = scenes.flatMap(\.windows).first(where: { $0.isKeyWindow }) {
+            return key
+        }
+        if let first = scenes.first?.windows.first {
+            return first
+        }
+        return ASPresentationAnchor()
+    }
+
+    func cancelActive() {
+        activeSession?.cancel()
+        activeSession = nil
+    }
+
+    func present(url: URL) async {
+        await withCheckedContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { [weak self] _, _ in
+                Task { @MainActor in
+                    self?.activeSession = nil
+                    continuation.resume()
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            self.activeSession = session
+            if !session.start() {
+                self.activeSession = nil
+                continuation.resume()
+            }
+        }
+    }
+}
+
+// MARK: - 分类「查看全部」独立子页面（搜索栏 + 精选大卡 + 完整列表，像素对齐大厂二层页）
+
+private struct ConnectorCategoryDetailView: View {
+    @Environment(AppState.self) private var appState
+    let title: String
+    let entries: [MCPCatalogEntry]
+    let facade: ConnectorsFacade
+
+    @State private var query = ""
+    @State private var detailTarget: Target?
+
+    private enum Target: Identifiable {
+        case mcpServer(String)
+        case catalogEntry(MCPCatalogEntry)
+        var id: String {
+            switch self {
+            case .mcpServer(let name): return "mcp-\(name)"
+            case .catalogEntry(let entry): return "catalog-\(entry.name)"
+            }
+        }
+    }
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredEntries: [MCPCatalogEntry] {
+        guard !trimmedQuery.isEmpty else { return entries }
+        let needle = trimmedQuery.lowercased()
+        return entries.filter { entry in
+            entry.name.lowercased().contains(needle)
+                || ConnectorBrandStyle.displayName(for: entry.name).lowercased().contains(needle)
+                || entry.description.lowercased().contains(needle)
+        }
+    }
+
+    private var featured: [MCPCatalogEntry] {
+        Array(entries.prefix(3))
+    }
+
+    private func connectedServer(for rawName: String) -> MCPServerItem? {
+        let lower = rawName.lowercased()
+        return facade.servers.first { $0.name.lowercased() == lower }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                // 顶部白色胶囊搜索栏
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Palette.inkMuted)
+                    TextField("搜索连接器", text: $query)
+                        .font(.body)
+                        .foregroundStyle(Palette.ink)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Palette.surface, in: Capsule())
+
+                // 分类精选大卡
+                if trimmedQuery.isEmpty && !featured.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("精选")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 4)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(featured.enumerated()), id: \.element.id) { index, entry in
+                                let connected = connectedServer(for: entry.name)
+                                Button {
+                                    Haptics.selection()
+                                    detailTarget = connected.map { .mcpServer($0.name) } ?? .catalogEntry(entry)
+                                } label: {
+                                    HStack(alignment: .center, spacing: 14) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(ConnectorBrandStyle.displayName(for: entry.name))
+                                                .font(.body.weight(.semibold))
+                                                .foregroundStyle(Palette.ink)
+                                            let desc = entry.description.isEmpty
+                                                ? ConnectorBrandStyle.defaultDescription(for: entry.name)
+                                                : entry.description
+                                            Text(desc)
+                                                .font(.subheadline)
+                                                .foregroundStyle(Palette.inkSecondary)
+                                                .lineLimit(2)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                        Spacer(minLength: 8)
+                                        ConnectorBrandBadge(name: entry.name, size: 52)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 16)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                if index < featured.count - 1 {
+                                    Divider().padding(.leading, 16)
+                                }
+                            }
+                        }
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                }
+
+                // 该分类全部列表
+                VStack(spacing: 0) {
+                    ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, entry in
+                        let connected = connectedServer(for: entry.name)
+                        let isBusy = facade.installingCatalog.contains(entry.name) || facade.startingOAuth.contains(entry.name)
+                        Button {
+                            Haptics.selection()
+                            detailTarget = connected.map { .mcpServer($0.name) } ?? .catalogEntry(entry)
+                        } label: {
+                            HStack(spacing: 12) {
+                                ConnectorBrandBadge(name: entry.name, size: 32)
+                                Text(ConnectorBrandStyle.displayName(for: entry.name))
+                                    .font(.body)
+                                    .foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                if isBusy {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Text(connected != nil ? "查看" : "连接")
+                                        .font(.body)
+                                        .foregroundStyle(Palette.primary)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 54)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isBusy)
+
+                        if index < filteredEntries.count - 1 {
+                            Divider().padding(.leading, 60)
+                        }
+                    }
+                }
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .background(Palette.settingsBG.ignoresSafeArea())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $detailTarget) { target in
+            switch target {
+            case .mcpServer(let name):
+                if let server = facade.servers.first(where: { $0.name == name }) {
+                    MCPServerDetailView(server: server, facade: facade, appState: appState)
+                }
+            case .catalogEntry(let entry):
+                MCPCatalogInstallSheet(entry: entry, facade: facade, appState: appState)
+            }
+        }
+    }
+}
+
+// MARK: - 「你的设备」查看全部独立子页面
+
+private struct ConnectorDevicesDetailView: View {
+    @Environment(AppState.self) private var appState
+    let devices: [DeviceSourceDescriptor]
+
+    @State private var query = ""
+    @State private var selectedSource: DeviceSourceID?
+
+    private var filtered: [DeviceSourceDescriptor] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return devices }
+        return devices.filter {
+            $0.name.lowercased().contains(needle) || $0.sourceID.rawValue.lowercased().contains(needle)
+        }
+    }
+
+    private func isGranted(_ descriptor: DeviceSourceDescriptor) -> Bool {
+        let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
+        if perm == .notApplicable {
+            return appState.deviceSession.agentCallEnabled[descriptor.sourceID] ?? false
+        }
+        return perm == .granted || perm == .limited || perm == .writeOnly
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Palette.inkMuted)
+                    TextField("搜索本机权限", text: $query)
+                        .font(.body)
+                        .foregroundStyle(Palette.ink)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Palette.surface, in: Capsule())
+
+                VStack(spacing: 0) {
+                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, descriptor in
+                        Button {
+                            Haptics.selection()
+                            selectedSource = descriptor.sourceID
+                        } label: {
+                            HStack(spacing: 12) {
+                                NativeDeviceAppIcon(descriptor: descriptor, size: 32)
+                                Text(descriptor.name)
+                                    .font(.body)
+                                    .foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(isGranted(descriptor) ? "查看" : "连接")
+                                    .font(.body)
+                                    .foregroundStyle(Palette.primary)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 54)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if index < filtered.count - 1 {
+                            Divider().padding(.leading, 60)
+                        }
+                    }
+                }
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .background(Palette.settingsBG.ignoresSafeArea())
+        .navigationTitle("你的设备")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $selectedSource) { sourceID in
+            DeviceDetailDestination(source: sourceID, inSheet: true)
         }
     }
 }
