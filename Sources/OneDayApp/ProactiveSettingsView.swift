@@ -449,15 +449,6 @@ struct ProactiveSettingsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "sparkles",
-                tint: Palette.tintOrangeInk,
-                title: "主动动态与点子",
-                subtitle: "由你自己的官方 Hermes 定时在后台整理简报与灵感。默认关闭，开启前会明确告知将在服务器创建的技能与任务。",
-                statusText: (store.feedEnabled || store.ideasEnabled) ? "自动运行中" : "未开启",
-                statusTone: (store.feedEnabled || store.ideasEnabled) ? .healthy : .neutral
-            )
-
             if let notice = store.notice {
                 Section {
                     Label(notice, systemImage: "checkmark.circle.fill")
@@ -476,17 +467,17 @@ struct ProactiveSettingsView: View {
 
             featureSection(
                 kind: .feed,
-                icon: "newspaper.fill",
-                tint: Palette.tintOrangeInk,
-                subtitle: "定时联网调研你关心的主题，写入工作区 briefings/ 并呈现在「动态」页。",
+                icon: "newspaper",
+                tint: Palette.inkSecondary,
+                subtitle: "定时联网调研你关心的主题，并在「动态」页更新每日简报。",
                 timeBinding: $feedTime
             )
 
             featureSection(
                 kind: .ideas,
-                icon: "lightbulb.fill",
-                tint: Palette.tintLavenderInk,
-                subtitle: "结合你的目标与近期对话，每天提炼可执行灵感写入 ideas/INBOX.md。",
+                icon: "lightbulb",
+                tint: Palette.inkSecondary,
+                subtitle: "结合你的目标与近期对话，每天提炼可执行灵感写入「点子」。",
                 timeBinding: $ideasTime
             )
 
@@ -495,16 +486,10 @@ struct ProactiveSettingsView: View {
                     askHermesToCustomize()
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "bubble.left.and.sparkles", color: Palette.primary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("直接告诉 Hermes 调整节奏与主题")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("例如「工作日 7:45 发早报、周末停发，多看 AI 与出海」")
-                                .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(2)
-                        }
+                        SettingsRowIcon(symbol: "bubble.left.and.sparkles")
+                        Text("告诉 Hermes 调整节奏与主题")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                         Spacer(minLength: OneDayMetrics.spacingS)
                         DisclosureChevron(font: .caption2.weight(.semibold))
                     }
@@ -513,9 +498,9 @@ struct ProactiveSettingsView: View {
                 }
                 .buttonStyle(.plain)
             } header: {
-                SettingsSectionHeader("AI 自然语言定制")
+                SettingsSectionHeader("自然语言定制")
             } footer: {
-                Text("想设置更复杂的规则（如仅工作日推送、调整关注板块、过滤特定内容），直接和 Hermes 对话即可，它会自动更新定时任务与偏好文件。")
+                Text("需要更细的规则（如仅工作日推送、增删关注领域），直接发消息给 Hermes 即可自动调整。")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -524,7 +509,7 @@ struct ProactiveSettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("主动动态与点子")
+        .navigationTitle("定时与主动提醒")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await store.refresh(appState: appState)

@@ -109,21 +109,14 @@ private func supportHeader(_ title: String) -> some View {
 struct HelpView: View {
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "questionmark.circle.fill",
-                tint: .teal,
-                title: "帮助与反馈",
-                subtitle: "连接指南、部署文档与版本更新记录。"
-            )
-
             Section {
                 helpRow(
                     icon: "server.rack", title: "服务器地址",
-                    text: "形如 https://hermes.example.com，不要带结尾斜杠。手机需要能直接访问这个地址，不能用 localhost。"
+                    text: "填写你的 Hermes 服务地址（如 https://hermes.example.com），不要带结尾斜杠，手机需可直接访问。"
                 )
                 helpRow(
-                    icon: "key", title: "登录凭据",
-                    text: "可以用伴生服务的面板密码登录，也可以用 Hermes 的 API 密钥登录；密钥在 Hermes 服务端的配置中生成。连接不上先在「当前服务器」里重新测试连接。"
+                    icon: "key", title: "登录方式",
+                    text: "支持官方 Hermes 面板账号密码登录，或直接填写 API_SERVER_KEY。连接异常可在「当前服务器」中重新测试。"
                 )
             } header: {
                 supportHeader("连接帮助")
@@ -133,13 +126,13 @@ struct HelpView: View {
 
             Section {
                 linkRow(
-                    icon: "text.bubble", title: "在 GitHub 提交问题",
-                    subtitle: "附上复现步骤与系统版本",
-                    url: "https://github.com/issues"
+                    icon: "text.bubble", title: "提交问题与建议",
+                    subtitle: "GitHub Issues",
+                    url: "https://github.com/yyyyymmmmm/oneday-app/issues"
                 )
                 linkRow(
-                    icon: "doc.text", title: "Hermes 部署文档",
-                    subtitle: "开源自托管服务端部署说明",
+                    icon: "doc.text", title: "Hermes 官方文档",
+                    subtitle: "NousResearch / hermes-agent",
                     url: "https://github.com/NousResearch/hermes-agent"
                 )
             } header: {
@@ -344,10 +337,12 @@ struct AboutView: View {
     private var openSourceSection: some View {
         Section {
             linkRow(
+                icon: "chevron.left.forwardslash.chevron.right",
                 title: "OneDay 开源项目",
-                url: "https://github.com"
+                url: "https://github.com/yyyyymmmmm/oneday-app"
             )
             linkRow(
+                icon: "cpu",
                 title: "Hermes 开源项目",
                 url: "https://github.com/NousResearch/hermes-agent"
             )
@@ -358,12 +353,10 @@ struct AboutView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    private func linkRow(title: String, url: String) -> some View {
+    private func linkRow(icon: String, title: String, url: String) -> some View {
         Link(destination: URL(string: url)!) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                Color.clear
-                    .frame(width: OneDayMetrics.iconSlot)
-                    .accessibilityHidden(true)
+                SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
@@ -414,7 +407,7 @@ struct LegalDocumentView: View {
         private static let privacySections: [(heading: String, body: String)] = [
             (
                 "运营方与联系方式",
-                "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理信息。如有疑问，或要行使下文所述的权利，可通过项目 GitHub 仓库的 Issues 页面或邮箱 contact@example.com 联系我们。"
+                "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理信息。如有疑问或反馈，可通过项目 GitHub 仓库的 Issues 页面联系我们。"
             ),
             (
                 "没有账号，也不收集使用数据",
@@ -422,23 +415,23 @@ struct LegalDocumentView: View {
             ),
             (
                 "服务器地址与凭据只存本机",
-                "你填写的服务器地址与登录凭据（面板密码或 API 密钥）只保存在这台设备的系统钥匙串中，用于连接你自己的 Hermes 服务器。凭据不上传给我们，也不同步到任何第三方云服务。清除方法见下文「你的权利」。"
+                "你填写的服务器地址与登录凭据（Hermes 面板密码或 API 密钥）只保存在这台设备的系统钥匙串中，用于直连你自己的 Hermes 服务器。凭据不上传给我们，也不同步到任何第三方云服务。"
             ),
             (
                 "对话与文件只在你与你的服务器之间流转",
                 "你的对话内容，以及你上传、智能体生成的文件，只在这台设备与你自己的 Hermes 服务器之间直接传输，不经过我们或任何第三方的中转。对话与文件的保留时长由你决定，可随时在设备与服务器上删除。"
             ),
             (
-                "设备数据：逐项授权、副本在你自己的服务器",
-                "日历、提醒事项、通讯录、照片元数据与步数这五类数据，只有在你逐项授予 iOS 系统权限后才会被读取。授权后自动同步：同步副本只写入你自己的服务器（伴生服务），供智能体在你的服务器上查询，不会发给我们。其中照片只同步元数据索引，不含照片原图与拍摄地点；步数只同步每日汇总。\n\n同步了哪些数据、副本有多少条，可在「设置 → 设备与权限」中逐项查看；该页提供一键删除全部同步副本，删除只删服务器上的副本，不动手机上的原始数据与系统权限。你也可以在该页逐项关闭，或到 iOS 系统设置中撤回权限；撤回后智能体立即停供该类数据，不再读取已有副本。"
+                "设备权限：逐项授权、按需调用",
+                "日历、提醒事项、通讯录、照片与步数等本机数据，只有在你逐项授予 iOS 系统权限并在「设置 → 扩展 → 连接器」中主动开启后才会被按需读取，不会回传给我们。你可随时在该页逐项关闭，或前往 iOS 系统设置撤回权限。"
             ),
             (
                 "你配置的第三方服务",
-                "你在 App 中自行添加的模型服务商、连接器等第三方服务（例如你自己的模型网关），由你提供地址与密钥；经这些服务处理的数据，适用你与该服务商之间的约定及其自身的隐私政策，不适用本政策。我们无法查看，也无法控制这些服务的数据处理方式。"
+                "你在 App 中自行添加的模型服务商、MCP 连接器等第三方服务，由你提供地址与密钥；经这些服务处理的数据适用对应服务商的隐私政策，我们无法查看或控制。"
             ),
             (
                 "你的权利",
-                "你的数据都在你的设备与你自己的服务器上，查询、删除与撤回授权都可以在 App 内直接完成：\n\n查询：对话在聊天页查看；设备数据的同步状态与副本条数在「设置 → 设备与权限」查看；保存在服务器上的文件在「文件」页查看。\n\n删除：在「设置 → 设备与权限」一键删除全部同步副本；在设置页底部「断开连接」可清除本机保存的服务器凭据与登录会话；卸载 App 将清除本机聊天记录等本地数据；服务器一侧的数据可通过服务器文件管理自行删除。\n\n撤回授权：在「设置 → 设备与权限」逐项关闭，或到 iOS 系统设置中撤回权限，撤回后立即停供。\n\n如需协助，可通过上文联系方式联系我们；但因我们不持有你的数据，具体操作仍需在你自己的设备与服务器上完成。"
+                "你的数据完全保存在你的设备与你自己的 Hermes 服务器上。你可随时在「设置 → 账户与服务 → 当前服务器」断开连接以清除本机凭据，在「设置 → 扩展 → 连接器」关闭本机权限，或卸载 App 以清除本机全部聊天记录。"
             ),
             (
                 "未成年人",

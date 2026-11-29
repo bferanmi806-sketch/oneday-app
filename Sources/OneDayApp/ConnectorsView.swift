@@ -508,10 +508,10 @@ struct ConnectorsView: View {
                                 .lineLimit(2)
                         }
                         Spacer(minLength: OneDayMetrics.spacingS)
-                        Text(installed ? "已接入" : "向导接入")
-                            .font(.footnote.weight(.semibold))
+                        Text(installed ? "已连接" : "连接")
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(installed ? Palette.successText : Palette.primary)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 11)
                             .padding(.vertical, 5)
                             .background(installed ? Palette.tintGreen : Palette.primaryTint, in: Capsule())
                     }
@@ -520,16 +520,13 @@ struct ConnectorsView: View {
                 }
                 .buttonStyle(.odPressable)
                 .alignmentGuide(.listRowSeparatorLeading) { _ in
-                    36 + OneDayMetrics.spacingSM
+                    34 + OneDayMetrics.spacingSM
                 }
             }
         } header: {
-            Text("企业协同生态（飞书 / M365 / Discord）")
-                .font(.sectionLabel)
-                .foregroundStyle(Palette.inkSecondary)
-                .textCase(nil)
+            SettingsSectionHeader("常用协同")
         } footer: {
-            Text("点击即可通过向导填写 App ID / Tenant / Bot Token 一键挂载对应生态工具。")
+            Text("按向导填写凭据即可快速连接。")
                 .font(.caption)
                 .foregroundStyle(Palette.inkSecondary)
         }
@@ -567,12 +564,9 @@ struct ConnectorsView: View {
                 }
             }
         } header: {
-            Text("可安装的 MCP 目录")
-                .font(.sectionLabel)
-                .foregroundStyle(Palette.inkSecondary)
-                .textCase(nil)
+            SettingsSectionHeader("发现服务")
         } footer: {
-            Text("基于 Hermes 服务端官方 MCP 目录安装；安装前可查看完整启动命令、接口地址与所需环境变量。")
+            Text("来自 Hermes 官方服务目录，安装前可查看所需权限与环境变量。")
                 .font(.caption)
                 .foregroundStyle(Palette.inkSecondary)
         }
@@ -588,7 +582,7 @@ struct ConnectorsView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 connectorTile(
-                    symbol: entry.transport == "http" ? "link" : "shippingbox.fill",
+                    symbol: entry.transport == "http" ? "link" : "shippingbox",
                     tint: Palette.tintLavender,
                     ink: Palette.tintLavenderInk
                 )
@@ -610,10 +604,10 @@ struct ConnectorsView: View {
                 if isInstalling {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text("获取")
-                        .font(.footnote.weight(.semibold))
+                    Text("添加")
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.primary)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 5)
                         .background(Palette.primaryTint, in: Capsule())
                 }

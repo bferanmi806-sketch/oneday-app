@@ -65,11 +65,7 @@ struct ServerDetailView: View {
                 Button {
                     Task { await save() }
                 } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(
-                            symbol: "checkmark.circle",
-                            color: isEdited && !isSaving ? Palette.primary : Palette.inkMuted
-                        )
+                    HStack {
                         Text(isSaving ? "正在测试…" : "保存并测试")
                             .font(.rowTitleL.weight(.medium))
                             .foregroundStyle(isEdited && !isSaving ? Palette.primary : Palette.inkMuted)
@@ -87,11 +83,10 @@ struct ServerDetailView: View {
                 Button {
                     Task { await retest() }
                 } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "antenna.radiowaves.left.and.right")
+                    HStack {
                         Text("重新测试连接")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Palette.primary)
                         Spacer()
                         if isRetesting {
                             ProgressView()
