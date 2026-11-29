@@ -29,6 +29,7 @@ struct ConnectorsView: View {
         case productivity = "效率提升"
         case developer = "开发与云服务"
         case business = "商业与协作"
+        case social = "社交与生活"
         var id: String { rawValue }
     }
 
@@ -73,7 +74,7 @@ struct ConnectorsView: View {
     }
 
     private var featuredEntries: [MCPCatalogEntry] {
-        let picks = ["notion", "figma", "linear"]
+        let picks = ["notion", "google-calendar", "github"]
         let matched = picks.compactMap { key in
             allCatalogEntries.first { $0.name.lowercased() == key }
         }
@@ -101,11 +102,16 @@ struct ConnectorsView: View {
         }
     }
 
-    private var connectedDevices: [DeviceSourceDescriptor] {
-        filteredDevices.filter { descriptor in
-            let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
-            return perm == .granted || perm == .limited || perm == .writeOnly
+    private func isDeviceConnected(_ descriptor: DeviceSourceDescriptor) -> Bool {
+        let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
+        if perm == .notApplicable {
+            return appState.deviceSession.agentCallEnabled[descriptor.sourceID] ?? false
         }
+        return perm == .granted || perm == .limited || perm == .writeOnly
+    }
+
+    private var connectedDevices: [DeviceSourceDescriptor] {
+        filteredDevices.filter { isDeviceConnected($0) }
     }
 
     private var filteredConnectedServers: [MCPServerItem] {
@@ -479,8 +485,7 @@ struct ConnectorsView: View {
 
             VStack(spacing: 0) {
                 ForEach(Array(visibleDevices.enumerated()), id: \.element.id) { index, descriptor in
-                    let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
-                    let isGranted = perm == .granted || perm == .limited || perm == .writeOnly
+                    let isGranted = isDeviceConnected(descriptor)
                     Button {
                         Haptics.selection()
                         detailTarget = .device(descriptor.sourceID)
@@ -610,63 +615,68 @@ struct ConnectorsView: View {
     }
 
     private func deviceIcon(for descriptor: DeviceSourceDescriptor) -> some View {
-        Image(systemName: descriptor.tileSymbol)
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(Palette.ink)
-            .frame(width: 32, height: 32)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5)
-            }
-            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
-            .accessibilityHidden(true)
+        NativeDeviceAppIcon(descriptor: descriptor, size: 32)
     }
 
     // MARK: - 分类映射与 Hermes 官方精选目录
 
     private static func group(for rawName: String) -> ServiceGroup {
         let key = rawName.lowercased()
-        if ["notion", "linear", "atlassian", "jira", "confluence", "asana", "airtable", "todoist", "clickup", "feishu", "lark", "microsoft", "m365", "outlook"].contains(where: { key.contains($0) }) {
+        if ["gmail", "google-calendar", "google-drive", "google-sheets", "notion", "linear", "atlassian", "jira", "confluence", "asana", "airtable", "todoist", "clickup", "feishu", "lark", "microsoft", "m365", "outlook"].contains(where: { key.contains($0) }) {
             return .productivity
         }
         if ["github", "figma", "supabase", "vercel", "sentry", "n8n", "box", "cloudflare", "postgres", "sqlite"].contains(where: { key.contains($0) }) {
             return .developer
         }
+        if ["spotify", "instagram", "discord", "telegram", "whatsapp", "line", "qq", "signal"].contains(where: { key.contains($0) }) {
+            return .social
+        }
         return .business
     }
 
     private static let featuredOrder: [String: Int] = [
-        "notion": 1, "linear": 2, "figma": 3, "github": 4,
-        "atlassian": 5, "feishu": 6, "microsoft-365": 7, "stripe": 8,
-        "supabase": 9, "vercel": 10, "sentry": 11, "dropbox": 12,
-        "n8n-official": 13, "n8n": 13, "asana": 14, "airtable": 15,
-        "todoist": 16, "clickup": 17, "miro": 18, "slack": 19,
-        "discord": 20, "calendly": 21, "intercom": 22, "paypal": 23, "webflow": 24,
+        "gmail": 1, "google-calendar": 2, "google-drive": 3, "google-sheets": 4,
+        "notion": 5, "feishu": 6, "linear": 7, "microsoft-365": 8,
+        "github": 9, "figma": 10, "supabase": 11, "vercel": 12, "cloudflare": 13,
+        "slack": 14, "dropbox": 15, "canva": 16, "zoom": 17, "stripe": 18,
+        "spotify": 19, "instagram": 20, "discord": 21,
+        "atlassian": 22, "sentry": 23, "n8n-official": 24, "n8n": 24,
+        "asana": 25, "airtable": 26, "todoist": 27, "clickup": 28,
+        "miro": 29, "calendly": 30, "intercom": 31, "paypal": 32, "webflow": 33,
     ]
 
     private static let officialFeaturedPresets: [MCPCatalogEntry] = [
+        MCPCatalogEntry(name: "gmail", description: "收发、搜索与整理你的 Gmail 邮件", source: "official_preset", transport: "http", authType: "oauth", url: "https://gmail.googleapis.com"),
+        MCPCatalogEntry(name: "google-calendar", description: "管理日历活动和日程安排", source: "official_preset", transport: "http", authType: "oauth", url: "https://www.googleapis.com/calendar/v3"),
+        MCPCatalogEntry(name: "google-drive", description: "查找、读取与整理 Google 云端硬盘文件", source: "official_preset", transport: "http", authType: "oauth", url: "https://www.googleapis.com/drive/v3"),
+        MCPCatalogEntry(name: "google-sheets", description: "读取与编辑 Google 表格数据", source: "official_preset", transport: "http", authType: "oauth", url: "https://sheets.googleapis.com/v4"),
         MCPCatalogEntry(name: "notion", description: "读写 Notion 页面、数据库与知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.notion.com/mcp"),
-        MCPCatalogEntry(name: "figma", description: "读取 Figma 设计稿节点、组件样式与标注", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.figma.com/mcp"),
+        MCPCatalogEntry(name: "feishu", description: "连接飞书文档、群消息与审批流", source: "official_preset", transport: "http", authType: "header", url: "https://open.feishu.cn"),
         MCPCatalogEntry(name: "linear", description: "创建与追踪 Linear Issue、周期与项目状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.linear.app/mcp"),
+        MCPCatalogEntry(name: "microsoft-365", description: "连接 Outlook 邮件、日历与 OneDrive", source: "official_preset", transport: "http", authType: "oauth", url: "https://graph.microsoft.com"),
         MCPCatalogEntry(name: "atlassian", description: "连接 Jira 工单与 Confluence 文档知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.atlassian.com/v1/sse"),
         MCPCatalogEntry(name: "asana", description: "同步 Asana 任务清单与项目进度", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.asana.com/sse"),
         MCPCatalogEntry(name: "airtable", description: "查询与更新 Airtable 多维表格", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.airtable.com/mcp"),
         MCPCatalogEntry(name: "todoist", description: "管理 Todoist 待办事项与日程清单", source: "official_preset", transport: "http", authType: "oauth", url: "https://ai.todoist.net/mcp"),
         MCPCatalogEntry(name: "clickup", description: "管理 ClickUp 空间、任务与文档", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.clickup.com/mcp"),
-        MCPCatalogEntry(name: "feishu", description: "连接飞书文档、群消息与审批流", source: "official_preset", transport: "http", authType: "header", url: "https://open.feishu.cn"),
-        MCPCatalogEntry(name: "microsoft-365", description: "连接 Outlook 邮件、日历与 OneDrive", source: "official_preset", transport: "http", authType: "oauth", url: "https://graph.microsoft.com"),
         MCPCatalogEntry(name: "github", description: "访问代码仓库、Pull Request 与 Issue", source: "official_preset", transport: "http", authType: "oauth", url: "https://api.githubcopilot.com/mcp/"),
+        MCPCatalogEntry(name: "figma", description: "读取 Figma 设计稿节点、组件样式与标注", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.figma.com/mcp"),
         MCPCatalogEntry(name: "supabase", description: "管理 Supabase 数据库表与 SQL 查询", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.supabase.com/mcp"),
         MCPCatalogEntry(name: "vercel", description: "查看 Vercel 部署记录与日志", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.vercel.com"),
         MCPCatalogEntry(name: "sentry", description: "检索 Sentry 线上报错堆栈与异常趋势", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.sentry.dev/mcp"),
-        MCPCatalogEntry(name: "stripe", description: "查询 Stripe 账单、订阅与支付状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.stripe.com"),
+        MCPCatalogEntry(name: "cloudflare", description: "管理 Cloudflare 域名 DNS、Workers 与 Pages", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.cloudflare.com/mcp"),
+        MCPCatalogEntry(name: "slack", description: "连接 Slack 团队频道、消息与通知", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.slack.com"),
         MCPCatalogEntry(name: "dropbox", description: "访问 Dropbox 云端文件与共享目录", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.dropbox.com/mcp"),
+        MCPCatalogEntry(name: "canva", description: "在线平面设计与品牌素材模板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.canva.com/mcp"),
+        MCPCatalogEntry(name: "zoom", description: "管理 Zoom 视频会议与日程", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.zoom.us"),
+        MCPCatalogEntry(name: "stripe", description: "查询 Stripe 账单、订阅与支付状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.stripe.com"),
         MCPCatalogEntry(name: "miro", description: "读取与协作编辑 Miro 在线白板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.miro.com/mcp"),
-        MCPCatalogEntry(name: "discord", description: "连接 Discord 频道与社区消息", source: "official_preset", transport: "http", authType: "header", url: "https://discord.com"),
         MCPCatalogEntry(name: "intercom", description: "读取 Intercom 客户会话与工单", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.intercom.com/sse"),
         MCPCatalogEntry(name: "paypal", description: "查询 PayPal 订单、发票与交易流水", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.paypal.com/mcp"),
         MCPCatalogEntry(name: "webflow", description: "管理 Webflow 站点 CMS 与发布状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.webflow.com/sse"),
+        MCPCatalogEntry(name: "spotify", description: "搜索音乐、管理歌单与播放状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://api.spotify.com"),
+        MCPCatalogEntry(name: "instagram", description: "了解好友和你喜爱的创作者的最新动态", source: "official_preset", transport: "http", authType: "oauth", url: "https://instagram.com"),
+        MCPCatalogEntry(name: "discord", description: "连接 Discord 频道与社区消息", source: "official_preset", transport: "http", authType: "header", url: "https://discord.com"),
     ]
 
     // MARK: - 详情页
@@ -1316,9 +1326,122 @@ private final class ConnectorBrandIconCache {
     }
 }
 
+// MARK: - 原生 iOS 风格设备图标（日历实时日期 / 提醒三色圆点 / 通讯录彩色标签页 / 系统配色渐变）
+
+private struct NativeDeviceAppIcon: View {
+    let descriptor: DeviceSourceDescriptor
+    var size: CGFloat = 32
+
+    private var cornerRadius: CGFloat { size * 0.25 }
+
+    private static var todayWeekdayShort: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE"
+        return formatter.string(from: Date())
+    }
+
+    private static var todayDayNumber: String {
+        let day = Calendar.current.component(.day, from: Date())
+        return "\(day)"
+    }
+
+    var body: some View {
+        Group {
+            switch descriptor.sourceID {
+            case .calendar:
+                ZStack {
+                    Color.white
+                    VStack(spacing: -1) {
+                        Text(Self.todayWeekdayShort)
+                            .font(.system(size: size * 0.24, weight: .bold))
+                            .foregroundStyle(Color(hex: 0xFF3B30))
+                        Text(Self.todayDayNumber)
+                            .font(.system(size: size * 0.50, weight: .regular, design: .rounded))
+                            .foregroundStyle(Color(hex: 0x1C1C1E))
+                    }
+                }
+
+            case .reminders:
+                ZStack {
+                    Color.white
+                    VStack(spacing: size * 0.12) {
+                        reminderRow(dotHex: 0x007AFF)
+                        reminderRow(dotHex: 0xFF3B30)
+                        reminderRow(dotHex: 0xFF9500)
+                    }
+                    .padding(.horizontal, size * 0.17)
+                }
+
+            case .contacts:
+                ZStack(alignment: .trailing) {
+                    LinearGradient(
+                        colors: [Color(hex: 0xCFCBC3), Color(hex: 0xABA69D)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    Image(systemName: "person.fill")
+                        .font(.system(size: size * 0.52, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.trailing, size * 0.10)
+                    VStack(spacing: 0) {
+                        Color(hex: 0x007AFF)
+                        Color(hex: 0x34C759)
+                        Color(hex: 0xFF9500)
+                        Color(hex: 0xFF3B30)
+                    }
+                    .frame(width: size * 0.13)
+                }
+
+            case .photos:
+                ZStack {
+                    Color.white
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .symbolRenderingMode(.multicolor)
+                        .font(.system(size: size * 0.52, weight: .semibold))
+                }
+
+            default:
+                let base = Color(hex: descriptor.tileColorHex)
+                ZStack {
+                    LinearGradient(
+                        colors: [base.opacity(0.88), base],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    Image(systemName: descriptor.tileSymbol)
+                        .font(.system(size: size * 0.48, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+        .accessibilityHidden(true)
+    }
+
+    private func reminderRow(dotHex: UInt32) -> some View {
+        HStack(spacing: size * 0.10) {
+            Circle()
+                .fill(Color(hex: dotHex))
+                .frame(width: size * 0.16, height: size * 0.16)
+            Capsule()
+                .fill(Color(hex: 0xC7C7CC))
+                .frame(height: max(1.5, size * 0.06))
+        }
+    }
+}
+
 private enum ConnectorBrandStyle {
     struct Spec {
         let displayName: String
+        let assetName: String?
         let domain: String?
         let fallbackMark: String
         let bgHex: UInt32
@@ -1327,97 +1450,127 @@ private enum ConnectorBrandStyle {
 
     static func spec(for rawName: String, fallbackTitle: String? = nil) -> Spec {
         let key = rawName.lowercased()
+        if key.contains("gmail") {
+            return Spec(displayName: "Gmail", assetName: "BrandGmail", domain: "mail.google.com", fallbackMark: "M", bgHex: 0xEA4335, defaultDesc: "收发、搜索与整理你的 Gmail 邮件")
+        }
+        if key.contains("google-calendar") || key.contains("gcal") || key == "google_calendar" {
+            return Spec(displayName: "Google 日历", assetName: "BrandGoogleCalendar", domain: "calendar.google.com", fallbackMark: "31", bgHex: 0x4285F4, defaultDesc: "管理日历活动和日程安排")
+        }
+        if key.contains("google-drive") || key.contains("gdrive") || key == "google_drive" {
+            return Spec(displayName: "Google 云端硬盘", assetName: "BrandGoogleDrive", domain: "drive.google.com", fallbackMark: "D", bgHex: 0x0F9D58, defaultDesc: "查找、读取与整理 Google 云端硬盘文件")
+        }
+        if key.contains("google-sheets") || key.contains("gsheets") || key == "google_sheets" {
+            return Spec(displayName: "Google 表格", assetName: "BrandGoogleSheets", domain: "sheets.google.com", fallbackMark: "S", bgHex: 0x0F9D58, defaultDesc: "读取与编辑 Google 表格数据")
+        }
         if key.contains("notion") {
-            return Spec(displayName: "Notion", domain: "notion.so", fallbackMark: "N", bgHex: 0x191919, defaultDesc: "读写 Notion 页面、数据库与知识库")
-        }
-        if key.contains("linear") {
-            return Spec(displayName: "Linear", domain: "linear.app", fallbackMark: "L", bgHex: 0x5E6AD2, defaultDesc: "创建与追踪 Linear Issue 与项目周期")
-        }
-        if key.contains("figma") {
-            return Spec(displayName: "Figma", domain: "figma.com", fallbackMark: "F", bgHex: 0x1E1E1E, defaultDesc: "读取 Figma 设计稿节点与组件标注")
-        }
-        if key.contains("atlassian") || key.contains("jira") || key.contains("confluence") {
-            return Spec(displayName: "Atlassian", domain: "atlassian.com", fallbackMark: "A", bgHex: 0x0052CC, defaultDesc: "连接 Jira 工单与 Confluence 文档")
-        }
-        if key.contains("stripe") {
-            return Spec(displayName: "Stripe", domain: "stripe.com", fallbackMark: "S", bgHex: 0x635BFF, defaultDesc: "查询 Stripe 账单、订阅与支付状态")
-        }
-        if key.contains("supabase") {
-            return Spec(displayName: "Supabase", domain: "supabase.com", fallbackMark: "S", bgHex: 0x1C1C1C, defaultDesc: "管理 Supabase 数据库表与 SQL 查询")
-        }
-        if key.contains("vercel") {
-            return Spec(displayName: "Vercel", domain: "vercel.com", fallbackMark: "V", bgHex: 0x111111, defaultDesc: "查看 Vercel 部署记录与日志")
-        }
-        if key.contains("sentry") {
-            return Spec(displayName: "Sentry", domain: "sentry.io", fallbackMark: "S", bgHex: 0x362D59, defaultDesc: "检索 Sentry 线上报错堆栈与异常")
-        }
-        if key.contains("n8n") {
-            return Spec(displayName: "n8n", domain: "n8n.io", fallbackMark: "n", bgHex: 0xEA4B71, defaultDesc: "自动化工作流编排")
-        }
-        if key.contains("asana") {
-            return Spec(displayName: "Asana", domain: "asana.com", fallbackMark: "A", bgHex: 0xF06A6A, defaultDesc: "同步 Asana 任务清单与项目进度")
-        }
-        if key.contains("airtable") {
-            return Spec(displayName: "Airtable", domain: "airtable.com", fallbackMark: "A", bgHex: 0x18BFFF, defaultDesc: "查询与更新 Airtable 多维表格")
-        }
-        if key.contains("todoist") {
-            return Spec(displayName: "Todoist", domain: "todoist.com", fallbackMark: "T", bgHex: 0xE44332, defaultDesc: "管理 Todoist 待办事项与清单")
-        }
-        if key.contains("clickup") {
-            return Spec(displayName: "ClickUp", domain: "clickup.com", fallbackMark: "C", bgHex: 0x7B68EE, defaultDesc: "管理 ClickUp 空间与任务")
-        }
-        if key.contains("dropbox") {
-            return Spec(displayName: "Dropbox", domain: "dropbox.com", fallbackMark: "D", bgHex: 0x0061FF, defaultDesc: "访问 Dropbox 云端文件与目录")
-        }
-        if key.contains("miro") {
-            return Spec(displayName: "Miro", domain: "miro.com", fallbackMark: "M", bgHex: 0xFFD02F, defaultDesc: "读取与协作编辑 Miro 白板")
-        }
-        if key.contains("calendly") {
-            return Spec(displayName: "Calendly", domain: "calendly.com", fallbackMark: "C", bgHex: 0x006BFF, defaultDesc: "日程预约与会议排期")
-        }
-        if key.contains("intercom") {
-            return Spec(displayName: "Intercom", domain: "intercom.com", fallbackMark: "I", bgHex: 0x1F8DED, defaultDesc: "读取 Intercom 客户会话与工单")
-        }
-        if key.contains("paypal") {
-            return Spec(displayName: "PayPal", domain: "paypal.com", fallbackMark: "P", bgHex: 0x003087, defaultDesc: "查询 PayPal 订单、发票与流水")
-        }
-        if key.contains("webflow") {
-            return Spec(displayName: "Webflow", domain: "webflow.com", fallbackMark: "W", bgHex: 0x146EF5, defaultDesc: "管理 Webflow 站点 CMS 与发布")
+            return Spec(displayName: "Notion", assetName: "BrandNotion", domain: "notion.so", fallbackMark: "N", bgHex: 0x191919, defaultDesc: "读写 Notion 页面、数据库与知识库")
         }
         if key.contains("github") {
-            return Spec(displayName: "GitHub", domain: "github.com", fallbackMark: "G", bgHex: 0x24292F, defaultDesc: "访问代码仓库、PR 与 Issue")
-        }
-        if key.contains("slack") {
-            return Spec(displayName: "Slack", domain: "slack.com", fallbackMark: "S", bgHex: 0x4A154B, defaultDesc: "团队频道与消息协作")
-        }
-        if key.contains("feishu") || key.contains("lark") {
-            return Spec(displayName: "飞书", domain: "feishu.cn", fallbackMark: "飞", bgHex: 0x00B69B, defaultDesc: "连接飞书文档、群消息与审批流")
-        }
-        if key.contains("microsoft") || key.contains("m365") || key.contains("outlook") {
-            return Spec(displayName: "Microsoft 365", domain: "microsoft.com", fallbackMark: "M", bgHex: 0x0078D4, defaultDesc: "连接 Outlook 邮件、日历与 OneDrive")
-        }
-        if key.contains("discord") {
-            return Spec(displayName: "Discord", domain: "discord.com", fallbackMark: "D", bgHex: 0x5865F2, defaultDesc: "连接 Discord 频道与社区消息")
-        }
-        if key.contains("cloudflare") {
-            return Spec(displayName: "Cloudflare", domain: "cloudflare.com", fallbackMark: "C", bgHex: 0xF38020, defaultDesc: "管理域名 DNS 与边缘服务")
+            return Spec(displayName: "GitHub", assetName: "BrandGitHub", domain: "github.com", fallbackMark: "G", bgHex: 0x24292F, defaultDesc: "访问代码仓库、PR 与 Issue")
         }
         if key.contains("spotify") {
-            return Spec(displayName: "Spotify", domain: "spotify.com", fallbackMark: "S", bgHex: 0x1DB954, defaultDesc: "音乐播放与歌单管理")
+            return Spec(displayName: "Spotify", assetName: "BrandSpotify", domain: "spotify.com", fallbackMark: "S", bgHex: 0x1DB954, defaultDesc: "搜索音乐、管理歌单与播放状态")
+        }
+        if key.contains("instagram") {
+            return Spec(displayName: "Instagram", assetName: "BrandInstagram", domain: "instagram.com", fallbackMark: "I", bgHex: 0xE1306C, defaultDesc: "了解好友和你喜爱的创作者的最新动态")
+        }
+        if key.contains("feishu") || key.contains("lark") {
+            return Spec(displayName: "飞书", assetName: "ChannelFeishu", domain: "feishu.cn", fallbackMark: "飞", bgHex: 0x00B69B, defaultDesc: "连接飞书文档、群消息与审批流")
+        }
+        if key.contains("slack") {
+            return Spec(displayName: "Slack", assetName: "ChannelSlack", domain: "slack.com", fallbackMark: "S", bgHex: 0x4A154B, defaultDesc: "连接 Slack 团队频道、消息与通知")
+        }
+        if key.contains("discord") {
+            return Spec(displayName: "Discord", assetName: "ChannelDiscord", domain: "discord.com", fallbackMark: "D", bgHex: 0x5865F2, defaultDesc: "连接 Discord 频道与社区消息")
+        }
+        if key.contains("teams") {
+            return Spec(displayName: "Microsoft Teams", assetName: "ChannelTeams", domain: "teams.microsoft.com", fallbackMark: "T", bgHex: 0x6264A7, defaultDesc: "团队会议与频道消息")
+        }
+        if key.contains("telegram") {
+            return Spec(displayName: "Telegram", assetName: "ChannelTelegram", domain: "telegram.org", fallbackMark: "T", bgHex: 0x26A5E4, defaultDesc: "即时消息与机器人通道")
+        }
+        if key.contains("whatsapp") {
+            return Spec(displayName: "WhatsApp", assetName: "ChannelWhatsApp", domain: "whatsapp.com", fallbackMark: "W", bgHex: 0x25D366, defaultDesc: "消息与联系人通道")
+        }
+        if key.contains("dingtalk") {
+            return Spec(displayName: "钉钉", assetName: "ChannelDingtalk", domain: "dingtalk.com", fallbackMark: "钉", bgHex: 0x0089FF, defaultDesc: "钉钉群消息与工作流")
+        }
+        if key.contains("wecom") {
+            return Spec(displayName: "企业微信", assetName: "ChannelWecom", domain: "work.weixin.qq.com", fallbackMark: "企", bgHex: 0x2B7DE9, defaultDesc: "企业微信消息与协同")
+        }
+        if key.contains("linear") {
+            return Spec(displayName: "Linear", assetName: nil, domain: "linear.app", fallbackMark: "L", bgHex: 0x5E6AD2, defaultDesc: "创建与追踪 Linear Issue 与项目周期")
+        }
+        if key.contains("figma") {
+            return Spec(displayName: "Figma", assetName: nil, domain: "figma.com", fallbackMark: "F", bgHex: 0x1E1E1E, defaultDesc: "读取 Figma 设计稿节点与组件标注")
+        }
+        if key.contains("atlassian") || key.contains("jira") || key.contains("confluence") {
+            return Spec(displayName: "Atlassian", assetName: nil, domain: "atlassian.com", fallbackMark: "A", bgHex: 0x0052CC, defaultDesc: "连接 Jira 工单与 Confluence 文档")
+        }
+        if key.contains("stripe") {
+            return Spec(displayName: "Stripe", assetName: nil, domain: "stripe.com", fallbackMark: "S", bgHex: 0x635BFF, defaultDesc: "查询 Stripe 账单、订阅与支付状态")
+        }
+        if key.contains("supabase") {
+            return Spec(displayName: "Supabase", assetName: nil, domain: "supabase.com", fallbackMark: "S", bgHex: 0x1C1C1C, defaultDesc: "管理 Supabase 数据库表与 SQL 查询")
+        }
+        if key.contains("vercel") {
+            return Spec(displayName: "Vercel", assetName: nil, domain: "vercel.com", fallbackMark: "V", bgHex: 0x111111, defaultDesc: "查看 Vercel 部署记录与日志")
+        }
+        if key.contains("sentry") {
+            return Spec(displayName: "Sentry", assetName: nil, domain: "sentry.io", fallbackMark: "S", bgHex: 0x362D59, defaultDesc: "检索 Sentry 线上报错堆栈与异常")
+        }
+        if key.contains("n8n") {
+            return Spec(displayName: "n8n", assetName: nil, domain: "n8n.io", fallbackMark: "n", bgHex: 0xEA4B71, defaultDesc: "自动化工作流编排")
+        }
+        if key.contains("asana") {
+            return Spec(displayName: "Asana", assetName: nil, domain: "asana.com", fallbackMark: "A", bgHex: 0xF06A6A, defaultDesc: "同步 Asana 任务清单与项目进度")
+        }
+        if key.contains("airtable") {
+            return Spec(displayName: "Airtable", assetName: nil, domain: "airtable.com", fallbackMark: "A", bgHex: 0x18BFFF, defaultDesc: "查询与更新 Airtable 多维表格")
+        }
+        if key.contains("todoist") {
+            return Spec(displayName: "Todoist", assetName: nil, domain: "todoist.com", fallbackMark: "T", bgHex: 0xE44332, defaultDesc: "管理 Todoist 待办事项与清单")
+        }
+        if key.contains("clickup") {
+            return Spec(displayName: "ClickUp", assetName: nil, domain: "clickup.com", fallbackMark: "C", bgHex: 0x7B68EE, defaultDesc: "管理 ClickUp 空间与任务")
+        }
+        if key.contains("dropbox") {
+            return Spec(displayName: "Dropbox", assetName: nil, domain: "dropbox.com", fallbackMark: "D", bgHex: 0x0061FF, defaultDesc: "访问 Dropbox 云端文件与目录")
+        }
+        if key.contains("miro") {
+            return Spec(displayName: "Miro", assetName: nil, domain: "miro.com", fallbackMark: "M", bgHex: 0xFFD02F, defaultDesc: "读取与协作编辑 Miro 白板")
+        }
+        if key.contains("calendly") {
+            return Spec(displayName: "Calendly", assetName: nil, domain: "calendly.com", fallbackMark: "C", bgHex: 0x006BFF, defaultDesc: "日程预约与会议排期")
+        }
+        if key.contains("intercom") {
+            return Spec(displayName: "Intercom", assetName: nil, domain: "intercom.com", fallbackMark: "I", bgHex: 0x1F8DED, defaultDesc: "读取 Intercom 客户会话与工单")
+        }
+        if key.contains("paypal") {
+            return Spec(displayName: "PayPal", assetName: nil, domain: "paypal.com", fallbackMark: "P", bgHex: 0x003087, defaultDesc: "查询 PayPal 订单、发票与流水")
+        }
+        if key.contains("webflow") {
+            return Spec(displayName: "Webflow", assetName: nil, domain: "webflow.com", fallbackMark: "W", bgHex: 0x146EF5, defaultDesc: "管理 Webflow 站点 CMS 与发布")
+        }
+        if key.contains("microsoft") || key.contains("m365") || key.contains("outlook") {
+            return Spec(displayName: "Microsoft 365", assetName: nil, domain: "microsoft.com", fallbackMark: "M", bgHex: 0x0078D4, defaultDesc: "连接 Outlook 邮件、日历与 OneDrive")
+        }
+        if key.contains("cloudflare") {
+            return Spec(displayName: "Cloudflare", assetName: nil, domain: "cloudflare.com", fallbackMark: "C", bgHex: 0xF38020, defaultDesc: "管理域名 DNS 与边缘服务")
         }
         if key.contains("zoom") {
-            return Spec(displayName: "Zoom", domain: "zoom.us", fallbackMark: "Z", bgHex: 0x0B5CFF, defaultDesc: "视频会议与日程管理")
+            return Spec(displayName: "Zoom", assetName: nil, domain: "zoom.us", fallbackMark: "Z", bgHex: 0x0B5CFF, defaultDesc: "视频会议与日程管理")
         }
         if key.contains("canva") {
-            return Spec(displayName: "Canva", domain: "canva.com", fallbackMark: "C", bgHex: 0x00C4CC, defaultDesc: "在线平面设计与素材模板")
+            return Spec(displayName: "Canva", assetName: nil, domain: "canva.com", fallbackMark: "C", bgHex: 0x00C4CC, defaultDesc: "在线平面设计与素材模板")
         }
         if key.contains("box") {
-            return Spec(displayName: "Box 云电脑", domain: "simular.ai", fallbackMark: "B", bgHex: 0x1E293B, defaultDesc: "云端桌面与浏览器操作")
+            return Spec(displayName: "Box 云电脑", assetName: nil, domain: "simular.ai", fallbackMark: "B", bgHex: 0x1E293B, defaultDesc: "云端桌面与浏览器操作")
         }
         let title = fallbackTitle ?? rawName
         let firstChar = title.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "M"
         let guessedDomain = key.contains(".") ? key : nil
-        return Spec(displayName: title, domain: guessedDomain, fallbackMark: firstChar, bgHex: 0x4A5568, defaultDesc: "")
+        return Spec(displayName: title, assetName: nil, domain: guessedDomain, fallbackMark: firstChar, bgHex: 0x4A5568, defaultDesc: "")
     }
 
     static func displayName(for rawName: String) -> String {
@@ -1444,19 +1597,31 @@ private struct ConnectorBrandBadge: View {
         size >= 48 ? 13 : 8
     }
 
+    private var bundledAssetName: String? {
+        guard let asset = spec.assetName, UIImage(named: asset) != nil else { return nil }
+        return asset
+    }
+
     var body: some View {
         ZStack {
-            Color.white
-            if let image = loadedImage {
-                Image(uiImage: image)
+            if let asset = bundledAssetName {
+                Image(asset)
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFit()
-                    .padding(size >= 48 ? 6 : 4)
+                    .scaledToFill()
             } else {
-                Text(spec.fallbackMark)
-                    .font(.system(size: size * 0.48, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color(hex: spec.bgHex))
+                Color.white
+                if let image = loadedImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .padding(size >= 48 ? 6 : 4)
+                } else {
+                    Text(spec.fallbackMark)
+                        .font(.system(size: size * 0.48, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color(hex: spec.bgHex))
+                }
             }
         }
         .frame(width: size, height: size)
@@ -1468,7 +1633,9 @@ private struct ConnectorBrandBadge: View {
         .shadow(color: .black.opacity(0.05), radius: size >= 48 ? 4 : 2, y: 1)
         .accessibilityHidden(true)
         .task(id: spec.domain ?? name) {
-            await loadRealBrandLogo()
+            if bundledAssetName == nil {
+                await loadRealBrandLogo()
+            }
         }
     }
 
@@ -1479,6 +1646,7 @@ private struct ConnectorBrandBadge: View {
             return
         }
         let candidates = [
+            "https://logo.clearbit.com/\(domain)?size=128",
             "https://www.google.com/s2/favicons?domain=\(domain)&sz=128",
             "https://icons.duckduckgo.com/ip3/\(domain).ico",
         ]
