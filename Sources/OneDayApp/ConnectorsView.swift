@@ -130,15 +130,15 @@ struct ConnectorsView: View {
         return facade.servers.filter { !$0.isPluginProvided && !known.contains($0.name.lowercased()) }.count
     }
 
+    private var activeToastText: String? {
+        facade.catalogNotice ?? facade.notice
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 searchBar
                 tabSwitcher
-
-                if let notice = facade.catalogNotice ?? facade.notice {
-                    noticeBanner(notice)
-                }
 
                 if activeTab == .available {
                     availableContent
@@ -151,6 +151,24 @@ struct ConnectorsView: View {
             .padding(.bottom, 32)
         }
         .background(Palette.settingsBG.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            if let toast = activeToastText {
+                floatingToastPill(toast)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 20)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: activeToastText)
+        .task(id: activeToastText) {
+            guard activeToastText != nil else { return }
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.22)) {
+                facade.catalogNotice = nil
+                facade.notice = nil
+            }
+        }
         .navigationTitle("连接器")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
@@ -236,27 +254,30 @@ struct ConnectorsView: View {
         .background(Palette.surface, in: Capsule())
     }
 
-    private func noticeBanner(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "info.circle.fill")
-                .foregroundStyle(Palette.primary)
-            Text(text)
-                .font(.footnote)
-                .foregroundStyle(Palette.ink)
-            Spacer(minLength: 4)
-            Button {
+    /// 大厂原生顶部悬浮胶囊 Toast：不撑开页面布局、2.2 秒后自动滑出消失，点击可立即收起
+    private func floatingToastPill(_ text: String) -> some View {
+        let isError = text.contains("失败") || text.contains("异常") || text.contains("无法")
+        return Button {
+            withAnimation(.easeOut(duration: 0.2)) {
                 facade.catalogNotice = nil
                 facade.notice = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
             }
-            .buttonStyle(.plain)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isError ? Color(hex: 0xFF453A) : Color(hex: 0x30D158))
+                Text(text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color(hex: 0x1C1C1E).opacity(0.92), in: Capsule())
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .buttonStyle(.plain)
     }
 
     // MARK: - 「可连接」Tab（精选大卡 + 分类列表 + 自定义 + 你的设备）

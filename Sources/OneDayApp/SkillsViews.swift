@@ -1,24 +1,38 @@
 import OneDayCore
 import OneDayDesign
+import SwiftData
 import SwiftUI
+
+/// 内置热门技能目录条目（含真实官方/社区来源站点与 AI 安装提示）
+struct CuratedSkillPreset: Identifiable, Hashable {
+    let id: String
+    let slug: String
+    let title: String
+    let summary: String
+    let category: SkillsView.SkillCategoryGroup
+    let sourceLabel: String
+    let sourceURL: String
+    let installIdentifier: String
+}
 
 /// 技能页（与连接器页视觉与交互完全对齐的大厂标准）：
 /// - `#F6F6F7` 浅灰底 + `#FFFFFF` 20pt 大圆角卡片 + 白色胶囊搜索栏 + 两段式大药丸切换「可安装 ｜ 已安装」；
-/// - 「可安装」：精选大卡（左标题+描述，右 52×52 分类徽标）→ 场景分类（效率与研究 / 开发与工程 / 数据与文档 / 自动化与协同，带「查看全部 >」跳独立二级页，纯蓝字「查看 / 安装」）→ 在线技能商店 / 自定义技能入口卡；
-/// - 「已安装」：极简纯白大圆角列表（32×32 分类图标 + 技能名 + 停用/锁定轻标 + 原生 `>` 箭头，零杂乱行内开关），点击进入 `SkillDetailView`；
-/// - 安装确认：32pt 大圆角白底底部确认卡（56×56 图标 + 3 条能力说明 + 蓝渐变「安装并启用」+ 原生 Alert 错误提示）。
+/// - 「可安装」：精选大卡（左标题+描述，右 52×52 分类徽标）→ 5 大场景分类内置 30 个热门技能（带「查看全部 >」跳独立二级页，纯蓝字「查看 / 安装」）→ 在线技能商店 / 自定义技能入口卡；
+/// - 「已安装」：实时同步 Hermes `/api/skills` 已安装清单（支持分类分组、计数与错误重试），极简纯白大圆角列表 + 原生 `>` 箭头；
+/// - 点击「安装」：弹出 32pt 白底大圆角确认卡，主按钮直接开启旁聊让 AI 从对应官方/社区网站下载、审计并安装技能。
 struct SkillsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
 
     @State private var skills: [SkillItem] = []
     @State private var hubSkills: [HubSkill] = []
     @State private var isLoading = false
+    @State private var loadError: String?
     @State private var query = ""
     @State private var activeTab: MainTab = .discover
     @State private var showCreateSkill = false
-    @State private var installTarget: HubSkill?
-    @State private var alertMessage: String?
-    @State private var showAlert = false
+    @State private var installTarget: CuratedSkillPreset?
 
     private enum MainTab: String, CaseIterable, Identifiable {
         case discover = "可安装"
@@ -30,7 +44,8 @@ struct SkillsView: View {
         case research = "效率与研究"
         case engineering = "开发与工程"
         case dataDocs = "数据与文档"
-        case automation = "自动化与协同"
+        case creative = "内容与创意"
+        case automation = "自动化与生活"
         var id: String { rawValue }
     }
 
@@ -46,43 +61,56 @@ struct SkillsView: View {
         return map
     }
 
-    private var installedNames: Set<String> {
-        Set(skills.map { $0.name.lowercased() })
-    }
-
-    /// 合并远程 Skills Hub 索引与官方精选目录（远程优先，按 installedName 去重）
-    private var catalogSkills: [HubSkill] {
-        var byKey: [String: HubSkill] = [:]
-        for item in Self.curatedPresets {
-            byKey[item.installedName.lowercased()] = item
+    private func matchedInstalled(for preset: CuratedSkillPreset) -> SkillItem? {
+        if let exact = installedByName[preset.slug.lowercased()] {
+            return exact
         }
-        for item in hubSkills {
-            byKey[item.installedName.lowercased()] = item
-        }
-        return byKey.values.sorted { lhs, rhs in
-            let lRank = Self.featuredOrder[lhs.installedName.lowercased()] ?? 999
-            let rRank = Self.featuredOrder[rhs.installedName.lowercased()] ?? 999
-            if lRank != rRank { return lRank < rRank }
-            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+        let compact = preset.slug.lowercased().replacingOccurrences(of: "-", with: "")
+        return skills.first {
+            $0.name.lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "") == compact
         }
     }
 
-    private var featuredSkills: [HubSkill] {
-        let picks = ["deep-research", "pdf-toolkit", "browser-automation"]
-        let matched = picks.compactMap { key in
-            catalogSkills.first { $0.installedName.lowercased() == key }
+    /// 合并内置 30 个热门技能库与远程 Skills Hub 返回条目（内置热门库保底，远程结果追加去重）
+    private var allPresets: [CuratedSkillPreset] {
+        var result = Self.popularSkillLibrary
+        var seen = Set(result.map { $0.slug.lowercased() })
+        for hub in hubSkills {
+            let slug = hub.installedName.lowercased()
+            guard seen.insert(slug).inserted else { continue }
+            result.append(
+                CuratedSkillPreset(
+                    id: "hub-\(hub.identifier)",
+                    slug: hub.installedName,
+                    title: SkillStyle.displayTitle(forSlug: hub.installedName, fallback: hub.displayName),
+                    summary: hub.description?.isEmpty == false ? (hub.description ?? "") : "来自 \(hub.sourceLabel) 的扩展技能",
+                    category: Self.inferGroup(slug: hub.installedName, desc: hub.description ?? ""),
+                    sourceLabel: hub.sourceLabel,
+                    sourceURL: "https://skills.sh",
+                    installIdentifier: hub.identifier
+                )
+            )
         }
-        return matched.isEmpty ? Array(catalogSkills.prefix(3)) : matched
+        return result
     }
 
-    private func catalogItems(in group: SkillCategoryGroup) -> [HubSkill] {
-        let base = catalogSkills.filter { Self.group(for: $0) == group }
+    private var featuredPresets: [CuratedSkillPreset] {
+        let picks = ["deep-research", "pdf-toolkit", "frontend-design"]
+        let matched = picks.compactMap { slug in
+            allPresets.first { $0.slug.lowercased() == slug }
+        }
+        return matched.isEmpty ? Array(allPresets.prefix(3)) : matched
+    }
+
+    private func presets(in group: SkillCategoryGroup) -> [CuratedSkillPreset] {
+        let base = allPresets.filter { $0.category == group }
         guard !trimmedQuery.isEmpty else { return base }
         let needle = trimmedQuery.lowercased()
         return base.filter { item in
-            item.displayName.lowercased().contains(needle)
-                || item.installedName.lowercased().contains(needle)
-                || (item.description?.lowercased().contains(needle) ?? false)
+            item.title.lowercased().contains(needle)
+                || item.slug.lowercased().contains(needle)
+                || item.summary.lowercased().contains(needle)
+                || item.sourceLabel.lowercased().contains(needle)
         }
     }
 
@@ -128,18 +156,14 @@ struct SkillsView: View {
         }
         .sheet(isPresented: $showCreateSkill) {
             CreateSkillSheet {
-                Task { await loadAll() }
+                Task { await loadInstalled() }
             }
         }
         .sheet(item: $installTarget) { target in
-            SkillInstallConsentSheet(skill: target) {
-                await loadInstalled()
+            SkillInstallConsentSheet(preset: target) { prompt in
+                installTarget = nil
+                launchAIInstallSideChat(prompt: prompt)
             }
-        }
-        .alert("操作提示", isPresented: $showAlert) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text(alertMessage ?? "")
         }
         .refreshable { await loadAll() }
         .task { await loadAll() }
@@ -174,13 +198,19 @@ struct SkillsView: View {
         HStack(spacing: 4) {
             ForEach(MainTab.allCases) { tab in
                 let selected = activeTab == tab
+                let label: String = {
+                    if tab == .installed && !skills.isEmpty {
+                        return "已安装 (\(skills.count))"
+                    }
+                    return tab.rawValue
+                }()
                 Button {
                     Haptics.selection()
                     withAnimation(.snappy(duration: 0.22)) {
                         activeTab = tab
                     }
                 } label: {
-                    Text(tab.rawValue)
+                    Text(label)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
                         .frame(maxWidth: .infinity)
@@ -206,7 +236,7 @@ struct SkillsView: View {
         }
 
         ForEach(SkillCategoryGroup.allCases) { group in
-            let items = catalogItems(in: group)
+            let items = presets(in: group)
             if !items.isEmpty {
                 categorySection(group: group, items: items)
             }
@@ -225,28 +255,28 @@ struct SkillsView: View {
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
-                ForEach(Array(featuredSkills.enumerated()), id: \.element.id) { index, skill in
-                    let installed = installedByName[skill.installedName.lowercased()]
+                ForEach(Array(featuredPresets.enumerated()), id: \.element.id) { index, preset in
+                    let installed = matchedInstalled(for: preset)
                     Group {
                         if let installed {
                             NavigationLink {
                                 SkillDetailView(skill: installed)
                             } label: {
-                                featuredRowContent(skill)
+                                featuredRowContent(preset)
                             }
                             .buttonStyle(.plain)
                         } else {
                             Button {
                                 Haptics.selection()
-                                installTarget = skill
+                                installTarget = preset
                             } label: {
-                                featuredRowContent(skill)
+                                featuredRowContent(preset)
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
-                    if index < featuredSkills.count - 1 {
+                    if index < featuredPresets.count - 1 {
                         Divider().padding(.leading, 16)
                     }
                 }
@@ -255,29 +285,27 @@ struct SkillsView: View {
         }
     }
 
-    private func featuredRowContent(_ skill: HubSkill) -> some View {
+    private func featuredRowContent(_ preset: CuratedSkillPreset) -> some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(SkillStyle.displayTitle(for: skill))
+                Text(preset.title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                if let desc = skill.description, !desc.isEmpty {
-                    Text(desc)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
+                Text(preset.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
             Spacer(minLength: 8)
-            SkillCategoryBadge(name: skill.installedName, size: 52)
+            SkillCategoryBadge(name: preset.slug, size: 52)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
         .contentShape(Rectangle())
     }
 
-    private func categorySection(group: SkillCategoryGroup, items: [HubSkill]) -> some View {
+    private func categorySection(group: SkillCategoryGroup, items: [CuratedSkillPreset]) -> some View {
         let visibleItems = trimmedQuery.isEmpty ? Array(items.prefix(5)) : items
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -292,7 +320,9 @@ struct SkillsView: View {
                             title: group.rawValue,
                             items: items,
                             installedByName: installedByName,
-                            onInstalled: { await loadInstalled() }
+                            onAskAIInstall: { prompt in
+                                launchAIInstallSideChat(prompt: prompt)
+                            }
                         )
                     } label: {
                         HStack(spacing: 2) {
@@ -309,22 +339,22 @@ struct SkillsView: View {
             .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
-                ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, skill in
-                    let installed = installedByName[skill.installedName.lowercased()]
+                ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, preset in
+                    let installed = matchedInstalled(for: preset)
                     Group {
                         if let installed {
                             NavigationLink {
                                 SkillDetailView(skill: installed)
                             } label: {
-                                catalogRowContent(skill, isInstalled: true)
+                                catalogRowContent(preset, isInstalled: true)
                             }
                             .buttonStyle(.plain)
                         } else {
                             Button {
                                 Haptics.selection()
-                                installTarget = skill
+                                installTarget = preset
                             } label: {
-                                catalogRowContent(skill, isInstalled: false)
+                                catalogRowContent(preset, isInstalled: false)
                             }
                             .buttonStyle(.plain)
                         }
@@ -339,20 +369,26 @@ struct SkillsView: View {
         }
     }
 
-    private func catalogRowContent(_ skill: HubSkill, isInstalled: Bool) -> some View {
+    private func catalogRowContent(_ preset: CuratedSkillPreset, isInstalled: Bool) -> some View {
         HStack(spacing: 12) {
-            SkillCategoryBadge(name: skill.installedName, size: 32)
-            Text(SkillStyle.displayTitle(for: skill))
-                .font(.body)
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
+            SkillCategoryBadge(name: preset.slug, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(preset.title)
+                    .font(.body)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                Text(preset.summary)
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 8)
             Text(isInstalled ? "查看" : "安装")
                 .font(.body)
                 .foregroundStyle(Palette.primary)
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 54)
+        .frame(minHeight: 58)
         .contentShape(Rectangle())
     }
 
@@ -376,7 +412,7 @@ struct SkillsView: View {
                             Text("在线技能商店")
                                 .font(.body)
                                 .foregroundStyle(Palette.ink)
-                            Text("搜索官方与社区 8 大来源技能库")
+                            Text("实时检索 Hermes Hub 与 GitHub 8 大来源")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
@@ -427,19 +463,42 @@ struct SkillsView: View {
         }
     }
 
-    // MARK: - 「已安装」Tab（极简纯白列表 + 原生 `>`，零冗余开关）
+    // MARK: - 「已安装」Tab（实时同步服务端 /api/skills，支持分组 + 重试 + 极简白卡）
 
     @ViewBuilder
     private var installedContent: some View {
         if isLoading && skills.isEmpty {
             HStack(spacing: 10) {
                 ProgressView()
-                Text("正在读取已安装技能…")
+                Text("正在读取服务端已安装技能…")
                     .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
                 Spacer()
             }
             .padding(16)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        } else if let loadError, skills.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(Palette.inkMuted)
+                Text("已安装技能读取失败")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                Text(loadError)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+                Button("重新加载") {
+                    Task { await loadInstalled() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.primary)
+                .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 32)
+            .padding(.horizontal, 20)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else if filteredInstalledSkills.isEmpty {
             VStack(spacing: 8) {
@@ -449,7 +508,7 @@ struct SkillsView: View {
                 Text(trimmedQuery.isEmpty ? "暂无已安装的技能" : "没有找到匹配的技能")
                     .font(.body.weight(.medium))
                     .foregroundStyle(Palette.ink)
-                Text("切到「可安装」即可一键添加文档处理、深度研究或代码审查等技能。")
+                Text("切到「可安装」挑选热门技能，一键让 AI 自动安装并配置。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
                     .multilineTextAlignment(.center)
@@ -459,55 +518,63 @@ struct SkillsView: View {
             .padding(.horizontal, 20)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else {
-            VStack(spacing: 0) {
-                ForEach(Array(filteredInstalledSkills.enumerated()), id: \.element.id) { index, skill in
-                    NavigationLink {
-                        SkillDetailView(skill: skill)
-                    } label: {
-                        HStack(spacing: 12) {
-                            SkillCategoryBadge(name: skill.name, size: 32)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(skill.name)
-                                        .font(.body)
-                                        .foregroundStyle(Palette.ink)
-                                        .lineLimit(1)
-                                    if skill.locked == true {
-                                        Image(systemName: "lock.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(Palette.inkMuted)
-                                    }
-                                }
-                                if !skill.isEnabled {
-                                    Text("已停用")
-                                        .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
-                                } else if let desc = skill.description,
-                                          !desc.isEmpty,
-                                          ServerLabels.isChineseText(desc) {
-                                    Text(desc)
-                                        .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.inkMuted)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 54)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+            let groups = ServerLabels.grouped(filteredInstalledSkills) { $0.category }
+            ForEach(groups, id: \.label) { group in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(group.label)（\(group.items.count)）")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 4)
 
-                    if index < filteredInstalledSkills.count - 1 {
-                        Divider().padding(.leading, 60)
+                    VStack(spacing: 0) {
+                        ForEach(Array(group.items.enumerated()), id: \.element.id) { index, skill in
+                            NavigationLink {
+                                SkillDetailView(skill: skill)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    SkillCategoryBadge(name: skill.name, size: 32)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(skill.name)
+                                                .font(.body)
+                                                .foregroundStyle(Palette.ink)
+                                                .lineLimit(1)
+                                            if skill.locked == true {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(Palette.inkMuted)
+                                            }
+                                        }
+                                        if !skill.isEnabled {
+                                            Text("已停用")
+                                                .font(.caption)
+                                                .foregroundStyle(Palette.inkSecondary)
+                                        } else if let desc = skill.description, !desc.isEmpty {
+                                            Text(desc)
+                                                .font(.caption)
+                                                .foregroundStyle(Palette.inkSecondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(Palette.inkMuted)
+                                }
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 54)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if index < group.items.count - 1 {
+                                Divider().padding(.leading, 60)
+                            }
+                        }
                     }
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
 
         if trimmedQuery.isEmpty {
@@ -515,7 +582,20 @@ struct SkillsView: View {
         }
     }
 
-    // MARK: - 数据加载与分类映射
+    // MARK: - 开启旁聊让 AI 安装技能
+
+    private func launchAIInstallSideChat(prompt: String) {
+        Haptics.impact(.light)
+        let thread = ChatThread()
+        modelContext.insert(thread)
+        try? modelContext.save()
+        appState.sideChats.setDraft(prompt, for: thread.id)
+        appState.router.drawerThreadSelection = thread.id
+        appState.router.mainTabSwitchRequest = .chat
+        dismiss()
+    }
+
+    // MARK: - 数据加载
 
     private func loadAll() async {
         async let installed: Void = loadInstalled()
@@ -531,48 +611,78 @@ struct SkillsView: View {
             skills = try await appState.performAdmin { client, config in
                 try await client.skills(config: config)
             }
+            loadError = nil
         } catch {
-            // 静默保留上次列表
+            loadError = (error as? HermesError)?.userMessage ?? "无法连接到 Hermes 技能接口，请下拉重试。"
         }
     }
 
     private func loadHubCatalog() async {
         if let loaded = try? await appState.performAdmin({ client, config in
-            try await client.skillHubSearch(config: config, query: "", source: nil)
+            try await client.skillHubSearch(config: config, query: "skill", source: nil)
         }) {
             hubSkills = loaded
         }
     }
 
-    private static func group(for skill: HubSkill) -> SkillCategoryGroup {
-        let key = "\(skill.installedName) \(skill.description ?? "")".lowercased()
-        if ["code", "git", "review", "debug", "refactor", "test", "api", "sql", "docker"].contains(where: { key.contains($0) }) {
+    private static func inferGroup(slug: String, desc: String) -> SkillCategoryGroup {
+        let key = "\(slug) \(desc)".lowercased()
+        if ["code", "git", "review", "debug", "refactor", "test", "api", "sql", "docker", "frontend", "ui"].contains(where: { key.contains($0) }) {
             return .engineering
         }
-        if ["pdf", "excel", "csv", "data", "doc", "markdown", "slide", "ppt", "obsidian", "sheet"].contains(where: { key.contains($0) }) {
+        if ["pdf", "excel", "csv", "data", "doc", "markdown", "slide", "ppt", "obsidian", "sheet", "mermaid"].contains(where: { key.contains($0) }) {
             return .dataDocs
         }
-        if ["browser", "calendar", "cron", "workflow", "auto", "email", "slack", "feishu", "sync"].contains(where: { key.contains($0) }) {
+        if ["write", "blog", "social", "video", "script", "brand", "prd", "translat", "copy"].contains(where: { key.contains($0) }) {
+            return .creative
+        }
+        if ["browser", "calendar", "cron", "workflow", "auto", "travel", "finance", "monitor", "creator"].contains(where: { key.contains($0) }) {
             return .automation
         }
         return .research
     }
 
-    private static let featuredOrder: [String: Int] = [
-        "deep-research": 1, "pdf-toolkit": 2, "browser-automation": 3,
-        "code-review": 4, "git-workflow": 5, "data-analyst": 6,
-        "calendar-planner": 7, "obsidian-sync": 8,
-    ]
+    /// 内置 30 个热门精选技能库（5 大分类 × 6 项，覆盖真实高频场景与官方/社区来源）
+    static let popularSkillLibrary: [CuratedSkillPreset] = [
+        // 1. 效率与研究
+        .init(id: "deep-research", slug: "deep-research", title: "深度行业研究", summary: "多源信息检索、交叉核验与结构化行业研报撰写", category: .research, sourceLabel: "Hermes Official", sourceURL: "https://skills.sh", installIdentifier: "official/deep-research"),
+        .init(id: "paper-reader", slug: "paper-reader", title: "论文精读与综述", summary: "拆解 arXiv / PDF 学术论文核心方法、实验结论与局限", category: .research, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/paper-reader"),
+        .init(id: "competitor-analysis", slug: "competitor-analysis", title: "竞品对比分析", summary: "系统梳理竞品功能矩阵、定价策略与差异化切入点", category: .research, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/competitor-analysis"),
+        .init(id: "meeting-notes", slug: "meeting-notes", title: "会议纪要与行动项", summary: "提炼会议结论、决策依据与带负责人和截止日的待办清单", category: .research, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/meeting-notes"),
+        .init(id: "daily-briefing", slug: "daily-briefing", title: "每日早报简报", summary: "按个人关注领域抓取过去 24 小时高价值资讯并附原文链接", category: .research, sourceLabel: "Hermes Official", sourceURL: "https://github.com/NousResearch/hermes-agent", installIdentifier: "official/daily-briefing"),
+        .init(id: "email-writer", slug: "email-writer", title: "专业邮件起草", summary: "按商务、催办、致谢等场景生成得体、精炼的中英文邮件", category: .research, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/email-writer"),
 
-    private static let curatedPresets: [HubSkill] = [
-        .init(identifier: "official/deep-research", name: "deep-research", description: "多源信息检索、交叉核验与结构化行业研报撰写", source: "official", author: "Hermes Official", version: "2.0.0"),
-        .init(identifier: "official/pdf-toolkit", name: "pdf-toolkit", description: "PDF 文档提取、合并、拆分、表格解析与格式化生成", source: "official", author: "Hermes Official", version: "1.2.0"),
-        .init(identifier: "official/browser-automation", name: "browser-automation", description: "自动化浏览器网页巡检、截图取证与交互式表单操作", source: "official", author: "Hermes Official", version: "1.4.0"),
-        .init(identifier: "anthropic/code-review", name: "code-review", description: "深度代码审查、安全漏洞扫描与架构重构建议", source: "anthropic", author: "Anthropic Skills", version: "1.1.0"),
-        .init(identifier: "official/git-workflow", name: "git-workflow", description: "标准化分支管理、Commit 规范、PR 描述与冲突解决", source: "official", author: "Hermes Official", version: "1.0.5"),
-        .init(identifier: "openai/data-analyst", name: "data-analyst", description: "CSV/Excel 数据清洗、统计建模与可视化图表生成", source: "openai", author: "OpenAI Skills", version: "1.3.0"),
-        .init(identifier: "community/calendar-planner", name: "calendar-planner", description: "智能日程统筹、冲突避让与每日晨间简报生成", source: "community", author: "OneDay Community", version: "1.0.2"),
-        .init(identifier: "awesome/obsidian-sync", name: "obsidian-sync", description: "双向同步 Obsidian 知识库、自动打标签与双链整理", source: "awesome", author: "Awesome Skills", version: "1.1.4"),
+        // 2. 开发与工程
+        .init(id: "code-review", slug: "code-review", title: "代码审查专家", summary: "深度代码审查、并发与安全漏洞扫描及可落地的重构建议", category: .engineering, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/code-review"),
+        .init(id: "frontend-design", slug: "frontend-design", title: "前端 UI/UX 设计系统", summary: "生成高质感现代 Web / iOS 界面布局、配色与交互规范", category: .engineering, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/frontend-design"),
+        .init(id: "git-workflow", slug: "git-workflow", title: "Git 工程工作流", summary: "标准化分支策略、Commit 规范、PR 描述与冲突排查", category: .engineering, sourceLabel: "Hermes Official", sourceURL: "https://github.com/NousResearch/hermes-agent", installIdentifier: "official/git-workflow"),
+        .init(id: "systematic-debugging", slug: "systematic-debugging", title: "Bug 根因排查", summary: "先复现、定边界、查日志再修复，杜绝盲猜式改代码", category: .engineering, sourceLabel: "Superpowers", sourceURL: "https://github.com/obra/superpowers", installIdentifier: "community/systematic-debugging"),
+        .init(id: "api-tester", slug: "api-tester", title: "API 联调与测试", summary: "自动构造边界用例、校验响应 Schema 并定位 4xx/5xx 原因", category: .engineering, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/api-tester"),
+        .init(id: "sql-optimizer", slug: "sql-optimizer", title: "SQL 查询与调优", summary: "编写复杂聚合查询、分析执行计划并给出索引优化方案", category: .engineering, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/sql-optimizer"),
+
+        // 3. 数据与文档
+        .init(id: "pdf-toolkit", slug: "pdf-toolkit", title: "PDF 全能工具", summary: "PDF 提取、合并、拆分、表单填写、表格解析与排版生成", category: .dataDocs, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/pdf"),
+        .init(id: "data-analyst", slug: "data-analyst", title: "Excel / CSV 数据分析", summary: "表格清洗、公式建模、透视汇总与高颜值统计图表生成", category: .dataDocs, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/xlsx"),
+        .init(id: "pptx-builder", slug: "pptx-builder", title: "PPT 演示文稿生成", summary: "按商业汇报结构自动规划页数、排版图表并导出可编辑 PPTX", category: .dataDocs, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/pptx"),
+        .init(id: "docx-editor", slug: "docx-editor", title: "Word 专业文档排版", summary: "生成与修订规范目录、页眉页脚与修订批注的 DOCX 文档", category: .dataDocs, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/docx"),
+        .init(id: "mermaid-diagrams", slug: "mermaid-diagrams", title: "Mermaid 架构图绘制", summary: "一键生成系统架构图、时序图、流程图与 ER 数据模型图", category: .dataDocs, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/mermaid-diagrams"),
+        .init(id: "obsidian-sync", slug: "obsidian-sync", title: "Obsidian 知识库同步", summary: "按双链与标签规范整理笔记、自动归档与提取知识卡片", category: .dataDocs, sourceLabel: "Awesome Skills", sourceURL: "https://skills.sh", installIdentifier: "awesome/obsidian-sync"),
+
+        // 4. 内容与创意
+        .init(id: "social-content", slug: "social-content", title: "公众号 / 小红书图文", summary: "结合平台调性输出吸睛标题、结构化正文与配图建议", category: .creative, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/social-content"),
+        .init(id: "prd-writer", slug: "prd-writer", title: "产品 PRD 与需求文档", summary: "输出背景目标、用户路径、状态机与验收标准的完整 PRD", category: .creative, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/prd-writer"),
+        .init(id: "video-script", slug: "video-script", title: "短视频分镜脚本", summary: "设计黄金前 3 秒钩子、画面景别、口播节奏与字幕提示", category: .creative, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/video-script"),
+        .init(id: "native-translator", slug: "native-translator", title: "英文地道润色翻译", summary: "告别翻译腔，按技术文档、商业邮件或母语口语精准润色", category: .creative, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/native-translator"),
+        .init(id: "brand-creative", slug: "brand-creative", title: "品牌视觉与海报构思", summary: "沉淀品牌色板、排版气质、宣传标语与关键视觉提示词", category: .creative, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/brand-guidelines"),
+        .init(id: "tech-writer", slug: "tech-writer", title: "技术博客长文写作", summary: "将零散源码与调试记录整理成逻辑清晰、代码可跑的技术长文", category: .creative, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/tech-writer"),
+
+        // 5. 自动化与生活
+        .init(id: "browser-automation", slug: "browser-automation", title: "浏览器自动化巡检", summary: "自动化打开网页、截图取证、表单填写与数据抓取", category: .automation, sourceLabel: "Hermes Official", sourceURL: "https://github.com/NousResearch/hermes-agent", installIdentifier: "official/browser-automation"),
+        .init(id: "calendar-planner", slug: "calendar-planner", title: "智能日程统筹", summary: "自动排查时间冲突、预留专注时段并整理每日日程简报", category: .automation, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/calendar-planner"),
+        .init(id: "travel-planner", slug: "travel-planner", title: "差旅行程规划", summary: "综合航班、酒店位置、通勤动线与餐饮口碑输出逐日行程", category: .automation, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/travel-planner"),
+        .init(id: "finance-audit", slug: "finance-audit", title: "账单与订阅审计", summary: "排查重复扣费、闲置订阅并起草退款或降费沟通邮件", category: .automation, sourceLabel: "skills.sh", sourceURL: "https://skills.sh", installIdentifier: "community/finance-audit"),
+        .init(id: "web-monitor", slug: "web-monitor", title: "网页动态监控", summary: "定期检测价格变动、版本发布或公告更新并推送摘要", category: .automation, sourceLabel: "Hermes Official", sourceURL: "https://github.com/NousResearch/hermes-agent", installIdentifier: "official/web-monitor"),
+        .init(id: "skill-creator", slug: "skill-creator", title: "技能创建器", summary: "把你的常用工作流一键沉淀为标准化、可复用的 SKILL.md", category: .automation, sourceLabel: "Anthropic Skills", sourceURL: "https://github.com/anthropics/skills", installIdentifier: "anthropic/skill-creator"),
     ]
 }
 
@@ -580,24 +690,24 @@ struct SkillsView: View {
 
 private struct SkillCategoryDetailView: View {
     let title: String
-    let items: [HubSkill]
+    let items: [CuratedSkillPreset]
     let installedByName: [String: SkillItem]
-    let onInstalled: () async -> Void
+    let onAskAIInstall: (String) -> Void
 
     @State private var query = ""
-    @State private var installTarget: HubSkill?
+    @State private var installTarget: CuratedSkillPreset?
 
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var filtered: [HubSkill] {
+    private var filtered: [CuratedSkillPreset] {
         guard !trimmedQuery.isEmpty else { return items }
         let needle = trimmedQuery.lowercased()
         return items.filter { item in
-            item.displayName.lowercased().contains(needle)
-                || item.installedName.lowercased().contains(needle)
-                || (item.description?.lowercased().contains(needle) ?? false)
+            item.title.lowercased().contains(needle)
+                || item.slug.lowercased().contains(needle)
+                || item.summary.lowercased().contains(needle)
         }
     }
 
@@ -626,22 +736,22 @@ private struct SkillCategoryDetailView: View {
                 .background(Palette.surface, in: Capsule())
 
                 VStack(spacing: 0) {
-                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, skill in
-                        let installed = installedByName[skill.installedName.lowercased()]
+                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, preset in
+                        let installed = installedByName[preset.slug.lowercased()]
                         Group {
                             if let installed {
                                 NavigationLink {
                                     SkillDetailView(skill: installed)
                                 } label: {
-                                    rowContent(skill, isInstalled: true)
+                                    rowContent(preset, isInstalled: true)
                                 }
                                 .buttonStyle(.plain)
                             } else {
                                 Button {
                                     Haptics.selection()
-                                    installTarget = skill
+                                    installTarget = preset
                                 } label: {
-                                    rowContent(skill, isInstalled: false)
+                                    rowContent(preset, isInstalled: false)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -662,24 +772,25 @@ private struct SkillCategoryDetailView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $installTarget) { target in
-            SkillInstallConsentSheet(skill: target, onInstalled: onInstalled)
+            SkillInstallConsentSheet(preset: target) { prompt in
+                installTarget = nil
+                onAskAIInstall(prompt)
+            }
         }
     }
 
-    private func rowContent(_ skill: HubSkill, isInstalled: Bool) -> some View {
+    private func rowContent(_ preset: CuratedSkillPreset, isInstalled: Bool) -> some View {
         HStack(spacing: 12) {
-            SkillCategoryBadge(name: skill.installedName, size: 32)
+            SkillCategoryBadge(name: preset.slug, size: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(SkillStyle.displayTitle(for: skill))
+                Text(preset.title)
                     .font(.body)
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
-                if let desc = skill.description, !desc.isEmpty {
-                    Text(desc)
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
+                Text(preset.summary)
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
             }
             Spacer(minLength: 8)
             Text(isInstalled ? "查看" : "安装")
@@ -692,65 +803,56 @@ private struct SkillCategoryDetailView: View {
     }
 }
 
-// MARK: - 技能安装底弹确认卡（32pt 白底大圆角，与连接器授权卡同款规范）
+// MARK: - 技能安装底弹确认卡（32pt 白底大圆角，一键开启旁聊让 AI 从官方/社区源安装）
 
 private struct SkillInstallConsentSheet: View {
-    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
-    let skill: HubSkill
-    let onInstalled: () async -> Void
-
-    @State private var isInstalling = false
-    @State private var alertMessage: String?
-    @State private var showErrorAlert = false
-
-    private var title: String { SkillStyle.displayTitle(for: skill) }
+    let preset: CuratedSkillPreset
+    let onAskAIInstall: (String) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 22) {
                     VStack(spacing: 10) {
-                        SkillCategoryBadge(name: skill.installedName, size: 56)
+                        SkillCategoryBadge(name: preset.slug, size: 56)
                             .padding(.top, 26)
 
-                        Text(title)
+                        Text(preset.title)
                             .font(.title2.weight(.bold))
                             .foregroundStyle(Palette.ink)
                             .multilineTextAlignment(.center)
 
-                        if let desc = skill.description, !desc.isEmpty {
-                            Text(desc)
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 12)
-                        }
+                        Text(preset.summary)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
                     }
 
                     VStack(alignment: .leading, spacing: 18) {
                         featureRow(
                             symbol: "sparkles",
-                            title: "按需自动触发",
-                            detail: "安装后，当你的任务匹配「\(title)」场景时，OneDay 会自动调用对应的专业工作流。"
+                            title: "AI 自动检索并安装",
+                            detail: "将开启一条专属旁聊，让 Hermes 直接从 \(preset.sourceLabel)（\(preset.sourceURL)）查找并安装「\(preset.slug)」技能。"
                         )
                         featureRow(
-                            symbol: "doc.text.magnifyingglass",
-                            title: "源码透明可审阅",
-                            detail: "你可以随时在「已安装」列表中查看或编辑该技能的 SKILL.md 指令全文。"
+                            symbol: "checkmark.shield",
+                            title: "安装前自动检查依赖与安全",
+                            detail: "AI 会自动核对 SKILL.md 源码、补充所需工具依赖，并在安装完成后向你汇报可用方式。"
                         )
                         featureRow(
-                            symbol: "lock.shield",
-                            title: "随时停用或锁定",
-                            detail: "来自 \(skill.sourceLabel) 的扩展技能包，可在详情页一键停用、锁定或卸载。"
+                            symbol: "slider.horizontal.3",
+                            title: "随时查看、编辑或停用",
+                            detail: "安装完成后会自动同步到「已安装」列表，你随时可以查看指令全文、锁定或停用。"
                         )
                     }
                     .padding(.top, 4)
 
                     VStack(alignment: .leading, spacing: 10) {
                         Divider()
-                        Text("点击「安装并启用」后，该技能将同步安装至你的 Hermes 服务器并立即生效。")
+                        Text("来源：\(preset.sourceLabel) · 标识符：\(preset.installIdentifier)")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                     }
@@ -762,33 +864,23 @@ private struct SkillInstallConsentSheet: View {
             VStack(spacing: 10) {
                 Button {
                     Haptics.selection()
-                    Task { await performInstall() }
+                    onAskAIInstall(buildAIInstallPrompt())
                 } label: {
-                    HStack(spacing: 8) {
-                        if isInstalling {
-                            ProgressView()
-                                .tint(.white)
-                                .controlSize(.small)
-                        }
-                        Text(isInstalling ? "正在安装…" : "安装并启用")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(
-                        LinearGradient(
-                            colors: isInstalling
-                                ? [Color(hex: 0x8E8E93), Color(hex: 0x8E8E93)]
-                                : [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        in: Capsule()
-                    )
+                    Text("让 AI 安装技能")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            in: Capsule()
+                        )
                 }
                 .buttonStyle(.plain)
-                .disabled(isInstalling)
 
                 Button {
                     Haptics.selection()
@@ -810,11 +902,6 @@ private struct SkillInstallConsentSheet: View {
         .presentationDetents([.fraction(0.76), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
-        .alert("无法安装技能", isPresented: $showErrorAlert) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text(alertMessage ?? "安装失败，请检查 Hermes 服务端网络后重试。")
-        }
     }
 
     private func featureRow(symbol: String, title: String, detail: String) -> some View {
@@ -836,65 +923,77 @@ private struct SkillInstallConsentSheet: View {
         }
     }
 
-    private func performInstall() async {
-        isInstalling = true
-        defer { isInstalling = false }
-        do {
-            try await appState.performAdmin { client, config in
-                try await client.skillHubInstall(config: config, identifier: skill.identifier)
-            }
-            await onInstalled()
-            Haptics.success()
-            dismiss()
-        } catch {
-            alertMessage = (error as? HermesError)?.userMessage ?? "安装技能「\(title)」失败，请稍后重试。"
-            showErrorAlert = true
-        }
+    private func buildAIInstallPrompt() -> String {
+        """
+        请帮我安装技能「\(preset.title)」（\(preset.slug)）：
+        - 推荐来源：\(preset.sourceLabel)（\(preset.sourceURL)）
+        - 技能标识：\(preset.installIdentifier)
+        - 用途：\(preset.summary)
+
+        请你优先从 Hermes Skills Hub 或上述官方/社区仓库检索并安装对应的 SKILL.md；如果远程源暂不可达，请根据该技能最佳实践直接帮我创建并启用一份高质量的「\(preset.slug)」技能，完成后告诉我怎么在对话里调用它。
+        """
     }
 }
 
 // MARK: - 技能视觉样式与苹果风圆角徽标
 
 private enum SkillStyle {
-    static func displayTitle(for skill: HubSkill) -> String {
-        switch skill.installedName.lowercased() {
-        case "deep-research": return "深度行业研究"
-        case "pdf-toolkit": return "PDF 全能工具"
-        case "browser-automation": return "浏览器自动化"
-        case "code-review": return "代码审查专家"
-        case "git-workflow": return "Git 工程工作流"
-        case "data-analyst": return "数据分析与建模"
-        case "calendar-planner": return "智能日程统筹"
-        case "obsidian-sync": return "Obsidian 知识同步"
-        default: return skill.displayName
+    static func displayTitle(forSlug slug: String, fallback: String) -> String {
+        if let matched = SkillsView.popularSkillLibrary.first(where: { $0.slug.lowercased() == slug.lowercased() }) {
+            return matched.title
         }
+        return fallback
     }
 
     static func symbolAndColors(for name: String) -> (symbol: String, top: Color, bottom: Color) {
         let key = name.lowercased()
-        if key.contains("pdf") || key.contains("doc") {
+        if key.contains("pdf") {
             return ("doc.richtext.fill", Color(hex: 0xFF5E57), Color(hex: 0xE53935))
         }
-        if key.contains("browser") || key.contains("web") {
+        if key.contains("pptx") || key.contains("slide") {
+            return ("rectangle.on.rectangle.angled", Color(hex: 0xFF7A45), Color(hex: 0xE84118))
+        }
+        if key.contains("docx") || key.contains("doc") || key.contains("prd") {
+            return ("doc.text.fill", Color(hex: 0x38A3FF), Color(hex: 0x007AFF))
+        }
+        if key.contains("browser") || key.contains("web") || key.contains("monitor") {
             return ("safari.fill", Color(hex: 0x38B6FF), Color(hex: 0x007AFF))
         }
-        if key.contains("research") || key.contains("search") {
+        if key.contains("research") || key.contains("paper") || key.contains("competitor") {
             return ("sparkles", Color(hex: 0x7C5CFF), Color(hex: 0x5856D6))
         }
-        if key.contains("code") || key.contains("review") || key.contains("debug") {
+        if key.contains("meeting") || key.contains("briefing") {
+            return ("text.badge.checkmark", Color(hex: 0x34C759), Color(hex: 0x1F9D55))
+        }
+        if key.contains("email") || key.contains("mail") {
+            return ("envelope.fill", Color(hex: 0x4DA6FF), Color(hex: 0x007AFF))
+        }
+        if key.contains("code") || key.contains("debug") || key.contains("api") || key.contains("sql") {
             return ("chevron.left.forwardslash.chevron.right", Color(hex: 0x2F3640), Color(hex: 0x1C1C1E))
+        }
+        if key.contains("frontend") || key.contains("brand") || key.contains("design") {
+            return ("paintbrush.pointed.fill", Color(hex: 0xFF5E7E), Color(hex: 0xFA243C))
         }
         if key.contains("git") {
             return ("arrow.triangle.branch", Color(hex: 0xFF7A45), Color(hex: 0xE84118))
         }
-        if key.contains("data") || key.contains("sheet") || key.contains("excel") || key.contains("csv") {
+        if key.contains("data") || key.contains("sheet") || key.contains("excel") || key.contains("csv") || key.contains("finance") {
             return ("chart.bar.xaxis", Color(hex: 0x34C759), Color(hex: 0x1F9D55))
         }
-        if key.contains("calendar") || key.contains("plan") {
+        if key.contains("mermaid") || key.contains("diagram") {
+            return ("point.3.connected.trianglepath.dotted", Color(hex: 0x30B0C7), Color(hex: 0x0A84FF))
+        }
+        if key.contains("calendar") || key.contains("plan") || key.contains("travel") {
             return ("calendar", Color(hex: 0xFF9F0A), Color(hex: 0xFF6B00))
         }
         if key.contains("obsidian") || key.contains("note") || key.contains("wiki") {
             return ("book.closed.fill", Color(hex: 0x9B59B6), Color(hex: 0x6C3483))
+        }
+        if key.contains("video") || key.contains("script") {
+            return ("film.fill", Color(hex: 0xAF52DE), Color(hex: 0x7A28CB))
+        }
+        if key.contains("translat") || key.contains("social") || key.contains("writer") {
+            return ("text.quote", Color(hex: 0xFF6B81), Color(hex: 0xE84393))
         }
         return ("puzzlepiece.extension.fill", Color(hex: 0x5AC8FA), Color(hex: 0x007AFF))
     }
