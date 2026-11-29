@@ -331,7 +331,7 @@ struct CloudComputerDetailView: View {
 
                 if connection.provider == "reverse_node",
                    let pairing = store.latestPairings[connectionID] {
-                    let resolvedCommand = Self.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseURL)
+                    let resolvedCommand = Self.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseString)
                     Section {
                         Text(resolvedCommand)
                             .font(.system(.caption, design: .monospaced))
@@ -1018,8 +1018,16 @@ struct CredentialFormView: View {
         )
         if case .verified = store.credentialPhase {
             if connection.provider == "simular_box" {
-                KeychainStore.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), account: "box.mcp.key")
-                BoxMCPClientFactory.reset()
+                let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                KeychainStore.save(trimmedKey, account: "box.mcp.key")
+                // 回读验证：写入后立即读回校验
+                if let readBack = KeychainStore.read(account: "box.mcp.key"), !readBack.isEmpty {
+                    BoxMCPClientFactory.reset()
+                } else {
+                    // 写失败当场明示
+                    store.markCredentialSaveFailed(detail: "钥匙保存失败：请检查设备存储权限后重试")
+                    return
+                }
             }
             onVerified()
         }
@@ -1108,7 +1116,7 @@ struct AddComputerView: View {
                 } else if let created {
                     if created.provider == "reverse_node",
                        let pairing = store.latestPairings[created.id] {
-                        let resolvedCommand = CloudComputerDetailView.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseURL)
+                        let resolvedCommand = CloudComputerDetailView.resolveServerPlaceholder(in: pairing.recommendedCommand, baseURL: appState.config?.baseString)
                         Section {
                             Text("「\(created.name)」已创建。复制下方命令到目标机器终端运行即可自动上线：")
                                 .font(.callout)

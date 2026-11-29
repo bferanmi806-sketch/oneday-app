@@ -43,10 +43,10 @@ struct ResidentSubagent: Identifiable, Codable, Equatable, Sendable {
     func asProfileItem() -> ProfileItem {
         ProfileItem(
             name: name,
-            isActive: true,
             isDefault: false,
             model: model ?? "常驻分身",
-            provider: roleSummary.isEmpty ? "房间常驻" : roleSummary
+            provider: roleSummary.isEmpty ? "房间常驻" : roleSummary,
+            gatewayRunning: true
         )
     }
 }
@@ -287,7 +287,7 @@ struct ResidentSubagentBarView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 13))
-                                .foregroundStyle(Palette.inkTertiary)
+                                .foregroundStyle(Palette.inkMuted)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("关闭分身 \(agent.name)")

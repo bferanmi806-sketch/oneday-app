@@ -38,17 +38,13 @@ enum DevicePermissions {
             .alarm: AlarmEngine.systemState(),
             .notifications: NotificationEngine.cachedState,
             .opener: .notApplicable,
-            // 在场交互与端上智能（设备扩容批三）：相机
-            // 走 AVCaptureDevice 同步授权状态现读；识
-            // 别/翻译是纯端上计算、本人确认的同意在每
-            // 次调用时由系统当面给出、端上智能只有机
-            // 型可用性门（不进权限档，由注册载荷过滤
-            // ＋引擎执行时复查承接）——四件都没有可开
-            // 关的系统权限，如实报 notApplicable
+            // 在场交互（设备扩容批三）：相机走
+            // AVCaptureDevice 同步授权状态现读；本人
+            // 确认的同意在每次调用时由系统当面给出，
+            // 没有可开关的系统权限，如实报
+            // notApplicable（识别/翻译/端上智能已于
+            // 275 整批剔除）
             .camera: CameraEngine.systemState(),
-            .vision: .notApplicable,
-            .translate: .notApplicable,
-            .ondevice: .notApplicable,
             .biometric: .notApplicable,
             // 日常面五件（设备扩容批四）：定位走
             // CoreLocation 同步 authorizationStatus
@@ -61,8 +57,6 @@ enum DevicePermissions {
             .compose: .notApplicable,
             .shortcuts: .notApplicable,
             .deviceinfo: .notApplicable,
-            .health: .notDetermined,
-            .home: .notDetermined,
         ]
     }
 
@@ -171,14 +165,11 @@ final class DeviceToolDispatcher: @unchecked Sendable {
     let alarms = AlarmEngine()
     let notifications = NotificationEngine()
     let opener = OpenTargetEngine()
-    // 批三引擎：相机/识别要共用同一个沙盒文件引擎
-    // （产物落盘与识别输入同一条边界），在 init 里
-    // 以已建好的 files 注入；翻译/端上模型/本人确
-    // 认无状态依赖、直接内联建
+    // 批三引擎：相机要共用同一个沙盒文件引擎（产
+    // 物落盘同一条边界），在 init 里以已建好的
+    // files 注入；本人确认无状态依赖、直接内联建
+    // （识别/翻译/端上模型三引擎已随 275 剔除批删）
     let camera: CameraEngine
-    let vision: VisionEngine
-    let translate = TranslateEngine()
-    let ondevice = OnDeviceModelEngine()
     let biometric = BiometricEngine()
     // 批四引擎：定位/媒体库/撰写/快捷指令/设备信息
     // 无跨引擎状态依赖、直接内联建；文件呈现要共用
@@ -192,7 +183,6 @@ final class DeviceToolDispatcher: @unchecked Sendable {
 
     init() {
         camera = CameraEngine(files: files)
-        vision = VisionEngine(files: files)
         filePresence = FilePresenceEngine()
     }
 
@@ -262,16 +252,6 @@ final class DeviceToolDispatcher: @unchecked Sendable {
                         SandboxFilesEngine.fileObject(item)
                     )
                 }
-            case "vision_document_scan":
-                // objectID 是这批页的共同前缀：回放按
-                // 前缀找回还在的页并带回元数据
-                let pages = camera.scanPages(prefix: objectID)
-                result["pageCount"] = .number(
-                    Double(pages.count)
-                )
-                result["pages"] = .array(pages.map {
-                    .object(SandboxFilesEngine.fileObject($0))
-                })
             case "media_playlist_create":
                 // 回放带歌单当前回读（还在才有），不
                 // 再建第二个同名歌单
@@ -403,25 +383,6 @@ final class DeviceToolDispatcher: @unchecked Sendable {
                 return try await writeWithLedgerAsync(
                     key: args.idempotencyKey, tool: call.tool
                 ) { try await camera.capturePhoto(args) }
-            case "vision_ocr":
-                let args = try VisionOCRArgs.parse(call.arguments)
-                return (try await vision.ocrResult(args), nil)
-            case "vision_scan_code":
-                let args = try VisionScanCodeArgs.parse(call.arguments)
-                return (try await vision.scanCodeResult(args), nil)
-            case "vision_document_scan":
-                let args = try VisionDocumentScanArgs.parse(
-                    call.arguments
-                )
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await camera.scanDocument(args) }
-            case "translate_text":
-                let args = try TranslateTextArgs.parse(call.arguments)
-                return (try await translate.translate(args), nil)
-            case "ondevice_model_run":
-                let args = try OnDeviceModelArgs.parse(call.arguments)
-                return (try await ondevice.run(args), nil)
             case "auth_biometric":
                 // 本人确认不走账本（每次必真问一次，
                 // 见 DeviceToolSpec 批三注记）

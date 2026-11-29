@@ -1706,6 +1706,31 @@ public struct ProfileItem: Decodable, Sendable, Identifiable, Equatable {
         case displayName = "display_name"
         case descriptionAuto = "description_auto"
     }
+
+    /// 合并接缝修复：补公开成员构造器——合成成员 init
+    /// 是 internal，App 侧（常驻分身 asProfileItem）跨
+    /// 模块构造不到（同 AgentPluginCatalogEntry 先例）
+    public init(
+        name: String,
+        isDefault: Bool? = nil,
+        model: String? = nil,
+        provider: String? = nil,
+        skillCount: Int? = nil,
+        gatewayRunning: Bool? = nil,
+        displayName: String? = nil,
+        description: String? = nil,
+        descriptionAuto: Bool? = nil
+    ) {
+        self.name = name
+        self.isDefault = isDefault
+        self.model = model
+        self.provider = provider
+        self.skillCount = skillCount
+        self.gatewayRunning = gatewayRunning
+        self.displayName = displayName
+        self.description = description
+        self.descriptionAuto = descriptionAuto
+    }
 }
 
 /// POST /api/profiles/{name}/describe-auto 回执
@@ -1855,6 +1880,25 @@ public struct AgentPluginCatalogEntry: Decodable, Sendable, Identifiable {
     public let installed: Bool
 
     public var id: String { name }
+
+    /// 合并接缝修复：自定义 init(from:) 压掉了合成成员
+    /// 构造器，App 侧精选目录的 .init(name:…) 构造无从
+    /// 落地——补公开成员构造器（同 ModelAnalytics 先例）
+    public init(
+        name: String,
+        title: String? = nil,
+        description: String? = nil,
+        identifier: String? = nil,
+        category: String? = nil,
+        installed: Bool
+    ) {
+        self.name = name
+        self.title = title
+        self.description = description
+        self.identifier = identifier
+        self.category = category
+        self.installed = installed
+    }
 
     enum CodingKeys: String, CodingKey {
         case name, title, description, identifier, category, installed, repo

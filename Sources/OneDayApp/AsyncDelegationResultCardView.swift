@@ -333,7 +333,7 @@ struct AsyncDelegationResultCardView: View {
                     if let meta = compactMetaLine {
                         Text(meta)
                             .font(.caption2)
-                            .foregroundStyle(Palette.inkTertiary)
+                            .foregroundStyle(Palette.inkMuted)
                             .lineLimit(1)
                     }
                 }
@@ -349,6 +349,8 @@ struct AsyncDelegationResultCardView: View {
             }
 
             // 每个分身独立成行，点按直接弹出完整渲染好的 Markdown 汇报 Sheet
+            // （合并裁断：旧元数据胶囊行的信息已由头部 compactMetaLine
+            // 一行收编——分身数/模型/耗时俱在，胶囊行整段让位给分身行）
             VStack(spacing: 6) {
                 ForEach(data.individualReports) { report in
                     Button {

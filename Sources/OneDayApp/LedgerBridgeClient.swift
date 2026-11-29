@@ -55,6 +55,32 @@ final class LedgerBridgeClient: @unchecked Sendable {
         )
     }
 
+    /// GET /ledger/threads/{threadId}：线程详情——
+    /// 真步序列（state.db 工具调用拼装，服务端
+    /// _ledger_thread_detail）＋成员条目。线程不存
+    /// 在＝404（recordGone），调用方按「无真步」回
+    /// 落 history 派生步处理，不作错误露面
+    func threadDetail(
+        config: ServerConfig, threadId: String
+    ) async throws -> LedgerThreadDetail {
+        try await get(
+            config: config, path: "/ledger/threads/\(threadId)",
+            endpoint: L10n.string("台账线程详情"), collection: false
+        )
+    }
+
+    /// GET /agent-status：实时状况（服务端 2.22.0）
+    /// ——state（waiting／working／idle）＋label 人话
+    /// 标签＋since＋active，供聊天胶囊名下状况行
+    func agentStatus(
+        config: ServerConfig
+    ) async throws -> AgentStatusResponse {
+        try await get(
+            config: config, path: "/agent-status",
+            endpoint: L10n.string("实时状况"), collection: false
+        )
+    }
+
     /// POST /ledger/report：App 主通道上报（开始／心
     /// 跳／终态，规格 §2.1）；回执取 seq。本包先落客
     /// 户端契约，聊天发送链的挂点接线由主线在合并时
@@ -103,4 +129,16 @@ final class LedgerBridgeClient: @unchecked Sendable {
             )
         }
     }
+}
+
+/// GET /agent-status 回执（服务端 seg_ledger
+/// _agent_status 同形；since 为浮点时间戳可缺省）
+struct AgentStatusResponse: Decodable {
+    let state: String
+    let label: String
+    let since: Double?
+    let active: Int
+    /// 在飞轮次的任务标题种子（服务端 2.23.0）：状态
+    /// 短语据此拼「正在＋任务」，与 Muse 同语义层
+    let taskTitle: String?
 }

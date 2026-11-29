@@ -990,6 +990,9 @@ struct ChatView: View {
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
         // 同一份通知状态，不另开轮询
         .task(id: overviewStore?.snapshot?.generatedAt) {
+            // 2.22.0：实时状况同乘总览轮询（不另开
+            // 轮询，与通知同纪律）——胶囊状况行读数
+            await appState.refreshAgentStatus()
             if let overviewStore {
                 // §426（缺陷二）：本页正打开的会话作
                 // 为前台会话传给消账判定——本会话的
@@ -1009,6 +1012,16 @@ struct ChatView: View {
         }
         .task {
             await startDemoStreamIfNeeded()
+        }
+        // 机制还原（2.22.1/268）：状况口独立轮询——
+        // 服务端状况是本体实时投影，别处 run 随时起
+        // 落，不许再搭总览快照的车（快照不变就永远
+        // 旧值）；本页在场期间 15 秒一拉，离场自停
+        .task {
+            while !Task.isCancelled {
+                await appState.refreshAgentStatus()
+                try? await Task.sleep(for: .seconds(15))
+            }
         }
         // §232：乐观删除启动续跑——盘上待删队列逐
         // 条重演隐藏并重跑后台删除（进程被杀/重启
@@ -1154,7 +1167,7 @@ struct ChatView: View {
                     let agent = residentSubagents.enlist(
                         name: name,
                         roleSummary: role,
-                        in: thread.id
+                        in: thread.id.uuidString
                     )
                     Haptics.success()
                     showNotice("常驻分身 @\(agent.name) 已上线，随时可 @ 派活或点卡片 × 关闭")
@@ -2249,7 +2262,7 @@ struct ChatView: View {
                 : nil,
             slashCommandPaletteVisible: !HermesSlashCommand.matching(for: input).isEmpty
                 || ChatMentionQuery.activeQuery(in: input) != nil
-                || !residentSubagents.activeAgents(in: currentThread?.id).isEmpty,
+                || !residentSubagents.activeAgents(in: currentThread?.id.uuidString).isEmpty,
             slashCommandPaletteView: {
                 let matched = HermesSlashCommand.matching(for: input)
                 if !matched.isEmpty {
@@ -2300,7 +2313,7 @@ struct ChatView: View {
                     return AnyView(
                         ChatMentionPaletteView(
                             query: mention.keyword,
-                            profiles: mergedMentionProfiles(for: currentThread?.id),
+                            profiles: mergedMentionProfiles(for: currentThread?.id.uuidString),
                             isLoading: isLoadingMentionRoster,
                             onSelect: { token in
                                 input = ChatMentionQuery.applyingMention(token, to: input)
@@ -2312,7 +2325,7 @@ struct ChatView: View {
                         )
                     )
                 }
-                let activeResidents = residentSubagents.activeAgents(in: currentThread?.id)
+                let activeResidents = residentSubagents.activeAgents(in: currentThread?.id.uuidString)
                 if !activeResidents.isEmpty {
                     return AnyView(
                         ResidentSubagentBarView(
@@ -5690,7 +5703,7 @@ struct ChatView: View {
                             name: fallbackName,
                             roleSummary: "后台委派转常驻协作分身",
                             model: delegationCallback.modelName,
-                            in: threadID
+                            in: threadID.uuidString
                         )
                         Haptics.success()
                         showNotice("已将 @\(agent.name) 设为常驻分身，随时可 @ 派活或点击卡片关闭")
@@ -10648,22 +10661,14 @@ struct ComposerBarLayout: Layout {
         // 至多一轮在飞」改由出口 drain 守卫把守，
         // 入口不再禁止
         guard !text.isEmpty || !pending.isEmpty else { return }
-        // 仅当「当前对话」自身有待批审批卡时才拦截发送；绝不因为其他会话的待批卡误拦当前对话或旁聊！
-        let hubStore = appState.sharedHubStore()
-        if let pendingAnchor = currentThread?.sortedEntries.last(where: { entry in
-            guard let key = entry.approvalKey,
-                  let recordID = ApprovalAnchor.recordID(fromKey: key)
-            else { return false }
-            if case .pending(let record) = hubStore.anchorRowState(recordID: recordID) {
-                return record.appliesToChat(sessionID: currentThread?.serverSessionID)
-            }
-            return false
-        }) {
+        // 仅当真实 Hermes 原生运行流抛出待批审批（activeRunApproval）时才提醒先审批；
+        // 不再依赖自定义伴生桥全局待批表拦截正常发送。
+        if activeRunApproval != nil {
             showNotice(
-                L10n.string("先处理上面的批准请求"),
+                L10n.string("当前工具调用需要你先批准或拒绝"),
                 tier: .brief
             )
-            surfaceScrollToEntry(pendingAnchor.id, animated: true)
+            scrollToBottom(animated: true)
             return
         }
         // D3（DESIGN §352）：编辑态在武装时发送分
@@ -10726,20 +10731,20 @@ struct ComposerBarLayout: Layout {
         if pending.isEmpty, unsentEditTargetID == nil,
            let command = ResidentSubagentCommand.parse(
                text,
-               activeAgents: residentSubagents.activeAgents(in: thread.id)
+               activeAgents: residentSubagents.activeAgents(in: thread.id.uuidString)
            ) {
             switch command {
             case .spawn(let name, let roleSummary, let passThroughToModel):
                 let agent = residentSubagents.enlist(
                     name: name,
                     roleSummary: roleSummary,
-                    in: thread.id
+                    in: thread.id.uuidString
                 )
                 Haptics.success()
                 showNotice("常驻分身 @\(agent.name) 已上线，随时可 @ 派活或点卡片 × 关闭")
                 if !passThroughToModel { return }
             case .closeNamed(let target):
-                if let removed = residentSubagents.dismiss(named: target, in: thread.id) {
+                if let removed = residentSubagents.dismiss(named: target, in: thread.id.uuidString) {
                     Haptics.light()
                     showNotice("已关闭常驻分身 @\(removed.name)")
                 } else {
@@ -10747,7 +10752,7 @@ struct ComposerBarLayout: Layout {
                 }
                 return
             case .closeAll:
-                let count = residentSubagents.dismissAll(in: thread.id)
+                let count = residentSubagents.dismissAll(in: thread.id.uuidString)
                 Haptics.light()
                 showNotice(count > 0 ? "已关闭本对话全部 \(count) 位常驻分身" : "当前对话没有在线常驻分身")
                 return
@@ -10896,10 +10901,10 @@ struct ComposerBarLayout: Layout {
         // 上下文组装走共用出口 outgoingContext（组装
         // 口径注在该函数；基础止血包起失败重发同走它，
         // 两路不许分叉）
-        let activeResidents = residentSubagents.activeAgents(in: thread.id)
+        let activeResidents = residentSubagents.activeAgents(in: thread.id.uuidString)
         let outgoingText = ChatMentionQuery.enrichedOutgoingPrompt(
             for: text,
-            knownProfiles: mergedMentionProfiles(for: thread.id),
+            knownProfiles: mergedMentionProfiles(for: thread.id.uuidString),
             residentAgents: activeResidents
         )
         let context = outgoingContext(
@@ -10942,7 +10947,7 @@ struct ComposerBarLayout: Layout {
 
     /// 推断本条助手回复对应的单分身署名（当紧邻的上一条用户消息明确点名 1 位常驻分身且未 `@全员` 时）
     func inferredSingleSpecialistProfile(for entry: ChatEntry) -> ProfileItem? {
-        let roster = mergedMentionProfiles(for: currentThread?.id)
+        let roster = mergedMentionProfiles(for: currentThread?.id.uuidString)
         guard !roster.isEmpty,
               let entries = currentThread?.sortedEntries,
               let idx = entries.firstIndex(where: { $0.id == entry.id }),

@@ -119,19 +119,17 @@ import UIKit
 struct ContentView: View {
     /// 底栏格（0.17.0 起四格：活动格已撤销、枢纽走聊
     /// 天页胶囊 sheet，见文件头 0.17.0 注）
+    /// 纯原生 Hermes 极简四格底栏（对话 · 分身 · 定时 · 资料）
     enum MainTab: Hashable {
         case chat
-        /// 0.35.0（P3，拍板 1A）：动态格进第二格——
-        /// 段一汇编＋段二晨报双生产者已上线才开此格
-        /// （设计档 C1 前置：内容先行、空栏不开）
-        case feed
-        case ideas
-        case goals
-        /// 0.20.0 第七条：第四格由「应用」换「文件」
-        /// （交付物库，DeliverablesView）；原应用格的
-        /// 总览/电脑/服务器文件/设置全部迁设置（见
-        /// SettingsView「管理」组与根级设置 sheet）
+        case agents
+        case automation
         case files
+
+        // 向后兼容旧深链路由别名，零编译破坏
+        static let feed: MainTab = .automation
+        static let ideas: MainTab = .files
+        static let goals: MainTab = .automation
     }
 
     @Environment(AppState.self) private var appState
@@ -437,35 +435,22 @@ struct ContentView: View {
             }
 
             // 0.35.0：动态格与四格同走 tabLabel 路径
-            // （0.34.0 的 symbolVariants 主锁挂在
-            // tabLabel 本体，新格自动同锁；符号名单在
-            // TabBarSymbols.all 与单测一并钉死）
-            Tab(value: MainTab.feed) {
-                FeedView()
+            Tab(value: MainTab.agents) {
+                NativeAgentsTabView()
                     .tint(.primary)
             } label: {
-                tabLabel(TabBarSymbols.feed)
+                tabLabel(TabBarSymbols.agents)
             }
-            // 动态格角标已撤（§126）：动态不以角标催读
 
-            Tab(value: MainTab.ideas) {
-                IdeasView()
+            Tab(value: MainTab.automation) {
+                NativeAutomationTabView()
                     .tint(.primary)
             } label: {
-                tabLabel(TabBarSymbols.ideas)
-            }
-            // 点子格角标已随 §177 退役：「待阅」呈现整
-            // 套下线（分区/状态字/角标），不以数字催看
-
-            Tab(value: MainTab.goals) {
-                GoalsView()
-                    .tint(.primary)
-            } label: {
-                tabLabel(TabBarSymbols.goals)
+                tabLabel(TabBarSymbols.automation)
             }
 
             Tab(value: MainTab.files) {
-                DeliverablesView()
+                NativeKnowledgeTabView()
                     .tint(.primary)
             } label: {
                 tabLabel(TabBarSymbols.files)

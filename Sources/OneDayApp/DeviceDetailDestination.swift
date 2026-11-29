@@ -8,9 +8,8 @@ import SwiftUI
 /// 一处即一面点不进。自此单源：呈现形态只差 inSheet
 /// 一参（五件带标记的详情页在 sheet 里下拉手势归
 /// 关闭、不被下拉刷新截走；导航呈现恒 false）。
-/// .health/.home 待签名权益、无详情页，映射
-/// EmptyView——调用方以 descriptor.isWired 守门、
-/// 本就不给这两件入口。
+/// （识别/翻译/端上智能/健康/家庭五源已于 275 整批
+/// 剔除，名册与本映射同步摘净。）
 struct DeviceDetailDestination: View {
     let source: DeviceSourceID
     var inSheet = false
@@ -28,16 +27,12 @@ struct DeviceDetailDestination: View {
         case .notifications: NotificationsDetailView()
         case .opener: OpenTargetDetailView()
         case .camera: CameraDetailView()
-        case .vision: VisionDetailView()
-        case .translate: TranslateDetailView()
-        case .ondevice: OnDeviceDetailView()
         case .biometric: BiometricDetailView()
         case .location: LocationDetailView()
         case .media: MediaDetailView()
         case .compose: ComposeDetailView()
         case .shortcuts: ShortcutsDetailView()
         case .deviceinfo: DeviceInfoDetailView()
-        case .health, .home: EmptyView()
         }
     }
 }

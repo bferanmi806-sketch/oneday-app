@@ -43,8 +43,10 @@ final class DeviceSyncTests: XCTestCase {
                 DeviceSyncDataset.fromSource(dataset.sourceID), dataset
             )
         }
-        XCTAssertNil(DeviceSyncDataset.fromSource(.health))
-        XCTAssertNil(DeviceSyncDataset.fromSource(.home))
+        // 非数据集源恒 nil（健康/家庭源已于 275 剔除，
+        // 以相机/本人确认两件在场源代钉）
+        XCTAssertNil(DeviceSyncDataset.fromSource(.camera))
+        XCTAssertNil(DeviceSyncDataset.fromSource(.biometric))
     }
 
     func testDatasetThrottle() {

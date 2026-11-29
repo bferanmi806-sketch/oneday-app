@@ -2,29 +2,31 @@ import XCTest
 @testable import OneDayCore
 
 /// 本机连接器批一闸（0.34.0）：①名册完整（蓝牙
-/// 永不入册）、批一/批二分界 ②工具名册与桥 TOOLS 逐
-/// 字对齐、App 可执行集恰七个 ③权限桥口径映射
+/// 永不入册）、批次分界 ②工具名册与桥 TOOLS 逐
+/// 字对齐、App 可执行集恰三十四个 ③权限桥口径映射
 /// （limited 报 granted＋scope 注解）④注册载荷双层
 /// 开关语义（权限报原态、tools 只列可用且开关开）
 /// ⑤目录行状态文案单一映射 ⑥搜索纯函数。
+/// （275：识别/翻译/端上智能/健康/家庭五源连同七件
+/// 工具整批剔除，名册 22→17、工具 42→35。）
 final class DeviceSourcesTests: XCTestCase {
 
     // MARK: - 名册
 
     func testRosterIntegrity() {
         let roster = DeviceSourceDirectory.roster(locale: Locale(identifier: "zh-Hans"))
-        XCTAssertEqual(roster.count, 22)
+        XCTAssertEqual(roster.count, 17)
         XCTAssertEqual(
             roster.map(\.sourceID),
             [
                 .calendar, .reminders, .contacts, .photos,
                 .motion, .clipboard, .files, .alarm,
-                .notifications, .opener, .camera, .vision,
-                .translate, .ondevice, .biometric,
+                .notifications, .opener, .camera,
+                .biometric,
                 .location, .media, .compose, .shortcuts,
-                .deviceinfo, .health, .home,
+                .deviceinfo,
             ],
-            "名册序＝目录呈现序（0.36.14 加照片/步数，扩容批一加剪贴板/文件，扩容批二加闹钟/通知/打开目标，扩容批三加相机/识别/翻译/端上智能/本人确认，扩容批四加定位/媒体库/拨号与撰写/快捷指令/设备信息）"
+            "名册序＝目录呈现序（0.36.14 加照片/步数，扩容批一加剪贴板/文件，扩容批二加闹钟/通知/打开目标，扩容批三加相机/本人确认，扩容批四加定位/媒体库/拨号与撰写/快捷指令/设备信息；275 剔识别/翻译/端上智能/健康/家庭）"
         )
         XCTAssertEqual(Set(roster.map(\.id)).count, roster.count)
         for entry in roster {
@@ -57,8 +59,9 @@ final class DeviceSourcesTests: XCTestCase {
     }
 
     /// 批次分界：日历/提醒/通讯录批一已接线，照片/
-    /// 步数 0.36.14 同步制接线（通道只有同步副本），
-    /// 健康/家庭批二待权益（isWired 为假）
+    /// 步数 0.36.14 同步制接线（通道只有同步副本）；
+    /// 现行名册十七件全部已接线（未接线的健康/家庭
+    /// 已于 275 连名册一并剔除，不再有待权益件）
     func testBatchSplit() {
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.calendar, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.reminders, locale: Locale(identifier: "zh-Hans")).isWired)
@@ -71,26 +74,21 @@ final class DeviceSourcesTests: XCTestCase {
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.notifications, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.opener, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.camera, locale: Locale(identifier: "zh-Hans")).isWired)
-        XCTAssertTrue(DeviceSourceDirectory.descriptor(.vision, locale: Locale(identifier: "zh-Hans")).isWired)
-        XCTAssertTrue(DeviceSourceDirectory.descriptor(.translate, locale: Locale(identifier: "zh-Hans")).isWired)
-        XCTAssertTrue(DeviceSourceDirectory.descriptor(.ondevice, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.biometric, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.location, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.media, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.compose, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.shortcuts, locale: Locale(identifier: "zh-Hans")).isWired)
         XCTAssertTrue(DeviceSourceDirectory.descriptor(.deviceinfo, locale: Locale(identifier: "zh-Hans")).isWired)
-        XCTAssertFalse(DeviceSourceDirectory.descriptor(.health, locale: Locale(identifier: "zh-Hans")).isWired)
-        XCTAssertFalse(DeviceSourceDirectory.descriptor(.home, locale: Locale(identifier: "zh-Hans")).isWired)
     }
 
     // MARK: - 工具名册
 
-    /// 与 device-bridge TOOLS 表逐字对齐（四十二件
-    /// 全集；扩容批一/批二/批三/批四的三十二件待桥
-    /// 侧 TOOLS 表补齐后才真正双向对齐——App 侧先
-    /// 行定义、桥未上线时调用在桥侧就不存在，App
-    /// 侧门控见注册载荷钉测）
+    /// 与 device-bridge TOOLS 表逐字对齐（三十五件
+    /// 全集；扩容批一/批二/批三/批四的件待桥侧 TOOLS
+    /// 表补齐后才真正双向对齐——App 侧先行定义、桥
+    /// 未上线时调用在桥侧就不存在，App 侧门控见注册
+    /// 载荷钉测；275 剔除的七件桥侧同步摘除中）
     func testToolRegistryMatchesBridge() {
         XCTAssertEqual(
             DeviceToolRegistry.all.map(\.name),
@@ -104,9 +102,7 @@ final class DeviceSourcesTests: XCTestCase {
                 "file_preview", "file_print",
                 "alarm_set", "alarm_list", "alarm_cancel",
                 "notify_post", "open_target",
-                "camera_capture", "vision_ocr",
-                "vision_scan_code", "vision_document_scan",
-                "translate_text", "ondevice_model_run",
+                "camera_capture",
                 "auth_biometric",
                 "location_current", "location_search_places",
                 "location_geocode",
@@ -114,7 +110,6 @@ final class DeviceSourcesTests: XCTestCase {
                 "media_playlist_create", "media_playback_control",
                 "call_start", "compose_sms", "compose_email",
                 "share_sheet", "shortcut_run", "device_info",
-                "health_daily_summary", "home_status",
             ]
         )
         XCTAssertEqual(
@@ -125,19 +120,18 @@ final class DeviceSourcesTests: XCTestCase {
                 "clipboard_set", "files_write",
                 "alarm_set", "alarm_cancel",
                 "notify_post", "open_target",
-                "camera_capture", "vision_document_scan",
+                "camera_capture",
                 "media_playlist_create", "media_playback_control",
             ],
-            "写工具恰十四件（无 delete；alarm_cancel 是取消自设闹钟的配对动作、不是删用户数据，见 §113.6；auth_biometric 不入写集——它不改状态、回放旧确认会把在场门放掉，见 §114；批四的撰写/分享/快捷指令/预览/打印六件同理不入写集——只把系统面交到用户手上、不自己改变状态，见 §115）"
+            "写工具恰十三件（无 delete；alarm_cancel 是取消自设闹钟的配对动作、不是删用户数据，见 §113.6；auth_biometric 不入写集——它不改状态、回放旧确认会把在场门放掉，见 §114；批四的撰写/分享/快捷指令/预览/打印六件同理不入写集——只把系统面交到用户手上、不自己改变状态，见 §115）"
         )
         XCTAssertFalse(
             DeviceToolRegistry.all.contains { $0.name.contains("delete") }
         )
     }
 
-    /// App 可执行集：已接线数据源的三十九个；
-    /// device_status 桥本地应答不经手机；健康/家庭
-    /// 未接线不上报
+    /// App 可执行集：已接线数据源的三十四个；
+    /// device_status 桥本地应答不经手机
     func testAppExecutableSet() {
         XCTAssertEqual(
             Set(DeviceToolRegistry.appExecutable.map(\.name)),
@@ -151,9 +145,7 @@ final class DeviceSourcesTests: XCTestCase {
                 "file_preview", "file_print",
                 "alarm_set", "alarm_list", "alarm_cancel",
                 "notify_post", "open_target",
-                "camera_capture", "vision_ocr",
-                "vision_scan_code", "vision_document_scan",
-                "translate_text", "ondevice_model_run",
+                "camera_capture",
                 "auth_biometric",
                 "location_current", "location_search_places",
                 "location_geocode",
@@ -194,9 +186,7 @@ final class DeviceSourcesTests: XCTestCase {
                 .clipboard: .notApplicable, .files: .notApplicable,
                 .alarm: .granted, .notifications: .granted,
                 .opener: .notApplicable,
-                .camera: .granted, .vision: .notApplicable,
-                .translate: .notApplicable,
-                .ondevice: .notApplicable,
+                .camera: .granted,
                 .biometric: .notApplicable,
                 .location: .granted, .media: .granted,
                 .compose: .notApplicable,
@@ -207,8 +197,7 @@ final class DeviceSourcesTests: XCTestCase {
                 .calendar: true, .reminders: true, .contacts: true,
                 .clipboard: true, .files: true,
                 .alarm: true, .notifications: true, .opener: true,
-                .camera: true, .vision: true, .translate: true,
-                .ondevice: true, .biometric: true,
+                .camera: true, .biometric: true,
                 .location: true, .media: true, .compose: true,
                 .shortcuts: true, .deviceinfo: true,
             ]
@@ -238,18 +227,6 @@ final class DeviceSourcesTests: XCTestCase {
             "相机是真权限键：报系统原态，桥可据此先行拦权限错误"
         )
         XCTAssertEqual(
-            payload.permissions["vision"], "granted",
-            "识别无系统权限，同 notApplicable 放行口径"
-        )
-        XCTAssertEqual(
-            payload.permissions["translate"], "granted",
-            "翻译无系统权限，同 notApplicable 放行口径"
-        )
-        XCTAssertEqual(
-            payload.permissions["ondevice"], "granted",
-            "端上智能无系统权限，同 notApplicable 放行口径（机型可用性门在 App 层组装 tools 时另行摘除）"
-        )
-        XCTAssertEqual(
             payload.permissions["biometric"], "granted",
             "本人确认无系统权限开关，同 notApplicable 放行口径（同意在每次调用时由系统当面给出）"
         )
@@ -272,10 +249,6 @@ final class DeviceSourcesTests: XCTestCase {
         XCTAssertEqual(
             payload.permissions["deviceinfo"], "granted",
             "设备信息无系统权限，同 notApplicable 放行口径"
-        )
-        XCTAssertEqual(
-            payload.permissions["health"], "notDetermined",
-            "健康/家庭未接线，权限报未申请原态"
         )
         XCTAssertNil(payload.permissions["contactsScope"])
         XCTAssertEqual(
@@ -321,30 +294,10 @@ final class DeviceSourcesTests: XCTestCase {
         XCTAssertTrue(payload.tools.contains("contacts_search"))
     }
 
-    /// 健康即使假设已授权＋开关开，批二未接线也绝不
-    /// 上报工具（不许菜单上有、手机做不到）
-    func testRegistrationBatch2NeverOffered() {
-        let payload = DeviceRegistration.payload(
-            permissions: [.health: .granted, .home: .granted],
-            agentCallEnabled: [.health: true, .home: true]
-        )
-        XCTAssertFalse(payload.tools.contains("health_daily_summary"))
-        XCTAssertFalse(payload.tools.contains("home_status"))
-    }
-
     // MARK: - 目录行状态文案
 
     func testRowStatusLines() {
         let calendar = DeviceSourceDirectory.descriptor(.calendar, locale: Locale(identifier: "zh-Hans"))
-        let health = DeviceSourceDirectory.descriptor(.health, locale: Locale(identifier: "zh-Hans"))
-        XCTAssertEqual(
-            DeviceRowStatus.line(
-                descriptor: health, permission: .notDetermined,
-                agentCallEnabled: false, sessionOnline: false,
-                metric: nil
-            , locale: Locale(identifier: "zh-Hans")),
-            "待签名权益"
-        )
         XCTAssertEqual(
             DeviceRowStatus.line(
                 descriptor: calendar, permission: .notDetermined,
@@ -433,11 +386,10 @@ final class DeviceSourcesTests: XCTestCase {
     func testSearchFiltered() {
         let lines: [DeviceSourceID: String] = [
             .calendar: "已授权 · 可调用", .reminders: "未授权",
-            .contacts: "被拒", .health: "待签名权益",
-            .home: "待签名权益",
+            .contacts: "被拒",
         ]
         XCTAssertEqual(
-            DeviceRowStatus.filtered(statusLines: lines, query: "", locale: Locale(identifier: "zh-Hans")).count, 22
+            DeviceRowStatus.filtered(statusLines: lines, query: "", locale: Locale(identifier: "zh-Hans")).count, 17
         )
         XCTAssertEqual(
             DeviceRowStatus.filtered(
@@ -451,12 +403,6 @@ final class DeviceSourcesTests: XCTestCase {
             , locale: Locale(identifier: "zh-Hans")).map(\.sourceID),
             [.contacts],
             "状态词可搜"
-        )
-        XCTAssertEqual(
-            DeviceRowStatus.filtered(
-                statusLines: lines, query: "待签名权益"
-            , locale: Locale(identifier: "zh-Hans")).map(\.sourceID),
-            [.health, .home]
         )
     }
 
@@ -542,9 +488,6 @@ final class DeviceSourcesTests: XCTestCase {
         XCTAssertNil(DeviceSyncDataset.fromSource(.notifications))
         XCTAssertNil(DeviceSyncDataset.fromSource(.opener))
         XCTAssertNil(DeviceSyncDataset.fromSource(.camera))
-        XCTAssertNil(DeviceSyncDataset.fromSource(.vision))
-        XCTAssertNil(DeviceSyncDataset.fromSource(.translate))
-        XCTAssertNil(DeviceSyncDataset.fromSource(.ondevice))
         XCTAssertNil(DeviceSyncDataset.fromSource(.biometric))
         XCTAssertNil(DeviceSyncDataset.fromSource(.location))
         XCTAssertNil(DeviceSyncDataset.fromSource(.media))
@@ -623,13 +566,12 @@ final class DeviceSourcesTests: XCTestCase {
         XCTAssertTrue(opener.footnote.contains("白名单"))
     }
 
-    // MARK: - 在场交互五件（设备扩容批三）
+    // MARK: - 在场交互两件（设备扩容批三）
 
-    /// 门控分档：相机是真权限键（被拒→两件工具都
-    /// 不列、权限报原态，桥可先行回 permission_
-    /// denied；文档扫描同归相机门下）；识别/翻译/
-    /// 端上智能/本人确认无系统权限、只认调用开关
-    /// （关→不列、开→全列）
+    /// 门控分档：相机是真权限键（被拒→工具不列、
+    /// 权限报原态，桥可先行回 permission_denied）；
+    /// 本人确认无系统权限、只认调用开关（关→不
+    /// 列、开→全列）
     func testRegistrationPresenceGating() {
         let cameraDenied = DeviceRegistration.payload(
             permissions: [.camera: .denied],
@@ -640,16 +582,11 @@ final class DeviceSourcesTests: XCTestCase {
             "相机真权限键报原态，不许学无权限件报 granted"
         )
         XCTAssertFalse(cameraDenied.tools.contains("camera_capture"))
-        XCTAssertFalse(
-            cameraDenied.tools.contains("vision_document_scan"),
-            "文档扫描归相机门：相机被拒它也不可用"
-        )
         let cameraOK = DeviceRegistration.payload(
             permissions: [.camera: .granted],
             agentCallEnabled: [.camera: true]
         )
         XCTAssertTrue(cameraOK.tools.contains("camera_capture"))
-        XCTAssertTrue(cameraOK.tools.contains("vision_document_scan"))
         let cameraOff = DeviceRegistration.payload(
             permissions: [.camera: .granted],
             agentCallEnabled: [.camera: false]
@@ -657,56 +594,36 @@ final class DeviceSourcesTests: XCTestCase {
         XCTAssertFalse(cameraOff.tools.contains("camera_capture"))
         let presenceOff = DeviceRegistration.payload(
             permissions: [
-                .vision: .notApplicable, .translate: .notApplicable,
-                .ondevice: .notApplicable, .biometric: .notApplicable,
+                .biometric: .notApplicable,
             ],
             agentCallEnabled: [
-                .vision: false, .translate: false,
-                .ondevice: false, .biometric: false,
+                .biometric: false,
             ]
         )
-        for name in [
-            "vision_ocr", "vision_scan_code", "translate_text",
-            "ondevice_model_run", "auth_biometric",
-        ] {
-            XCTAssertFalse(presenceOff.tools.contains(name), name)
-        }
+        XCTAssertFalse(presenceOff.tools.contains("auth_biometric"))
         let presenceOn = DeviceRegistration.payload(
             permissions: [
-                .vision: .notApplicable, .translate: .notApplicable,
-                .ondevice: .notApplicable, .biometric: .notApplicable,
+                .biometric: .notApplicable,
             ],
             agentCallEnabled: [
-                .vision: true, .translate: true,
-                .ondevice: true, .biometric: true,
+                .biometric: true,
             ]
         )
         XCTAssertEqual(
             Set(presenceOn.tools),
             [
-                "vision_ocr", "vision_scan_code", "translate_text",
-                "ondevice_model_run", "auth_biometric",
+                "auth_biometric",
             ]
         )
     }
 
     /// 文案诚实钉（批三）：相机必须写明当面操作（智
-    /// 能体只能发起不能代拍）；端上智能必须写明机
-    /// 型门；本人确认必须写明读不到生物数据；翻
-    /// 译必须写明语言包边界——四件的承诺边界都写
-    /// 在明处
+    /// 能体只能发起不能代拍）；本人确认必须写明读
+    /// 不到生物数据——两件的承诺边界都写在明处
     func testPresenceSourceCopyHonesty() {
         let camera = DeviceSourceDirectory.descriptor(.camera, locale: Locale(identifier: "zh-Hans"))
         XCTAssertTrue(camera.agentNote.contains("当面"))
         XCTAssertTrue(camera.footnote.contains("相册"))
-        let vision = DeviceSourceDirectory.descriptor(.vision, locale: Locale(identifier: "zh-Hans"))
-        XCTAssertTrue(vision.agentNote.contains("没有系统权限"))
-        XCTAssertTrue(vision.footnote.contains("不上传"))
-        let translate = DeviceSourceDirectory.descriptor(.translate, locale: Locale(identifier: "zh-Hans"))
-        XCTAssertTrue(translate.agentNote.contains("语言包"))
-        let ondevice = DeviceSourceDirectory.descriptor(.ondevice, locale: Locale(identifier: "zh-Hans"))
-        XCTAssertTrue(ondevice.agentNote.contains("机型"))
-        XCTAssertTrue(ondevice.capabilityLine.contains("机型"))
         let biometric = DeviceSourceDirectory.descriptor(.biometric, locale: Locale(identifier: "zh-Hans"))
         XCTAssertTrue(biometric.agentNote.contains("读不到"))
         XCTAssertTrue(biometric.footnote.contains("不出系统"))

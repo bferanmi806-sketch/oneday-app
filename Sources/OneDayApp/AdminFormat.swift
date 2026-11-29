@@ -59,6 +59,20 @@ enum AdminFormat {
         return day(date)
     }
 
+    /// 用量日串 → 图表横轴短标签（11/22 式 M/d）：
+    /// 趋势图横轴只放得下这种宽度，月日文案（11月
+    /// 22日）在 7/30 个分类全显时必然重叠（275 修）
+    static func usageDayShort(_ string: String) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: string) else { return string }
+        let out = DateFormatter()
+        out.locale = Locale(identifier: "en_US_POSIX")
+        out.dateFormat = "M/d"
+        return out.string(from: date)
+    }
+
     /// 千分位计数（Token、请求数）：等宽读数口径
     static func count(_ value: Double) -> String {
         let formatter = NumberFormatter()

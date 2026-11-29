@@ -99,13 +99,10 @@ final class DeviceSessionController {
         .notifications: DevicePreferences
             .agentCallEnabled(.notifications),
         .opener: DevicePreferences.agentCallEnabled(.opener),
-        // 批三五件：相机有真系统权限（开关与权限分
-        // 开，与闹钟同）；识别/翻译/端上智能/本人确
-        // 认无系统权限、开关即唯一的门（与剪贴板同）
+        // 批三两件：相机有真系统权限（开关与权限分
+        // 开，与闹钟同）；本人确认无系统权限、开关
+        // 即唯一的门（与剪贴板同）
         .camera: DevicePreferences.agentCallEnabled(.camera),
-        .vision: DevicePreferences.agentCallEnabled(.vision),
-        .translate: DevicePreferences.agentCallEnabled(.translate),
-        .ondevice: DevicePreferences.agentCallEnabled(.ondevice),
         .biometric: DevicePreferences.agentCallEnabled(.biometric),
         // 批四五件：定位/媒体库有真系统权限（开关与
         // 权限分开，与相机同）；拨号与撰写/快捷指
@@ -117,8 +114,6 @@ final class DeviceSessionController {
         .shortcuts: DevicePreferences.agentCallEnabled(.shortcuts),
         .deviceinfo: DevicePreferences
             .agentCallEnabled(.deviceinfo),
-        .health: false,
-        .home: false,
     ]
     /// 设备会话是否在线（通道态，非「智能体可调
     /// 用」）：由状态机相位派生、单一事实源。历史
@@ -291,12 +286,9 @@ final class DeviceSessionController {
             _ = await dispatcher.location.requestAccess()
         case .media:
             _ = await dispatcher.media.requestAccess()
-        case .clipboard, .files, .opener, .vision, .translate,
-             .ondevice, .biometric, .compose, .shortcuts,
-             .deviceinfo:
+        case .clipboard, .files, .opener, .biometric,
+             .compose, .shortcuts, .deviceinfo:
             break // 无系统权限可申请：开关即唯一的门
-        case .health, .home:
-            break // 未接线，不申请
         }
     }
 
@@ -321,16 +313,7 @@ final class DeviceSessionController {
                 permissions: self.permissions,
                 agentCallEnabled: self.agentCallEnabled
             )
-            // 端上智能的可用性门（批三，§114）：机型
-            // 不支持/未开启/模型未就绪时把
-            // ondevice_model_run 从注册清单摘掉——
-            // 可用性是机型事实、不进 Core 静态名册；
-            // 状态变化后下一次注册自动跟上，引擎执
-            // 行时另有复查兜底
-            var tools = payload.tools
-            if !OnDeviceModelEngine.isAvailable {
-                tools.removeAll { $0 == "ondevice_model_run" }
-            }
+            let tools = payload.tools
             do {
                 let grant = try await self.client.registerSession(
                     config: config,

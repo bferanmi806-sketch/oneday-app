@@ -1899,6 +1899,16 @@ extension ChatView {
                     // 配器全文喂发布门、到拍出快照
                     streamAssembler.offer(delta)
                     offerStreamPublish()
+                    // 机制还原（2.22.1/268）：短语是
+                    // run 级的、不是工具瞬时的——正文
+                    // 在流就是「正在回复」，不许因工具
+                    // 栈空而消失（审批/澄清等待自有短
+                    // 语、不覆盖）
+                    if liveToolStack.isEmpty,
+                       activeRunApproval == nil,
+                       activeRunClarify == nil {
+                        appState.liveActivityPhrase = "正在回复"
+                    }
                 }
             case .reasoningPreview(let text):
                 if reasoningStartedAt == nil {
@@ -1908,12 +1918,21 @@ extension ChatView {
                 noteLiveOrder(.reasoning)
                 // §409 步 A/E：思考增量只入累积器
                 reasoningPublishGate.offer(text)
+                // 机制还原（2.22.1/268）＋v23 合并裁决：
+                // 思考期同为 run 在干活——栈空且非审批/
+                // 澄清等待时置短语；词面取 v23 的思考
+                // 内容预览（尾 36 字），无内容回落
+                // 「正在思考」
                 let compactThought = text
                     .replacingOccurrences(of: "\n", with: " ")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !compactThought.isEmpty {
-                    let preview = String(compactThought.suffix(36))
-                    appState.liveActivityPhrase = "思考中 · \(preview)"
+                if liveToolStack.isEmpty,
+                   activeRunApproval == nil,
+                   activeRunClarify == nil {
+                    appState.liveActivityPhrase =
+                        compactThought.isEmpty
+                        ? "正在思考"
+                        : "思考中 · \(String(compactThought.suffix(36)))"
                 }
             case .toolStarted(let id, let name, let preview):
                 // 第 93 条：工具开始＝服务端段边界——
@@ -1942,8 +1961,16 @@ extension ChatView {
                     failed: failed
                 )
                 liveToolStack.removeAll { $0.id == id }
-                appState.liveActivityPhrase =
-                    liveToolStack.last?.phrase
+                // 机制还原（2.22.1/268）：工具完成
+                // 不等于 run 结束——栈空时落「正在
+                // 处理」续命到下一个事件，短语只在
+                // 终态/流结束时才清（治间隙空白）
+                if let top = liveToolStack.last {
+                    appState.liveActivityPhrase = top.phrase
+                } else if activeRunApproval == nil,
+                          activeRunClarify == nil {
+                    appState.liveActivityPhrase = "正在处理"
+                }
             case .approvalRequest(let prompt):
                 activeRunApproval = prompt
                 appState.liveActivityPhrase = "等待你确认高危操作"

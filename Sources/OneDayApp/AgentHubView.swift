@@ -263,6 +263,9 @@ struct AgentHubView: View {
         }
         .task {
             hubStore.onApprovalChanged = onApprovalChanged
+            // 机制还原（2.22.1/268）：进中枢先拉一次
+            // 本体实时状况——顶栏胶囊与聊天页同源
+            await appState.refreshAgentStatus()
             refreshSegmentInputs()
             // 阶段 1：首屏必需数据并发先行
             async let initial: Void = hubStore.loadInitial()
@@ -598,7 +601,7 @@ struct AgentHubView: View {
         // 误记——实测 ≈17 regular，字档回 .body 17
         // regular（hub-type-measurement-20261124.md）
         HStack(spacing: OneDayMetrics.rowInnerGap) {
-            if let livePhrase = appState.liveActivityPhrase {
+            if let livePhrase = appState.capsuleActivityPhrase {
                 ProgressView()
                     .controlSize(.mini)
                 Text(livePhrase)

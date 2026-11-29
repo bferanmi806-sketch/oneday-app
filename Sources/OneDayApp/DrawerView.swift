@@ -664,38 +664,25 @@ struct DrawerView: View {
             )
         ) {
             drawerMainThreadRow
-            // 0.35.0（P3 五格）：动态行与底栏同序进
-            // 「选项卡」组（194 恢复时逐字回收）
             drawerNavRow(
-                symbol: TabBarSymbols.feed.normal,
-                title: "动态",
-                selected: drawerSelection == .surface(.feed)
+                symbol: TabBarSymbols.agents.normal,
+                title: "分身",
+                selected: drawerSelection == .surface(.agents)
             ) {
                 onClose()
-                onSelectTab(.feed)
+                onSelectTab(.agents)
             }
             drawerNavRow(
-                symbol: TabBarSymbols.ideas.normal,
-                title: "点子",
-                selected: drawerSelection == .surface(.ideas)
+                symbol: TabBarSymbols.automation.normal,
+                title: "定时",
+                selected: drawerSelection == .surface(.automation)
             ) {
                 onClose()
-                onSelectTab(.ideas)
+                onSelectTab(.automation)
             }
             drawerNavRow(
-                symbol: TabBarSymbols.goals.normal,
-                title: "目标",
-                selected: drawerSelection == .surface(.goals)
-            ) {
-                onClose()
-                onSelectTab(.goals)
-            }
-            drawerNavRow(
-                // 0.20.0 第七条：应用格改文件格，导航
-                // 行同步改「资源库」（符号与底栏同源
-                // files 对）
                 symbol: TabBarSymbols.files.normal,
-                title: "资源库",
+                title: "资料",
                 selected: drawerSelection == .surface(.files)
             ) {
                 onClose()
