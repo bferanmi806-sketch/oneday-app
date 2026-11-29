@@ -1389,13 +1389,16 @@ private struct MCPCatalogInstallSheet: View {
             .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.value.isEmpty }
 
-        // 1. 若服务端尚未登记该连接器，自动后台注册，并记录是否新建（失败/取消时需回滚）
-        var server = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
-        let wasNewlyCreated = (server == nil)
-        if server == nil {
+        // 1. 若服务端尚未登记该连接器，静默后台登记，并记录是否新建（失败/取消时自动回滚）
+        let existingServer = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
+        let wasNewlyCreated = (existingServer == nil)
+        let targetName = existingServer?.name ?? entry.name
+        var registeredOK = (existingServer != nil)
+
+        if !registeredOK {
             if entry.source == "official_preset"
                 && !facade.catalogEntries.contains(where: { $0.name.lowercased() == entry.name.lowercased() }) {
-                _ = await facade.addCustomServer(
+                registeredOK = await facade.addCustomServer(
                     name: entry.name,
                     url: entry.url,
                     command: entry.command,
@@ -1406,34 +1409,43 @@ private struct MCPCatalogInstallSheet: View {
                     appState: appState
                 )
             } else {
-                await facade.installCatalogEntry(
+                registeredOK = await facade.installCatalogEntry(
                     entry,
                     env: cleaned,
                     enable: true,
-                    appState: appState
+                    appState: appState,
+                    silent: true
                 )
             }
-            server = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
         }
 
-        // 2. 若支持 OAuth / 远程 HTTP，必须拿到真实官方授权链接并通过 ASWebAuthenticationSession 完成授权
-        if let targetServer = server,
-           (entry.authType == "oauth" || targetServer.url != nil) {
-            if let authURL = await facade.startOAuth(for: targetServer, appState: appState) {
-                statusMessage = "请在弹出的 \(displayName) 官方页面完成登录授权…"
-                let flowID = facade.oauthFlows[targetServer.name]?.flowID
+        guard registeredOK else {
+            isConnecting = false
+            statusMessage = nil
+            errorMessage = facade.notice ?? "无法在 Hermes 服务端登记 \(displayName)，请检查服务器连接。"
+            return
+        }
 
-                // 后台并发轮询 Hermes 服务端 OAuth 回调结果
+        // 2. 若支持 OAuth / 远程 HTTP，直接按服务名向 Hermes 申请真实 OAuth 2.1 授权链接
+        let supportsOAuth = (entry.authType == "oauth")
+            || (entry.url?.isEmpty == false)
+            || (existingServer?.url?.isEmpty == false)
+
+        if supportsOAuth {
+            if let authURL = await facade.startOAuth(serverName: targetName, appState: appState) {
+                statusMessage = "请在弹出的 \(displayName) 官方页面完成登录授权…"
+                let flowID = facade.oauthFlows[targetName]?.flowID
+
                 if let flowID {
                     oauthPollTask?.cancel()
                     oauthPollTask = Task {
                         await facade.pollOAuthUntilSettled(
-                            serverName: targetServer.name,
+                            serverName: targetName,
                             flowID: flowID,
                             appState: appState
                         )
                         await MainActor.run {
-                            if facade.oauthFlows[targetServer.name]?.isSuccess == true {
+                            if facade.oauthFlows[targetName]?.isSuccess == true {
                                 ConnectorWebAuthSession.shared.cancelActive()
                             }
                         }
@@ -1443,54 +1455,52 @@ private struct MCPCatalogInstallSheet: View {
                 // 拉起苹果原生应用内授权弹窗（与 Muse 同款 "OneDay"想要使用"..."登录）
                 await ConnectorWebAuthSession.shared.present(url: authURL)
 
-                // 用户关闭或完成后再给服务端短暂落盘确认
-                if let flowID, facade.oauthFlows[targetServer.name]?.isTerminal != true {
-                    try? await Task.sleep(for: .milliseconds(800))
+                if let flowID, facade.oauthFlows[targetName]?.isTerminal != true {
+                    try? await Task.sleep(for: .milliseconds(900))
                     await facade.loadServers(appState: appState)
                 }
                 oauthPollTask?.cancel()
 
-                let succeeded = facade.oauthFlows[targetServer.name]?.isSuccess == true
+                let succeeded = facade.oauthFlows[targetName]?.isSuccess == true
                 isConnecting = false
                 statusMessage = nil
                 if succeeded {
+                    await facade.loadServers(appState: appState)
                     Haptics.success()
                     dismiss()
                 } else {
-                    // 未真正授权成功：取消挂起流并回滚新建记录，确保界面不假显示「查看」
-                    await facade.cancelOAuth(for: targetServer.name, appState: appState)
+                    await facade.cancelOAuth(for: targetName, appState: appState)
                     if wasNewlyCreated {
-                        _ = await facade.deleteServer(targetServer, appState: appState)
+                        _ = await facade.deleteServer(name: targetName, appState: appState, silent: true)
                     }
-                    errorMessage = facade.oauthFlows[targetServer.name]?.error ?? "尚未完成 \(displayName) 网页授权，连接已取消。"
+                    errorMessage = facade.oauthFlows[targetName]?.error ?? "尚未完成 \(displayName) 网页授权，连接已取消。"
                 }
                 return
-            } else if facade.oauthFlows[targetServer.name]?.isSuccess == true {
+            } else if facade.oauthFlows[targetName]?.isSuccess == true {
+                await facade.loadServers(appState: appState)
                 isConnecting = false
                 statusMessage = nil
                 Haptics.success()
                 dismiss()
                 return
             } else {
-                // 服务端未能生成真实 OAuth 链接：立刻回滚新建记录，绝不假变成「查看」
                 if wasNewlyCreated {
-                    _ = await facade.deleteServer(targetServer, appState: appState)
+                    _ = await facade.deleteServer(name: targetName, appState: appState, silent: true)
                 }
                 isConnecting = false
                 statusMessage = nil
-                errorMessage = facade.notice ?? "\(displayName) 暂未返回可用的 OAuth 授权链接，请检查 Hermes 服务端网络与版本。"
+                errorMessage = facade.oauthFlows[targetName]?.error
+                    ?? facade.notice
+                    ?? "\(displayName) 暂未返回可用的 OAuth 授权链接，请检查 Hermes 服务端网络。"
                 return
             }
         }
 
+        await facade.loadServers(appState: appState)
         isConnecting = false
         statusMessage = nil
-        if server != nil {
-            Haptics.success()
-            dismiss()
-        } else {
-            errorMessage = facade.catalogNotice ?? facade.notice ?? "连接失败，请检查 Hermes 服务器网络后重试。"
-        }
+        Haptics.success()
+        dismiss()
     }
 }
 

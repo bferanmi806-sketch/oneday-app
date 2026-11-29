@@ -302,7 +302,16 @@ public struct MCPServerItem: Decodable, Sendable, Identifiable {
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         source = try container.decodeIfPresent(String.self, forKey: .source)
         plugin = try container.decodeIfPresent(String.self, forKey: .plugin)
-        tools = try container.decodeIfPresent(Int.self, forKey: .tools)
+        // Hermes 后端 _mcp_server_summary 返回 tools 为 list[str] | None（或旧版 Int），宽容解码防整表解码失败
+        if let count = try? container.decodeIfPresent(Int.self, forKey: .tools) {
+            tools = count
+        } else if let names = try? container.decodeIfPresent([String].self, forKey: .tools) {
+            tools = names.count
+        } else if let objs = try? container.decodeIfPresent([JSONValue].self, forKey: .tools) {
+            tools = objs.count
+        } else {
+            tools = nil
+        }
     }
 
     public init(

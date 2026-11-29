@@ -71,10 +71,11 @@ final class ConnectorsFacade {
     /// installed 才算落定、并顺带刷新已连接名单；后台
     /// 条目（git 自举）只报「已开始」，不假装已装好
     /// （skillHubInstall 回读对账先例同口径）
+    @discardableResult
     func installCatalogEntry(
         _ entry: MCPCatalogEntry, env: [String: String],
-        enable: Bool, appState: AppState
-    ) async {
+        enable: Bool, appState: AppState, silent: Bool = false
+    ) async -> Bool {
         installingCatalog.insert(entry.name)
         defer { installingCatalog.remove(entry.name) }
         do {
@@ -84,21 +85,26 @@ final class ConnectorsFacade {
                 )
             }
             await loadCatalog(appState: appState)
-            if receipt.background {
-                catalogNotice =
-                    "「\(entry.name)」已开始在后台安装，装完会在目录里标为已安装。"
-            } else if catalogEntries.first(
-                where: { $0.name == entry.name }
-            )?.installed == true {
-                catalogNotice = "「\(entry.name)」已安装。"
-                await loadServers(appState: appState)
-            } else {
-                catalogNotice =
-                    "「\(entry.name)」已受理，但回读暂未见装好，稍后下拉刷新目录确认。"
+            await loadServers(appState: appState)
+            if !silent {
+                if receipt.background {
+                    catalogNotice =
+                        "「\(entry.name)」已开始在后台安装，装完会在目录里标为已安装。"
+                } else if catalogEntries.first(
+                    where: { $0.name == entry.name }
+                )?.installed == true {
+                    catalogNotice = "「\(entry.name)」已安装。"
+                } else {
+                    catalogNotice =
+                        "「\(entry.name)」已受理，但回读暂未见装好，稍后下拉刷新目录确认。"
+                }
             }
+            return receipt.ok
         } catch {
-            catalogNotice = (error as? HermesError)?.userMessage
-                ?? "安装失败，请稍后再试。"
+            let msg = (error as? HermesError)?.userMessage ?? "安装失败，请稍后再试。"
+            if !silent { catalogNotice = msg }
+            notice = msg
+            return false
         }
     }
 
@@ -265,44 +271,60 @@ final class ConnectorsFacade {
 
     /// 移除自定义 MCP 服务，写后回读列表确认消失
     func deleteServer(_ server: MCPServerItem, appState: AppState) async -> Bool {
-        deletingServers.insert(server.name)
-        defer { deletingServers.remove(server.name) }
+        await deleteServer(name: server.name, appState: appState, silent: false)
+    }
+
+    @discardableResult
+    func deleteServer(name: String, appState: AppState, silent: Bool = false) async -> Bool {
+        deletingServers.insert(name)
+        defer { deletingServers.remove(name) }
         do {
             try await appState.performAdmin { client, config in
-                try await client.deleteMCPServer(config: config, name: server.name)
+                try await client.deleteMCPServer(config: config, name: name)
             }
             await loadServers(appState: appState)
-            let gone = !servers.contains { $0.name == server.name }
+            await loadCatalog(appState: appState)
+            let gone = !servers.contains { $0.name.lowercased() == name.lowercased() }
             if gone {
-                testResults.removeValue(forKey: server.name)
-                cachedToolCounts.removeValue(forKey: server.name)
-                oauthFlows.removeValue(forKey: server.name)
+                testResults.removeValue(forKey: name)
+                cachedToolCounts.removeValue(forKey: name)
+                oauthFlows.removeValue(forKey: name)
             }
-            notice = gone
-                ? "已移除 MCP 服务「\(server.name)」。"
-                : "已提交移除「\(server.name)」，但列表里仍在，请下拉刷新核对。"
+            if !silent {
+                notice = gone
+                    ? "已移除 MCP 服务「\(name)」。"
+                    : "已提交移除「\(name)」，但列表里仍在，请下拉刷新核对。"
+            }
             return gone
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "移除 MCP 服务失败。"
+            if !silent {
+                notice = (error as? HermesError)?.userMessage ?? "移除 MCP 服务失败。"
+            }
             return false
         }
     }
 
     /// 发起 MCP OAuth 2.1 授权流，返回服务端下发的授权链接（供界面拉起浏览器）
     func startOAuth(for server: MCPServerItem, appState: AppState) async -> URL? {
-        startingOAuth.insert(server.name)
-        defer { startingOAuth.remove(server.name) }
+        await startOAuth(serverName: server.name, appState: appState)
+    }
+
+    func startOAuth(serverName: String, appState: AppState) async -> URL? {
+        startingOAuth.insert(serverName)
+        defer { startingOAuth.remove(serverName) }
         do {
             let snapshot = try await appState.performAdmin { client, config in
-                try await client.startMCPOAuthFlow(config: config, name: server.name)
+                try await client.startMCPOAuthFlow(config: config, name: serverName)
             }
-            oauthFlows[server.name] = snapshot
+            oauthFlows[serverName] = snapshot
             if let raw = snapshot.authorizationURL, let authURL = URL(string: raw) {
                 return authURL
             }
             if snapshot.isSuccess {
                 await loadServers(appState: appState)
-                notice = "「\(server.name)」已完成 OAuth 授权。"
+                notice = "「\(serverName)」已完成 OAuth 授权。"
+            } else if let err = snapshot.error, !err.isEmpty {
+                notice = err
             }
             return nil
         } catch {
