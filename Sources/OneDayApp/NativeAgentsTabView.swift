@@ -3,34 +3,52 @@ import OneDayDesign
 import SwiftUI
 
 /// 一级底栏第 2 格「分身」：100% 官方 Hermes 原生能力聚合（零服务端补丁）
-/// - 专家分身（原生 `/api/profiles` + 人设/提示词 + 专属模型）
-/// - 技能库（原生 `/api/skills` + Skills Hub）
-/// - 插件与工具（原生 `/api/plugins` + `/v1/toolsets` + MCP 连接器）
+/// 统一采用 OneDay `ContentPageHeader` + 大标题 + 平滑胶囊切换栏，消除双导航栏割裂感。
 struct NativeAgentsTabView: View {
-    enum Segment: String, CaseIterable, Identifiable {
-        case profiles = "分身档案"
-        case skills = "技能库"
-        case plugins = "插件"
-        case toolsets = "工具集"
-
-        var id: String { rawValue }
+    enum Segment: Hashable {
+        case profiles
+        case skills
+        case plugins
+        case toolsets
     }
 
+    @Environment(AppState.self) private var appState
     @State private var segment: Segment = .profiles
+    @State private var showHub = false
+
+    private let items: [NativePillSegmentItem<Segment>] = [
+        .init(id: .profiles, title: "档案", symbol: "person.2"),
+        .init(id: .skills, title: "技能", symbol: "sparkles"),
+        .init(id: .plugins, title: "插件", symbol: "puzzlepiece.extension"),
+        .init(id: .toolsets, title: "工具", symbol: "wrench.and.screwdriver"),
+    ]
+
+    private var subtitleText: String {
+        switch segment {
+        case .profiles: return "管理多角色分身档案、独立人设与专属模型"
+        case .skills: return "浏览与编排官方原生技能（SKILL.md）"
+        case .plugins: return "查看已启用的 Hermes 原生插件扩展"
+        case .toolsets: return "配置可用工具集与 MCP 能力边界"
+        }
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("分身管理维度", selection: $segment) {
-                    ForEach(Segment.allCases) { item in
-                        Text(item.rawValue).tag(item)
+                NativeTabHeader(
+                    title: "分身",
+                    subtitle: subtitleText,
+                    showHub: $showHub
+                ) {
+                    PageHeaderCircleButton(
+                        symbol: "gearshape",
+                        label: "设置"
+                    ) {
+                        appState.router.settingsSheetRequested = true
                     }
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, OneDayMetrics.pageGutter)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-                .background(Palette.settingsBG)
+
+                NativePillSegmentBar(items: items, selection: $segment)
 
                 Group {
                     switch segment {
@@ -45,10 +63,11 @@ struct NativeAgentsTabView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
             }
-            .background(Palette.settingsBG)
-            .navigationTitle("分身")
-            .navigationBarTitleDisplayMode(.inline)
+            .background(Palette.pageBG.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+            .hubCover(isPresented: $showHub)
         }
         .fullscreenPopBridge()
     }

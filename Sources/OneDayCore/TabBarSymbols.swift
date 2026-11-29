@@ -77,12 +77,14 @@ public enum TabBarSymbols {
     public static let agents = TabSymbolPair(
         id: "agents", title: "分身",
         normal: "person.2",
-        selected: "person.2"
+        selected: "person.2",
+        asset: "tab.agents"
     )
     public static let automation = TabSymbolPair(
         id: "automation", title: "定时",
         normal: "clock",
-        selected: "clock"
+        selected: "clock",
+        asset: "tab.automation"
     )
     /// 旧动态格符号保留作兼容性数据引用
     public static let feed = TabSymbolPair(

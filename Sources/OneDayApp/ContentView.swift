@@ -556,7 +556,11 @@ struct ContentView: View {
             // 退役。结构钉测 TabBarTemplateAsset-
             // StructureTests 把守本处不得回归
             // Image(systemName:)。
-            Image(pair.asset)
+            if pair.asset.isEmpty {
+                Image(systemName: pair.normal)
+            } else {
+                Image(pair.asset)
+            }
         }
         .labelStyle(.iconOnly)
         // 0.34.0（底栏填充正解，论坛调研 tabbar-fill-
