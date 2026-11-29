@@ -55,7 +55,7 @@ struct NativeAutomationTabView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 quickTemplateStrip
-                CronView()
+                CronJobsView()
             }
             .background(Palette.settingsBG)
             .navigationTitle("定时")
@@ -138,7 +138,8 @@ struct NativeAutomationTabView: View {
                     config: config,
                     name: preset.title,
                     prompt: preset.prompt,
-                    schedule: preset.scheduleExpr
+                    schedule: preset.scheduleExpr,
+                    deliver: nil
                 )
             }
             Haptics.success()
