@@ -501,6 +501,7 @@ final class RunTurnTests: XCTestCase {
         ])
         XCTAssertTrue(settled.found)
         XCTAssertEqual(settled.finalText, "第一段\n\n第二段")
+        XCTAssertEqual(settled.finalTexts, ["第一段", "第二段"])
     }
 
     // MARK: - 落定对账补缺（0.36.29，题 B 自愈）

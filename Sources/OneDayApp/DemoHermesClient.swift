@@ -237,7 +237,8 @@ struct DemoHermesClient: HermesClientProtocol {
 
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
-        lastSeq: Int
+        lastSeq: Int,
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)?
     ) -> AsyncStream<RunEventEnvelope> {
         AsyncStream { continuation in
             let task = Task {
@@ -266,6 +267,7 @@ struct DemoHermesClient: HermesClientProtocol {
                         kind: .completed, output: Self.demoReply
                     )
                 ))
+                onEnd?(.liveEnded)
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }

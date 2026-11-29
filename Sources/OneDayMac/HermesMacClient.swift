@@ -587,7 +587,8 @@ struct HermesMacClient: Sendable {
     /// 定性归状态轮询与 transcript 对账，0.31.0 铁律）
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
-        lastSeq: Int
+        lastSeq: Int,
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)?
     ) -> AsyncStream<RunEventEnvelope> {
         AsyncStream { continuation in
             let task = Task {
@@ -617,6 +618,7 @@ struct HermesMacClient: Sendable {
                     )
                     guard let http = response as? HTTPURLResponse,
                           http.statusCode == 200 else {
+                        onEnd?(.bufferUnavailable)
                         continuation.finish()
                         return
                     }
@@ -627,8 +629,10 @@ struct HermesMacClient: Sendable {
                             continuation.yield(envelope)
                         }
                     }
+                    onEnd?(.liveEnded)
                     continuation.finish()
                 } catch {
+                    onEnd?(.disconnected)
                     continuation.finish()
                 }
             }

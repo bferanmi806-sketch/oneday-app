@@ -35,6 +35,7 @@ final class RunLiveActivityCenter {
     private var currentActivityID: String?
     private var currentTaskName: String?
     private var currentPhase: RunLiveActivityAttributes.Phase?
+    private var currentStatusPhrase: String = ""
 
     private init() {}
 
@@ -56,7 +57,7 @@ final class RunLiveActivityCenter {
         let taskName = Self.clippedTaskName(rawTaskName)
         if currentActivity() != nil,
            currentTaskName == taskName {
-            await update(phase: .preparing)
+            await update(phase: .preparing, statusPhrase: "处理中")
             return
         }
         await endImmediately()
@@ -65,7 +66,9 @@ final class RunLiveActivityCenter {
             await stale.end(nil, dismissalPolicy: .immediate)
         }
         let state = RunLiveActivityAttributes.ContentState(
-            phase: .preparing, phaseStartedAt: Date()
+            phase: .preparing,
+            phaseStartedAt: Date(),
+            statusPhrase: "处理中"
         )
         do {
             let created = try Activity.request(
@@ -81,24 +84,35 @@ final class RunLiveActivityCenter {
             currentActivityID = created.id
             currentTaskName = taskName
             currentPhase = .preparing
+            currentStatusPhrase = "处理中"
         } catch {
             currentActivityID = nil
             currentTaskName = nil
             currentPhase = nil
+            currentStatusPhrase = ""
         }
     }
 
-    /// 阶段推进（流式上升沿切生成中）：阶段未变不重发。
-    /// 活动对象只许以 for 迭代形态现取现调（经函数/
-    /// 闭包返回值即跨区域翻红——区域隔离实测口径）
-    func update(phase: RunLiveActivityAttributes.Phase) async {
-        guard let currentActivityID,
-              currentPhase != phase else { return }
+    /// 阶段／短状态推进：与聊天胶囊同词（P0-3）。
+    /// 阶段与短语都未变则不重发。
+    func update(
+        phase: RunLiveActivityAttributes.Phase? = nil,
+        statusPhrase: String? = nil
+    ) async {
+        guard currentActivityID != nil else { return }
+        let nextPhase = phase ?? currentPhase ?? .generating
+        let nextPhrase = statusPhrase ?? currentStatusPhrase
+        let phaseChanged = nextPhase != currentPhase
+        let phraseChanged = nextPhrase != currentStatusPhrase
+        guard phaseChanged || phraseChanged else { return }
         for activity in Activity<RunLiveActivityAttributes>
             .activities where activity.id == currentActivityID {
-            currentPhase = phase
+            currentPhase = nextPhase
+            currentStatusPhrase = nextPhrase
             let state = RunLiveActivityAttributes.ContentState(
-                phase: phase, phaseStartedAt: Date()
+                phase: nextPhase,
+                phaseStartedAt: phaseChanged ? Date() : (activity.content.state.phaseStartedAt),
+                statusPhrase: nextPhrase
             )
             await activity.update(
                 ActivityContent(
@@ -122,6 +136,7 @@ final class RunLiveActivityCenter {
         currentActivityID = nil
         currentTaskName = nil
         currentPhase = nil
+        currentStatusPhrase = ""
         guard let closingID else { return }
         for activity in Activity<RunLiveActivityAttributes>
             .activities where activity.id == closingID {
@@ -130,11 +145,17 @@ final class RunLiveActivityCenter {
         }
     }
 
-    static func clippedTaskName(_ raw: String) -> String {
+    private static func clippedTaskName(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-        guard !trimmed.isEmpty else { return "OneDay" }
-        return String(trimmed.prefix(taskNameLimit))
+        guard !trimmed.isEmpty else {
+            return L10n.string("对话")
+        }
+        if trimmed.count <= taskNameLimit { return trimmed }
+        let end = trimmed.index(
+            trimmed.startIndex, offsetBy: taskNameLimit - 1
+        )
+        return String(trimmed[..<end]) + "…"
     }
 }

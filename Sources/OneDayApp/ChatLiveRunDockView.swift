@@ -9,7 +9,10 @@ import SwiftUI
 /// - 内置「插话纠偏（Steer）」快捷输入栏与「停止」按钮，不中断整轮即可中途纠偏。
 struct ChatLiveRunDockView: View {
     let activityPhrase: String
+    /// 需用户看/点的卡（分身／清单／澄清等）
     let liveToolCards: [ToolCard]
+    /// 后台步骤（终端／代码等）——折叠卡数据源
+    var backgroundToolCards: [ToolCard] = []
     let canSteer: Bool
     let pendingApproval: RunApprovalPrompt?
     let pendingClarify: RunClarifyPrompt?
@@ -30,8 +33,19 @@ struct ChatLiveRunDockView: View {
     @State private var clarifyInput = ""
     @State private var pulse = false
 
-    private var activeToolCount: Int {
-        liveToolCards.filter { $0.result == nil }.count
+    private var stepsCards: [ToolCard] {
+        backgroundToolCards
+    }
+
+    private var isWaitingForUser: Bool {
+        pendingApproval != nil || pendingClarify != nil
+            || activityPhrase.contains("等待")
+            || activityPhrase.contains("确认")
+            || activityPhrase.contains("选择")
+    }
+
+    private var statusAccent: Color {
+        isWaitingForUser ? Palette.warning : Palette.tintSkyInk
     }
 
     private struct SpecialistCapsuleItem: Identifiable {
@@ -69,51 +83,46 @@ struct ChatLiveRunDockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            // 顶行：状态脉动点 + 实时动作短语 + 工具数展开 + 纠偏 + 停止
+            // 顶行：状态脉动点 + 短词 + 纠偏 + 停止（步骤数交给折叠卡）
             HStack(spacing: OneDayMetrics.spacingS) {
                 Circle()
-                    .fill(pendingApproval != nil || pendingClarify != nil ? Palette.warning : Palette.primary)
+                    .fill(statusAccent)
                     .frame(width: 8, height: 8)
-                    .scaleEffect(pulse ? 1.25 : 0.85)
-                    .opacity(pulse ? 1.0 : 0.45)
+                    .scaleEffect(reduceMotion ? 1.0 : (pulse ? 1.25 : 0.85))
+                    .opacity(reduceMotion ? 1.0 : (pulse ? 1.0 : 0.45))
                     .animation(
-                        .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
                         value: pulse
                     )
-                    .onAppear { pulse = true }
+                    .onAppear { if !reduceMotion { pulse = true } }
 
                 Text(statusHeadline)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(
+                        pendingApproval != nil || pendingClarify != nil
+                            ? Palette.warningText
+                            : HubIdentityCapsule.activityColor(for: activityPhrase)
+                    )
                     .lineLimit(1)
-
-                if !liveToolCards.isEmpty {
-                    Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            showToolStream.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(activeToolCount > 0
-                                 ? "进行中 \(activeToolCount)/\(liveToolCards.count)"
-                                 : "已执行 \(liveToolCards.count)")
-                                .font(.caption2.monospacedDigit().weight(.semibold))
-                            Image(systemName: showToolStream ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(Palette.tintSkyInk)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Palette.tintSky, in: Capsule())
-                    }
-                    .buttonStyle(.odPressable)
-                }
+                    .contentTransition(.opacity)
+                    .animation(
+                        MotionTokens.resolved(
+                            MotionTokens.swap, reduceMotion: reduceMotion
+                        ),
+                        value: statusHeadline
+                    )
 
                 Spacer(minLength: 4)
 
                 if canSteer && pendingApproval == nil && pendingClarify == nil {
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(
+                            MotionTokens.resolved(
+                                MotionTokens.swap, reduceMotion: reduceMotion
+                            )
+                        ) {
                             showSteerInput.toggle()
                         }
                     } label: {
@@ -123,7 +132,7 @@ struct ChatLiveRunDockView: View {
                             Text("纠偏")
                                 .font(.caption.weight(.semibold))
                         }
-                        .foregroundStyle(showSteerInput ? .white : Palette.primary)
+                        .foregroundStyle(showSteerInput ? Palette.onPrimary : Palette.primary)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(
@@ -141,6 +150,15 @@ struct ChatLiveRunDockView: View {
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("停止当前任务")
+            }
+
+            // P0-2：后台步骤折叠卡（默认「已执行 N 步」）
+            if !stepsCards.isEmpty {
+                TurnStepsCardView(
+                    cards: stepsCards,
+                    accent: statusAccent,
+                    embedded: true
+                )
             }
 
             // 并行干活态：紧凑专家分身状态胶囊条 + 进行中 Todo 进度胶囊（P1 #28）
@@ -216,13 +234,21 @@ struct ChatLiveRunDockView: View {
             // 运行中实时审批卡片（POST /v1/runs/{id}/approval）
             if let approval = pendingApproval {
                 liveApprovalCard(approval)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .move(edge: .top).combined(with: .opacity)
+                    )
             }
 
             // 运行中多选澄清卡片（POST /v1/runs/{id}/clarify）
             if let clarify = pendingClarify {
                 liveClarifyCard(clarify)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .move(edge: .top).combined(with: .opacity)
+                    )
             }
 
             // 中途插话纠偏 / 排队追加输入栏
@@ -281,7 +307,11 @@ struct ChatLiveRunDockView: View {
                             .foregroundStyle(Palette.inkSecondary)
                         Spacer()
                         Button(showQueueList ? "收起" : "展开") {
-                            withAnimation(.snappy(duration: 0.2)) { showQueueList.toggle() }
+                            withAnimation(
+                                MotionTokens.resolved(
+                                    MotionTokens.swap, reduceMotion: reduceMotion
+                                )
+                            ) { showQueueList.toggle() }
                         }
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Palette.primary)
@@ -343,34 +373,37 @@ struct ChatLiveRunDockView: View {
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
                 .strokeBorder(
                     (pendingApproval != nil || pendingClarify != nil)
-                        ? Palette.warning.opacity(0.45)
-                        : Palette.primary.opacity(0.22),
+                        ? Palette.warning.opacity(0.55)
+                        : Palette.hairline,
                     lineWidth: 1
                 )
         )
-        .shadow(color: Palette.shadowBase.opacity(0.06), radius: 10, y: 3)
         .padding(.horizontal, OneDayMetrics.spacingSM)
     }
 
     private var statusHeadline: String {
-        if pendingApproval != nil { return "等待你确认高危操作" }
-        if pendingClarify != nil { return "Hermes 需要你做个选择" }
+        if pendingApproval != nil { return "等待确认" }
+        if pendingClarify != nil { return "等待选择" }
         return activityPhrase
     }
 
     @ViewBuilder
     private func liveApprovalCard(_ approval: RunApprovalPrompt) -> some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Divider().overlay(Palette.hairline)
+            Divider().overlay(Palette.warning.opacity(0.35))
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "shield.lefthalf.filled.badge.checkmark")
                     .font(.subheadline)
                     .foregroundStyle(Palette.warning)
                 Text(approval.description)
-                    .font(.footnote.weight(.medium))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             if !approval.command.isEmpty {
                 Text(approval.command)
@@ -422,38 +455,60 @@ struct ChatLiveRunDockView: View {
 
     @ViewBuilder
     private func liveClarifyCard(_ clarify: RunClarifyPrompt) -> some View {
+        // P4：大点击选项 +「其他」；琥珀「你的回合」
+        let primaryOptions = Array(clarify.options.prefix(3))
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Divider().overlay(Palette.hairline)
-            Text(clarify.question)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            Divider().overlay(Palette.warning.opacity(0.35))
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "hand.tap.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.warning)
+                Text(clarify.question)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            if !clarify.options.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ForEach(clarify.options, id: \.self) { option in
-                            Button(option) {
-                                onRespondClarify(clarify, option)
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(Palette.primaryTint, in: Capsule())
-                            .buttonStyle(.odPressable)
+            if !primaryOptions.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(primaryOptions, id: \.self) { option in
+                        Button {
+                            onRespondClarify(clarify, option)
+                        } label: {
+                            Text(option)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(
+                                    Palette.pageBG,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(Palette.warning.opacity(0.35), lineWidth: 1)
+                                )
                         }
+                        .buttonStyle(.odPressable)
                     }
                 }
             }
 
             HStack(spacing: OneDayMetrics.spacingS) {
-                TextField("或输入自定义答复…", text: $clarifyInput)
+                TextField("其他…", text: $clarifyInput)
                     .font(.footnote)
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.vertical, 8)
+                    .background(
+                        Palette.pageBG,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Palette.hairline, lineWidth: 1)
@@ -461,11 +516,11 @@ struct ChatLiveRunDockView: View {
                     .submitLabel(.send)
                     .onSubmit { submitClarify(clarify) }
 
-                Button("回复") { submitClarify(clarify) }
+                Button("发送") { submitClarify(clarify) }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.onPrimary)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 8)
                     .background(
                         clarifyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? Palette.inkMuted : Palette.primary,

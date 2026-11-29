@@ -18,10 +18,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     private func workspaceRoot(config: ServerConfig) async throws -> String {
         do {
-            let listing = try await hermes.files(config: config, path: nil)
-            let raw = (listing.lockedRoot ?? listing.root ?? listing.path)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            return raw.isEmpty ? "" : "/\(raw)"
+            return try await HermesWorkspaceRoot.resolve(using: hermes, config: config)
         } catch let err as HermesError {
             throw mapError(err)
         } catch {
@@ -42,13 +39,15 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     private func writeText(config: ServerConfig, relativePath: String, content: String) async throws {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: relativePath)
         let data = Data(content.utf8)
         let base64 = data.base64EncodedString()
         let dataURL = "data:text/markdown;base64,\(base64)"
         do {
             try await hermes.uploadFile(
                 config: config,
-                path: relativePath,
+                path: path,
                 dataURL: dataURL,
                 overwrite: true
             )
@@ -94,33 +93,42 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
             let lines = trimmed.components(separatedBy: .newlines)
-            let rawTitle = lines.first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#") })?
+            let fileTitle = lines.first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#") })?
                 .trimmingCharacters(in: CharacterSet(charactersIn: "# \t"))
                 ?? (entry.name as NSString).deletingPathExtension
-            let links = Self.extractMarkdownLinks(from: trimmed)
             let ts = entry.mtime ?? Date().timeIntervalSince1970
             let readMark = UserDefaults.standard.double(forKey: "native.feed.read.\(entry.path)")
             let likedMark = UserDefaults.standard.double(forKey: "native.feed.liked.\(entry.path)")
-            posts.append(BridgeFeedPost(
-                id: entry.path,
-                kind: .morning,
-                title: rawTitle,
-                body: trimmed,
-                refs: [],
-                links: links,
-                why: "来自 Hermes 原生工作区 briefings/\(entry.name)",
-                images: [],
-                sourceCard: nil,
-                direction: "每日早报",
-                createdAt: ts,
-                expiresAt: nil,
-                readAt: readMark > 0 ? readMark : nil,
-                emoji: "🌅",
-                likedAt: likedMark > 0 ? likedMark : nil,
-                category: "每日早报",
-                usefulness: nil,
-                eventKind: nil
-            ))
+            // 大厂口径：一天一份早报拆成「一条一个」短帖，
+            // 带图则挂上——不再整文件塞进一条长帖。
+            let items = Self.splitBriefingItems(
+                markdown: trimmed, fallbackTitle: fileTitle
+            )
+            for (index, item) in items.enumerated() {
+                let id = items.count == 1
+                    ? entry.path
+                    : "\(entry.path)#\(index)"
+                posts.append(BridgeFeedPost(
+                    id: id,
+                    kind: .morning,
+                    title: item.title,
+                    body: item.body,
+                    refs: [],
+                    links: item.links,
+                    why: "来自 Hermes 原生工作区 briefings/\(entry.name)",
+                    images: item.images,
+                    sourceCard: nil,
+                    direction: "每日早报",
+                    createdAt: ts - Double(items.count - index) * 0.001,
+                    expiresAt: nil,
+                    readAt: readMark > 0 ? readMark : nil,
+                    emoji: item.images.isEmpty ? "🌅" : "🖼️",
+                    likedAt: likedMark > 0 ? likedMark : nil,
+                    category: "每日早报",
+                    usefulness: nil,
+                    eventKind: nil
+                ))
+            }
         }
         return posts
     }
@@ -166,9 +174,14 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func generateFeed(config: ServerConfig) async throws {
-        // 原生模式下尝试触发名为「每日早报」的官方定时任务（若存在）
+        // 原生模式下尝试触发动态相关定时任务（优先用户任务，其次系统轮）
         if let jobs = try? await hermes.cronJobs(config: config),
-           let briefJob = jobs.first(where: { $0.title.contains("早报") }) {
+           let briefJob = jobs.first(where: {
+               let title = $0.title.lowercased()
+               return title.contains("每日早报")
+                   || title.contains("动态调研")
+                   || title.contains("feed")
+           }) {
             _ = try? await hermes.triggerCronJob(config: config, id: briefJob.id)
         }
     }
@@ -225,7 +238,16 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func generateIdeas(config: ServerConfig) async throws {
-        // 原生模式下不强制触发外部生成，直接由下次读取最新 ideas/INBOX.md
+        // 原生模式下尝试触发点子相关定时任务（此前空实现会导致“立即生成”无效果）
+        if let jobs = try? await hermes.cronJobs(config: config),
+           let ideaJob = jobs.first(where: {
+               let title = $0.title.lowercased()
+               return title.contains("每日点子")
+                   || title.contains("点子")
+                   || title.contains("idea")
+           }) {
+            _ = try? await hermes.triggerCronJob(config: config, id: ideaJob.id)
+        }
     }
 
     func createIdea(
@@ -581,6 +603,166 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         return result
     }
 
+    private static func extractMarkdownImages(from text: String) -> [BridgeFeedImage] {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"!\[[^\]]*\]\((https?://[^\s\)]+|/[^\s\)]+)\)"#
+        ) else { return [] }
+        let ns = text as NSString
+        let matches = regex.matches(
+            in: text, range: NSRange(location: 0, length: ns.length)
+        )
+        var seen = Set<String>()
+        var result: [BridgeFeedImage] = []
+        for m in matches {
+            guard m.numberOfRanges >= 2 else { continue }
+            let url = ns.substring(with: m.range(at: 1))
+            if seen.insert(url).inserted {
+                result.append(BridgeFeedImage(url: url, sourceUrl: url))
+            }
+        }
+        return result
+    }
+
+    private struct BriefingItem {
+        let title: String
+        let body: String
+        let links: [BridgeFeedLink]
+        let images: [BridgeFeedImage]
+    }
+
+    /// 把早报 Markdown 拆成短帖：优先 ## 小节，其次
+    /// 编号条（1. / 1、），再次 --- 分隔；拆不开则整篇一条。
+    private static func splitBriefingItems(
+        markdown: String, fallbackTitle: String
+    ) -> [BriefingItem] {
+        let chunks: [String]
+        let byHeading = splitMarkdownChunks(
+            markdown, pattern: #"(?m)^##\s+.+$"#
+        )
+        if byHeading.count >= 2 {
+            chunks = byHeading
+        } else {
+            let byNumber = splitMarkdownChunks(
+                markdown, pattern: #"(?m)^\d+[\.、]\s+\S"#
+            )
+            if byNumber.count >= 2 {
+                chunks = byNumber
+            } else {
+                let byRule = markdown
+                    .components(separatedBy: "\n---")
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                chunks = byRule.count >= 2 ? byRule : [markdown]
+            }
+        }
+
+        return chunks.enumerated().compactMap { index, raw in
+            var body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !body.isEmpty else { return nil }
+            let lines = body.components(separatedBy: .newlines)
+            var title = fallbackTitle
+            if let first = lines.first {
+                let trimmed = first.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("## ") {
+                    title = String(trimmed.dropFirst(3))
+                        .trimmingCharacters(in: .whitespaces)
+                    body = lines.dropFirst()
+                        .joined(separator: "\n")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                } else if let match = trimmed.range(
+                    of: #"^\d+[\.、]\s+"#,
+                    options: .regularExpression
+                ) {
+                    title = String(trimmed[match.upperBound...])
+                        .trimmingCharacters(in: .whitespaces)
+                    if title.count > 42 {
+                        title = String(title.prefix(40)) + "…"
+                    }
+                    body = ([title] + lines.dropFirst())
+                        .joined(separator: "\n")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                } else if chunks.count > 1, index == 0,
+                          trimmed.hasPrefix("# ") {
+                    // 文件总标题段若无实质正文，跳过
+                    let rest = lines.dropFirst()
+                        .joined(separator: "\n")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if rest.isEmpty { return nil }
+                    title = String(trimmed.dropFirst(2))
+                        .trimmingCharacters(in: .whitespaces)
+                    body = rest
+                }
+            }
+            if title.isEmpty { title = fallbackTitle }
+            if body.isEmpty { body = title }
+            // 列表行只留短摘：过长截到约 4 行量级
+            let shortBody = shortenFeedBody(body, limit: 280)
+            return BriefingItem(
+                title: title,
+                body: shortBody,
+                links: extractMarkdownLinks(from: body),
+                images: extractMarkdownImages(from: body)
+            )
+        }
+    }
+
+    private static func splitMarkdownChunks(
+        _ markdown: String, pattern: String
+    ) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else {
+            return [markdown]
+        }
+        let ns = markdown as NSString
+        let matches = regex.matches(
+            in: markdown, range: NSRange(location: 0, length: ns.length)
+        )
+        guard matches.count >= 2 else { return [markdown] }
+        var chunks: [String] = []
+        for (i, match) in matches.enumerated() {
+            let start = match.range.location
+            let end = i + 1 < matches.count
+                ? matches[i + 1].range.location
+                : ns.length
+            let chunk = ns.substring(
+                with: NSRange(location: start, length: end - start)
+            )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !chunk.isEmpty { chunks.append(chunk) }
+        }
+        // 标题前的导语若有实质内容，单独成一条
+        if let first = matches.first, first.range.location > 0 {
+            let lead = ns.substring(
+                with: NSRange(location: 0, length: first.range.location)
+            )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            let leadLines = lead.components(separatedBy: .newlines)
+                .filter {
+                    let t = $0.trimmingCharacters(in: .whitespaces)
+                    return !t.isEmpty && !t.hasPrefix("#")
+                }
+            if leadLines.count >= 2 {
+                chunks.insert(lead, at: 0)
+            }
+        }
+        return chunks
+    }
+
+    private static func shortenFeedBody(
+        _ body: String, limit: Int
+    ) -> String {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count <= limit { return trimmed }
+        let end = trimmed.index(trimmed.startIndex, offsetBy: limit)
+        var cut = String(trimmed[..<end])
+        if let lastBreak = cut.lastIndex(where: {
+            $0.isNewline || $0 == "。" || $0 == "！" || $0 == "？"
+                || $0 == "." || $0 == "!" || $0 == "?"
+        }) {
+            cut = String(cut[...lastBreak])
+        }
+        return cut.trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
+
     private static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {
         var result: [BridgeIdea] = []
         var currentStatus: IdeaStatus = .pending
@@ -651,7 +833,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 createdAt: createdAt,
                 source: .manual,
                 status: currentStatus,
-                emoji: "💡",
+                emoji: IdeaEmoji.display(emoji: nil, category: category),
                 category: category,
                 domain: nil,
                 categoryLabel: IdeaCategory.resolve(category)?.title ?? category,

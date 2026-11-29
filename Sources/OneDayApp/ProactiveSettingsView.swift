@@ -195,11 +195,19 @@ final class ProactiveAutomationStore {
             }
             feedJob = jobs.first {
                 let n = ($0.name ?? "").lowercased()
-                return n.contains("oneday 每日动态") || n.contains("每日早报") || n.contains("daily-briefing")
+                return n.contains("oneday 每日动态")
+                    || n.contains("每日早报")
+                    || n.contains("daily-briefing")
+                    || n.contains("动态调研")
+                    || n.contains("feed")
             }
             ideasJob = jobs.first {
                 let n = ($0.name ?? "").lowercased()
-                return n.contains("oneday 每日点子") || n.contains("灵感") || n.contains("idea-harvester")
+                return n.contains("oneday 每日点子")
+                    || n.contains("灵感")
+                    || n.contains("idea-harvester")
+                    || n.contains("点子")
+                    || n.contains("idea")
             }
             errorText = nil
         } catch {
@@ -222,16 +230,21 @@ final class ProactiveAutomationStore {
                 try await appState.performAdmin { client, config in
                     try await client.resumeCronJob(config: config, id: existing.id)
                 }
-                if triggerImmediately {
-                    _ = try? await appState.performAdmin { client, config in
-                        try await client.triggerCronJob(config: config, id: existing.id)
-                    }
-                }
-                await refresh(appState: appState)
+                // 前台先给即时反馈，触发与回读改后台执行，避免按钮长时间转圈。
                 notice = triggerImmediately
-                    ? "已恢复「\(kind.title)」，Hermes 正在后台为你生成第一批内容，稍后下拉刷新即可查看。"
+                    ? "已恢复「\(kind.title)」，正在后台触发首轮生成。"
                     : "已恢复「\(kind.title)」。"
                 Haptics.success()
+                if triggerImmediately {
+                    Task {
+                        _ = try? await appState.performAdmin { client, config in
+                            try await client.triggerCronJob(config: config, id: existing.id)
+                        }
+                        await refresh(appState: appState)
+                    }
+                } else {
+                    Task { await refresh(appState: appState) }
+                }
                 return
             }
 
@@ -260,14 +273,18 @@ final class ProactiveAutomationStore {
             }
 
             if triggerImmediately {
-                _ = try? await appState.performAdmin { client, config in
-                    try await client.triggerCronJob(config: config, id: created.id)
+                Task {
+                    _ = try? await appState.performAdmin { client, config in
+                        try await client.triggerCronJob(config: config, id: created.id)
+                    }
+                    await refresh(appState: appState)
                 }
+            } else {
+                Task { await refresh(appState: appState) }
             }
 
-            await refresh(appState: appState)
             notice = triggerImmediately
-                ? "「\(kind.title)」已开启，并已触发首轮生成，稍后下拉刷新即可查看。"
+                ? "「\(kind.title)」已开启，正在后台触发首轮生成。"
                 : "「\(kind.title)」已开启（默认 \(scheduleSummary(for: kind))）。"
             Haptics.success()
         } catch {
@@ -361,15 +378,20 @@ final class ProactiveAutomationStore {
             ]
         }
         for item in templates {
+            let absolutePath = (try? await appState.performAdmin { client, config in
+                let root = try await HermesWorkspaceRoot.resolve(using: client, config: config)
+                let clean = item.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                return root.isEmpty ? clean : "\(root)/\(clean)"
+            }) ?? item.path
             let exists = (try? await appState.performAdmin { client, config in
-                try await client.fileData(config: config, path: item.path)
+                try await client.fileData(config: config, path: absolutePath)
             }) != nil
             if !exists {
                 let dataURL = "data:text/markdown;base64," + Data(item.content.utf8).base64EncodedString()
                 _ = try? await appState.performAdmin { client, config in
                     try await client.uploadFile(
                         config: config,
-                        path: item.path,
+                        path: absolutePath,
                         dataURL: dataURL,
                         overwrite: false
                     )

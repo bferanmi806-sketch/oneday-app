@@ -13,11 +13,36 @@ struct HubIdentityCapsule: View {
     var onFindInConversation: (() -> Void)? = nil
     var onForkSession: (() -> Void)? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var effectiveActivityText: String? {
         if let liveActivityPhrase, !liveActivityPhrase.isEmpty {
             return liveActivityPhrase
         }
         return nil
+    }
+
+    /// P1：蓝＝干活，琥珀＝等你，绿＝完成，红＝失败
+    private var activityForeground: Color {
+        Self.activityColor(for: effectiveActivityText)
+    }
+
+    static func activityColor(for phrase: String?) -> Color {
+        guard let phrase, !phrase.isEmpty else {
+            return Palette.inkSecondary
+        }
+        if phrase.contains("等待")
+            || phrase.contains("确认")
+            || phrase.contains("选择") {
+            return Palette.warningText
+        }
+        if phrase.contains("失败") {
+            return Palette.danger
+        }
+        if phrase.contains("完成") {
+            return Palette.successText
+        }
+        return Palette.tintSkyInk
     }
 
     var body: some View {
@@ -59,10 +84,19 @@ struct HubIdentityCapsule: View {
                         .lineLimit(1)
                     if let activityText = effectiveActivityText {
                         Text(activityText)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(activityForeground)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .frame(maxWidth: 120, alignment: .center)
+                            .contentTransition(.opacity)
+                            .animation(
+                                MotionTokens.resolved(
+                                    MotionTokens.swap,
+                                    reduceMotion: reduceMotion
+                                ),
+                                value: activityText
+                            )
                     }
                 }
                 .padding(.horizontal, OneDayMetrics.spacingSM)

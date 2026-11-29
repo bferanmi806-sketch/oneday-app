@@ -315,11 +315,22 @@ extension ChatView {
 
     /// 居中身份区（§434）：大头像 67pt 居中＋名/状态身份胶囊
     /// §名下状态行改造（2026-11-27）：传入活动短语与连接状态词
+    /// 活动短语优先 SSE 工具/思考写入；空时回落本轮相位
+    /// 人话（思考中 / 正在回复 / 同步中…），避免连环调
+    /// 工具时胶囊空白只剩底部三点
     var headerIdentityHero: some View {
-        HubIdentityCapsule(
+        // 仅本轮在飞时展示名下状态；落定后短语/相位
+        // 残留一律不进胶囊（治「回复完了还挂正在回复」）
+        let inFlight = isDrivingRun
+            || isStreaming
+            || activeRunThreadID != nil
+        let activity = inFlight
+            ? (appState.capsuleActivityPhrase ?? assistantActivityStatus)
+            : nil
+        return HubIdentityCapsule(
             displayName: appState.agentDisplayName,
             avatar: appState.agentAvatarImage,
-            liveActivityPhrase: appState.capsuleActivityPhrase,
+            liveActivityPhrase: activity,
             onOpenHub: { presentHub() },
             onFindInConversation: { findController.open() },
             onForkSession: currentThread?.serverSessionID != nil

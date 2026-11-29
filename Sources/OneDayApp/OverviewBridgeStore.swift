@@ -220,7 +220,9 @@ final class OverviewBridgeStore {
         }
         do {
             let listing = try await appState.performAdmin { client, config in
-                try await client.files(config: config, path: "briefings")
+                let root = try await HermesWorkspaceRoot.resolve(using: client, config: config)
+                let briefingsPath = root.isEmpty ? "briefings" : "\(root)/briefings"
+                return try await client.files(config: config, path: briefingsPath)
             }
             let mdFiles = listing.entries
                 .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }

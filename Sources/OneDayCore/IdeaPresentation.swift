@@ -25,6 +25,37 @@ public enum IdeaEmoji {
         }
         return fallback
     }
+
+    /// 行面展示：桥 emoji 优先；若仍是兜底 💡，按
+    /// 分类换有辨识度的符号——对齐 Muse 左栏大图
+    /// 标「一条一个模样」，避免满屏同款灯泡。
+    public static func display(
+        emoji: String?, category: String?
+    ) -> String {
+        let resolved = resolve(emoji: emoji)
+        if resolved != fallback { return resolved }
+        let key = category?.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ) ?? ""
+        switch key {
+        case "health", "健康":
+            return "❤️"
+        case "relationships", "人际关系":
+            return "👥"
+        case "finance", "财务":
+            return "💰"
+        case "career", "事业":
+            return "💼"
+        case "interest", "兴趣":
+            return "⭐️"
+        case "efficiency", "效率提升", "个人效率":
+            return "⚡️"
+        case "other", "其他":
+            return "💡"
+        default:
+            return fallback
+        }
+    }
 }
 
 /// 详情 sheet「包含哪些内容」小节的呈现判定（0.47.0，

@@ -895,7 +895,13 @@ struct ChatView: View {
 
     /// 助手当前活动状态短语（状态行用）：按优先级判定当前状态，
     /// 返回人话短语；nil＝空闲或由其他机制（needsApproval）呈现
+    /// 只在本轮真在飞时出词——落定后相位偶发残留
+    /// `.generating` 不得继续顶着「正在回复」
     var assistantActivityStatus: String? {
+        let inFlight = isDrivingRun
+            || isStreaming
+            || activeRunThreadID != nil
+        guard inFlight else { return nil }
         // 1. 工具执行中（最高优先级）
         if let phrase = appState.liveActivityPhrase {
             return phrase
@@ -910,7 +916,7 @@ struct ChatView: View {
         }
         // 4. 生成中
         if case .generating(stopping: false) = runMachine.phase {
-            return "正在回复"
+            return "回复中"
         }
         // 5. 提交中
         if case .submitting = runMachine.phase {
@@ -1995,12 +2001,25 @@ struct ChatView: View {
         // 外无点达入口，与真机截图合）；与待批同点同
         // 静默口径，拉取失败保留旧卡（见 refreshEcho-
         // Traces 注）
+        .onChange(of: appState.liveActivityPhrase) { _, phrase in
+            // P0-3：胶囊短词同步灵动岛／锁屏
+            guard let phrase, !phrase.isEmpty else { return }
+            Task {
+                await RunLiveActivityCenter.shared.update(
+                    statusPhrase: phrase
+                )
+            }
+        }
         .onChange(of: isStreaming) { wasStreaming, nowStreaming in
             if !wasStreaming && nowStreaming {
                 // §385（总表 163）：流式上升沿——实时
-                // 活动切「生成中」阶段
+                // 活动切「生成中」阶段，并带上当前短词
+                let phrase = appState.liveActivityPhrase ?? "处理中"
                 Task {
-                    await RunLiveActivityCenter.shared.update(phase: .generating)
+                    await RunLiveActivityCenter.shared.update(
+                        phase: .generating,
+                        statusPhrase: phrase
+                    )
                 }
             }
             if wasStreaming && !nowStreaming {
@@ -2335,20 +2354,31 @@ struct ChatView: View {
                 }
                 return nil
             }(),
+            // 直播舱：审批/澄清/分身/待办 + 后台步骤折叠卡；
+            // 终端全文仍不进主时间线，过程进折叠卡与胶囊
             liveRunDockVisible: (isStreaming || activeRunThreadID != nil)
-                && (!liveToolCards.isEmpty || activeRunApproval != nil || activeRunClarify != nil),
+                && (activeRunApproval != nil
+                    || activeRunClarify != nil
+                    || !userFacingLiveToolCards.isEmpty
+                    || !backgroundLiveToolCards.isEmpty
+                    || !queuedFollowUpMessages.isEmpty),
             liveRunDockView: {
                 guard (isStreaming || activeRunThreadID != nil),
-                      (!liveToolCards.isEmpty || activeRunApproval != nil || activeRunClarify != nil) else { return nil }
+                      (activeRunApproval != nil
+                        || activeRunClarify != nil
+                        || !userFacingLiveToolCards.isEmpty
+                        || !backgroundLiveToolCards.isEmpty
+                        || !queuedFollowUpMessages.isEmpty) else { return nil }
                 let activeRunID = (activeRunThreadID ?? currentThread?.id)
                     .flatMap { appState.runLedger.entry(forThreadID: $0)?.runID }
                 let phrase = appState.liveActivityPhrase
                     ?? assistantActivityStatus
-                    ?? "Hermes 正在执行任务…"
+                    ?? "处理中"
                 return AnyView(
                     ChatLiveRunDockView(
                         activityPhrase: phrase,
-                        liveToolCards: liveToolCards,
+                        liveToolCards: userFacingLiveToolCards,
+                        backgroundToolCards: backgroundLiveToolCards,
                         canSteer: activeRunID != nil,
                         pendingApproval: activeRunApproval,
                         pendingClarify: activeRunClarify,
@@ -4001,9 +4031,14 @@ struct ChatView: View {
         composer: ChatNativeRowHeightComposer
     ) -> ChatNativeRow? {
         guard streamPresentationArmed,
-              !livePublishedText.isEmpty,
-              livePartialEntryIDs.isEmpty
+              !livePublishedText.isEmpty
         else { return nil }
+        // 打开段若已落成半截助理条目（断线落盘/恢
+        // 复），由 noteStreamPublish 原位改写，不叠
+        // 直播行；封段晋级后的新打开段仍走本行
+        if hasPersistedOpenAssistantPartial() {
+            return nil
+        }
         let text = livePublishedText
         var revision = ChatNativeRowRevision()
         revision.addText(text)
@@ -4021,6 +4056,36 @@ struct ChatView: View {
                 AnyView(liveStreamingContent(text: text))
             }
         )
+    }
+
+    /// 半截名单里助理条是否多于已封段数＝打开段
+    /// 也已落盘（否则只是封段晋级，打开段仍走直播）
+    func hasPersistedOpenAssistantPartial() -> Bool {
+        guard let thread = currentThread else { return false }
+        let assistantPartials = thread.entries.filter {
+            livePartialEntryIDs.contains($0.id)
+                && $0.role == "assistant"
+        }
+        return assistantPartials.count
+            > streamAssembler.sealedSegments.count
+    }
+
+    /// 断线恢复：打开段半截条目原位追写正文
+    func updateOpenAssistantPartialIfNeeded(
+        text: String
+    ) {
+        guard hasPersistedOpenAssistantPartial(),
+              let thread = currentThread else { return }
+        let assistantPartials = thread.entries
+            .filter {
+                livePartialEntryIDs.contains($0.id)
+                    && $0.role == "assistant"
+            }
+            .sorted { $0.createdAt < $1.createdAt }
+        guard let open = assistantPartials.last,
+              open.content != text else { return }
+        open.content = text
+        try? modelContext.save()
     }
 
     /// 本轮流式行键：账本在席取本轮用户条目 id
@@ -4079,15 +4144,17 @@ struct ChatView: View {
         else { return }
         livePublishedText = snapshot
         livePublishGeneration += 1
+        updateOpenAssistantPartialIfNeeded(text: snapshot)
     }
 
-    /// 增量到达拍：装配器最新全文喂发布门、到
-    /// 拍即上屏（首拍直发＝首字延迟 ≤1 拍）
+    /// 增量到达拍：只喂当前打开段（封存段已落成
+    /// 独立泡），到拍即上屏——跨工具后新段从空起
+    /// 步，不再把前段拼回同一直播泡
     func offerStreamPublish() {
         guard streamPresentationArmed else { return }
         noteStreamPublish(
             streamPublishGate.offer(
-                streamAssembler.mergedFullText,
+                streamAssembler.currentFullText,
                 now: Date().timeIntervalSince1970
             )
         )
@@ -4624,14 +4691,30 @@ struct ChatView: View {
         }
     }
 
+    /// 对话流内仅保留「要用户动手」的结构化卡。
+    /// CLI / 代码执行是后台工具，大厂口径（§449.9、
+    /// OpenBot 活动行）只进页头胶囊活动短语，不铺
+    /// 满时间线——否则就是「攒一堆终端卡再发」。
     func isInlineInteractiveToolCard(_ entry: ChatEntry) -> Bool {
         guard let card = entry.toolCard else { return false }
-        return TodoChecklistParser.parse(from: card) != nil
+        return Self.isUserFacingInteractiveToolCard(card)
+    }
+
+    static func isUserFacingInteractiveToolCard(_ card: ToolCard) -> Bool {
+        TodoChecklistParser.parse(from: card) != nil
             || ClarifyPromptParser.parse(from: card) != nil
             || SubagentDelegationParser.parse(from: card) != nil
-            || TerminalExecutionParser.parse(from: card) != nil
-            || CodeExecutionParser.parse(from: card) != nil
             || MCPElicitationParser.parse(from: card) != nil
+    }
+
+    /// 直播舱只挂需要用户看/点的卡；terminal/code 不进舱
+    var userFacingLiveToolCards: [ToolCard] {
+        liveToolCards.filter(Self.isUserFacingInteractiveToolCard)
+    }
+
+    /// 后台步骤（终端／代码等）→ 折叠卡，不进主时间线
+    var backgroundLiveToolCards: [ToolCard] {
+        liveToolCards.filter { !Self.isUserFacingInteractiveToolCard($0) }
     }
 
     var currentThreadAnchoredIDs: Set<String> {
@@ -4770,10 +4853,17 @@ struct ChatView: View {
         /// D3/D2 乐观隐藏集戳（DESIGN §352）：与
         /// key 并列比对，隐藏集变化即计划失效
         var hiddenStamp: Set<UUID> = []
+        /// 时间线工具过滤代数：terminal/code 退出
+        /// 主对话后必须抬一代，否则旧缓存仍把 CLI
+        /// 卡喂进 nativeRows
+        var toolFilterGeneration: Int = 0
         var dividers: [UUID: String] = [:]
         var items: [EntryRenderItem] = []
         var sources: [UUID: [MessageSource]] = [:]
     }
+
+    /// 与 isUserFacingInteractiveToolCard 同步抬升
+    private static let timelineToolFilterGeneration = 3
 
     /// 本帧渲染计划：先按键查缓存，未命中才走全量
     /// （sortedEntries 排序＋timelineDividers＋entry-
@@ -4799,7 +4889,9 @@ struct ChatView: View {
             dayStamp: Calendar.current.startOfDay(for: Date())
         )
         if renderPlanCache.key == key,
-           renderPlanCache.hiddenStamp == rewindHiddenEntryIDs {
+           renderPlanCache.hiddenStamp == rewindHiddenEntryIDs,
+           renderPlanCache.toolFilterGeneration
+               == Self.timelineToolFilterGeneration {
             return (
                 renderPlanCache.dividers, renderPlanCache.items,
                 renderPlanCache.sources
@@ -4848,6 +4940,8 @@ struct ChatView: View {
         }
         renderPlanCache.key = key
         renderPlanCache.hiddenStamp = rewindHiddenEntryIDs
+        renderPlanCache.toolFilterGeneration =
+            Self.timelineToolFilterGeneration
         renderPlanCache.dividers = dividers
         renderPlanCache.items = items
         renderPlanCache.sources = sources
@@ -5587,9 +5681,8 @@ struct ChatView: View {
             // 是 App 按真源落的事实记录，见 GoalEcho）
             echoRow(entry)
         } else if let card = entry.toolCard {
-            // 普通工具调用归页头胶囊活动行；Hermes v0.23.0 原生
-            // 结构化交互卡片（todo 任务进度 / clarify 澄清选项 /
-            // 分身委派 / CLI 终端执行 / 云电脑操作）直接在对话流渲染原生卡片
+            // 普通工具（含 CLI / 代码执行）归页头胶囊；
+            // 对话流只渲染要用户动手的结构化卡
             if let todoItems = TodoChecklistParser.parse(from: card) {
                 TodoChecklistCardView(items: todoItems)
             } else if let clarifyPrompt = ClarifyPromptParser.parse(from: card) {
@@ -5599,12 +5692,6 @@ struct ChatView: View {
                 }
             } else if let subagentCard = SubagentDelegationParser.parse(from: card) {
                 SubagentDelegationCardView(card: subagentCard)
-            } else if let terminalCard = TerminalExecutionParser.parse(from: card) {
-                TerminalExecutionCardView(card: terminalCard)
-            } else if let codeCard = CodeExecutionParser.parse(from: card) {
-                CodeExecutionCardView(card: codeCard) { path in
-                    openChatFile(path)
-                }
             } else if let elicitation = MCPElicitationParser.parse(from: card) {
                 MCPElicitationCardView(prompt: elicitation) { responseText in
                     input = responseText

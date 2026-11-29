@@ -29,10 +29,38 @@ public struct RunLiveActivityAttributes: ActivityAttributes {
         public var phase: Phase
         /// 阶段起始时刻（呈现侧算已持续时长用）
         public var phaseStartedAt: Date
+        /// 与聊天胶囊同词的短状态（调用工具 / 搜索中…）
+        /// 缺省空串＝旧活动兼容，呈现回落 phase.label
+        public var statusPhrase: String
 
-        public init(phase: Phase, phaseStartedAt: Date) {
+        public init(
+            phase: Phase,
+            phaseStartedAt: Date,
+            statusPhrase: String = ""
+        ) {
             self.phase = phase
             self.phaseStartedAt = phaseStartedAt
+            self.statusPhrase = statusPhrase
+        }
+
+        public var displayStatus: String {
+            let trimmed = statusPhrase.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            return trimmed.isEmpty ? phase.label() : trimmed
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case phase, phaseStartedAt, statusPhrase
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            phase = try c.decode(Phase.self, forKey: .phase)
+            phaseStartedAt = try c.decode(Date.self, forKey: .phaseStartedAt)
+            statusPhrase = try c.decodeIfPresent(
+                String.self, forKey: .statusPhrase
+            ) ?? ""
         }
     }
 

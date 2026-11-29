@@ -226,13 +226,10 @@ private func appleColor(
 }
 
 public enum Palette {
-    /// 页面底（OpenMuse canvas #FCFCFC，ui.tsx:19；
-    /// 暗档 0.36.1 改挂 systemBackground＝纯黑 #000——
-    /// 审计 D1：旧派生 #101619 是带蓝灰的「灰雾」基底、
-    /// 与 settingsBG 双基底并存（互比 1.03），自本版
-    /// 基底身份归一为语义 base 锚）
+    /// 页面底（冷纸白 #F5F8FC——对齐大厂聊天纸面层次；
+    /// 暗档挂 systemBackground＝纯黑 #000）
     public static let pageBG = appleColor(
-        light: 0xFCFCFC, dark: .systemBackground
+        light: 0xF5F8FC, dark: .systemBackground
     )
     /// 卡面（OpenMuse card #FFFFFF，ui.tsx:20；暗档
     /// secondarySystemBackground #1C1C1E——层级步对齐
@@ -261,10 +258,10 @@ public enum Palette {
     public static let fieldFill = appleColor(
         light: 0xFFFFFF, dark: .tertiarySystemBackground
     )
-    /// 聊天表面（OpenMuse canvas #FCFCFC；暗档随页面
-    /// 底同锚 systemBackground #000）
+    /// 聊天表面（冷纸白，与 pageBG 同族；暗档同锚
+    /// systemBackground #000）
     public static let chatSurface = appleColor(
-        light: 0xFCFCFC, dark: .systemBackground
+        light: 0xF5F8FC, dark: .systemBackground
     )
     /// 聊天页背景（台账 179，OB-I1，DESIGN §391）：只供
     /// 聊天页背景层现读——默认档与 chatSurface 逐值相
@@ -309,7 +306,7 @@ public enum Palette {
     /// ——浅色该带即旧容器底色、视觉零变化（浅色
     /// 接缝层次走 §345 柔影、不走本层）
     public static let drawerBackdrop = appleColor(
-        light: 0xFCFCFC, dark: UIColor(white: 25.0 / 255.0, alpha: 1)
+        light: 0xF5F8FC, dark: UIColor(white: 25.0 / 255.0, alpha: 1)
     )
     /// 选中填充（OpenMuse 底栏激活项 #F0F1F2，App.tsx:
     /// 464；暗档 0.36.1 改挂 systemFill (120,120,128，
@@ -368,16 +365,10 @@ public enum Palette {
     public static let drawerHairline = appleColor(
         light: 0xE3E3E3, dark: .opaqueSeparator
     )
-    /// 设置页底（0.20.0，用户给的 Muse 设置页真机图
-    /// 口径：浅灰底托白色分组卡，图中约 #F2F2F4 级）：
-    /// 取 iOS 系统分组底同族 #F2F2F7 落点；暗档 0.36.1
-    /// 改挂 systemGroupedBackground＝#000（grouped 体
-    /// 系 base 与 systemBackground 同锚，双基底消除，
-    /// 审计 D1）；其上分组卡走 surface #1C1C1E——与
-    /// grouped 二级面 secondarySystemGroupedBackground
-    /// 暗值同为 #1C1C1E，层级关系由此定）
+    /// 设置页底（冷灰蓝纸面 #EFF4FC 托白卡——大厂设置
+    /// 层次；暗档挂 systemGroupedBackground＝#000）
     public static let settingsBG = appleColor(
-        light: 0xF2F2F7, dark: .systemGroupedBackground
+        light: 0xEFF4FC, dark: .systemGroupedBackground
     )
     /// 浮层面（OpenMuse 浮件＝白卡，ui.tsx card #FFFFFF；
     /// 暗档 0.36.1 取三级面 #2C2C2E——旧派生与卡面同
