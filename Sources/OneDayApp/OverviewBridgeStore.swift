@@ -222,22 +222,28 @@ final class OverviewBridgeStore {
             let listing = try await appState.performAdmin { client, config in
                 try await client.files(config: config, path: "briefings")
             }
-            let formatter = ISO8601DateFormatter()
             let mdFiles = listing.entries
-                .filter { !$0.isDir && $0.name.lowercased().hasSuffix(".md") }
-                .sorted { ($0.modifiedAt ?? "") > ($1.modifiedAt ?? "") }
+                .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
+                .sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }
                 .prefix(20)
             loadArchiveIfNeeded()
             let readIDs = Set(archive.filter(\.read).map(\.id))
+            let formatter = ISO8601DateFormatter()
             let loaded: [OverviewNotification] = mdFiles.map { entry in
                 let id = "briefing:\(entry.path)"
                 let title = entry.name.replacingOccurrences(of: ".md", with: "")
+                let createdAt: String
+                if let mtime = entry.mtime {
+                    createdAt = formatter.string(from: Date(timeIntervalSince1970: mtime))
+                } else {
+                    createdAt = formatter.string(from: Date())
+                }
                 return OverviewNotification(
                     id: id,
                     kind: "briefing",
                     title: title,
                     body: L10n.string("工作区简报已生成，可在「动态」或「资源库」查看全文。"),
-                    createdAt: entry.modifiedAt ?? formatter.string(from: Date()),
+                    createdAt: createdAt,
                     read: readIDs.contains(id),
                     refId: entry.path
                 )
