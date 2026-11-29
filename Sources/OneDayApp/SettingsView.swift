@@ -254,6 +254,8 @@ struct SettingsView: View {
                     ConnectorsView()
                 case .agentWorkspace:
                     agentWorkspaceView
+                case .proactiveAutomation:
+                    ProactiveSettingsView()
                 }
             }
             // §496：断开行已迁当前服务器页，本确认框
@@ -436,24 +438,38 @@ struct SettingsView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 2. 服务器与安全（纯官方 Hermes 通道，零自定义伴生桥）
+    // MARK: - 2. Hermes 本体与用量（100% 官方 Hermes 接口）
 
     private var serverAndSecuritySection: some View {
         Section {
             navRow(icon: "server.rack", color: Palette.tintSkyInk, title: L10n.string("当前服务器"), route: .serverDetail)
             navRow(icon: "key", color: Palette.tintGreenInk, title: L10n.string("环境变量与密钥"), route: .envVars)
             navRow(icon: "chart.bar", color: Palette.tintOrangeInk, title: L10n.string("用量统计"), route: .usage)
+            statusNavRow(
+                icon: "wrench.and.screwdriver",
+                color: Palette.tintLavenderInk,
+                title: L10n.string("本体运维与诊断"),
+                status: "网关 · 日志 · 体检 · 配对",
+                route: .advancedDiagnostics
+            )
         } header: {
-            sectionHeader("服务器与用量")
+            sectionHeader("Hermes 本体")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 3. 偏好设置（纯粹的本机交互与体验）
+    // MARK: - 3. 偏好与主动功能（本机体验 + 官方技能/定时开关）
 
     private var preferencesSection: some View {
         Section {
+            statusNavRow(
+                icon: "sparkles",
+                color: Palette.tintOrangeInk,
+                title: L10n.string("主动动态与点子"),
+                status: "每日动态 · 点子提炼 · 定时与 AI 定制",
+                route: .proactiveAutomation
+            )
             navRow(icon: "sun.max", color: Palette.tintOrangeInk, title: L10n.string("外观"), route: .appearance)
             navRow(icon: "globe", color: Palette.tintSkyInk, title: L10n.string("语言"), route: .language)
             if let voiceAvailabilityWord {
@@ -489,21 +505,14 @@ struct SettingsView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 4. 高级与支持（运维诊断全部收进二级页，主列表零噪音）
+    // MARK: - 4. 支持与关于
 
     private var advancedAndSupportSection: some View {
         Section {
-            statusNavRow(
-                icon: "wrench.and.screwdriver",
-                color: Palette.tintLavenderInk,
-                title: L10n.string("高级与诊断"),
-                status: "网关 · 环境变量 · 日志 · 自检",
-                route: .advancedDiagnostics
-            )
             navRow(icon: "questionmark.circle", color: Palette.tintSkyInk, title: L10n.string("帮助与反馈"), route: .help)
             navRow(icon: "info.circle", color: Palette.inkSecondary, title: L10n.string("关于 OneDay"), route: .about)
         } header: {
-            sectionHeader("高级与支持")
+            sectionHeader("支持与关于")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -611,14 +620,14 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// 二级收口页：运维、服务器诊断与极客项全部扁平收纳于此，不再套娃嵌套
+    /// 二级收口页：100% 官方 Hermes 本体运维与本机诊断（已移除私有服务端补丁项）
     private var advancedDiagnosticsView: some View {
         List {
             SettingsHeroCard(
                 symbol: "wrench.and.screwdriver",
                 tint: .indigo,
-                title: "高级与诊断",
-                subtitle: "服务端运维配置与一键排障工具，全部同级直达。",
+                title: "本体运维与诊断",
+                subtitle: "仅保留官方 Hermes 本体支持的运维控制与本机排障工具。",
                 statusText: gatewayStateWord,
                 statusTone: gatewayStateWord == L10n.string("异常") ? .error : (status != nil ? .healthy : .neutral)
             )
@@ -631,13 +640,6 @@ struct SettingsView: View {
                     status: gatewayStateWord,
                     route: .gateway
                 )
-                statusNavRow(
-                    icon: "checkmark.shield.fill",
-                    color: Palette.tintGreenInk,
-                    title: L10n.string("AI 变更审计与撤销"),
-                    status: "查看 AI 改动的设置并一键回滚",
-                    route: .aiSettingsAudit
-                )
                 navRow(icon: "key", title: L10n.string("环境变量"), route: .envVars)
                 navRow(icon: "link", title: L10n.string("主会话"), route: .mainSession)
                 statusNavRow(
@@ -648,15 +650,8 @@ struct SettingsView: View {
                     route: .externalSessionImport
                 )
                 navRow(icon: "person.badge.key", title: L10n.string("平台用户配对"), route: .pairingManagement)
-                statusNavRow(
-                    icon: "key.radiowaves.forward",
-                    color: Palette.tintLavenderInk,
-                    title: L10n.string("登录会话与票据"),
-                    status: appState.shortLivedTokenActive ? "短时票据自动续期中" : "默认密码鉴权已打通",
-                    route: .authSessions
-                )
             } header: {
-                sectionHeader("服务端与运维")
+                sectionHeader("Hermes 本体运维")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -685,21 +680,18 @@ struct SettingsView: View {
                     navRow(icon: "stethoscope", title: L10n.string("体检与存档"), route: .healthCheck)
                 }
                 navRow(icon: "doc.text", title: L10n.string("系统日志"), route: .logs)
-                navRow(icon: "exclamationmark.triangle", color: .red, title: L10n.string("崩溃报告"), route: .crashReports)
                 navRow(icon: "doc.text.magnifyingglass", title: L10n.string("聊天诊断"), route: .chatDiagnostics)
             } header: {
                 sectionHeader("诊断与日志")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("高级与诊断")
+        .navigationTitle("本体运维与诊断")
         .navigationBarTitleDisplayMode(.inline)
     }
 

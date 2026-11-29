@@ -262,14 +262,9 @@ final class FeedStore {
         }
     }
 
-    /// 下拉刷新专用（267，2026-11-28 皇上亲定「定
-    /// 时＋手动」）：静默请一轮手动调研再重拉列表。
-    /// 在跑（409）不是失败、不落 briefError；触发失
-    /// 败也不挡列表刷新——生成是请，列表才是真源
+    /// 下拉刷新：毫秒级拉取工作区最新 briefings/*.md 与偏好文件，
+    /// 不消耗大模型 Token；显式「立即生成」走 generateNow / 主动设置页。
     func pullGenerateAndReload(appState: AppState) async {
-        if let config = appState.config {
-            _ = try? await client.generateFeed(config: config)
-        }
         await load(appState: appState)
     }
 

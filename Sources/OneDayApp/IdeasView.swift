@@ -255,25 +255,40 @@ struct IdeasView: View {
     @ViewBuilder
     private var readyContentBody: some View {
         if !store.hasVisibleIdeas {
-            VStack(spacing: 0) {
-                ideasTitleBlock
-                Group {
-                    switch store.emptyKind {
-                    case .neverProduced:
-                        ODEmptyState(
-                            "还没有点子",
-                            systemImage: "lightbulb",
-                            description: "点子都由我来想——每天早上我会想一轮，想到新的就会出现在这里"
-                        )
-                    case .cleared:
-                        ODEmptyState(
-                            "这一轮的点子都处理完了",
-                            systemImage: "checkmark.circle",
-                            description: "明早会再想一轮，想到新的就会出现在这里"
-                        )
+            ScrollView {
+                VStack(spacing: 0) {
+                    ideasTitleBlock
+                    VStack(spacing: OneDayMetrics.spacingL) {
+                        switch store.emptyKind {
+                        case .neverProduced:
+                            ODEmptyState(
+                                "还没有点子",
+                                systemImage: "lightbulb",
+                                description: "开启「每日点子提炼」，让你的 Hermes 结合目标与对话每天为你整理灵感；下拉随时刷新最新记录。"
+                            )
+                        case .cleared:
+                            ODEmptyState(
+                                "这一轮的点子都处理完了",
+                                systemImage: "checkmark.circle",
+                                description: "下拉可刷新工作区最新点子，或前往偏好设置调整每日提炼时间。"
+                            )
+                        }
+                        Button {
+                            appState.router.pendingSettingsRoute = .proactiveAutomation
+                            appState.router.settingsSheetRequested = true
+                        } label: {
+                            Label("开启 / 管理每日点子提炼", systemImage: "sparkles")
+                                .font(.callout.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.odPrimary)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
                     }
+                    .padding(.top, OneDayMetrics.spacingL)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .refreshable {
+                await store.load(appState: appState)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -303,7 +318,7 @@ struct IdeasView: View {
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .refreshable {
-                await store.pullGenerateAndReload(appState: appState)
+                await store.load(appState: appState)
                 if !store.adoptedIdeas.isEmpty {
                     await kanban.load(appState: appState)
                 }

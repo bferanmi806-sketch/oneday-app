@@ -473,25 +473,53 @@ struct FeedView: View {
                 await pullRefresh()
             }
         } else if store.posts.isEmpty {
-            VStack(spacing: 0) {
-                feedScrollTitleBlock
-                Group {
-                    switch store.emptyKind {
-                    case .neverProduced:
-                        ODEmptyState(
-                            "动态刚上线",
-                            systemImage: "doc.text",
-                            description: "写下你感兴趣什么，我每天替你去看；第一轮明早 8:30 到。站内的新点子、新简报也会汇编到这里。"
-                        )
-                    case .quiet:
-                        ODEmptyState(
-                            "近来没有新动态",
-                            systemImage: "moon.zzz",
-                            description: "今天没有值得一提的新发现；有动静时这里会先更新。"
-                        )
+            ScrollView {
+                VStack(spacing: 0) {
+                    feedScrollTitleBlock
+                    VStack(spacing: OneDayMetrics.spacingL) {
+                        switch store.emptyKind {
+                        case .neverProduced:
+                            ODEmptyState(
+                                "还没有动态",
+                                systemImage: "newspaper",
+                                description: "在上方写下你关注的主题，或一键开启「每日主动动态」，让你的 Hermes 每天按时替你调研整理。"
+                            )
+                        case .quiet:
+                            ODEmptyState(
+                                "近来没有新动态",
+                                systemImage: "moon.zzz",
+                                description: "下拉可刷新工作区最新简报，或前往偏好设置手动触发一轮生成。"
+                            )
+                        }
+                        VStack(spacing: OneDayMetrics.spacingS) {
+                            Button {
+                                appState.router.pendingSettingsRoute = .proactiveAutomation
+                                appState.router.settingsSheetRequested = true
+                            } label: {
+                                Label("开启 / 管理每日主动动态", systemImage: "sparkles")
+                                    .font(.callout.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.odPrimary)
+
+                            Button {
+                                briefEditorShown = true
+                            } label: {
+                                Text("编辑我的关注主题")
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(Palette.primary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(minHeight: OneDayMetrics.minTapTarget)
+                            }
+                            .buttonStyle(.odPressable)
+                        }
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
                     }
+                    .padding(.top, OneDayMetrics.spacingL)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .refreshable {
+                await reload()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
