@@ -70,26 +70,10 @@ final class AppState {
         liveActivityPhrase ?? agentStatusPhrase
     }
 
-    /// 拉一次实时状况（聊天页总览 30 秒轮询顺带调
-    /// 用，不另开轮询）；失败静默保留上次短语一拍，
-    /// 状况行缺席不算故障
+    /// 纯原生 Hermes 模式下实时状况由流式工具事件 `liveActivityPhrase` 驱动，
+    /// 不再轮询旧伴生 `LedgerBridgeClient`。
     func refreshAgentStatus() async {
-        guard let config else { return }
-        if let status = try? await LedgerBridgeClient()
-            .agentStatus(config: config) {
-            // 2.23.0 机制对齐：在飞时短语优先「正在＋
-            // 任务标题」（任务语义层，与 Muse 状态行
-            // 同构）；无任务标题时回落服务端步骤标签
-            if status.state == "idle" {
-                agentStatusPhrase = nil
-            } else if status.state == "working",
-                      let title = status.taskTitle,
-                      !title.isEmpty {
-                agentStatusPhrase = "正在" + title
-            } else {
-                agentStatusPhrase = status.label
-            }
-        }
+        agentStatusPhrase = nil
     }
     /// AI 自反应能力结论（DESIGN §432）：外观页
     /// 「AI 反应」开关行的显隐单读此值——判定单源
@@ -512,29 +496,7 @@ final class AppState {
         return store
     }
 
-    /// 全局共享的点子/目标两店（台账 199，随 §259
-    /// 先例补齐合一）：两店此前在点子格／目标格／
-    /// 动态格／目标详情四面各自 @State 私建（普查
-    /// D3：同桥数据源、两份内存缓存），自此由
-    /// AppState 持有单例、懒建（与 §259 三店同形
-    /// 态），各面只消费同一份；两店 load 均有在飞
-    /// 守卫，多面同呼安全
-    private var ideasStoreInstance: IdeasStore?
-    private var goalsStoreInstance: GoalsStore?
 
-    func sharedIdeasStore() -> IdeasStore {
-        if let ideasStoreInstance { return ideasStoreInstance }
-        let store = IdeasStore()
-        ideasStoreInstance = store
-        return store
-    }
-
-    func sharedGoalsStore() -> GoalsStore {
-        if let goalsStoreInstance { return goalsStoreInstance }
-        let store = GoalsStore()
-        goalsStoreInstance = store
-        return store
-    }
 
     /// 文件库名单店（§369 缓存 C4）：资源库／影音名
     /// 单走 AppState 共享单例＋落盘快照（LibraryList-
@@ -716,23 +678,11 @@ final class AppState {
     /// 存；演示模式不连真仓；失败静默保现状，口径在
     /// AgentAvatarSync。force＝写穿链回读（刚写完必
     /// 须立刻以仓指针为准刷新缓存，绕过节流）
-    func syncAgentAvatarFromBridge(force: Bool = false) async {
-        guard let config, !isDemo else { return }
-        if !force, let last = lastAvatarSyncAt,
-           Date().timeIntervalSince(last) < 30 { return }
-        lastAvatarSyncAt = Date()
-        await AgentAvatarSync.run(
-            config: config, store: agentProfileStore
-        )
-    }
+    /// 纯原生模式下头像保存在本地档案，不再请求旧伴生身份桥。
+    func syncAgentAvatarFromBridge(force: Bool = false) async {}
 
-    /// 露脸面呈现跟随总口：用户正要看身份的面打开时
-    /// （枢纽/抽屉）重拉名字与头像——服务器刚被改过
-    /// 就当场跟上，不等下一次回前台/冷启。两路各自
-    /// 带 30 秒节流，高频开合不打爆服务端
     func refreshIdentitySurfaces() async {
         await refreshIdentityName()
-        await syncAgentAvatarFromBridge()
     }
 
     /// 露脸面显示名单一出口：名字缓存 → Hermes 回落
@@ -826,29 +776,11 @@ final class AppState {
     /// detail 标 via=app-direct 以别于桥内改名；
     /// 自报失败不回滚改名——落本地诊断留痕（对
     /// 齐「留痕不许静默消失」口径的 App 侧等价物）
+    /// 纯原生模式下改名已直写官方 `/api/profiles/{name}/soul`，不再向旧伴生桥写 trace。
     private func reportAgentNameTrace(
         config: ServerConfig, name: String,
         previousName: String, replacedTitle: Bool
-    ) async {
-        let mode = replacedTitle ? "replace" : "insert"
-        let summary = "智能体改名为「\(name)」"
-            + "（\(mode) 标题行，"
-            + "原 soul 名「\(previousName)」）"
-        do {
-            try await OneDayBridgeClient().recordTrace(
-                config: config, action: "identity.set_name",
-                actor: "user", targetKind: "identity",
-                targetID: "soul-name", targetLabel: name,
-                targetRef: "oneday://identity/name",
-                status: "ok", result: summary, error: nil,
-                detail: ["via": "app-direct"]
-            )
-        } catch {
-            ChatDiagTrace.record(
-                "改名留痕自报失败 [identity.set_name] \(error)"
-            )
-        }
-    }
+    ) async {}
 
     /// 改名校验人话（与桥 _validate_new_name 的
     /// 拒绝文案同义，编辑器经 identityWriteErrorText 呈现）
@@ -896,29 +828,20 @@ final class AppState {
         }
     }
 
-    /// App 换预置头像写穿（成功后强制同步刷新缓存）
+    /// 纯原生模式：预置头像直接落本地档案缓存，不依赖旧伴生身份桥。
     func selectAvatarPreset(id: String) async throws {
-        if isDemo {
-            agentProfileStore.applyAvatarFromSync(
-                cache: IdentityAvatarCache(
-                    selection: .preset(
-                        id: AgentAvatarPreset.resolve(id: id).id
-                    ),
-                    itemID: nil, serverUpdatedAt: nil, cachedAt: Date()
+        agentProfileStore.applyAvatarFromSync(
+            cache: IdentityAvatarCache(
+                selection: .preset(
+                    id: AgentAvatarPreset.resolve(id: id).id
                 ),
-                imageData: nil
-            )
-            return
-        }
-        guard let config else { throw IdentityBridgeError.noKey }
-        try await IdentityBridgeClient().addAvatarPreset(
-            config: config, presetID: id
+                itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
+            ),
+            imageData: nil
         )
-        await syncAgentAvatarFromBridge(force: true)
     }
 
-    /// App 换图片头像写穿：制备 JPEG → 上仓 → 强制
-    /// 同步（同步按新条目整份替换缓存并落盘缓存图）
+    /// 纯原生模式：自定义图片头像直接落本地档案缓存，不依赖旧伴生身份桥。
     func setCustomAvatar(imageData: Data) async throws {
         guard let jpeg = AgentProfileStore.preparedAvatarJPEG(
             from: imageData
@@ -927,21 +850,13 @@ final class AppState {
                 L10n.string("这张图片读不了，换一张试试。")
             )
         }
-        if isDemo {
-            agentProfileStore.applyAvatarFromSync(
-                cache: IdentityAvatarCache(
-                    selection: .image(itemID: ""),
-                    itemID: nil, serverUpdatedAt: nil, cachedAt: Date()
-                ),
-                imageData: jpeg
-            )
-            return
-        }
-        guard let config else { throw IdentityBridgeError.noKey }
-        try await IdentityBridgeClient().addAvatarImage(
-            config: config, imageData: jpeg
+        agentProfileStore.applyAvatarFromSync(
+            cache: IdentityAvatarCache(
+                selection: .image(itemID: "local-custom"),
+                itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
+            ),
+            imageData: jpeg
         )
-        await syncAgentAvatarFromBridge(force: true)
     }
 
     /// 露脸面头像单一出口：档案解析图（预置/符号盘/

@@ -17,7 +17,6 @@ struct ChatLiveRunDockView: View {
     let onRespondApproval: (RunApprovalPrompt, String) -> Void
     let onRespondClarify: (RunClarifyPrompt, String) -> Void
     let onStop: () -> Void
-    let onCloudTakeover: () -> Void
     var queuedMessages: [String] = []
     var onQueueMessage: ((String) -> Void)? = nil
     var onPromoteQueuedToSteer: ((Int) -> Void)? = nil
@@ -485,8 +484,6 @@ struct ChatLiveRunDockView: View {
             SubagentDelegationCardView(card: subagent)
         } else if let terminal = TerminalExecutionParser.parse(from: card) {
             TerminalExecutionCardView(card: terminal)
-        } else if let cloud = CloudComputerActionParser.parse(from: card) {
-            CloudComputerActionCardView(card: cloud, onTakeover: onCloudTakeover)
         } else {
             HStack(spacing: OneDayMetrics.spacingS) {
                 if card.result == nil {

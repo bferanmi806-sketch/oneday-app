@@ -22,73 +22,13 @@ enum StarterSuggestionsAssembly {
         appState: AppState, now: Date = Date()
     ) -> StarterContext {
         let suppressed = StarterSuggestionMarks.suppressedKeys(now: now)
-        let hub = appState.sharedHubStore()
-        let goalsStore = appState.sharedGoalsStore()
         let cronStore = appState.sharedCronStore()
         let libraryStore = appState.sharedLibraryListStore()
 
-        // 冷启判定：任一数据源已就绪才算上下文成立；
-        // 都没同步过时 hour 也传 nil，整面回落冷启三
-        // 条（与旧形态首帧一致），数据到达后现算升级
-        var approvalsReady = false
-        if case .ready = hub.approvalState { approvalsReady = true }
-        let anyReady = approvalsReady
-            || goalsStore.loadState == .ready
-            || cronStore.hasLoaded
+        let anyReady = cronStore.hasLoaded
             || libraryStore.deliverables != nil
         guard anyReady else {
             return StarterContext(suppressedKeys: suppressed)
-        }
-
-        // 待批（Hub 审核段 /pending 回读，与天内审批卡
-        // 同一份数据）：指纹＝条数＋首尾 id，新待批到
-        // 达或旧待批消解都会换指纹、旧抑制自动失效
-        var pending: StarterContext.PendingApprovals?
-        if case .ready(let records) = hub.approvalState,
-           !records.isEmpty {
-            pending = .init(
-                count: records.count,
-                token: "\(records.count)"
-                    + "|\(records.first?.id ?? "")"
-                    + "|\(records.last?.id ?? "")"
-            )
-        }
-
-        // 目标：卡住的（blocked 或有失败任务）取最近活
-        // 动一条进一级；在办的（running/waiting）取最
-        // 近活动一条进二级，与卡住的那条不重复
-        let activeGoals = goalsStore.goals.filter { $0.status == .active }
-        let blocked = activeGoals
-            .filter { goal in
-                guard let activity = goal.activity else { return false }
-                return activity.state == .blocked
-                    || activity.failedCount > 0
-            }
-            .max {
-                ($0.activity?.lastActivityAt ?? 0)
-                    < ($1.activity?.lastActivityAt ?? 0)
-            }
-        var blockedContext: StarterContext.BlockedGoal?
-        if let blocked {
-            let activity = blocked.activity
-            blockedContext = .init(
-                id: blocked.id,
-                title: blocked.title,
-                token: "\(activity?.since ?? activity?.lastActivityAt ?? blocked.updatedAt)"
-            )
-        }
-        let active = activeGoals
-            .filter { goal in
-                goal.id != blocked?.id
-                    && (goal.activity?.state == .running
-                        || goal.activity?.state == .waiting)
-            }
-            .max {
-                ($0.activity?.lastActivityAt ?? 0)
-                    < ($1.activity?.lastActivityAt ?? 0)
-            }
-        let activeContext = active.map {
-            StarterContext.ActiveGoal(id: $0.id, title: $0.title)
         }
 
         // 定时：最近异常＝enabled 且 last_error 非空，
@@ -116,23 +56,20 @@ enum StarterSuggestionsAssembly {
         }.count
 
         return StarterContext(
-            pendingApprovals: pending,
+            pendingApprovals: nil,
             failedCronJob: failedContext,
-            blockedGoal: blockedContext,
-            activeGoal: activeContext,
+            blockedGoal: nil,
+            activeGoal: nil,
             upcomingCronCount: upcomingCount,
             hour: Calendar.current.component(.hour, from: now),
             suppressedKeys: suppressed
         )
     }
 
-    // MARK: - 加载触发（空态出现时调；各店自带懒加载
-    // 与新鲜度门，重复调零请求或直接返回）
+    // MARK: - 加载触发（纯原生 Hermes：仅加载官方定时任务）
 
     static func loadContextIfNeeded(appState: AppState) async {
-        await appState.sharedHubStore().loadApproval()
         await appState.sharedCronStore().loadIfNeeded()
-        await appState.sharedGoalsStore().loadIfNeeded(appState: appState)
     }
 
     // MARK: - 记账

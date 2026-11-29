@@ -10,6 +10,6 @@ import SwiftUI
 /// use 就绪行）早已随错位源退役（施工图 §4.3）。
 struct HubBrowserSection: View {
     var body: some View {
-        ComputerFaceView()
+        HostPTYTerminalView()
     }
 }

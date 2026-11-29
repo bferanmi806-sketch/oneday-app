@@ -66,21 +66,25 @@ public struct TabSymbolPair: Equatable, Sendable {
     }
 }
 
-/// 五个底栏条目的符号名对（顺序与 ContentView 条目同序）
+/// 四个纯原生 Hermes 底栏条目的符号名对（顺序与 ContentView 条目同序）
 public enum TabBarSymbols {
     public static let chat = TabSymbolPair(
-        id: "chat", title: "聊天",
+        id: "chat", title: "对话",
         normal: "message",
         selected: "message",
         asset: "tab.chat"
     )
-    /// 动态格（0.35.0 P3，拍板 1A 五格第二格）：动态
-    /// 的本体是「个人报」（设计档第三章），取带字纸
-    /// 页同语义位 doc.text（outline 原名、两态同名）。
-    /// 初版 newspaper 经 CI 量测判死：紧致密度 0.477
-    /// 出抽屉名单带（0.05–0.45）、格口径 0.138 出底
-    /// 栏线条画法档（≤0.12）——报纸字形满版栏目线太
-    /// 密，与 §30 线条画法纪律相冲，换 doc.text
+    public static let agents = TabSymbolPair(
+        id: "agents", title: "分身",
+        normal: "person.2",
+        selected: "person.2"
+    )
+    public static let automation = TabSymbolPair(
+        id: "automation", title: "定时",
+        normal: "clock",
+        selected: "clock"
+    )
+    /// 旧动态格符号保留作兼容性数据引用
     public static let feed = TabSymbolPair(
         id: "feed", title: "动态",
         normal: "doc.text",
@@ -109,17 +113,13 @@ public enum TabBarSymbols {
         normal: "app.badge",
         selected: "app.badge"
     )
-
-    // 旧三格符号保留作应用格内入口行与抽屉名单的符号源
-    // （总览/文件/设置自 0.6.0 起是应用格内的页面，不再
-    // 占底栏格；符号本体口径不变）
     public static let overview = TabSymbolPair(
         id: "overview", title: "总览",
         normal: "chart.xyaxis.line",
         selected: "chart.xyaxis.line"
     )
     public static let files = TabSymbolPair(
-        id: "files", title: "资源库",
+        id: "files", title: "资料",
         normal: "tray",
         selected: "tray",
         asset: "tab.files"
@@ -130,17 +130,7 @@ public enum TabBarSymbols {
         selected: "slider.horizontal.3"
     )
 
-    /// 全部条目（与 ContentView 的 Tab 顺序同序）。
-    /// 0.17.0 起底栏四格（用户真机五修⑤：活动格撤销、
-    /// 枢纽改由聊天页胶囊点开 sheet）——activity 符号
-    /// 对与 overview/files/settings 同例作数据保留（枢
-    /// 纽页活动段自有 HubSegment 符号、不取此处），本
-    /// 数组只列在栏四格。
-    /// 0.20.0 第四格换代（用户第七条）：应用格改文件
-    /// 格（交付物库）——第四位换 files；apps 符号对
-    /// 本体保留作数据（原应用格入口已全部迁设置「管
-    /// 理」组与枢纽，见 DESIGN-V4 §47 迁移表）
-    /// 0.35.0 五格（拍板 1A）：动态进第二格，顺序
-    /// 聊天/动态/点子/目标/文件
-    public static let all = [chat, feed, ideas, goals, files]
+    /// 全部条目（与 ContentView 的 Tab 顺序同序）：
+    /// 纯原生 Hermes 极简四格：对话 / 分身 / 定时 / 资料
+    public static let all = [chat, agents, automation, files]
 }

@@ -83,9 +83,7 @@ struct SettingsView: View {
     /// 时才有值、其余恒 nil 不占行）。旧 @State 自
     /// §164 续存起从未被赋值、该行实际恒不渲染，本
     /// 轮接真源
-    private var notice: String? {
-        appState.companionProbe.status?.footerNote()
-    }
+
     /// 设置注册表（§437）：能力位亮且拉到才有值；nil
     /// ＝回落内置目录（与注册表上线前逐字一致）——注
     /// 册表是增益不是依赖，失败对用户零感知
@@ -163,13 +161,7 @@ struct SettingsView: View {
             .task {
                 await loadSummaries()
                 await loadSettingsRegistry()
-                // 伴生探测（DESIGN §110）：打开设置时
-                // 节流补探一次——RootView 的登录/前台触
-                // 发是主路，本处保证用户直奔设置时版本
-                // 组也是近鲜的（节流口径在 Store）
-                await appState.companionProbe.probeIfNeeded(
-                    appState: appState
-                )
+
             }
             .onAppear {
                 consumePendingRoutes()
@@ -257,9 +249,9 @@ struct SettingsView: View {
                 case .crashReports:
                     CrashReportsView()
                 case .vault:
-                    VaultListView()
+                    EnvVarsView()
                 case .cloudComputers:
-                    CloudComputerListView()
+                    ConnectorsView()
                 case .agentWorkspace:
                     agentWorkspaceView
                 }
@@ -419,60 +411,40 @@ struct SettingsView: View {
                 icon: "person.crop.circle.badge.checkmark",
                 color: Palette.tintLavenderInk,
                 title: L10n.string("配置档案与分身"),
-                status: "分身管理 · 人设 · 专属模型",
+                status: "原生 Profiles · 人设 · 专属模型",
                 route: .profiles
             )
             navRow(icon: "cpu", color: Palette.tintSkyInk, title: L10n.string("模型与服务商"), route: .models)
             statusNavRow(
                 icon: "cable.connector",
                 color: Palette.tintGreenInk,
-                title: L10n.string("连接器与本机权限"),
-                status: "设备权限 · MCP 服务 · OAuth",
+                title: L10n.string("连接器与 MCP"),
+                status: "官方 MCP 服务与工具集",
                 route: .agent(.mcp)
             )
-            navRow(icon: "desktopcomputer", color: Palette.tintSkyInk, title: L10n.string("云电脑与远程主机"), route: .cloudComputers)
             statusNavRow(
                 icon: "square.grid.2x2",
                 color: Palette.tintOrangeInk,
                 title: L10n.string("智能体工作台"),
-                status: "记忆 · 技能 · 插件 · 终端 · 协作 · 端点",
+                status: "记忆 · 技能 · 插件 · 终端 · 定时",
                 route: .agentWorkspace
             )
         } header: {
-            sectionHeader("智能体与能力")
+            sectionHeader("Hermes 原生能力")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 2. 服务器与安全（账号、多设备、凭据与用量高内聚）
+    // MARK: - 2. 服务器与安全（纯官方 Hermes 通道，零自定义伴生桥）
 
     private var serverAndSecuritySection: some View {
         Section {
             navRow(icon: "server.rack", color: Palette.tintSkyInk, title: L10n.string("当前服务器"), route: .serverDetail)
-            navRow(icon: "qrcode", color: Palette.tintSkyInk, title: L10n.string("添加设备"), route: .addDevice)
-            if pendingPairingCount > 0 {
-                statusNavRow(
-                    icon: "person.badge.key",
-                    color: Palette.tintOrangeInk,
-                    title: L10n.string("设备配对"),
-                    status: "\(pendingPairingCount) 条待批准",
-                    route: .pairingManagement
-                )
-            }
-            if appState.phase == .connected {
-                navRow(icon: "lock.shield", color: Palette.tintGreenInk, title: L10n.string("密码与安全凭证"), route: .vault)
-            }
-            statusNavRow(
-                icon: "shield.checkered",
-                color: Palette.tintGreenInk,
-                title: L10n.string("安全护栏与风控"),
-                status: "Smart 审批 · 命令黑名单 · OSV 扫描",
-                route: .securityGuardrails
-            )
+            navRow(icon: "key", color: Palette.tintGreenInk, title: L10n.string("环境变量与密钥"), route: .envVars)
             navRow(icon: "chart.bar", color: Palette.tintOrangeInk, title: L10n.string("用量统计"), route: .usage)
         } header: {
-            sectionHeader("服务器与安全")
+            sectionHeader("服务器与用量")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -721,16 +693,7 @@ struct SettingsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            if let notice {
-                Section {
-                    Text(notice)
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
-                } header: {
-                    sectionHeader("伴生服务状态")
-                }
-                .listRowBackground(Palette.surface)
-            }
+
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)

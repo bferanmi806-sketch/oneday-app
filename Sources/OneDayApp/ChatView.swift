@@ -25,7 +25,6 @@ struct ChatView: View {
     /// 0.6.0 的 onOpenActivity 切格注入自此退役）
     @State var showHub = false
     @State var showPendingApprovalSheet = false
-    @State var activeCloudTakeover: CloudComputerTarget?
     @State var showQuickProfilesSheet = false
     @State var showQuickConnectorsSheet = false
     @State var showContextMeterSheet = false
@@ -683,8 +682,6 @@ struct ChatView: View {
     /// 读取共享可观察 Store，让回读完成后原生消息行重新装配。
     @State var fileMetadataStore = FileMetadataStore.shared
     @State var deliveryStore = DeliveryStore.shared
-    /// 凭据库 Store（补件 C 客户端半边）
-    @State var vaultStore = VaultStore()
     @State var unreadAnchorEntryID: UUID?
     /// 0.4.0（§3.4）：服务端会话导入进行中的 id（防重复
     /// 触发并发导入同一条会话）
@@ -1140,15 +1137,7 @@ struct ChatView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .fullScreenCover(item: $activeCloudTakeover) { target in
-            CloudComputerTakeoverSheet(
-                target: target,
-                onHandBackWithContext: { summary in
-                    input = summary
-                    send()
-                }
-            )
-        }
+
         .sheet(isPresented: $showQuickProfilesSheet, onDismiss: {
             Task { await refreshMentionRosterIfNeeded(force: true) }
         }) {
@@ -2387,13 +2376,6 @@ struct ChatView: View {
                             }
                         },
                         onStop: { requestRunStop() },
-                        onCloudTakeover: {
-                            activeCloudTakeover = CloudComputerTarget(
-                                id: "live-box",
-                                boxID: nil,
-                                liveURL: ""
-                            )
-                        },
                         queuedMessages: queuedFollowUpMessages,
                         onQueueMessage: { text in
                             queuedFollowUpMessages.append(text)
@@ -3258,59 +3240,7 @@ struct ChatView: View {
                 }
             }
         }
-        // 0.51.2（密码卡修复）：vault 状态折入修订
-        // 基段——旧形态漏折：请求数据就算拉回来，
-        // 行修订不变、原生行永不重建，卡永远不出
-        // （真机三报之二的端侧断点之一）。折法与
-        // 呈现同账：块在场折块（行号＋状态＋字段
-        // 数）；标记逐个折三态（meta 在场／已加载
-        // 查无此号／未加载）。拉取触发随行出现启
-        // 动（行构建期），不再只靠气泡 .task——
-        // 原生行托管下 .task 不可靠、实测全天零
-        // 拉取；VaultStore 在飞守卫防同趟多行重
-        // 复打端点
-        if entry.role != "user", entry.traceKey == nil, entry.echoKey == nil {
-            let scans = EntryScanMemo.scans(
-                entryID: entry.id,
-                content: entry.content,
-                remoteImagePaths: entry.remoteImagePaths
-            )
-            let threadID = entry.thread?.id
-            if let rowID = entry.serverRowID,
-               let threadID,
-               let block = appState.vaultRequestOverlay.block(
-                threadID: threadID, serverRowID: rowID
-               ) {
-                baseRevision.addText(
-                    "vreqb:\(rowID):\(block.status):\(block.fields.count)"
-                )
-            }
-            let covered: Set<String> = threadID.map {
-                appState.vaultRequestOverlay
-                    .coveredRequestIDs(threadID: $0)
-            } ?? []
-            var needsFetch = false
-            for requestID in scans.vaultRequest.requestIDs
-            where !covered.contains(requestID) {
-                if let meta = vaultRequestMeta(for: requestID) {
-                    baseRevision.addText(
-                        "vreq:\(requestID):m:\(meta.status):\(meta.fields.count)"
-                    )
-                } else if vaultStore.requestsLoaded {
-                    baseRevision.addText("vreq:\(requestID):gone")
-                } else {
-                    baseRevision.addText("vreq:\(requestID):wait")
-                    needsFetch = true
-                }
-            }
-            if needsFetch {
-                let store = vaultStore
-                let state = appState
-                Task { @MainActor in
-                    await store.refreshRequests(appState: state)
-                }
-            }
-        }
+
         // §331：行高先查整行备忘（命中＝确定高）；
         // 未命中投量测台后台预排版、当趟用上次高/
         // 兜底高，回填后经发布代次以确定高重喂
@@ -4700,7 +4630,6 @@ struct ChatView: View {
             || ClarifyPromptParser.parse(from: card) != nil
             || SubagentDelegationParser.parse(from: card) != nil
             || TerminalExecutionParser.parse(from: card) != nil
-            || CloudComputerActionParser.parse(from: card) != nil
             || CodeExecutionParser.parse(from: card) != nil
             || MCPElicitationParser.parse(from: card) != nil
     }
@@ -5672,14 +5601,6 @@ struct ChatView: View {
                 SubagentDelegationCardView(card: subagentCard)
             } else if let terminalCard = TerminalExecutionParser.parse(from: card) {
                 TerminalExecutionCardView(card: terminalCard)
-            } else if let cloudCard = CloudComputerActionParser.parse(from: card) {
-                CloudComputerActionCardView(card: cloudCard) {
-                    activeCloudTakeover = CloudComputerTarget(
-                        id: "live-box",
-                        boxID: nil,
-                        liveURL: ""
-                    )
-                }
             } else if let codeCard = CodeExecutionParser.parse(from: card) {
                 CodeExecutionCardView(card: codeCard) { path in
                     openChatFile(path)
@@ -6154,68 +6075,7 @@ struct ChatView: View {
                     )
                     .modifier(messageMenu(for: entry))
                 }
-                // 凭据请求卡（0.51.2 主路）：消息行带
-                // vault_request 结构化块（服务端
-                // 2.17.2）时凭块同步直出——覆盖层按
-                // 本行 serverRowID 取块，不发二次请
-                // 求；行高由合成器 vault 槽同值预留
-                // （见 vaultCardHeightInputs）
-                if let thread = currentThread,
-                   let rowID = entry.serverRowID,
-                   let block = appState.vaultRequestOverlay
-                    .block(threadID: thread.id, serverRowID: rowID) {
-                    VaultRequestCard(
-                        requestId: block.requestID,
-                        service: block.service,
-                        domain: block.domain,
-                        reason: block.reason,
-                        fields: block.fields,
-                        initialStatus: VaultRequestCard
-                            .cardStatus(forServerStatus: block.status)
-                    )
-                    .modifier(messageMenu(for: entry))
-                }
-                // 兜底路（补件 C 旧形态）：正文
-                // [[vreq:]] 标记在、块不在时才走——
-                // 按号向 /v1/vault/requests 取 meta
-                // 喂卡，匹配不到按既有失效态呈现；
-                // 已被块覆盖的 id 排除、防一卡双出
-                ForEach(
-                    scans.vaultRequest.requestIDs.filter {
-                        !vaultCoveredRequestIDs.contains($0)
-                    }, id: \.self
-                ) { requestID in
-                    if let meta = vaultRequestMeta(for: requestID) {
-                        VaultRequestCard(
-                            requestId: meta.requestId,
-                            service: meta.service,
-                            domain: meta.domain,
-                            reason: meta.reason,
-                            fields: meta.fields
-                        )
-                        .modifier(messageMenu(for: entry))
-                    } else if vaultStore.requestsLoaded {
-                        HStack(spacing: 8) {
-                            Image(systemName: "lock.shield")
-                                .font(.meta)
-                                .foregroundStyle(Palette.inkSecondary)
-                            Text("凭据请求已处理或已过期")
-                                .font(.meta)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                        .modifier(messageMenu(for: entry))
-                    }
-                }
-                .task(id: scans.vaultRequest.requestIDs) {
-                    await vaultStore.refreshRequests(appState: appState)
-                }
-                // 云电脑实时预览卡（大厂形态：拦截操作网址，点击直接全屏接管）
-                ForEach(scans.cloudComputer.targets) { target in
-                    CloudComputerChatPreviewCard(target: target) {
-                        activeCloudTakeover = target
-                    }
-                    .modifier(messageMenu(for: entry))
-                }
+
                 // 聊天可靠性包：整条裸路径的附件区——
                 // 呈现与 remoteImagePaths 行同口径（图
                 // 片 ServerRemoteImage 定高卡＋点开查
@@ -6461,41 +6321,7 @@ struct ChatView: View {
     func vaultCardHeightInputs(
         for entry: ChatEntry, in thread: ChatThread
     ) -> [VaultCardHeightInput] {
-        guard entry.role == "assistant" else { return [] }
-        var inputs: [VaultCardHeightInput] = []
-        var block: MessageVaultRequest?
-        if let rowID = entry.serverRowID {
-            block = appState.vaultRequestOverlay.block(
-                threadID: thread.id, serverRowID: rowID
-            )
-        }
-        if let block {
-            inputs.append(VaultCardHeightInput(
-                fieldCount: block.fields.count,
-                status: block.status
-            ))
-        }
-        let covered = appState.vaultRequestOverlay
-            .coveredRequestIDs(threadID: thread.id)
-        let scans = EntryScanMemo.scans(
-            entryID: entry.id,
-            content: entry.content,
-            remoteImagePaths: entry.remoteImagePaths
-        )
-        for requestID in scans.vaultRequest.requestIDs
-        where !covered.contains(requestID) {
-            if let meta = vaultRequestMeta(for: requestID) {
-                inputs.append(VaultCardHeightInput(
-                    fieldCount: meta.fields.count,
-                    status: meta.status
-                ))
-            } else if vaultStore.requestsLoaded {
-                inputs.append(VaultCardHeightInput(
-                    fieldCount: 0, status: "missing"
-                ))
-            }
-        }
-        return inputs
+        []
     }
 
     /// 选择框呈现（§441）：状态 hidden 恒不出行
@@ -6800,11 +6626,7 @@ struct ChatView: View {
         }
     }
 
-    /// 凭据请求元数据查找（补件 C 客户端半边）：
-    /// 从 VaultStore pending 列表按 request_id 匹配
-    func vaultRequestMeta(for requestID: String) -> VaultRequestMeta? {
-        vaultStore.requests.first { $0.requestId == requestID }
-    }
+
 
     /// 路由呈示（§452.6）：FileOpenRoute 单源判定；
     /// QL 资格以本地文件 canPreview 实测为准——判
@@ -10661,22 +10483,14 @@ struct ComposerBarLayout: Layout {
         // 至多一轮在飞」改由出口 drain 守卫把守，
         // 入口不再禁止
         guard !text.isEmpty || !pending.isEmpty else { return }
-        // 仅当「当前对话」自身有待批审批卡时才拦截发送；绝不因为其他会话的待批卡误拦当前对话或旁聊！
-        let hubStore = appState.sharedHubStore()
-        if let pendingAnchor = currentThread?.sortedEntries.last(where: { entry in
-            guard let key = entry.approvalKey,
-                  let recordID = ApprovalAnchor.recordID(fromKey: key)
-            else { return false }
-            if case .pending(let record) = hubStore.anchorRowState(recordID: recordID) {
-                return record.appliesToChat(sessionID: currentThread?.serverSessionID)
-            }
-            return false
-        }) {
+        // 仅当真实 Hermes 原生运行流抛出待批审批（activeRunApproval）时才提醒先审批；
+        // 不再依赖自定义伴生桥全局待批表拦截正常发送。
+        if activeRunApproval != nil {
             showNotice(
-                L10n.string("先处理上面的批准请求"),
+                L10n.string("当前工具调用需要你先批准或拒绝"),
                 tier: .brief
             )
-            surfaceScrollToEntry(pendingAnchor.id, animated: true)
+            scrollToBottom(animated: true)
             return
         }
         // D3（DESIGN §352）：编辑态在武装时发送分
