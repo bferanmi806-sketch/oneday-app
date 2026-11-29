@@ -1386,39 +1386,51 @@ struct DeliverablesView: View {
                 client: appState.client, config: config
             )
         }
-        // 纯原生 Hermes /api/files 聚合（零服务端补丁）：
-        // 先读工作区根目录，再并发扫描常见产出与资料目录。
+        // 纯原生 Hermes /api/files 聚合（大厂资源库口径）：
+        // 仅收录用户交付物与聊天/主动上传附件目录，不再把根目录系统文件
+        // （MEMORY.md、USER.md、SOUL.md 等）以及已在独立 Tab 展示的
+        // goals/、ideas/、briefings/ 混入资源库；完整工作区文件仍通过
+        // 右上角「••• → 系统文件」访问。
         return try await appState.performAdmin { client, cfg in
             let rootListing = try await client.files(config: cfg, path: nil)
             let root = (rootListing.lockedRoot ?? rootListing.root ?? rootListing.path)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             let prefix = root.isEmpty ? "" : "/\(root)"
-            let subDirs = [
-                "deliverables",
-                "briefings",
-                "reports",
-                "images",
-                "uploads",
-                "goals",
-                "ideas",
+            let deliverableDirs: [(dir: String, source: String)] = [
+                ("deliverables", "agent"),
+                ("reports", "agent"),
+                ("images", "agent"),
+                ("uploads", "user"),
+                ("attachments", "user"),
+            ]
+            let excludedSystemFiles: Set<String> = [
+                "memory.md",
+                "user.md",
+                "soul.md",
+                "agents.md",
+                "proactive_preferences.md",
+                "inbox.md",
+                "index.md",
+                "config.yaml",
+                "config.yml",
             ]
             var seenPaths = Set<String>()
             var items: [Deliverable] = []
 
             func collectEntries(_ entries: [WorkspaceFileEntry], source: String) {
                 for entry in entries where !entry.isDirectory {
+                    let lowerName = entry.name.lowercased()
                     guard !entry.name.hasPrefix("."),
+                          !excludedSystemFiles.contains(lowerName),
                           seenPaths.insert(entry.path).inserted else { continue }
                     items.append(Deliverable(entry: entry, source: source))
                 }
             }
 
-            collectEntries(rootListing.entries, source: prefix.isEmpty ? "/" : prefix)
-
-            for sub in subDirs {
-                let dirPath = prefix.isEmpty ? sub : "\(prefix)/\(sub)"
+            for item in deliverableDirs {
+                let dirPath = prefix.isEmpty ? item.dir : "\(prefix)/\(item.dir)"
                 if let listing = try? await client.files(config: cfg, path: dirPath) {
-                    collectEntries(listing.entries, source: dirPath)
+                    collectEntries(listing.entries, source: item.source)
                 }
             }
 
