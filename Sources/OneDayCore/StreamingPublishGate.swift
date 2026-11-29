@@ -34,15 +34,16 @@ import Foundation
 /// 时刻由调用方注入（TimeInterval 单调值即可），
 /// 本门不读时钟——节流判定纯函数化、可钉测
 public struct StreamingPublishGate: Equatable {
-    /// 词级尾窗节流口径（全面对标 OpenBot stream-reveal-pool）：
-    /// - 时间节拍 32ms（STREAM_WORD_INTERVAL_MS），每拍推进词级步长
-    /// - 积压超过 10 词（或 ~60 字符）自动 skip 追平，长回复绝不拖尾
+    /// 词级尾窗节流口径（参考 mobile 项目的成熟方案）：
+    /// - 时间节拍 32ms，与 mobile 保持一致
+    /// - 积压阈值 60 字符（约 10 个中文词），超过自动跳到尾窗
+    /// - 每次步进 15 字符，平衡流畅度和性能
     /// - 首拍直发，首字延迟 ≤1 拍；非追加形态自动重置
     public static let charThreshold = 60
-    public static let intervalThreshold: TimeInterval = 0.020
-    public static let minInterval: TimeInterval = 0.020
-    public static let maxStep = 36
-    private static let backlogSkipThreshold = 48
+    public static let intervalThreshold: TimeInterval = 0.032
+    public static let minInterval: TimeInterval = 0.032
+    public static let maxStep = 15
+    private static let backlogSkipThreshold = 60
 
     /// 当前已发布快照（呈现侧唯一读口）
     public private(set) var publishedText = ""

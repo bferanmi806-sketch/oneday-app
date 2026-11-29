@@ -54,12 +54,14 @@ final class AVSpeechAudioEngine: NSObject,
     }
 
     func start() {
-        if !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .default)
-            try? session.setActive(true)
+        Task { @MainActor in
+            if !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
+                let session = AVAudioSession.sharedInstance()
+                try? session.setCategory(.playback, mode: .default)
+                try? session.setActive(true)
+            }
+            player.play()
         }
-        player.play()
     }
 
     func stop() {
@@ -79,21 +81,25 @@ final class AVSpeechAudioEngine: NSObject,
     /// 激活；仍幂等重设一次类别并激活，防打断等外
     /// 部因素动过会话后静默无声
     func resume() {
-        if !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .default)
-            try? session.setActive(true)
+        Task { @MainActor in
+            if !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
+                let session = AVAudioSession.sharedInstance()
+                try? session.setCategory(.playback, mode: .default)
+                try? session.setActive(true)
+            }
+            player.play()
         }
-        player.play()
     }
 
     private func releaseSession() {
         // 全双工语音通话进行中时，保留 `.playAndRecord` + `.voiceChat` 硬件 AEC 会话，
         // 避免播放完毕停用会话导致麦克风和蓝牙路由掉线
-        guard !VoiceCallAudioSessionManager.shared.isVoiceCallActive else { return }
-        try? AVAudioSession.sharedInstance().setActive(
-            false, options: [.notifyOthersOnDeactivation]
-        )
+        Task { @MainActor in
+            guard !VoiceCallAudioSessionManager.shared.isVoiceCallActive else { return }
+            try? AVAudioSession.sharedInstance().setActive(
+                false, options: [.notifyOthersOnDeactivation]
+            )
+        }
     }
 
     // AVAudioPlayerDelegate：回调隔离口径（2026-
