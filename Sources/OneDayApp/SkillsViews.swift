@@ -28,6 +28,9 @@ struct SkillsView: View {
     @State private var activeTab: MainTab = .discover
     @State private var showCreateSkill = false
     @State private var installTarget: SkillHubCNSkill?
+    @State private var confirmDeleteSkill: SkillItem?
+    @State private var mutatingSkillName: String?
+    @State private var toastMessage: String?
 
     private enum MainTab: String, CaseIterable, Identifiable {
         case discover = "可安装"
@@ -79,22 +82,53 @@ struct SkillsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                searchBar
-                tabSwitcher
+        Group {
+            if activeTab == .discover {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        searchBar
+                        tabSwitcher
+                        discoverContent
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
+                }
+                .refreshable {
+                    await loadAll(forceRefresh: true)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    VStack(spacing: 14) {
+                        searchBar
+                        tabSwitcher
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
 
-                if activeTab == .discover {
-                    discoverContent
-                } else {
-                    installedContent
+                    installedListView
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
         }
         .background(Palette.settingsBG.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            if let toast = toastMessage {
+                floatingToastPill(toast)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 20)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: toastMessage)
+        .task(id: toastMessage) {
+            guard toastMessage != nil else { return }
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.22)) {
+                toastMessage = nil
+            }
+        }
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -119,8 +153,25 @@ struct SkillsView: View {
                 launchAIInstallSideChat(prompt: prompt)
             }
         }
-        .refreshable {
-            await loadAll(forceRefresh: true)
+        .confirmationDialog(
+            confirmDeleteSkill.map { "删除技能「\($0.name)」？" } ?? "删除技能？",
+            isPresented: Binding(
+                get: { confirmDeleteSkill != nil },
+                set: { if !$0 { confirmDeleteSkill = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("确认删除", role: .destructive) {
+                if let target = confirmDeleteSkill {
+                    confirmDeleteSkill = nil
+                    Task { await deleteSkill(target) }
+                }
+            }
+            Button("取消", role: .cancel) {
+                confirmDeleteSkill = nil
+            }
+        } message: {
+            Text("删除后 Hermes 将不再加载此技能，可随时在「可安装」中重新安装。")
         }
         .task {
             await loadAll(forceRefresh: false)
@@ -538,73 +589,72 @@ struct SkillsView: View {
         }
     }
 
-    // MARK: - 「已安装」Tab（实时同步服务端 /api/skills，支持分组 + 重试）
+    // MARK: - 「已安装」Tab（原生 List 支持丝滑左滑删除与停用/启用，视觉完全对齐大厂白卡）
 
-    @ViewBuilder
-    private var installedContent: some View {
-        if isLoadingInstalled && installedSkills.isEmpty {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("正在读取服务端已安装技能…")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
-                Spacer()
-            }
-            .padding(16)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        } else if let installedLoadError, installedSkills.isEmpty {
-            VStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(Palette.inkMuted)
-                Text("已安装技能读取失败")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                Text(installedLoadError)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .multilineTextAlignment(.center)
-                Button("重新加载") {
-                    Task { await loadInstalled() }
+    private var installedListView: some View {
+        List {
+            if isLoadingInstalled && installedSkills.isEmpty {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在读取服务端已安装技能…")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .frame(minHeight: 48)
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.primary)
-                .padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 32)
-            .padding(.horizontal, 20)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        } else if filteredInstalledSkills.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "puzzlepiece.extension")
-                    .font(.system(size: 28, weight: .light))
-                    .foregroundStyle(Palette.inkMuted)
-                Text(trimmedQuery.isEmpty ? "暂无已安装的技能" : "没有找到匹配的技能")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                Text("切到「可安装」挑选 SkillHub 热门技能，一键让 AI 自动安装并配置。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 36)
-            .padding(.horizontal, 20)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        } else {
-            let groups = ServerLabels.grouped(filteredInstalledSkills) { $0.category }
-            ForEach(groups, id: \.label) { group in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("\(group.label)（\(group.items.count)）")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 4)
-
-                    VStack(spacing: 0) {
-                        ForEach(Array(group.items.enumerated()), id: \.element.id) { index, skill in
+                .listRowBackground(Palette.surface)
+            } else if let installedLoadError, installedSkills.isEmpty {
+                Section {
+                    VStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 26, weight: .light))
+                            .foregroundStyle(Palette.inkMuted)
+                        Text("已安装技能读取失败")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Palette.ink)
+                        Text(installedLoadError)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .multilineTextAlignment(.center)
+                        Button("重新加载") {
+                            Task { await loadInstalled() }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                }
+                .listRowBackground(Palette.surface)
+            } else if filteredInstalledSkills.isEmpty {
+                Section {
+                    VStack(spacing: 8) {
+                        Image(systemName: "puzzlepiece.extension")
+                            .font(.system(size: 28, weight: .light))
+                            .foregroundStyle(Palette.inkMuted)
+                        Text(trimmedQuery.isEmpty ? "暂无已安装的技能" : "没有找到匹配的技能")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Palette.ink)
+                        Text("切到「可安装」挑选 SkillHub 热门技能，一键让 AI 自动安装并配置。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+                .listRowBackground(Palette.surface)
+            } else {
+                let groups = ServerLabels.grouped(filteredInstalledSkills) { $0.category }
+                ForEach(groups, id: \.label) { group in
+                    Section {
+                        ForEach(group.items) { skill in
                             NavigationLink {
-                                SkillDetailView(skill: skill)
+                                SkillDetailView(skill: skill) {
+                                    Task { await loadInstalled() }
+                                }
                             } label: {
                                 HStack(spacing: 12) {
                                     SkillCategoryBadge(name: skill.name, size: 32)
@@ -631,29 +681,119 @@ struct SkillsView: View {
                                                 .lineLimit(1)
                                         }
                                     }
-                                    Spacer(minLength: 8)
-                                    Image(systemName: "chevron.right")
-                                        .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(Palette.inkMuted)
+                                    if mutatingSkillName == skill.name {
+                                        Spacer(minLength: 4)
+                                        ProgressView().controlSize(.small)
+                                    }
                                 }
-                                .padding(.horizontal, 16)
-                                .frame(minHeight: 54)
-                                .contentShape(Rectangle())
+                                .padding(.vertical, 4)
                             }
-                            .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                if skill.locked != true {
+                                    Button(role: .destructive) {
+                                        Haptics.selection()
+                                        confirmDeleteSkill = skill
+                                    } label: {
+                                        Label("删除", systemImage: "trash")
+                                    }
 
-                            if index < group.items.count - 1 {
-                                Divider().padding(.leading, 60)
+                                    Button {
+                                        Haptics.selection()
+                                        Task { await toggleInstalledSkill(skill) }
+                                    } label: {
+                                        Label(
+                                            skill.isEnabled ? "停用" : "启用",
+                                            systemImage: skill.isEnabled ? "pause.circle" : "play.circle"
+                                        )
+                                    }
+                                    .tint(skill.isEnabled ? .orange : Palette.primary)
+                                }
                             }
                         }
+                    } header: {
+                        Text("\(group.label)（\(group.items.count)）")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .textCase(nil)
                     }
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .listRowBackground(Palette.surface)
                 }
             }
-        }
 
-        if trimmedQuery.isEmpty {
-            CuratorBlock()
+            if trimmedQuery.isEmpty {
+                Section {
+                    CuratorBlock()
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(16)
+        .contentMargins(.top, 4, for: .scrollContent)
+        .scrollContentBackground(.hidden)
+        .refreshable {
+            await loadInstalled()
+        }
+    }
+
+    private func floatingToastPill(_ text: String) -> some View {
+        let isError = text.contains("失败") || text.contains("异常") || text.contains("无法")
+        return Button {
+            withAnimation(.easeOut(duration: 0.2)) { toastMessage = nil }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isError ? Color(hex: 0xFF453A) : Color(hex: 0x30D158))
+                Text(text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color(hex: 0x1C1C1E).opacity(0.92), in: Capsule())
+            .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func toggleInstalledSkill(_ skill: SkillItem) async {
+        let nextState = !skill.isEnabled
+        mutatingSkillName = skill.name
+        defer { mutatingSkillName = nil }
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.toggleSkill(config: config, name: skill.name, enabled: nextState)
+            }
+            await loadInstalled()
+            Haptics.success()
+            toastMessage = nextState ? "已启用「\(skill.name)」" : "已停用「\(skill.name)」"
+        } catch {
+            Haptics.error()
+            toastMessage = (error as? HermesError)?.userMessage ?? "操作失败，请稍后重试"
+        }
+    }
+
+    private func deleteSkill(_ skill: SkillItem) async {
+        mutatingSkillName = skill.name
+        defer { mutatingSkillName = nil }
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.skillHubUninstall(config: config, name: skill.name)
+            }
+            try? await Task.sleep(for: .milliseconds(600))
+            await loadInstalled()
+            Haptics.success()
+            if !installedSkills.contains(where: { $0.name.lowercased() == skill.name.lowercased() }) {
+                toastMessage = "已删除技能「\(skill.name)」"
+            } else {
+                toastMessage = "已提交卸载「\(skill.name)」，稍后刷新同步"
+            }
+        } catch {
+            Haptics.error()
+            toastMessage = (error as? HermesError)?.userMessage ?? "删除技能失败，请稍后重试"
         }
     }
 
@@ -1082,7 +1222,9 @@ struct SkillCategoryBadge: View {
 /// 技能详情：内容（SKILL.md）查看与编辑、启用开关、锁定开关
 struct SkillDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     let skill: SkillItem
+    var onDeleted: (() -> Void)? = nil
 
     @State private var content: String?
     @State private var draft: String = ""
@@ -1092,10 +1234,13 @@ struct SkillDetailView: View {
     @State private var errorMessage: String?
     @State private var notice: String?
     @State private var isSaving = false
+    @State private var isDeleting = false
+    @State private var showDeleteConfirm = false
     @State private var showSource = false
 
-    init(skill: SkillItem) {
+    init(skill: SkillItem, onDeleted: (() -> Void)? = nil) {
         self.skill = skill
+        self.onDeleted = onDeleted
         _isEnabled = State(initialValue: skill.isEnabled)
         _isLocked = State(initialValue: skill.locked ?? false)
     }
@@ -1113,6 +1258,24 @@ struct SkillDetailView: View {
             }
             metaGroup
             contentGroup
+            if !isLocked {
+                Section {
+                    Button(role: .destructive) {
+                        showDeleteConfirm = true
+                    } label: {
+                        HStack {
+                            Label(isDeleting ? "正在删除…" : "删除此技能", systemImage: "trash")
+                            Spacer()
+                            if isDeleting {
+                                ProgressView().controlSize(.small)
+                            }
+                        }
+                    }
+                    .disabled(isDeleting)
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            }
             if let notice {
                 Section {
                     Text(notice)
@@ -1129,6 +1292,18 @@ struct SkillDetailView: View {
         .background(Palette.settingsBG)
         .navigationTitle(skill.name)
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            "删除技能「\(skill.name)」？",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("确认删除", role: .destructive) {
+                Task { await deleteSelf() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后 Hermes 将不再加载此技能，可随时重新安装。")
+        }
         .task { await load() }
     }
 
@@ -1268,6 +1443,22 @@ struct SkillDetailView: View {
         } catch {
             isLocked = !newValue
             notice = (error as? HermesError)?.userMessage ?? "锁定操作失败，请稍后再试。"
+        }
+    }
+
+    private func deleteSelf() async {
+        isDeleting = true
+        defer { isDeleting = false }
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.skillHubUninstall(config: config, name: skill.name)
+            }
+            Haptics.success()
+            onDeleted?()
+            dismiss()
+        } catch {
+            Haptics.error()
+            notice = (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
         }
     }
 }
