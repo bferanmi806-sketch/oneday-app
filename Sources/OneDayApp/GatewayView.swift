@@ -49,16 +49,6 @@ struct GatewayView: View {
                             value: date
                         )
                     }
-                    NavigationLink(value: SettingsRoute.usage) {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "chart.bar")
-                            Text("用量统计")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Spacer()
-                        }
-                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                    }
                 } header: {
                     SettingsSectionHeader("运行概览")
                 }
@@ -250,26 +240,7 @@ struct GatewayView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets())
 
-        Section {
-            Button(role: .destructive) {
-                pendingAction = "clearAuth"
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "trash", color: .red)
-                    Text("清除认证信息")
-                        .font(.rowTitleL)
-                    Spacer()
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            }
-            .disabled(isActing)
-        } footer: {
-            Text("将移除本地存储的 API 密钥和服务器地址，下次需要重新连接。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+
     }
 
     private func percentRow(_ label: String, percent: Double?, detail: String) -> some View {

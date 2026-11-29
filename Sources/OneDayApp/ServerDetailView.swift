@@ -110,27 +110,7 @@ struct ServerDetailView: View {
                 }
             }
 
-            Section {
-                NavigationLink(value: SettingsRoute.pairingManagement) {
-                    serverLinkRow(icon: "person.badge.key", title: "平台用户配对")
-                }
-                NavigationLink(value: SettingsRoute.envVars) {
-                    serverLinkRow(icon: "key", title: "环境变量与密钥")
-                }
-                NavigationLink(value: SettingsRoute.connectionSelfCheck) {
-                    serverLinkRow(icon: "antenna.radiowaves.left.and.right", title: "连接自检")
-                }
-                NavigationLink(value: SettingsRoute.healthCheck) {
-                    serverLinkRow(icon: "stethoscope", title: "体检与存档")
-                }
-                NavigationLink(value: SettingsRoute.logs) {
-                    serverLinkRow(icon: "doc.text", title: "系统日志")
-                }
-            } header: {
-                SettingsSectionHeader("管理与诊断")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
 
             ServerVersionSection()
 
@@ -175,16 +155,6 @@ struct ServerDetailView: View {
         }
     }
 
-    private func serverLinkRow(icon: String, title: String) -> some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: icon)
-            Text(title)
-                .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
-            Spacer(minLength: OneDayMetrics.spacingS)
-        }
-        .frame(minHeight: OneDayMetrics.settingsRowHeight)
-    }
 
     private var isEdited: Bool {
         serverText != (appState.config?.baseString ?? "")

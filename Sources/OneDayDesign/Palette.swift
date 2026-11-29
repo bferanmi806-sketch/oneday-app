@@ -365,10 +365,9 @@ public enum Palette {
     public static let drawerHairline = appleColor(
         light: 0xE3E3E3, dark: .opaqueSeparator
     )
-    /// 设置页底（冷灰蓝纸面 #EFF4FC 托白卡——大厂设置
-    /// 层次；暗档挂 systemGroupedBackground＝#000）
+    /// 设置页底（对齐 Apple iOS 原生 systemGroupedBackground #F2F2F7 托纯白卡）
     public static let settingsBG = appleColor(
-        light: 0xEFF4FC, dark: .systemGroupedBackground
+        light: 0xF2F2F7, dark: .systemGroupedBackground
     )
     /// 浮层面（OpenMuse 浮件＝白卡，ui.tsx card #FFFFFF；
     /// 暗档 0.36.1 取三级面 #2C2C2E——旧派生与卡面同
@@ -923,23 +922,13 @@ public enum OneDayMetrics {
     /// 同距 44.0pt 实测，两档自此同值（量测全表见
     /// 交卷报告）；仍是 minHeight 语义
     public static let drawerNavRowHeight: CGFloat = 44
-    /// 设置页行最小高（0.20.0，Muse 设置图推算行距
-    /// 约 63 含卡内呼吸，行本体取 60）
-    public static let settingsRowHeight: CGFloat = 60
-    /// 设置页组间距（0.20.0 图中组间约 28；0.41.0 收
-    /// 口批 C4 处置：28 不在间距梯队内、收编为梯队值
-    /// spacingL 24——组间 24 对组内行距（8/12）仍达
-    /// 2–3 倍分段比，宪法 §3.2 的分段可读性不减；全
-    /// App 设置型页面的组距随之统一小收 4pt，真机若
-    /// 觉挤可单独回 28 并入宪法修订，本批先入梯队）
-    public static let settingsSectionSpacing: CGFloat = 24
-    /// 设置页统一行盒（台账 198 收敛 B7）：纵向 0
-    /// （行高只由行内容 minHeight 决定）、横向 20 与
-    /// 页 gutter 对齐线一致。此前设置首页/外观页/支
-    /// 持组三页各复刻一份同值 EdgeInsets（审计 B7），
-    /// 自此单源住令牌层，各页不许再自备
+    /// 设置页行最小高（对齐 Apple HIG / ChatGPT iOS 原生分组列表行高 48pt）
+    public static let settingsRowHeight: CGFloat = 48
+    /// 设置页组间距（对齐 Apple iOS 原生 insetGrouped 卡片组距 20pt）
+    public static let settingsSectionSpacing: CGFloat = 20
+    /// 设置页统一行盒（对齐 Apple iOS 原生 insetGrouped 卡片内边距 16pt）
     public static var settingsRowInsets: EdgeInsets {
-        EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+        EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     }
     /// 分区外距（组节奏定版，DESIGN-V2 §3.2「分区标题
     /// 上 28 下 8」）：手搓页 SectionLabel 之上的留白

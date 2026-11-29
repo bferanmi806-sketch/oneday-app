@@ -100,9 +100,9 @@ struct SettingsView: View {
                     searchSection
                 } else {
                     identitySection
+                    preferencesSection
                     agentCapabilitiesSection
                     serverAndSecuritySection
-                    preferencesSection
                     advancedAndSupportSection
                     versionFooter
                 }
@@ -546,12 +546,8 @@ struct SettingsView: View {
                 navRow(icon: "point.3.connected.trianglepath.dotted", title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
                 navRow(icon: "cpu", title: L10n.string("本地模型管理"), route: .agent(.localModels))
                 navRow(icon: "arrow.triangle.pull", title: L10n.string("Git 与 Worktree"), route: .agent(.gitWorkbench))
-                navRow(icon: "terminal", title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
-                navRow(icon: "person.2", title: L10n.string("专家分身花名册"), route: .agent(.botRoster))
-                navRow(icon: "person.3", title: L10n.string("多体协作（Bot Mode）"), route: .agent(.botMode))
-                navRow(icon: "laptopcomputer.and.iphone", title: L10n.string("ACP 编辑器直连"), route: .acpEditorBridge)
             } header: {
-                sectionHeader("实验室与高阶能力")
+                sectionHeader("高阶能力")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
