@@ -15,29 +15,15 @@ struct SkillsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "puzzlepiece.extension.fill",
-                tint: .indigo,
-                title: "智能体技能",
-                subtitle: "为智能体安装、启用或锁定领域技能与工作流。",
-                statusText: skills.isEmpty ? nil : "已启用 \(skills.filter(\.isEnabled).count) / \(skills.count)",
-                statusTone: .healthy
-            )
-
             Section {
                 NavigationLink {
                     SkillHubView()
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "bag")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("技能商店")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("从技能库搜索并安装新技能")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
+                        Text("技能商店")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                         Spacer(minLength: OneDayMetrics.spacingS)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -169,6 +155,7 @@ struct SkillsView: View {
         Binding(
             get: { skill.isEnabled },
             set: { newValue in
+                Haptics.selection()
                 Task { await toggle(skill, to: newValue) }
             }
         )

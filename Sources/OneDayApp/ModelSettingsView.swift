@@ -88,14 +88,6 @@ struct ModelSettingsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "cpu.fill",
-                tint: Palette.primary,
-                title: "模型与服务商",
-                subtitle: "统一管理默认模型、自定义接口服务商与多用途辅助模型。",
-                statusText: defaultRowValue,
-                statusTone: (store.defaultAssignment?.model ?? store.currentModel) != nil ? .healthy : .warning
-            )
             defaultSection
             providersSection
             auxSection
@@ -326,14 +318,12 @@ struct ModelSettingsView: View {
 
     private var providersSection: some View {
         Section {
-            // §158 折叠头行：List 段头是系统样式不可
-            // 点，折叠落在段内首行（标题＋计数＋
-            // chevron，整行 ≥44 可点，VO 值报展开态）
             CollapsibleSectionHeader(
-                title: L10n.string("服务商"),
+                title: L10n.string("全部服务商"),
                 isCollapsed: providersFolded,
                 titleFont: .body,
                 onToggle: {
+                    Haptics.selection()
                     withAnimation(
                         MotionTokens.resolved(
                             MotionTokens.sectionCollapse, reduceMotion: reduceMotion

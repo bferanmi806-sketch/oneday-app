@@ -94,14 +94,6 @@ struct ToolsetsSettingsView: View {
 
     @ViewBuilder
     private var readyContent: some View {
-        SettingsHeroCard(
-            symbol: "wrench.and.screwdriver.fill",
-            tint: Palette.tintOrangeInk,
-            title: "工具集与终端后端",
-            subtitle: "管理手机会话可用的工具集开关，并切换或配置 Local / Docker / SSH / 云沙箱终端执行后端。",
-            statusText: store.backends?.active.map { "后端：\($0)" } ?? "已同步",
-            statusTone: .healthy
-        )
         if let list = store.list {
             Section {
                 if list.data.isEmpty {
@@ -134,45 +126,39 @@ struct ToolsetsSettingsView: View {
 
     private var toolSearchSection: some View {
         Section {
-            Toggle(isOn: $toolSearchEnabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("按需工具发现（Tool Search）")
-                        .font(.rowTitleL)
-                    Text("工具较多时按语义动态检索加载，减少上下文 Token 占用")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+            Toggle("按需加载工具", isOn: $toolSearchEnabled)
+                .font(.rowTitleL)
+                .onChange(of: toolSearchEnabled) { _, val in
+                    Haptics.selection()
+                    Task { await saveToolSearchConfig(key: "enabled", value: .bool(val)) }
                 }
-            }
-            .onChange(of: toolSearchEnabled) { _, val in
-                Task { await saveToolSearchConfig(key: "enabled", value: .bool(val)) }
-            }
 
             if toolSearchEnabled {
-                Picker("懒加载触发阈值", selection: $toolSearchLazyThreshold) {
+                Picker("触发阈值", selection: $toolSearchLazyThreshold) {
                     Text("超过 15 个工具").tag(15)
                     Text("超过 25 个工具").tag(25)
                     Text("超过 40 个工具").tag(40)
                     Text("超过 60 个工具").tag(60)
                 }
+                .font(.rowTitleL)
                 .onChange(of: toolSearchLazyThreshold) { _, val in
+                    Haptics.selection()
                     Task { await saveToolSearchConfig(key: "lazy_threshold", value: .number(Double(val))) }
                 }
 
-                Toggle(isOn: $pinCoreTools) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("常驻核心工具集")
-                            .font(.rowTitleL)
-                        Text("保留文件/终端/记忆工具常驻，其余 MCP 工具按需懒加载")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                Toggle("常驻核心工具", isOn: $pinCoreTools)
+                    .font(.rowTitleL)
+                    .onChange(of: pinCoreTools) { _, val in
+                        Haptics.selection()
+                        Task { await saveToolSearchConfig(key: "pin_core_tools", value: .bool(val)) }
                     }
-                }
-                .onChange(of: pinCoreTools) { _, val in
-                    Task { await saveToolSearchConfig(key: "pin_core_tools", value: .bool(val)) }
-                }
             }
         } header: {
-            SettingsSectionHeader("动态工具搜索与懒加载")
+            SettingsSectionHeader("按需加载")
+        } footer: {
+            Text("工具数量超过阈值时按需检索加载，减少上下文占用；核心文件、终端与记忆工具始终常驻。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)

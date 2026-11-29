@@ -479,86 +479,30 @@ struct SettingsView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    /// 二级收口页：Hermes 智能体全能力工作台（按「日常核心」与「开发者进阶」大厂清晰分层）
+    /// 二级收口页：智能体工作台（大厂极简单行分组，按常用能力与开发者进阶清晰分层）
     private var agentWorkspaceView: some View {
-        let connected = (appState.phase == .connected)
-        let coreStatus = connected ? "已连通 · 可用" : "未连接服务器"
-        let advancedStatus = connected ? "进阶能力 · 按需配置" : "未连接服务器"
-        return List {
-            SettingsHeroCard(
-                symbol: "square.grid.2x2.fill",
-                tint: Palette.tintOrangeInk,
-                title: "智能体工作台",
-                subtitle: connected
-                    ? "全部直连官方 Hermes 本体接口：上方为日常核心能力，下方为开发者与多端进阶能力。"
-                    : "当前尚未连接 Hermes 服务器，请先在「当前服务器」完成连接。",
-                statusText: connected ? "服务器在线" : "未连接",
-                statusTone: connected ? .healthy : .error
-            )
-
+        List {
             Section {
-                statusNavRow(icon: "memorychip", color: Palette.tintLavenderInk, title: L10n.string("记忆管理"), status: coreStatus, route: .agent(.memory))
-                statusNavRow(icon: "puzzlepiece.extension", color: Palette.tintGreenInk, title: L10n.string("技能库"), status: coreStatus, route: .agent(.skills))
-                statusNavRow(icon: "clock.arrow.2.circlepath", color: Palette.tintSkyInk, title: L10n.string("定时任务"), status: coreStatus, route: .agent(.cron))
-                statusNavRow(icon: "shippingbox.fill", color: Palette.tintLavenderInk, title: L10n.string("插件市场"), status: coreStatus, route: .agent(.plugins))
-                statusNavRow(icon: "wrench.and.screwdriver", color: Palette.tintOrangeInk, title: L10n.string("工具集与终端"), status: coreStatus, route: .agent(.toolsets))
+                navRow(icon: "memorychip", title: L10n.string("记忆管理"), route: .agent(.memory))
+                navRow(icon: "puzzlepiece.extension", title: L10n.string("技能库"), route: .agent(.skills))
+                navRow(icon: "clock.arrow.2.circlepath", title: L10n.string("定时任务"), route: .agent(.cron))
+                navRow(icon: "shippingbox", title: L10n.string("插件市场"), route: .agent(.plugins))
+                navRow(icon: "wrench.and.screwdriver", title: L10n.string("工具集与终端"), route: .agent(.toolsets))
             } header: {
-                sectionHeader("日常核心能力")
+                sectionHeader("常用能力")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                statusNavRow(icon: "arrow.triangle.branch", color: Palette.tintSkyInk, title: L10n.string("委派路由"), status: advancedStatus, route: .agent(.delegation))
-                statusNavRow(
-                    icon: "point.3.connected.trianglepath.dotted",
-                    color: Palette.tintSkyInk,
-                    title: L10n.string("自定义模型端点与凭据池"),
-                    status: advancedStatus,
-                    route: .agent(.customEndpoints)
-                )
-                statusNavRow(
-                    icon: "cpu.fill",
-                    color: Palette.tintLavenderInk,
-                    title: L10n.string("本地模型管理"),
-                    status: connected ? "需宿主机安装 Ollama" : "未连接服务器",
-                    route: .agent(.localModels)
-                )
-                statusNavRow(
-                    icon: "arrow.triangle.pull",
-                    color: Palette.tintSkyInk,
-                    title: L10n.string("Git 与 Worktree 工作台"),
-                    status: advancedStatus,
-                    route: .agent(.gitWorkbench)
-                )
-                statusNavRow(
-                    icon: "terminal.fill",
-                    color: Palette.tintGreenInk,
-                    title: L10n.string("宿主机实时终端"),
-                    status: connected ? "WebSocket PTY 终端" : "未连接服务器",
-                    route: .agent(.hostPTY)
-                )
-                statusNavRow(
-                    icon: "person.2.badge.gearshape.fill",
-                    color: Palette.tintLavenderInk,
-                    title: L10n.string("专家分身花名册"),
-                    status: advancedStatus,
-                    route: .agent(.botRoster)
-                )
-                statusNavRow(
-                    icon: "person.3.sequence.fill",
-                    color: Palette.tintLavenderInk,
-                    title: L10n.string("Bot Mode 多体协作"),
-                    status: advancedStatus,
-                    route: .agent(.botMode)
-                )
-                statusNavRow(
-                    icon: "laptopcomputer.and.iphone",
-                    color: Palette.tintSkyInk,
-                    title: L10n.string("ACP 编辑器直连与审批"),
-                    status: connected ? "需桌面 IDE 开启 ACP" : "未连接服务器",
-                    route: .acpEditorBridge
-                )
+                navRow(icon: "arrow.triangle.branch", title: L10n.string("委派路由"), route: .agent(.delegation))
+                navRow(icon: "point.3.connected.trianglepath.dotted", title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
+                navRow(icon: "cpu", title: L10n.string("本地模型管理"), route: .agent(.localModels))
+                navRow(icon: "arrow.triangle.pull", title: L10n.string("Git 与 Worktree 工作台"), route: .agent(.gitWorkbench))
+                navRow(icon: "terminal", title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
+                navRow(icon: "person.2", title: L10n.string("专家分身花名册"), route: .agent(.botRoster))
+                navRow(icon: "person.3", title: L10n.string("Bot Mode 多体协作"), route: .agent(.botMode))
+                navRow(icon: "laptopcomputer.and.iphone", title: L10n.string("ACP 编辑器直连"), route: .acpEditorBridge)
             } header: {
                 sectionHeader("开发者与进阶")
             }
@@ -573,18 +517,9 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// 二级收口页：100% 官方 Hermes 本体运维与本机诊断（已移除私有服务端补丁项）
+    /// 二级收口页：运维与诊断（大厂极简单行分组，仅在有真实动态状态时展示副行）
     private var advancedDiagnosticsView: some View {
         List {
-            SettingsHeroCard(
-                symbol: "wrench.and.screwdriver",
-                tint: .indigo,
-                title: "本体运维与诊断",
-                subtitle: "仅保留官方 Hermes 本体支持的运维控制与本机排障工具。",
-                statusText: gatewayStateWord,
-                statusTone: gatewayStateWord == L10n.string("异常") ? .error : (status != nil ? .healthy : .neutral)
-            )
-
             Section {
                 statusNavRow(
                     icon: "network",
@@ -593,18 +528,12 @@ struct SettingsView: View {
                     status: gatewayStateWord,
                     route: .gateway
                 )
-                navRow(icon: "key", title: L10n.string("环境变量"), route: .envVars)
+                navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
                 navRow(icon: "link", title: L10n.string("主会话"), route: .mainSession)
-                statusNavRow(
-                    icon: "square.and.arrow.down.on.square.fill",
-                    color: Palette.tintLavenderInk,
-                    title: L10n.string("外部会话导入"),
-                    status: "导入 Claude / Codex / ChatGPT 对话记录",
-                    route: .externalSessionImport
-                )
+                navRow(icon: "square.and.arrow.down.on.square", title: L10n.string("外部会话导入"), route: .externalSessionImport)
                 navRow(icon: "person.badge.key", title: L10n.string("平台用户配对"), route: .pairingManagement)
             } header: {
-                sectionHeader("Hermes 本体运维")
+                sectionHeader("运维")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -644,7 +573,7 @@ struct SettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("本体运维与诊断")
+        .navigationTitle("运维与诊断")
         .navigationBarTitleDisplayMode(.inline)
     }
 

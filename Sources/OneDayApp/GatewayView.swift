@@ -20,16 +20,20 @@ struct GatewayView: View {
             if let status {
                 let running = status.gatewayRunning == true
                     || status.gatewayState?.lowercased() == "running"
-                SettingsHeroCard(
-                    symbol: "network",
-                    tint: running ? .blue : .orange,
-                    title: "Hermes 网关",
-                    subtitle: status.version.map { "服务端 v\($0)" } ?? "实时监控网关通道、资源占用与启停控制。",
-                    statusText: stateWord(status),
-                    statusTone: running ? .healthy : .warning
-                )
 
                 Section {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "network")
+                        Text("运行状态")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        SettingsStatusPill(
+                            text: stateWord(status),
+                            tone: running ? .healthy : .warning
+                        )
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     SettingsValueRow(
                         symbol: "tag",
                         tint: .blue,

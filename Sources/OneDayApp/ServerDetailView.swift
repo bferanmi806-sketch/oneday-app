@@ -32,14 +32,6 @@ struct ServerDetailView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "server.rack",
-                tint: .blue,
-                title: appState.config?.host ?? "未连接服务器",
-                subtitle: "管理自部署 Hermes 网关地址、Bearer 密钥与设备接入。",
-                statusText: heroStatusText,
-                statusTone: heroTone
-            )
 
             MultiGatewaySection { newAddress, newKey in
                 serverText = newAddress
@@ -119,57 +111,23 @@ struct ServerDetailView: View {
             }
 
             Section {
-                NavigationLink(value: SettingsRoute.addDevice) {
-                    serverLinkRow(
-                        icon: "qrcode",
-                        title: "添加设备",
-                        summary: "生成认领二维码，让新设备扫码接入"
-                    )
-                }
                 NavigationLink(value: SettingsRoute.pairingManagement) {
-                    serverLinkRow(
-                        icon: "person.badge.key",
-                        title: "设备配对",
-                        summary: "批准消息平台上申请对话的新用户"
-                    )
+                    serverLinkRow(icon: "person.badge.key", title: "平台用户配对")
                 }
-            } header: {
-                SettingsSectionHeader("多设备与配对")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
                 NavigationLink(value: SettingsRoute.envVars) {
-                    serverLinkRow(
-                        icon: "key",
-                        title: "服务器密钥",
-                        summary: "管理保存在服务端的环境变量与 API 密钥"
-                    )
+                    serverLinkRow(icon: "key", title: "环境变量与密钥")
                 }
                 NavigationLink(value: SettingsRoute.connectionSelfCheck) {
-                    serverLinkRow(
-                        icon: "antenna.radiowaves.left.and.right",
-                        title: "连接自检",
-                        summary: "秒级探活检查网络连通与接口能力"
-                    )
+                    serverLinkRow(icon: "antenna.radiowaves.left.and.right", title: "连接自检")
                 }
                 NavigationLink(value: SettingsRoute.healthCheck) {
-                    serverLinkRow(
-                        icon: "stethoscope",
-                        title: "体检与存档",
-                        summary: "深度自检、安全审计与备份存档"
-                    )
+                    serverLinkRow(icon: "stethoscope", title: "体检与存档")
                 }
                 NavigationLink(value: SettingsRoute.logs) {
-                    serverLinkRow(
-                        icon: "doc.text",
-                        title: "系统日志",
-                        summary: "查看服务端运行日志"
-                    )
+                    serverLinkRow(icon: "doc.text", title: "系统日志")
                 }
             } header: {
-                SettingsSectionHeader("服务器管理")
+                SettingsSectionHeader("管理与诊断")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -217,20 +175,12 @@ struct ServerDetailView: View {
         }
     }
 
-    private func serverLinkRow(
-        icon: String, title: String, summary: String
-    ) -> some View {
+    private func serverLinkRow(icon: String, title: String) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             SettingsRowIcon(symbol: icon)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
-                Text(summary)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
-            }
+            Text(title)
+                .font(.rowTitleL)
+                .foregroundStyle(Palette.ink)
             Spacer(minLength: OneDayMetrics.spacingS)
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)

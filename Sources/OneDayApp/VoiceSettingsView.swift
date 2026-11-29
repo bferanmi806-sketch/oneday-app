@@ -41,54 +41,36 @@ struct VoiceSettingsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "speaker.wave.2.fill",
-                tint: Palette.tintOrangeInk,
-                title: "语音与全双工通话",
-                subtitle: "管理 Hermes 10 大 TTS 语音引擎、音色语速，以及 Client-Direct 低延迟全双工语音通话。",
-                statusText: fullDuplexEnabled ? "全双工已开" : speechPlayer.availability.word,
-                statusTone: fullDuplexEnabled ? .healthy : availabilityTone
-            )
-
             Section {
                 Toggle(isOn: $autoRead) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "waveform", color: Palette.tintSkyInk)
+                        SettingsRowIcon(symbol: "waveform")
                         Text("自动朗读新回复")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                     }
                 }
-                .toggleStyle(AutoReadToggleStyle())
-                .tint(Palette.primary)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
                 Toggle(isOn: $fullDuplexEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "phone.wave.2.fill", color: Palette.tintGreenInk)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Client-Direct 全双工语音")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("支持语音打断（Barge-in）与低延迟直连通话")
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
+                        SettingsRowIcon(symbol: "phone.wave.2")
+                        Text("全双工语音通话")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                     }
                 }
-                .tint(Palette.primary)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
                 if fullDuplexEnabled {
                     Toggle(isOn: $vadEnabled) {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "ear.badge.waveform", color: Palette.tintLavenderInk)
-                            Text("端侧语音活动检测（VAD）")
+                            SettingsRowIcon(symbol: "ear.badge.waveform")
+                            Text("语音活动检测（VAD）")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                         }
                     }
-                    .tint(Palette.primary)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
                     Picker(selection: $sttEngine) {
@@ -97,8 +79,8 @@ struct VoiceSettingsView: View {
                         Text("Deepgram 实时流").tag("deepgram")
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "mic.fill", color: Palette.tintOrangeInk)
-                            Text("语音识别引擎（STT）")
+                            SettingsRowIcon(symbol: "mic")
+                            Text("语音识别")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                         }
@@ -106,7 +88,7 @@ struct VoiceSettingsView: View {
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
             } header: {
-                SettingsSectionHeader("播报与全双工")
+                SettingsSectionHeader("播报与通话")
             } footer: {
                 Text(availabilityFooter)
                     .font(.rowSubtitle)
@@ -164,14 +146,13 @@ struct VoiceSettingsView: View {
                     Task { await saveVoiceConfig() }
                 } label: {
                     HStack {
+                        Text(isSaving ? "正在保存…" : "保存配置")
+                            .font(.rowTitleL.weight(.medium))
+                            .foregroundStyle(Palette.primary)
                         Spacer()
                         if isSaving {
                             ProgressView().controlSize(.small)
                         }
-                        Text(isSaving ? "正在同步语音配置…" : "保存并应用到服务端")
-                            .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(Palette.primary)
-                        Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
@@ -182,21 +163,21 @@ struct VoiceSettingsView: View {
                     Haptics.selection()
                     speechPlayer.toggle(
                         entryID: UUID(),
-                        content: "你好，这是 OneDay 语音引擎试听。当前音色为 \(voiceName)。",
+                        content: "你好，这是 OneDay 语音试听。当前音色为 \(voiceName)。",
                         appState: appState
                     )
                 } label: {
-                    HStack {
-                        Spacer()
-                        Label("立即试听当前音色", systemImage: "play.circle.fill")
-                            .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(Palette.tintGreenInk)
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "play.circle")
+                        Text("试听当前音色")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
             } header: {
-                SettingsSectionHeader("10 引擎音色配置")
+                SettingsSectionHeader("语音合成")
             } footer: {
                 if let saveNotice {
                     Text(saveNotice)
@@ -218,6 +199,10 @@ struct VoiceSettingsView: View {
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: fullDuplexEnabled)
         .navigationTitle("语音")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: autoRead)
+        .sensoryFeedback(.selection, trigger: fullDuplexEnabled)
+        .sensoryFeedback(.selection, trigger: vadEnabled)
+        .sensoryFeedback(.selection, trigger: selectedEngine)
         .task {
             await speechPlayer.refreshAvailability(appState: appState, force: true)
             await loadVoiceConfig()

@@ -18,25 +18,6 @@ struct MemoryView: View {
 
     var body: some View {
         List {
-            if let status {
-                let activeName = (status.active ?? "").isEmpty ? "内置记忆" : (status.active ?? "内置记忆")
-                let totalFiles = status.builtinFiles.values.reduce(0, +)
-                SettingsHeroCard(
-                    symbol: "memorychip.fill",
-                    tint: .purple,
-                    title: "记忆系统",
-                    subtitle: "管理四层语义记忆、长期档案与外接记忆提供方。",
-                    statusText: "\(activeName) · \(AdminFormat.count(totalFiles)) 条",
-                    statusTone: .healthy
-                )
-            } else {
-                SettingsHeroCard(
-                    symbol: "memorychip.fill",
-                    tint: .purple,
-                    title: "记忆系统",
-                    subtitle: "管理四层语义记忆、长期档案与外接记忆提供方。"
-                )
-            }
 
             LayeredMemorySection()
 
@@ -213,18 +194,14 @@ struct MemoryView: View {
                 monospaced: true
             )
             Button {
+                Haptics.selection()
                 showMemoryEditorSheet = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "square.and.pencil", color: .indigo)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("编辑 MEMORY / USER 与写入审批")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("分段编辑长期记忆档案、查看并审批 AI 待写入 Diff")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    SettingsRowIcon(symbol: "square.and.pencil")
+                    Text("编辑记忆与档案")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
                     Spacer()
                     DisclosureChevron(font: .footnote.weight(.semibold))
                 }
@@ -234,18 +211,14 @@ struct MemoryView: View {
             .buttonStyle(.plain)
 
             Button {
+                Haptics.selection()
                 showMemoryRewindSheet = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90", color: .purple)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("记忆版本回滚（memory-rewind）")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("按历史版本时间轴回滚并管理外部记忆后端")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    SettingsRowIcon(symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    Text("版本历史与回滚")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
                     Spacer()
                     DisclosureChevron(font: .footnote.weight(.semibold))
                 }

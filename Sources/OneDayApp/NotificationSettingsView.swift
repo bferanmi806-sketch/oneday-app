@@ -26,13 +26,6 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "bell.badge.fill",
-                tint: .red,
-                title: "通知与实时活动",
-                subtitle: "按事件重要程度分层提醒，避免无关噪音打扰。"
-            )
-
             Section {
                 categoryToggle(
                     category: .approval, isOn: $approvalEnabled
