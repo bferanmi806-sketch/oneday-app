@@ -119,17 +119,18 @@ import UIKit
 struct ContentView: View {
     /// 底栏格（0.17.0 起四格：活动格已撤销、枢纽走聊
     /// 天页胶囊 sheet，见文件头 0.17.0 注）
-    /// 纯原生 Hermes 极简四格底栏（对话 · 分身 · 定时 · 资料）
+    /// 原版 5 格大厂底栏（对话 · 动态 · 点子 · 目标 · 资源库），
+    /// 底层全部由官方原生 Hermes /api/files 与 /api/sessions 驱动，零服务端补丁。
     enum MainTab: Hashable {
         case chat
-        case agents
-        case automation
+        case feed
+        case ideas
+        case goals
         case files
 
-        // 向后兼容旧深链路由别名，零编译破坏
-        static let feed: MainTab = .automation
-        static let ideas: MainTab = .files
-        static let goals: MainTab = .automation
+        // 兼容别名
+        static let agents: MainTab = .goals
+        static let automation: MainTab = .feed
     }
 
     @Environment(AppState.self) private var appState
@@ -434,23 +435,29 @@ struct ContentView: View {
                 tabLabel(TabBarSymbols.chat)
             }
 
-            // 0.35.0：动态格与四格同走 tabLabel 路径
-            Tab(value: MainTab.agents) {
-                NativeAgentsTabView()
+            Tab(value: MainTab.feed) {
+                FeedView()
                     .tint(.primary)
             } label: {
-                tabLabel(TabBarSymbols.agents)
+                tabLabel(TabBarSymbols.feed)
             }
 
-            Tab(value: MainTab.automation) {
-                NativeAutomationTabView()
+            Tab(value: MainTab.ideas) {
+                IdeasView()
                     .tint(.primary)
             } label: {
-                tabLabel(TabBarSymbols.automation)
+                tabLabel(TabBarSymbols.ideas)
+            }
+
+            Tab(value: MainTab.goals) {
+                GoalsView()
+                    .tint(.primary)
+            } label: {
+                tabLabel(TabBarSymbols.goals)
             }
 
             Tab(value: MainTab.files) {
-                NativeKnowledgeTabView()
+                DeliverablesView()
                     .tint(.primary)
             } label: {
                 tabLabel(TabBarSymbols.files)

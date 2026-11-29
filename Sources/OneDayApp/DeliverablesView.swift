@@ -1387,24 +1387,51 @@ struct DeliverablesView: View {
     private func fetchLibraryPage() async throws
         -> [Deliverable] {
         guard let config = appState.config else {
-            // 键非 nil 时配置同源必在；店内当前键
-            // 为 nil 时不会调用本闭包
             throw HermesError.sessionExpired
         }
-        // 演示态回落演示回执（§421，§401.4 缺口一
-        // 修向）：桥读面无 demo 分支、演示态无桥钥，
-        // 走桥恒落错误面；改从演示客户端 files 种
-        // 子面装配（冻结清单内），不给桥加 demo 分支
         if appState.isDemo {
             return try await Self.demoDeliverables(
                 client: appState.client, config: config
             )
         }
-        let page = try await bridgeClient.fileLibrary(
-            config: config
-        )
-        return page.items.map {
-            Deliverable(entry: $0.entry, source: $0.source)
+        // 纯原生 Hermes /api/files 聚合（零服务端补丁）：
+        // 先读工作区根目录，再并发扫描常见产出与资料目录。
+        return try await appState.performAdmin { client, cfg in
+            let rootListing = try await client.files(config: cfg, path: nil)
+            let root = (rootListing.lockedRoot ?? rootListing.root ?? rootListing.path)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let prefix = root.isEmpty ? "" : "/\(root)"
+            let subDirs = [
+                "deliverables",
+                "briefings",
+                "reports",
+                "images",
+                "uploads",
+                "goals",
+                "ideas",
+            ]
+            var seenPaths = Set<String>()
+            var items: [Deliverable] = []
+
+            func collectEntries(_ entries: [WorkspaceFileEntry], source: String) {
+                for entry in entries where !entry.isDirectory {
+                    guard !entry.name.hasPrefix("."),
+                          seenPaths.insert(entry.path).inserted else { continue }
+                    items.append(Deliverable(entry: entry, source: source))
+                }
+            }
+
+            collectEntries(rootListing.entries, source: prefix.isEmpty ? "/" : prefix)
+
+            for sub in subDirs {
+                let dirPath = prefix.isEmpty ? sub : "\(prefix)/\(sub)"
+                if let listing = try? await client.files(config: cfg, path: dirPath) {
+                    collectEntries(listing.entries, source: dirPath)
+                }
+            }
+
+            items.sort { ($0.entry.mtime ?? 0) > ($1.entry.mtime ?? 0) }
+            return items
         }
     }
 

@@ -133,6 +133,6 @@ public enum TabBarSymbols {
     )
 
     /// 全部条目（与 ContentView 的 Tab 顺序同序）：
-    /// 纯原生 Hermes 极简四格：对话 / 分身 / 定时 / 资料
-    public static let all = [chat, agents, automation, files]
+    /// 回归原版 5 格大厂底栏：对话 / 动态 / 点子 / 目标 / 资源库
+    public static let all = [chat, feed, ideas, goals, files]
 }

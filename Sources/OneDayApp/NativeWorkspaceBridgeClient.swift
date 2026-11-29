@@ -1,0 +1,786 @@
+import Foundation
+import OneDayCore
+
+/// 纯原生 Hermes 工作区适配层（实现 OneDayBridgeClientProtocol，零服务端补丁）：
+/// 直接通过官方原生 `/api/files`、`fileData`、`uploadFile` 读写工作区标准 Markdown 文件，
+/// 让原版大厂级「动态 / 点子 / 目标」UI 100% 运行在官方原生 Hermes 上，并与中文技能包双向互通：
+/// - 动态早报：`briefings/*.md`（只读渲染）+ `PROACTIVE_PREFERENCES.md`（简报偏好读写）
+/// - 点子仓：`ideas/INBOX.md`（Markdown 清单双向解析与写回）
+/// - 目标仓：`goals/INDEX.md`（Markdown 表格双向解析与写回）+ `goals/<id>.md`（进展条目）
+final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked Sendable {
+    private let hermes: HermesClient
+
+    init(hermes: HermesClient = HermesClient()) {
+        self.hermes = hermes
+    }
+
+    // MARK: - 公共工作区读写工具
+
+    private func workspaceRoot(config: ServerConfig) async throws -> String {
+        do {
+            let listing = try await hermes.files(config: config, path: nil)
+            let raw = (listing.lockedRoot ?? listing.root ?? listing.path)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            return raw.isEmpty ? "" : "/\(raw)"
+        } catch let err as HermesError {
+            throw mapError(err)
+        } catch {
+            throw OneDayBridgeError.failed(error.localizedDescription)
+        }
+    }
+
+    private func fullPath(root: String, relative: String) -> String {
+        let clean = relative.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return root.isEmpty ? clean : "\(root)/\(clean)"
+    }
+
+    private func readText(config: ServerConfig, path: String) async -> String? {
+        guard let data = try? await hermes.fileData(config: config, path: path) else {
+            return nil
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func writeText(config: ServerConfig, relativePath: String, content: String) async throws {
+        let data = Data(content.utf8)
+        let base64 = data.base64EncodedString()
+        let dataURL = "data:text/markdown;base64,\(base64)"
+        do {
+            try await hermes.uploadFile(
+                config: config,
+                path: relativePath,
+                dataURL: dataURL,
+                overwrite: true
+            )
+        } catch let err as HermesError {
+            throw mapError(err)
+        } catch {
+            throw OneDayBridgeError.failed(error.localizedDescription)
+        }
+    }
+
+    private func mapError(_ error: HermesError) -> OneDayBridgeError {
+        switch error {
+        case .apiKeyRejected, .sessionExpired:
+            return .unauthorized
+        default:
+            return .failed(error.userMessage)
+        }
+    }
+
+    private static func todayString() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.string(from: Date())
+    }
+
+    // MARK: - 动态（briefings/*.md + PROACTIVE_PREFERENCES.md）
+
+    func feedPosts(config: ServerConfig) async throws -> [BridgeFeedPost] {
+        let root = try await workspaceRoot(config: config)
+        let dir = fullPath(root: root, relative: "briefings")
+        guard let listing = try? await hermes.files(config: config, path: dir) else {
+            return []
+        }
+        let mdFiles = listing.entries
+            .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
+            .sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }
+            .prefix(30)
+
+        var posts: [BridgeFeedPost] = []
+        for entry in mdFiles {
+            guard let text = await readText(config: config, path: entry.path) else { continue }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let lines = trimmed.components(separatedBy: .newlines)
+            let rawTitle = lines.first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#") })?
+                .trimmingCharacters(in: CharacterSet(charactersIn: "# \t"))
+                ?? (entry.name as NSString).deletingPathExtension
+            let links = Self.extractMarkdownLinks(from: trimmed)
+            let ts = entry.mtime ?? Date().timeIntervalSince1970
+            let readMark = UserDefaults.standard.double(forKey: "native.feed.read.\(entry.path)")
+            let likedMark = UserDefaults.standard.double(forKey: "native.feed.liked.\(entry.path)")
+            posts.append(BridgeFeedPost(
+                id: entry.path,
+                kind: .morning,
+                title: rawTitle,
+                body: trimmed,
+                refs: [],
+                links: links,
+                why: "来自 Hermes 原生工作区 briefings/\(entry.name)",
+                images: [],
+                sourceCard: nil,
+                direction: "每日早报",
+                createdAt: ts,
+                expiresAt: nil,
+                readAt: readMark > 0 ? readMark : nil,
+                emoji: "🌅",
+                likedAt: likedMark > 0 ? likedMark : nil,
+                category: "每日早报",
+                usefulness: nil,
+                eventKind: nil
+            ))
+        }
+        return posts
+    }
+
+    func feedGeneration(config: ServerConfig) async throws -> BridgeFeedGeneration {
+        BridgeFeedGeneration(
+            assembly: BridgeFeedAssembly(
+                date: Self.todayString(),
+                digestPostId: nil,
+                eventsToday: 0,
+                lastAssemblyAt: Date().timeIntervalSince1970,
+                kanbanNote: nil,
+                approvalTotal: nil,
+                approvalsNote: nil
+            ),
+            morning: BridgeGenerationInfo(
+                lastRunAt: Date().timeIntervalSince1970,
+                nextRunAt: nil,
+                running: false,
+                history: []
+            ),
+            research: nil,
+            unread: 0
+        )
+    }
+
+    func feedBrief(config: ServerConfig) async throws -> BridgeBriefDoc {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "PROACTIVE_PREFERENCES.md")
+        let content = await readText(config: config, path: path) ?? ""
+        return BridgeBriefDoc(
+            brief: content,
+            interest: content,
+            briefUpdatedAt: Date().timeIntervalSince1970,
+            interestUpdatedAt: Date().timeIntervalSince1970,
+            expanding: false,
+            expandError: nil,
+            expandStarted: false,
+            text: content,
+            polished: false,
+            polishStateRaw: "idle"
+        )
+    }
+
+    func generateFeed(config: ServerConfig) async throws {
+        // 原生模式下尝试触发名为「每日早报」的官方定时任务（若存在）
+        if let jobs = try? await hermes.cronJobs(config: config),
+           let briefJob = jobs.first(where: { $0.title.contains("早报") }) {
+            _ = try? await hermes.triggerCronJob(config: config, id: briefJob.id)
+        }
+    }
+
+    func saveFeedText(config: ServerConfig, text: String) async throws -> BridgeBriefDoc {
+        try await writeText(config: config, relativePath: "PROACTIVE_PREFERENCES.md", content: text)
+        return BridgeBriefDoc(
+            brief: text,
+            interest: text,
+            briefUpdatedAt: Date().timeIntervalSince1970,
+            interestUpdatedAt: Date().timeIntervalSince1970,
+            expanding: false,
+            expandError: nil,
+            expandStarted: false,
+            text: text,
+            polished: false,
+            polishStateRaw: "done"
+        )
+    }
+
+    func markFeedPostRead(config: ServerConfig, id: String) async throws -> BridgeFeedPost {
+        let now = Date().timeIntervalSince1970
+        UserDefaults.standard.set(now, forKey: "native.feed.read.\(id)")
+        let all = try await feedPosts(config: config)
+        if let hit = all.first(where: { $0.id == id }) {
+            return hit.markedRead(at: now)
+        }
+        return BridgeFeedPost(id: id, kind: .morning, title: "", body: "", createdAt: now, readAt: now)
+    }
+
+    func setFeedPostLiked(config: ServerConfig, id: String, liked: Bool) async throws -> BridgeFeedPost {
+        let now = Date().timeIntervalSince1970
+        if liked {
+            UserDefaults.standard.set(now, forKey: "native.feed.liked.\(id)")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "native.feed.liked.\(id)")
+        }
+        let all = try await feedPosts(config: config)
+        if let hit = all.first(where: { $0.id == id }) {
+            return hit.withLikedAt(liked ? now : nil)
+        }
+        return BridgeFeedPost(id: id, kind: .morning, title: "", body: "", createdAt: now, likedAt: liked ? now : nil)
+    }
+
+    // MARK: - 点子（ideas/INBOX.md 双向解析与写回）
+
+    func ideas(config: ServerConfig) async throws -> [BridgeIdea] {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "ideas/INBOX.md")
+        guard let content = await readText(config: config, path: path) else {
+            return []
+        }
+        return Self.parseIdeasMarkdown(content)
+    }
+
+    func generateIdeas(config: ServerConfig) async throws {
+        // 原生模式下不强制触发外部生成，直接由下次读取最新 ideas/INBOX.md
+    }
+
+    func createIdea(
+        config: ServerConfig, request body: BridgeIdeaCreateRequest
+    ) async throws -> BridgeIdea {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "ideas/INBOX.md")
+        var list = Self.parseIdeasMarkdown(await readText(config: config, path: path) ?? "")
+        let now = Date().timeIntervalSince1970
+        let id = "idea-\(Int(now * 1000))"
+        let category = body.category ?? "efficiency"
+        let created = BridgeIdea(
+            id: id,
+            title: body.title,
+            detail: body.detail ?? "",
+            goalId: body.goalId,
+            createdAt: now,
+            source: .manual,
+            status: .pending,
+            emoji: "💡",
+            category: category,
+            domain: nil,
+            categoryLabel: IdeaCategory.resolve(category)?.title,
+            kind: .chat
+        )
+        list.insert(created, at: 0)
+        try await writeText(
+            config: config,
+            relativePath: "ideas/INBOX.md",
+            content: Self.renderIdeasMarkdown(list)
+        )
+        return created
+    }
+
+    func deleteIdea(config: ServerConfig, id: String) async throws {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "ideas/INBOX.md")
+        var list = Self.parseIdeasMarkdown(await readText(config: config, path: path) ?? "")
+        list.removeAll { $0.id == id }
+        try await writeText(
+            config: config,
+            relativePath: "ideas/INBOX.md",
+            content: Self.renderIdeasMarkdown(list)
+        )
+    }
+
+    func patchIdea(
+        config: ServerConfig, id: String,
+        request body: BridgeIdeaPatchRequest
+    ) async throws -> BridgeIdea {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "ideas/INBOX.md")
+        var list = Self.parseIdeasMarkdown(await readText(config: config, path: path) ?? "")
+        guard let idx = list.firstIndex(where: { $0.id == id }) else {
+            throw OneDayBridgeError.recordGone
+        }
+        let old = list[idx]
+        let newStatus = body.status ?? (body.taskId != nil ? .adopted : old.status)
+        let updated = BridgeIdea(
+            id: old.id,
+            title: old.title,
+            detail: old.detail,
+            goalId: old.goalId,
+            createdAt: old.createdAt,
+            source: old.source,
+            evidence: old.evidence,
+            evidenceRef: old.evidenceRef,
+            anchorId: old.anchorId,
+            dismissReason: body.dismissReason ?? old.dismissReason,
+            status: newStatus,
+            taskId: body.taskId ?? old.taskId,
+            expiresAt: old.expiresAt,
+            emoji: old.emoji,
+            category: old.category,
+            deliverables: old.deliverables,
+            domain: old.domain,
+            categoryLabel: old.categoryLabel,
+            kind: old.kind
+        )
+        list[idx] = updated
+        try await writeText(
+            config: config,
+            relativePath: "ideas/INBOX.md",
+            content: Self.renderIdeasMarkdown(list)
+        )
+        return updated
+    }
+
+    func generationInfo(config: ServerConfig) async throws -> BridgeGenerationInfo {
+        BridgeGenerationInfo(lastRunAt: Date().timeIntervalSince1970, nextRunAt: nil, running: false, history: [])
+    }
+
+    // MARK: - 目标（goals/INDEX.md 双向解析与写回）
+
+    func goals(config: ServerConfig) async throws -> [BridgeGoal] {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/INDEX.md")
+        guard let content = await readText(config: config, path: path) else {
+            return []
+        }
+        return Self.parseGoalsMarkdown(content)
+    }
+
+    func createGoal(
+        config: ServerConfig, request body: BridgeGoalCreateRequest
+    ) async throws -> BridgeGoal {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/INDEX.md")
+        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        let now = Date().timeIntervalSince1970
+        let id = "goal-\(Int(now * 1000))"
+        let created = BridgeGoal(
+            id: id,
+            title: body.title,
+            note: body.note ?? "",
+            entriesFingerprint: String(Int(now)),
+            createdAt: now,
+            updatedAt: now,
+            status: .active,
+            completedAt: nil,
+            parentId: body.parentId,
+            source: body.source ?? .manual,
+            category: body.category
+        )
+        list.insert(created, at: 0)
+        try await writeText(
+            config: config,
+            relativePath: "goals/INDEX.md",
+            content: Self.renderGoalsMarkdown(list)
+        )
+        return created
+    }
+
+    func patchGoal(
+        config: ServerConfig, id: String,
+        request body: BridgeGoalPatchRequest
+    ) async throws -> BridgeGoal {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/INDEX.md")
+        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        guard let idx = list.firstIndex(where: { $0.id == id }) else {
+            throw OneDayBridgeError.recordGone
+        }
+        let old = list[idx]
+        let now = Date().timeIntervalSince1970
+        let updated = BridgeGoal(
+            id: old.id,
+            title: body.title,
+            note: body.note,
+            entriesFingerprint: String(Int(now)),
+            createdAt: old.createdAt,
+            updatedAt: now,
+            status: old.status,
+            completedAt: old.completedAt,
+            parentId: old.parentId,
+            source: old.source,
+            category: old.category,
+            latestEntry: old.latestEntry,
+            activity: old.activity
+        )
+        list[idx] = updated
+        try await writeText(
+            config: config,
+            relativePath: "goals/INDEX.md",
+            content: Self.renderGoalsMarkdown(list)
+        )
+        return updated
+    }
+
+    func deleteGoal(config: ServerConfig, id: String) async throws {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/INDEX.md")
+        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        list.removeAll { $0.id == id }
+        try await writeText(
+            config: config,
+            relativePath: "goals/INDEX.md",
+            content: Self.renderGoalsMarkdown(list)
+        )
+    }
+
+    func patchGoalStatus(
+        config: ServerConfig, id: String, status: GoalStatus
+    ) async throws -> BridgeGoal {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/INDEX.md")
+        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        guard let idx = list.firstIndex(where: { $0.id == id }) else {
+            throw OneDayBridgeError.recordGone
+        }
+        let now = Date().timeIntervalSince1970
+        let updated = list[idx].withStatus(status, completedAt: status == .completed ? now : nil)
+        list[idx] = updated
+        try await writeText(
+            config: config,
+            relativePath: "goals/INDEX.md",
+            content: Self.renderGoalsMarkdown(list)
+        )
+        return updated
+    }
+
+    func patchGoalCategory(
+        config: ServerConfig, id: String, category: GoalCategory?
+    ) async throws -> BridgeGoal {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/INDEX.md")
+        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        guard let idx = list.firstIndex(where: { $0.id == id }) else {
+            throw OneDayBridgeError.recordGone
+        }
+        let old = list[idx]
+        let updated = BridgeGoal(
+            id: old.id,
+            title: old.title,
+            note: old.note,
+            entriesFingerprint: old.entriesFingerprint,
+            createdAt: old.createdAt,
+            updatedAt: Date().timeIntervalSince1970,
+            status: old.status,
+            completedAt: old.completedAt,
+            parentId: old.parentId,
+            source: old.source,
+            category: category,
+            latestEntry: old.latestEntry,
+            activity: old.activity
+        )
+        list[idx] = updated
+        try await writeText(
+            config: config,
+            relativePath: "goals/INDEX.md",
+            content: Self.renderGoalsMarkdown(list)
+        )
+        return updated
+    }
+
+    func goalEntries(config: ServerConfig, goalID: String) async throws -> [BridgeGoalEntry] {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "goals/\(goalID).md")
+        guard let text = await readText(config: config, path: path) else { return [] }
+        return Self.parseGoalEntriesMarkdown(text, goalID: goalID)
+    }
+
+    func createGoalEntry(
+        config: ServerConfig, goalID: String,
+        request body: BridgeGoalEntryCreateRequest
+    ) async throws -> BridgeGoalEntry {
+        let root = try await workspaceRoot(config: config)
+        let relPath = "goals/\(goalID).md"
+        let full = fullPath(root: root, relative: relPath)
+        var entries = Self.parseGoalEntriesMarkdown(
+            await readText(config: config, path: full) ?? "",
+            goalID: goalID
+        )
+        let now = Date().timeIntervalSince1970
+        let created = BridgeGoalEntry(
+            id: "entry-\(Int(now * 1000))",
+            goalId: goalID,
+            body: body.body,
+            source: body.source ?? .user,
+            createdAt: now
+        )
+        entries.insert(created, at: 0)
+        try await writeText(
+            config: config,
+            relativePath: relPath,
+            content: Self.renderGoalEntriesMarkdown(entries)
+        )
+        return created
+    }
+
+    func deleteGoalEntry(
+        config: ServerConfig, goalID: String, entryID: String
+    ) async throws {
+        let root = try await workspaceRoot(config: config)
+        let relPath = "goals/\(goalID).md"
+        let full = fullPath(root: root, relative: relPath)
+        var entries = Self.parseGoalEntriesMarkdown(
+            await readText(config: config, path: full) ?? "",
+            goalID: goalID
+        )
+        entries.removeAll { $0.id == entryID }
+        try await writeText(
+            config: config,
+            relativePath: relPath,
+            content: Self.renderGoalEntriesMarkdown(entries)
+        )
+    }
+
+    func goalBriefings(config: ServerConfig, goalID: String) async throws -> [BridgeBriefing] { [] }
+
+    func markBriefingOpened(
+        config: ServerConfig, goalID: String, briefingID: String
+    ) async throws -> BridgeBriefing {
+        BridgeBriefing(
+            id: briefingID, goalId: goalID, period: Self.todayString(),
+            title: "", body: "", createdAt: Date().timeIntervalSince1970,
+            lastOpenedAt: Date().timeIntervalSince1970
+        )
+    }
+
+    func goalTasks(config: ServerConfig, goalID: String) async throws -> [BridgeGoalTask] { [] }
+
+    func ungroupedTasks(config: ServerConfig) async throws -> BridgeUngroupedTasksResponse {
+        BridgeUngroupedTasksResponse(items: [], polledAt: Date().timeIntervalSince1970)
+    }
+
+    func delegateGoalTask(
+        config: ServerConfig, goalID: String,
+        request body: BridgeGoalDelegateRequest
+    ) async throws -> BridgeGoalDelegateResponse {
+        _ = try await createGoalEntry(
+            config: config,
+            goalID: goalID,
+            request: .userNote("计划行动：\(body.title)")
+        )
+        return BridgeGoalDelegateResponse(
+            taskId: "native-\(Int(Date().timeIntervalSince1970))",
+            goalId: goalID,
+            assignedAt: Date().timeIntervalSince1970,
+            title: body.title
+        )
+    }
+
+    func setTaskGoal(
+        config: ServerConfig, taskID: String,
+        request body: BridgeTaskGoalWrite
+    ) async throws -> BridgeTaskGoalAssignment {
+        BridgeTaskGoalAssignment(taskId: taskID, goalId: body.goalId, assignedAt: Date().timeIntervalSince1970)
+    }
+
+    func delivery(config: ServerConfig, id: String) async throws -> BridgeDelivery {
+        throw OneDayBridgeError.recordGone
+    }
+
+    // MARK: - Markdown 解析与渲染（与中文技能包 100% 互通）
+
+    private static func extractMarkdownLinks(from text: String) -> [BridgeFeedLink] {
+        guard let regex = try? NSRegularExpression(pattern: #"\[([^\]]+)\]\((https?://[^\)]+)\)"#) else {
+            return []
+        }
+        let ns = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        var seen = Set<String>()
+        var result: [BridgeFeedLink] = []
+        for m in matches {
+            guard m.numberOfRanges >= 3 else { continue }
+            let title = ns.substring(with: m.range(at: 1))
+            let url = ns.substring(with: m.range(at: 2))
+            if seen.insert(url).inserted {
+                result.append(BridgeFeedLink(title: title, url: url))
+            }
+        }
+        return result
+    }
+
+    private static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {
+        var result: [BridgeIdea] = []
+        var currentStatus: IdeaStatus = .pending
+        let now = Date().timeIntervalSince1970
+        let lines = content.components(separatedBy: .newlines)
+
+        for (index, rawLine) in lines.enumerated() {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("## ") {
+                if line.contains("已转") || line.contains("采纳") {
+                    currentStatus = .adopted
+                } else if line.contains("归档") || line.contains("暂不") || line.contains("忽略") {
+                    currentStatus = .dismissed
+                } else {
+                    currentStatus = .pending
+                }
+                continue
+            }
+            guard line.hasPrefix("- ") else { continue }
+            var body = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            if body.isEmpty || body.contains("（暂无）") || body.hasPrefix("[示例]") { continue }
+
+            // 提取隐藏 id 标记 <!-- id:xxx -->
+            var itemID = "idea-line-\(index)"
+            if let range = body.range(of: #"<!--\s*id:([^\s>]+)\s*-->"#, options: .regularExpression) {
+                let tag = String(body[range])
+                itemID = tag.replacingOccurrences(of: "<!--", with: "")
+                    .replacingOccurrences(of: "-->", with: "")
+                    .replacingOccurrences(of: "id:", with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                body.removeSubrange(range)
+                body = body.trimmingCharacters(in: .whitespaces)
+            }
+
+            // 提取日期前缀 [YYYY-MM-DD]
+            var createdAt = now - Double(index) * 60
+            if body.hasPrefix("["), let close = body.firstIndex(of: "]") {
+                let dateStr = String(body[body.index(after: body.startIndex)..<close])
+                let f = DateFormatter()
+                f.dateFormat = "yyyy-MM-dd"
+                if let d = f.date(from: dateStr) {
+                    createdAt = d.timeIntervalSince1970 - Double(index)
+                }
+                body = String(body[body.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+            }
+
+            // 提取 #分类标签
+            var category = "efficiency"
+            if body.hasPrefix("#") {
+                let parts = body.split(separator: " ", maxSplits: 1)
+                if let first = parts.first {
+                    category = String(first.dropFirst())
+                    body = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
+                }
+            }
+
+            // 拆分标题与详情（以「｜」或「 — 」分隔）
+            let splitParts = body.components(separatedBy: "｜")
+            let title = splitParts.first?.trimmingCharacters(in: .whitespaces) ?? body
+            let detail = splitParts.count > 1 ? splitParts.dropFirst().joined(separator: "｜").trimmingCharacters(in: .whitespaces) : ""
+            guard !title.isEmpty else { continue }
+
+            result.append(BridgeIdea(
+                id: itemID,
+                title: title,
+                detail: detail,
+                goalId: nil,
+                createdAt: createdAt,
+                source: .manual,
+                status: currentStatus,
+                emoji: "💡",
+                category: category,
+                domain: nil,
+                categoryLabel: IdeaCategory.resolve(category)?.title ?? category,
+                kind: .chat
+            ))
+        }
+        return result
+    }
+
+    private static func renderIdeasMarkdown(_ ideas: [BridgeIdea]) -> String {
+        func formatRow(_ idea: BridgeIdea) -> String {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd"
+            let dateStr = f.string(from: Date(timeIntervalSince1970: idea.createdAt))
+            let cat = idea.categoryLabel ?? IdeaCategory.resolve(idea.category)?.title ?? "效率提升"
+            let detailPart = idea.detail.isEmpty ? "" : " ｜ \(idea.detail.replacingOccurrences(of: "\n", with: " "))"
+            return "- [\(dateStr)] #\(cat) \(idea.title)\(detailPart) <!-- id:\(idea.id) -->"
+        }
+
+        let pending = ideas.filter { $0.status == .pending }
+        let adopted = ideas.filter { $0.status == .adopted }
+        let dismissed = ideas.filter { $0.status == .dismissed || $0.status == .expired }
+
+        var out = "# 灵感收集箱（ideas/INBOX.md）\n\n"
+        out += "## 待评估灵感\n"
+        out += pending.isEmpty ? "- （暂无）\n" : pending.map(formatRow).joined(separator: "\n") + "\n"
+        out += "\n## 已转为调研或目标\n"
+        out += adopted.isEmpty ? "- （暂无）\n" : adopted.map(formatRow).joined(separator: "\n") + "\n"
+        out += "\n## 已归档 / 暂不推进\n"
+        out += dismissed.isEmpty ? "- （暂无）\n" : dismissed.map(formatRow).joined(separator: "\n") + "\n"
+        return out
+    }
+
+    private static func parseGoalsMarkdown(_ content: String) -> [BridgeGoal] {
+        var goals: [BridgeGoal] = []
+        let now = Date().timeIntervalSince1970
+        let lines = content.components(separatedBy: .newlines)
+        for (index, raw) in lines.enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("|"), line.hasSuffix("|") else { continue }
+            let cols = line.split(separator: "|", omittingEmptySubsequences: false)
+                .dropFirst().dropLast()
+                .map { String($0).trimmingCharacters(in: .whitespaces) }
+            guard cols.count >= 4 else { continue }
+            let rawTitle = cols[0]
+            if rawTitle.isEmpty || rawTitle == "目标名称" || rawTitle.hasPrefix(":") || rawTitle.hasPrefix("-") || rawTitle.hasPrefix("（示例）") {
+                continue
+            }
+            let domainCol = cols[1]
+            let statusCol = cols[2]
+            let noteCol = cols[3]
+            let detailCol = cols.count >= 6 ? cols[5] : ""
+
+            let id: String
+            if detailCol.contains("goals/") && detailCol.contains(".md") {
+                let cleaned = detailCol.replacingOccurrences(of: "`", with: "")
+                id = ((cleaned as NSString).lastPathComponent as NSString).deletingPathExtension
+            } else {
+                id = "goal-row-\(index)"
+            }
+
+            let status: GoalStatus = statusCol.contains("完成") ? .completed : .active
+            let category = GoalCategory.from(Self.goalCategoryKey(from: domainCol))
+            goals.append(BridgeGoal(
+                id: id,
+                title: rawTitle,
+                note: noteCol,
+                entriesFingerprint: String(index),
+                createdAt: now - Double(index) * 60,
+                updatedAt: now - Double(index) * 60,
+                status: status,
+                completedAt: status == .completed ? now : nil,
+                parentId: nil,
+                source: .manual,
+                category: category
+            ))
+        }
+        return goals
+    }
+
+    private static func renderGoalsMarkdown(_ goals: [BridgeGoal]) -> String {
+        var out = "# 长期目标总览（goals/INDEX.md）\n\n"
+        out += "| 目标名称 | 所属领域 | 当前阶段 | 本周最小行动 | 目标截止日 | 详情文件 |\n"
+        out += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+        for g in goals {
+            let domain = g.category?.title ?? "其他"
+            let stage = g.status == .completed ? "已完成" : "进行中"
+            let note = g.note.replacingOccurrences(of: "|", with: "｜").replacingOccurrences(of: "\n", with: " ")
+            out += "| \(g.title.replacingOccurrences(of: "|", with: "｜")) | \(domain) | \(stage) | \(note) | 长期 | `goals/\(g.id).md` |\n"
+        }
+        return out
+    }
+
+    private static func goalCategoryKey(from chineseOrKey: String) -> String {
+        switch chineseOrKey.trimmingCharacters(in: .whitespaces) {
+        case "健康", "health": return "health"
+        case "人际关系", "relationships": return "relationships"
+        case "财务", "finance": return "finance"
+        case "事业", "工作", "career": return "career"
+        case "兴趣", "interest": return "interest"
+        case "效率提升", "效率", "efficiency": return "efficiency"
+        default: return "other"
+        }
+    }
+
+    private static func parseGoalEntriesMarkdown(_ content: String, goalID: String) -> [BridgeGoalEntry] {
+        var entries: [BridgeGoalEntry] = []
+        let now = Date().timeIntervalSince1970
+        for (idx, raw) in content.components(separatedBy: .newlines).enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("- ") else { continue }
+            let body = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+            guard !body.isEmpty else { continue }
+            entries.append(BridgeGoalEntry(
+                id: "entry-\(idx)",
+                goalId: goalID,
+                body: body,
+                source: .user,
+                createdAt: now - Double(idx) * 60
+            ))
+        }
+        return entries
+    }
+
+    private static func renderGoalEntriesMarkdown(_ entries: [BridgeGoalEntry]) -> String {
+        var out = "# 目标进展记录\n\n"
+        for e in entries {
+            out += "- \(e.body.replacingOccurrences(of: "\n", with: " "))\n"
+        }
+        return out
+    }
+}

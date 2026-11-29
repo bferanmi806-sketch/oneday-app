@@ -496,6 +496,23 @@ final class AppState {
         return store
     }
 
+    private var ideasStoreInstance: IdeasStore?
+    private var goalsStoreInstance: GoalsStore?
+
+    func sharedIdeasStore() -> IdeasStore {
+        if let ideasStoreInstance { return ideasStoreInstance }
+        let store = IdeasStore(client: NativeWorkspaceBridgeClient())
+        ideasStoreInstance = store
+        return store
+    }
+
+    func sharedGoalsStore() -> GoalsStore {
+        if let goalsStoreInstance { return goalsStoreInstance }
+        let store = GoalsStore(client: NativeWorkspaceBridgeClient())
+        goalsStoreInstance = store
+        return store
+    }
+
 
 
     /// 文件库名单店（§369 缓存 C4）：资源库／影音名

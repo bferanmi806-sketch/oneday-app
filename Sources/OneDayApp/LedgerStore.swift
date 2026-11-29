@@ -96,84 +96,87 @@ final class LedgerStore {
 
     // MARK: - 加载
 
-    /// 首次加载／重试／下拉刷新共用：全量拉取
+    /// 首次加载／重试／下拉刷新共用：100% 官方原生 Hermes `/api/sessions` 驱动（零服务端补丁）
     func load(appState: AppState) async {
         guard !loadInFlight else { return }
-        guard let config = appState.config else {
+        guard appState.config != nil else {
             loadState = .notConnected
             return
         }
         loadInFlight = true
         defer { loadInFlight = false }
         do {
-            let response = try await client.list(
-                config: config, since: nil
-            )
-            let fetchedSummary = await summaryOrNil(config: config)
-            apply(response, summaryOverride: fetchedSummary)
+            let page = try await appState.performAdmin { client, config in
+                try await client.serverSessions(config: config, limit: 30)
+            }
+            let now = Date().timeIntervalSince1970
+            let mapped = page.sessions.enumerated().map { idx, session in
+                Self.ledgerItem(from: session, seq: idx + 1, fallbackNow: now)
+            }
+            items = LedgerMerge.sorted(mapped)
+            ledgerUpdatedAt = now
+            collectorHeartbeatAt = now
+            clockOffset = 0
+            connectionLost = false
             loadState = .ready
-        } catch let error as OneDayBridgeError {
-            await handleLoadError(error, config: config)
         } catch {
             if loadState != .ready {
-                loadState = .failed(L10n.string("台账没读出来，可能是网络或服务暂时没响应"))
+                loadState = .failed(L10n.string("工作记录没读出来，可能是网络或服务暂时没响应"))
+            } else {
+                connectionLost = true
             }
         }
     }
 
-/// §416 新鲜度普查豁免：10 秒可见轮询＋since 增量合并，自带节奏，门不介入（判定表见 DESIGN §416）
-    /// 可见轮询（面 .task 驱动、消失即取消）：就绪态
-    /// 走 since 增量合并；未上线态每轮重试全量（服务
-    /// 上线后页面自己活过来，与空态文案「会自动开始
-    /// 记录」对得上）
+    /// 将官方 Hermes 会话映射为中枢「工作」段台账条目
+    private static func ledgerItem(
+        from session: ServerSession, seq: Int, fallbackNow: Double
+    ) -> LedgerItem {
+        let start = session.startedDate?.timeIntervalSince1970 ?? fallbackNow
+        let end = session.endedDate?.timeIntervalSince1970
+        let isRunning = (end == nil && (session.endReason?.isEmpty ?? true))
+        let status: LedgerStatus = isRunning ? .running : .completed
+        let title = (session.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? session.title!
+            : "Hermes 会话"
+        let msgCount = session.messageCount ?? 0
+        let summaryText = msgCount > 0 ? "\(msgCount) 条消息" : nil
+        return LedgerItem(
+            id: "session:\(session.id)",
+            kind: .run,
+            source: .app,
+            title: title,
+            titleSource: "session",
+            titleHuman: title,
+            summary: summaryText,
+            status: status,
+            startedAt: start,
+            endedAt: end,
+            lastEvidenceAt: end ?? start,
+            origin: "hermes_native",
+            link: LedgerLink(kind: "session", targetId: session.id),
+            counts: [:],
+            failReason: nil,
+            evidenceLagging: false,
+            lastSeq: seq,
+            sessionId: session.id,
+            runId: nil,
+            correctedBy: nil,
+            history: []
+        )
+    }
+
+    /// 可见轮询（每 15 秒轻量刷新一次官方会话列表）
     func runVisibleLoop(appState: AppState) async {
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(15))
             if Task.isCancelled { break }
-            switch loadState {
-            case .ready:
-                await poll(appState: appState)
-            case .unavailable:
-                await load(appState: appState)
-            case .loading, .failed:
-                break
-            }
+            await load(appState: appState)
         }
     }
 
     private func poll(appState: AppState) async {
-        guard !loadInFlight, let config = appState.config else {
-            return
-        }
-        loadInFlight = true
-        defer { loadInFlight = false }
-        do {
-            let response = try await client.list(
-                config: config, since: snapshotSeq
-            )
-            let fetchedSummary = await summaryOrNil(config: config)
-            items = LedgerMerge.merge(
-                existing: items, changes: response.items
-            )
-            snapshotSeq = response.snapshotSeq
-            if let at = response.ledgerUpdatedAt {
-                ledgerUpdatedAt = at
-            }
-            if let beat = response.collectorHeartbeatAt {
-                collectorHeartbeatAt = beat
-            }
-            if let summary = fetchedSummary ?? response.counts {
-                self.summary = summary
-            }
-            if let now = response.serverNow {
-                clockOffset = now - Date().timeIntervalSince1970
-            }
-            connectionLost = false
-        } catch {
-            // 保旧快照、只标联系中断；新鲜度横幅另按心
-            // 跳龄露面，两条线不许合并成一个「失败」
-            connectionLost = true
-        }
+        await load(appState: appState)
     }
 
     /// summary 面尽力而为：拿不到不影响列表主面（降级

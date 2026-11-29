@@ -665,24 +665,32 @@ struct DrawerView: View {
         ) {
             drawerMainThreadRow
             drawerNavRow(
-                symbol: TabBarSymbols.agents.normal,
-                title: "分身",
-                selected: drawerSelection == .surface(.agents)
+                symbol: TabBarSymbols.feed.normal,
+                title: "动态",
+                selected: drawerSelection == .surface(.feed)
             ) {
                 onClose()
-                onSelectTab(.agents)
+                onSelectTab(.feed)
             }
             drawerNavRow(
-                symbol: TabBarSymbols.automation.normal,
-                title: "定时",
-                selected: drawerSelection == .surface(.automation)
+                symbol: TabBarSymbols.ideas.normal,
+                title: "点子",
+                selected: drawerSelection == .surface(.ideas)
             ) {
                 onClose()
-                onSelectTab(.automation)
+                onSelectTab(.ideas)
+            }
+            drawerNavRow(
+                symbol: TabBarSymbols.goals.normal,
+                title: "目标",
+                selected: drawerSelection == .surface(.goals)
+            ) {
+                onClose()
+                onSelectTab(.goals)
             }
             drawerNavRow(
                 symbol: TabBarSymbols.files.normal,
-                title: "资料",
+                title: "资源库",
                 selected: drawerSelection == .surface(.files)
             ) {
                 onClose()
