@@ -333,7 +333,6 @@ struct SettingsView: View {
         Section {
             NavigationLink(value: SettingsRoute.identity) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-
                     appState.agentAvatarImage
                         .resizable()
                         .scaledToFill()
@@ -348,11 +347,9 @@ struct SettingsView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         HStack(spacing: OneDayMetrics.spacingS) {
-                            // 0.36.22：身份头名收敛档案出口
                             Text(appState.agentDisplayName)
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
-
                                 .lineLimit(1)
                             if let status {
                                 StatusDot(
@@ -360,27 +357,19 @@ struct SettingsView: View {
                                 )
                             }
                         }
-                        // 0.20.0：副行给当前服务器 host（15
-                        // 灰，照图中账户卡双行形态：题＋副）；
-                        // 模型副行仍禁（0.4.0 A 案：模型露头
-                        // 只许聊天页胶囊一处，不变）
                         Text(appState.config?.host ?? "未连接")
                             .font(.rowSubtitle)
                             .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: OneDayMetrics.spacingS)
-
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
-
             .settingsSeparatorToIconEdge()
         }
         .listRowBackground(Palette.surface)
-        // 0.24.0：身份节走专用行盒（顶距＋10 防栏区横
-        // 切，见 identityRowInsets）
         .listRowInsets(identityRowInsets)
     }
 
@@ -409,25 +398,10 @@ struct SettingsView: View {
 
     private var agentCapabilitiesSection: some View {
         Section {
-            statusNavRow(
-                icon: "person.crop.circle.badge.checkmark",
-                title: L10n.string("配置档案与分身"),
-                status: "人设与专属模型",
-                route: .profiles
-            )
+            navRow(icon: "person.crop.circle", title: L10n.string("配置档案与分身"), route: .profiles)
             navRow(icon: "cpu", title: L10n.string("模型与服务商"), route: .models)
-            statusNavRow(
-                icon: "cable.connector",
-                title: L10n.string("连接器与 MCP"),
-                status: "外部工具与服务",
-                route: .agent(.mcp)
-            )
-            statusNavRow(
-                icon: "square.grid.2x2",
-                title: L10n.string("智能体工作台"),
-                status: "记忆 · 技能 · 定时 · 终端",
-                route: .agentWorkspace
-            )
+            navRow(icon: "cable.connector", title: L10n.string("连接器与 MCP"), route: .agent(.mcp))
+            navRow(icon: "square.grid.2x2", title: L10n.string("智能体工作台"), route: .agentWorkspace)
         } header: {
             sectionHeader("能力")
         }
@@ -442,12 +416,7 @@ struct SettingsView: View {
             navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
             navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
             navRow(icon: "chart.bar", title: L10n.string("用量统计"), route: .usage)
-            statusNavRow(
-                icon: "wrench.and.screwdriver",
-                title: L10n.string("运维与诊断"),
-                status: "网关 · 日志 · 体检 · 配对",
-                route: .advancedDiagnostics
-            )
+            navRow(icon: "wrench.and.screwdriver", title: L10n.string("运维与诊断"), route: .advancedDiagnostics)
         } header: {
             sectionHeader("服务器")
         }
@@ -459,12 +428,7 @@ struct SettingsView: View {
 
     private var preferencesSection: some View {
         Section {
-            statusNavRow(
-                icon: "sparkles",
-                title: L10n.string("主动动态与点子"),
-                status: "每日简报、灵感提炼与定时",
-                route: .proactiveAutomation
-            )
+            navRow(icon: "sparkles", title: L10n.string("主动动态与点子"), route: .proactiveAutomation)
             navRow(icon: "sun.max", title: L10n.string("外观"), route: .appearance)
             navRow(icon: "globe", title: L10n.string("语言"), route: .language)
             if let voiceAvailabilityWord {
@@ -1148,8 +1112,8 @@ struct SettingsStatusPill: View {
     }
 }
 
-/// 统一设置行图标（现代极简纸墨风格：无彩色方底块，统一 22pt 线性单色图标；
-/// 仅在异常/警示语义时保留红色提示，视觉安静高级）
+/// 设置行图标（还原 0.24.0 定版大厂规格：21pt 线性单色、无底框；
+/// 仅在异常/警示语义时走危险色，视觉安静通透）
 struct SettingsRowIcon: View {
     let symbol: String
     var color: Color? = nil
@@ -1158,14 +1122,14 @@ struct SettingsRowIcon: View {
         if let color, color == .red || color == Palette.danger {
             return Palette.danger
         }
-        return Palette.ink.opacity(0.76)
+        return Palette.inkSecondary
     }
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 16.5, weight: .regular))
+            .font(.system(size: FrameworkIcon.settingsGlyphSize, weight: .regular))
             .foregroundStyle(resolvedColor)
-            .frame(width: 24, height: 24)
+            .frame(width: 28, height: 28)
             .accessibilityHidden(true)
     }
 }
