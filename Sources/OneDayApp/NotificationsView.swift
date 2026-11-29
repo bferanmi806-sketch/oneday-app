@@ -203,7 +203,7 @@ struct NotificationsView: View {
             return String(localized: "通知暂时无法获取")
         }
         if store.historyNotifications.isEmpty {
-            return String(localized: "需要你处理的事项会出现在这里")
+            return String(localized: "Hermes 简报与重要提醒会出现在这里")
         }
         return NotificationDetail.subtitle(unreadCount: unreadCount)
     }
@@ -311,7 +311,7 @@ struct NotificationsView: View {
             ContentUnavailableView(
                 "暂无通知",
                 systemImage: "bell",
-                description: Text("审批结果、监测变化和任务结果会出现在这里")
+                description: Text("Hermes 生成的工作区简报、定时任务进展与系统提醒会出现在这里")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if visibleItems.isEmpty {
@@ -377,27 +377,6 @@ struct NotificationsView: View {
 
     private var notificationList: some View {
         List {
-            Section {
-                NavigationLink {
-                    ACPEditorApprovalView()
-                } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "laptopcomputer.and.iphone", color: .blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("ACP 桌面编辑器远程审批")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("实时批复 VS Code / Cursor / Zed 推送的修改请求")
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 4)
-                }
-                .listRowBackground(Palette.surface)
-            }
-
             ForEach(Array(groups.enumerated()), id: \.element.id) {
                 index, group in
                 Section {
