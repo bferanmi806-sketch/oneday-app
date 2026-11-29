@@ -159,7 +159,7 @@ struct AgentHubView: View {
         HubSegmentInputs(
             connected: true,
             grantsReadbackOK: false,
-            approvalsReadbackOK: false,
+            approvalsReadbackOK: true,
             boxConfigured:
                 KeychainStore.read(account: "box.mcp.key") != nil,
             mailDataSourceAvailable: false
