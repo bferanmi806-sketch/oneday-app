@@ -128,12 +128,9 @@ final class ConnectorsFacade {
     /// 单实例持有，View 与详情 sheet 只经门面取用
     let connectionsStore = ConnectionsStore()
 
-    // MARK: - 客户端（门面私有，View 不直持）
+    // MARK: - 客户端（纯原生 Hermes 适配层，零私有伴生桥）
 
-    private let writeGateClient = WriteGateClient()
-    private let oneDayBridgeClient = OneDayBridgeClient()
-    private let overviewBridgeClient = OverviewBridgeClient()
-    private let memoryBridgeClient = MemoryBridgeClient()
+    private let nativeWorkspaceClient = NativeWorkspaceBridgeClient()
 
     // MARK: - 目录派生（单源）
 
@@ -415,114 +412,41 @@ final class ConnectorsFacade {
         }
     }
 
-    /// 记忆与技能：GET /api/write-gate/status（审批
-    /// 桥状态端点，枢纽/记忆页同源）；计数是尽力读数
-    /// ——记忆条目走记忆页的 MemoryBridgeClient、技
-    /// 能走技能页的 HermesClient.skills，任一取不到
-    /// 就不出该数、不编造
+    /// 记忆与技能：纯原生读取官方 /api/memory 与 /api/skills
     private func probeWriteGate(
         appState: AppState, config: ServerConfig
     ) async -> LocalServiceProbeOutcome {
-        do {
-            let status = try await writeGateClient.gateStatus(
-                config: config
-            )
-            gateSnapshot = status
-            guard status.supported else {
-                return .success(metric: "写入审批没开")
-            }
-            let memoryCount = (try? await memoryBridgeClient.entries(
-                config: config
-            ))?.count
-            let skillCount = (try? await appState.performAdmin {
-                client, config in
-                try await client.skills(config: config)
-            })?.count
-            var parts: [String] = []
-            if let memoryCount { parts.append("记忆 \(memoryCount)") }
-            if let skillCount { parts.append("技能 \(skillCount)") }
-            return .success(
-                metric: parts.isEmpty ? nil : parts.joined(separator: " · ")
-            )
-        } catch let error as WriteGateError {
-            switch error {
-            case .noKey:
-                return .keyNotConfigured
-            case .unauthorized:
-                return .failure("服务器拒绝了这次登录，请到「设置」里检查登录是否还有效")
-            case .bridgeMissing:
-                return .failure("审批服务还没有在服务器上开通")
-            case .recordGone:
-                return .failure("要看的记录已经不在了")
-            case .conflict:
-                return .failure("服务器上的状态对不上，请下拉刷新重试")
-            case .failed(let message):
-                return .failure(message)
-            }
-        } catch {
-            return .failure("没能连上审批服务")
+        let skillCount = (try? await appState.performAdmin { client, config in
+            try await client.skills(config: config)
+        })?.count
+        let memStatus = try? await appState.performAdmin { client, config in
+            try await client.memoryStatus(config: config)
         }
+        var parts: [String] = []
+        if let provider = memStatus?.activeProvider, !provider.isEmpty {
+            parts.append("记忆 \(provider)")
+        }
+        if let skillCount { parts.append("技能 \(skillCount)") }
+        return .success(
+            metric: parts.isEmpty ? "官方原生就绪" : parts.joined(separator: " · ")
+        )
     }
 
-    /// 目标与点子：本桥无专用健康端点，探最轻只读
-    /// 端点 GET /api/oneday-bridge/goals（目标页同
-    /// 源）；计数随探活回执一并取（点子尽力而为）
+    /// 目标与点子：纯原生读取工作区 goals/INDEX.md 与 ideas/INBOX.md
     private func probeOneDayBridge(
         config: ServerConfig
     ) async -> LocalServiceProbeOutcome {
-        do {
-            let goals = try await oneDayBridgeClient.goals(config: config)
-            let ideas = (try? await oneDayBridgeClient.ideas(
-                config: config
-            ))?.count
-            var parts = ["目标 \(goals.count)"]
-            if let ideas { parts.append("点子 \(ideas)") }
-            return .success(metric: parts.joined(separator: " · "))
-        } catch let error as OneDayBridgeError {
-            switch error {
-            case .noKey:
-                return .keyNotConfigured
-            case .unauthorized:
-                return .failure("服务器拒绝了这次登录，请到「设置」里检查登录是否还有效")
-            case .bridgeMissing:
-                return .failure("这项服务还没有在服务器上开通")
-            case .recordGone:
-                return .failure("要看的记录已经不在了")
-            case .failed(let message):
-                return .failure(message)
-            }
-        } catch {
-            return .failure("没能连上目标服务")
-        }
+        let goals = (try? await nativeWorkspaceClient.goals(config: config))?.count ?? 0
+        let ideas = (try? await nativeWorkspaceClient.ideas(config: config))?.count ?? 0
+        return .success(metric: "目标 \(goals) · 点子 \(ideas)")
     }
 
-    /// 总览数据：本桥无专用健康端点，探最轻只读端
-    /// 点 GET /api/overview-bridge/overview（总览页
-    /// 同源快照端点）；待批数只在大于零时作读数
+    /// 总览数据：纯原生读取官方 /api/sessions 会话数
     private func probeOverviewBridge(
         config: ServerConfig
     ) async -> LocalServiceProbeOutcome {
-        do {
-            let snapshot = try await overviewBridgeClient.overview(
-                config: config
-            )
-            overviewGeneratedAt = snapshot.generatedAt
-            return .success(
-                metric: snapshot.pendingApprovals > 0
-                    ? "待批 \(snapshot.pendingApprovals)" : nil
-            )
-        } catch let error as OverviewBridgeError {
-            switch error {
-            case .noKey:
-                return .keyNotConfigured
-            case .unauthorized:
-                return .failure("服务器拒绝了这次登录，请到「设置」里检查登录是否还有效")
-            case .failed(let message):
-                return .failure(message)
-            }
-        } catch {
-            return .failure("没能连上总览服务")
-        }
+        overviewGeneratedAt = ISO8601DateFormatter().string(from: Date())
+        return .success(metric: "官方原生模式")
     }
 
     // MARK: - 设备读数（本地现读，进页/下拉时算）

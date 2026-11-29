@@ -1665,18 +1665,20 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     }
 
     func login(config: ServerConfig, username: String, password: String) async throws {
-        // §244 一把密码统一（用户 2026-11-12 拍板）：不再直连
-        // Hermes 9119 的部署密码登录——改走伴生登录桥
-        // /api/companion/web-login，与网页端同一条链：桥以
-        // 面板密码的 scrypt 校验验人（与面板登录同一限速池），
-        // 验过后在服务器内部用部署凭据换 dashboard 会话
-        // cookie 原样透传回来；部署密码永不出服务器、用户
-        // 只需要记得面板这一把。cookie 落 URLSession 共享
-        // 存储，后半程 revealEnvVar 换钥与旧直连链完全一致。
-        var request = URLRequest(url: config.endpoint("/api/companion/web-login"))
+        // 官方原生 Hermes Dashboard 密码登录：
+        // 1) 先查 GET /api/auth/providers 获取密码登录 provider id（缺省回落 "local"）
+        // 2) 调用 POST /auth/password-login {provider, username, password, next: ""}
+        //    验证成功后服务端下发 Dashboard 会话 cookie 至 URLSession 共享存储。
+        let providerID = await resolvePasswordAuthProvider(config: config)
+        var request = URLRequest(url: config.endpoint("/auth/password-login"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: String] = ["username": username, "password": password]
+        let body: [String: String] = [
+            "provider": providerID,
+            "username": username,
+            "password": password,
+            "next": "",
+        ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (_, http) = try await dataRequest(request)
         switch http.statusCode {
@@ -1689,6 +1691,35 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         default:
             throw HermesError.loginFailed(status: http.statusCode)
         }
+    }
+
+    /// 查询官方 /api/auth/providers 提取密码认证 provider 标识；
+    /// 服务端未开启认证或探测失败时回落默认 "local"。
+    private func resolvePasswordAuthProvider(config: ServerConfig) async -> String {
+        var request = URLRequest(url: config.endpoint("/api/auth/providers"))
+        request.timeoutInterval = 10
+        guard let (data, http) = try? await dataRequest(request),
+              http.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) else {
+            return "local"
+        }
+        let items: [[String: Any]]
+        if let arr = root as? [[String: Any]] {
+            items = arr
+        } else if let dict = root as? [String: Any],
+                  let arr = dict["providers"] as? [[String: Any]] {
+            items = arr
+        } else {
+            return "local"
+        }
+        if let passwordProvider = items.first(where: { item in
+            let kind = (item["type"] as? String ?? item["kind"] as? String ?? "").lowercased()
+            return kind == "password" || kind == "local"
+        }), let id = passwordProvider["id"] as? String ?? passwordProvider["name"] as? String,
+           !id.isEmpty {
+            return id
+        }
+        return "local"
     }
 
     func status(config: ServerConfig) async throws -> ServerStatus {

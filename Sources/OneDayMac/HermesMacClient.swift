@@ -80,19 +80,24 @@ struct HermesMacClient: Sendable {
         }
     }
 
-    /// 探活二：POST /api/companion/web-login 验面板密码
-    /// （桥在服务器内部换 dashboard 会话 cookie 原样透
-    /// 传，部署密码永不出服务器）
+    /// 探活二：官方原生 Hermes Dashboard 密码登录
+    /// （先查 GET /api/auth/providers，再调 POST /auth/password-login）
     func login(config: ServerConfig, username: String, password: String) async throws {
+        let providerID = await resolvePasswordAuthProvider(config: config)
         var request = URLRequest(
-            url: config.endpoint("/api/companion/web-login")
+            url: config.endpoint("/auth/password-login")
         )
         request.httpMethod = "POST"
         request.setValue(
             "application/json", forHTTPHeaderField: "Content-Type"
         )
         request.httpBody = try JSONSerialization.data(
-            withJSONObject: ["username": username, "password": password]
+            withJSONObject: [
+                "provider": providerID,
+                "username": username,
+                "password": password,
+                "next": "",
+            ]
         )
         let (_, http) = try await dataRequest(request)
         switch http.statusCode {
@@ -105,6 +110,33 @@ struct HermesMacClient: Sendable {
         default:
             throw HermesError.loginFailed(status: http.statusCode)
         }
+    }
+
+    private func resolvePasswordAuthProvider(config: ServerConfig) async -> String {
+        var request = URLRequest(url: config.endpoint("/api/auth/providers"))
+        request.timeoutInterval = 10
+        guard let (data, http) = try? await dataRequest(request),
+              http.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) else {
+            return "local"
+        }
+        let items: [[String: Any]]
+        if let arr = root as? [[String: Any]] {
+            items = arr
+        } else if let dict = root as? [String: Any],
+                  let arr = dict["providers"] as? [[String: Any]] {
+            items = arr
+        } else {
+            return "local"
+        }
+        if let provider = items.first(where: { item in
+            let kind = (item["type"] as? String ?? item["kind"] as? String ?? "").lowercased()
+            return kind == "password" || kind == "local"
+        }), let id = provider["id"] as? String ?? provider["name"] as? String,
+           !id.isEmpty {
+            return id
+        }
+        return "local"
     }
 
     /// 换钥：POST /api/env/reveal {key} → 明文（响应形

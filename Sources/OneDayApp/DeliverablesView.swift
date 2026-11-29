@@ -42,8 +42,7 @@ struct DeliverablesView: View {
     // 动效走令牌＋resolved 出口（0.25.0 起本面口径）
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 文件库聚合读面客户端（A-06）：聚合集唯一来源
-    private let bridgeClient = OneDayBridgeClient()
+    /// 纯原生模式：文件下载直连官方 /api/files/download
 
     /// §452 定版③：类别筛选片（全部/文档/图片/影
     /// 音/其他）——文件/影音分段退役，单列表单源
@@ -1230,13 +1229,6 @@ struct DeliverablesView: View {
     private func fetchData(
         _ entry: WorkspaceFileEntry
     ) async throws -> Data {
-        if let deliveryID = entry.deliveryID,
-           let config = appState.config,
-           let data = try? await bridgeClient.deliveryContent(
-               config: config, id: deliveryID
-           ) {
-            return data
-        }
         return try await appState.performAdmin { client, config in
             try await client.fileData(config: config, path: entry.path)
         }

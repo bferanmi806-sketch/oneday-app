@@ -147,27 +147,14 @@ final class DeviceSessionController {
 
     // MARK: - 生命周期（RootView 驱动）
 
-    /// 进前台/连接成立时调：有配置才动，演示模式不发网络
+    /// 纯原生 Hermes 模式：进前台仅刷新本机权限状态，不再向已废除的 /api/device-bridge 注册会话轮询。
     func activate(config: ServerConfig?, isDemo: Bool) {
         guard !isDemo, let config else { return }
         self.config = config
         refreshPermissions()
-        // 通知状态只有异步读法：进前台补刷一次真状
-        // 态回填缓存，变了 refreshPermissions 会带着
-        // 重注册（§113 登记的出入落点之一）
         Task {
             await NotificationEngine.readSystemState()
             refreshPermissions()
-        }
-        if machine.phase == .offline {
-            _ = machine.handle(.startRequested)
-            beginRegister()
-        }
-        // §244 P-3：回前台扫一遍留着的授权卡——去设
-        // 置改完权限/开关回来，卡点已清的自动续办
-        Task { [weak self] in
-            guard let self else { return }
-            await self.permissionFlow.checkResumes(host: self)
         }
     }
 

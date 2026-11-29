@@ -976,14 +976,6 @@ struct FileOpenContent: View {
     /// 路，见 FileMetadataStore）
     private func fetchBytes() async throws -> Data {
         if let downloadedData { return downloadedData }
-        if let deliveryID = target.deliveryID,
-           let config = appState.config,
-           let data = try? await OneDayBridgeClient().deliveryContent(
-               config: config, id: deliveryID
-           ) {
-            downloadedData = data
-            return data
-        }
         let data = try await appState.performAdmin {
             client, config in
             try await client.fileData(

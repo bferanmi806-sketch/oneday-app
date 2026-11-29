@@ -38,41 +38,11 @@ final class CompanionFrontClient: @unchecked Sendable {
     // MARK: - 伴生探测（桥-1 归位：探针本属 front 面，
     // 自 LedgerBridgeClient 迁回，行为逐项保真）
 
-    /// GET /api/companion/info（服务器根下、front 面）：
-    /// 不抛错——任何失败都是一种探测结果，调用方据此
-    /// 组织说明文案
+    /// 纯原生 Hermes 模式：不再探测已废除的 /api/companion/info
     func probeCompanion(
         config: ServerConfig
     ) async -> CompanionProbe {
-        let request: URLRequest
-        do {
-            var made = try base.makeRequest(
-                config: config, fullPath: "/api/companion/info",
-                method: "GET"
-            )
-            made.timeoutInterval = 10
-            request = made
-        } catch {
-            return .unreachable
-        }
-        do {
-            let (data, http) = try await base.performRaw(request)
-            switch http.statusCode {
-            case 200:
-                if let info = try? base.decoder.decode(
-                    CompanionInfo.self, from: data
-                ) {
-                    return .detected(info)
-                }
-                return .unreadable(200)
-            case 404:
-                return .missing
-            default:
-                return .unreadable(http.statusCode)
-            }
-        } catch {
-            return .unreachable
-        }
+        return .missing
     }
 
     // MARK: - 连接记录（云电脑配置面）
@@ -232,47 +202,11 @@ final class CompanionFrontClient: @unchecked Sendable {
 
     // MARK: - 网关渠道（只读，管理面）
 
-    /// GET /api/companion/gateway-channels：2026-11-11
-    /// 实测该面未开通（404）——返回 .faceMissing 与读
-    /// 失败分开，UI 如实露面（GatewayChannelsFace 口径）
+    /// 纯原生 Hermes 模式：不再请求已废除的 /api/companion/gateway-channels
     func gatewayChannels(
         config: ServerConfig
     ) async -> GatewayChannelsFace {
-        guard let stored = base.bridgeKey, !stored.isEmpty else {
-            return .failed(L10n.string("还没有登录凭据，读不到网关渠道。"))
-        }
-        _ = stored
-        var request: URLRequest
-        do {
-            request = try base.makeRequest(
-                config: config,
-                fullPath: "/api/companion/gateway-channels",
-                method: "GET"
-            )
-        } catch {
-            return .failed(L10n.string("网关渠道读取失败，请稍后再试。"))
-        }
-        request.timeoutInterval = 10
-        do {
-            let (data, http) = try await base.performRaw(request)
-            switch http.statusCode {
-            case 200:
-                if let decoded = try? decoder.decode(
-                    GatewayChannelsResponse.self, from: data
-                ) {
-                    return .ready(decoded.channels)
-                }
-                return .failed(L10n.string("网关渠道的返回格式无法识别。"))
-            case 404:
-                return .faceMissing
-            case 401:
-                return .failed(L10n.string("登录凭据被拒绝，读不到网关渠道。"))
-            default:
-                return .failed(L10n.format("网关渠道读取失败（%@）。", String(http.statusCode)))
-            }
-        } catch {
-            return .failed(L10n.string("网关渠道读取失败，请稍后再试。"))
-        }
+        return .faceMissing
     }
 
     // MARK: - 请求底座（基座代行，本类只给状态口径）

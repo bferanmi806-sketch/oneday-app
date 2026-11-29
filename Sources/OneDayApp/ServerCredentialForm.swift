@@ -10,17 +10,30 @@ import SwiftUI
 /// 此聚焦归本件自持、两页同口径。
 struct ServerAddressFieldRow: View {
     @Binding var text: String
-    var placeholder: String = "https://hermes.didichou.site"
+    var placeholder: String = "https://hermes.example.com"
 
     @FocusState private var isFocused: Bool
 
     var body: some View {
         FieldRow(label: "服务器地址", isActive: isFocused) {
-            TextField(placeholder, text: $text)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($isFocused)
+            HStack(spacing: OneDayMetrics.spacingXS) {
+                TextField(placeholder, text: $text)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($isFocused)
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清空服务器地址")
+                }
+            }
         }
     }
 }

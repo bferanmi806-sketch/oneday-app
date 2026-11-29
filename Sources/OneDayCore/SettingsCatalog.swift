@@ -299,18 +299,7 @@ public enum SettingsCatalog {
             keywords: ["服务器地址", "密钥", "连接", "server"],
             destination: .serverDetail, segment: .server
         ),
-        // 添加设备（配对一期，台账 153/160）：已登录
-        // 侧出码面。台账 198 收敛 S13：连接引导属性，
-        // 自维护尾段迁服务器段、紧随当前服务器；§450
-        // 收纳：一次性引导不占根行——根页不再平铺，入
-        // 口收进「当前服务器」页内，本条目仅搜索可达
-        SettingsCatalogEntry(
-            id: "addDevice", group: .serverAndWorkspace,
-            title: "添加设备",
-            summary: "生成认领二维码，让新设备扫码连上这台服务器",
-            keywords: ["添加设备", "扫码", "二维码", "配对", "新设备", "enroll", "pairing", "qr"],
-            destination: .addDevice, showsInBrowse: false, segment: .server
-        ),
+        // 官方原生 Hermes 不支持私有扫码认领（/v1/enrollment），已移除 addDevice 搜索项
         // 设备配对（原名「平台用户配对」，§450 去黑
         // 话改名；H5，台账 35，DESIGN §359）：与添加
         // 设备同属「准入」语义但管辖不同（设备入驻

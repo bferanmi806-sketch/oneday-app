@@ -1,30 +1,12 @@
-import AVFoundation
 import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 引导线（欢迎／登录／连接中／成功／通知／帮助六面，
-/// 蓝本＝用户 2026-11-11 亲递原型 oneday-prototype.html；
-/// 本版覆盖 0.6.0 直登单卡面貌）。2026-11-21 引导小包
-/// （nanoMuse 引导线学习，§335）：欢迎面改分叉版式
-/// （连接已有服务器／部署新服务器两路＋细字讲清关
-/// 系）、成功与聊天之间插入通知权限段（模板在 Core
-/// NotificationGuideSegment，按 needed() 判定出现、
-/// 已决定自动跳过）。与原型的口径差（定版优
-/// 先）：①登录一步制——原型密码登录是「面板验证→再填
-/// 密钥」两步，与「用户只持一把凭据」定版冲突，已改：
-/// 密码（Hermes 面板账号＋密码）验证通过后由服务端
-/// /api/env/reveal 下发登录密钥，App 一步连上（链路见
-/// AppState.connectWithPassword）；密钥登录保留作后门
-/// 单步。②连接中四步全部真检查、状态来自真实请求
-/// （原型是定时演示动画）。③成功面数据全取本次实测、
-/// 取不到不显示。
-///
-/// 出现时机：根层只在 phase == .needsConnection 呈现
-/// 本面（首启未连接／断开后），已连接直进主界面，与
-/// 现行连接态判定同口径。连接全过先落 Keychain 并停
-/// 在成功面，「开始聊天」才 activatePreparedConnection
-/// 进主界面。
+/// 大厂级纯原生 Hermes 引导连接线（欢迎 / 登录 / 连接中 / 成功 / 通知 / 帮助）。
+/// 仅保留官方 Hermes 原生支持的两种认证方式：
+/// 1. 密码登录：走官方 Dashboard `POST /auth/password-login`，验过后自动换取 `API_SERVER_KEY`；
+/// 2. 密钥登录：直接使用官方 Gateway `API_SERVER_KEY` Bearer 凭据。
+/// 已移除非官方私有扫码认领（`/v1/enrollment/claim`）及预填示例网址。
 struct ConnectView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,13 +17,7 @@ struct ConnectView: View {
     }
 
     private enum LoginMode: String, CaseIterable {
-        case password, key, scan
-    }
-
-    /// 扫码认领阶段（配对一期）：idle 待扫／claiming
-    /// 认领请求在飞／denied 相机权限已拒绝（降级文案）
-    private enum ScanPhase {
-        case idle, claiming, denied
+        case password, key
     }
 
     private enum StepState {
@@ -49,11 +25,10 @@ struct ConnectView: View {
     }
 
     @State private var page: Page = .welcome
-    /// 帮助面的返回落点（欢迎/登录/失败面三处都能进帮助，
-    /// 回去要回原处，不许一律弹回登录）
     @State private var helpReturn: Page = .login
     @State private var mode: LoginMode = .password
-    @State private var serverText = "https://your-hermes.example.com"
+    /// 默认留空，示例地址仅作为输入框 placeholder 展示，避免用户手动删除
+    @State private var serverText = ""
     @State private var username = ""
     @State private var password = ""
     @State private var apiKey = ""
@@ -61,15 +36,7 @@ struct ConnectView: View {
     @State private var stepStates: [OnboardingStep: StepState] = [:]
     @State private var failure: OnboardingFailure?
     @State private var serviceInfo: ConnectionServiceInfo?
-    @State private var scanPhase: ScanPhase = .idle
-    /// 通知授权真状态（成功面出现时现读；nil＝还没
-    /// 读到，按「段不需要」呈现，读到后自动改判——
-    /// needed() 判定走 Core OnboardingGuide 单源）
     @State private var notificationState: DevicePermissionState?
-    @State private var showScanner = false
-    /// 连接自检深链（H13，DESIGN §357）：失败面出口
-    /// ——对着刚填的候选地址（＋密钥模式下已填的密钥）
-    /// 跑一轮只读自检，逐项看卡在哪一层
     @State private var showSelfCheck = false
     @State private var isConnecting = false
     @State private var connectionConfirmed = false
@@ -77,12 +44,14 @@ struct ConnectView: View {
 
     private var canSubmit: Bool {
         guard !isConnecting,
-              !serverText.trimmingCharacters(in: .whitespaces).isEmpty
+              !serverText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return false }
         switch mode {
-        case .password: return !username.isEmpty && !password.isEmpty
-        case .key: return !apiKey.isEmpty
-        case .scan: return false  // 扫码走认领流、不经底部提交钮
+        case .password:
+            return !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !password.isEmpty
+        case .key:
+            return !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
@@ -99,22 +68,30 @@ struct ConnectView: View {
                 }
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.bottom, OneDayMetrics.spacingL)
+            .padding(.bottom, OneDayMetrics.spacingXL)
             .opacity(appeared ? 1 : 0)
-            .offset(y: appeared || reduceMotion ? 0 : 6)
+            .offset(y: appeared || reduceMotion ? 0 : 8)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Palette.pageBG)
+        .background(Palette.pageBG.ignoresSafeArea())
         .onAppear {
             if DemoMode.current == .connectPage {
-                // 演示态预填全是占位假串、不含真实凭据
+                serverText = "https://your-hermes.example.com"
                 username = "admin"
                 password = "demo-password"
                 apiKey = "demo-api-key"
-            } else if let stored = appState.config?.username
-                ?? KeychainStore.read(account: CredentialKey.username),
-               !stored.isEmpty {
-                username = stored
+            } else {
+                if serverText.isEmpty,
+                   let savedBase = appState.config?.baseString,
+                   !savedBase.isEmpty {
+                    serverText = savedBase
+                }
+                if username.isEmpty,
+                   let stored = appState.config?.username
+                    ?? KeychainStore.read(account: CredentialKey.username),
+                   !stored.isEmpty {
+                    username = stored
+                }
             }
             withAnimation(
                 MotionTokens.resolved(
@@ -123,29 +100,6 @@ struct ConnectView: View {
             ) {
                 appeared = true
             }
-        }
-        .sheet(isPresented: $showScanner) {
-            NavigationStack {
-                QRScannerView(
-                    onCode: { raw in
-                        showScanner = false
-                        handleScanned(raw)
-                    },
-                    onUnavailable: {
-                        showScanner = false
-                        formError = "这台设备上用不了相机。可以改用密码或密钥登录。"
-                    }
-                )
-                .ignoresSafeArea()
-                .navigationTitle("扫码连接")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showScanner = false }
-                    }
-                }
-            }
-            .fullscreenPopBridge()
         }
         .sheet(isPresented: $showSelfCheck) {
             NavigationStack {
@@ -159,8 +113,6 @@ struct ConnectView: View {
             .fullscreenPopBridge()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            // 通知段里去系统设置开完回来：现读真状态
-            // 刷新段面（已开启即翻成确认态，不重走请求）
             guard newPhase == .active, page == .notifications else {
                 return
             }
@@ -171,41 +123,46 @@ struct ConnectView: View {
         }
     }
 
-    // MARK: - 欢迎面（大厂标准：品牌主视觉 + 三条核心价值 + 底部主次操作区）
+    // MARK: - 欢迎页（大厂标准：极简品牌 Hero + 三大核心特性 + 主次 CTA）
 
     private var welcomePage: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .center, spacing: OneDayMetrics.spacingM) {
                 welcomeBrandMark
 
-                VStack(spacing: OneDayMetrics.spacingXS) {
+                VStack(spacing: OneDayMetrics.spacingS) {
                     Text("欢迎使用 OneDay")
-                        .font(.largeTitle.weight(.bold))
+                        .font(.system(size: 32, weight: .bold, design: .default))
+                        .tracking(-0.4)
                         .foregroundStyle(Palette.ink)
-                    Text("连接你自己的 Hermes 服务，随时随地协作。")
+                    Text("直连你自己的官方 Hermes 智能体，\n对话、动态、点子、目标与文件全链路掌控。")
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                         .multilineTextAlignment(.center)
+                        .lineSpacing(3)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, OneDayMetrics.spacingXXL + 8)
+            .padding(.top, OneDayMetrics.spacingXXL + 12)
 
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingL) {
                 welcomePillar(
-                    symbol: "lock.shield",
+                    symbol: "lock.shield.fill",
+                    tint: Palette.tintSkyInk,
                     title: "数据完全归你所有",
-                    detail: "直连自部署服务端，凭据仅存本机钥匙串，不经任何第三方。"
+                    detail: "直连你的官方 Hermes 服务器，账号密码与密钥仅存于本机钥匙串，不经任何中转。"
                 )
                 welcomePillar(
-                    symbol: "bolt.horizontal.circle",
-                    title: "后台持续执行",
-                    detail: "复杂任务在服务端跑完，锁屏或切换对话也不会中断。"
+                    symbol: "sparkles.rectangle.stack.fill",
+                    tint: Palette.tintLavenderInk,
+                    title: "后台长时自主运行",
+                    detail: "复杂任务与定时简报在服务端持续执行，锁屏或切出应用都不会中断。"
                 )
                 welcomePillar(
-                    symbol: "checkmark.seal",
-                    title: "关键写入先经你批准",
-                    detail: "外部访问与重要修改都会先弹出确认，掌控权始终在你手里。"
+                    symbol: "waveform.and.mic",
+                    tint: Palette.tintGreenInk,
+                    title: "随身语音与多端同步",
+                    detail: "全双工语音通话、工作区文件预览与多配置分身，随时随地无缝衔接。"
                 )
             }
             .padding(.vertical, OneDayMetrics.spacingL)
@@ -217,18 +174,33 @@ struct ConnectView: View {
                     style: .continuous
                 )
             )
-            .padding(.top, OneDayMetrics.spacingXL)
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: OneDayMetrics.containerCorner,
+                    style: .continuous
+                )
+                .stroke(Palette.hairline, lineWidth: 0.5)
+            }
+            .padding(.top, OneDayMetrics.spacingXL + 4)
 
             VStack(spacing: OneDayMetrics.spacingS) {
-                Button("连接我的服务器") { page = .login }
-                    .accessibilityIdentifier("connect.existingServer")
-                    .buttonStyle(.odPrimary)
+                Button {
+                    withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                        page = .login
+                    }
+                } label: {
+                    Text("连接我的 Hermes")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .accessibilityIdentifier("connect.existingServer")
+                .buttonStyle(.odPrimary)
 
                 Button {
                     helpReturn = .welcome
                     page = .help
                 } label: {
-                    Text("还没有服务器？了解部署")
+                    Text("还没有部署 Hermes？查看官方指南")
                         .font(.callout.weight(.medium))
                         .foregroundStyle(Palette.primary)
                         .frame(maxWidth: .infinity)
@@ -236,46 +208,49 @@ struct ConnectView: View {
                 }
                 .buttonStyle(.odPressable)
             }
-            .padding(.top, OneDayMetrics.spacingXL + 8)
+            .padding(.top, OneDayMetrics.spacingXL + 10)
         }
     }
 
-    /// 大厂标准欢迎页品牌标识：优先使用真实桌面 App 图标（圆角矩形 + 轻阴影），
-    /// 图标不可用时回落极简几何品牌徽标，不使用具体宠物/角色照片。
     @ViewBuilder
     private var welcomeBrandMark: some View {
         if AppIconBitmap.image != nil {
-            AppIconView(size: 80, cornerRadius: 20)
+            AppIconView(size: 84, cornerRadius: 22)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(Palette.hairline, lineWidth: 0.5)
                 }
-                .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
+                .shadow(color: .black.opacity(0.10), radius: 18, y: 8)
         } else {
             ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(Palette.primary.gradient)
-                    .frame(width: 80, height: 80)
+                    .frame(width: 84, height: 84)
                 Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 36, weight: .semibold))
                     .foregroundStyle(.white)
             }
-            .shadow(color: Palette.primary.opacity(0.24), radius: 16, y: 6)
+            .shadow(color: Palette.primary.opacity(0.24), radius: 18, y: 8)
             .accessibilityHidden(true)
         }
     }
 
     private func welcomePillar(
         symbol: String,
+        tint: Color,
         title: String,
         detail: String
     ) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
             Image(systemName: symbol)
-                .font(.system(size: 22, weight: .regular))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Palette.primary)
-                .frame(width: 28, height: 28)
+                .font(.system(size: 18, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(
+                    tint.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                )
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -286,29 +261,31 @@ struct ConnectView: View {
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2)
             }
         }
     }
 
-    // MARK: - 登录面
+    // MARK: - 登录页（纯官方双模式：密码登录 / 密钥登录）
 
     private var loginPage: some View {
         VStack(alignment: .leading, spacing: 0) {
             backButton("欢迎") { page = .welcome }
                 .disabled(isConnecting)
-            Text("连接你的服务器")
-                .font(.largeTitle.weight(.bold))
+
+            Text("连接 Hermes 服务器")
+                .font(.system(size: 30, weight: .bold))
+                .tracking(-0.3)
                 .foregroundStyle(Palette.ink)
                 .padding(.top, OneDayMetrics.spacingS)
-            Text("OneDay 不提供账号体系，你的数据只在你的服务器上。")
-                .font(.callout)
+            Text("输入你的服务器地址与官方凭据，所有数据仅保存在你的服务器上。")
+                .font(.subheadline)
                 .foregroundStyle(Palette.inkSecondary)
-                .padding(.top, OneDayMetrics.spacingS)
+                .padding(.top, OneDayMetrics.spacingXS)
 
             Picker("登录方式", selection: $mode) {
                 Text("密码登录").tag(LoginMode.password)
                 Text("密钥登录").tag(LoginMode.key)
-                Text("扫码").tag(LoginMode.scan)
             }
             .pickerStyle(.segmented)
             .disabled(isConnecting)
@@ -321,45 +298,47 @@ struct ConnectView: View {
             Group {
                 if mode == .password {
                     passwordFields
-                } else if mode == .key {
-                    keyFields
                 } else {
-                    scanFields
+                    keyFields
                 }
             }
             .disabled(isConnecting)
             .padding(.top, OneDayMetrics.spacingL)
 
-            if mode == .password {
-                noticeRow(
-                    "密码只用来验证你的身份。验证通过后，服务器会把登录密钥交给 App 保管，你不用再填第二遍。"
-                )
-                .padding(.top, OneDayMetrics.spacingM)
-            }
+            noticeRow(
+                mode == .password
+                    ? "使用 Hermes Web 面板的账号与密码登录。验证通过后，App 会自动换取 API 密钥并安全存入本机钥匙串。"
+                    : "使用 Hermes 网关的 API_SERVER_KEY 直接连接，适合仅开启 API 网关或自动化部署的场景。"
+            )
+            .padding(.top, OneDayMetrics.spacingM)
 
             if let formError {
                 InlineError(formError)
                     .padding(.top, OneDayMetrics.spacingM)
             }
 
-            if mode != .scan {
-                connectionButton
-                    .padding(.top, OneDayMetrics.spacingXL)
-                if isConnecting, !connectionConfirmed {
-                    stepsList.padding(.top, OneDayMetrics.spacingM)
-                }
-                if failure != nil, !isConnecting {
-                    Button("查看连接自检") { showSelfCheck = true }
-                        .padding(.top, OneDayMetrics.spacingM)
-                }
+            connectionButton
+                .padding(.top, OneDayMetrics.spacingXL)
+
+            if isConnecting, !connectionConfirmed {
+                stepsList.padding(.top, OneDayMetrics.spacingM)
+            }
+            if failure != nil, !isConnecting {
+                Button("查看连接自检") { showSelfCheck = true }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: OneDayMetrics.minTapTarget)
+                    .padding(.top, OneDayMetrics.spacingS)
             }
 
-            Button("需要帮助？") { helpReturn = .login; page = .help }
+            Button("连接遇到问题？查看帮助") { helpReturn = .login; page = .help }
                 .disabled(isConnecting)
                 .font(.callout)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(Palette.inkSecondary)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.minTapTarget)
+                .padding(.top, OneDayMetrics.spacingXS)
         }
     }
 
@@ -399,20 +378,18 @@ struct ConnectView: View {
         .accessibilityLabel(L10n.string(connectionConfirmed ? "连接成功" : isConnecting ? "正在连接" : title))
     }
 
-    // 地址/秘密字段走共用件（台账 198 收敛 S3：
-    // ServerCredentialForm，与服务器详情页同一份）
     private var passwordFields: some View {
         VStack(spacing: 0) {
             ServerAddressFieldRow(text: $serverText)
             GroupDivider()
             ServerSecretFieldRow(
                 label: "账号", text: $username,
-                placeholder: "输入账号"
+                placeholder: "面板登录账号"
             )
             GroupDivider()
             ServerSecretFieldRow(
                 label: "密码", text: $password,
-                placeholder: "输入密码"
+                placeholder: "面板登录密码"
             )
         }
         .odGroup()
@@ -424,118 +401,22 @@ struct ConnectView: View {
             GroupDivider()
             ServerSecretFieldRow(
                 label: "密钥", text: $apiKey,
-                placeholder: "Hermes 的登录密钥",
+                placeholder: "输入 API_SERVER_KEY",
                 demoObscured: DemoMode.current == .connectPage
             )
         }
         .odGroup()
     }
 
-    /// 扫码字段区（配对一期）：说明＋扫码主按钮＋权
-    /// 限降级文案。认领成功后回填地址/密钥、转密钥
-    /// 模式走 submit() 既有四步流水线——连接状态不
-    /// 在本面另立账
-    private var scanFields: some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
-            noticeRow(
-                "在已经连好的手机或电脑上打开 OneDay，进「设置 → 添加设备」生成认领二维码，对准扫一下就连上，不用手填地址和密钥。二维码 5 分钟内有效、只能用一次。"
-            )
-            if scanPhase == .denied {
-                InlineError(
-                    "相机权限没开。去系统「设置 → OneDay」里打开相机，再回来扫码；也可以改用密码或密钥登录。"
-                )
-            }
-            Button {
-                beginScan()
-            } label: {
-                if scanPhase == .claiming {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在认领…")
-                    }
-                    .frame(maxWidth: .infinity)
-                } else {
-                    Text("打开相机扫码")
-                }
-            }
-            .buttonStyle(.odPrimary)
-            .disabled(scanPhase == .claiming)
-        }
-    }
-
-    /// 扫码入口（授权铁律）：先同步读相机授权状态
-    /// ——已授权直达取景、已拒绝只给降级文案，只有
-    /// 未决定才发那一次请求（承接见 CameraPermissionGate）
-    private func beginScan() {
-        formError = nil
-        scanPhase = .idle
-        switch CameraPermissionGate.currentStatus() {
-        case .authorized:
-            showScanner = true
-        case .notDetermined:
-            Task {
-                if await CameraPermissionGate.requestAccess() {
-                    showScanner = true
-                } else {
-                    scanPhase = .denied
-                }
-            }
-        case .denied, .restricted:
-            scanPhase = .denied
-        @unknown default:
-            scanPhase = .denied
-        }
-    }
-
-    /// 扫码认领：载荷先在 Core 验形，认领走网关公
-    /// 开端点（码即凭据）；回执指纹必须与二维码所
-    /// 带指纹对上，才把地址＋密钥回填表单、转密钥
-    /// 模式走既有四步流水线（submit 单路）
-    private func handleScanned(_ raw: String) {
-        guard let payload = EnrollmentPayload.parse(raw) else {
-            formError = "这不是 OneDay 的连接二维码。在已登录的设备上打开「设置 → 添加设备」生成一个，再扫一次。"
-            Haptics.error()
-            return
-        }
-        scanPhase = .claiming
-        Task {
-            do {
-                let claim = try await appState.client.claimEnrollment(
-                    config: payload.config, code: payload.code
-                )
-                guard claim.fingerprint == payload.fingerprint else {
-                    scanPhase = .idle
-                    formError = "二维码和服务器对不上：认领回来的不是出码的那台服务器。这次连接没有继续。"
-                    Haptics.error()
-                    return
-                }
-                serverText = payload.config.baseString
-                apiKey = claim.apiKey
-                mode = .key
-                scanPhase = .idle
-                submit()
-            } catch let error as HermesError {
-                scanPhase = .idle
-                formError = error.userMessage
-                Haptics.error()
-            } catch {
-                scanPhase = .idle
-                formError = OnboardingFailure(
-                    step: .serviceInfo, kind: .other
-                ).advice()
-                Haptics.error()
-            }
-        }
-    }
-
     private func noticeRow(_ text: String) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-            Image(systemName: "info.circle")
+            Image(systemName: "info.circle.fill")
                 .font(.system(size: FrameworkIcon.composerGlyphSize))
                 .foregroundStyle(Palette.primary)
             Text(L10n.string(text))
                 .font(.caption)
                 .foregroundStyle(Palette.inkSecondary)
+                .lineSpacing(2)
         }
         .padding(OneDayMetrics.spacingM)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -562,7 +443,7 @@ struct ConnectView: View {
         }
     }
 
-    // MARK: - 连接中面（四步真检查＋失败分面）
+    // MARK: - 连接中页（四步真实检查）
 
     private var connectingPage: some View {
         Group {
@@ -574,7 +455,7 @@ struct ConnectView: View {
                     Text("正在连接")
                         .font(.largeTitle.weight(.bold))
                         .foregroundStyle(Palette.ink)
-                    Text("正在确认这台服务器可以安全使用。")
+                    Text("正在确认这台 Hermes 服务器可以安全使用。")
                         .font(.callout)
                         .foregroundStyle(Palette.inkSecondary)
                         .padding(.top, OneDayMetrics.spacingS)
@@ -617,7 +498,7 @@ struct ConnectView: View {
                             .foregroundStyle(Palette.danger)
                     case .active:
                         Text(mode == .password && step == .serviceInfo
-                            ? "换取登录密钥"
+                            ? "换取 API 密钥"
                             : "检查中")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
@@ -653,9 +534,6 @@ struct ConnectView: View {
         }
     }
 
-    /// 失败面（按型分面）：四出口恒在——重新连接／修改
-    /// 连接信息／查看连接帮助／查看连接自检（H13 深链，
-    /// DESIGN §357：对候选地址跑一轮只读探活逐项定位）
     private func failureFace(_ failure: OnboardingFailure) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             orb(systemImage: "exclamationmark.triangle", isDanger: true)
@@ -692,10 +570,6 @@ struct ConnectView: View {
         .padding(.top, OneDayMetrics.spacingXXL)
     }
 
-    /// 自检深链的探针目标：候选地址按表单原文归一化
-    /// （与提交时同式）；密钥只在密钥模式且已填时带
-    /// 上——密码模式此阶段还没有 API 密钥，带鉴权面
-    /// 在自检里如实显未探
     private var selfCheckTarget: ConnectionSelfCheckView.Target? {
         guard let config = ServerConfig(rawInput: serverText) else {
             return nil
@@ -714,11 +588,6 @@ struct ConnectView: View {
             .background(
                 isDanger ? Palette.errorSurface : Palette.primaryPale,
                 in: RoundedRectangle(
-                    // 美化标尺 V1（§247.3）：手算散值
-                    // 21 收编容器圆角令牌——本球是独立
-                    // 容器面（非嵌套面、无从同心推导；
-                    // 比例 ×0.3 亦非在册图标比例 0.25），
-                    // 取 containerCorner 同族口径
                     cornerRadius: OneDayMetrics.containerCorner,
                     style: .continuous
                 )
@@ -727,7 +596,7 @@ struct ConnectView: View {
             .accessibilityHidden(true)
     }
 
-    // MARK: - 成功面（数据全取本次实测）
+    // MARK: - 成功页
 
     private var successPage: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -767,7 +636,7 @@ struct ConnectView: View {
                 nextItem(
                     systemImage: "person.crop.circle",
                     title: "形象与名称",
-                    detail: "稍后可在设置里修改，只影响这台手机"
+                    detail: "稍后可在设置里修改，同步你的智能体配置档案"
                 )
                 nextItem(
                     systemImage: "shield",
@@ -778,9 +647,6 @@ struct ConnectView: View {
                 )
             }
             .padding(.top, OneDayMetrics.spacingXL)
-            // needed() 路由：通知段还缺（未决定）才先
-            // 过通知段，已决定直达聊天——判定走 Core
-            // OnboardingGuide 单源，本面不自立第二套
             if notificationsSegmentNeeded {
                 Button("继续") { page = .notifications }
                     .buttonStyle(.odPrimary)
@@ -795,8 +661,6 @@ struct ConnectView: View {
         }
         .padding(.top, OneDayMetrics.spacingXXL)
         .task {
-            // 成功面出现即现读通知真状态（只读不请求），
-            // 供上面的 needed() 路由与权限行文案改判
             if notificationState == nil {
                 notificationState =
                     await NotificationPermissionGate.currentState()
@@ -804,9 +668,6 @@ struct ConnectView: View {
         }
     }
 
-    /// 通知段是否还缺（连接已在本面内完成，hasCon-
-    /// nection 恒真；状态没读到时按不需要呈现，读到
-    /// 后自动改判）
     private var notificationsSegmentNeeded: Bool {
         guard let notificationState else { return false }
         return OnboardingGuide.neededSegments(
@@ -815,13 +676,8 @@ struct ConnectView: View {
         ).contains(.notifications)
     }
 
-    // MARK: - 通知权限段（引导末段，模板见 Core）
+    // MARK: - 通知权限段
 
-    /// 通知段：连接成功后、进主界面前的最后一课。
-    /// 呈现与文案全走 NotificationGuideView＋Core
-    /// 模板；本面只接线三件事——请求（过授权门）、
-    /// 去设置、前进（激活已备好的连接进主界面）。
-    /// 跳过同样走前进：段是邀请不是关卡。
     private var notificationsPage: some View {
         NotificationGuideView(
             state: notificationState ?? .notDetermined,
@@ -860,7 +716,7 @@ struct ConnectView: View {
         }
     }
 
-    // MARK: - 帮助面（真实部署路径，不编造步骤）
+    // MARK: - 帮助页（纯官方 Hermes 指南）
 
     private var helpPage: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -869,7 +725,7 @@ struct ConnectView: View {
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(Palette.ink)
                 .padding(.top, OneDayMetrics.spacingS)
-            Text("连接不上，或者想提一个建议？")
+            Text("连接不上，或者想了解官方 Hermes 的配置方式？")
                 .font(.callout)
                 .foregroundStyle(Palette.inkSecondary)
                 .padding(.top, OneDayMetrics.spacingS)
@@ -878,29 +734,24 @@ struct ConnectView: View {
             VStack(spacing: 0) {
                 helpRow(
                     systemImage: "server.rack", title: "服务器地址",
-                    detail: "形如 https://hermes.example.com，不要带结尾斜杠。手机需要能直接访问这个地址，不能用 localhost。"
+                    detail: "填写你的 Hermes 服务公网或局域网 HTTPS/HTTP 地址（如 https://hermes.example.com），不要带结尾斜杠，手机必须能直接访问，不能填 localhost。"
                 )
                 GroupDivider()
                 helpRow(
-                    systemImage: "person.crop.circle", title: "密码登录",
-                    detail: "用伴生面板的那把密码（和网页端同一把，没有账号）。验证通过后，App 会向你的服务器换取登录密钥并保存在本机钥匙串，之后不用再填。"
+                    systemImage: "person.crop.circle", title: "密码登录（推荐）",
+                    detail: "输入官方 Hermes Web Dashboard 的账号与密码。登录成功后，App 会自动读取 .env 中的 API_SERVER_KEY 并存入本机钥匙串，一步完成配置。"
                 )
                 GroupDivider()
                 helpRow(
                     systemImage: "key", title: "密钥登录",
-                    detail: "密钥是这台 Hermes 的登录密钥，在服务器配置中生成。只保存在本机钥匙串，不会上传到别处。"
-                )
-                GroupDivider()
-                helpRow(
-                    systemImage: "qrcode.viewfinder", title: "扫码连接",
-                    detail: "新设备最快的连法：在已经连好的设备上打开「设置 → 添加设备」生成认领二维码，新设备在这里选「扫码」对准即可。二维码 5 分钟内有效、只能用一次。"
+                    detail: "输入 ~/.hermes/.env 里配置的 API_SERVER_KEY（Bearer 密钥）。凭据仅保存在本机钥匙串，不会上传到任何第三方。"
                 )
             }
             .odGroup()
 
-            helpGroupTitle("还没有服务器？")
+            helpGroupTitle("还没有部署 Hermes？")
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
-                Text("Hermes 是开源项目，部署在你自己的服务器上。按官方仓库的说明装好，再回来用上面的方式连接。")
+                Text("Hermes 是 Nous Research 开源的个人 AI 智能体，部署在你自己的服务器或 Mac 上。按官方文档启动 Gateway 与 Dashboard 后，即可回来连接。")
                     .font(.callout)
                     .foregroundStyle(Palette.inkSecondary)
                 Link(destination: URL(string: "https://github.com/NousResearch/hermes-agent")!) {
@@ -977,16 +828,14 @@ struct ConnectView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - 提交（四步真检查）
+    // MARK: - 提交（四步真实检查）
 
     private func submit() {
         guard !isConnecting else { return }
-        let submittedFromLogin = page == .login && mode != .scan
+        let submittedFromLogin = page == .login
         formError = nil
         connectionConfirmed = false
         failure = nil
-        // 第一步：地址格式——本地归一化，未过不发请求、
-        // 不进连接中面（表单层报错，与旧口径一致）
         guard let config = ServerConfig(rawInput: serverText) else {
             formError = OnboardingFailure(
                 step: .addressFormat, kind: .invalidAddress
@@ -1013,15 +862,15 @@ struct ConnectView: View {
                 case .password:
                     info = try await appState.connectWithPassword(
                         config: config,
-                        username: username,
-                        password: password, onStep: onStep
+                        username: username.trimmingCharacters(in: .whitespacesAndNewlines),
+                        password: password,
+                        onStep: onStep
                     )
-                case .key, .scan:
-                    // 扫码认领成功后先回填密钥并转 .key
-                    // 才进 submit；.scan 在此只是穷尽兜
-                    // 底，与密钥同路（同一条四步流水线）
+                case .key:
                     info = try await appState.connectWithKey(
-                        config: config, apiKey: apiKey, onStep: onStep
+                        config: config,
+                        apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                        onStep: onStep
                     )
                 }
                 for step in OnboardingStep.allCases {
