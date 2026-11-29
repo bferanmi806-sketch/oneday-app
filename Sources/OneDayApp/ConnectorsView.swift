@@ -1,40 +1,35 @@
 import OneDayCore
 import OneDayDesign
 import SwiftUI
+import UIKit
 
-/// 连接器页（对标 ChatGPT / Claude / Raycast 大厂标准）：
-/// - 品牌徽章识别：主流连接器（Notion / Linear / Figma / Atlassian / Stripe / Supabase / Vercel / Sentry / n8n / 飞书等）
-///   统一使用品牌色块 + 专属首字/图形徽章，一眼可辨；
-/// - 统一二态操作按钮：已连接统一显示「查看」，未连接统一显示「去连接」；
-/// - 信息层级置顶：已连接（N）→ 官方连接器目录（服务端 /api/mcp/catalog 与 Hermes 官方主流目录合并，Notion 等置顶）→ 常用协同 → 本机权限。
+/// 连接器页（像素级对标大厂标准）：
+/// - 顶部白色圆角搜索栏 + 两段式大药丸切换「可连接 ｜ 已连接」；
+/// - 「可连接」：精选大卡（左文案 + 右 52×52 真实品牌图标）→ 场景分类分组（效率提升 / 开发与云服务 / 商业与协作，带「查看全部 >」，纯蓝字「查看 / 连接」）→ 自定义连接器卡 → 你的设备；
+/// - 「已连接」：极简纯白大圆角列表（32×32 真实品牌图标 + 名称 + 原生 `>` 箭头），零多余开关与红绿点；
+/// - 真实品牌图标：内置官方品牌域名映射，经内存+磁盘缓存异步加载 128px 高清官方品牌 Logo，离线时优雅回落。
 struct ConnectorsView: View {
     @Environment(AppState.self) private var appState
 
     @State private var facade = ConnectorsFacade()
     @State private var query = ""
-    @State private var category: ConnectorCategory = .all
+    @State private var activeTab: MainTab = .available
+    @State private var expandedGroups: Set<String> = []
     @State private var detailTarget: DetailTarget?
     @State private var showAddCustomMCPSheet = false
     @State private var activeEnterprisePreset: EnterpriseEcosystemPreset?
 
-    private enum ConnectorCategory: String, CaseIterable, Identifiable {
-        case all
-        case services
-        case device
-
+    private enum MainTab: String, CaseIterable, Identifiable {
+        case available = "可连接"
+        case connected = "已连接"
         var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .all: return "全部"
-            case .services: return "云端服务"
-            case .device: return "本机"
-            }
-        }
     }
 
-    private func categoryShows(_ target: ConnectorCategory) -> Bool {
-        !trimmedQuery.isEmpty || category == .all || category == target
+    private enum ServiceGroup: String, CaseIterable, Identifiable {
+        case productivity = "效率提升"
+        case developer = "开发与云服务"
+        case business = "商业与协作"
+        var id: String { rawValue }
     }
 
     private enum DetailTarget: Identifiable {
@@ -55,12 +50,8 @@ struct ConnectorsView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var connectedServerNames: Set<String> {
-        Set(facade.servers.map { $0.name.lowercased() })
-    }
-
-    /// 合并 Hermes 服务端 `/api/mcp/catalog` 与官方精选连接器目录（服务端条目优先，去重并按热门品牌置顶）
-    private var mergedCatalogEntries: [MCPCatalogEntry] {
+    /// 合并 Hermes 服务端 `/api/mcp/catalog` 与官方精选目录（服务端优先，按名称去重）
+    private var allCatalogEntries: [MCPCatalogEntry] {
         var byKey: [String: MCPCatalogEntry] = [:]
         for preset in Self.officialFeaturedPresets {
             byKey[preset.name.lowercased()] = preset
@@ -68,14 +59,35 @@ struct ConnectorsView: View {
         for entry in facade.catalogEntries {
             byKey[entry.name.lowercased()] = entry
         }
-        let available = byKey.values.filter { entry in
-            !entry.installed && !connectedServerNames.contains(entry.name.lowercased())
-        }
-        return available.sorted { lhs, rhs in
+        return byKey.values.sorted { lhs, rhs in
             let lRank = Self.featuredOrder[lhs.name.lowercased()] ?? 999
             let rRank = Self.featuredOrder[rhs.name.lowercased()] ?? 999
             if lRank != rRank { return lRank < rRank }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    private func connectedServer(for rawName: String) -> MCPServerItem? {
+        let lower = rawName.lowercased()
+        return facade.servers.first { $0.name.lowercased() == lower }
+    }
+
+    private var featuredEntries: [MCPCatalogEntry] {
+        let picks = ["notion", "figma", "linear"]
+        let matched = picks.compactMap { key in
+            allCatalogEntries.first { $0.name.lowercased() == key }
+        }
+        return matched.isEmpty ? Array(allCatalogEntries.prefix(3)) : matched
+    }
+
+    private func entries(in group: ServiceGroup) -> [MCPCatalogEntry] {
+        let base = allCatalogEntries.filter { Self.group(for: $0.name) == group }
+        guard !trimmedQuery.isEmpty else { return base }
+        let needle = trimmedQuery.lowercased()
+        return base.filter { entry in
+            entry.name.lowercased().contains(needle)
+                || ConnectorBrandStyle.displayName(for: entry.name).lowercased().contains(needle)
+                || entry.description.lowercased().contains(needle)
         }
     }
 
@@ -89,111 +101,50 @@ struct ConnectorsView: View {
         }
     }
 
-    private var filteredServers: [MCPServerItem] {
+    private var connectedDevices: [DeviceSourceDescriptor] {
+        filteredDevices.filter { descriptor in
+            let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
+            return perm == .granted || perm == .limited || perm == .writeOnly
+        }
+    }
+
+    private var filteredConnectedServers: [MCPServerItem] {
         guard !trimmedQuery.isEmpty else { return facade.servers }
         let needle = trimmedQuery.lowercased()
         return facade.servers.filter { server in
             server.name.lowercased().contains(needle)
                 || ConnectorBrandStyle.displayName(for: server.name).lowercased().contains(needle)
-                || (server.url?.lowercased().contains(needle) ?? false)
-                || (server.command?.lowercased().contains(needle) ?? false)
-                || (server.plugin?.lowercased().contains(needle) ?? false)
         }
     }
 
-    private var filteredCatalogEntries: [MCPCatalogEntry] {
-        let entries = mergedCatalogEntries
-        guard !trimmedQuery.isEmpty else { return entries }
-        let needle = trimmedQuery.lowercased()
-        return entries.filter { entry in
-            entry.name.lowercased().contains(needle)
-                || ConnectorBrandStyle.displayName(for: entry.name).lowercased().contains(needle)
-                || entry.description.lowercased().contains(needle)
-                || (entry.connectorSlug?.lowercased().contains(needle) ?? false)
-        }
-    }
-
-    private var hasAnySearchMatch: Bool {
-        !filteredDevices.isEmpty
-            || !filteredServers.isEmpty
-            || !filteredCatalogEntries.isEmpty
-    }
-
-    private var rowInsets: EdgeInsets {
-        OneDayMetrics.settingsRowInsets
+    private var customServerCount: Int {
+        let known = Set(allCatalogEntries.map { $0.name.lowercased() })
+        return facade.servers.filter { !$0.isPluginProvided && !known.contains($0.name.lowercased()) }.count
     }
 
     var body: some View {
-        List {
-            if trimmedQuery.isEmpty {
-                Section {
-                    Picker("连接器分类", selection: $category) {
-                        ForEach(ConnectorCategory.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .sensoryFeedback(.selection, trigger: category)
-                    .listRowInsets(
-                        EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)
-                    )
-                }
-                .listRowBackground(Color.clear)
-            }
-            if let notice = facade.catalogNotice ?? facade.notice {
-                Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundStyle(Palette.primary)
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.ink)
-                        Spacer(minLength: 4)
-                        Button {
-                            facade.catalogNotice = nil
-                            facade.notice = nil
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.vertical, OneDayMetrics.spacingS)
-                }
-                .listRowBackground(Palette.surface)
-                .listRowInsets(rowInsets)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                searchBar
+                tabSwitcher
 
-            if !trimmedQuery.isEmpty && !hasAnySearchMatch {
-                ContentUnavailableView.search(text: trimmedQuery)
-                    .listRowBackground(Color.clear)
-            } else {
-                if !filteredServers.isEmpty && categoryShows(.services) {
-                    mcpSection
+                if let notice = facade.catalogNotice ?? facade.notice {
+                    noticeBanner(notice)
                 }
-                if (trimmedQuery.isEmpty || !filteredCatalogEntries.isEmpty)
-                    && categoryShows(.services) {
-                    catalogSection
-                }
-                if trimmedQuery.isEmpty && categoryShows(.services) {
-                    enterpriseEcosystemSection
-                }
-                if !filteredDevices.isEmpty && categoryShows(.device) {
-                    deviceSection
+
+                if activeTab == .available {
+                    availableContent
+                } else {
+                    connectedContent
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(Palette.settingsBG.ignoresSafeArea())
         .navigationTitle("连接器")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $query,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "搜索本机权限或 MCP 服务"
-        )
         .refreshable {
             async let base: Void = facade.refresh(appState: appState)
             async let catalog: Void = facade.loadCatalog(appState: appState)
@@ -221,464 +172,501 @@ struct ConnectorsView: View {
                 appState: appState
             )
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+    }
+
+    // MARK: - 顶部白色搜索栏 + 大药丸分段控件
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(Palette.inkMuted)
+            TextField("搜索连接器", text: $query)
+                .font(.body)
+                .foregroundStyle(Palette.ink)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !query.isEmpty {
                 Button {
-                    showAddCustomMCPSheet = true
+                    query = ""
                 } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("添加自定义 MCP 服务")
-            }
-        }
-    }
-
-    // MARK: - 36×36 合规 SF Symbol 语义色块（零 Apple 原生 App 图标）
-
-    private func connectorTile(
-        symbol: String,
-        tint: Color,
-        ink: Color
-    ) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 17, weight: .regular))
-            .foregroundStyle(Palette.ink.opacity(0.82))
-            .frame(width: 34, height: 34)
-            .background(
-                Palette.fillTertiary,
-                in: RoundedRectangle(
-                    cornerRadius: 8.5,
-                    style: .continuous
-                )
-            )
-            .accessibilityHidden(true)
-    }
-
-    private func deviceTileStyle(for sourceID: DeviceSourceID) -> (tint: Color, ink: Color) {
-        let index = abs(sourceID.rawValue.hashValue) % 4
-        switch index {
-        case 0: return (Palette.tintSky, Palette.tintSkyInk)
-        case 1: return (Palette.tintGreen, Palette.tintGreenInk)
-        case 2: return (Palette.tintLavender, Palette.tintLavenderInk)
-        default: return (Palette.tintOrange, Palette.tintOrangeInk)
-        }
-    }
-
-    // MARK: - 手机应用权限区
-
-    @ViewBuilder
-    private var deviceSection: some View {
-        Section {
-            ForEach(filteredDevices) { descriptor in
-                deviceRow(descriptor)
-            }
-        } header: {
-            Text("你的设备")
-                .font(.sectionLabel)
-                .foregroundStyle(Palette.inkSecondary)
-                .textCase(nil)
-        } footer: {
-            Text("仅在你开启对应开关后，Hermes 才会按需读取本机数据；已拒绝的权限需前往系统设置重新开启。")
-                .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
-    }
-
-    private func deviceRow(_ descriptor: DeviceSourceDescriptor) -> some View {
-        let permission = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
-        let dataset = DeviceSyncDataset.fromSource(descriptor.sourceID)
-        let style = deviceTileStyle(for: descriptor.sourceID)
-        let metric = facade.deviceMetrics[descriptor.sourceID]
-
-        return Button {
-            detailTarget = .device(descriptor.sourceID)
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                connectorTile(
-                    symbol: descriptor.tileSymbol,
-                    tint: style.tint,
-                    ink: style.ink
-                )
-
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                    Text(descriptor.name)
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-
-                    HStack(spacing: OneDayMetrics.iconTextGap) {
-                        permissionStatusMark(permission)
-                        if let metric, !metric.isEmpty {
-                            Text("\(permissionStatusText(permission)) · \(metric)")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(1)
-                        } else {
-                            Text(permissionStatusText(permission))
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-
-                Spacer(minLength: OneDayMetrics.spacingS)
-
-                if dataset != nil,
-                   DeviceSyncControl.agentCanQuery(permission: permission) {
-                    let syncEnabled = appState.deviceSession.agentCallEnabled[descriptor.sourceID] ?? false
-                    Toggle("同步", isOn: Binding(
-                        get: { syncEnabled },
-                        set: { newValue in
-                            appState.deviceSession.setAgentCallEnabled(descriptor.sourceID, newValue)
-                        }
-                    ))
-                    .labelsHidden()
-                } else {
-                    DisclosureChevron(font: .footnote.weight(.semibold))
-                }
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in
-            36 + OneDayMetrics.spacingSM
-        }
-    }
-
-    @ViewBuilder
-    private func permissionStatusMark(_ permission: DevicePermissionState) -> some View {
-        let color: Color = {
-            switch permission {
-            case .granted, .limited, .writeOnly, .notApplicable:
-                return Palette.success
-            case .denied, .restricted:
-                return Palette.danger
-            case .notDetermined:
-                return Palette.inkSecondary
-            }
-        }()
-
-        Circle()
-            .fill(color)
-            .frame(width: 7, height: 7)
-            .accessibilityHidden(true)
-    }
-
-    private func permissionStatusText(_ permission: DevicePermissionState) -> String {
-        switch permission {
-        case .granted: return "已授权"
-        case .limited: return "部分授权"
-        case .writeOnly: return "仅写入"
-        case .denied: return "已拒绝"
-        case .restricted: return "受限"
-        case .notDetermined: return "未询问"
-        case .notApplicable: return "无需权限"
-        }
-    }
-
-    // MARK: - 已接 MCP 服务区
-
-    @ViewBuilder
-    private var mcpSection: some View {
-        Section {
-            ForEach(filteredServers) { server in
-                mcpServerRow(server)
-            }
-        } header: {
-            SettingsSectionHeader("已连接（\(filteredServers.count)）")
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
-    }
-
-    private func mcpServerRow(_ server: MCPServerItem) -> some View {
-        let testResult = facade.testResults[server.name]
-        let toolCount = facade.cachedToolCounts[server.name]
-            ?? testResult?.toolCount
-            ?? server.tools
-            ?? 0
-
-        return Button {
-            Haptics.selection()
-            detailTarget = .mcpServer(server.name)
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                ConnectorBrandBadge(name: server.name)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ConnectorBrandStyle.displayName(for: server.name))
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-
-                    HStack(spacing: OneDayMetrics.iconTextGap) {
-                        Circle()
-                            .fill(server.enabled ? Palette.success : Palette.inkMuted)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-
-                        Text(mcpStatusSummary(server: server, toolCount: toolCount))
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: OneDayMetrics.spacingS)
-
-                Text("查看")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Palette.fillTertiary, in: Capsule())
-            }
-            .padding(.vertical, 6)
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in
-            36 + OneDayMetrics.spacingSM
-        }
-    }
-
-    private func mcpStatusSummary(server: MCPServerItem, toolCount: Int) -> String {
-        var parts = [server.enabled ? "已连接" : "已暂停"]
-        if toolCount > 0 {
-            parts.append("\(toolCount) 个工具")
-        }
-        let budget = MCPBudgetStore.shared.budget(for: server.name)
-        if budget.isPaidService {
-            parts.append(String(format: "$%.2f/次", budget.estimatedPricePerCallUSD))
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    // MARK: - 企业协同生态直连向导（飞书 / Microsoft 365 / Discord）
-
-    @ViewBuilder
-    private var enterpriseEcosystemSection: some View {
-        Section {
-            ForEach(EnterpriseEcosystemPreset.all) { preset in
-                let installedServer = facade.servers.first { $0.name == preset.serverName }
-                Button {
-                    Haptics.selection()
-                    if let installedServer {
-                        detailTarget = .mcpServer(installedServer.name)
-                    } else {
-                        activeEnterprisePreset = preset
-                    }
-                } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        ConnectorBrandBadge(name: preset.serverName, fallbackTitle: preset.title)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(preset.title)
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text(preset.subtitle)
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(2)
-                        }
-                        Spacer(minLength: OneDayMetrics.spacingS)
-                        Text(installedServer != nil ? "查看" : "去连接")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(installedServer != nil ? Palette.ink : Palette.primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(
-                                installedServer != nil ? Palette.fillTertiary : Palette.primaryTint,
-                                in: Capsule()
-                            )
-                    }
-                    .padding(.vertical, 6)
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                    .contentShape(Rectangle())
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Palette.inkMuted)
                 }
                 .buttonStyle(.plain)
-                .alignmentGuide(.listRowSeparatorLeading) { _ in
-                    36 + OneDayMetrics.spacingSM
-                }
             }
-        } header: {
-            SettingsSectionHeader("常用协同")
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Palette.surface, in: Capsule())
     }
 
-    // MARK: - 官方连接器目录（Notion / Linear / Figma / Atlassian / Stripe 等全量目录）
+    private var tabSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(MainTab.allCases) { tab in
+                let selected = activeTab == tab
+                Button {
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.22)) {
+                        activeTab = tab
+                    }
+                } label: {
+                    Text(tab.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            selected ? Palette.fillTertiary : Color.clear,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(Palette.surface, in: Capsule())
+    }
+
+    private func noticeBanner(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle.fill")
+                .foregroundStyle(Palette.primary)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Palette.ink)
+            Spacer(minLength: 4)
+            Button {
+                facade.catalogNotice = nil
+                facade.notice = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.inkSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: - 「可连接」Tab（精选大卡 + 分类列表 + 自定义 + 你的设备）
 
     @ViewBuilder
-    private var catalogSection: some View {
-        Section {
-            if facade.isLoadingCatalog && filteredCatalogEntries.isEmpty {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("正在同步官方连接器目录…")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            } else if filteredCatalogEntries.isEmpty {
-                Text("官方目录里的连接器均已连接")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(minHeight: 44)
-            } else {
-                ForEach(filteredCatalogEntries) { entry in
-                    catalogRow(entry)
-                }
-            }
-        } header: {
-            SettingsSectionHeader("官方连接器（\(filteredCatalogEntries.count)）")
-        } footer: {
-            Text("支持 Hermes 官方 65+ MCP 目录，点「去连接」即可 OAuth 授权或填写凭据接入。")
-                .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+    private var availableContent: some View {
+        if trimmedQuery.isEmpty {
+            featuredSection
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
+
+        ForEach(ServiceGroup.allCases) { group in
+            let items = entries(in: group)
+            if !items.isEmpty {
+                categoryGroupSection(group: group, items: items)
+            }
+        }
+
+        if trimmedQuery.isEmpty {
+            customConnectorSection
+        }
+
+        if !filteredDevices.isEmpty {
+            devicesSection
+        }
     }
 
-    private func catalogRow(_ entry: MCPCatalogEntry) -> some View {
-        let isInstalling = facade.installingCatalog.contains(entry.name)
+    private var featuredSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("精选")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, 4)
 
-        return Button {
-            Haptics.selection()
-            detailTarget = .catalogEntry(entry)
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                ConnectorBrandBadge(name: entry.name)
+            VStack(spacing: 0) {
+                ForEach(Array(featuredEntries.enumerated()), id: \.element.id) { index, entry in
+                    let connected = connectedServer(for: entry.name)
+                    Button {
+                        Haptics.selection()
+                        if let connected {
+                            detailTarget = .mcpServer(connected.name)
+                        } else {
+                            detailTarget = .catalogEntry(entry)
+                        }
+                    } label: {
+                        HStack(alignment: .center, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ConnectorBrandStyle.displayName(for: entry.name))
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Palette.ink)
+                                let desc = entry.description.isEmpty
+                                    ? ConnectorBrandStyle.defaultDescription(for: entry.name)
+                                    : entry.description
+                                Text(desc)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer(minLength: 8)
+                            ConnectorBrandBadge(name: entry.name, size: 52)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 16)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ConnectorBrandStyle.displayName(for: entry.name))
-                        .font(.rowTitleL)
+                    if index < featuredEntries.count - 1 {
+                        Divider().padding(.leading, 16)
+                    }
+                }
+            }
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func categoryGroupSection(group: ServiceGroup, items: [MCPCatalogEntry]) -> some View {
+        let isExpanded = expandedGroups.contains(group.rawValue) || !trimmedQuery.isEmpty
+        let visibleItems = isExpanded ? items : Array(items.prefix(5))
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(group.rawValue)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+                if items.count > 5 && trimmedQuery.isEmpty {
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if isExpanded {
+                                expandedGroups.remove(group.rawValue)
+                            } else {
+                                expandedGroups.insert(group.rawValue)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(isExpanded ? "收起" : "查看全部")
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, entry in
+                    let connected = connectedServer(for: entry.name)
+                    let isInstalling = facade.installingCatalog.contains(entry.name)
+                    Button {
+                        Haptics.selection()
+                        if let connected {
+                            detailTarget = .mcpServer(connected.name)
+                        } else if let enterprise = EnterpriseEcosystemPreset.all.first(where: { $0.serverName.lowercased() == entry.name.lowercased() }) {
+                            activeEnterprisePreset = enterprise
+                        } else {
+                            detailTarget = .catalogEntry(entry)
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            ConnectorBrandBadge(name: entry.name, size: 32)
+                            Text(ConnectorBrandStyle.displayName(for: entry.name))
+                                .font(.body)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            if isInstalling {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text(connected != nil ? "查看" : "连接")
+                                    .font(.body)
+                                    .foregroundStyle(Palette.primary)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 54)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isInstalling)
+
+                    if index < visibleItems.count - 1 {
+                        Divider().padding(.leading, 60)
+                    }
+                }
+            }
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private var customConnectorSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("自定义")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, 4)
+
+            Button {
+                Haptics.selection()
+                showAddCustomMCPSheet = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 17, weight: .regular))
                         .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                    let desc = entry.description.isEmpty
-                        ? ConnectorBrandStyle.defaultDescription(for: entry.name)
-                        : entry.description
-                    if !desc.isEmpty {
-                        Text(desc)
+                        .frame(width: 32, height: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自定义连接器")
+                            .font(.body)
+                            .foregroundStyle(Palette.ink)
+                        Text(customServerCount > 0 ? "\(customServerCount) 个连接器" : "添加远程 HTTP / 本地 stdio MCP")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(2)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(minHeight: 58)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private var devicesSection: some View {
+        let isExpanded = expandedGroups.contains("devices") || !trimmedQuery.isEmpty
+        let visibleDevices = isExpanded ? filteredDevices : Array(filteredDevices.prefix(5))
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("你的设备")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+                if filteredDevices.count > 5 && trimmedQuery.isEmpty {
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if isExpanded {
+                                expandedGroups.remove("devices")
+                            } else {
+                                expandedGroups.insert("devices")
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(isExpanded ? "收起" : "查看全部")
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                ForEach(Array(visibleDevices.enumerated()), id: \.element.id) { index, descriptor in
+                    let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
+                    let isGranted = perm == .granted || perm == .limited || perm == .writeOnly
+                    Button {
+                        Haptics.selection()
+                        detailTarget = .device(descriptor.sourceID)
+                    } label: {
+                        HStack(spacing: 12) {
+                            deviceIcon(for: descriptor)
+                            Text(descriptor.name)
+                                .font(.body)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(isGranted ? "查看" : "连接")
+                                .font(.body)
+                                .foregroundStyle(Palette.primary)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 54)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < visibleDevices.count - 1 {
+                        Divider().padding(.leading, 60)
+                    }
+                }
+            }
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    // MARK: - 「已连接」Tab（大厂极简白卡列表：真实图标 + 名称 + 原生 `>`）
+
+    @ViewBuilder
+    private var connectedContent: some View {
+        if connectedDevices.isEmpty && filteredConnectedServers.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "cable.connector")
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(Palette.inkMuted)
+                Text("暂无已连接的连接器")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                Text("切到「可连接」即可接入 Notion、GitHub、Figma 或本机日历与提醒。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 36)
+            .padding(.horizontal, 20)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        } else {
+            let knownNames = Set(allCatalogEntries.map { $0.name.lowercased() })
+            let totalCount = connectedDevices.count + filteredConnectedServers.count
+            VStack(spacing: 0) {
+                ForEach(Array(connectedDevices.enumerated()), id: \.element.id) { index, descriptor in
+                    Button {
+                        Haptics.selection()
+                        detailTarget = .device(descriptor.sourceID)
+                    } label: {
+                        HStack(spacing: 12) {
+                            deviceIcon(for: descriptor)
+                            Text(descriptor.name)
+                                .font(.body)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 54)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < totalCount - 1 {
+                        Divider().padding(.leading, 60)
                     }
                 }
 
-                Spacer(minLength: OneDayMetrics.spacingS)
+                ForEach(Array(filteredConnectedServers.enumerated()), id: \.element.id) { offset, server in
+                    let isCustom = !server.isPluginProvided && !knownNames.contains(server.name.lowercased())
+                    Button {
+                        Haptics.selection()
+                        detailTarget = .mcpServer(server.name)
+                    } label: {
+                        HStack(spacing: 12) {
+                            if isCustom {
+                                Image(systemName: "square.grid.2x2")
+                                    .font(.system(size: 16, weight: .regular))
+                                    .foregroundStyle(Palette.ink)
+                                    .frame(width: 32, height: 32)
+                            } else {
+                                ConnectorBrandBadge(name: server.name, size: 32)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(ConnectorBrandStyle.displayName(for: server.name))
+                                    .font(.body)
+                                    .foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                if isCustom {
+                                    Text("自定义")
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.inkSecondary)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 54)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
 
-                if isInstalling {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Text("去连接")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Palette.primaryTint, in: Capsule())
+                    if connectedDevices.count + offset < totalCount - 1 {
+                        Divider().padding(.leading, 60)
+                    }
                 }
             }
-            .padding(.vertical, 6)
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isInstalling)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in
-            36 + OneDayMetrics.spacingSM
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
-    // MARK: - Hermes 官方精选连接器置顶序与内置目录兜底
+    private func deviceIcon(for descriptor: DeviceSourceDescriptor) -> some View {
+        Image(systemName: descriptor.tileSymbol)
+            .font(.system(size: 16, weight: .medium))
+            .foregroundStyle(Palette.ink)
+            .frame(width: 32, height: 32)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - 分类映射与 Hermes 官方精选目录
+
+    private static func group(for rawName: String) -> ServiceGroup {
+        let key = rawName.lowercased()
+        if ["notion", "linear", "atlassian", "jira", "confluence", "asana", "airtable", "todoist", "clickup", "feishu", "lark", "microsoft", "m365", "outlook"].contains(where: { key.contains($0) }) {
+            return .productivity
+        }
+        if ["github", "figma", "supabase", "vercel", "sentry", "n8n", "box", "cloudflare", "postgres", "sqlite"].contains(where: { key.contains($0) }) {
+            return .developer
+        }
+        return .business
+    }
 
     private static let featuredOrder: [String: Int] = [
-        "notion": 1, "linear": 2, "figma": 3, "atlassian": 4,
-        "stripe": 5, "supabase": 6, "vercel": 7, "sentry": 8,
-        "n8n-official": 9, "n8n": 9, "asana": 10, "airtable": 11,
-        "todoist": 12, "clickup": 13, "dropbox": 14, "miro": 15,
-        "calendly": 16, "intercom": 17, "paypal": 18, "webflow": 19,
+        "notion": 1, "linear": 2, "figma": 3, "github": 4,
+        "atlassian": 5, "feishu": 6, "microsoft-365": 7, "stripe": 8,
+        "supabase": 9, "vercel": 10, "sentry": 11, "dropbox": 12,
+        "n8n-official": 13, "n8n": 13, "asana": 14, "airtable": 15,
+        "todoist": 16, "clickup": 17, "miro": 18, "slack": 19,
+        "discord": 20, "calendly": 21, "intercom": 22, "paypal": 23, "webflow": 24,
     ]
 
     private static let officialFeaturedPresets: [MCPCatalogEntry] = [
-        MCPCatalogEntry(
-            name: "notion",
-            description: "读写 Notion 页面、数据库与知识库，支持 OAuth 登录",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.notion.com/mcp"
-        ),
-        MCPCatalogEntry(
-            name: "linear",
-            description: "创建与追踪 Linear Issue、项目周期与团队状态",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.linear.app/mcp"
-        ),
-        MCPCatalogEntry(
-            name: "figma",
-            description: "读取 Figma 设计稿节点、组件样式与标注信息",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.figma.com/mcp"
-        ),
-        MCPCatalogEntry(
-            name: "atlassian",
-            description: "连接 Jira 工单与 Confluence 文档知识库",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.atlassian.com/v1/sse"
-        ),
-        MCPCatalogEntry(
-            name: "stripe",
-            description: "查询 Stripe 账单、订阅、客户与支付状态",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.stripe.com"
-        ),
-        MCPCatalogEntry(
-            name: "supabase",
-            description: "管理 Supabase 数据库表、SQL 查询与 Edge Functions",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.supabase.com/mcp"
-        ),
-        MCPCatalogEntry(
-            name: "vercel",
-            description: "查看 Vercel 部署记录、日志与项目域名配置",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.vercel.com"
-        ),
-        MCPCatalogEntry(
-            name: "sentry",
-            description: "检索 Sentry 线上报错堆栈、发布版本与异常趋势",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.sentry.dev/mcp"
-        ),
-        MCPCatalogEntry(
-            name: "asana",
-            description: "同步 Asana 任务清单、项目进度与负责人分配",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.asana.com/sse"
-        ),
-        MCPCatalogEntry(
-            name: "paypal",
-            description: "查询 PayPal 订单、发票与交易流水",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.paypal.com/mcp"
-        ),
-        MCPCatalogEntry(
-            name: "intercom",
-            description: "读取 Intercom 客户会话、工单与帮助中心文章",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.intercom.com/sse"
-        ),
-        MCPCatalogEntry(
-            name: "webflow",
-            description: "管理 Webflow 站点 CMS 集合、页面与发布状态",
-            source: "official_preset", transport: "http", authType: "oauth",
-            url: "https://mcp.webflow.com/sse"
-        ),
+        MCPCatalogEntry(name: "notion", description: "读写 Notion 页面、数据库与知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.notion.com/mcp"),
+        MCPCatalogEntry(name: "figma", description: "读取 Figma 设计稿节点、组件样式与标注", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.figma.com/mcp"),
+        MCPCatalogEntry(name: "linear", description: "创建与追踪 Linear Issue、周期与项目状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.linear.app/mcp"),
+        MCPCatalogEntry(name: "atlassian", description: "连接 Jira 工单与 Confluence 文档知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.atlassian.com/v1/sse"),
+        MCPCatalogEntry(name: "asana", description: "同步 Asana 任务清单与项目进度", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.asana.com/sse"),
+        MCPCatalogEntry(name: "airtable", description: "查询与更新 Airtable 多维表格", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.airtable.com/mcp"),
+        MCPCatalogEntry(name: "todoist", description: "管理 Todoist 待办事项与日程清单", source: "official_preset", transport: "http", authType: "oauth", url: "https://ai.todoist.net/mcp"),
+        MCPCatalogEntry(name: "clickup", description: "管理 ClickUp 空间、任务与文档", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.clickup.com/mcp"),
+        MCPCatalogEntry(name: "feishu", description: "连接飞书文档、群消息与审批流", source: "official_preset", transport: "http", authType: "header", url: "https://open.feishu.cn"),
+        MCPCatalogEntry(name: "microsoft-365", description: "连接 Outlook 邮件、日历与 OneDrive", source: "official_preset", transport: "http", authType: "oauth", url: "https://graph.microsoft.com"),
+        MCPCatalogEntry(name: "github", description: "访问代码仓库、Pull Request 与 Issue", source: "official_preset", transport: "http", authType: "oauth", url: "https://api.githubcopilot.com/mcp/"),
+        MCPCatalogEntry(name: "supabase", description: "管理 Supabase 数据库表与 SQL 查询", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.supabase.com/mcp"),
+        MCPCatalogEntry(name: "vercel", description: "查看 Vercel 部署记录与日志", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.vercel.com"),
+        MCPCatalogEntry(name: "sentry", description: "检索 Sentry 线上报错堆栈与异常趋势", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.sentry.dev/mcp"),
+        MCPCatalogEntry(name: "stripe", description: "查询 Stripe 账单、订阅与支付状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.stripe.com"),
+        MCPCatalogEntry(name: "dropbox", description: "访问 Dropbox 云端文件与共享目录", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.dropbox.com/mcp"),
+        MCPCatalogEntry(name: "miro", description: "读取与协作编辑 Miro 在线白板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.miro.com/mcp"),
+        MCPCatalogEntry(name: "discord", description: "连接 Discord 频道与社区消息", source: "official_preset", transport: "http", authType: "header", url: "https://discord.com"),
+        MCPCatalogEntry(name: "intercom", description: "读取 Intercom 客户会话与工单", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.intercom.com/sse"),
+        MCPCatalogEntry(name: "paypal", description: "查询 PayPal 订单、发票与交易流水", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.paypal.com/mcp"),
+        MCPCatalogEntry(name: "webflow", description: "管理 Webflow 站点 CMS 与发布状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.webflow.com/sse"),
     ]
 
     // MARK: - 详情页
@@ -1312,100 +1300,124 @@ private struct MCPCatalogInstallSheet: View {
     }
 }
 
-// MARK: - 品牌图标徽章系统（对标 ChatGPT / Claude / Raycast 连接器视觉）
+// MARK: - 真实官方品牌图标加载器（内存缓存 + 128px 高清官方 Favicon + 白底微阴影容器）
+
+@MainActor
+private final class ConnectorBrandIconCache {
+    static let shared = ConnectorBrandIconCache()
+    private let cache = NSCache<NSString, UIImage>()
+
+    func image(for domain: String) -> UIImage? {
+        cache.object(forKey: domain as NSString)
+    }
+
+    func store(_ image: UIImage, for domain: String) {
+        cache.setObject(image, forKey: domain as NSString)
+    }
+}
 
 private enum ConnectorBrandStyle {
     struct Spec {
         let displayName: String
-        let mark: String
-        let isSymbol: Bool
+        let domain: String?
+        let fallbackMark: String
         let bgHex: UInt32
-        let fgHex: UInt32
         let defaultDesc: String
     }
 
     static func spec(for rawName: String, fallbackTitle: String? = nil) -> Spec {
         let key = rawName.lowercased()
         if key.contains("notion") {
-            return Spec(displayName: "Notion", mark: "N", isSymbol: false, bgHex: 0x191919, fgHex: 0xFFFFFF, defaultDesc: "文档、数据库与知识库")
+            return Spec(displayName: "Notion", domain: "notion.so", fallbackMark: "N", bgHex: 0x191919, defaultDesc: "读写 Notion 页面、数据库与知识库")
         }
         if key.contains("linear") {
-            return Spec(displayName: "Linear", mark: "L", isSymbol: false, bgHex: 0x5E6AD2, fgHex: 0xFFFFFF, defaultDesc: "研发项目管理与 Issue 追踪")
+            return Spec(displayName: "Linear", domain: "linear.app", fallbackMark: "L", bgHex: 0x5E6AD2, defaultDesc: "创建与追踪 Linear Issue 与项目周期")
         }
         if key.contains("figma") {
-            return Spec(displayName: "Figma", mark: "F", isSymbol: false, bgHex: 0x1E1E1E, fgHex: 0xFFFFFF, defaultDesc: "UI 设计稿与组件标注")
+            return Spec(displayName: "Figma", domain: "figma.com", fallbackMark: "F", bgHex: 0x1E1E1E, defaultDesc: "读取 Figma 设计稿节点与组件标注")
         }
         if key.contains("atlassian") || key.contains("jira") || key.contains("confluence") {
-            return Spec(displayName: "Atlassian", mark: "A", isSymbol: false, bgHex: 0x0052CC, fgHex: 0xFFFFFF, defaultDesc: "Jira 工单与 Confluence 文档")
+            return Spec(displayName: "Atlassian", domain: "atlassian.com", fallbackMark: "A", bgHex: 0x0052CC, defaultDesc: "连接 Jira 工单与 Confluence 文档")
         }
         if key.contains("stripe") {
-            return Spec(displayName: "Stripe", mark: "S", isSymbol: false, bgHex: 0x635BFF, fgHex: 0xFFFFFF, defaultDesc: "支付、订阅与账单管理")
+            return Spec(displayName: "Stripe", domain: "stripe.com", fallbackMark: "S", bgHex: 0x635BFF, defaultDesc: "查询 Stripe 账单、订阅与支付状态")
         }
         if key.contains("supabase") {
-            return Spec(displayName: "Supabase", mark: "bolt.fill", isSymbol: true, bgHex: 0x1C1C1C, fgHex: 0x3ECF8E, defaultDesc: "数据库与云端后端服务")
+            return Spec(displayName: "Supabase", domain: "supabase.com", fallbackMark: "S", bgHex: 0x1C1C1C, defaultDesc: "管理 Supabase 数据库表与 SQL 查询")
         }
         if key.contains("vercel") {
-            return Spec(displayName: "Vercel", mark: "triangle.fill", isSymbol: true, bgHex: 0x111111, fgHex: 0xFFFFFF, defaultDesc: "前端部署与日志查看")
+            return Spec(displayName: "Vercel", domain: "vercel.com", fallbackMark: "V", bgHex: 0x111111, defaultDesc: "查看 Vercel 部署记录与日志")
         }
         if key.contains("sentry") {
-            return Spec(displayName: "Sentry", mark: "exclamationmark.triangle.fill", isSymbol: true, bgHex: 0x362D59, fgHex: 0xFFFFFF, defaultDesc: "线上异常与崩溃监控")
+            return Spec(displayName: "Sentry", domain: "sentry.io", fallbackMark: "S", bgHex: 0x362D59, defaultDesc: "检索 Sentry 线上报错堆栈与异常")
         }
         if key.contains("n8n") {
-            return Spec(displayName: "n8n", mark: "point.3.connected.trianglepath.dotted", isSymbol: true, bgHex: 0xEA4B71, fgHex: 0xFFFFFF, defaultDesc: "自动化工作流编排")
+            return Spec(displayName: "n8n", domain: "n8n.io", fallbackMark: "n", bgHex: 0xEA4B71, defaultDesc: "自动化工作流编排")
         }
         if key.contains("asana") {
-            return Spec(displayName: "Asana", mark: "circle.grid.2x1.fill", isSymbol: true, bgHex: 0xF06A6A, fgHex: 0xFFFFFF, defaultDesc: "团队任务与项目协作")
+            return Spec(displayName: "Asana", domain: "asana.com", fallbackMark: "A", bgHex: 0xF06A6A, defaultDesc: "同步 Asana 任务清单与项目进度")
         }
         if key.contains("airtable") {
-            return Spec(displayName: "Airtable", mark: "tablecells.fill", isSymbol: true, bgHex: 0x18BFFF, fgHex: 0xFFFFFF, defaultDesc: "多维表格与结构化数据")
+            return Spec(displayName: "Airtable", domain: "airtable.com", fallbackMark: "A", bgHex: 0x18BFFF, defaultDesc: "查询与更新 Airtable 多维表格")
         }
         if key.contains("todoist") {
-            return Spec(displayName: "Todoist", mark: "checkmark.circle.fill", isSymbol: true, bgHex: 0xE44332, fgHex: 0xFFFFFF, defaultDesc: "个人与团队待办清单")
+            return Spec(displayName: "Todoist", domain: "todoist.com", fallbackMark: "T", bgHex: 0xE44332, defaultDesc: "管理 Todoist 待办事项与清单")
         }
         if key.contains("clickup") {
-            return Spec(displayName: "ClickUp", mark: "C", isSymbol: false, bgHex: 0x7B68EE, fgHex: 0xFFFFFF, defaultDesc: "一站式项目与任务管理")
+            return Spec(displayName: "ClickUp", domain: "clickup.com", fallbackMark: "C", bgHex: 0x7B68EE, defaultDesc: "管理 ClickUp 空间与任务")
         }
         if key.contains("dropbox") {
-            return Spec(displayName: "Dropbox", mark: "shippingbox.fill", isSymbol: true, bgHex: 0x0061FF, fgHex: 0xFFFFFF, defaultDesc: "云端网盘与文件同步")
+            return Spec(displayName: "Dropbox", domain: "dropbox.com", fallbackMark: "D", bgHex: 0x0061FF, defaultDesc: "访问 Dropbox 云端文件与目录")
         }
         if key.contains("miro") {
-            return Spec(displayName: "Miro", mark: "M", isSymbol: false, bgHex: 0xFFD02F, fgHex: 0x1A1A1A, defaultDesc: "在线白板与脑图协作")
+            return Spec(displayName: "Miro", domain: "miro.com", fallbackMark: "M", bgHex: 0xFFD02F, defaultDesc: "读取与协作编辑 Miro 白板")
         }
         if key.contains("calendly") {
-            return Spec(displayName: "Calendly", mark: "calendar", isSymbol: true, bgHex: 0x006BFF, fgHex: 0xFFFFFF, defaultDesc: "日程预约与会议排期")
+            return Spec(displayName: "Calendly", domain: "calendly.com", fallbackMark: "C", bgHex: 0x006BFF, defaultDesc: "日程预约与会议排期")
         }
         if key.contains("intercom") {
-            return Spec(displayName: "Intercom", mark: "bubble.left.and.bubble.right.fill", isSymbol: true, bgHex: 0x1F8DED, fgHex: 0xFFFFFF, defaultDesc: "客户支持与在线会话")
+            return Spec(displayName: "Intercom", domain: "intercom.com", fallbackMark: "I", bgHex: 0x1F8DED, defaultDesc: "读取 Intercom 客户会话与工单")
         }
         if key.contains("paypal") {
-            return Spec(displayName: "PayPal", mark: "P", isSymbol: false, bgHex: 0x003087, fgHex: 0xFFFFFF, defaultDesc: "跨境支付与账单查询")
+            return Spec(displayName: "PayPal", domain: "paypal.com", fallbackMark: "P", bgHex: 0x003087, defaultDesc: "查询 PayPal 订单、发票与流水")
         }
         if key.contains("webflow") {
-            return Spec(displayName: "Webflow", mark: "W", isSymbol: false, bgHex: 0x146EF5, fgHex: 0xFFFFFF, defaultDesc: "官网建站与 CMS 管理")
+            return Spec(displayName: "Webflow", domain: "webflow.com", fallbackMark: "W", bgHex: 0x146EF5, defaultDesc: "管理 Webflow 站点 CMS 与发布")
         }
         if key.contains("github") {
-            return Spec(displayName: "GitHub", mark: "chevron.left.forwardslash.chevron.right", isSymbol: true, bgHex: 0x24292F, fgHex: 0xFFFFFF, defaultDesc: "代码仓库、PR 与 Issue")
+            return Spec(displayName: "GitHub", domain: "github.com", fallbackMark: "G", bgHex: 0x24292F, defaultDesc: "访问代码仓库、PR 与 Issue")
         }
         if key.contains("slack") {
-            return Spec(displayName: "Slack", mark: "number", isSymbol: true, bgHex: 0x4A154B, fgHex: 0xFFFFFF, defaultDesc: "团队频道与消息协作")
+            return Spec(displayName: "Slack", domain: "slack.com", fallbackMark: "S", bgHex: 0x4A154B, defaultDesc: "团队频道与消息协作")
         }
         if key.contains("feishu") || key.contains("lark") {
-            return Spec(displayName: "飞书", mark: "paperplane.fill", isSymbol: true, bgHex: 0x00B69B, fgHex: 0xFFFFFF, defaultDesc: "飞书文档、消息与审批")
+            return Spec(displayName: "飞书", domain: "feishu.cn", fallbackMark: "飞", bgHex: 0x00B69B, defaultDesc: "连接飞书文档、群消息与审批流")
         }
         if key.contains("microsoft") || key.contains("m365") || key.contains("outlook") {
-            return Spec(displayName: "Microsoft 365", mark: "square.grid.2x2.fill", isSymbol: true, bgHex: 0x0078D4, fgHex: 0xFFFFFF, defaultDesc: "Outlook、日历与 OneDrive")
+            return Spec(displayName: "Microsoft 365", domain: "microsoft.com", fallbackMark: "M", bgHex: 0x0078D4, defaultDesc: "连接 Outlook 邮件、日历与 OneDrive")
         }
         if key.contains("discord") {
-            return Spec(displayName: "Discord", mark: "headphones", isSymbol: true, bgHex: 0x5865F2, fgHex: 0xFFFFFF, defaultDesc: "社区频道与机器人协作")
+            return Spec(displayName: "Discord", domain: "discord.com", fallbackMark: "D", bgHex: 0x5865F2, defaultDesc: "连接 Discord 频道与社区消息")
+        }
+        if key.contains("cloudflare") {
+            return Spec(displayName: "Cloudflare", domain: "cloudflare.com", fallbackMark: "C", bgHex: 0xF38020, defaultDesc: "管理域名 DNS 与边缘服务")
+        }
+        if key.contains("spotify") {
+            return Spec(displayName: "Spotify", domain: "spotify.com", fallbackMark: "S", bgHex: 0x1DB954, defaultDesc: "音乐播放与歌单管理")
+        }
+        if key.contains("zoom") {
+            return Spec(displayName: "Zoom", domain: "zoom.us", fallbackMark: "Z", bgHex: 0x0B5CFF, defaultDesc: "视频会议与日程管理")
+        }
+        if key.contains("canva") {
+            return Spec(displayName: "Canva", domain: "canva.com", fallbackMark: "C", bgHex: 0x00C4CC, defaultDesc: "在线平面设计与素材模板")
         }
         if key.contains("box") {
-            return Spec(displayName: "Box 云电脑", mark: "macwindow", isSymbol: true, bgHex: 0x1E293B, fgHex: 0xFFFFFF, defaultDesc: "云端桌面与浏览器操作")
+            return Spec(displayName: "Box 云电脑", domain: "simular.ai", fallbackMark: "B", bgHex: 0x1E293B, defaultDesc: "云端桌面与浏览器操作")
         }
         let title = fallbackTitle ?? rawName
         let firstChar = title.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "M"
-        let palette: [UInt32] = [0x3B5B8C, 0x3D6B59, 0x5B4F8A, 0x8C5A3B, 0x3A6B7C, 0x4A5568]
-        let idx = abs(key.hashValue) % palette.count
-        return Spec(displayName: title, mark: firstChar, isSymbol: false, bgHex: palette[idx], fgHex: 0xFFFFFF, defaultDesc: "")
+        let guessedDomain = key.contains(".") ? key : nil
+        return Spec(displayName: title, domain: guessedDomain, fallbackMark: firstChar, bgHex: 0x4A5568, defaultDesc: "")
     }
 
     static func displayName(for rawName: String) -> String {
@@ -1419,25 +1431,71 @@ private enum ConnectorBrandStyle {
 
 private struct ConnectorBrandBadge: View {
     let name: String
+    var size: CGFloat = 32
     var fallbackTitle: String? = nil
 
+    @State private var loadedImage: UIImage?
+
+    private var spec: ConnectorBrandStyle.Spec {
+        ConnectorBrandStyle.spec(for: name, fallbackTitle: fallbackTitle)
+    }
+
+    private var cornerRadius: CGFloat {
+        size >= 48 ? 13 : 8
+    }
+
     var body: some View {
-        let spec = ConnectorBrandStyle.spec(for: name, fallbackTitle: fallbackTitle)
-        Group {
-            if spec.isSymbol {
-                Image(systemName: spec.mark)
-                    .font(.system(size: 16, weight: .semibold))
+        ZStack {
+            Color.white
+            if let image = loadedImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .padding(size >= 48 ? 6 : 4)
             } else {
-                Text(spec.mark)
-                    .font(.system(size: 17, weight: .bold, design: name.lowercased().contains("notion") ? .serif : .rounded))
+                Text(spec.fallbackMark)
+                    .font(.system(size: size * 0.48, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(hex: spec.bgHex))
             }
         }
-        .foregroundStyle(Color(hex: spec.fgHex))
-        .frame(width: 36, height: 36)
-        .background(
-            Color(hex: spec.bgHex),
-            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-        )
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.07), lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.05), radius: size >= 48 ? 4 : 2, y: 1)
         .accessibilityHidden(true)
+        .task(id: spec.domain ?? name) {
+            await loadRealBrandLogo()
+        }
+    }
+
+    private func loadRealBrandLogo() async {
+        guard let domain = spec.domain else { return }
+        if let cached = ConnectorBrandIconCache.shared.image(for: domain) {
+            loadedImage = cached
+            return
+        }
+        let candidates = [
+            "https://www.google.com/s2/favicons?domain=\(domain)&sz=128",
+            "https://icons.duckduckgo.com/ip3/\(domain).ico",
+        ]
+        for raw in candidates {
+            guard let url = URL(string: raw) else { continue }
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse,
+                      (200...299).contains(http.statusCode),
+                      let image = UIImage(data: data),
+                      image.size.width >= 16 else { continue }
+                ConnectorBrandIconCache.shared.store(image, for: domain)
+                loadedImage = image
+                return
+            } catch {
+                continue
+            }
+        }
     }
 }
