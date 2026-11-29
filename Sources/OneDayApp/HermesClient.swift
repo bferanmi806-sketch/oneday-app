@@ -1714,10 +1714,15 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         }
         if let passwordProvider = items.first(where: { item in
             let kind = (item["type"] as? String ?? item["kind"] as? String ?? "").lowercased()
-            return kind == "password" || kind == "local"
+            let supportsPassword = (item["supports_password"] as? Bool) == true
+            return kind == "password" || kind == "local" || supportsPassword
         }), let id = passwordProvider["id"] as? String ?? passwordProvider["name"] as? String,
            !id.isEmpty {
             return id
+        }
+        // 部分服务端只返回 providers[{name, supports_password}]。
+        if let fallbackName = items.first?["name"] as? String, !fallbackName.isEmpty {
+            return fallbackName
         }
         return "local"
     }
