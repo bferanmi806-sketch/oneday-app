@@ -7,7 +7,18 @@ import OneDayCore
 /// 机形象，AI 在仓上换头像时下次触发会跟上。
 @MainActor
 enum AgentAvatarSync {
+    /// 纯原生 Hermes 负缓存：首次探测确认无 `/api/identity-bridge`（404）后，
+    /// 当前服务器会话内不再于每次切前台/开抽屉/对话落定时重复打 404 探测；
+    /// 切换服务器时经 `resetForServerSwitch()` 清空。
+    private static var bridgeAbsentForServers: Set<String> = []
+
+    static func resetForServerSwitch() {
+        bridgeAbsentForServers.removeAll()
+    }
+
     static func run(config: ServerConfig, store: AgentProfileStore) async {
+        let serverKey = ServerStorageScope.serverHash(for: config.baseString)
+        guard !bridgeAbsentForServers.contains(serverKey) else { return }
         let client = IdentityBridgeClient()
 
         // 待推先行：本机胜出值先写穿再谈同步
@@ -36,13 +47,23 @@ enum AgentAvatarSync {
                     )
                     store.markAvatarPushed()
                 }
+            } catch IdentityBridgeError.bridgeMissing {
+                bridgeAbsentForServers.insert(serverKey)
+                return
             } catch {
                 return
             }
         }
 
-        guard let state = try? await client.avatarState(config: config)
-        else { return }
+        let state: IdentityAvatarState
+        do {
+            state = try await client.avatarState(config: config)
+        } catch IdentityBridgeError.bridgeMissing {
+            bridgeAbsentForServers.insert(serverKey)
+            return
+        } catch {
+            return
+        }
         guard let current = state.currentItem else {
             store.applyAvatarFromSync(cache: nil, imageData: nil)
             return

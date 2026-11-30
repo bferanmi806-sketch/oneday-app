@@ -1461,6 +1461,11 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         set { OneDayNetworkTransport.shared.onTransportSuccess = newValue }
     }
 
+    var onGatewayAuthRejected: (@Sendable (_ endpoint: String) -> Void)? {
+        get { OneDayNetworkTransport.shared.onGatewayAuthRejected }
+        set { OneDayNetworkTransport.shared.onGatewayAuthRejected = newValue }
+    }
+
     init() {
         // 第五批 #2：HermesClient 与所有 BridgeClient 共用同一 OneDayNetworkTransport 连接池与传输通道
         session = OneDayNetworkTransport.shared.standardSession
@@ -1554,6 +1559,7 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         let (data, http) = try await dataRequest(request)
         guard http.statusCode == 200 else {
             if http.statusCode == 401 || http.statusCode == 403 {
+                OneDayNetworkTransport.shared.notifyGatewayAuthRejected(endpoint: endpoint)
                 throw HermesError.apiKeyRejected
             }
             throw HermesError.fromHTTPResponse(
@@ -1586,6 +1592,7 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         let (data, http) = try await dataRequest(request)
         guard (200...299).contains(http.statusCode) else {
             if http.statusCode == 401 || http.statusCode == 403 {
+                OneDayNetworkTransport.shared.notifyGatewayAuthRejected(endpoint: endpoint)
                 throw HermesError.apiKeyRejected
             }
             throw HermesError.fromHTTPResponse(
@@ -1885,12 +1892,16 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
                             errorBytes.append(byte)
                             if errorBytes.count >= 16_384 { break }
                         }
-                        throw HermesError.fromChatHTTPResponse(
+                        let mapped = HermesError.fromChatHTTPResponse(
                             endpoint: L10n.string("聊天接口"),
                             status: http.statusCode,
                             data: errorBytes,
                             retryAfterSeconds: Self.retryAfterSeconds(from: http)
                         )
+                        if case .apiKeyRejected = mapped {
+                            OneDayNetworkTransport.shared.notifyGatewayAuthRejected(endpoint: "/v1/chat/completions")
+                        }
+                        throw mapped
                     }
                     let parser = SSEParser()
                     // 0.8.0：工具调用分片累积——拼装完成即
@@ -2005,12 +2016,16 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         )
         let (data, http) = try await dataRequest(request)
         guard (200...299).contains(http.statusCode) else {
-            throw HermesError.fromChatHTTPResponse(
+            let mapped = HermesError.fromChatHTTPResponse(
                 endpoint: L10n.string("发送接口"),
                 status: http.statusCode,
                 data: data,
                 retryAfterSeconds: Self.retryAfterSeconds(from: http)
             )
+            if case .apiKeyRejected = mapped {
+                OneDayNetworkTransport.shared.notifyGatewayAuthRejected(endpoint: "/v1/runs")
+            }
+            throw mapped
         }
         do {
             return try decoder.decode(

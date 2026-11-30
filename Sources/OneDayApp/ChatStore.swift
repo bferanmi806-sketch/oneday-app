@@ -1,5 +1,6 @@
 import Foundation
 import OneDayCore
+import os
 import SwiftData
 
 /// 本地会话（里程碑 1 存储从简：SwiftData 两表）。
@@ -773,5 +774,118 @@ final class ChatEntry {
         decodedBlocksCacheValue = decoded
         decodedBlocksCacheSource = content
         return decoded
+    }
+}
+
+// MARK: - SwiftData 后台并发持久化引擎（大厂 @ModelActor 标准架构）
+
+/// 后台独立串行执行器的 SwiftData 写入引擎：
+/// 将批量清库、切服数据销毁、大历史合并与流式检查点落盘从 `@MainActor` 卸载到后台线程，
+/// 彻底消除长对话流式输出、切服清理与批量删除时的主线程 SQLite I/O 卡顿。
+@ModelActor
+actor ChatPersistenceActor {
+    private static let logger = Logger(
+        subsystem: "site.didichou.oneday",
+        category: "persistence"
+    )
+
+    /// 切换服务器时在后台事务中批量删除上一台服务器的全部本地会话与消息
+    @discardableResult
+    func purgeAllThreads() throws -> Int {
+        let descriptor = FetchDescriptor<ChatThread>()
+        let threads = try modelContext.fetch(descriptor)
+        let count = threads.count
+        guard count > 0 else { return 0 }
+        for thread in threads {
+            modelContext.delete(thread)
+        }
+        try modelContext.save()
+        Self.logger.info("Background purged \(count) ChatThreads on server switch")
+        return count
+    }
+
+    /// 后台批量删除指定线程（避免主线程逐条 delete + save 卡帧）
+    @discardableResult
+    func batchDeleteThreads(ids: Set<UUID>) throws -> Int {
+        guard !ids.isEmpty else { return 0 }
+        let descriptor = FetchDescriptor<ChatThread>()
+        let threads = try modelContext.fetch(descriptor)
+        var deleted = 0
+        for thread in threads where ids.contains(thread.id) {
+            modelContext.delete(thread)
+            deleted += 1
+        }
+        if deleted > 0 {
+            try modelContext.save()
+            Self.logger.info("Background batch-deleted \(deleted) ChatThreads")
+        }
+        return deleted
+    }
+
+    /// 流式输出后台检查点落盘：在后台上下文按 entryID 持久化最新内容，不阻塞主线程渲染
+    func checkpointStreamingEntry(
+        entryID: UUID,
+        content: String,
+        reasoning: String,
+        updatedAt: Date = Date()
+    ) throws {
+        let descriptor = FetchDescriptor<ChatEntry>(
+            predicate: #Predicate { $0.id == entryID }
+        )
+        guard let entry = try modelContext.fetch(descriptor).first else { return }
+        entry.content = content
+        if !reasoning.isEmpty {
+            entry.reasoning = reasoning
+        }
+        entry.thread?.updatedAt = updatedAt
+        try modelContext.save()
+    }
+}
+
+/// 主线程节流合批落盘协调器：
+/// 将高频连续的 `modelContext.save()` 合并为固定窗口（默认 400ms）内的一次落盘，
+/// 并用结构化 `OSLog` 替代裸 `try?` 静默吞错。
+@MainActor
+final class ChatSaveCoalescer {
+    static let shared = ChatSaveCoalescer()
+
+    private static let logger = Logger(
+        subsystem: "site.didichou.oneday",
+        category: "persistence"
+    )
+
+    private var pendingTask: Task<Void, Never>?
+
+    private init() {}
+
+    /// 节流合批保存：在 delayMs 窗口内的多次触发自动合并为一次 SQLite 提交
+    func scheduleSave(
+        context: ModelContext,
+        delayMilliseconds: UInt64 = 400,
+        reason: String = "chat"
+    ) {
+        pendingTask?.cancel()
+        pendingTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+            guard !Task.isCancelled else { return }
+            self?.flushNow(context: context, reason: reason)
+        }
+    }
+
+    /// 立即落盘（切后台、退出会话或回合终态时调用）
+    func flushNow(context: ModelContext, reason: String = "flush") {
+        pendingTask?.cancel()
+        pendingTask = nil
+        guard context.hasChanges else { return }
+        do {
+            try context.save()
+        } catch {
+            Self.logger.error(
+                "SwiftData save failed [\(reason, privacy: .public)]: \(error.localizedDescription, privacy: .public)"
+            )
+            ChatDiagTrace.record(
+                "本地数据库保存失败（\(reason)）：\(error.localizedDescription)"
+            )
+        }
     }
 }

@@ -405,6 +405,11 @@ struct RootView: View {
                 Task {
                     await appState.refreshIdentitySurfaces()
                 }
+            } else if newPhase == .background {
+                ChatSaveCoalescer.shared.flushNow(
+                    context: modelContext,
+                    reason: "sceneBackground"
+                )
             }
         }
         .onChange(of: appState.phase == .connected) { _, connected in
@@ -435,20 +440,22 @@ struct RootView: View {
         }
     }
 
-    /// 切换到不同服务器时清空本地 SwiftData 聊天线程与消息，防止跨服务器串数据；
-    /// 同一服务器改密码重登不会触发此清理，保留本地历史。
+    /// 切换到不同服务器时在后台 @ModelActor 事务中清空本地 SwiftData 聊天线程与消息，
+    /// 防止跨服务器串数据且不阻塞主线程 UI；同一服务器改密码重登不会触发此清理。
     private func purgeLocalChatsIfServerSwitched() {
         guard appState.consumePendingServerSwitchPurge() else { return }
-        do {
-            let existingThreads = try modelContext.fetch(FetchDescriptor<ChatThread>())
-            for thread in existingThreads {
-                modelContext.delete(thread)
+        let container = modelContext.container
+        Task.detached(priority: .userInitiated) {
+            let actor = ChatPersistenceActor(modelContainer: container)
+            do {
+                _ = try await actor.purgeAllThreads()
+            } catch {
+                await MainActor.run {
+                    ChatDiagTrace.record(
+                        "切换服务器后台清理本地会话失败：\(error.localizedDescription)"
+                    )
+                }
             }
-            try modelContext.save()
-        } catch {
-            ChatDiagTrace.record(
-                "切换服务器清理本地会话失败：\(error.localizedDescription)"
-            )
         }
     }
 }

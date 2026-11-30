@@ -1238,6 +1238,15 @@ final class AppState {
                     signalBox.value?.noteHermesBusinessSuccess()
                 }
             }
+            hermesClient.onGatewayAuthRejected = { _ in
+                Task { @MainActor in
+                    guard let appState = signalBox.value,
+                          appState.phase == .connected else { return }
+                    appState.handleAuthenticationExpired(
+                        reason: "服务器网关访问密钥已失效或被吊销，请重新登录"
+                    )
+                }
+            }
         }
         NetworkPathObserver.shared.start {
             Task { @MainActor in
@@ -1271,6 +1280,7 @@ final class AppState {
         }
         config.username = KeychainStore.read(account: CredentialKey.username)
         self.config = config
+        ServerStorageScope.shared.activate(baseURL: config.baseString)
         if lastConnectedBaseURL == nil {
             lastConnectedBaseURL = config.baseString
             UserDefaults.standard.set(
@@ -1647,10 +1657,19 @@ final class AppState {
     /// 若是同一服务器重登（例如改密码后重登），则完整保留本地历史。
     private func prepareForConnectedServer(_ newConfig: ServerConfig) {
         authExpiredNotice = nil
-        if !isDemo,
-           let prev = lastConnectedBaseURL,
-           !prev.isEmpty,
-           Self.normalizedServerKey(prev) != Self.normalizedServerKey(newConfig.baseString) {
+        let previousBaseURL = lastConnectedBaseURL
+        let didSwitchServer = !isDemo
+            && previousBaseURL != nil
+            && !(previousBaseURL?.isEmpty ?? true)
+            && Self.normalizedServerKey(previousBaseURL ?? "") != Self.normalizedServerKey(newConfig.baseString)
+        if !isDemo {
+            ServerStorageScope.shared.activate(baseURL: newConfig.baseString)
+        }
+        if didSwitchServer {
+            if let prev = previousBaseURL {
+                ServerStorageScope.shared.purgeCaches(forBaseURL: prev)
+            }
+            ServerStorageScope.shared.purgeLegacySharedCaches()
             purgePreviousServerState()
         }
         lastConnectedBaseURL = newConfig.baseString
@@ -1662,7 +1681,7 @@ final class AppState {
         }
     }
 
-    /// 清空上一台服务器的全部内存态、持久化侧账与待清理 SwiftData 令牌
+    /// 清空上一台服务器的全部内存态、持久化侧账、磁盘文件/缩略图/元数据缓存与待清理 SwiftData 令牌
     private func purgePreviousServerState() {
         resetSessionScope()
         agentProfileStore.resetForServerSwitch()
@@ -1670,6 +1689,10 @@ final class AppState {
         sideChats.resetForServerSwitch()
         runLedger.resetForServerSwitch()
         outboxRetry.resetForServerSwitch()
+        ChatFileStore.shared.resetForServerSwitch()
+        FileThumbnailStore.shared.resetForServerSwitch()
+        FileMetadataStore.shared.resetForServerSwitch()
+        AgentAvatarSync.resetForServerSwitch()
 
         identityNameResolved = false
         lastIdentityRefreshAt = nil

@@ -3295,7 +3295,10 @@ extension ChatView {
             thread.updatedAt = Date()
         }
         if !settled.toolCards.isEmpty || !texts.isEmpty {
-            try? modelContext.save()
+            ChatSaveCoalescer.shared.flushNow(
+                context: modelContext,
+                reason: "runSettled"
+            )
         }
         if !appState.isDemo,
            let uid = UUID(uuidString: entry.userEntryID) {
@@ -3535,7 +3538,10 @@ extension ChatView {
             thread.updatedAt = Date()
         }
         if !ids.isEmpty {
-            try? modelContext.save()
+            ChatSaveCoalescer.shared.scheduleSave(
+                context: modelContext,
+                reason: "livePartial"
+            )
         }
         livePartialEntryIDs = ids
         // 打开段已落盘成半截条目，清直播快照防双份

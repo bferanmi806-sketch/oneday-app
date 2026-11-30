@@ -133,6 +133,16 @@ final class ChatFileStore {
         tasks[path]?.cancel()
     }
 
+    /// 切换服务器时取消全部在途下载并清空内存状态（磁盘缓存已按 ServerStorageScope 物理隔离）
+    func resetForServerSwitch() {
+        for task in tasks.values {
+            task.cancel()
+        }
+        tasks = [:]
+        states = [:]
+        progressSeen = [:]
+    }
+
     private func noteProgress(
         path: String, received: Int64, expected: Int64
     ) {
@@ -150,12 +160,12 @@ final class ChatFileStore {
         }
     }
 
-    // MARK: 缓存落点
+    // MARK: 缓存落点（按服务器物理沙箱隔离）
 
     static func cacheURL(for path: String) -> URL {
-        let base = FileManager.default.urls(
-            for: .cachesDirectory, in: .userDomainMask
-        )[0].appendingPathComponent("ChatFileCache", isDirectory: true)
+        let base = ServerStorageScope.shared.cachesDirectory(
+            subdirectory: "ChatFileCache"
+        )
         let name = (path as NSString).lastPathComponent
         return base
             .appendingPathComponent(Self.hashKey(for: path), isDirectory: true)

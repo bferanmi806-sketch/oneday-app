@@ -43,6 +43,11 @@ final class FileThumbnailStore {
     private let memoryCache = NSCache<NSString, UIImage>()
     private let gate = ThumbnailGate()
 
+    /// 切换服务器时清空内存缩略图缓存（磁盘缓存已按 ServerStorageScope 物理分目录隔离）
+    func resetForServerSwitch() {
+        memoryCache.removeAllObjects()
+    }
+
     private init() {
         memoryCache.countLimit = 120
     }
@@ -273,11 +278,8 @@ final class FileThumbnailStore {
     }
 
     private var diskDirectory: URL? {
-        guard let caches = FileManager.default.urls(
-            for: .cachesDirectory, in: .userDomainMask
-        ).first else { return nil }
-        let directory = caches.appendingPathComponent(
-            "FileThumbnails", isDirectory: true
+        let directory = ServerStorageScope.shared.cachesDirectory(
+            subdirectory: "FileThumbnails"
         )
         try? FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true
