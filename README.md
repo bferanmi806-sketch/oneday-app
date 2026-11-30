@@ -12,7 +12,7 @@
 
 Commercial assistants keep your agent — and your data — in someone else's cloud. OneDay flips that: Hermes is self-hosted; this app is the native iOS client. Chat, watch work, approve actions, browse files, manage models — straight to *your* host.
 
-The product face is **一日伴 (Day Companion)** — felt character, sun disk on the chest. Brand rights are separate from the MIT source license: [`BRAND.md`](BRAND.md).
+The brand mark is a blue geometric ring — a circle left open, like an unfinished “one day…”, with a single dot beside the gap: the full stop. **One Day is Today.** The product character is **一日伴 (Day Companion)** — a felt character with a sun disk on the chest, used for avatars and empty states, not the app icon. Brand story and brand rights: [`BRAND.md`](BRAND.md).
 
 > **Status:** Stable **1.0.0**. MIT. Issues, PRs, and co-maintainers welcome.
 
@@ -31,7 +31,7 @@ The product face is **一日伴 (Day Companion)** — felt character, sun disk o
 - Brand onboarding with 一日伴 → warm connect (password or API key; Keychain only)
 - Streaming chat, tool cards, Muse-style companion reactions, approvals ledger
 - Sessions, work ledger, files, feed / ideas / goals
-- **Quick Deploy kit** — in-app Chinese skills / templates / cron (`hermes-kit-cn-v3.5`)
+- **Quick Deploy kit** — in-app Chinese skills / templates / cron (`hermes-kit-cn-v4.0`)
 - BYO models & providers, voice dictation, on-device connectors (per-dataset privacy switches)
 - Default **一日伴日轮** theme; iOS 26 Liquid Glass; EN / 简 / 繁 / FR
 
@@ -68,7 +68,7 @@ tuist generate   # Xcode 26 + Tuist; scheme OneDayApp
 Sources/OneDayCore   # API, SSE, transport, kit parser
 Sources/OneDayDesign # tokens & shared UI
 Sources/OneDayApp    # connect, chat, hub, files, settings
-App/Resources        # assets + hermes-kit-cn-v3.5.zip
+App/Resources        # assets + hermes-kit-cn-v4.0.zip
 Tests/               # OneDayCoreTests, UI tests
 docs/                # product, API, ops, brand, design archive
 ```
