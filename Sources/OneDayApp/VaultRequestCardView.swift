@@ -2,11 +2,15 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// iOS 聊天页安全密码卡（对齐 MacVaultRequestCard 与大厂原生交互）：
-/// - 优先消费消息行结构化块 `MessageVaultRequest`（零二次请求同步直出）；
-/// - 兼容旧存档正文 `[[vreq:...]]` 标记（自动查 `GET /v1/vault/requests/{id}`）；
-/// - 密文仅活在卡内 `@State`，点击「安全提交」直传 `POST /v1/vault/requests/{id}/fulfill`
-///   并立刻清空内存明文，不进聊天记录，完成后原地收起为状态行。
+/// iOS 聊天页安全密码卡（两段式，对齐大厂「安全存储」）：
+/// - 行内精简卡：盾牌锁 +「安全存储」+ 登录域名 +「添加」；
+/// - 点「添加」弹出底栏「安全凭证存储库」填账号/密码；
+/// - 优先消费消息行结构化块 `MessageVaultRequest`；
+/// - 兼容旧存档正文 `[[vreq:...]]`（自动查
+///   `GET /v1/vault/requests/{id}`）；
+/// - 密文仅活在 sheet 内 `@State`，点 Enter 直传
+///   `POST /v1/vault/requests/{id}/fulfill` 并立刻清
+///   空内存明文，不进聊天记录，完成后原地收起为状态行。
 struct VaultRequestCardView: View {
     @Environment(AppState.self) private var appState
 
@@ -15,8 +19,10 @@ struct VaultRequestCardView: View {
 
     @State private var resolvedBlock: MessageVaultRequest?
     @State private var phase: Phase
+    @State private var showSheet = false
     @State private var fieldValues: [String: String] = [:]
     @State private var revealedFields: Set<String> = []
+    @State private var saveToVault = true
     @State private var isSubmitting = false
     @State private var errorMessage: String?
 
@@ -66,7 +72,7 @@ struct VaultRequestCardView: View {
                 statusCard(
                     symbol: "lock.slash",
                     color: Palette.inkSecondary,
-                    title: "凭据请求已处理或已过期"
+                    title: goneStatusTitle
                 )
 
             case .fulfilled(let ref):
@@ -92,14 +98,81 @@ struct VaultRequestCardView: View {
 
             case .pending:
                 if let block = resolvedBlock {
-                    pendingCard(block)
+                    pendingTeaser(block)
+                } else {
+                    // 无元数据时不许留空气隙——回落加载态
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("正在读取安全凭证请求…")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    }
                 }
             }
         }
         .task(id: requestID) {
-            if initialBlock == nil {
+            if let block = initialBlock {
+                VaultRequestStatusStore.shared.record(
+                    id: requestID, .loaded(block)
+                )
+            } else {
                 await fetchRequestStatus()
             }
+        }
+        .sheet(isPresented: $showSheet) {
+            if let block = resolvedBlock {
+                VaultCredentialSheet(
+                    request: block,
+                    fieldValues: $fieldValues,
+                    revealedFields: $revealedFields,
+                    saveToVault: $saveToVault,
+                    isSubmitting: isSubmitting,
+                    errorMessage: errorMessage,
+                    onCancel: {
+                        errorMessage = nil
+                        showSheet = false
+                    },
+                    onEnter: {
+                        Task {
+                            await submit(request: block, decision: "fulfill")
+                            if case .fulfilled = phase {
+                                showSheet = false
+                            }
+                        }
+                    }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
+        .onChange(of: showSheet) { _, open in
+            if open {
+                seedDefaultFields()
+                errorMessage = nil
+            }
+        }
+    }
+
+    // MARK: - 行内呈现
+
+    /// 硬闸文案：404＝号不存在（常见于模型瞎写标记）；
+    /// 其他失败＝通用已处理/过期
+    private var goneStatusTitle: String {
+        switch VaultRequestStatusStore.shared.result(for: requestID) {
+        case .missing:
+            return "找不到该凭据请求"
+        case .failed:
+            return "凭据请求暂时无法读取"
+        default:
+            return "凭据请求已处理或已过期"
         }
     }
 
@@ -113,7 +186,7 @@ struct VaultRequestCardView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
                 if let block = resolvedBlock {
-                    Text(block.domain.isEmpty ? block.service : "\(block.service) · \(block.domain)")
+                    Text(Self.loginSubtitle(for: block))
                         .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
@@ -131,154 +204,68 @@ struct VaultRequestCardView: View {
         }
     }
 
-    private func pendingCard(_ request: MessageVaultRequest) -> some View {
+    /// 精简预览卡：点「添加」再开底栏填密
+    private func pendingTeaser(_ request: MessageVaultRequest) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 卡片头：钥匙图标 + 标题 + 服务与域名
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Palette.primaryTint)
-                    Image(systemName: "key.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.primary)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white.opacity(0.18))
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
                 }
-                .frame(width: 36, height: 36)
+                .frame(width: 40, height: 40)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("请求安全凭证")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                    Text(request.domain.isEmpty ? request.service : "\(request.service) · \(request.domain)")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("安全存储")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text(Self.loginSubtitle(for: request))
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.78))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
             }
 
-            if !request.reason.isEmpty {
-                Text(request.reason)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            // 逐字段输入（密文字段默认 SecureField + 显隐切换）
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(request.fields, id: \.self) { field in
-                    let isSecret = Self.isSecretField(field)
-                    let isRevealed = revealedFields.contains(field)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(Self.displayName(for: field))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
-
-                        HStack(spacing: 8) {
-                            Group {
-                                if isSecret && !isRevealed {
-                                    SecureField("输入\(Self.displayName(for: field))", text: binding(for: field))
-                                } else {
-                                    TextField("输入\(Self.displayName(for: field))", text: binding(for: field))
-                                }
-                            }
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.ink)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-
-                            if isSecret {
-                                Button {
-                                    if isRevealed {
-                                        revealedFields.remove(field)
-                                    } else {
-                                        revealedFields.insert(field)
-                                    }
-                                } label: {
-                                    Image(systemName: isRevealed ? "eye.slash" : "eye")
-                                        .font(.caption)
-                                        .foregroundStyle(Palette.inkMuted)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 42)
-                        .background(Palette.settingsBG, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    }
-                }
-            }
-
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(Palette.danger)
-            }
-
-            // 底部按钮：安全提交 + 拒绝
-            HStack(spacing: 10) {
-                Button {
-                    Haptics.selection()
-                    Task { await submit(request: request, decision: "fulfill") }
-                } label: {
-                    HStack(spacing: 6) {
-                        if isSubmitting {
-                            ProgressView()
-                                .tint(.white)
-                                .controlSize(.small)
-                        }
-                        Text(isSubmitting ? "提交中…" : "安全提交")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                    }
+            Button {
+                Haptics.selection()
+                showSheet = true
+            } label: {
+                Text("添加")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 42)
-                    .background(
-                        canFulfill(request) ? Palette.primary : Palette.inkMuted,
-                        in: Capsule()
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(!canFulfill(request) || isSubmitting)
-
-                Button {
-                    Haptics.selection()
-                    Task { await submit(request: request, decision: "reject") }
-                } label: {
-                    Text("拒绝")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
-                        .frame(width: 72, height: 42)
-                        .background(Palette.settingsBG, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(isSubmitting)
+                    .frame(height: 44)
+                    .background(.white, in: Capsule())
             }
-
-            HStack(spacing: 4) {
-                Image(systemName: "lock.shield")
-                    .font(.caption2)
-                Text("密文直传你的 Hermes 安全凭证库，不写入聊天记录")
-                    .font(.caption2)
-            }
-            .foregroundStyle(Palette.inkMuted)
+            .buttonStyle(.plain)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
+        .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.5)
-        }
-        .shadow(color: Palette.shadowBase.opacity(0.05), radius: 6, y: 2)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.12, green: 0.38, blue: 0.34),
+                            Color(red: 0.08, green: 0.28, blue: 0.26),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        )
     }
 
-    // MARK: - 字段映射与提交
+    // MARK: - 字段与提交
 
-    private func binding(for field: String) -> Binding<String> {
-        Binding(
-            get: { fieldValues[field] ?? "" },
-            set: { fieldValues[field] = $0 }
-        )
+    private func seedDefaultFields() {
+        guard let request = resolvedBlock else { return }
+        for field in request.fields where fieldValues[field] == nil {
+            fieldValues[field] = ""
+        }
     }
 
     private func canFulfill(_ request: MessageVaultRequest) -> Bool {
@@ -287,7 +274,42 @@ struct VaultRequestCardView: View {
         }
     }
 
-    private static func isSecretField(_ field: String) -> Bool {
+    static func loginSubtitle(for request: MessageVaultRequest) -> String {
+        let host = displayHost(for: request)
+        if host.isEmpty {
+            return request.service.isEmpty ? "请求安全凭证" : "登录 \(request.service)"
+        }
+        return "登录 \(host)"
+    }
+
+    static func displayHost(for request: MessageVaultRequest) -> String {
+        let raw = request.domain.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !raw.isEmpty { return stripScheme(raw) }
+        let service = request.service.trimmingCharacters(in: .whitespacesAndNewlines)
+        if service.contains(".") { return stripScheme(service) }
+        return service
+    }
+
+    static func displayURL(for request: MessageVaultRequest) -> String {
+        let host = displayHost(for: request)
+        guard !host.isEmpty else { return "" }
+        if host.hasPrefix("http://") || host.hasPrefix("https://") {
+            return host
+        }
+        return "https://\(host)"
+    }
+
+    private static func stripScheme(_ value: String) -> String {
+        var s = value
+        for prefix in ["https://", "http://"] {
+            if s.lowercased().hasPrefix(prefix) {
+                s = String(s.dropFirst(prefix.count))
+            }
+        }
+        return s.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    static func isSecretField(_ field: String) -> Bool {
         let lower = field.lowercased()
         if ["username", "user", "email", "account", "host", "url", "domain", "endpoint", "client_id"].contains(lower) {
             return false
@@ -295,11 +317,11 @@ struct VaultRequestCardView: View {
         return true
     }
 
-    private static func displayName(for field: String) -> String {
+    static func placeholder(for field: String) -> String {
         switch field.lowercased() {
         case "password", "pass", "pwd": return "密码"
-        case "username", "user": return "用户名"
-        case "email": return "邮箱"
+        case "username", "user", "account": return "账号或邮箱"
+        case "email": return "账号或邮箱"
         case "api_key", "apikey": return "API Key"
         case "token", "access_token": return "访问令牌"
         case "secret", "api_secret", "client_secret": return "密钥"
@@ -350,37 +372,53 @@ struct VaultRequestCardView: View {
     private func fetchRequestStatus() async {
         guard let config = appState.config, let apiKey = appState.apiKey else {
             phase = .gone
+            VaultRequestStatusStore.shared.record(id: requestID, .failed)
             return
         }
         var req = URLRequest(url: config.endpoint("/v1/vault/requests/\(requestID)"))
         req.httpMethod = "GET"
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let (data, http) = try await OneDayHTTPTransport.shared.performHTTP(req)
+            // 404＝号不存在（模型瞎写标记常见）；其余非 2xx 同 gone
+            guard (200...299).contains(http.statusCode) else {
                 phase = .gone
+                VaultRequestStatusStore.shared.record(
+                    id: requestID,
+                    http.statusCode == 404 ? .missing : .failed
+                )
                 return
             }
             let decoded = try JSONDecoder().decode(VaultStatusResponse.self, from: data)
-            let status = decoded.status ?? ""
-            let nextPhase = Self.phaseFor(status: status)
-            if let service = decoded.service, !service.isEmpty {
-                resolvedBlock = MessageVaultRequest(
-                    requestID: decoded.requestID ?? decoded.id ?? requestID,
-                    service: service,
-                    domain: decoded.domain ?? "",
-                    reason: decoded.reason ?? "",
-                    fields: decoded.fields ?? ["password"],
-                    status: status
-                )
-            }
-            phase = nextPhase
+            let status = (decoded.status ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let effectiveStatus = status.isEmpty ? "pending" : status
+            let fields = decoded.fields?.isEmpty == false
+                ? (decoded.fields ?? ["username", "password"])
+                : ["username", "password"]
+            let service = (decoded.service ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let block = MessageVaultRequest(
+                requestID: decoded.requestID ?? decoded.id ?? requestID,
+                service: service.isEmpty ? "安全凭证" : service,
+                domain: decoded.domain ?? "",
+                reason: decoded.reason ?? "",
+                fields: fields,
+                status: effectiveStatus
+            )
+            resolvedBlock = block
+            phase = Self.phaseFor(status: effectiveStatus)
+            VaultRequestStatusStore.shared.record(id: requestID, .loaded(block))
         } catch {
             phase = .gone
+            VaultRequestStatusStore.shared.record(id: requestID, .failed)
         }
     }
 
     private func submit(request: MessageVaultRequest, decision: String) async {
+        guard decision != "fulfill" || canFulfill(request) else {
+            errorMessage = "请填写完整凭证。"
+            return
+        }
         guard let config = appState.config, let apiKey = appState.apiKey else {
             errorMessage = "当前未连接到 Hermes 服务器。"
             return
@@ -394,21 +432,27 @@ struct VaultRequestCardView: View {
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let trimmedValues = fieldValues.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let trimmedValues = fieldValues.mapValues {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let body = VaultFulfillBody(
             decision: decision,
             values: decision == "fulfill" ? trimmedValues : nil,
-            username: decision == "fulfill" ? (trimmedValues["username"] ?? trimmedValues["email"]) : nil
+            username: decision == "fulfill"
+                ? (trimmedValues["username"]
+                    ?? trimmedValues["email"]
+                    ?? trimmedValues["account"]
+                    ?? trimmedValues["user"])
+                : nil
         )
 
         do {
             req.httpBody = try JSONEncoder().encode(body)
-            let (data, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let (data, http) = try await OneDayHTTPTransport.shared.performHTTP(req)
+            guard (200...299).contains(http.statusCode) else {
                 errorMessage = "提交失败，请检查网络或确认请求尚未过期。"
                 return
             }
-            // 提交成功即刻清空内存明文
             fieldValues = [:]
             revealedFields = []
             if decision == "fulfill" {
@@ -421,5 +465,190 @@ struct VaultRequestCardView: View {
         } catch {
             errorMessage = "提交没能发出，请稍后重试。"
         }
+    }
+}
+
+// MARK: - 底栏「安全凭证存储库」
+
+private struct VaultCredentialSheet: View {
+    let request: MessageVaultRequest
+    @Binding var fieldValues: [String: String]
+    @Binding var revealedFields: Set<String>
+    @Binding var saveToVault: Bool
+    let isSubmitting: Bool
+    let errorMessage: String?
+    let onCancel: () -> Void
+    let onEnter: () -> Void
+
+    private var urlText: String {
+        VaultRequestCardView.displayURL(for: request)
+    }
+
+    private var canEnter: Bool {
+        request.fields.allSatisfy { field in
+            !(fieldValues[field]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 8) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.system(size: 36, weight: .semibold))
+                            .foregroundStyle(Palette.primary)
+                        Text("安全凭证存储库")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text("请输入密码")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .padding(.top, 8)
+
+                    VStack(spacing: 10) {
+                        if !urlText.isEmpty {
+                            readOnlyField(urlText)
+                        }
+
+                        ForEach(request.fields, id: \.self) { field in
+                            editableField(field)
+                        }
+                    }
+
+                    Button {
+                        saveToVault.toggle()
+                        Haptics.selection()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: saveToVault
+                                  ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(
+                                    saveToVault ? Palette.primary : Palette.inkMuted
+                                )
+                            Text("保存到安全凭证存储库")
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.ink)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(Palette.danger)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Button {
+                        Haptics.selection()
+                        onEnter()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isSubmitting {
+                                ProgressView()
+                                    .tint(.white)
+                                    .controlSize(.small)
+                            }
+                            Text(isSubmitting ? "提交中…" : "Enter")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(
+                            (canEnter && !isSubmitting)
+                                ? Palette.primary : Palette.inkMuted,
+                            in: RoundedRectangle(
+                                cornerRadius: 14, style: .continuous
+                            )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canEnter || isSubmitting)
+
+                    Button("取消", action: onCancel)
+                        .font(.body)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .disabled(isSubmitting)
+                        .padding(.bottom, 8)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
+            .background(Palette.surface)
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .interactiveDismissDisabled(isSubmitting)
+    }
+
+    private func readOnlyField(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(
+                Palette.settingsBG,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+    }
+
+    private func editableField(_ field: String) -> some View {
+        let isSecret = VaultRequestCardView.isSecretField(field)
+        let isRevealed = revealedFields.contains(field)
+        return HStack(spacing: 8) {
+            Group {
+                if isSecret && !isRevealed {
+                    SecureField(
+                        VaultRequestCardView.placeholder(for: field),
+                        text: binding(for: field)
+                    )
+                } else {
+                    TextField(
+                        VaultRequestCardView.placeholder(for: field),
+                        text: binding(for: field)
+                    )
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Palette.ink)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .textContentType(isSecret ? .password : .username)
+
+            if isSecret {
+                Button {
+                    if isRevealed {
+                        revealedFields.remove(field)
+                    } else {
+                        revealedFields.insert(field)
+                    }
+                } label: {
+                    Image(systemName: isRevealed ? "eye.slash" : "eye")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 48)
+        .background(
+            Palette.settingsBG,
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+    }
+
+    private func binding(for field: String) -> Binding<String> {
+        Binding(
+            get: { fieldValues[field] ?? "" },
+            set: { fieldValues[field] = $0 }
+        )
     }
 }

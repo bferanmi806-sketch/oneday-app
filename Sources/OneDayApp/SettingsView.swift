@@ -161,7 +161,8 @@ struct SettingsView: View {
             .task {
                 await loadSummaries()
                 await loadSettingsRegistry()
-
+                // 身份卡正文依赖枢纽 soul 提炼；进设置顺带拉一次
+                await appState.sharedHubStore().loadIdentityIfNeeded()
             }
             .onAppear {
                 consumePendingRoutes()
@@ -259,6 +260,10 @@ struct SettingsView: View {
                     agentWorkspaceView
                 case .proactiveAutomation:
                     ProactiveSettingsView()
+                case .messagingChannels:
+                    MessagingChannelsSettingsView()
+                case .quickDeploy:
+                    QuickDeployView()
                 }
             }
             // §496：断开行已迁当前服务器页，本确认框
@@ -332,48 +337,90 @@ struct SettingsView: View {
     /// （一个管本机显示、一个管连接），不构成双箭头
     /// 指同一页（旧静态卡「避免双箭头」的顾虑随去向
     /// 分化销账）
+    /// 身份卡（对标大厂身份面）：名字 → 连接状态 →
+    /// 风格胶囊（当前模型）→ 正文简介；整卡进形象与
+    /// 名称详情。不再用单行头像＋host 的薄条。
     private var identitySection: some View {
         Section {
             NavigationLink(value: SettingsRoute.identity) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    appState.agentAvatarImage
-                        .resizable()
-                        .scaledToFill()
-                        .frame(
-                            width: OneDayMetrics.avatarListRow,
-                            height: OneDayMetrics.avatarListRow
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                    HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                            Text(appState.agentDisplayName)
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Text(identityServerStatusText)
+                                .font(.body)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: OneDayMetrics.spacingS)
+                        AgentPresenceAvatar(
+                            diameter: 44,
+                            motion: .idle
                         )
-                        .clipShape(Circle())
                         .overlay {
                             Circle().stroke(Palette.hairline, lineWidth: 0.5)
                         }
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                        HStack(spacing: OneDayMetrics.spacingS) {
-                            Text(appState.agentDisplayName)
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            if let status {
-                                StatusDot(
-                                    color: Palette.stateColor(status.gatewayState)
-                                )
-                            }
-                        }
-                        Text(appState.config?.host ?? "未连接")
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                    }
+
+                    // 风格：当前模型短名（与枢纽模型胶囊同形）
+                    HStack(spacing: OneDayMetrics.spacingXS) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Palette.primary)
+                        Text(identityStyleLabel)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                     }
-                    Spacer(minLength: OneDayMetrics.spacingS)
+                    .padding(.horizontal, OneDayMetrics.spacingSM)
+                    .frame(height: 34)
+                    .background(Palette.fillTertiary, in: Capsule())
+
+                    Text(identityBodyLine)
+                        .font(.meta)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .padding(.vertical, OneDayMetrics.spacingS)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .settingsSeparatorToIconEdge()
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(identityRowInsets)
+    }
+
+    /// 风格胶囊文案：当前默认模型短名；未配置时回落
+    private var identityStyleLabel: String {
+        guard let model = appState.defaultModel, !model.isEmpty
+        else { return L10n.string("未选模型") }
+        return ModelDisplayNames.triggerLabel(for: model)
+    }
+
+    /// 正文：优先枢纽已提炼的人设首段；否则给短提示
+    private var identityBodyLine: String {
+        let hub = appState.sharedHubStore()
+        if let sections = hub.soulSections {
+            let presentation = SoulPresentationBuilder.build(
+                from: sections,
+                displayName: appState.agentDisplayName
+            )
+            if let first = presentation.introParagraphs.first,
+               !first.isEmpty {
+                return first
+            }
+            if let style = presentation.styleParagraphs.first,
+               !style.isEmpty {
+                return style
+            }
+        }
+        return L10n.string("点按管理形象、名称与人设")
     }
 
     /// 身份详情页「服务器状态」值位：未配置显未连接、
@@ -405,6 +452,7 @@ struct SettingsView: View {
             navRow(icon: "person.crop.circle", title: L10n.string("人设与档案"), route: .profiles)
             navRow(icon: "sparkles", title: L10n.string("定时与主动提醒"), route: .proactiveAutomation)
             navRow(icon: "cpu", title: L10n.string("模型"), route: .models)
+            navRow(icon: "shippingbox", title: L10n.string("快速部署配置包"), route: .quickDeploy)
         } header: {
             sectionHeader("个性化")
         }
@@ -418,6 +466,11 @@ struct SettingsView: View {
         Section {
             navRow(icon: "desktopcomputer", title: L10n.string("云电脑"), route: .cloudComputers)
             navRow(icon: "cable.connector", title: L10n.string("连接器"), route: .agent(.mcp))
+            navRow(
+                icon: "bubble.left.and.bubble.right",
+                title: L10n.string("消息渠道"),
+                route: .messagingChannels
+            )
             navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
         } header: {
             sectionHeader("扩展")
@@ -474,6 +527,7 @@ struct SettingsView: View {
             Section {
                 navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
                 navRow(icon: "key", title: L10n.string("安全凭证库"), route: .vault)
+                navRow(icon: "iphone.badge.checkmark", title: L10n.string("登录设备与会话"), route: .authSessions)
                 navRow(icon: "chart.bar", title: L10n.string("用量"), route: .usage)
             } header: {
                 sectionHeader("账户与服务")
@@ -498,7 +552,7 @@ struct SettingsView: View {
                 navRow(icon: "wrench.and.screwdriver", title: L10n.string("工具集与终端后端"), route: .agent(.toolsets))
                 navRow(icon: "clock.arrow.2.circlepath", title: L10n.string("定时任务管理"), route: .agent(.cron))
                 navRow(icon: "shippingbox", title: L10n.string("插件市场"), route: .agent(.plugins))
-                navRow(icon: "key", title: L10n.string("环境变量与密钥"), route: .envVars)
+                // 「环境变量与密钥」与主设置「安全凭证库」同页，此处不再挂重复入口
             } header: {
                 sectionHeader("运行时与配置")
             }
@@ -547,6 +601,11 @@ struct SettingsView: View {
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
+                navRow(icon: "shield.lefthalf.filled", title: L10n.string("安全护栏"), route: .securityGuardrails)
+                navRow(icon: "checklist.checked", title: L10n.string("AI 设置审计"), route: .aiSettingsAudit)
+                navRow(icon: "macwindow.badge.plus", title: L10n.string("ACP 编辑器审批"), route: .acpEditorBridge)
+                navRow(icon: "terminal", title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
+                navRow(icon: "person.3.sequence", title: L10n.string("多智能体协同"), route: .agent(.botRoster))
                 navRow(icon: "arrow.triangle.branch", title: L10n.string("委派路由"), route: .agent(.delegation))
                 navRow(icon: "point.3.connected.trianglepath.dotted", title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
                 navRow(icon: "cpu", title: L10n.string("本地模型管理"), route: .agent(.localModels))
@@ -708,6 +767,7 @@ struct SettingsView: View {
         case "serverSessions": return "bubble.left"
         case "server": return "server.rack"
         case "connectors": return "cable.connector"
+        case "messagingChannels": return "bubble.left.and.bubble.right"
         case "devicePermissions": return "iphone"
         case "gateway": return "network"
         case "logs": return "doc.text"
@@ -734,6 +794,13 @@ struct SettingsView: View {
         case "addDevice": return "qrcode"
         case "pairing": return "person.badge.key"
         case "disconnect": return "rectangle.portrait.and.arrow.right"
+        case "authSessions": return "iphone.badge.checkmark"
+        case "securityGuardrails": return "shield.lefthalf.filled"
+        case "aiSettingsAudit": return "checklist.checked"
+        case "acpEditorBridge": return "macwindow.badge.plus"
+        case "hostPTY": return "terminal"
+        case "botRoster": return "person.3.sequence"
+        case "quickDeploy": return "shippingbox"
         default: return "gearshape"
         }
     }
@@ -1093,7 +1160,9 @@ struct SettingsValueRow: View {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(copied ? Palette.successText : Palette.primary)
+                            .contentTransition(.symbolEffect(.replace))
                     }
+                    .animation(.snappy(duration: 0.22), value: copied)
                 }
                 .buttonStyle(.plain)
             } else {

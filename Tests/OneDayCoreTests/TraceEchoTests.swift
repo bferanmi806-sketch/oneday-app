@@ -123,7 +123,7 @@ final class TraceEchoTests: XCTestCase {
         XCTAssertTrue(cards.isEmpty)
     }
 
-    /// 失败与成功同级：failed 记录在主线与旁聊都不被
+    /// 失败与成功同级：用户动作失败在主线与旁聊都不被
     /// 过滤（P0 契约——失败不许静默）
     func testFailedTracesAreNeverFiltered() {
         let boom = trace(
@@ -137,6 +137,26 @@ final class TraceEchoTests: XCTestCase {
             traces: [boom], isMainThread: false,
             currentServerSessionID: "oneday-ai-abc")
         XCTAssertEqual(side.map(\.id), ["trc_boom"])
+    }
+
+    /// 头像仓 preset 对账失败＝基建噪声，不进「做了 N 件事」
+    func testAvatarPresetCatalogMissIsInfrastructureNoise() {
+        let miss = trace(
+            id: "trc_avatar",
+            action: "identity.avatar",
+            targetID: "yiriban-work",
+            targetKind: "avatar",
+            label: "预置头像 yiriban-work",
+            status: "failed",
+            result: nil,
+            error: "presetId 不在目录内: ('partner', 'paw', ...)"
+        )
+        XCTAssertTrue(TraceEchoPolicy.isInfrastructureNoise(miss))
+        let cards = TraceEchoPolicy.cards(
+            traces: [miss], isMainThread: true,
+            currentServerSessionID: nil
+        )
+        XCTAssertTrue(cards.isEmpty)
     }
 
     /// 上限钉：超出 limit 只留最近的（流尾最新）

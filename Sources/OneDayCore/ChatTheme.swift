@@ -74,14 +74,26 @@ public struct ChatTheme: Equatable, Identifiable, Sendable {
     }
 }
 
-/// 主题注册表：默认「三狗」居首（defaultTheme 取首元，
+/// 主题注册表：默认「一日伴日轮」居首（defaultTheme 取首元，
 /// 顺序即外观页主题列的呈现顺序）
 public enum ChatThemes {
-    public static let defaultID = "sangou"
+    public static let defaultID = "yiriban"
 
-    /// 5 套大厂旗舰整包主题（对标 ChatGPT / Claude / Linear / Apple）：
-    /// 每套同步协调画布背景、AI 底面、用户气泡与低饱和高级强调色，浅/深双档全量精调
+    /// 6 套整包主题：默认日轮与引导/登录品牌色同相；
+    /// 既有五套色值保持不变，仅新增首元并改 defaultID。
     public static let all: [ChatTheme] = [
+        /// 一日伴日轮：胸口日轮 `#C45C26` 同色相，浅档
+        /// accent 加深至 `0xA84A1A` 以过 WCAG 对比闸（与
+        /// 历史 sangou 加深纪律同式）；暖米毡画布对齐引导洗色。
+        ChatTheme(
+            id: "yiriban", displayName: "一日伴日轮",
+            bubbleLight: 0xF0E6DA, bubbleDark: 0x62584E,
+            bubbleTextLight: 0x1F1812, bubbleTextDark: 0xFFF8F2,
+            accentLight: 0xA84A1A, accentDark: 0xE08A55,
+            tintLight: 0xF9F0E8, tintDark: 0x2A1C14,
+            aiCardLight: 0xF3EBE2, aiCardDark: 0x2A241E,
+            backgroundLight: 0xFAF7F2, backgroundDark: 0x161310
+        ),
         ChatTheme(
             id: "sangou", displayName: "极简纸墨",
             bubbleLight: 0xF0F1F4, bubbleDark: 0x2B2D31,

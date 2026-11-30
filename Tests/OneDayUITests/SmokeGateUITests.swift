@@ -136,7 +136,7 @@ final class SmokeGateUITests: XCTestCase {
     /// run 43612107391 自查：三例同卡于「关闭钮未现」
     /// ——齿轮在抽屉宿主常驻、未开时也可能已在树里，
     /// 只查存在就点，可能点到未落定的抽屉动画或离屏
-    /// 钮。本版三道加固：①等频道行可命中、确认抽屉
+    /// 钮。本版三道加固：①等旁聊组头可命中、确认抽屉
     /// 真开；②齿轮可命中才点；③关钮 20 秒未现则重
     /// 拨一次（置位只在呈现时消费，重拨幂等），仍未
     /// 现把当场按钮清单写进断言、供下一轮日志定位。
@@ -148,13 +148,13 @@ final class SmokeGateUITests: XCTestCase {
         closeLabel: String = "关闭设置",
         line: UInt = #line
     ) {
-        let channelRow = app.buttons["drawer.row.channel.hermes"]
-        if !channelRow.exists {
+        let sideHeader = app.buttons["旁聊"]
+        if !sideHeader.exists {
             // 抽屉未开才走开启钮：开态下内容面被
             // DrawerContainerView.syncAccessibility
             // 整棵摘出无障碍树，drawer.open 永不存在
             // （run 43650912503 ZA8 实证）；调用方若
-            // 已在开态抽屉里，频道行直接在场、跳过
+            // 已在开态抽屉里，旁聊组头直接在场、跳过
             // 开启步。
             let opener = app.buttons["drawer.open"]
             XCTAssertTrue(
@@ -164,8 +164,8 @@ final class SmokeGateUITests: XCTestCase {
             opener.tap()
         }
         XCTAssertTrue(
-            channelRow.waitForExistence(timeout: 15),
-            "抽屉应打开（频道行在场）", line: line
+            sideHeader.waitForExistence(timeout: 15),
+            "抽屉应打开（旁聊组头在场）", line: line
         )
         var gear: XCUIElement?
         for label in gearLabels {

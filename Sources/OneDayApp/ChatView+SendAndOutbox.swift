@@ -609,6 +609,8 @@ extension ChatView {
                         modifiedAt: nil
                     )
                 }
+                // 用户经聊天发出的附件进资源库真源
+                appState.noteFileLibraryChanged()
             }
         }
         let shape: (messages: [ChatMessage], sessionID: String?)
@@ -931,6 +933,13 @@ extension ChatView {
                 isDrivingRun = false
                 activeRunThreadID = nil
                 streamingText = nil
+                // 切走时清掉旧会话审批/澄清，避免挡住新会话发送
+                if let id = activeRunApproval?.requestID {
+                    appState.clearHubLiveToolApproval(requestID: id)
+                }
+                activeRunApproval = nil
+                activeRunClarify = nil
+                appState.liveActivityPhrase = nil
             } else {
                 return
             }
@@ -1841,12 +1850,13 @@ extension ChatView {
             finishRunPresentation(failed: true)
             return
         }
-        // §494：发布心跳——与发布门 48ms 节拍对齐，
-        // 排空积压；与本轮同生共死（defer 取消）
+        // §494：发布心跳——与发布门 32ms 节拍对齐
+        // （OpenBot STREAM_WORD_INTERVAL），排空积压；
+        // 与本轮同生共死（defer 取消）
         let publishTicker = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(
-                    for: .milliseconds(48)
+                    for: .milliseconds(32)
                 )
                 if Task.isCancelled { break }
                 tickStreamPublish()
@@ -1885,7 +1895,35 @@ extension ChatView {
     @discardableResult
     func followRunEvents(
         thread: ChatThread, entry: RunLedgerEntry,
-        demoMode: Bool
+        demoMode: Bool,
+        hangBudgetSeconds: TimeInterval = ClientRunHangPolicy.firstProgressSeconds,
+        onProgress: (() -> Void)? = nil
+    ) async -> FollowEventsOutcome {
+        guard hangBudgetSeconds > 0 else { return .endedIdle }
+
+        // hang 预算到点取消 SSE 消费：无首包时不许空等拖死 UI
+        let worker = Task { @MainActor in
+            await self.consumeRunEvents(
+                thread: thread,
+                entry: entry,
+                demoMode: demoMode,
+                onProgress: onProgress
+            )
+        }
+        let watchdog = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(hangBudgetSeconds))
+            worker.cancel()
+        }
+        let result = await worker.value
+        watchdog.cancel()
+        return result
+    }
+
+    /// events 消费本体（可供 hang 预算任务取消）
+    private func consumeRunEvents(
+        thread: ChatThread, entry: RunLedgerEntry,
+        demoMode: Bool,
+        onProgress: (() -> Void)?
     ) async -> FollowEventsOutcome {
         // §449.9：无更好短语时才占位「处理中」——重挂
         // 订阅不许把「回复中／同步中」打回笼统词
@@ -1910,12 +1948,14 @@ extension ChatView {
             onEnd: { endBox.reason = $0 }
         )
         for await envelope in stream {
+            if Task.isCancelled { break }
             received = true
             if let seq = envelope.seq { lastEventSeq = seq }
             switch envelope.event {
             case .contentDelta(let delta),
                  .interim(let delta):
                 if !delta.isEmpty {
+                    onProgress?()
                     // 0.36.10：正文首达记位（事件序编排）
                     // 第 93 条：封段后 .text 标记已被换成
                     // .sealedText，新段首增量在此重新记位
@@ -1938,6 +1978,7 @@ extension ChatView {
                     }
                 }
             case .reasoningPreview(let text):
+                onProgress?()
                 if reasoningStartedAt == nil {
                     reasoningStartedAt = Date()
                 }
@@ -1952,6 +1993,7 @@ extension ChatView {
                     appState.liveActivityPhrase = "思考中"
                 }
             case .toolStarted(let id, let name, let preview):
+                onProgress?()
                 // 第 93 条：工具开始＝服务端段边界——
                 // 先封当前正文段再落卡，卡后的新段增量
                 // 进新缓冲，不许再拼回本段
@@ -1970,6 +2012,7 @@ extension ChatView {
             case .toolCompleted(
                 let id, let name, let preview, let failed
             ):
+                onProgress?()
                 completeLiveToolCard(
                     id: id, name: name, preview: preview,
                     failed: failed
@@ -1989,20 +2032,38 @@ extension ChatView {
                           activeRunClarify == nil {
                     appState.liveActivityPhrase = finishedPhrase
                 }
+                // AI 刚改身份（改名／换头像／改 SOUL·IDENTITY）→ 立刻跟
+                if Self.isIdentityMutatingTool(name, preview: preview) {
+                    Task {
+                        await appState.refreshIdentitySurfaces(force: true)
+                    }
+                }
             case .approvalRequest(let prompt):
+                onProgress?()
                 activeRunApproval = prompt
+                publishHubLiveToolApproval(prompt)
                 appState.liveActivityPhrase = "等待确认"
                 Haptics.impact(.medium)
             case .approvalResponded:
+                onProgress?()
+                if let id = activeRunApproval?.requestID {
+                    appState.clearHubLiveToolApproval(requestID: id)
+                }
                 activeRunApproval = nil
             case .clarifyRequest(let prompt):
+                onProgress?()
                 activeRunClarify = prompt
                 appState.liveActivityPhrase = "等待选择"
                 Haptics.impact(.light)
             case .clarifyResponded:
+                onProgress?()
                 activeRunClarify = nil
             case .terminal(let kind, let output):
+                onProgress?()
                 appState.liveActivityPhrase = nil
+                if let id = activeRunApproval?.requestID {
+                    appState.clearHubLiveToolApproval(requestID: id)
+                }
                 activeRunApproval = nil
                 activeRunClarify = nil
                 terminalOutputHint = output
@@ -2052,7 +2113,9 @@ extension ChatView {
         }
     }
 
-    /// 状态口快照续屏：output 比本地装配长则整段换上
+    /// 状态口快照续屏：output 比本地装配长则喂入装
+    /// 配器＋发布门——活跃流不许 flush 整段甩屏，
+    /// 由门控／词级 reveal 继续滴（学 OpenBot）
     func applyActiveRunStatusSnapshot(
         _ status: RunStatusResponse
     ) {
@@ -2063,7 +2126,7 @@ extension ChatView {
             if output.count > current.count {
                 noteLiveOrder(.text)
                 streamAssembler.restore(sealed: [], current: output)
-                flushStreamPublish()
+                offerStreamPublish()
                 if activeRunApproval == nil,
                    activeRunClarify == nil {
                     appState.liveActivityPhrase = "回复中"
@@ -2111,7 +2174,8 @@ extension ChatView {
         let current = streamAssembler.mergedFullText
         if joined.count > current.count {
             // 多段按 sealed+current 回填，已封段晋级
-            // 成泡，直播只推打开段——避免又拼回一坨
+            // 成泡，直播只推打开段——避免又拼回一坨。
+            // 活跃续屏只 offer 门控，不 flush 整段。
             if texts.count > 1 {
                 let sealed = Array(texts.dropLast())
                 let open = texts.last ?? ""
@@ -2128,11 +2192,11 @@ extension ChatView {
                         open, now: Date().timeIntervalSince1970
                     )
                 )
-                flushStreamPublish()
+                offerStreamPublish()
             } else {
                 noteLiveOrder(.text)
                 streamAssembler.restore(sealed: [], current: joined)
-                flushStreamPublish()
+                offerStreamPublish()
             }
             if activeRunApproval == nil,
                activeRunClarify == nil {
@@ -2347,8 +2411,34 @@ extension ChatView {
         /// events 缓冲连续不可用次数：≥2 改走快照轮询，
         /// 停止每 2 秒空转重挂 SSE（大厂口径）
         var consecutiveBufferMisses = 0
+        // 大厂壳：首包/静默超时由客户端本地判死，不磨满 600s
+        let hangWatchStartedAt = Date()
+        var hangLastProgressAt: Date?
+        func noteHangProgress() {
+            hangLastProgressAt = Date()
+        }
+        func clientHangTimedOut() -> Bool {
+            // 等用户审批/澄清不算 hang
+            if activeRunApproval != nil || activeRunClarify != nil {
+                noteHangProgress()
+                return false
+            }
+            if runMachine.stopRequested || entry.stopRequested {
+                return false
+            }
+            return ClientRunHangPolicy.timedOut(
+                watchStartedAt: hangWatchStartedAt,
+                lastProgressAt: hangLastProgressAt
+            )
+        }
         while !runMachine.isSettled {
             if Task.isCancelled { return }
+            if clientHangTimedOut() {
+                await settleClientHangTimeout(
+                    thread: thread, entry: &entry, demoMode: demoMode
+                )
+                return
+            }
             // runID 缺失（受理回执丢失/提交窗口被杀）：
             // 同 key 重演取回——服务端幂等保证不双跑
             if entry.runID == nil {
@@ -2506,27 +2596,41 @@ extension ChatView {
                 // 此时以状态词补一张通用审批卡（requestID 置空哨兵，回执时按 nil 发送）。
                 if value.status == .waitingForApproval {
                     if activeRunApproval == nil {
-                        activeRunApproval = RunApprovalPrompt(
+                        let prompt = RunApprovalPrompt(
                             requestID: value.approvalRequestID ?? "fallback:\(runID)",
                             command: value.approvalCommand ?? "",
                             description: value.approvalDescription ?? "任务正在等待你的确认后继续执行。",
                             choices: value.approvalChoices ?? ["once", "session", "deny"],
                             executionGeneration: value.approvalExecutionGeneration
                         )
+                        activeRunApproval = prompt
+                        publishHubLiveToolApproval(prompt)
                     }
                     appState.liveActivityPhrase = "等待确认"
+                    noteHangProgress()
                 } else if activeRunApproval?.requestID.hasPrefix("fallback:") == true {
                     // 状态脱离 waiting 后，清理仅兜底生成的审批卡，避免滞留。
+                    if let id = activeRunApproval?.requestID {
+                        appState.clearHubLiveToolApproval(requestID: id)
+                    }
                     activeRunApproval = nil
                 }
                 // 大厂口径：状态口先喂快照（有 output 立刻出字）
+                let beforeSnap = streamAssembler.mergedFullText.count
                 applyActiveRunStatusSnapshot(value)
+                if streamAssembler.mergedFullText.count > beforeSnap {
+                    noteHangProgress()
+                }
                 if consecutiveBufferMisses >= 2 {
                     // 缓冲已确认没了：停空转 SSE，改拉
                     // transcript + 状态快照
+                    let beforeSync = streamAssembler.mergedFullText.count
                     await syncActiveRunFromTranscript(
                         thread: thread, entry: entry
                     )
+                    if streamAssembler.mergedFullText.count > beforeSync {
+                        noteHangProgress()
+                    }
                     if activeRunApproval == nil,
                        activeRunClarify == nil,
                        (appState.liveActivityPhrase == nil
@@ -2538,19 +2642,36 @@ extension ChatView {
                     if Date() > deadline { break }
                     continue
                 }
+                let hangBudget = ClientRunHangPolicy.remainingBudget(
+                    watchStartedAt: hangWatchStartedAt,
+                    lastProgressAt: hangLastProgressAt
+                )
                 let outcome = await followRunEvents(
                     thread: thread, entry: entry,
-                    demoMode: demoMode
+                    demoMode: demoMode,
+                    hangBudgetSeconds: hangBudget,
+                    onProgress: { noteHangProgress() }
                 )
+                if clientHangTimedOut() {
+                    await settleClientHangTimeout(
+                        thread: thread, entry: &entry, demoMode: demoMode
+                    )
+                    return
+                }
                 if runMachine.terminalKind != nil { continue }
                 switch outcome {
                 case .received:
                     consecutiveBufferMisses = 0
+                    noteHangProgress()
                 case .bufferUnavailable, .endedIdle:
                     consecutiveBufferMisses += 1
+                    let beforeSync = streamAssembler.mergedFullText.count
                     await syncActiveRunFromTranscript(
                         thread: thread, entry: entry
                     )
+                    if streamAssembler.mergedFullText.count > beforeSync {
+                        noteHangProgress()
+                    }
                     applyActiveRunStatusSnapshot(value)
                 }
                 let backoff = consecutiveBufferMisses >= 2
@@ -3092,6 +3213,14 @@ extension ChatView {
             }
             return []
         }()
+        // 资源库＝聊天交付真源：本轮有登记附件或正
+        // 文里出现交付/MEDIA/成行路径时，通知文件页
+        // 重聚合（修订号＋新鲜度同拍）
+        if Self.settledTurnAffectsFileLibrary(
+            attachments: settled.attachments, texts: texts
+        ) {
+            appState.noteFileLibraryChanged()
+        }
         for (textIndex, text) in texts.enumerated() {
             let isFirst = textIndex == 0
             let isLast = textIndex == texts.count - 1
@@ -3200,6 +3329,52 @@ extension ChatView {
             // 停止按钮已提供即时视觉与触感反馈，不再弹多余文字提示
         }
         finishRunPresentation(failed: false)
+        // 大厂口径：回合落定后强制跟一次 Hermes 身份
+        // （AI 可能在 SOUL／头像仓改过名或形象）
+        Task {
+            await appState.refreshIdentitySurfaces(force: true)
+        }
+    }
+
+    /// 本轮落定是否应刷新资源库（聊天交付真源）
+    static func settledTurnAffectsFileLibrary(
+        attachments: [BridgeDelivery], texts: [String]
+    ) -> Bool {
+        if !attachments.isEmpty { return true }
+        for text in texts {
+            let scans = EntryScanMemo.scans(
+                entryID: UUID(),
+                content: text,
+                remoteImagePaths: []
+            )
+            if !scans.delivery.deliveryIDs.isEmpty
+                || !scans.media.imagePaths.isEmpty
+                || !scans.standalonePaths.isEmpty
+                || !scans.inlineCandidates.isEmpty {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// 工具是否在改身份（对话中途即可刷新，不必等落定）
+    static func isIdentityMutatingTool(
+        _ name: String, preview: String?
+    ) -> Bool {
+        let key = name.lowercased()
+        let identityTools = [
+            "set_name", "setname", "rename",
+            "identity", "avatar", "set_avatar",
+            "profile_soul", "update_soul",
+        ]
+        if identityTools.contains(where: { key.contains($0) }) {
+            return true
+        }
+        // 通用写文件：只在路径像身份文件时跟
+        let blob = "\(key) \(preview?.lowercased() ?? "")"
+        return blob.contains("soul.md")
+            || blob.contains("identity.md")
+            || blob.contains("/identity/")
     }
 
     /// 本轮半截候选的单点谓词（§414 抽出，整段替换
@@ -3399,38 +3574,48 @@ extension ChatView {
         // 在调用本函数之前已把半截转入条目）
         liveToolCards = []
         liveOrder = []
+        if let id = activeRunApproval?.requestID {
+            appState.clearHubLiveToolApproval(requestID: id)
+        }
         activeRunApproval = nil
         activeRunClarify = nil
         // 第 93 条：封存段真值在装配器本体内，下
         // 一轮 driveRun 起点归零，视图侧无镜像可清
     }
 
-    /// 停止（0.31.0）：runs 通道真取消——发 stop 后
-    /// 由订阅/对账链等终态落定、部分产物按 transcr-
-    /// ipt 呈现；提交窗口内则取消本地提交任务（账本
-    /// 已留停止意图，下次对账执行真停止）
-    /// 大厂级 0ms 即时停止生成（ChatGPT / Claude / 豆包标准三层刹停）：
-    /// 1. 立即触感反馈 + 取消本地 SSE 流与提交泵任务（不再苦等服务端响应）；
-    /// 2. 立即把已流式吐出的半截正文定格落盘（绝不丢已生成的字）并恢复输入框空闲态；
-    /// 3. 后台并发通知服务端 `stopRun` 真正终止远端推理与工具执行，节省 Token。
+    /// 停止：大厂壳「本地终局优先」——UI / ledger 立刻收场，
+    /// `/v1/runs/{id}/stop` 后台尽力重试，绝不苦等 Hermes ACK。
     func requestRunStop() {
-        guard isStreaming || activeRunThreadID != nil || sendTask != nil else { return }
+        let hasLedger = currentThreadID
+            .flatMap { appState.runLedger.entry(forThreadID: $0) } != nil
+            || (activeRunThreadID
+                .flatMap { appState.runLedger.entry(forThreadID: $0) } != nil)
+        guard isStreaming
+            || isDrivingRun
+            || activeRunThreadID != nil
+            || sendTask != nil
+            || hasLedger
+        else { return }
         Haptics.impact(.light)
 
         let targetThreadID = activeRunThreadID ?? currentThreadID
-        let partialContent = (streamingText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let partialContent = (streamingText ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // 1. 标记停止意图并取出服务端 runID（在清理 UI 态前读取）
         runMachine.apply(.stopRequested)
         var serverRunID: String?
         if let threadID = targetThreadID,
-           var entry = appState.runLedger.entry(forThreadID: threadID) {
-            entry.stopRequested = true
+           let entry = appState.runLedger.entry(forThreadID: threadID) {
             serverRunID = entry.runID
-            appState.runLedger.upsert(entry)
+            // 本地终局：摘掉本轮账本，避免「停了还在同步中」
+            // 或僵尸对账继续占会话
+            if let uid = UUID(uuidString: entry.userEntryID) {
+                appState.runLedger.remove(userEntryID: uid)
+            } else {
+                appState.runLedger.remove(threadID: threadID)
+            }
         }
 
-        // 2. 立即取消本地在飞任务、消费环与提交泵（彻底释放全局锁，防止拖死其他会话与旁聊）
         sendTask?.cancel()
         sendTask = nil
         consumeTask?.cancel()
@@ -3441,12 +3626,15 @@ extension ChatView {
             submitPumpTasks[threadID] = nil
         }
 
-        // 3. 若已有流式半截正文且尚未落盘，立刻定格保存为助手条目（保留用户已看到的半截内容）
         if !partialContent.isEmpty,
            let thread = currentThread,
            thread.id == targetThreadID {
-            let lastAssistant = thread.sortedEntries.last(where: { $0.role == "assistant" && $0.toolCard == nil })
-            if lastAssistant?.content.trimmingCharacters(in: .whitespacesAndNewlines) != partialContent {
+            let lastAssistant = thread.sortedEntries.last(
+                where: { $0.role == "assistant" && $0.toolCard == nil }
+            )
+            if lastAssistant?.content
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                != partialContent {
                 let stoppedEntry = ChatEntry(
                     role: "assistant",
                     content: partialContent,
@@ -3457,19 +3645,59 @@ extension ChatView {
             }
         }
 
-        // 4. 0ms 恢复前端空闲态（按钮立刻切回可用、隐藏加载动画）
         finishRunPresentation(failed: false)
         showNotice(L10n.string("已停止生成"), tier: .brief)
 
-        // 5. 后台异步通知服务端真终止（即使弱网/超时也不卡死界面）
-        if let runID = serverRunID,
-           let config = appState.config,
-           let apiKey = appState.apiKey {
-            Task.detached {
-                try? await appState.client.stopRun(
-                    config: config, apiKey: apiKey, runID: runID
-                )
+        requestBestEffortStopRun(runID: serverRunID)
+    }
+
+    /// 后台尽力通知 Hermes 真停；失败静默重试，不回写 UI。
+    func requestBestEffortStopRun(runID: String?) {
+        guard let runID,
+              let config = appState.config,
+              let apiKey = appState.apiKey else { return }
+        let client = appState.client
+        Task.detached {
+            for attempt in 1...ClientRunHangPolicy.stopRetryCount {
+                do {
+                    try await client.stopRun(
+                        config: config, apiKey: apiKey, runID: runID
+                    )
+                    return
+                } catch {
+                    if attempt == ClientRunHangPolicy.stopRetryCount {
+                        return
+                    }
+                    try? await Task.sleep(
+                        for: .seconds(ClientRunHangPolicy.stopRetryDelaySeconds)
+                    )
+                }
             }
+        }
+    }
+
+    /// 客户端 hang 判死：摘账本、条目可重试、UI 终局、尽力 stop。
+    func settleClientHangTimeout(
+        thread: ChatThread,
+        entry: inout RunLedgerEntry,
+        demoMode: Bool
+    ) async {
+        let runID = entry.runID
+        if !demoMode,
+           let uid = UUID(uuidString: entry.userEntryID) {
+            appState.runLedger.remove(userEntryID: uid)
+            if let userEntry = thread.entries.first(where: { $0.id == uid }) {
+                markTurnFailed(entry: userEntry, failureKind: .runTimeout)
+            }
+        }
+        presentSendFailure(kind: .runTimeout)
+        showNotice(
+            L10n.string("模型长时间没有响应，已在本机结束本轮。可重试或换个模型。"),
+            tier: .extended
+        )
+        finishRunPresentation(failed: true)
+        if !demoMode {
+            requestBestEffortStopRun(runID: runID)
         }
     }
 
@@ -3503,6 +3731,9 @@ extension ChatView {
               let apiKey = appState.apiKey else { return }
         Haptics.impact(.light)
         activeRunApproval = nil
+        appState.clearHubLiveToolApproval(
+            requestID: prompt.requestID, decidedChoice: choice
+        )
         Task {
             do {
                 try await submitRunApprovalWithFallbacks(
@@ -3516,10 +3747,21 @@ extension ChatView {
                 showNotice(L10n.string(label), tier: .brief)
             } catch {
                 activeRunApproval = prompt
+                publishHubLiveToolApproval(prompt)
                 ChatDiagTrace.record("run_approval_failed: \(error.localizedDescription)")
                 showNotice(L10n.string("审批响应发送失败，请重试"), tier: .brief)
             }
         }
+    }
+
+    /// 把对话内待确认工具审批同步到中枢审核段
+    private func publishHubLiveToolApproval(_ prompt: RunApprovalPrompt) {
+        let sessionID = currentThread?.serverSessionID
+        let runID = (activeRunThreadID ?? currentThread?.id)
+            .flatMap { appState.runLedger.entry(forThreadID: $0)?.runID }
+        appState.publishHubLiveToolApproval(
+            prompt: prompt, sessionID: sessionID, runID: runID
+        )
     }
 
     private func submitRunApprovalWithFallbacks(
@@ -3653,6 +3895,12 @@ extension ChatView {
             isDrivingRun = false
             activeRunThreadID = nil
             streamingText = nil
+            if let id = activeRunApproval?.requestID {
+                appState.clearHubLiveToolApproval(requestID: id)
+            }
+            activeRunApproval = nil
+            activeRunClarify = nil
+            appState.liveActivityPhrase = nil
         }
         guard !isDrivingRun,
               let entry = appState.runLedger.entry(

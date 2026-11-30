@@ -109,6 +109,16 @@ final class SessionDisplayTests: XCTestCase {
         )
         XCTAssertNil(ServerSession.contentSummaryTitle("   \n  "))
         XCTAssertNil(ServerSession.contentSummaryTitle(nil))
+        XCTAssertNil(
+            ServerSession.contentSummaryTitle(
+                "你是一个活动记录的标题员。下面给你一件已经完成的事…"
+            )
+        )
+        XCTAssertNil(
+            ServerSession.contentSummaryTitle(
+                "你是一个任务短语员。用户刚刚给助手下了一条指令…"
+            )
+        )
 
         let plain = session()
         XCTAssertEqual(
@@ -191,6 +201,32 @@ final class SessionDisplayTests: XCTestCase {
         XCTAssertEqual(
             blank.resolvedTitle(firstUserMessage: "查一下服务器状态", locale: Locale(identifier: "zh-Hans")),
             "查一下服务器状态"
+        )
+    }
+
+    /// 提示词壳标题：有 raw title 但不可用——须继续
+    /// 派生；辅助会话判定为真，工作流水应整行剔除。
+    func testPromptShapedServerTitleFallsThroughToDerivation() {
+        let helper = session(
+            serverTitle: "你是一个任务短语员。用户刚刚给助手下了一条指令。",
+            titleSource: "derived"
+        )
+        XCTAssertTrue(helper.hasServerTitle)
+        XCTAssertFalse(helper.hasUsableServerTitle)
+        XCTAssertTrue(helper.isInternalHelperSession())
+        XCTAssertEqual(
+            helper.resolvedTitle(
+                firstUserMessage: "查看运行中的定时任务",
+                locale: Locale(identifier: "zh-Hans")
+            ),
+            "查看运行中的定时任务"
+        )
+        XCTAssertEqual(
+            helper.resolvedTitle(
+                firstUserMessage: nil,
+                locale: Locale(identifier: "zh-Hans")
+            ),
+            "未命名会话"
         )
     }
 

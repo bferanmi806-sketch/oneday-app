@@ -13,6 +13,8 @@ struct CronJobsView: View {
 
     @State private var showCreate = false
     @State private var showBlueprints = false
+    @State private var toast: AppToast?
+    @State private var swipeDeleteJob: CronJob?
 
     /// 名单走共享 CronStore（台账 198 收敛·普查
     /// R4/D2）：与枢纽定时段、状态页摘录同一份取数
@@ -54,12 +56,7 @@ struct CronJobsView: View {
                 .listRowBackground(Color.clear)
             } else if !store.hasLoaded {
                 Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取任务…")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
                 }
                 .listRowBackground(Color.clear)
             } else {
@@ -102,11 +99,8 @@ struct CronJobsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("定时任务")
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("模板") { showBlueprints = true }
-                    .accessibilityLabel("从模板新建定时任务")
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     CronRelationGraphView()
@@ -119,8 +113,17 @@ struct CronJobsView: View {
                 .accessibilityLabel("关系图")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showCreate = true
+                Menu {
+                    Button {
+                        showCreate = true
+                    } label: {
+                        Label("新建任务", systemImage: "plus")
+                    }
+                    Button {
+                        showBlueprints = true
+                    } label: {
+                        Label("从模板创建", systemImage: "doc.badge.plus")
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -136,6 +139,25 @@ struct CronJobsView: View {
             CronBlueprintPickerView {
                 Task { await store.refresh() }
             }
+        }
+        .confirmationDialog(
+            "删除这个定时任务？",
+            isPresented: Binding(
+                get: { swipeDeleteJob != nil },
+                set: { if !$0 { swipeDeleteJob = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                if let job = swipeDeleteJob {
+                    Task { await swipeDelete(job) }
+                }
+            }
+            Button("取消", role: .cancel) {
+                swipeDeleteJob = nil
+            }
+        } message: {
+            Text("任务与它的计划将被删除，运行记录保留在服务端会话里。")
         }
         .refreshable { await store.refresh() }
         .task { await store.loadIfNeeded() }
@@ -232,6 +254,75 @@ struct CronJobsView: View {
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .contentShape(Rectangle())
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                swipeDeleteJob = job
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+            Button {
+                Task { await swipeTogglePause(job) }
+            } label: {
+                Label(
+                    job.enabled ? "暂停" : "恢复",
+                    systemImage: job.enabled ? "pause.fill" : "play.fill"
+                )
+            }
+            .tint(Palette.warningText)
+            Button {
+                Task { await swipeTrigger(job) }
+            } label: {
+                Label("立即触发", systemImage: "bolt.fill")
+            }
+            .tint(Palette.primary)
+        }
+    }
+
+    private func swipeTogglePause(_ job: CronJob) async {
+        do {
+            try await appState.performAdmin { client, config in
+                if job.enabled {
+                    try await client.pauseCronJob(config: config, id: job.id)
+                } else {
+                    try await client.resumeCronJob(config: config, id: job.id)
+                }
+            }
+            await store.refresh()
+            toast = .info(job.enabled ? "已暂停「\(job.title)」" : "已恢复「\(job.title)」")
+        } catch {
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+            )
+        }
+    }
+
+    private func swipeTrigger(_ job: CronJob) async {
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.triggerCronJob(config: config, id: job.id)
+            }
+            await store.refresh()
+            toast = .info("已触发「\(job.title)」")
+        } catch {
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
+            )
+        }
+    }
+
+    private func swipeDelete(_ job: CronJob) async {
+        swipeDeleteJob = nil
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.deleteCronJob(config: config, id: job.id)
+            }
+            await store.refresh()
+            toast = .info("已删除「\(job.title)」")
+        } catch {
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
+            )
+        }
     }
 
 }
@@ -247,7 +338,7 @@ struct CronJobDetailView: View {
     @State private var current: CronJob
     @State private var runs: [ServerSession] = []
     @State private var runsError: String?
-    @State private var notice: String?
+    @State private var toast: AppToast?
     @State private var isTriggering = false
     @State private var showEdit = false
     @State private var showDeleteConfirm = false
@@ -271,14 +362,6 @@ struct CronJobDetailView: View {
             webhookTriggerGroup
             runsGroup
             dangerGroup
-            if let notice {
-                Section {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                .listRowBackground(Color.clear)
-            }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
@@ -286,6 +369,7 @@ struct CronJobDetailView: View {
         .background(Palette.settingsBG)
         .navigationTitle(current.title)
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
         .task { await loadRuns() }
         .sheet(isPresented: $showEdit) {
             CronJobFormView(job: current) {
@@ -494,7 +578,7 @@ struct CronJobDetailView: View {
             Button {
                 UIPasteboard.general.string = "curl -X POST \"\(webhookURL)\" -H \"Authorization: Bearer <YOUR_API_KEY>\""
                 Haptics.success()
-                notice = "已复制 Webhook 触发 curl 命令到剪贴板。"
+                toast = .info("已复制 Webhook 触发 curl 命令到剪贴板。")
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "link.badge.plus", color: .blue)
@@ -686,7 +770,9 @@ struct CronJobDetailView: View {
             }
             await reloadJob()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+            )
         }
     }
 
@@ -697,11 +783,13 @@ struct CronJobDetailView: View {
             try await appState.performAdmin { client, config in
                 try await client.triggerCronJob(config: config, id: current.id)
             }
-            notice = "已触发并执行完成。"
+            toast = .info("已触发并执行完成。")
             await loadRuns()
             await reloadJob()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
+            )
         }
     }
 
@@ -710,10 +798,13 @@ struct CronJobDetailView: View {
             try await appState.performAdmin { client, config in
                 try await client.cancelCronJob(config: config, id: current.id)
             }
-            notice = "已发送取消运行指令。"
+            toast = .info("已发送取消运行指令。")
             await reloadJob()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "取消失败（当前可能没有在跑的实例）。"
+            toast = .error(
+                (error as? HermesError)?.userMessage
+                    ?? "取消失败（当前可能没有在跑的实例）。"
+            )
         }
     }
 
@@ -725,7 +816,9 @@ struct CronJobDetailView: View {
             onChange()
             dismiss()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
+            )
         }
     }
 }
@@ -747,6 +840,11 @@ struct CronJobFormView: View {
     @State private var prompt: String
     @State private var schedule: String
     @State private var noAgentScriptMode: Bool
+    /// 可视化频率（高级再切表达式）
+    @State private var scheduleMode: CronScheduleMode
+    @State private var scheduleHour: Int
+    @State private var scheduleMinute: Int
+    @State private var scheduleWeekday: Int
     /// 投递目标（§388 H6）：服务端单源拉取，""＝不指定
     /// （沿服务端默认）；拉不到时只剩「默认」一档、不假造
     @State private var deliveryTargets: [CronDeliveryTarget] = []
@@ -771,11 +869,18 @@ struct CronJobFormView: View {
         _selectedDeliver = State(initialValue: job?.deliver ?? "")
         // 编辑态预填：schedule 是字符串时原样，对象时用展示串
         // 兜底（服务端能解析展示串之外的表达式才建议改动）
-        if case .string(let raw) = job?.scheduleRaw {
-            _schedule = State(initialValue: raw)
+        let raw: String
+        if case .string(let value) = job?.scheduleRaw {
+            raw = value
         } else {
-            _schedule = State(initialValue: job?.scheduleDisplay ?? "")
+            raw = job?.scheduleDisplay ?? "0 9 * * *"
         }
+        _schedule = State(initialValue: raw)
+        let parsed = CronScheduleMode.parse(raw)
+        _scheduleMode = State(initialValue: parsed.mode)
+        _scheduleHour = State(initialValue: parsed.hour)
+        _scheduleMinute = State(initialValue: parsed.minute)
+        _scheduleWeekday = State(initialValue: parsed.weekday)
     }
 
     private var isValid: Bool {
@@ -808,26 +913,52 @@ struct CronJobFormView: View {
                         .font(noAgentScriptMode ? .system(.body, design: .monospaced) : .body)
                         .lineLimit(2...6)
                     }
-                    fieldRow("计划（cron 表达式）") {
-                        TextField("0 9 * * *", text: $schedule)
-                            .font(.system(.body, design: .monospaced))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                    Picker("频率", selection: $scheduleMode) {
+                        ForEach(CronScheduleMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .onChange(of: scheduleMode) { _, _ in
+                        applyVisualSchedule()
+                    }
+
+                    if scheduleMode != .custom {
+                        if scheduleMode != .hourly {
+                            DatePicker(
+                                "时间",
+                                selection: scheduleTimeBinding,
+                                displayedComponents: .hourAndMinute
+                            )
+                        }
+                        if scheduleMode == .weekly {
+                            Picker("星期", selection: $scheduleWeekday) {
+                                Text("周一").tag(1)
+                                Text("周二").tag(2)
+                                Text("周三").tag(3)
+                                Text("周四").tag(4)
+                                Text("周五").tag(5)
+                                Text("周六").tag(6)
+                                Text("周日").tag(0)
+                            }
+                            .onChange(of: scheduleWeekday) { _, _ in
+                                applyVisualSchedule()
+                            }
+                        }
+                        Text(schedule)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(Palette.inkMuted)
+                    } else {
+                        fieldRow("计划（cron 表达式）") {
+                            TextField("0 9 * * *", text: $schedule)
+                                .font(.system(.body, design: .monospaced))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
                     }
                 } header: {
                     SettingsSectionHeader("任务")
                 }
                 .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-                Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        presetButton("每小时", "0 * * * *")
-                        presetButton("每天 9 点", "0 9 * * *")
-                        presetButton("每周一 9 点", "0 9 * * 1")
-                    }
-                }
-                .listRowBackground(Color.clear)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -877,11 +1008,31 @@ struct CronJobFormView: View {
         .fullscreenPopBridge()
     }
 
-    private func presetButton(_ title: String, _ expression: String) -> some View {
-        Button(title) {
-            schedule = expression
-        }
-        .buttonStyle(.odSecondary)
+    private var scheduleTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                var components = DateComponents()
+                components.hour = scheduleHour
+                components.minute = scheduleMinute
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents(
+                    [.hour, .minute], from: date
+                )
+                scheduleHour = parts.hour ?? 9
+                scheduleMinute = parts.minute ?? 0
+                applyVisualSchedule()
+            }
+        )
+    }
+
+    private func applyVisualSchedule() {
+        schedule = scheduleMode.cronExpression(
+            hour: scheduleHour,
+            minute: scheduleMinute,
+            weekday: scheduleWeekday
+        )
     }
 
     /// 表单字段行（List 行内联形）：标签在上、本体在下，
@@ -966,5 +1117,69 @@ struct CronJobFormView: View {
         }) {
             deliveryTargets = targets
         }
+    }
+}
+
+/// 可视化频率 → cron 表达式（高级模式保留手写）
+enum CronScheduleMode: String, CaseIterable, Identifiable {
+    case hourly
+    case daily
+    case weekdays
+    case weekly
+    case custom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .hourly: return "每小时"
+        case .daily: return "每天"
+        case .weekdays: return "工作日"
+        case .weekly: return "每周"
+        case .custom: return "高级（表达式）"
+        }
+    }
+
+    func cronExpression(hour: Int, minute: Int, weekday: Int) -> String {
+        switch self {
+        case .hourly:
+            return "\(minute) * * * *"
+        case .daily:
+            return "\(minute) \(hour) * * *"
+        case .weekdays:
+            return "\(minute) \(hour) * * 1-5"
+        case .weekly:
+            return "\(minute) \(hour) * * \(weekday)"
+        case .custom:
+            return "0 9 * * *"
+        }
+    }
+
+    static func parse(
+        _ expression: String
+    ) -> (mode: CronScheduleMode, hour: Int, minute: Int, weekday: Int) {
+        let parts = expression.split(separator: " ").map(String.init)
+        guard parts.count >= 5,
+              let minute = Int(parts[0])
+        else {
+            return (.custom, 9, 0, 1)
+        }
+        if parts[1] == "*", parts[2] == "*", parts[3] == "*", parts[4] == "*" {
+            return (.hourly, 9, minute, 1)
+        }
+        guard let hour = Int(parts[1]) else {
+            return (.custom, 9, minute, 1)
+        }
+        if parts[2] == "*", parts[3] == "*", parts[4] == "*" {
+            return (.daily, hour, minute, 1)
+        }
+        if parts[2] == "*", parts[3] == "*", parts[4] == "1-5" {
+            return (.weekdays, hour, minute, 1)
+        }
+        if parts[2] == "*", parts[3] == "*", let weekday = Int(parts[4]),
+           (0...6).contains(weekday) {
+            return (.weekly, hour, minute, weekday)
+        }
+        return (.custom, hour, minute, 1)
     }
 }

@@ -267,16 +267,152 @@ public struct HealthDetailedResponse: Decodable, Sendable {
 
 // MARK: - GET /v1/approvals（待批聚合，Bearer；部署包批 2）
 
-/// 待批聚合回文（部署包 patches/api_server.py
-/// `_handle_list_approvals` 形态）：自检只取计数与降级
-/// 旗，逐条记录不建模（正主在审批面）
+/// 执行批准逐条记录（与 Mac `MacExecApproval` 同形）：
+/// 网关把内存批准队列投影到账本；pending 在读时对活
+/// 队列复核。旧客户端只读计数时仍可解码（approvals
+/// 缺省为空）。
+public struct ExecApprovalRecord: Decodable, Sendable, Identifiable, Equatable {
+    public let requestID: String
+    public let sessionKey: String?
+    public let runID: String?
+    public let sessionID: String?
+    public let source: String?
+    /// 有活等待者才可裁决（无等待者的投影只看不批）
+    public let answerable: Bool
+    public let command: String
+    public let description: String
+    public let patternKeys: [String]
+    public let choices: [String]
+    public let status: String
+    public let choice: String?
+    public let createdAt: Double?
+    public let expiresAt: Double?
+    public let decidedAt: Double?
+    public let statusCause: String?
+
+    public var id: String { requestID }
+    public var isPending: Bool { status == "pending" }
+
+    enum CodingKeys: String, CodingKey {
+        case requestID = "request_id"
+        case sessionKey = "session_key"
+        case runID = "run_id"
+        case sessionID = "session_id"
+        case source, answerable, command, description, choices, status
+        case patternKeys = "pattern_keys"
+        case choice
+        case createdAt = "created_at"
+        case expiresAt = "expires_at"
+        case decidedAt = "decided_at"
+        case statusCause = "status_cause"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        requestID = try container.decode(String.self, forKey: .requestID)
+        sessionKey = try container.decodeIfPresent(String.self, forKey: .sessionKey)
+        runID = try container.decodeIfPresent(String.self, forKey: .runID)
+        sessionID = try container.decodeIfPresent(String.self, forKey: .sessionID)
+        source = try container.decodeIfPresent(String.self, forKey: .source)
+        answerable = try container.decodeIfPresent(Bool.self, forKey: .answerable) ?? false
+        command = try container.decodeIfPresent(String.self, forKey: .command) ?? ""
+        description = try container.decodeIfPresent(String.self, forKey: .description) ?? ""
+        patternKeys = try container.decodeIfPresent([String].self, forKey: .patternKeys) ?? []
+        choices = try container.decodeIfPresent([String].self, forKey: .choices) ?? []
+        status = try container.decodeIfPresent(String.self, forKey: .status) ?? ""
+        choice = try container.decodeIfPresent(String.self, forKey: .choice)
+        createdAt = try container.decodeIfPresent(Double.self, forKey: .createdAt)
+        expiresAt = try container.decodeIfPresent(Double.self, forKey: .expiresAt)
+        decidedAt = try container.decodeIfPresent(Double.self, forKey: .decidedAt)
+        statusCause = try container.decodeIfPresent(String.self, forKey: .statusCause)
+    }
+
+    public init(
+        requestID: String,
+        sessionKey: String? = nil,
+        runID: String? = nil,
+        sessionID: String? = nil,
+        source: String? = nil,
+        answerable: Bool = true,
+        command: String = "",
+        description: String = "",
+        patternKeys: [String] = [],
+        choices: [String] = [],
+        status: String = "pending",
+        choice: String? = nil,
+        createdAt: Double? = nil,
+        expiresAt: Double? = nil,
+        decidedAt: Double? = nil,
+        statusCause: String? = nil
+    ) {
+        self.requestID = requestID
+        self.sessionKey = sessionKey
+        self.runID = runID
+        self.sessionID = sessionID
+        self.source = source
+        self.answerable = answerable
+        self.command = command
+        self.description = description
+        self.patternKeys = patternKeys
+        self.choices = choices
+        self.status = status
+        self.choice = choice
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.decidedAt = decidedAt
+        self.statusCause = statusCause
+    }
+}
+
+/// 执行批准裁决钮文案：choice 值是服务端契约
+public enum ExecApprovalChoiceCopy {
+    public static func title(for choice: String) -> String? {
+        switch choice {
+        case "once": return L10n.string("批准")
+        case "session": return L10n.string("本次会话内总是允许")
+        case "always": return L10n.string("总是允许")
+        case "deny": return L10n.string("拒绝")
+        default: return nil
+        }
+    }
+
+    public static func decidedLabel(for record: ExecApprovalRecord) -> String {
+        switch record.status {
+        case "approved", "resolved":
+            switch record.choice {
+            case "session": return L10n.string("已批准 · 本次会话内总是允许")
+            case "always": return L10n.string("已批准 · 总是允许")
+            default: return L10n.string("已批准")
+            }
+        case "denied":
+            return L10n.string("已拒绝")
+        case "expired":
+            return L10n.string("已过期")
+        default:
+            return record.status.isEmpty ? L10n.string("已决") : record.status
+        }
+    }
+}
+
+/// 待批聚合回文：计数＋降级旗＋逐条记录（记录缺省
+/// 为空，旧只读计数回包仍可解）
 public struct ApprovalsListResponse: Decodable, Sendable {
     public let object: String?
+    public let approvals: [ExecApprovalRecord]
     public let pendingCount: Int
     public let ledgerDegraded: Bool
 
+    public var pending: [ExecApprovalRecord] {
+        approvals.filter(\.isPending)
+    }
+
+    public var decided: [ExecApprovalRecord] {
+        approvals.filter { !$0.isPending }
+    }
+
     enum CodingKeys: String, CodingKey {
         case object
+        case approvals
         case pendingCount = "pending_count"
         case ledgerDegraded = "ledger_degraded"
     }
@@ -284,12 +420,27 @@ public struct ApprovalsListResponse: Decodable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         object = try container.decodeIfPresent(String.self, forKey: .object)
+        approvals = try container.decodeIfPresent(
+            [ExecApprovalRecord].self, forKey: .approvals
+        ) ?? []
         pendingCount = try container.decodeIfPresent(
             Int.self, forKey: .pendingCount
-        ) ?? 0
+        ) ?? approvals.filter(\.isPending).count
         ledgerDegraded = try container.decodeIfPresent(
             Bool.self, forKey: .ledgerDegraded
         ) ?? false
+    }
+
+    public init(
+        object: String? = nil,
+        approvals: [ExecApprovalRecord] = [],
+        pendingCount: Int? = nil,
+        ledgerDegraded: Bool = false
+    ) {
+        self.object = object
+        self.approvals = approvals
+        self.pendingCount = pendingCount ?? approvals.filter(\.isPending).count
+        self.ledgerDegraded = ledgerDegraded
     }
 }
 

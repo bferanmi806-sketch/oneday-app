@@ -64,10 +64,10 @@ final class SettingsSheetLocaleTests: XCTestCase {
             "抽屉开启钮应在场", line: line
         )
         opener.tap()
-        let channelRow = app.buttons["drawer.row.channel.hermes"]
+        let sideHeader = app.buttons["旁聊"]
         XCTAssertTrue(
-            channelRow.waitForExistence(timeout: 15),
-            "抽屉应打开（频道行在场）", line: line
+            sideHeader.waitForExistence(timeout: 15),
+            "抽屉应打开（旁聊组头在场）", line: line
         )
         let gear = app.buttons["设置"]
         XCTAssertTrue(
@@ -80,12 +80,12 @@ final class SettingsSheetLocaleTests: XCTestCase {
         }
         XCTAssertTrue(gear.isHittable, "抽屉齿轮应可命中", line: line)
         // 探针 v3（测试侧）：点按前取基线快照（抽屉开、齿轮可命中时的常态）。
-        print("[A6STATE] baseline " + snapshot(app, gear: gear, channelRow: channelRow))
+        print("[A6STATE] baseline " + snapshot(app, gear: gear, sideHeader: sideHeader))
         gear.tap()
 
         // 探针 v2（测试侧）：点按后 3 秒取快照，兼捕关闭钮是否曾短暂出现。
         Thread.sleep(forTimeInterval: 3)
-        let snapAfterTap = snapshot(app, gear: gear, channelRow: channelRow)
+        let snapAfterTap = snapshot(app, gear: gear, sideHeader: sideHeader)
         print("[A6STATE] afterTap " + snapAfterTap)
         var closeSeenTransiently = false
         for _ in 0..<10 {
@@ -99,7 +99,7 @@ final class SettingsSheetLocaleTests: XCTestCase {
         let closeButton = app.buttons["关闭设置"]
         let opened = closeButton.waitForExistence(timeout: 20)
         if !opened {
-            let snapAtFailure = snapshot(app, gear: gear, channelRow: channelRow)
+            let snapAtFailure = snapshot(app, gear: gear, sideHeader: sideHeader)
             XCTFail(
                 "设置页应打开（关闭钮在场）。点按后快照：\(snapAfterTap)；"
                     + "关闭钮曾现：\(closeSeenTransiently)；失败时快照：\(snapAtFailure)",
@@ -108,19 +108,19 @@ final class SettingsSheetLocaleTests: XCTestCase {
             return
         }
         // 探针 v3：呈现后取快照（中文对照例的同刻常态，与英文失败快照对照）。
-        print("[A6STATE] presented " + snapshot(app, gear: gear, channelRow: channelRow))
+        print("[A6STATE] presented " + snapshot(app, gear: gear, sideHeader: sideHeader))
         closeButton.tap()
     }
 
-    /// 点按后状态快照：齿轮/频道行是否还在树里、是否可命中、sheet 数、窗口数、
+    /// 点按后状态快照：齿轮/旁聊组头是否还在树里、是否可命中、sheet 数、窗口数、
     /// 底栏是否还在（根是否仍为 ContentView）、按钮/文本总数（盖层呈现会改数）。
     private func snapshot(
         _ app: XCUIApplication,
         gear: XCUIElement,
-        channelRow: XCUIElement
+        sideHeader: XCUIElement
     ) -> String {
         "gear.exists=\(gear.exists) gear.hittable=\(gear.isHittable)"
-            + " channelRow.exists=\(channelRow.exists)"
+            + " sideHeader.exists=\(sideHeader.exists)"
             + " sheets=\(app.sheets.count) windows=\(app.windows.count)"
             + " tabChat.exists=\(app.tabBars.buttons["聊天"].exists)"
             + " buttons=\(app.buttons.count) texts=\(app.staticTexts.count)"

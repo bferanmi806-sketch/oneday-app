@@ -6,6 +6,7 @@ import QuickLook
 import PhotosUI
 import SwiftData
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct ChatView: View {
@@ -900,9 +901,14 @@ struct ChatView: View {
     /// 只在本轮真在飞时出词——落定后相位偶发残留
     /// `.generating` 不得继续顶着「正在回复」
     var assistantActivityStatus: String? {
+        // 会话级忙碌：其他会话在飞不污染当前会话状态行
+        if let active = activeRunThreadID,
+           active != currentThread?.id {
+            return nil
+        }
         let inFlight = isDrivingRun
             || isStreaming
-            || activeRunThreadID != nil
+            || activeRunThreadID == currentThread?.id
         guard inFlight else { return nil }
         // 1. 工具执行中（最高优先级）
         if let phrase = appState.liveActivityPhrase {
@@ -2369,13 +2375,19 @@ struct ChatView: View {
             // 审批 / 澄清 / 分身·待办卡 / 待发队列。
             // 「回复中」归顶栏胶囊；停止归发送键变形；
             // 后台 CLI 步骤不再占输入框上方（大厂口径）。
-            liveRunDockVisible: (isStreaming || activeRunThreadID != nil)
+            liveRunDockVisible: (
+                activeRunThreadID == nil
+                    || activeRunThreadID == currentThread?.id
+            )
+                && (isStreaming || activeRunThreadID == currentThread?.id)
                 && (activeRunApproval != nil
                     || activeRunClarify != nil
                     || !userFacingLiveToolCards.isEmpty
                     || !queuedFollowUpMessages.isEmpty),
             liveRunDockView: {
-                guard (isStreaming || activeRunThreadID != nil),
+                guard activeRunThreadID == nil
+                    || activeRunThreadID == currentThread?.id,
+                      (isStreaming || activeRunThreadID == currentThread?.id),
                       (activeRunApproval != nil
                         || activeRunClarify != nil
                         || !userFacingLiveToolCards.isEmpty
@@ -3260,12 +3272,12 @@ struct ChatView: View {
             baseRevision.addText("\(path):\(code)")
         }
         if entry.role != "user", entry.traceKey == nil, entry.echoKey == nil {
-            let deliveryIDs = EntryScanMemo.scans(
+            let assistantScans = EntryScanMemo.scans(
                 entryID: entry.id,
                 content: entry.content,
                 remoteImagePaths: entry.remoteImagePaths
-            ).delivery.deliveryIDs
-            for deliveryID in deliveryIDs {
+            )
+            for deliveryID in assistantScans.delivery.deliveryIDs {
                 switch deliveryStore.metaResult(for: deliveryID) {
                 case .loaded(let meta):
                     baseRevision.addText("dlv:\(deliveryID):\(meta.status.rawValue):\(meta.kind):\(meta.path)")
@@ -3275,6 +3287,23 @@ struct ChatView: View {
                     baseRevision.addText("dlv:\(deliveryID):err:\(message)")
                 case nil:
                     baseRevision.addText("dlv:\(deliveryID):-")
+                }
+            }
+            // 凭据请求号拉回状态折入修订——404/失败后
+            // 行高从 pending 虚高收回，消中间留白
+            _ = VaultRequestStatusStore.shared.revision
+            for vreqID in assistantScans.vaultRequest.requestIDs {
+                switch VaultRequestStatusStore.shared.result(for: vreqID) {
+                case .loaded(let block):
+                    baseRevision.addText(
+                        "vreq:\(vreqID):\(block.status):\(block.fields.count)"
+                    )
+                case .missing:
+                    baseRevision.addText("vreq:\(vreqID):nf")
+                case .failed:
+                    baseRevision.addText("vreq:\(vreqID):err")
+                case nil:
+                    baseRevision.addText("vreq:\(vreqID):-")
                 }
             }
         }
@@ -4734,11 +4763,30 @@ struct ChatView: View {
     }
 
     func isHiddenReadOnlyTraceEntry(_ entry: ChatEntry) -> Bool {
-        guard let snapshot = entry.traceEcho, !snapshot.isFailed else {
-            return false
+        let snapshot = entry.traceEcho
+        let headline = snapshot?.headline ?? entry.content
+        let outcome = snapshot?.outcome ?? ""
+        let label = snapshot?.targetLabel ?? ""
+        let blob = "\(headline)\n\(outcome)\n\(label)\n\(entry.content)"
+
+        // 头像仓 / preset 目录对账：成败都不进时间线
+        // （存量「做了 N 件事」里那堆 yiriban-* 即此类）
+        if blob.contains("预置头像")
+            || blob.localizedCaseInsensitiveContains("presetId")
+            || blob.localizedCaseInsensitiveContains("preset_id")
+            || (blob.contains("不在目录")
+                && (blob.contains("头像")
+                    || blob.localizedCaseInsensitiveContains("avatar"))) {
+            return true
         }
-        let headline = snapshot.headline
-        let outcome = snapshot.outcome
+        // 未登记动作回落「做了一件事」：无用人话，聊天
+        // 时间线不该堆基建对账。登记过的失败（如建旁聊）
+        // 仍有专属短句，不受此条影响。
+        if headline.contains("做了一件事") {
+            return true
+        }
+
+        guard let snapshot, !snapshot.isFailed else { return false }
         return headline.contains("查看了目标列表")
             || outcome.contains("资源库")
             || headline.contains("检查了资源库")
@@ -4871,8 +4919,8 @@ struct ChatView: View {
         var sources: [UUID: [MessageSource]] = [:]
     }
 
-    /// 与 isUserFacingInteractiveToolCard 同步抬升
-    private static let timelineToolFilterGeneration = 3
+    /// 与 isUserFacingInteractiveToolCard / 回响噪声隐藏同步抬升
+    private static let timelineToolFilterGeneration = 4
 
     /// 本帧渲染计划：先按键查缓存，未命中才走全量
     /// （sortedEntries 排序＋timelineDividers＋entry-
@@ -6055,9 +6103,18 @@ struct ChatView: View {
                 // §199：摘行扫描同走备忘——摘行集由存
                 // 在性派生、签名入键，存在性翻转即重
                 // 算，语义与逐遍现算恒等
+                // Muse 卡标记从正文摘除（字段进原生
+                // 模板）；校验失败的 JSON 不进卡位、
+                // 留在文字兜底路径由 stripping 丢弃
+                // 半截标记，避免假卡占位
+                let museCardPayloads = ChatCardCodec.validCards(
+                    from: entry.content
+                )
+                let textAfterCards = ChatCardCodec
+                    .strippingCardMarkers(from: mediaSplit.text)
                 let displayText = EntryScanMemo.displayText(
                     entryID: entry.id,
-                    mediaText: mediaSplit.text,
+                    mediaText: textAfterCards,
                     stripPaths: Set(
                             inlineImages.filter {
                                 $0.isStandaloneLine
@@ -6355,7 +6412,22 @@ struct ChatView: View {
                     // 菜单挂载面之一
                     .modifier(messageMenu(for: entry))
                 }
-                // 0.51.2：iOS 聊天页安全密码卡（优先消费结构化块，旧消息回落 [[vreq:...]] 标记）
+                // Muse 展示卡（列表/图片选择/连接/HTML）
+                if !museCardPayloads.isEmpty {
+                    MuseChatCardsStack(
+                        payloads: museCardPayloads,
+                        onReply: { text in
+                            input = text
+                            send()
+                        },
+                        onOpenURL: { url in
+                            UIApplication.shared.open(url)
+                        }
+                    )
+                    .modifier(messageMenu(for: entry))
+                }
+                // 0.51.2：安全密码卡——仅结构化块或合法
+                // [[vreq:]]；无真请求只出矮状态行（硬闸）
                 if let threadID = currentThread?.id,
                    let rowID = entry.serverRowID,
                    let vaultBlock = appState.vaultRequestOverlay.block(
@@ -6444,13 +6516,61 @@ struct ChatView: View {
 
     /// 凭据卡行高输入（0.51.2）：与 bubble 呈现逐
     /// 项同账——块在场出一张块卡；块不在场时每个
-    /// 未被覆盖的正文标记出一项（取到 meta＝卡
-    /// 高、已加载查无此号＝「已处理或已过期」灰
-    /// 行高、未加载＝零，等拉回后修订折变重算）
+    /// 未被覆盖的正文标记出一项。高度跟
+    /// VaultRequestStatusStore 状态走：未拉＝加载
+    /// 矮高、pending＝精简卡、missing/failed＝灰
+    /// 行——避免「标记摘了、卡面空了、行高还按
+    /// pending」中间留白。
     func vaultCardHeightInputs(
         for entry: ChatEntry, in thread: ChatThread
     ) -> [VaultCardHeightInput] {
-        []
+        // 折入 status store revision，拉回后行高重算
+        _ = VaultRequestStatusStore.shared.revision
+        var inputs: [VaultCardHeightInput] = []
+        if let rowID = entry.serverRowID,
+           let block = appState.vaultRequestOverlay.block(
+            threadID: thread.id, serverRowID: rowID
+           ) {
+            inputs.append(
+                VaultCardHeightInput(
+                    fieldCount: block.fields.count,
+                    status: block.status
+                )
+            )
+        }
+        let covered = appState.vaultRequestOverlay
+            .coveredRequestIDs(threadID: thread.id)
+        let scans = EntryScanMemo.scans(
+            entryID: entry.id,
+            content: entry.content,
+            remoteImagePaths: entry.remoteImagePaths
+        )
+        for reqID in scans.vaultRequest.requestIDs
+        where !covered.contains(reqID) {
+            switch VaultRequestStatusStore.shared.result(for: reqID) {
+            case .loaded(let block):
+                inputs.append(
+                    VaultCardHeightInput(
+                        fieldCount: block.fields.count,
+                        status: block.status
+                    )
+                )
+            case .missing, .failed:
+                inputs.append(
+                    VaultCardHeightInput(
+                        fieldCount: 0, status: "missing"
+                    )
+                )
+            case nil:
+                // 首帧加载态矮高，勿按整卡 pending 虚占
+                inputs.append(
+                    VaultCardHeightInput(
+                        fieldCount: 0, status: "loading"
+                    )
+                )
+            }
+        }
+        return inputs
     }
 
     /// 选择框呈现（§441）：状态 hidden 恒不出行
@@ -9313,7 +9433,15 @@ struct ComposerBarLayout: Layout {
                 // 无 id 时不在此铸造（认领是登录后第一
                 // 动作）；对齐与迁账在认领/链接落定后
                 // 由 ensureMainLink 同拍完成
-                if let sessionID = store.mainServerSessionID,
+                if SideChatLink.isContaminatedSessionID(
+                    main.serverSessionID
+                ) {
+                    // 测试假会话绑在主线线程上：清掉，
+                    // 等 ensureMainLink 重认领真会话
+                    store.clearContaminatedMainServerSessionID()
+                    main.serverSessionID = nil
+                    try? modelContext.save()
+                } else if let sessionID = store.mainServerSessionID,
                    main.serverSessionID != sessionID {
                     // §227：改绑前先迁账——旧绑定键下的
                     // 存量选择跟到钦定键下，不许留旧账发霉
@@ -10628,9 +10756,11 @@ struct ComposerBarLayout: Layout {
         // 至多一轮在飞」改由出口 drain 守卫把守，
         // 入口不再禁止
         guard !text.isEmpty || !pending.isEmpty else { return }
-        // 仅当真实 Hermes 原生运行流抛出待批审批（activeRunApproval）时才提醒先审批；
-        // 不再依赖自定义伴生桥全局待批表拦截正常发送。
-        if activeRunApproval != nil {
+        // 仅当「当前会话」真有待批审批时拦截发送；
+        // 其他会话的审批卡不得卡死本会话（大厂：忙碌会话级）。
+        if activeRunApproval != nil,
+           activeRunThreadID == nil
+            || activeRunThreadID == currentThread?.id {
             showNotice(
                 L10n.string("当前工具调用需要你先批准或拒绝"),
                 tier: .brief
@@ -10725,17 +10855,11 @@ struct ComposerBarLayout: Layout {
                 return
             }
         }
-        // 服务端 2.6.0 运行中纠偏（POST /v1/runs/{id}/steer）：
-        // 当前会话正在流式执行且无附件/非编辑态时，直接向在飞 run
-        // 注入实时纠偏指令，无需中止重来
-        if (isStreaming || isDrivingRun),
-           activeRunThreadID == thread.id,
-           pending.isEmpty, !text.isEmpty,
-           unsentEditTargetID == nil,
-           let activeRunID = appState.runLedger.entry(forThreadID: thread.id)?.runID {
-            steerActiveRun(runID: activeRunID, text: text)
-            return
-        }
+        // 大厂队列口径：在飞轮次中发新消息＝落位待发，
+        // 轮终再串行投递（§414/§419）。禁止静默 steer——
+        // 旧路径会清空输入舱却不上屏，表现为「发了就没了」。
+        // 纠偏 API 仍保留给显式入口（steerActiveRun），不
+        // 许劫持普通发送。
         // §414（修复包一·路三）：未发送条目原位编辑
         // 的武装在本线程发送时消费——新内容写回原条
         // 目本体（同 id、同位置、不删条重建）再走发

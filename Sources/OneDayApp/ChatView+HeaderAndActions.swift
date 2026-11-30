@@ -330,6 +330,7 @@ extension ChatView {
         return HubIdentityCapsule(
             displayName: appState.agentDisplayName,
             avatar: appState.agentAvatarImage,
+            characterPresetID: appState.agentCharacterPresetID,
             liveActivityPhrase: activity,
             onOpenHub: { presentHub() },
             onFindInConversation: { findController.open() },

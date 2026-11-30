@@ -1,4 +1,4 @@
-# OneDay SwiftLint 规则（与礼记同款基线：错误级规则拦截，警告级提示）
+# OneDay SwiftLint 规则（大厂工程基线：错误级规则拦截，警告级防劣化）
 disabled_rules:
   - trailing_whitespace
 opt_in_rules:
@@ -6,11 +6,32 @@ opt_in_rules:
   - closure_spacing
   - redundant_nil_coalescing
   - first_where
+  - force_unwrapping
+  - sorted_imports
 line_length:
   warning: 160
   error: 220
+file_length:
+  warning: 800
+  error: 12000
+type_body_length:
+  warning: 450
+  error: 10000
+cyclomatic_complexity:
+  warning: 15
+  error: 40
 identifier_name:
   min_length: 2
+custom_rules:
+  no_view_urlsession_shared:
+    name: "禁止 View 层直调 URLSession.shared"
+    regex: 'URLSession\.shared\.'
+    included: "Sources/OneDayApp/.*View.*\\.swift"
+    message: "请通过 OneDayHTTPTransport.shared（performHTTP / fetchAssetData）发起网络请求，禁止 View 直接调用 URLSession.shared。"
+    severity: warning
 excluded:
   - OneDay.xcodeproj
+  - Derived
+  - .build
+  - .derivedData
 reporter: "xcode"

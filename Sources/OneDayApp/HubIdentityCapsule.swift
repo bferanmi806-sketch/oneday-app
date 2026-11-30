@@ -4,9 +4,12 @@ import SwiftUI
 import UIKit
 
 /// 中间身份标识：头像上置，姓名胶囊紧贴头像下缘，可选活动单行。
+/// 角色预设走 live 矢量头像（眨眼 / working 晃），其余静态图。
 struct HubIdentityCapsule: View {
     var displayName: String
     var avatar: Image? = nil
+    /// 当前角色预设 id；非角色或相册图时为 nil
+    var characterPresetID: String? = nil
     /// §名下状态行改造：当前活动短语（工具执行中优先）
     var liveActivityPhrase: String? = nil
     var onOpenHub: () -> Void
@@ -20,6 +23,10 @@ struct HubIdentityCapsule: View {
             return liveActivityPhrase
         }
         return nil
+    }
+
+    private var avatarMotion: BotAvatarMotionState {
+        BotAvatarMotion.state(forActivityPhrase: effectiveActivityText)
     }
 
     /// P1：蓝＝干活，琥珀＝等你，绿＝完成，红＝失败
@@ -58,17 +65,25 @@ struct HubIdentityCapsule: View {
 
     private var capsuleButton: some View {
         VStack(spacing: -OneDayMetrics.spacingXS) {
-            if let avatar {
+            if avatar != nil || characterPresetID != nil {
                 Button {
                     onOpenHub()
                 } label: {
-                    avatar
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: OneDayMetrics.avatarChatHero, height: OneDayMetrics.avatarChatHero)
-                        .clipShape(Circle())
-                        .glassEffect(.regular, in: Circle())
-                        .contentShape(Circle())
+                    Group {
+                        // 必须走 AgentLiveAvatarView：一日伴姿帧/
+                        // 衣橱资产 + 任务态手脚动效；勿再直连
+                        // BotCharacterAvatarView（会丢掉资产与姿帧）
+                        if characterPresetID != nil || avatar != nil {
+                            AgentLiveAvatarView(
+                                presetID: characterPresetID,
+                                fallback: avatar ?? Image(systemName: "person.crop.circle.fill"),
+                                diameter: OneDayMetrics.avatarChatHero,
+                                motion: avatarMotion
+                            )
+                        }
+                    }
+                    .glassEffect(.regular, in: Circle())
+                    .contentShape(Circle())
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityHidden(true)

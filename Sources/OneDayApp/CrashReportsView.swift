@@ -19,7 +19,7 @@ struct CrashReportsView: View {
     @State private var serverItems: [ServerCrashReportItem] = []
     @State private var isLoadingServer = false
     @State private var isUploading = false
-    @State private var statusBanner: String?
+    @State private var toast: AppToast?
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -41,16 +41,6 @@ struct CrashReportsView: View {
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            }
-
-            if let statusBanner {
-                Section {
-                    Text(statusBanner)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
             if selectedTab == .local {
@@ -78,15 +68,9 @@ struct CrashReportsView: View {
             } else {
                 if isLoadingServer && serverItems.isEmpty {
                     Section {
-                        HStack(spacing: OneDayMetrics.spacingS) {
-                            ProgressView()
-                            Text("正在读取服务端记录…")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
+                        ListSkeletonPlaceholder(rows: 3, showsAvatar: false)
                     }
-                    .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
+                    .listRowBackground(Color.clear)
                 } else if serverItems.isEmpty {
                     Section {
                         Text("服务端暂无已上报的崩溃报告")
@@ -114,10 +98,11 @@ struct CrashReportsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("崩溃报告")
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
         .task {
             let uploaded = await CrashDiagnosticsCollector.shared.uploadPendingIfNeeded(appState: appState)
             if uploaded > 0 {
-                statusBanner = "已自动上报 \(uploaded) 条脱敏崩溃记录至服务器。"
+                toast = .info("已自动上报 \(uploaded) 条脱敏崩溃记录至服务器。")
             }
             await loadServerReports()
         }
@@ -188,10 +173,13 @@ struct CrashReportsView: View {
             let receipt = try await appState.client.uploadCrashReports(
                 config: config, apiKey: apiKey, reports: records
             )
-            statusBanner = "已上报 \(receipt.accepted) 条记录至服务器。"
+            toast = .info("已上报 \(receipt.accepted) 条记录至服务器。")
             await loadServerReports()
         } catch {
-            statusBanner = (error as? HermesError)?.userMessage ?? "上报失败，请稍后重试。"
+            toast = .error(
+                (error as? HermesError)?.userMessage
+                    ?? "上报失败，请稍后重试。"
+            )
         }
     }
 

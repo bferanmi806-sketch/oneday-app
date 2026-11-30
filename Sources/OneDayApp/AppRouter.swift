@@ -136,6 +136,11 @@ enum SettingsRoute: Hashable {
     case agentWorkspace
     /// 主动动态与点子设置页（大厂偏好开关 + 知情同意 + 定时调度 + AI 自然语言调整）
     case proactiveAutomation
+    /// 消息渠道（抽屉频道区迁入）：配对、平台状态、
+    /// 服务器会话浏览入口；日常续聊仍走全部对话
+    case messagingChannels
+    /// 快速部署配置包（一键写入中文技能、人格模板与定时任务）
+    case quickDeploy
 }
 
 /// 目的地 → 设置路由映射（原 SettingsView 内私有，
@@ -184,8 +189,16 @@ extension SettingsRoute {
         case .pairingManagement: return .pairingManagement
         case .chatDiagnostics: return .chatDiagnostics
         case .crashReports: return .crashReports
-        }
+        case .messagingChannels: return .messagingChannels
+        case .authSessions: return .authSessions
+        case .securityGuardrails: return .securityGuardrails
+        case .aiSettingsAudit: return .aiSettingsAudit
+        case .acpEditorBridge: return .acpEditorBridge
+        case .hostPTY: return .agent(.hostPTY)
+        case .botRoster: return .agent(.botRoster)
+        case .quickDeploy: return .quickDeploy
     }
+}
 }
 
 // 「工作区」组 sheet 呈现槽枚举（ManageSheet）已
@@ -247,7 +260,13 @@ final class AppRouter {
     /// 看出处；其他入口打开会话不置此标记，消费口
     /// 径据「无标记」清旧出处。消费后清零
     var pendingChatChannelID: String?
+    /// 打开消息渠道页（设置「消息渠道」入口）：置位
+    /// 渠道 id，ContentView 消费后以既有 fullScreen-
+    /// Cover 呈现 HermesChannelView / ChannelEntry-
+    /// View，消费后清零。抽屉不再触发本通道。
+    var pendingOpenChannelID: String?
     /// 频道观看出处（0.36.29，§10.2）：当前线程是
+
     /// 从哪个频道的哪条会话打开的——ChatView 当前
     /// 线程同步据此维持 .channel 对象引用（导入线
     /// 程渲染期间不派生成 .side）；线程切离该会话

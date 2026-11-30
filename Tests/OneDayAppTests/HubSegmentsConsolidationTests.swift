@@ -7,13 +7,13 @@ import UIKit
 import XCTest
 @testable import OneDayApp
 
-/// §434 枢纽五格注册表＋全页 push 呈现的装配门
+/// §434 枢纽四格注册表＋全页 push 呈现的装配门
 /// （本文件前身为 §217 收段＋sheet 卡片式门，呈现
 /// 与格集口径均由 §434 覆盖，逐项改写如下）：
 /// ①格集由注册表裁决：裸装配（无回读、无 Box
-///   钥）时可见段恒为锚格序首工作＋含身份、恒不
-///   含邮箱（mail 位未广告）；格集全量裁决矩阵
-///   在 Core HubSegmentRegistryTests 钉死；
+///   钥）时可见段恒为锚格序首工作＋含身份；格集
+///   全量裁决矩阵在 Core HubSegmentRegistryTests
+///   钉死；
 /// ②通知落点改道：原指向任务/审核/监测三撤段的
 ///   落点全部落工作段（AgentHubView.segment
 ///   (for:) 纯映射）；
@@ -39,24 +39,18 @@ final class HubSegmentsConsolidationTests: XCTestCase {
             "身份锚格恒在：\(segments)"
         )
         XCTAssertFalse(
-            segments.contains(.mail),
-            "邮箱格在 mail 位未广告时不许长出：\(segments)"
-        )
-        XCTAssertFalse(
             segments.contains(.audit),
             "无回读活证时审核格不长（注册表纪律）：\(segments)"
         )
     }
 
-    /// 注册表初值输入：Box 在位只认钥匙串真状态、
-    /// 其余回读旗恒 false（回读后由 refreshSeg-
-    /// mentInputs 刷新）
+    /// 注册表初值输入：Box 在位只认钥匙串真状态；
+    /// grants 回读旗初值为 false（回读后由
+    /// refreshSegmentInputs 刷新）
     func testInitialSegmentInputsAreHonest() {
         let inputs = AgentHubView.initialSegmentInputs()
         XCTAssertTrue(inputs.connected)
         XCTAssertFalse(inputs.grantsReadbackOK)
-        XCTAssertFalse(inputs.approvalsReadbackOK)
-        XCTAssertFalse(inputs.mailDataSourceAvailable)
         XCTAssertEqual(
             inputs.boxConfigured,
             KeychainStore.read(account: "box.mcp.key") != nil

@@ -122,8 +122,6 @@ final class MacHubStore {
                 identity = try await client.hubIdentity(
                     config: config, apiKey: key
                 )
-            case .mail:
-                break // 邮件面走网关频道口径，见 MacHubFacesB 注释
             case .profiles:
                 let raw = try await client.hubProfiles(
                     config: config, apiKey: key

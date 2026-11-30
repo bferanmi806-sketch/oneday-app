@@ -84,32 +84,35 @@ struct HubIdentitySection: View {
     /// 齐、连接状态行名下一行、模型入口胶囊在状态下
     /// 方——模型胶囊不冒充状态、归位到身份段显式入口
     private var headerRow: some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-            Text(store.displayName)
-                // §500：段内大名 28 bold → 22 semibold
-                // （量测实测参照 ≈22 semibold——全页唯一
-                // 「又大又粗」处，hub-type-measurement-
-                // 20261124.md）；FontRoles.screenName 本
-                // 体不动（抽屉名字头等他面沿用）
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                Text(store.displayName)
+                    // §500：段内大名 28 bold → 22 semibold
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
 
-            // 连接状态行（§名下状态行）：ConnectionStatus.
-            // phaseWord 单源（已连接/连接中/重连中/联系
-            // 不上/未连接），.body 字档与枢纽状态行同档
-            Text(appState.connectionStatus.phaseWord)
-                .font(.body)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
+                // 连接状态行（§名下状态行）
+                Text(appState.connectionStatus.phaseWord)
+                    .font(.body)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
 
-            // 模型选择入口归位（§名下状态行）：宿主注入
-            // 时出入口、不冒充状态——与 AgentHubView 页
-            // 头模型入口同组件同口径（modelEntryRow 本体
-            // 抽出复用）
-            if let modelEntry {
-                modelEntryCompactRow(modelEntry)
+                // 风格＝模型胶囊（大厂身份面：名字下的
+                // 风格入口，不冒充连接状态）
+                if let modelEntry {
+                    modelEntryCompactRow(modelEntry)
+                }
             }
+            Spacer(minLength: OneDayMetrics.spacingS)
+            AgentPresenceAvatar(
+                diameter: 52,
+                motion: .idle
+            )
+            .overlay {
+                Circle().stroke(Palette.hairline, lineWidth: 0.5)
+            }
+            .accessibilityHidden(true)
         }
         .padding(.horizontal, OneDayMetrics.hubGutter)
         .padding(.top, OneDayMetrics.spacingSM)
@@ -179,7 +182,7 @@ struct HubIdentitySection: View {
     /// 风格区：「风格」小标签＋黑字段落（与基准同权重对）
     private func styleBlock(_ paragraphs: [String]) -> some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Text("风格")
+            Text("风格气质")
                 // §500：13 → 11（量测实测参照 ≈11）
                 .font(.caption2)
                 .foregroundStyle(Palette.inkMuted)

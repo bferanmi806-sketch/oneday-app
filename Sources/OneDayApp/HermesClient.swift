@@ -709,12 +709,19 @@ protocol HermesClientProtocol: Sendable {
     // MARK: 待批聚合与只读探针（部署包批 2；DESIGN §357 连接自检）
 
     /// GET /v1/approvals（Bearer）：跨会话待批聚合
-    /// ——待批计数＋账本降级旗（部署包 1.2.0）；投
-    /// 影模块不可用回 503 approval_projection_
+    /// ——待批计数＋账本降级旗＋逐条记录（部署包）；
+    /// 投影模块不可用回 503 approval_projection_
     /// unavailable，连码上行供呈现层分型
     func listApprovals(
         config: ServerConfig, apiKey: String
     ) async throws -> ApprovalsListResponse
+    /// POST /v1/approvals/{request_id} {choice, reason?}：
+    /// 跨会话执行批准裁决（中枢审核段用；对话内仍走
+    /// /v1/runs/{id}/approval）
+    func resolveApproval(
+        config: ServerConfig, apiKey: String,
+        requestID: String, choice: String, reason: String?
+    ) async throws
     /// 只读路由探针（连接自检专用）：GET 指定路径，
     /// 只回状态码＋服务端错误码、永不抛错——传输失
     /// 败回 nil（呈现层据此显「未探」，不下结论）。
@@ -1789,70 +1796,6 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         try await bearerGetJSON(
             config: config, apiKey: apiKey, path: "/v1/capabilities",
             endpoint: L10n.string("能力接口")
-        )
-    }
-
-    func mailMessages(
-        config: ServerConfig, apiKey: String, limit: Int = 50,
-        offset: Int = 0
-    ) async throws -> MailMessagesResponse {
-        try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/messages?limit=\(limit)&offset=\(offset)",
-            endpoint: L10n.string("邮件列表")
-        )
-    }
-
-    func mailMessage(
-        config: ServerConfig, apiKey: String, accountID: String,
-        folder: String, uid: Int
-    ) async throws -> MailMessage {
-        let pathComponentCharacters = CharacterSet.alphanumerics.union(
-            CharacterSet(charactersIn: "-._~")
-        )
-        let account = accountID.addingPercentEncoding(
-            withAllowedCharacters: pathComponentCharacters
-        ) ?? accountID
-        let mailbox = folder.addingPercentEncoding(
-            withAllowedCharacters: pathComponentCharacters
-        ) ?? folder
-        return try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/messages/\(account)/\(mailbox)/\(uid)",
-            endpoint: L10n.string("邮件详情")
-        )
-    }
-
-    func mailDrafts(
-        config: ServerConfig, apiKey: String
-    ) async throws -> MailDraftsResponse {
-        try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/drafts",
-            endpoint: L10n.string("草稿列表")
-        )
-    }
-
-    func createMailDraft(
-        config: ServerConfig, apiKey: String, request: CreateDraftRequest
-    ) async throws -> MailDraft {
-        try await bearerPostJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/drafts",
-            body: request,
-            endpoint: L10n.string("创建草稿")
-        )
-    }
-
-    func sendMailDraft(
-        config: ServerConfig, apiKey: String, draftID: String,
-        request: SendDraftRequest
-    ) async throws {
-        let _: EmptyResponse = try await bearerPostJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/drafts/\(draftID)/send",
-            body: request,
-            endpoint: L10n.string("发送邮件")
         )
     }
 

@@ -205,10 +205,10 @@ final class TopBarSingleActionTapTests: XCTestCase {
     ///   一选择器；旧「无模型入口」口径作废）；
     /// - 枢纽内不存在目录行（抽查目录深处三 id）；
     /// - 段集由注册表动态渲染（§434）：必达＝工作/
-    ///   身份（锚格）；审核/电脑/邮箱随能力回读长
-    ///   格，演示装配里缺席不算违规、在场则须可达
-    ///   且切段后页头不失；末段（身份）内容区可滚
-    ///   到底且页头不失。
+    ///   身份（锚格）；审核/电脑随能力回读长格，演
+    ///   示装配里缺席不算违规、在场则须可达且切段
+    ///   后页头不失；末段（身份）内容区可滚到底且
+    ///   页头不失。
     func testHubLayoutWithFullCatalog() throws {
         var lines: [String] = []
         var violations: [String] = []
@@ -314,8 +314,8 @@ final class TopBarSingleActionTapTests: XCTestCase {
 
 
         // §434 注册表段集：锚格（工作/身份）必达；
-        // 能力格（审核/电脑/邮箱）随真回读长格——
-        // 演示装配缺席不违规，在场则须可达且页头不失
+        // 能力格（审核/电脑）随真回读长格——演示装
+        // 配缺席不违规，在场则须可达且页头不失
         for name in ["工作", "身份"] {
             let seg = segmentButton(app, name)
             if seg.waitForExistence(timeout: 4), seg.isHittable {
@@ -329,7 +329,7 @@ final class TopBarSingleActionTapTests: XCTestCase {
             }
         }
         var optionalPresent: [String] = []
-        for name in ["审核", "电脑", "邮箱"] {
+        for name in ["审核", "电脑"] {
             let seg = segmentButton(app, name)
             if seg.waitForExistence(timeout: 2), seg.isHittable {
                 optionalPresent.append(name)
@@ -542,10 +542,8 @@ final class TopBarSingleActionTapTests: XCTestCase {
         }
         // 抽屉：点露出窄条关闭（容器自带关闭口，
         // ContentView 沿革「点露出窄条关」）。不点
-        // 会话行：演示态首行是频道行、点它跳服务器
-        // 会话页回不到主聊天（BELLSEQ 诊断实证、
-        // BELL-C 三跑连挂的真因）；窄条点不通时退
-        // 左拖页卡跟手关
+        // 不点会话行关抽屉（旁聊行会切会话）；窄条
+        // 点不通时退左拖页卡跟手关
         if drawerRow(app) != nil {
             let win = app.windows.firstMatch.frame
             let origin = app.windows.firstMatch.coordinate(

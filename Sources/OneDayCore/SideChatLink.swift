@@ -106,6 +106,22 @@ public enum SideChatLink {
         id.hasPrefix(ownSessionPrefix)
     }
 
+    /// 测试夹具 / 污染会话 id：曾泄漏进真机主线绑定
+    /// （如 sendmech-pin-session），发消息会进假会话
+    /// 「落定」却看不见。识别后一律当未绑定、强制重认领。
+    public static func isContaminatedSessionID(_ id: String?) -> Bool {
+        guard let id else { return false }
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("sendmech") { return true }
+        if lower.contains(".test") { return true }
+        if lower.hasPrefix("test-") || lower.hasSuffix("-test") {
+            return true
+        }
+        return false
+    }
+
     /// 已判死的服务端合并桶（诊断档 2026-11-10：
     /// 无头重放按开头派生合并的落点，主线与同开头
     /// 旁聊共桶）。绑定指向这两条的线程一律按未链
@@ -196,6 +212,11 @@ public enum SideChatLink {
         serverSessionID: String?
     ) -> SideChatSendPlan {
         guard let serverSessionID, !serverSessionID.isEmpty else {
+            return .linkAndSeed
+        }
+        // 污染 id 不当真绑定——走链接重认，避免主线
+        // 消息灌进测试假会话后「发了就没」
+        if isContaminatedSessionID(serverSessionID) {
             return .linkAndSeed
         }
         if isMergeBucket(serverSessionID) { return .linkAndSeed }

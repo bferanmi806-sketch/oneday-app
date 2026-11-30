@@ -114,6 +114,72 @@ public struct ReverseNodePairing: Codable, Equatable, Sendable {
         self.windowsCommand = windowsCommand
         self.recommendedCommand = recommendedCommand
     }
+
+    /// 服务端常回「https://\<你的服务器域名\>」模板；客户端用当前
+    /// 已连 Hermes 根地址就地改写——绝不让用户复制未填占位符的命令。
+    public func resolved(serverBase: String) -> ReverseNodePairing {
+        ReverseNodePairing(
+            linuxCommand: Self.resolvePlaceholders(
+                linuxCommand, serverBase: serverBase
+            ),
+            windowsCommand: Self.resolvePlaceholders(
+                windowsCommand, serverBase: serverBase
+            ),
+            recommendedCommand: Self.resolvePlaceholders(
+                recommendedCommand, serverBase: serverBase
+            )
+        )
+    }
+
+    /// 改写后仍含未解析占位符＝命令不可用，禁止复制上屏当成品
+    public var stillHasUnresolvedPlaceholder: Bool {
+        Self.containsPlaceholder(recommendedCommand)
+            || Self.containsPlaceholder(linuxCommand)
+            || Self.containsPlaceholder(windowsCommand)
+    }
+
+    public static func resolvePlaceholders(
+        _ command: String, serverBase: String
+    ) -> String {
+        let base = serverBase.trimmingCharacters(
+            in: CharacterSet(charactersIn: "/")
+        )
+        guard !base.isEmpty else { return command }
+        let host = URL(string: base)?.host ?? base
+        var out = command
+        // 先换「带协议的整段」，避免把域名塞进 https:// 后变成双协议
+        let fullURLTokens = [
+            "https://<你的服务器域名>",
+            "http://<你的服务器域名>",
+            "https://<SERVER>",
+            "http://<SERVER>",
+            "https://YOUR_SERVER",
+            "http://YOUR_SERVER",
+            "{{SERVER_URL}}",
+        ]
+        for token in fullURLTokens {
+            out = out.replacingOccurrences(of: token, with: base)
+        }
+        let hostTokens = [
+            "<你的服务器域名>",
+            "<SERVER>",
+            "YOUR_SERVER_HOST",
+        ]
+        for token in hostTokens {
+            out = out.replacingOccurrences(of: token, with: host)
+        }
+        return out
+    }
+
+    public static func containsPlaceholder(_ command: String) -> Bool {
+        let needles = [
+            "<你的服务器域名>",
+            "<SERVER>",
+            "{{SERVER",
+            "YOUR_SERVER",
+        ]
+        return needles.contains { command.contains($0) }
+    }
 }
 
 public struct SSHKeygenReceipt: Equatable, Sendable {

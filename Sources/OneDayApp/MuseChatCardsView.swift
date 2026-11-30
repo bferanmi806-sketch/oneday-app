@@ -1,0 +1,948 @@
+import MapKit
+import OneDayCore
+import OneDayDesign
+import SwiftUI
+import UIKit
+import WebKit
+
+// MARK: - 共享卡壳（Muse：白底、细描边、连续圆角，无夸张阴影）
+
+private struct MuseCardChrome<Content: View>: View {
+    var corner: CGFloat = 18
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .background(
+                Palette.surface,
+                in: RoundedRectangle(cornerRadius: corner, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
+            }
+    }
+}
+
+private struct MusePrimaryButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(Palette.primary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 列表卡
+
+struct ChatListCardView: View {
+    let card: ChatListCard
+    let onReply: (String) -> Void
+    let onOpenURL: (URL) -> Void
+
+    var body: some View {
+        MuseCardChrome(corner: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                if !card.title.isEmpty {
+                    Text(card.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+                        .padding(.bottom, 8)
+                    Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                }
+                ForEach(Array(card.rows.enumerated()), id: \.offset) { index, row in
+                    rowView(row)
+                    if index < card.rows.count - 1 {
+                        Rectangle()
+                            .fill(Palette.hairline)
+                            .frame(height: 0.5)
+                            .padding(.leading, 14)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: ChatListRow) -> some View {
+        switch row.kind {
+        case .plain:
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).font(.subheadline).foregroundStyle(Palette.ink)
+                if let subtitle = row.subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.caption).foregroundStyle(Palette.inkSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48, alignment: .leading)
+
+        case .link:
+            Button {
+                Haptics.selection()
+                if let raw = row.url, let url = URL(string: raw) { onOpenURL(url) }
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.title).font(.subheadline).foregroundStyle(Palette.primary)
+                        if let subtitle = row.subtitle, !subtitle.isEmpty {
+                            Text(subtitle).font(.caption).foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+            }
+            .buttonStyle(.plain)
+
+        case .reply:
+            Button {
+                Haptics.selection()
+                onReply(row.sendText ?? row.title)
+            } label: {
+                HStack {
+                    Text(row.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "arrow.up.circle.fill")
+                        .foregroundStyle(Palette.primary)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+// MARK: - 图片选择卡（横向等高等宽，Muse：点选 Option N）
+
+struct ChatImagePickCardView: View {
+    let card: ChatImagePickCard
+    let onPick: ([Int]) -> Void
+    @State private var selected: Set<Int> = []
+    @State private var locked = false
+
+    var body: some View {
+        MuseCardChrome(corner: 16) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(card.imageURLs.enumerated()), id: \.offset) { index, urlString in
+                        Button {
+                            guard !locked else { return }
+                            Haptics.selection()
+                            if card.allowMultiple {
+                                if selected.contains(index) {
+                                    selected.remove(index)
+                                } else {
+                                    selected.insert(index)
+                                }
+                            } else {
+                                selected = [index]
+                                locked = true
+                                onPick([index + 1])
+                            }
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                AsyncImage(url: URL(string: urlString)) { phase in
+                                    switch phase {
+                                    case .success(let image):
+                                        image.resizable().aspectRatio(contentMode: .fill)
+                                    case .failure:
+                                        Color(white: 0.92).overlay {
+                                            Image(systemName: "photo")
+                                                .foregroundStyle(Palette.inkMuted)
+                                        }
+                                    default:
+                                        Color(white: 0.92)
+                                            .overlay { ProgressView().controlSize(.small) }
+                                    }
+                                }
+                                .frame(width: 120, height: 120)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .opacity(locked && !selected.contains(index) ? 0.45 : 1)
+
+                                if selected.contains(index) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.title3)
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, Palette.primary)
+                                        .padding(6)
+                                }
+                            }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(
+                                        selected.contains(index) ? Palette.primary : Palette.hairline,
+                                        lineWidth: selected.contains(index) ? 2.5 : 0.5
+                                    )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(locked && !card.allowMultiple)
+                    }
+                }
+                .padding(12)
+            }
+        }
+    }
+}
+
+// MARK: - 连接卡
+
+struct ChatConnectCardView: View {
+    let card: ChatConnectCard
+    let onConnect: (URL) -> Void
+
+    var body: some View {
+        MuseCardChrome {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Palette.primaryTint)
+                        Image(systemName: card.iconSystemName ?? "link")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.primary)
+                    }
+                    .frame(width: 40, height: 40)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(card.service)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text(card.permissionSummary.isEmpty
+                             ? "将按服务商授权页申请访问权限"
+                             : card.permissionSummary)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                MusePrimaryButton(title: "去授权") {
+                    if let url = URL(string: card.authURL) { onConnect(url) }
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+// MARK: - 日程卡（时间轴）
+
+struct ChatScheduleCardView: View {
+    let card: ChatScheduleCard
+
+    private var sortedEvents: [ChatScheduleEvent] {
+        card.events.sorted { $0.start < $1.start }
+    }
+
+    var body: some View {
+        MuseCardChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(card.title ?? card.date)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
+                    if card.isSample {
+                        Text("示例")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Palette.inkMuted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Palette.primaryTint, in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+
+                if sortedEvents.isEmpty {
+                    Text("这一天暂无安排")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
+                } else {
+                    ForEach(Array(sortedEvents.enumerated()), id: \.offset) { index, event in
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(spacing: 0) {
+                                Circle()
+                                    .fill(Palette.primary)
+                                    .frame(width: 8, height: 8)
+                                    .padding(.top, 6)
+                                if index < sortedEvents.count - 1 {
+                                    Rectangle()
+                                        .fill(Palette.hairline)
+                                        .frame(width: 1)
+                                        .frame(maxHeight: .infinity)
+                                }
+                            }
+                            .frame(width: 8)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(timeLabel(event))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Palette.primary)
+                                Text(event.title)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Palette.ink)
+                                if let location = event.location, !location.isEmpty {
+                                    Text(location)
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.inkSecondary)
+                                }
+                            }
+                            .padding(.bottom, 14)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14)
+                    }
+                }
+            }
+        }
+    }
+
+    private func timeLabel(_ event: ChatScheduleEvent) -> String {
+        if let end = event.end, !end.isEmpty {
+            return "\(event.start) – \(end)"
+        }
+        return event.start
+    }
+}
+
+// MARK: - 书信卡（信封式）
+
+struct ChatLetterCardView: View {
+    let card: ChatLetterCard
+    @State private var expanded = false
+
+    var body: some View {
+        MuseCardChrome(corner: 4) {
+            VStack(alignment: .leading, spacing: 12) {
+                if !card.subject.isEmpty {
+                    Text(card.subject)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                }
+                if let salutation = card.salutation, !salutation.isEmpty {
+                    Text(salutation)
+                        .font(.body)
+                        .foregroundStyle(Palette.inkSecondary)
+                }
+                Text(card.body)
+                    .font(.body)
+                    .foregroundStyle(Palette.ink)
+                    .lineSpacing(4)
+                    .lineLimit(expanded ? nil : 8)
+
+                if card.body.count > 220 {
+                    Button(expanded ? "收起" : "展开全文") {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            expanded.toggle()
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.primary)
+                }
+
+                HStack {
+                    if let signoff = card.signoff, !signoff.isEmpty {
+                        Text(signoff)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    Spacer()
+                    if let date = card.date, !date.isEmpty {
+                        Text(date)
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .padding(20)
+            .background(
+                LinearGradient(
+                    colors: [
+                        Palette.surface,
+                        Palette.primaryTint.opacity(0.25),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+    }
+}
+
+// MARK: - 地图卡
+
+struct ChatMapCardView: View {
+    let card: ChatMapCard
+    let onOpenURL: (URL) -> Void
+
+    private var region: MKCoordinateRegion {
+        let coords = card.places.map {
+            CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)
+        }
+        guard let first = coords.first else {
+            return MKCoordinateRegion()
+        }
+        if coords.count == 1 {
+            return MKCoordinateRegion(
+                center: first,
+                span: MKCoordinateSpan(latitudeDelta: 0.04, longitudeDelta: 0.04)
+            )
+        }
+        let lats = coords.map(\.latitude)
+        let lngs = coords.map(\.longitude)
+        let center = CLLocationCoordinate2D(
+            latitude: (lats.min()! + lats.max()!) / 2,
+            longitude: (lngs.min()! + lngs.max()!) / 2
+        )
+        let span = MKCoordinateSpan(
+            latitudeDelta: max((lats.max()! - lats.min()!) * 1.6, 0.03),
+            longitudeDelta: max((lngs.max()! - lngs.min()!) * 1.6, 0.03)
+        )
+        return MKCoordinateRegion(center: center, span: span)
+    }
+
+    var body: some View {
+        MuseCardChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                Map(initialPosition: .region(region)) {
+                    ForEach(Array(card.places.enumerated()), id: \.offset) { index, place in
+                        Annotation("\(index + 1)", coordinate: .init(
+                            latitude: place.lat, longitude: place.lng
+                        )) {
+                            ZStack {
+                                Circle().fill(Palette.primary).frame(width: 26, height: 26)
+                                Text("\(index + 1)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                    }
+                    if let route = card.route, route.count >= 2 {
+                        MapPolyline(coordinates: route.map {
+                            CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)
+                        })
+                        .stroke(Palette.primary, lineWidth: 3)
+                    }
+                }
+                .frame(height: 160)
+                .mapStyle(.standard(elevation: .flat))
+                .disabled(true)
+
+                if let place = card.places.first {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(place.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        if let address = place.address, !address.isEmpty {
+                            Text(address)
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+
+                    MusePrimaryButton(title: "打开导航") {
+                        openMaps(place)
+                    }
+                    .padding(14)
+                }
+            }
+        }
+    }
+
+    private func openMaps(_ place: ChatMapPlace) {
+        let q = place.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        if let url = URL(string: "http://maps.apple.com/?ll=\(place.lat),\(place.lng)&q=\(q)") {
+            onOpenURL(url)
+        }
+    }
+}
+
+// MARK: - 商品卡
+
+struct ChatProductCardView: View {
+    let card: ChatProductCard
+    let onOpenURL: (URL) -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(card.items) { item in
+                MuseCardChrome(corner: 16) {
+                    HStack(alignment: .top, spacing: 12) {
+                        productThumb(item.imageURL)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(2)
+                            if let spec = item.spec, !spec.isEmpty {
+                                Text(spec)
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                    .lineLimit(1)
+                            }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(item.price)
+                                    .font(.body.weight(.bold))
+                                    .foregroundStyle(Palette.ink)
+                                if let merchant = item.merchant, !merchant.isEmpty {
+                                    Text(merchant)
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.inkMuted)
+                                }
+                            }
+                            .padding(.top, 2)
+                            if let raw = item.productURL, let url = URL(string: raw) {
+                                Button("查看") {
+                                    Haptics.selection()
+                                    onOpenURL(url)
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.primary)
+                                .padding(.top, 2)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12)
+                }
+            }
+        }
+    }
+
+    private func productThumb(_ urlString: String?) -> some View {
+        Group {
+            if let urlString, let url = URL(string: urlString) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    default:
+                        Color(white: 0.93)
+                    }
+                }
+            } else {
+                Color(white: 0.93)
+                    .overlay {
+                        Image(systemName: "bag")
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+            }
+        }
+        .frame(width: 84, height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+// MARK: - 购物车卡
+
+struct ChatCartCardView: View {
+    let card: ChatCartCard
+    let onOpenURL: (URL) -> Void
+
+    var body: some View {
+        MuseCardChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("购物车")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+
+                ForEach(card.lines) { line in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line.product.name)
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Text("×\(line.quantity)")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        Spacer()
+                        Text(line.product.price)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Palette.ink)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                }
+
+                HStack {
+                    Text("合计")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                    Spacer()
+                    Text(card.totalPrice)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Palette.ink)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+
+                MusePrimaryButton(title: "去结算") {
+                    if let raw = card.checkoutURL, let url = URL(string: raw) {
+                        onOpenURL(url)
+                    }
+                }
+                .padding(14)
+                .disabled(card.checkoutURL == nil)
+                .opacity(card.checkoutURL == nil ? 0.45 : 1)
+            }
+        }
+    }
+}
+
+// MARK: - 酒店卡
+
+struct ChatHotelCardView: View {
+    let card: ChatHotelCard
+
+    var body: some View {
+        MuseCardChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .bottomLeading) {
+                    Group {
+                        if let raw = card.imageURL, let url = URL(string: raw) {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                default:
+                                    Color(white: 0.9)
+                                }
+                            }
+                        } else {
+                            LinearGradient(
+                                colors: [Palette.primaryTint, Palette.surface],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        }
+                    }
+                    .frame(height: 120)
+                    .clipped()
+
+                    LinearGradient(
+                        colors: [.black.opacity(0.55), .clear],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                    .frame(height: 70)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.name)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                        HStack(spacing: 8) {
+                            if let rating = card.rating {
+                                Label(
+                                    String(format: "%.1f", rating),
+                                    systemImage: "star.fill"
+                                )
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.95))
+                            }
+                            if let location = card.location, !location.isEmpty {
+                                Text(location)
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.9))
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(12)
+                }
+
+                if let stay = card.staySummary, !stay.isEmpty {
+                    Text(stay)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                }
+
+                ForEach(Array(card.rooms.enumerated()), id: \.offset) { index, room in
+                    if index > 0 || card.staySummary != nil {
+                        Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                            .padding(.leading, 14)
+                    }
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(room.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Palette.ink)
+                            HStack(spacing: 6) {
+                                if let bed = room.bed, !bed.isEmpty {
+                                    Text(bed)
+                                }
+                                if let cancel = room.cancellation, !cancel.isEmpty {
+                                    Text("·")
+                                    Text(cancel)
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                        }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(room.totalPrice)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Palette.ink)
+                            Text("整段总价")
+                                .font(.caption2)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 航班卡
+
+struct ChatFlightCardView: View {
+    let card: ChatFlightCard
+    let onReply: (String) -> Void
+
+    var body: some View {
+        MuseCardChrome {
+            VStack(alignment: .leading, spacing: 0) {
+                if let title = card.title, !title.isEmpty {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+                        .padding(.bottom, 6)
+                }
+                ForEach(Array(card.flights.enumerated()), id: \.offset) { index, leg in
+                    if index > 0 {
+                        Rectangle().fill(Palette.hairline).frame(height: 0.5)
+                    }
+                    Button {
+                        Haptics.selection()
+                        let label = [
+                            leg.airline, leg.flightNumber,
+                            leg.departTime, "→", leg.arriveTime, leg.price,
+                        ]
+                        .compactMap { $0 }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " ")
+                        onReply(label)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text([leg.airline, leg.flightNumber]
+                                    .compactMap { $0 }
+                                    .filter { !$0.isEmpty }
+                                    .joined(separator: " ")
+                                )
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.inkSecondary)
+                                Spacer()
+                                if let stops = leg.stops, !stops.isEmpty {
+                                    Text(stops)
+                                        .font(.caption2)
+                                        .foregroundStyle(Palette.inkMuted)
+                                }
+                            }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(leg.departTime)
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(Palette.ink)
+                                Image(systemName: "airplane")
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkMuted)
+                                Text(leg.arriveTime)
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(Palette.ink)
+                                Spacer()
+                                Text(leg.price)
+                                    .font(.body.weight(.bold))
+                                    .foregroundStyle(Palette.primary)
+                            }
+                            if let route = leg.route, !route.isEmpty {
+                                Text(route)
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkSecondary)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - HTML 卡
+
+struct ChatHTMLCardView: View {
+    let card: ChatHTMLCard
+
+    var body: some View {
+        MuseCardChrome(corner: 16) {
+            ChatHTMLWidgetWebView(html: Self.wrappedHTML(card.html))
+                .frame(height: 200)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    static func wrappedHTML(_ raw: String) -> String {
+        var body = raw
+        if body.utf8.count > ChatHTMLCard.maxBytes {
+            body = String(body.prefix(ChatHTMLCard.maxBytes / 2))
+        }
+        return """
+        <!DOCTYPE html><html><head>
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+        <style>
+          :root {
+            --od-bg: #FFFFFF; --od-ink: #111111;
+            --od-secondary: #6B7280; --od-accent: #2563EB;
+          }
+          @media (prefers-color-scheme: dark) {
+            :root {
+              --od-bg: #1C1C1E; --od-ink: #F5F5F7;
+              --od-secondary: #A1A1AA; --od-accent: #60A5FA;
+            }
+          }
+          html, body {
+            margin: 0; padding: 12px;
+            background: var(--od-bg); color: var(--od-ink);
+            font-family: -apple-system, system-ui, sans-serif;
+          }
+          a { color: var(--od-accent); }
+        </style>
+        </head><body>\(body)</body></html>
+        """
+    }
+}
+
+private struct ChatHTMLWidgetWebView: UIViewRepresentable {
+    let html: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.isScrollEnabled = true
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.lastHTML = html
+        webView.loadHTMLString(html, baseURL: nil)
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        guard context.coordinator.lastHTML != html else { return }
+        context.coordinator.lastHTML = html
+        webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var lastHTML: String?
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+        ) {
+            if navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" {
+                UIApplication.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            if navigationAction.navigationType == .other {
+                decisionHandler(.allow)
+                return
+            }
+            decisionHandler(.cancel)
+        }
+    }
+}
+
+// MARK: - 统一挂载
+
+struct MuseChatCardsStack: View {
+    let payloads: [ChatCardPayload]
+    let onReply: (String) -> Void
+    let onOpenURL: (URL) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+            ForEach(Array(payloads.enumerated()), id: \.offset) { _, payload in
+                switch payload {
+                case .list(let card):
+                    ChatListCardView(card: card, onReply: onReply, onOpenURL: onOpenURL)
+                case .imagePick(let card):
+                    ChatImagePickCardView(card: card) { indexes in
+                        onReply(indexes.map { "Option \($0)" }.joined(separator: "\n"))
+                    }
+                case .connect(let card):
+                    ChatConnectCardView(card: card) { onOpenURL($0) }
+                case .html(let card):
+                    ChatHTMLCardView(card: card)
+                case .schedule(let card):
+                    ChatScheduleCardView(card: card)
+                case .letter(let card):
+                    ChatLetterCardView(card: card)
+                case .map(let card):
+                    ChatMapCardView(card: card, onOpenURL: onOpenURL)
+                case .product(let card):
+                    ChatProductCardView(card: card, onOpenURL: onOpenURL)
+                case .cart(let card):
+                    ChatCartCardView(card: card, onOpenURL: onOpenURL)
+                case .hotel(let card):
+                    ChatHotelCardView(card: card)
+                case .flight(let card):
+                    ChatFlightCardView(card: card, onReply: onReply)
+                }
+            }
+        }
+    }
+}

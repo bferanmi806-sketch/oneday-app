@@ -109,9 +109,40 @@ final class LedgerStore {
             let page = try await appState.performAdmin { client, config in
                 try await client.serverSessions(config: config, limit: 30)
             }
+            // 活动条标题：走全 App 统一管线（服务端标题
+            // ＞首条用户消息派生＞人话名），绝不落
+            // 「api_server 会话」这类来源字面量
+            await appState.sessionTitles.ensureTitles(
+                for: page.sessions, appState: appState, budget: 12
+            )
             let now = Date().timeIntervalSince1970
-            let mapped = page.sessions.enumerated().map { idx, session in
-                Self.ledgerItem(from: session, seq: idx + 1, fallbackNow: now)
+            // 真在跑的会话：本机未落定 run 账（Hermes
+            // 常不写 ended_at，不许拿「无结束时间」冒充
+            // 进行中——SessionDisplay 0.6.1 真机否决）
+            let activeSessionIDs = Set(
+                appState.runLedger.entries.map(\.sessionID)
+            )
+            let mapped = page.sessions.enumerated().compactMap { idx, session -> LedgerItem? in
+                let firstUser = appState.sessionTitles
+                    .firstUserMessages[session.id]
+                // 标题员/短语员等辅助会话：消毒后常成
+                // 「未命名会话」，整行剔除不进工作流水
+                if session.isInternalHelperSession(
+                    firstUserMessage: firstUser
+                ) {
+                    return nil
+                }
+                return Self.ledgerItem(
+                    from: session,
+                    seq: idx + 1,
+                    fallbackNow: now,
+                    displayTitle: appState.sessionLedger.title(
+                        for: session, appState: appState
+                    ),
+                    isActivelyRunning: activeSessionIDs.contains(
+                        session.id
+                    )
+                )
             }
             items = LedgerMerge.sorted(mapped)
             ledgerUpdatedAt = now
@@ -128,33 +159,46 @@ final class LedgerStore {
         }
     }
 
-    /// 将官方 Hermes 会话映射为中枢「工作」段台账条目
+    /// 将官方 Hermes 会话映射为中枢「工作」活动条
     private static func ledgerItem(
-        from session: ServerSession, seq: Int, fallbackNow: Double
+        from session: ServerSession,
+        seq: Int,
+        fallbackNow: Double,
+        displayTitle: String,
+        isActivelyRunning: Bool
     ) -> LedgerItem {
         let start = session.startedDate?.timeIntervalSince1970 ?? fallbackNow
         let end = session.endedDate?.timeIntervalSince1970
-        let isRunning = (end == nil && (session.endReason?.isEmpty ?? true))
-        let status: LedgerStatus = isRunning ? .running : .completed
-        let trimmedTitle = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = trimmedTitle.isEmpty ? "Hermes 会话" : session.title
-        let msgCount = session.messageCount ?? 0
-        let summaryText = msgCount > 0 ? "\(msgCount) 条消息" : nil
+        let status: LedgerStatus
+        if isActivelyRunning {
+            status = .running
+        } else if let end {
+            status = .completed
+            _ = end
+        } else {
+            // 无结束时间 ≠ 进行中：按已结束活动条呈现
+            status = .completed
+        }
+        let summaryText = session.humanSubtitle(now: Date(timeIntervalSince1970: fallbackNow))
+        var counts: [String: Int] = [:]
+        if let tools = session.toolCallCount, tools > 0 {
+            counts["toolCalls"] = tools
+        }
         return LedgerItem(
             id: "session:\(session.id)",
             kind: .run,
             source: .app,
-            title: title,
-            titleSource: "session",
-            titleHuman: title,
+            title: displayTitle,
+            titleSource: session.titleSource ?? "session",
+            titleHuman: displayTitle,
             summary: summaryText,
             status: status,
             startedAt: start,
-            endedAt: end,
+            endedAt: isActivelyRunning ? nil : (end ?? start),
             lastEvidenceAt: end ?? start,
             origin: "hermes_native",
             link: LedgerLink(kind: "session", targetId: session.id),
-            counts: [:],
+            counts: counts,
             failReason: nil,
             evidenceLagging: false,
             lastSeq: seq,

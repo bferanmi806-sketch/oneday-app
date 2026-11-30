@@ -15,24 +15,25 @@ struct HermesMacClient: Sendable {
     private let session: URLSession
     private let decoder = JSONDecoder()
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = OneDayHTTPTransport.shared.standardSession) {
         self.session = session
     }
 
-    // MARK: - 传输底座
+    // MARK: - 传输底座（与 iOS 共用 OneDayCore.OneDayHTTPTransport）
 
     private func dataRequest(
         _ request: URLRequest
     ) async throws -> (Data, HTTPURLResponse) {
         do {
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
+            return try await OneDayHTTPTransport.shared.performHTTP(
+                request, using: session
+            )
+        } catch let error as URLError {
+            if error.code == .badServerResponse {
                 throw HermesError.unexpectedStatus(
                     endpoint: "网络响应", status: -1
                 )
             }
-            return (data, http)
-        } catch let error as URLError {
             throw HermesError.fromURLError(error)
         }
     }

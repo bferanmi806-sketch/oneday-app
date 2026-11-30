@@ -38,8 +38,10 @@ final class SessionTitleResolver {
     ) async {
         guard let config = appState.config else { return }
         let client = appState.client
+        // 提示词壳标题不算可用——仍拉首条 user，
+        // 便于派生真标题或识别辅助会话并剔除
         let batch = Array(sessions.filter {
-            !$0.hasServerTitle
+            !$0.hasUsableServerTitle
                 && !$0.hasHumanName
                 && !resolvedIDs.contains($0.id)
                 && !inFlightIDs.contains($0.id)

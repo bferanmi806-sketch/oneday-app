@@ -2,51 +2,29 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// §494（2026-11-24）流式正文块级呈现：已闭合
-/// 块逐块走落定同路渲染（MarkdownText，块内容
-/// 冻结、输入串不变→解析备忘恒命中、视图不重
-/// 排），只有未闭合的尾块随发布快照生长重渲。
-/// §247 原版 StreamingBlockText 的块级口径复
-/// 原，差异两点：①尾块不再走 StreamingText 逐
-/// 词元排布（(b) 拍板不复活），改 MarkdownText
-/// 轻成形——解析层半截口径（未闭合围栏续渲、
-/// 半截表格不成表）保证任意中间态渲染确定；
-/// ②入场计划（StreamingEntrance，第 104 条）
-/// 落点改为尾块整块单次轻渐显：首批直显、开
-/// 关关/Reduce Motion 全程直显，其余批次尾块
-/// 单次 opacity 轻渐显——块级粒度下的「整批
-/// 单次」，已闭合块永不重演
-///
-/// 段距两级口径（与落定整段呈现逐值一致、不
-/// 产生落定跳变）：装配器把连续散文块（段落／
-/// 标题／列表）并成一个 prose 段、段内段距走
-/// paragraphSpacing；段界与其余相邻走 spacing-
-/// SM；闭合前缀末块与尾块的衔接同走两级口径
-/// （台账 185）。逐块呈现以 VStack 零距＋逐块
-/// 底衬补出同一间隙序列
+/// §494 流式正文块级呈现：已闭合块走落定同路
+/// MarkdownText；尾块散文学 OpenBot——词级 reveal
+/// （尖端淡入、积压 >10 词 skip），结构/Markdown
+/// 尾块仍整块 MarkdownText。
 struct StreamingLiveText: View {
     let text: String
-    /// 入场计划（调用方按发布门拍数/开关/Reduce
-    /// Motion 单点裁定后注入）
+    /// 入场计划（首批／Reduce Motion＝直显全量）
     let entrancePlan: StreamingEntrance.Plan
-    /// 发布代次（发布门 publishCount 的镜像）：
-    /// 变化即新一批到达，batchFade 时尾块轻渐显
+    /// 发布代次：变化即门控又推了一截目标正文
     let publishGeneration: Int
 
-    @State private var settledTail: String = ""
-    @State private var deltaOpacity: Double = 1
-    @State private var lastGeneration: Int = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var reveal = StreamWordReveal()
+    /// 已稳定墨色前缀（不含正在淡入的词）
+    @State private var stablePrefix = ""
+    @State private var fadingWord = ""
+    @State private var fadeOpacity: Double = 1
+    @State private var revealTask: Task<Void, Never>?
 
     var body: some View {
-        let blocks = StreamingBlockSegmenter.blocks(
-            for: text
-        )
+        let blocks = StreamingBlockSegmenter.blocks(for: text)
         let parts = Self.closedParts(of: blocks)
-        let tail = StreamingBlockSegmenter.tailSource(
-            of: blocks
-        )
-        // 末块→尾块衔接口径须知尾块类别（gap-
-        // After 两级口径，台账 185）；空尾无衔接
+        let tail = StreamingBlockSegmenter.tailSource(of: blocks)
         let tailKind = tail.isEmpty
             ? nil
             : blocks.last(where: { $0.isTail })?.kind
@@ -58,8 +36,6 @@ struct StreamingLiveText: View {
                 MarkdownText(pair.element.source)
                     .padding(
                         .bottom,
-                        // 无尾块时末块底衬归零（泡内
-                        // 不许凭空多一段距）
                         pair.offset == parts.count - 1
                             && tail.isEmpty
                             ? 0
@@ -74,30 +50,122 @@ struct StreamingLiveText: View {
                 tailView(for: tail)
             }
         }
-        .onAppear { syncTail(tail) }
+        .onAppear { syncRevealTarget(tail) }
         .onChange(of: publishGeneration) { _, _ in
-            syncTail(tail)
+            syncRevealTarget(tail)
+        }
+        .onChange(of: text) { _, _ in
+            syncRevealTarget(tail)
+        }
+        .onDisappear {
+            revealTask?.cancel()
+            revealTask = nil
         }
     }
 
     @ViewBuilder
     private func tailView(for tail: String) -> some View {
-        if entrancePlan == .batchFade,
-           Self.isPlainProse(tail),
-           !settledTail.isEmpty,
-           tail.hasPrefix(settledTail),
-           tail.count > settledTail.count {
-            let delta = String(tail.dropFirst(settledTail.count))
-            (
-                Text(settledTail)
+        if usesWordReveal(tail) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(stablePrefix)
                     .foregroundStyle(Palette.bodyInk)
-                + Text(delta)
-                    .foregroundStyle(Palette.bodyInk.opacity(deltaOpacity))
-            )
+                Text(fadingWord)
+                    .foregroundStyle(Palette.bodyInk.opacity(fadeOpacity))
+            }
             .font(.body)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             MarkdownText(tail)
+        }
+    }
+
+    /// 散文尾块且未开 Reduce Motion 时走词级揭示
+    private func usesWordReveal(_ tail: String) -> Bool {
+        !reduceMotion && Self.isPlainProse(tail)
+    }
+
+    private func syncRevealTarget(_ tail: String) {
+        guard usesWordReveal(tail) else {
+            revealTask?.cancel()
+            revealTask = nil
+            reveal.reset()
+            stablePrefix = ""
+            fadingWord = ""
+            fadeOpacity = 1
+            return
+        }
+        reveal.setTarget(tail)
+        // 首批／instant：整段直显，不排队淡入
+        if entrancePlan == .instant {
+            reveal.flush()
+            stablePrefix = reveal.revealed
+            fadingWord = ""
+            fadeOpacity = 1
+            revealTask?.cancel()
+            revealTask = nil
+            return
+        }
+        // 已追上目标：只对齐稳定前缀
+        if !reveal.hasPending {
+            stablePrefix = reveal.revealed
+            fadingWord = ""
+            fadeOpacity = 1
+            return
+        }
+        ensureRevealLoop()
+    }
+
+    private func ensureRevealLoop() {
+        guard revealTask == nil else { return }
+        revealTask = Task { @MainActor in
+            while !Task.isCancelled {
+                if !reveal.hasPending {
+                    stablePrefix = reveal.revealed
+                    fadingWord = ""
+                    fadeOpacity = 1
+                    try? await Task.sleep(
+                        for: .milliseconds(StreamWordReveal.intervalMs)
+                    )
+                    continue
+                }
+                let before = reveal.revealed
+                guard reveal.tick() else {
+                    try? await Task.sleep(
+                        for: .milliseconds(StreamWordReveal.intervalMs)
+                    )
+                    continue
+                }
+                let advanced = String(
+                    reveal.revealed.dropFirst(before.count)
+                )
+                if advanced.isEmpty {
+                    stablePrefix = reveal.revealed
+                    continue
+                }
+                // 大跳（skip 积压多词）：不淡入，直接稳住
+                if advanced.count > 4 {
+                    stablePrefix = reveal.revealed
+                    fadingWord = ""
+                    fadeOpacity = 1
+                } else {
+                    stablePrefix = before
+                    fadingWord = advanced
+                    fadeOpacity = 0.05
+                    withAnimation(
+                        .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+                    ) {
+                        fadeOpacity = 1
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                    if Task.isCancelled { break }
+                    stablePrefix = reveal.revealed
+                    fadingWord = ""
+                }
+                try? await Task.sleep(
+                    for: .milliseconds(StreamWordReveal.intervalMs)
+                )
+            }
+            revealTask = nil
         }
     }
 
@@ -106,53 +174,15 @@ struct StreamingLiveText: View {
         return text.unicodeScalars.allSatisfy { !markdownSpecials.contains($0) }
     }
 
-    /// 只对新到达的增量 delta 做 140ms 淡入，已上屏的前缀文本保持 1.0 不闪烁
-    private func syncTail(_ currentTail: String) {
-        guard publishGeneration > lastGeneration else {
-            if settledTail.isEmpty { settledTail = currentTail }
-            return
-        }
-        let previous = settledTail
-        lastGeneration = publishGeneration
-        guard entrancePlan == .batchFade,
-              Self.isPlainProse(currentTail),
-              !previous.isEmpty,
-              currentTail.hasPrefix(previous),
-              currentTail.count > previous.count
-        else {
-            settledTail = currentTail
-            deltaOpacity = 1
-            return
-        }
-        deltaOpacity = 0.08
-        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)) {
-            deltaOpacity = 1
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
-            if lastGeneration == publishGeneration {
-                settledTail = currentTail
-            }
-        }
-    }
+    // MARK: - 行高／块几何（与落定同口径）
 
-    /// 直播行高估算（§247 估算起步口径）：闭
-    /// 合块逐块查合成器 markdownHeight——块源
-    /// 冻结、文本备忘恒命中，单拍新增成本只剩
-    /// 尾块；块间隙与呈现同走两级口径。估算与
-    /// 视图实高容许小差（行标临界、布局提供者
-    /// 量实回填修正——与落定行同制）
     static func estimatedHeight(
         for text: String,
         composer: ChatNativeRowHeightComposer
     ) -> CGFloat {
-        let blocks = StreamingBlockSegmenter.blocks(
-            for: text
-        )
+        let blocks = StreamingBlockSegmenter.blocks(for: text)
         let parts = closedParts(of: blocks)
-        let tail = StreamingBlockSegmenter.tailSource(
-            of: blocks
-        )
+        let tail = StreamingBlockSegmenter.tailSource(of: blocks)
         let tailKind = tail.isEmpty
             ? nil
             : blocks.last(where: { $0.isTail })?.kind
@@ -172,10 +202,6 @@ struct StreamingLiveText: View {
         return total
     }
 
-    /// 闭合块分解：逐块规范源（代码块补闭合围
-    /// 栏形态，空源块剔除）＋块本体。块一经闭
-    /// 合其源即冻结——尾块生长、新块闭合都不
-    /// 改已闭合块的源
     static func closedParts(
         of blocks: [StreamingBlock]
     ) -> [(block: StreamingBlock, source: String)] {
@@ -188,14 +214,6 @@ struct StreamingLiveText: View {
         }
     }
 
-    /// 块后间隙：散文相邻（两侧都可并段）＝
-    /// paragraphSpacing；其余相邻＝spacingSM。
-    /// 末闭合块（其后是尾块）同走此两级口径：
-    /// 尾块与末块同属可并段集时，落定装配器会
-    /// 把两者并入同一 prose 段、界距走 paragra-
-    /// phSpacing——衔接先按 spacingSM 取值会在
-    /// 落定瞬间涨 4pt（台账 185 残差）；tailKind
-    /// 为 nil（无尾块）时保留 spacingSM 兜底
     static func gapAfter(
         index: Int,
         parts: [(block: StreamingBlock, source: String)],

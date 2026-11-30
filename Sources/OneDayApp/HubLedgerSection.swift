@@ -2,6 +2,12 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
+/// 工作行详情 sheet 档位（对位 Muse Activity：默认半屏、可上拖大档）
+enum HubLedgerDetailSheet {
+    static let detents: Set<PresentationDetent> = [.medium, .large]
+    static let defaultDetent: PresentationDetent = .medium
+}
+
 /// 枢纽页「活动」段＝工作台账（规格 work-ledger-
 /// design-20261110.md §5.6：会话拼装活动流退役、段
 /// 名保留）：按天分组的工作时间线——标题是「干了
@@ -85,6 +91,10 @@ struct HubLedgerSection: View {
     @State private var focusItemID: String?
     /// 派生快照缓存（第 3 项，照抄 FeedListSnapshot）
     @State private var snapshotCache = LedgerSnapshotCache()
+    /// Muse：点行开半屏详情，不再 NavigationLink 推页
+    @State private var selectedDetailItem: LedgerItem?
+    @State private var detailDetent: PresentationDetent =
+        HubLedgerDetailSheet.defaultDetent
 
     var body: some View {
         Group {
@@ -116,6 +126,21 @@ struct HubLedgerSection: View {
                 }
             case .ready:
                 readyContent
+            }
+        }
+        .sheet(item: $selectedDetailItem) { item in
+            NavigationStack {
+                destination(for: item, chrome: .bottomSheet)
+            }
+            .fullscreenPopBridge()
+            .presentationDetents(
+                HubLedgerDetailSheet.detents,
+                selection: $detailDetent
+            )
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(28)
+            .onAppear {
+                detailDetent = HubLedgerDetailSheet.defaultDetent
             }
         }
         .task {
@@ -260,7 +285,7 @@ struct HubLedgerSection: View {
                     // 真机报：退出重进整页变空）
                     switch store.loadState {
                     case .ready:
-                        Text("暂无近期活动")
+                        Text("暂无近期活动。对话里每说一句，这里会出现一条活动。")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                             .listRowSeparator(.hidden)
@@ -289,13 +314,14 @@ struct HubLedgerSection: View {
                             isExpanded: dayExpandedBinding(for: section.title)
                         ) {
                             ForEach(section.sessionGroups) { sessionGroup in
-                                NavigationLink {
-                                    destination(
-                                        for: sessionGroup.representative
-                                    )
+                                Button {
+                                    Haptics.selection()
+                                    selectedDetailItem =
+                                        sessionGroup.representative
                                 } label: {
                                     ledgerRow(sessionGroup)
                                 }
+                                .buttonStyle(.plain)
                                 .id(sessionGroup.representative.id)
                                 .listRowInsets(rowInsets)
                                 .listRowBackground(
@@ -351,7 +377,10 @@ struct HubLedgerSection: View {
     /// 面；其余条目一律台账详情（任务/审批的补齐在
     /// 详情内续行）
     @ViewBuilder
-    private func destination(for item: LedgerItem) -> some View {
+    private func destination(
+        for item: LedgerItem,
+        chrome: LedgerDetailChrome = .pushed
+    ) -> some View {
         if item.link?.kind == "monitor",
            let monitorID = item.link?.targetId {
             MonitorDetailView(
@@ -361,7 +390,11 @@ struct HubLedgerSection: View {
             LedgerDetailView(
                 store: store, item: item,
                 hubStore: hubStore, kanbanStore: kanbanStore,
-                onOpenSession: onOpenSession
+                onOpenSession: { sessionID in
+                    selectedDetailItem = nil
+                    onOpenSession(sessionID)
+                },
+                chrome: chrome
             )
         }
     }
@@ -442,98 +475,80 @@ struct HubLedgerSection: View {
 
     // MARK: - 行
 
-    /// 会话聚合行（§477）：左圆盘／中题＋副题／右单
-    /// 行时刻——标题走代表条目（最近一次运行），副
-    /// 题是人话摘要（运行次数＋状态词＋已耗时/工具
-    /// 调用数，全是真字段、不编造步文）；右列只留
-    /// 一行 HH:MM（终态＝结束时刻、活跃态＝开始时
-    /// 刻），「最后确认」标龄注撤出列表（归工作详情
-    /// 面，§475 同源）。旧 §344 三段式的右段复合列
-    /// （已耗时＋注＋补记徽标）整段退役；rowParts 单
-    /// 源不动，详情面照旧消费
+    /// 会话聚合行（对位 Muse Activity）：左圆盘 + 右三行
+    /// 文案栈——①标题 ②内容摘要 ③时刻（时刻在标题块
+    /// 下方左对齐，不再右挂 HH:MM）。详情面 rowParts
+    /// 单源不动。
     private func ledgerRow(_ group: LedgerSessionGroup) -> some View {
         let item = group.representative
-        // §名下状态行改造：标题优先 titleHuman（人话标题），
-        // 副题优先 summary（人话摘要），缺省时回退原拼装逻辑
         let displayTitle = item.titleHuman ?? item.title
-        return HStack(spacing: OneDayMetrics.spacingSM) {
+        return HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
             iconBox(item)
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(displayTitle)
-                    .font(.system(
-                        size: OneDayMetrics.hubTitleSize,
-                        weight: .semibold
-                    ))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(2)
-                subtitle(group)
+                    .multilineTextAlignment(.leading)
+                bodyLine(group)
+                Text(rowTime(item))
+                    .font(.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineLimit(1)
             }
-            Spacer(minLength: OneDayMetrics.spacingS)
-            Text(rowTime(item))
-                .font(.subheadline)
-                .monospacedDigit()
-                .foregroundStyle(Palette.inkMuted)
-                .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        // 行距对位：参照工作行 pitch ≈70pt——行内上
-        // 下各补 spacingS（§434 口径续）
-        .padding(.vertical, OneDayMetrics.spacingS)
+        .padding(.vertical, OneDayMetrics.spacingSM)
         .contentShape(Rectangle())
         .opacity(item.status == .cancelled ? 0.55 : 1)
         .accessibilityElement(children: .combine)
     }
 
-    /// 副题（中段）：活跃态每秒重算（TimelineView 只
-    /// 包副题一行，列表本体不跟着整表重绘）；其余状
-    /// 态静态一帧。文案组法见 subtitleText
+    /// 内容行（中段）：优先服务端 summary；活跃态每秒
+    /// 刷新已耗时，列表本体不整表重绘。
     @ViewBuilder
-    private func subtitle(_ group: LedgerSessionGroup) -> some View {
+    private func bodyLine(_ group: LedgerSessionGroup) -> some View {
         let item = group.representative
         if item.status.isActive {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(
-                    subtitleText(
+                    bodyText(
                         group,
                         serverNow: store.displayServerNow(
                             at: context.date
                         )
                     )
                 )
-                // §500：副题 16 → 15（rowSubtitle）
                 .font(.rowSubtitle)
-                .monospacedDigit()
                 .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Text(subtitleText(group, serverNow: store.serverNow))
-                // §500：副题 16 → 15（rowSubtitle）
+            Text(bodyText(group, serverNow: store.serverNow))
                 .font(.rowSubtitle)
                 .foregroundStyle(
                     item.status == .stale
                         ? Palette.danger : Palette.inkSecondary
                 )
-                .monospacedDigit()
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// 副题人话摘要（§477＋§名下状态行改造）：优先显示
-    /// item.summary（服务端生成的人话摘要），缺省时回退原
-    /// 拼装逻辑——[共 N 次运行 ·] 状态词 [· 已运行/已等 时长]
-    /// [· 工具调用 N 次]。状态词与已耗时出 rowParts 单源
-    /// （§344），聚合次数与工具调用数是台账真字段；证据
-    /// 迟滞的「最后确认」注（rowParts.trailingNote）不在
-    /// 列表消费、只留详情面
-    private func subtitleText(
+    /// 内容人话：summary 优先；否则 [共 N 次 ·] 状态
+    /// [· 已运行/已等] [· 工具 N 次]——时刻单独在第三行。
+    private func bodyText(
         _ group: LedgerSessionGroup, serverNow: Double
     ) -> String {
         let item = group.representative
-        // §名下状态行改造：优先 summary（服务端人话摘要）
         if let summary = item.summary, !summary.isEmpty {
             return summary
         }
-        // 回退原拼装逻辑
         let parts = LedgerBoard.rowParts(
             for: item, serverNow: serverNow
         )
@@ -560,8 +575,7 @@ struct HubLedgerSection: View {
         return segments.joined(separator: " · ")
     }
 
-    /// 右列单行时刻（§477）：终态取结束时刻、活跃态
-    /// 取开始时刻，HH:MM 走 LedgerClock 单源口径
+    /// 第三行时刻：终态取结束时刻、活跃态取开始时刻
     private func rowTime(_ item: LedgerItem) -> String {
         let epoch = item.status.isActive
             ? item.startedAt
@@ -569,85 +583,125 @@ struct HubLedgerSection: View {
         return LedgerClock.time(epoch)
     }
 
-    /// 图标盘（§434 起 40pt 方盒；§477 改圆盘 44——
-    /// 参照工作行左盘形态）：底色按类别给 pastel 令
-    /// 牌；状态层——进行中＝系统转圈（真转、状态变
-    /// 了同帧停：呈现只由条目状态驱动，没有第二条
-    /// 驱动源）、排队＝小点、待审批＝盾牌、完成＝细
-    /// 勾、失败＝叹号（红只点缀 glyph）、失联＝断
-    /// 链。Reduce Motion 时转圈由系统自动降级，状态
-    /// 另有副题文字通道不靠图标单传。字形色守 ink
-    /// 系：参照是深彩底＋白字形，OneDay 类别底是浅
-    /// pastel 令牌、白字形对比不达标——形态照抄、
-    /// 字形色随自家令牌走，差异在此登记
+    /// 活动行图标盘（对齐 Muse / OpenBot Activity）：
+    /// 底盘按状态取色；盘心是动作类型 glyph；进行中
+    /// ＝弧线真转（不是裸 ProgressView 顶替整盘）；
+    /// 完成＝绿色实心勾；失败／待审／失联各有状态
+    /// 主符。Reduce Motion 时停转动画、改静态弧。
     private func iconBox(_ item: LedgerItem) -> some View {
         ZStack {
             Circle()
-                .fill(tint(item.kind))
-            boxContent(item)
-            if item.status == .queued {
-                Circle()
-                    .fill(Palette.inkMuted)
-                    .frame(width: 6, height: 6)
-                    .offset(x: 15, y: 15)
-            }
+                .fill(diskTint(item))
+            diskContent(item)
         }
         .frame(width: 44, height: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(iconAccessibilityLabel(item))
     }
 
     @ViewBuilder
-    private func boxContent(_ item: LedgerItem) -> some View {
-        // §217：监测变化是事件不是工作——监测条目
-        // 的状态恒为 .completed 占位，但图标不许打
-        // 勾冒充「做完了」，直给监测眼标（与段图标
-        // 同形）
+    private func diskContent(_ item: LedgerItem) -> some View {
         if item.kind == .monitor {
-            Image(systemName: "eye")
-                .font(.system(size: FrameworkIcon.fileGlyphSize))
-                .foregroundStyle(Palette.ink)
+            Image(systemName: "eye.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Palette.ink.opacity(0.78))
         } else {
-            boxContentByStatus(item)
+            switch item.status {
+            case .running:
+                runningGlyph(item)
+            case .completed:
+                // Muse / 审核段同款：完成＝绿勾；进行中仍走 runningGlyph
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Palette.successText)
+                    .symbolRenderingMode(.hierarchical)
+            case .failed:
+                Image(systemName: glyph(item.kind))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.danger)
+            case .blockedApproval:
+                Image(systemName: "exclamationmark.shield.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Palette.warning)
+            case .stale:
+                Image(systemName: "wifi.slash")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.inkSecondary)
+            case .queued:
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: glyph(item.kind))
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Palette.ink.opacity(0.72))
+                    Circle()
+                        .fill(Palette.inkMuted)
+                        .frame(width: 8, height: 8)
+                        .offset(x: 2, y: 2)
+                }
+            case .cancelled:
+                Image(systemName: "minus.circle.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Palette.inkMuted)
+                    .symbolRenderingMode(.hierarchical)
+            case .other:
+                Image(systemName: glyph(item.kind))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.ink.opacity(0.72))
+            }
         }
     }
 
-    @ViewBuilder
-    private func boxContentByStatus(_ item: LedgerItem) -> some View {
-        switch item.status {
-        case .running:
-            ProgressView()
-                .controlSize(.small)
-        case .blockedApproval:
-            Image(systemName: "checkmark.shield")
-                .font(.system(size: FrameworkIcon.fileGlyphSize))
-                .foregroundStyle(Palette.ink)
-        case .completed:
-            Image(systemName: "checkmark")
-                .font(.system(size: FrameworkIcon.composerGlyphSize))
-                .foregroundStyle(Palette.ink)
-        case .failed:
-            Image(systemName: "exclamationmark")
-                .font(.system(size: FrameworkIcon.fileGlyphSize, weight: .semibold))
-                .foregroundStyle(Palette.danger)
-        case .stale:
-            Image(systemName: "wifi.slash")
-                .font(.system(size: FrameworkIcon.composerGlyphSize))
-                .foregroundStyle(Palette.inkSecondary)
-        default:
+    /// 进行中：类型符浅底 + 主色弧线旋转（大厂 Activity
+    /// 行常见形态——动作可读、状态可感知）
+    private func runningGlyph(_ item: LedgerItem) -> some View {
+        ZStack {
             Image(systemName: glyph(item.kind))
-                .font(.system(size: FrameworkIcon.fileGlyphSize))
-                .foregroundStyle(Palette.ink)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.primary.opacity(0.55))
+            TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { context in
+                let angle = reduceMotion
+                    ? 0.0
+                    : context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1.1) / 1.1 * 360
+                Circle()
+                    .trim(from: 0.08, to: 0.78)
+                    .stroke(
+                        Palette.primary,
+                        style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
+                    )
+                    .frame(width: 28, height: 28)
+                    .rotationEffect(.degrees(angle - 90))
+            }
         }
     }
 
     private func glyph(_ kind: LedgerKind) -> String {
         switch kind {
-        case .run: return "bubble.left"
+        case .run: return "bubble.left.fill"
         case .kanban: return "checklist"
-        case .job: return "clock"
-        case .approval: return "checkmark.shield"
+        case .job: return "clock.fill"
+        case .approval: return "checkmark.shield.fill"
         case .device: return "iphone"
-        case .monitor: return "eye"
-        case .other: return "doc.text"
+        case .monitor: return "eye.fill"
+        case .other: return "doc.text.fill"
+        }
+    }
+
+    private func diskTint(_ item: LedgerItem) -> Color {
+        switch item.status {
+        case .running:
+            return Palette.primaryTint
+        case .completed:
+            return Palette.successText.opacity(0.12)
+        case .failed:
+            return Palette.danger.opacity(0.12)
+        case .blockedApproval:
+            return Palette.tintOrange
+        case .stale, .cancelled:
+            return Palette.fieldFill
+        case .queued:
+            return tint(item.kind).opacity(0.85)
+        case .other:
+            return tint(item.kind)
         }
     }
 
@@ -660,6 +714,19 @@ struct HubLedgerSection: View {
         case .device: return Palette.tintSky
         case .monitor: return Palette.tintLavender
         case .other: return Palette.tintSky
+        }
+    }
+
+    private func iconAccessibilityLabel(_ item: LedgerItem) -> String {
+        switch item.status {
+        case .running: return "进行中"
+        case .completed: return "已完成"
+        case .failed: return "失败"
+        case .blockedApproval: return "待确认"
+        case .stale: return "失联"
+        case .queued: return "排队中"
+        case .cancelled: return "已取消"
+        case .other: return "活动"
         }
     }
 

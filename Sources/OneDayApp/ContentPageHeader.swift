@@ -2,9 +2,10 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 内容页共同页头簇（大厂 52pt 标准单行顶栏）：
-/// 动态/点子/目标/资源库共用，搭配原生 .safeAreaBar(edge: .top)
-/// 自动触发与聊天页一致的 iOS 26 顶部 Liquid Glass 朦胧效果。
+/// 内容页共同页头簇（动态／点子／目标／资源库）：
+/// 与聊天页 `topBand` **同构同数**——顶对齐 ZStack、
+/// 纵垫 `spacingS`、同一 `HubIdentityCapsule`（67 头像）。
+/// 挂 `.safeAreaBar(edge: .top)` 时高度与主页视觉一致。
 struct ContentPageHeader<Trailing: View>: View {
     @Environment(AppState.self) private var appState
 
@@ -12,34 +13,33 @@ struct ContentPageHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        ZStack(alignment: .center) {
+        // 对齐 ChatView+HeaderAndActions.topBand
+        ZStack(alignment: .top) {
             HubIdentityCapsule(
                 displayName: appState.agentDisplayName,
                 avatar: appState.agentAvatarImage,
+                characterPresetID: appState.agentCharacterPresetID,
                 liveActivityPhrase: appState.capsuleActivityPhrase,
                 onOpenHub: onOpenHub
             )
-            HStack(alignment: .center) {
+            HStack(alignment: .top, spacing: 0) {
                 PageHeaderCircleButton(
                     symbol: "line.3.horizontal",
                     label: "会话列表"
                 ) {
                     appState.router.drawerPresented = true
                 }
-                Spacer()
+                Spacer(minLength: OneDayMetrics.spacingS)
                 trailing
             }
+            .padding(.horizontal, OneDayMetrics.pageGutter)
         }
-        .padding(.horizontal, OneDayMetrics.pageGutter)
-        .padding(.vertical, OneDayMetrics.spacingXS)
-    }
-
-    private var statusColor: Color {
-        appState.config == nil ? Palette.inkMuted : Palette.success
+        .padding(.vertical, OneDayMetrics.spacingS)
     }
 }
 
-/// 页头圆盘视觉（单源）：系统玻璃盘 40＋字形 20＋命中域外扩 44
+/// 页头圆盘视觉（单源）：系统玻璃盘＋字形＋命中域
+/// （与聊天顶栏左右钮同一 HeaderButtonSpec）
 struct PageHeaderCircleGlyph: View {
     let symbol: String
 

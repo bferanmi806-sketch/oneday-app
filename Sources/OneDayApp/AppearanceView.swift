@@ -167,11 +167,7 @@ struct AppearanceView: View {
         let accent = hexColor(effectiveAccentHex)
         return VStack(spacing: OneDayMetrics.spacingSM) {
             HStack(spacing: OneDayMetrics.spacingS) {
-                appState.agentAvatarImage
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 28, height: 28)
-                    .clipShape(Circle())
+                AgentPresenceAvatar(diameter: 28, motion: .idle)
                 Text(appState.agentDisplayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)

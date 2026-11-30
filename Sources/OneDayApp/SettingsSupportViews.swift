@@ -385,8 +385,10 @@ struct AboutView: View {
 /// 无中转服务器、凭据只存本机钥匙串、设备数据副本
 /// 只在用户自己的服务器），生效日期 2026-11-11
 struct LegalDocumentView: View {
-    enum Kind {
+    enum Kind: String, Identifiable {
         case privacy, terms
+
+        var id: String { rawValue }
 
         var title: String {
             switch self {

@@ -5,7 +5,7 @@ import OneDayCore
 /// 1.4 枢纽行一致；21/22 号（选项卡/表情反应）按
 /// 2026-11-26 17:39 裁定归「聊天补全小棒」，不在本表。
 enum MacHubFace: String, CaseIterable, Identifiable {
-    case ledger, audit, computer, identity, mail
+    case ledger, audit, computer, identity
     case profiles, memory, skills, toolsets, delegation
     case cron, mcp, connectors, channels, devices
     case monitors, webhooks, presets, env, kanban
@@ -19,7 +19,6 @@ enum MacHubFace: String, CaseIterable, Identifiable {
         case .audit: return "审计"
         case .computer: return "电脑"
         case .identity: return "身份"
-        case .mail: return "邮件"
         case .profiles: return "档案"
         case .memory: return "记忆"
         case .skills: return "技能"
@@ -48,7 +47,6 @@ enum MacHubFace: String, CaseIterable, Identifiable {
         case .audit: return "checkmark.shield"
         case .computer: return "desktopcomputer"
         case .identity: return "person.crop.circle"
-        case .mail: return "envelope"
         case .profiles: return "person.text.rectangle"
         case .memory: return "brain"
         case .skills: return "wand.and.stars"
@@ -78,7 +76,6 @@ enum MacHubFace: String, CaseIterable, Identifiable {
         case .audit: return 40
         case .computer: return 41
         case .identity: return 42
-        case .mail: return 43
         case .profiles: return 44
         case .memory: return 45
         case .skills: return 46

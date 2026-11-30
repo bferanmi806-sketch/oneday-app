@@ -89,16 +89,56 @@ public enum SessionTitlePipeline {
         if let manualLocalTitle {
             return manualLocalTitle
         }
-        if let serverTitle {
+        // Hermes 标题员/短语员等辅助会话会把 system prompt
+        // 写进 title 或首条 user——客户端壳层丢弃，不落人话标题
+        if let serverTitle = SessionTitleSanitizer.usableTitle(serverTitle) {
             return serverTitle
         }
-        if let localSnapshotTitle {
+        if let localSnapshotTitle = SessionTitleSanitizer.usableTitle(
+            localSnapshotTitle
+        ) {
             return localSnapshotTitle
         }
-        if let derivedTitle {
+        if let derivedTitle = SessionTitleSanitizer.usableTitle(derivedTitle) {
             return derivedTitle
         }
         return humanFallback
+    }
+}
+
+/// 识别 Hermes 内部辅助会话泄漏到标题位的提示词，
+/// 供标题管线与中枢工作列表共用（不改 Hermes 本体）。
+public enum SessionTitleSanitizer: Sendable {
+    public static func looksLikeInternalPrompt(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if trimmed.hasPrefix("你是一个") {
+            return trimmed.contains("员")
+                || trimmed.contains("助手")
+                || trimmed.contains("下面给你")
+        }
+        let lower = trimmed.lowercased()
+        return lower.hasPrefix("you are a ")
+            || lower.hasPrefix("you are an ")
+    }
+
+    public static func usableTitle(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard !looksLikeInternalPrompt(trimmed) else { return nil }
+        return trimmed
+    }
+
+    /// Hermes 标题员/短语员等辅助会话：标题或首条
+    /// user 是提示词壳。消毒后会落成「未命名会话」，
+    /// 必须整行剔除，不许以未命名壳留在工作流水。
+    public static func isInternalHelperSession(
+        serverTitle: String?,
+        firstUserMessage: String?
+    ) -> Bool {
+        looksLikeInternalPrompt(serverTitle ?? "")
+            || looksLikeInternalPrompt(firstUserMessage ?? "")
     }
 }
 
@@ -179,6 +219,22 @@ public extension ServerSession {
     /// Resolver 据此跳过无谓的消息拉取）
     var hasServerTitle: Bool { cleanedServerTitle != nil }
 
+    /// 是否已有**可用**服务端标题：提示词壳不算——
+    /// 仍要拉首条 user 做派生，或整行当辅助会话剔除
+    var hasUsableServerTitle: Bool {
+        SessionTitleSanitizer.usableTitle(cleanedServerTitle) != nil
+    }
+
+    /// 是否 Hermes 内部辅助会话（标题员/短语员等）
+    func isInternalHelperSession(
+        firstUserMessage: String? = nil
+    ) -> Bool {
+        SessionTitleSanitizer.isInternalHelperSession(
+            serverTitle: cleanedServerTitle,
+            firstUserMessage: firstUserMessage
+        )
+    }
+
     /// 统一标题管线（0.18.0，旁聊立项档专题二方案
     /// 序①；抽屉行/管理页行/会话页标题全 App 同源）：
     /// 手动改名（title_source=user 的服务端标题）＞
@@ -229,6 +285,10 @@ public extension ServerSession {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         guard !collapsed.isEmpty else { return nil }
+        // 辅助会话 prompt 不作派生标题（完整句与截断前缀都拦）
+        if SessionTitleSanitizer.looksLikeInternalPrompt(collapsed) {
+            return nil
+        }
         if collapsed.count > 24 {
             return String(collapsed.prefix(24)) + "…"
         }

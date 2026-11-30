@@ -30,7 +30,8 @@ struct SkillsView: View {
     @State private var installTarget: SkillHubCNSkill?
     @State private var confirmDeleteSkill: SkillItem?
     @State private var mutatingSkillName: String?
-    @State private var toastMessage: String?
+    @State private var toast: AppToast?
+    @Namespace private var tabNamespace
 
     private enum MainTab: String, CaseIterable, Identifiable {
         case discover = "可安装"
@@ -112,23 +113,7 @@ struct SkillsView: View {
             }
         }
         .background(Palette.settingsBG.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            if let toast = toastMessage {
-                floatingToastPill(toast)
-                    .padding(.top, 8)
-                    .padding(.horizontal, 20)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: toastMessage)
-        .task(id: toastMessage) {
-            guard toastMessage != nil else { return }
-            try? await Task.sleep(for: .seconds(2.2))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.22)) {
-                toastMessage = nil
-            }
-        }
+        .appToast($toast)
         .navigationTitle("技能")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -237,7 +222,7 @@ struct SkillsView: View {
                 }()
                 Button {
                     Haptics.selection()
-                    withAnimation(.snappy(duration: 0.22)) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                         activeTab = tab
                     }
                 } label: {
@@ -246,10 +231,13 @@ struct SkillsView: View {
                         .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
-                        .background(
-                            selected ? Palette.fillTertiary : Color.clear,
-                            in: Capsule()
-                        )
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Palette.fillTertiary)
+                                    .matchedGeometryEffect(id: "skillsTabPill", in: tabNamespace)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
             }
@@ -595,13 +583,7 @@ struct SkillsView: View {
         List {
             if isLoadingInstalled && installedSkills.isEmpty {
                 Section {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("正在读取服务端已安装技能…")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .frame(minHeight: 48)
+                    ListSkeletonPlaceholder(rows: 4, showsAvatar: true)
                 }
                 .listRowBackground(Palette.surface)
             } else if let installedLoadError, installedSkills.isEmpty {
@@ -737,28 +719,6 @@ struct SkillsView: View {
         }
     }
 
-    private func floatingToastPill(_ text: String) -> some View {
-        let isError = text.contains("失败") || text.contains("异常") || text.contains("无法")
-        return Button {
-            withAnimation(.easeOut(duration: 0.2)) { toastMessage = nil }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(isError ? Color(hex: 0xFF453A) : Color(hex: 0x30D158))
-                Text(text)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(Color(hex: 0x1C1C1E).opacity(0.92), in: Capsule())
-            .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
-        }
-        .buttonStyle(.plain)
-    }
-
     private func toggleInstalledSkill(_ skill: SkillItem) async {
         let nextState = !skill.isEnabled
         mutatingSkillName = skill.name
@@ -769,10 +729,10 @@ struct SkillsView: View {
             }
             await loadInstalled()
             Haptics.success()
-            toastMessage = nextState ? "已启用「\(skill.name)」" : "已停用「\(skill.name)」"
+            toast = .info(nextState ? "已启用「\(skill.name)」" : "已停用「\(skill.name)」")
         } catch {
             Haptics.error()
-            toastMessage = (error as? HermesError)?.userMessage ?? "操作失败，请稍后重试"
+            toast = .error((error as? HermesError)?.userMessage ?? "操作失败，请稍后重试")
         }
     }
 
@@ -787,13 +747,13 @@ struct SkillsView: View {
             await loadInstalled()
             Haptics.success()
             if !installedSkills.contains(where: { $0.name.lowercased() == skill.name.lowercased() }) {
-                toastMessage = "已删除技能「\(skill.name)」"
+                toast = .info("已删除技能「\(skill.name)」")
             } else {
-                toastMessage = "已提交卸载「\(skill.name)」，稍后刷新同步"
+                toast = .info("已提交卸载「\(skill.name)」，稍后刷新同步")
             }
         } catch {
             Haptics.error()
-            toastMessage = (error as? HermesError)?.userMessage ?? "删除技能失败，请稍后重试"
+            toast = .error((error as? HermesError)?.userMessage ?? "删除技能失败，请稍后重试")
         }
     }
 
@@ -1276,20 +1236,12 @@ struct SkillDetailView: View {
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
-            if let notice {
-                Section {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
-            }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
+        .appToast($notice)
         .navigationTitle(skill.name)
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(

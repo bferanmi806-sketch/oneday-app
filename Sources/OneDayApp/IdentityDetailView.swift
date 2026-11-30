@@ -57,41 +57,63 @@ struct IdentityDetailView: View {
     /// 一出口（本机覆盖→服务器人设名→回落）；副行明
     /// 示服务器身份名（无本机覆盖时与主名同值、照显）
     /// §名下状态行改造（2026-11-27）：名下增连接状态一行
+    /// 身份头（对标大厂）：名字左上、头像右上、状态、
+    /// 风格胶囊、正文提示——与设置根身份卡同叙事
     private var heroSection: some View {
         Section {
-            VStack(spacing: OneDayMetrics.spacingS) {
-                appState.agentAvatarImage
-                    .resizable()
-                    .scaledToFill()
-                    .frame(
-                        width: OneDayMetrics.avatarPageHead,
-                        height: OneDayMetrics.avatarPageHead
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                        Text(appState.agentDisplayName)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        Text(appState.connectionStatus.phaseWord)
+                            .font(.body)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    AgentPresenceAvatar(
+                        diameter: 56,
+                        motion: .idle
                     )
-                    .clipShape(Circle())
                     .overlay {
                         Circle().stroke(Palette.hairline, lineWidth: 0.5)
                     }
                     .accessibilityHidden(true)
-                Text(appState.agentDisplayName)
-                    .font(.screenName)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                // §名下状态行改造：连接状态居中一行
-                Text(appState.connectionStatus.phaseWord)
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                }
+
+                HStack(spacing: OneDayMetrics.spacingXS) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Palette.primary)
+                    Text(detailStyleLabel)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, OneDayMetrics.spacingSM)
+                .frame(height: 34)
+                .background(Palette.fillTertiary, in: Capsule())
+
                 Text("本机显示名 · 服务器身份 \(appState.identityName ?? AgentName.fallback)")
-                    .font(.rowSubtitle)
+                    .font(.meta)
                     .foregroundStyle(Palette.inkSecondary)
-                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, OneDayMetrics.spacingSM)
             .accessibilityElement(children: .combine)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(rowInsets)
+    }
+
+    private var detailStyleLabel: String {
+        guard let model = appState.defaultModel, !model.isEmpty
+        else { return L10n.string("未选模型") }
+        return ModelDisplayNames.triggerLabel(for: model)
     }
 
     // MARK: - 本机资料

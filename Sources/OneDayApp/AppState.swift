@@ -59,6 +59,14 @@ final class AppState {
     /// 第二行与中枢状态行同读此值——两面同源同口径；
     /// 无工具在飞恒 nil，两面各自回落既有状态口径
     var liveActivityPhrase: String?
+    /// 对话流里抛出的待确认工具审批（中枢「审核」段
+    /// 聚合用）：本机当前见过的 pending；与可选的
+    /// GET /v1/approvals 投影合并去重。裁决后或终态
+    /// 清掉对应 requestID。
+    private(set) var hubLiveToolApprovals: [ExecApprovalRecord] = []
+    /// 本机近期已决工具审批（中枢「近期已决」回落）：
+    /// 服务端投影缺席时仍能翻到刚刚批过的几条
+    private(set) var hubRecentToolDecisions: [ExecApprovalRecord] = []
     /// 实时状况短语（服务端 2.22.0 agent-status 口）：
     /// 智能体在别处（其他会话／后台真活）忙碌时的人
     /// 话标签；idle 恒 nil，胶囊不留常驻空行
@@ -68,6 +76,58 @@ final class AppState {
     /// 与 Muse 胶囊同理，智能体在哪干活都有状况行
     var capsuleActivityPhrase: String? {
         liveActivityPhrase ?? agentStatusPhrase
+    }
+
+    /// 对话内抛出待确认工具审批 → 中枢审核段可见
+    func publishHubLiveToolApproval(
+        prompt: RunApprovalPrompt,
+        sessionID: String?,
+        runID: String?
+    ) {
+        let record = ExecApprovalRecord(
+            requestID: prompt.requestID,
+            runID: runID,
+            sessionID: sessionID,
+            answerable: false, // 裁决走对话内 /v1/runs/{id}/approval
+            command: prompt.command,
+            description: prompt.description,
+            choices: prompt.choices,
+            status: "pending",
+            createdAt: Date().timeIntervalSince1970
+        )
+        hubLiveToolApprovals.removeAll { $0.requestID == record.requestID }
+        hubLiveToolApprovals.insert(record, at: 0)
+    }
+
+    /// 对话内审批结束／终态 → 从中枢待批摘掉；可选落近期已决
+    func clearHubLiveToolApproval(
+        requestID: String,
+        decidedChoice: String? = nil
+    ) {
+        guard let existing = hubLiveToolApprovals.first(where: {
+            $0.requestID == requestID
+        }) else { return }
+        hubLiveToolApprovals.removeAll { $0.requestID == requestID }
+        if let decidedChoice {
+            let decided = ExecApprovalRecord(
+                requestID: existing.requestID,
+                runID: existing.runID,
+                sessionID: existing.sessionID,
+                answerable: false,
+                command: existing.command,
+                description: existing.description,
+                choices: existing.choices,
+                status: decidedChoice == "deny" ? "denied" : "approved",
+                choice: decidedChoice,
+                createdAt: existing.createdAt,
+                decidedAt: Date().timeIntervalSince1970
+            )
+            hubRecentToolDecisions.removeAll { $0.requestID == requestID }
+            hubRecentToolDecisions.insert(decided, at: 0)
+            if hubRecentToolDecisions.count > 30 {
+                hubRecentToolDecisions = Array(hubRecentToolDecisions.prefix(30))
+            }
+        }
     }
 
     /// 纯原生 Hermes 模式下实时状况由流式工具事件 `liveActivityPhrase` 驱动，
@@ -415,7 +475,22 @@ final class AppState {
     /// 每次打开自建一份，聊天侧无从共享。审批终态回
     /// 调（刷新总览桥角标）仍由呈现枢纽的 ChatView 经
     /// AgentHubView 注入 store.onApprovalChanged
-    private var hubStoreInstance: AgentHubStore?
+    /// 服务器作用域依赖容器（大厂 SessionScope 模式）：
+    /// 统一托管当前服务器生命周期内的全部共享 Store，断开或切服时整包销毁重建。
+    private var sessionScopeInstance: SessionScope?
+
+    private var sessionScope: SessionScope {
+        if let existing = sessionScopeInstance { return existing }
+        let scope = SessionScope(appState: self, isDemo: isDemo)
+        sessionScopeInstance = scope
+        return scope
+    }
+
+    /// 整包销毁当前服务器作用域内的全部共享 Store（断开连接或切换服务器时调用）
+    func resetSessionScope() {
+        sessionScopeInstance = nil
+        invalidateModelCatalog()
+    }
 
     /// 选择框瞬态覆盖层（总表 203／§441）：AppState
     /// 持有单例——聊天面（呈现/点选）与历史回补器
@@ -437,97 +512,38 @@ final class AppState {
     let hubCardProgress = HubCardProgress()
 
     func sharedHubStore() -> AgentHubStore {
-        if let hubStoreInstance { return hubStoreInstance }
-        let store = AgentHubStore(
-            appState: self,
-            gateClient: isDemo ? DemoWriteGateClient() : WriteGateClient()
-        )
-        hubStoreInstance = store
-        return store
+        sessionScope.hubStore()
     }
 
-    /// 全局共享的定时任务店（台账 198 收敛·普查
-    /// R4/D2）：同一份服务端定时数据此前三路取数
-    /// （枢纽段/管理页/状态页各拉一份），自此由本单
-    /// 例一口出（与 sharedHubStore 同形态），三面只
-    /// 消费、写动作后经店 refresh 同步
-    private var cronStoreInstance: CronStore?
-
+    /// 全局共享的定时任务店（收口至 SessionScope）
     func sharedCronStore() -> CronStore {
-        if let cronStoreInstance { return cronStoreInstance }
-        let store = CronStore(appState: self)
-        cronStoreInstance = store
-        return store
+        sessionScope.cronStore()
     }
 
-    /// 全局共享的台账/任务/监测三店（§259 枢纽台账
-    /// 三店合一）：三店此前在各面各自 @State 私建——
-    /// KanbanStore 全 App 五份、MonitorsStore 三份、
-    /// LedgerStore 两份，互不相通（同物多账的实例级
-    /// 变体，普查 app-wide-assembly-audit 枢纽节）。
-    /// 自此由 AppState 持有单例、懒建（与 sharedHub-
-    /// Store 同形态），各面只消费同一份；三店 load
-    /// 均有在飞守卫，多面同呼安全。枢纽台账段的条
-    /// 目只从 sharedLedgerStore 一口出。
-    private var ledgerStoreInstance: LedgerStore?
-    private var kanbanStoreInstance: KanbanStore?
-    private var monitorsStoreInstance: MonitorsStore?
-
+    /// 全局共享的台账/任务/监测三店（收口至 SessionScope）
     func sharedLedgerStore() -> LedgerStore {
-        if let ledgerStoreInstance { return ledgerStoreInstance }
-        let store = LedgerStore()
-        ledgerStoreInstance = store
-        return store
+        sessionScope.ledgerStore()
     }
 
     func sharedKanbanStore() -> KanbanStore {
-        if let kanbanStoreInstance { return kanbanStoreInstance }
-        let store = KanbanStore()
-        kanbanStoreInstance = store
-        return store
+        sessionScope.kanbanStore()
     }
 
     func sharedMonitorsStore() -> MonitorsStore {
-        if let monitorsStoreInstance {
-            return monitorsStoreInstance
-        }
-        let store = MonitorsStore()
-        monitorsStoreInstance = store
-        return store
+        sessionScope.monitorsStore()
     }
 
-    private var ideasStoreInstance: IdeasStore?
-    private var goalsStoreInstance: GoalsStore?
-
     func sharedIdeasStore() -> IdeasStore {
-        if let ideasStoreInstance { return ideasStoreInstance }
-        let store = IdeasStore(client: NativeWorkspaceBridgeClient())
-        ideasStoreInstance = store
-        return store
+        sessionScope.ideasStore()
     }
 
     func sharedGoalsStore() -> GoalsStore {
-        if let goalsStoreInstance { return goalsStoreInstance }
-        let store = GoalsStore(client: NativeWorkspaceBridgeClient())
-        goalsStoreInstance = store
-        return store
+        sessionScope.goalsStore()
     }
 
-
-
-    /// 文件库名单店（§369 缓存 C4）：资源库／影音名
-    /// 单走 AppState 共享单例＋落盘快照（LibraryList-
-    /// Store），与 §259 三店同形态；名单不再随文件格
-    /// 视图生死、冷启先显快照后台对账
-    private var libraryListStoreInstance: LibraryListStore?
-
+    /// 文件库名单店（收口至 SessionScope）
     func sharedLibraryListStore() -> LibraryListStore {
-        if let libraryListStoreInstance {
-            return libraryListStoreInstance
-        }
-        let store = LibraryListStore()
-        libraryListStoreInstance = store
-        return store
+        sessionScope.libraryListStore()
     }
 
     /// 记一笔本人裁决（AgentHubStore.decide 成功落
@@ -562,13 +578,53 @@ final class AppState {
     var identityName: String? { agentProfileStore.cachedName }
     private var identityNameResolved = false
 
-    /// 身份名拉取（A2 直连，§253：档案列表 → 默认档
-    /// 案 → 其 soul，全程 Hermes Dashboard 管理口、
-    /// 不经桥）→ 解析名＋文档时刻（缓存的时间戳凭
-    /// 据）；任一步失败回 nil，调用方保现状不回落
-    /// 假名
+    /// 身份名拉取：Dashboard 档案 SOUL ＋ AI 常改的工作区
+    /// 文件（`SOUL.md` / `IDENTITY.md`）。AI 用文件工具改名
+    /// 时往往只动后者，只读档案口会一直停在旧名（如「姐姐」）。
     private func fetchResolvedIdentityName() async
         -> (name: String, updatedAt: Date?)? {
+        async let profile = fetchProfileSoulIdentity()
+        async let workspace = fetchWorkspaceFileIdentity()
+        let profileHit = await profile
+        let workspaceHit = await workspace
+
+        // 多源择优：显式「名字:」＞自称「我是X」＞
+        // 标题 `# X`；并丢掉模板名「我是谁」
+        let hits = [workspaceHit, profileHit].compactMap { $0 }
+        if let best = pickBestIdentityName(from: hits) {
+            return (best.name, best.updatedAt)
+        }
+        return nil
+    }
+
+    private func pickBestIdentityName(
+        from hits: [IdentityNameHit]
+    ) -> IdentityNameHit? {
+        let usable = hits.filter {
+            AgentName.hasResolvedName(in: $0.raw)
+                && $0.name != "我是谁"
+        }
+        if let idFile = usable.first(where: \.fromIdentityFile) {
+            return idFile
+        }
+        // 正文含显式「名字:」的次之
+        if let labeled = usable.first(where: {
+            $0.raw.contains("名字:") || $0.raw.contains("名字：")
+                || $0.raw.lowercased().contains("name:")
+        }) {
+            return labeled
+        }
+        return usable.first
+    }
+
+    private struct IdentityNameHit {
+        let name: String
+        let updatedAt: Date?
+        let raw: String
+        var fromIdentityFile: Bool = false
+    }
+
+    private func fetchProfileSoulIdentity() async -> IdentityNameHit? {
         guard let profiles = try? await performAdmin({ client, config in
             try await client.profiles(config: config)
         }),
@@ -578,10 +634,64 @@ final class AppState {
                   try await client.profileSoul(config: config, name: profile.name)
               })
         else { return nil }
-        // AgentName.resolve 非可选：无名标题时其自身回
-        // 落 Hermes（与旧呈现口径逐字一致）
-        return (AgentName.resolve(soulContent: document.content),
-                document.updatedAt)
+        return IdentityNameHit(
+            name: AgentName.resolve(soulContent: document.content),
+            updatedAt: document.updatedAt,
+            raw: document.content
+        )
+    }
+
+    /// 读 AI 实际改写的身份文件（与对话里列出的路径对齐）
+    private func fetchWorkspaceFileIdentity() async -> IdentityNameHit? {
+        guard config != nil else { return nil }
+        let paths = await identityFileCandidatePaths()
+        var best: IdentityNameHit?
+        for path in paths {
+            guard let data = try? await performAdmin({ client, config in
+                try await client.fileData(config: config, path: path)
+            }),
+                  let text = String(data: data, encoding: .utf8),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { continue }
+            let name = AgentName.resolve(soulContent: text)
+            let isIdentityFile = path.lowercased().contains("identity")
+            if AgentName.hasResolvedName(in: text), name != "我是谁" {
+                let hit = IdentityNameHit(
+                    name: name, updatedAt: Date(), raw: text,
+                    fromIdentityFile: isIdentityFile
+                )
+                if isIdentityFile { return hit }
+                if best == nil || best?.name == AgentName.fallback {
+                    best = hit
+                }
+            }
+        }
+        return best
+    }
+
+    private func identityFileCandidatePaths() async -> [String] {
+        var paths = [
+            "/opt/data/memories/oneday/identity/IDENTITY.md",
+            "/opt/data/SOUL.md",
+            "/opt/data/IDENTITY.md",
+            "memories/oneday/identity/IDENTITY.md",
+            "SOUL.md",
+            "IDENTITY.md",
+        ]
+        if let root = try? await performAdmin({ client, config in
+            try await HermesWorkspaceRoot.resolve(using: client, config: config)
+        }), !root.isEmpty {
+            paths.insert(contentsOf: [
+                "\(root)/memories/oneday/identity/IDENTITY.md",
+                "\(root)/SOUL.md",
+                "\(root)/IDENTITY.md",
+                "\(root)/../SOUL.md",
+                "\(root)/../memories/oneday/identity/IDENTITY.md",
+            ], at: 0)
+        }
+        // 去重保序
+        var seen = Set<String>()
+        return paths.filter { seen.insert($0).inserted }
     }
 
     /// 服务器名回读后的统一收尾（§253）：先处置迁移
@@ -642,9 +752,12 @@ final class AppState {
     /// 故的第二断点）。刷新失败保旧值不翻假名；演示
     /// 模式不连真服务端、跳过
 /// §416 新鲜度普查豁免：单值尝试节流（尝试计时、保旧值），非名单新鲜度判定，与门口径分离（判定表见 DESIGN §416）
-    func refreshIdentityName() async {
+    /// - Parameter force: 对话落定／已知身份工具后必
+    ///   须立刻跟上时绕过 30 秒节流（大厂：回合后刷新，
+    ///   不是只靠回前台）
+    func refreshIdentityName(force: Bool = false) async {
         guard config != nil, !isDemo else { return }
-        if let last = lastIdentityRefreshAt,
+        if !force, let last = lastIdentityRefreshAt,
            Date().timeIntervalSince(last) < 30 { return }
         lastIdentityRefreshAt = Date()
         guard let fetched = await fetchResolvedIdentityName()
@@ -695,11 +808,23 @@ final class AppState {
     /// 存；演示模式不连真仓；失败静默保现状，口径在
     /// AgentAvatarSync。force＝写穿链回读（刚写完必
     /// 须立刻以仓指针为准刷新缓存，绕过节流）
-    /// 纯原生模式下头像保存在本地档案，不再请求旧伴生身份桥。
-    func syncAgentAvatarFromBridge(force: Bool = false) async {}
+    /// 头像仓同步（有 identity-bridge 则跟 Hermes；
+    /// 无桥静默保本地）。force＝写穿后／对话落定立刻刷。
+    func syncAgentAvatarFromBridge(force: Bool = false) async {
+        guard let config, !isDemo else { return }
+        if !force, let last = lastAvatarSyncAt,
+           Date().timeIntervalSince(last) < 30 { return }
+        lastAvatarSyncAt = Date()
+        await AgentAvatarSync.run(
+            config: config, store: agentProfileStore
+        )
+    }
 
-    func refreshIdentitySurfaces() async {
-        await refreshIdentityName()
+    /// 露脸面总刷新：名字（SOUL）＋头像仓。对话落定
+    /// 传 force，让 AI 刚改的身份当场出现在胶囊／中枢。
+    func refreshIdentitySurfaces(force: Bool = false) async {
+        await refreshIdentityName(force: force)
+        await syncAgentAvatarFromBridge(force: force)
     }
 
     /// 露脸面显示名单一出口：名字缓存 → Hermes 回落
@@ -845,20 +970,34 @@ final class AppState {
         }
     }
 
-    /// 纯原生模式：预置头像直接落本地档案缓存，不依赖旧伴生身份桥。
+    /// 换预置头像：本机立刻生效；有身份桥则写穿 Hermes
+    /// 并回读。无桥不挡用户改形象（本地为回落真源）。
     func selectAvatarPreset(id: String) async throws {
+        let resolved = AgentAvatarPreset.resolve(id: id).id
         agentProfileStore.applyAvatarFromSync(
             cache: IdentityAvatarCache(
-                selection: .preset(
-                    id: AgentAvatarPreset.resolve(id: id).id
-                ),
+                selection: .preset(id: resolved),
                 itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
             ),
             imageData: nil
         )
+        guard let config, !isDemo else { return }
+        do {
+            try await IdentityBridgeClient().addAvatarPreset(
+                config: config, presetID: resolved
+            )
+            await syncAgentAvatarFromBridge(force: true)
+        } catch IdentityBridgeError.noKey {
+            return
+        } catch IdentityBridgeError.unauthorized {
+            throw IdentityBridgeError.unauthorized
+        } catch {
+            // 仓未部署／网络失败：本机已改好，不回滚
+            return
+        }
     }
 
-    /// 纯原生模式：自定义图片头像直接落本地档案缓存，不依赖旧伴生身份桥。
+    /// 换图片头像：本机立刻生效；有身份桥则写穿 Hermes。
     func setCustomAvatar(imageData: Data) async throws {
         guard let jpeg = AgentProfileStore.preparedAvatarJPEG(
             from: imageData
@@ -874,12 +1013,39 @@ final class AppState {
             ),
             imageData: jpeg
         )
+        guard let config, !isDemo else { return }
+        do {
+            try await IdentityBridgeClient().addAvatarImage(
+                config: config, imageData: jpeg
+            )
+            await syncAgentAvatarFromBridge(force: true)
+        } catch IdentityBridgeError.noKey {
+            return
+        } catch IdentityBridgeError.unauthorized {
+            throw IdentityBridgeError.unauthorized
+        } catch {
+            return
+        }
     }
 
     /// 露脸面头像单一出口：档案解析图（预置/符号盘/
     /// 自定义图已在存储层收敛成一张）
     var agentAvatarImage: Image {
         agentProfileStore.avatarImage
+    }
+
+    /// 当前角色预设 id（一日伴衣橱 / 灵动形象）；相册自定义为 nil
+    var agentCharacterPresetID: String? {
+        switch agentProfileStore.currentAvatarSelection {
+        case .preset(let id):
+            let preset = AgentAvatarPreset.resolve(id: id)
+            return preset.usesLiveAvatar ? preset.id : nil
+        case .custom:
+            return nil
+        case nil:
+            // 未选过也走一日伴 Live，勿落成死静态图
+            return AgentAvatarPreset.defaultID
+        }
     }
 
     /// 分享名片域名：只出 host（AgentServerHost 红线
@@ -903,8 +1069,17 @@ final class AppState {
     let pendingQuotes = PendingThreadQuotes()
     /// 文件库内容修订号（§131）：打开页改名成功后递
     /// 增，文件页以此为 .task(id:) 键重聚合——改名
-    /// 结果不在文件页留旧名残影
+    /// 结果不在文件页留旧名残影。聊天交付落定／用户
+    /// 附件发出后也经 noteFileLibraryChanged 递增。
     var fileLibraryRevision = 0
+
+    /// 资源库内容变了（聊天交付／改名／删文件）：递
+    /// 增修订号并失效名单店新鲜度，文件页 .task 重
+    /// 跑时必真拉（与改名落点同拍）
+    func noteFileLibraryChanged() {
+        sharedLibraryListStore().invalidateFreshness()
+        fileLibraryRevision += 1
+    }
 
     /// 业务成功信号代次（0.36.20，§86.2）：HermesClient
     /// 任一业务请求收到 HTTP 响应即经回调递增，壳层观
@@ -1659,6 +1834,7 @@ final class AppState {
     func disconnect() {
         if isDemo {
             // 演示模式只复位状态：不动 Keychain、不清 cookie
+            resetSessionScope()
             config = nil
             phase = .needsConnection
             return
@@ -1666,6 +1842,7 @@ final class AppState {
         if let config {
             client.clearCookies(config: config)
         }
+        resetSessionScope()
         shortLivedTokenPair = nil
         KeychainStore.clearAll()
         config = nil

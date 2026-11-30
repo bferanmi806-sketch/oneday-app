@@ -94,7 +94,7 @@ struct EnvVarsView: View {
         let filtered = needle.isEmpty ? entries : entries.filter { entry in
             entry.key.lowercased().contains(needle)
                 || (entry.description?.lowercased().contains(needle) ?? false)
-                || entry.category.lowercased().contains(needle)
+                || (entry.category?.lowercased().contains(needle) ?? false)
         }
         let sorted = filtered.sorted { $0.isSet && !$1.isSet }
         return ServerLabels.grouped(sorted) { $0.category }

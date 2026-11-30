@@ -105,20 +105,28 @@ struct SkillHubCNSkill: Decodable, Identifiable, Hashable, Sendable {
 
         category = ((try? c.decodeIfPresent(String.self, forKey: .category)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let rawAuthor = (try? c.decodeIfPresent(String.self, forKey: .ownerName))
+        let authorCandidate =
+            (try? c.decodeIfPresent(String.self, forKey: .ownerName))
             ?? (try? c.decodeIfPresent(String.self, forKey: .author))
             ?? (try? c.decodeIfPresent(String.self, forKey: .handle))
             ?? (try? c.decodeIfPresent(String.self, forKey: .owner))
-            ?? "SkillHub"
+        let rawAuthor = authorCandidate ?? "SkillHub"
         author = rawAuthor.trimmingCharacters(in: .whitespacesAndNewlines)
-        namespace = (try? c.decodeIfPresent(String.self, forKey: .namespace))?.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        downloads = Self.flexibleInt(c, keys: [.downloads, .downloadCount, .installs, .installCount]) ?? 0
+        let rawNamespace = try? c.decodeIfPresent(String.self, forKey: .namespace)
+        namespace = rawNamespace?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        downloads = Self.flexibleInt(
+            c, keys: [.downloads, .downloadCount, .installs, .installCount]
+        ) ?? 0
         score = try? c.decodeIfPresent(Double.self, forKey: .score)
-        iconURL = (try? c.decodeIfPresent(String.self, forKey: .iconUrl))
+
+        let iconCandidate =
+            (try? c.decodeIfPresent(String.self, forKey: .iconUrl))
             ?? (try? c.decodeIfPresent(String.self, forKey: .icon))
             ?? (try? c.decodeIfPresent(String.self, forKey: .logoUrl))
             ?? (try? c.decodeIfPresent(String.self, forKey: .avatarUrl))
+        iconURL = iconCandidate
         version = try? c.decodeIfPresent(String.self, forKey: .version)
         isCuratedFallback = false
     }
@@ -226,17 +234,12 @@ actor SkillHubCNClient {
     static let shared = SkillHubCNClient()
 
     private let baseURL = "https://api.skillhub.cn"
-    private let session: URLSession
+    private var session: URLSession { OneDayHTTPTransport.shared.assetSession }
     private var cachedCategories: [SkillHubCNCategory]?
     private var cachedTop: [SkillHubCNSkill]?
     private var cachedByCategory: [String: [SkillHubCNSkill]] = [:]
 
-    init() {
-        let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 10
-        cfg.timeoutIntervalForResource = 15
-        self.session = URLSession(configuration: cfg)
-    }
+    init() {}
 
     func fetchCategories(forceRefresh: Bool = false) async -> [SkillHubCNCategory] {
         if !forceRefresh, let cachedCategories, !cachedCategories.isEmpty {
@@ -553,9 +556,8 @@ struct SkillHubRemoteIcon: View {
             return
         }
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard let http = response as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode),
+            let (data, http) = try await OneDayHTTPTransport.shared.fetchAssetData(from: url)
+            guard (200...299).contains(http.statusCode),
                   let img = UIImage(data: data),
                   img.size.width >= 16 else { return }
             SkillHubIconCache.shared.store(img, for: raw)

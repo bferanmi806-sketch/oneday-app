@@ -12,13 +12,13 @@ import Foundation
 /// 本），§435 落档时两处互引对接。
 ///
 /// 顺序照参照大头态分段胶囊实测序：工作／审核／
-/// 电脑／身份／邮箱（过滤后保持相对序）。
+/// 电脑／身份（过滤后保持相对序）。邮箱格已退役
+/// （不改 Hermes、无原生收件箱数据源）。
 public enum HubSegmentID: String, CaseIterable, Identifiable, Sendable {
     case work
     case audit
     case computer
     case identity
-    case mail
 
     public var id: String { rawValue }
 
@@ -28,7 +28,6 @@ public enum HubSegmentID: String, CaseIterable, Identifiable, Sendable {
         case .audit: return "审核"
         case .computer: return "电脑"
         case .identity: return "身份"
-        case .mail: return "邮箱"
         }
     }
 
@@ -38,7 +37,6 @@ public enum HubSegmentID: String, CaseIterable, Identifiable, Sendable {
         case .audit: return "shield"
         case .computer: return "display"
         case .identity: return "touchid"
-        case .mail: return "envelope"
         }
     }
 }
@@ -59,21 +57,17 @@ public struct HubSegmentInputs: Equatable, Sendable {
     /// Box 是第三方直连通道、不经 Hermes 能力位，
     /// 其注册输入为本地通道状态，如实区别）
     public var boxConfigured: Bool
-    /// 邮件列表数据源可用；只有端点真实可读后才长格。
-    public var mailDataSourceAvailable: Bool
 
     public init(
         connected: Bool,
         grantsReadbackOK: Bool,
         approvalsReadbackOK: Bool,
-        boxConfigured: Bool,
-        mailDataSourceAvailable: Bool
+        boxConfigured: Bool
     ) {
         self.connected = connected
         self.grantsReadbackOK = grantsReadbackOK
         self.approvalsReadbackOK = approvalsReadbackOK
         self.boxConfigured = boxConfigured
-        self.mailDataSourceAvailable = mailDataSourceAvailable
     }
 
     /// 未连通缺省（呈现层任务回读前的初值）
@@ -81,8 +75,7 @@ public struct HubSegmentInputs: Equatable, Sendable {
         connected: false,
         grantsReadbackOK: false,
         approvalsReadbackOK: false,
-        boxConfigured: false,
-        mailDataSourceAvailable: false
+        boxConfigured: false
     )
 }
 
@@ -91,9 +84,8 @@ public enum HubSegmentRegistry {
     /// 身份（随连通在位——台账与人设是枢纽的底
     /// 盘，两面各自有断源降级态、格本身不假）；
     /// 审核格须授权账本或审批账任一回读成功；
-    /// 电脑格须 Box 通道在位；邮箱格须邮件列表数
-    /// 据源已由能力回读取证。输出恒按 HubSegmentID 声明序
-    /// （＝参照胶囊序）。
+    /// 电脑格须 Box 通道在位。输出恒按 HubSegmentID
+    /// 声明序（＝参照胶囊序）。
     public static func resolve(
         _ inputs: HubSegmentInputs
     ) -> [HubSegmentID] {
@@ -107,8 +99,6 @@ public enum HubSegmentRegistry {
                     || inputs.approvalsReadbackOK
             case .computer:
                 return inputs.boxConfigured
-            case .mail:
-                return inputs.mailDataSourceAvailable
             }
         }
     }

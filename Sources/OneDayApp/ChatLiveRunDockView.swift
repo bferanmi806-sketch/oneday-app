@@ -2,24 +2,18 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 运行中实时活动、审批、澄清与纠偏舱（对标 Claude Code / Manus / OpenAI Operator）：
-/// - 只要当前对话有在飞任务，就在输入栏上方呈现紧凑浮卡；
-/// - 实时展示 AI 当前动作（开分身 / 跑 CLI / 操作云电脑）与实时工具流数量，点击可展开观看实时原生卡片；
-/// - 当服务端下发 `approval.request` 或 `clarify.request` 时，就地呈现原生审批/澄清交互区，无需弹窗打断；
-/// - 内置「插话纠偏（Steer）」快捷输入栏与「停止」按钮，不中断整轮即可中途纠偏。
+/// 运行中「必须动手」舱：审批 / 澄清 / 分身·待办 / 待发队列。
+/// 「回复中」状态归顶栏胶囊；停止归发送键变形；后台 CLI
+/// 步骤不进本舱——避免与既有功能三处重复。
 struct ChatLiveRunDockView: View {
-    let activityPhrase: String
     /// 需用户看/点的卡（分身／清单／澄清等）
     let liveToolCards: [ToolCard]
-    /// 后台步骤（终端／代码等）——折叠卡数据源
-    var backgroundToolCards: [ToolCard] = []
     let canSteer: Bool
     let pendingApproval: RunApprovalPrompt?
     let pendingClarify: RunClarifyPrompt?
     let onSteer: (String) -> Void
     let onRespondApproval: (RunApprovalPrompt, String) -> Void
     let onRespondClarify: (RunClarifyPrompt, String) -> Void
-    let onStop: () -> Void
     var queuedMessages: [String] = []
     var onQueueMessage: ((String) -> Void)? = nil
     var onPromoteQueuedToSteer: ((Int) -> Void)? = nil
@@ -31,22 +25,6 @@ struct ChatLiveRunDockView: View {
     @State private var showQueueList = true
     @State private var steerText = ""
     @State private var clarifyInput = ""
-    @State private var pulse = false
-
-    private var stepsCards: [ToolCard] {
-        backgroundToolCards
-    }
-
-    private var isWaitingForUser: Bool {
-        pendingApproval != nil || pendingClarify != nil
-            || activityPhrase.contains("等待")
-            || activityPhrase.contains("确认")
-            || activityPhrase.contains("选择")
-    }
-
-    private var statusAccent: Color {
-        isWaitingForUser ? Palette.warning : Palette.tintSkyInk
-    }
 
     private struct SpecialistCapsuleItem: Identifiable {
         let id: String
@@ -83,40 +61,11 @@ struct ChatLiveRunDockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            // 顶行：状态脉动点 + 短词 + 纠偏 + 停止（步骤数交给折叠卡）
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Circle()
-                    .fill(statusAccent)
-                    .frame(width: 8, height: 8)
-                    .scaleEffect(reduceMotion ? 1.0 : (pulse ? 1.25 : 0.85))
-                    .opacity(reduceMotion ? 1.0 : (pulse ? 1.0 : 0.45))
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                        value: pulse
-                    )
-                    .onAppear { if !reduceMotion { pulse = true } }
-
-                Text(statusHeadline)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(
-                        pendingApproval != nil || pendingClarify != nil
-                            ? Palette.warningText
-                            : HubIdentityCapsule.activityColor(for: activityPhrase)
-                    )
-                    .lineLimit(1)
-                    .contentTransition(.opacity)
-                    .animation(
-                        MotionTokens.resolved(
-                            MotionTokens.swap, reduceMotion: reduceMotion
-                        ),
-                        value: statusHeadline
-                    )
-
-                Spacer(minLength: 4)
-
-                if canSteer && pendingApproval == nil && pendingClarify == nil {
+            // 仅在有待动手内容时给一条轻操作行（纠偏）；
+            // 状态词 / 停止键已在顶栏与发送键，不重复。
+            if canSteer && pendingApproval == nil && pendingClarify == nil {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    Spacer(minLength: 0)
                     Button {
                         withAnimation(
                             MotionTokens.resolved(
@@ -142,26 +91,9 @@ struct ChatLiveRunDockView: View {
                     }
                     .buttonStyle(.odPressable)
                 }
-
-                Button(action: onStop) {
-                    Image(systemName: "stop.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Palette.danger)
-                }
-                .buttonStyle(.odPressable)
-                .accessibilityLabel("停止当前任务")
             }
 
-            // P0-2：后台步骤折叠卡（默认「已执行 N 步」）
-            if !stepsCards.isEmpty {
-                TurnStepsCardView(
-                    cards: stepsCards,
-                    accent: statusAccent,
-                    embedded: true
-                )
-            }
-
-            // 并行干活态：紧凑专家分身状态胶囊条 + 进行中 Todo 进度胶囊（P1 #28）
+            // 并行干活态：分身 / 待办胶囊（用户要看进度才留）
             if !parallelSpecialistCapsules.isEmpty || !latestTodoItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -379,12 +311,6 @@ struct ChatLiveRunDockView: View {
                 )
         )
         .padding(.horizontal, OneDayMetrics.spacingSM)
-    }
-
-    private var statusHeadline: String {
-        if pendingApproval != nil { return "等待确认" }
-        if pendingClarify != nil { return "等待选择" }
-        return activityPhrase
     }
 
     @ViewBuilder

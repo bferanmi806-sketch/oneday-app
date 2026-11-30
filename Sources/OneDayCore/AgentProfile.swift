@@ -42,107 +42,103 @@ public enum AgentAvatarSelection: Equatable, Sendable {
     )
 }
 
-/// 预置形象目录：8 款 OpenBot 风格灵动形象（自绘
-/// 柔和渐变 + 灵动五官）＋ 3 款经典 SF 符号盘 ＋
-/// 1 款相伴资产图。核心字段兼容既有服务端同步协议。
+/// 预置形象目录（对齐 Poki 衣橱）：**同一角色 IP「一日伴」**
+/// 仅服饰 / 头饰 / 装扮资产图。无经典 SF 图标、无多物种。
 public struct AgentAvatarPreset: Equatable, Sendable, Identifiable {
+    /// 衣橱分区（对标 Poki：headwear / clothes / outfits）
+    public enum WardrobeCategory: String, Sendable, CaseIterable, Identifiable {
+        case outfits
+        case headwear
+        case clothes
+
+        public var id: String { rawValue }
+
+        public var title: String {
+            switch self {
+            case .outfits: return "装扮"
+            case .headwear: return "头饰"
+            case .clothes: return "服装"
+            }
+        }
+    }
+
     public let id: String
     /// 选择器里给用户看的名
     public let displayName: String
     /// 资产图名（非 nil 时用资产图）
     public let assetName: String?
-    /// SF 符号名（非 nil 时渲染符号盘）
+    /// SF 符号名（已废弃；保留字段兼容旧同步）
     public let symbolName: String?
+    /// 主要出现在哪些衣橱分区（可多属）
+    public let wardrobeCategories: [WardrobeCategory]
 
+    /// 程序化毛毡族（遗留；一日伴已全部走资产）
     public var isCharacter: Bool {
         assetName == nil && symbolName == nil
     }
 
-    public static let defaultID = "blob-blue"
+    /// 一日伴换装（同一 IP）
+    public var isYiribanOutfit: Bool {
+        id == "yiriban" || id.hasPrefix("yiriban-")
+    }
+
+    /// 顶栏 / 枢纽走 Live 姿帧动效（一日伴衣橱 + 遗留程序化角色）
+    public var usesLiveAvatar: Bool {
+        isYiribanOutfit || isCharacter
+    }
+
+    public static let defaultID = "yiriban"
 
     public static let all: [AgentAvatarPreset] = [
-        // OpenBot 风格灵动形象（8 款）
         AgentAvatarPreset(
-            id: "blob-blue",
-            displayName: "晴空团子",
-            assetName: nil,
-            symbolName: nil
+            id: "yiriban",
+            displayName: "日常",
+            assetName: "YiribanDefault",
+            symbolName: nil,
+            wardrobeCategories: [.outfits]
         ),
         AgentAvatarPreset(
-            id: "cat-violet",
-            displayName: "紫罗兰猫",
-            assetName: nil,
-            symbolName: nil
+            id: "yiriban-work",
+            displayName: "工作",
+            assetName: "YiribanWork",
+            symbolName: nil,
+            wardrobeCategories: [.outfits, .clothes, .headwear]
         ),
         AgentAvatarPreset(
-            id: "bear-amber",
-            displayName: "琥珀小熊",
-            assetName: nil,
-            symbolName: nil
+            id: "yiriban-focus",
+            displayName: "专注",
+            assetName: "YiribanFocus",
+            symbolName: nil,
+            wardrobeCategories: [.outfits, .headwear]
         ),
         AgentAvatarPreset(
-            id: "bot-cyan",
-            displayName: "青碧智械",
-            assetName: nil,
-            symbolName: nil
+            id: "yiriban-travel",
+            displayName: "出行",
+            assetName: "YiribanTravel",
+            symbolName: nil,
+            wardrobeCategories: [.outfits, .clothes]
         ),
         AgentAvatarPreset(
-            id: "sprout-green",
-            displayName: "翡翠嫩芽",
-            assetName: nil,
-            symbolName: nil
-        ),
-        AgentAvatarPreset(
-            id: "star-pink",
-            displayName: "樱花星灵",
-            assetName: nil,
-            symbolName: nil
-        ),
-        AgentAvatarPreset(
-            id: "blob-coral",
-            displayName: "珊瑚元气",
-            assetName: nil,
-            symbolName: nil
-        ),
-        AgentAvatarPreset(
-            id: "bot-slate",
-            displayName: "石墨极客",
-            assetName: nil,
-            symbolName: nil
-        ),
-        // 经典图标与相伴
-        AgentAvatarPreset(
-            id: "paw",
-            displayName: "爪印",
-            assetName: nil,
-            symbolName: "pawprint.fill"
-        ),
-        AgentAvatarPreset(
-            id: "sparkles",
-            displayName: "星光",
-            assetName: nil,
-            symbolName: "sparkles"
-        ),
-        AgentAvatarPreset(
-            id: "atom",
-            displayName: "原子",
-            assetName: nil,
-            symbolName: "atom"
-        ),
-        AgentAvatarPreset(
-            id: "partner",
-            displayName: "三狗搭档款",
-            assetName: "SangouPartner",
-            symbolName: nil
+            id: "yiriban-sleep",
+            displayName: "休息",
+            assetName: "YiribanSleep",
+            symbolName: nil,
+            wardrobeCategories: [.outfits, .headwear]
         ),
     ]
 
-    /// 按 id 查目录；查无此 id 回落缺省款（存量脏值不
-    /// 让头像面空白）
+    public static func presets(
+        in category: WardrobeCategory
+    ) -> [AgentAvatarPreset] {
+        all.filter { $0.wardrobeCategories.contains(category) }
+    }
+
+    /// 按 id 查目录；未知 / 旧经典图标 / 旧物种 → 日常装
     public static func resolve(id: String) -> AgentAvatarPreset {
-        all.first(where: { $0.id == id })
-            ?? all.first(where: { $0.id == defaultID })
-            ?? all[0]
+        if let hit = all.first(where: { $0.id == id }) {
+            return hit
+        }
+        return all.first(where: { $0.id == defaultID }) ?? all[0]
     }
 }
 

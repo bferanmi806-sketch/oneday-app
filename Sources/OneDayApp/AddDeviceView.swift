@@ -249,7 +249,7 @@ struct AuthSessionsView: View {
     @State private var isLoading = false
     @State private var isExchanging = false
     @State private var errorMessage: String?
-    @State private var statusBanner: String?
+    @State private var toast: AppToast?
 
     var body: some View {
         List {
@@ -311,15 +311,6 @@ struct AuthSessionsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            if let statusBanner {
-                Section {
-                    Text(statusBanner)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.successText)
-                }
-                .listRowBackground(Palette.surface)
-            }
-
             if let errorMessage {
                 Section {
                     Text(errorMessage)
@@ -331,13 +322,8 @@ struct AuthSessionsView: View {
 
             Section {
                 if isLoading && sessions.isEmpty {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        ProgressView()
-                        Text("正在加载已登录设备…")
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    ListSkeletonPlaceholder(rows: 3, showsAvatar: true)
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } else if sessions.isEmpty {
                     Text("服务端暂无短时票据会话记录（若服务端尚未升级到短时票据版本，此列表为空）。")
                         .font(.rowSubtitle)
@@ -360,6 +346,7 @@ struct AuthSessionsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("登录会话与票据")
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
         .refreshable {
             await loadSessions()
         }
@@ -424,12 +411,12 @@ struct AuthSessionsView: View {
     private func enableOrRotate() {
         isExchanging = true
         errorMessage = nil
-        statusBanner = nil
+        toast = nil
         Task {
             defer { isExchanging = false }
             do {
                 _ = try await appState.enableShortLivedToken()
-                statusBanner = "已成功签发 24 小时短时票据并安全存入钥匙串。"
+                toast = .info("已成功签发 24 小时短时票据并安全存入钥匙串。")
                 await loadSessions()
             } catch let error as HermesError {
                 errorMessage = error.userMessage
@@ -441,7 +428,7 @@ struct AuthSessionsView: View {
 
     private func revoke(sessionID: String) {
         errorMessage = nil
-        statusBanner = nil
+        toast = nil
         Task {
             guard let config = appState.config,
                   let token = await appState.effectiveBearerToken() else { return }
@@ -452,7 +439,7 @@ struct AuthSessionsView: View {
                 if sessionID == appState.shortLivedTokenPair?.sessionID {
                     appState.clearShortLivedToken()
                 }
-                statusBanner = "已立即撤销会话 \(sessionID)。"
+                toast = .info("已立即撤销会话 \(sessionID)。")
                 await loadSessions()
             } catch let error as HermesError {
                 errorMessage = error.userMessage

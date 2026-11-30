@@ -96,6 +96,18 @@ final class SideChatLinkTests: XCTestCase {
         )
     }
 
+    func testSendPlanContaminatedFixtureForcesRelink() {
+        XCTAssertTrue(
+            SideChatLink.isContaminatedSessionID("sendmech-pin-session")
+        )
+        XCTAssertEqual(
+            SideChatLink.sendPlan(
+                serverSessionID: "sendmech-pin-session"
+            ),
+            .linkAndSeed
+        )
+    }
+
     func testSendPlanOwnUnseededIsSessionModeAfterDemotion() {
         // §331 本包改判本体：自有会话种子未落不再先
         // 补种子——id 已知即会话模式直发，种子由后

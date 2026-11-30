@@ -27,66 +27,9 @@ import OneDayCore
 ///    设备长轮询这类「取消即停」的通道显式传
 ///    propagateCancellation（URLError.cancelled 一并
 ///    归一成 CancellationError 上抛）。
-/// 统一网络传输基座（第五批 #2：HermesClient 直连与全量桥客户端两套传输家族收敛为一套）
-/// 统一共享 HTTP/2 连接池、Cookie 存储、请求执行与通道可达性回执，避免每个 Client 各自新建孤立 URLSession。
-final class OneDayNetworkTransport: @unchecked Sendable {
-    static let shared = OneDayNetworkTransport()
-
-    /// 统一短请求会话（Hermes 与标准桥请求共用同一连接池与共享 Cookie）
-    let standardSession: URLSession
-    /// 统一长连接/流式会话（SSE 与流式生成专用，600s 空闲超时，不等待连通）
-    let streamSession: URLSession
-
-    private let lock = NSLock()
-    private var _onTransportSuccess: (@Sendable () -> Void)?
-
-    var onTransportSuccess: (@Sendable () -> Void)? {
-        get {
-            lock.lock()
-            defer { lock.unlock() }
-            return _onTransportSuccess
-        }
-        set {
-            lock.lock()
-            defer { lock.unlock() }
-            _onTransportSuccess = newValue
-        }
-    }
-
-    private init() {
-        standardSession = Self.makeSession(timeout: 30, waitsForConnectivity: true)
-        streamSession = Self.makeSession(timeout: 600, waitsForConnectivity: false)
-    }
-
-    static func makeSession(
-        timeout: TimeInterval,
-        waitsForConnectivity: Bool = false
-    ) -> URLSession {
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = .shared
-        configuration.httpShouldSetCookies = true
-        configuration.httpCookieAcceptPolicy = .always
-        configuration.timeoutIntervalForRequest = timeout
-        configuration.waitsForConnectivity = waitsForConnectivity
-        return URLSession(configuration: configuration)
-    }
-
-    /// 统一 HTTP 执行入口：统一发起请求、校验 HTTPURLResponse 并在非 /health 响应时上报通道可达
-    func performHTTP(
-        _ request: URLRequest,
-        using customSession: URLSession? = nil
-    ) async throws -> (Data, HTTPURLResponse) {
-        let activeSession = customSession ?? standardSession
-        let (data, response) = try await activeSession.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        if request.url?.path != "/health" {
-            onTransportSuccess?()
-        }
-        return (data, http)
-    }
-}
+/// 统一网络传输基座别名（直接复用下沉到 `OneDayCore` 的跨平台 `OneDayHTTPTransport`）：
+/// 消除 iOS / macOS 重复维护连接池与 `NSLock + @unchecked Sendable` 样板代码。
+typealias OneDayNetworkTransport = OneDayHTTPTransport
 
 final class BridgeClientBase<Failure: Error>: @unchecked Sendable {
     /// 桥路径前缀（如 "/api/oneday-bridge"）

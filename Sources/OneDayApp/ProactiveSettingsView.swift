@@ -446,18 +446,10 @@ struct ProactiveSettingsView: View {
     @State private var pendingConsent: ProactiveFeatureKind?
     @State private var feedTime = Date()
     @State private var ideasTime = Date()
+    @State private var toast: AppToast?
 
     var body: some View {
         List {
-            if let notice = store.notice {
-                Section {
-                    Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.successText)
-                }
-                .listRowBackground(Palette.surface)
-            }
-
             if let error = store.errorText {
                 Section {
                     InlineError(error)
@@ -511,6 +503,11 @@ struct ProactiveSettingsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("定时与主动提醒")
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
+        .onChange(of: store.notice) { _, notice in
+            guard let notice else { return }
+            toast = .info(notice)
+        }
         .task {
             await store.refresh(appState: appState)
             feedTime = store.scheduledTime(for: .feed)

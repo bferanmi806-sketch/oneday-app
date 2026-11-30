@@ -12,27 +12,30 @@ final class MetricKitDiagnostics: NSObject, MXMetricManagerSubscriber, @unchecke
         subsystem: "site.didichou.oneday",
         category: "MetricKit"
     )
-    private let lock = NSLock()
-    private var started = false
+    private let startedState = OSAllocatedUnfairLock(initialState: false)
 
     private override init() {
         super.init()
     }
 
     func start() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !started else { return }
-        started = true
+        let shouldRegister = startedState.withLock { started -> Bool in
+            guard !started else { return false }
+            started = true
+            return true
+        }
+        guard shouldRegister else { return }
         MXMetricManager.shared.add(self)
         logger.info("MetricKit subscriber registered")
     }
 
     func stop() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard started else { return }
-        started = false
+        let shouldRemove = startedState.withLock { started -> Bool in
+            guard started else { return false }
+            started = false
+            return true
+        }
+        guard shouldRemove else { return }
         MXMetricManager.shared.remove(self)
     }
 

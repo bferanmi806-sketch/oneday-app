@@ -9,54 +9,23 @@ struct MemoryView: View {
     @State private var status: MemoryStatus?
     @State private var errorMessage: String?
     @State private var isLoading = false
-    @State private var showClearOptions = false
-    @State private var resetTarget: String?
-    @State private var notice: String?
+    @State private var toast: AppToast?
     @State private var memoriesStore = MemoriesStore()
     @State private var learningStore = LearningGraphStore()
     @State private var showMemoryEditorSheet = false
     @State private var showMemoryRewindSheet = false
     @State private var showCreateMemorySheet = false
+    @State private var showMemoryAdvancedSheet = false
+    @State private var memorySearchText = ""
 
     var body: some View {
         List {
-            MemoryEntriesSection(store: memoriesStore)
+            MemoryEntriesSection(
+                store: memoriesStore,
+                searchText: $memorySearchText
+            )
 
             LearningMemorySection(store: learningStore)
-
-            if let status {
-                builtinSection(status)
-                providersSection(status)
-                resetSection
-            } else if let errorMessage {
-                Section {
-                    InlineError(errorMessage)
-                    Button("重试") { Task { await load() } }
-                        .foregroundStyle(Palette.primary)
-                }
-                .listRowBackground(Palette.surface)
-            } else {
-                Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取记忆状态…")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                }
-                .listRowBackground(Palette.surface)
-            }
-
-            LayeredMemorySection()
-
-            if let notice {
-                Section {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                .listRowBackground(Color.clear)
-            }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
@@ -64,7 +33,38 @@ struct MemoryView: View {
         .background(Palette.settingsBG)
         .navigationTitle("记忆")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $memorySearchText, prompt: "搜索记忆")
+        .appToast($toast)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        Haptics.selection()
+                        showMemoryAdvancedSheet = true
+                    } label: {
+                        Label("高级管理", systemImage: "slider.horizontal.3")
+                    }
+                    Button {
+                        Haptics.selection()
+                        showMemoryEditorSheet = true
+                    } label: {
+                        Label("编辑记忆文档", systemImage: "square.and.pencil")
+                    }
+                    Button {
+                        Haptics.selection()
+                        showMemoryRewindSheet = true
+                    } label: {
+                        Label(
+                            "版本回滚",
+                            systemImage:
+                                "clock.arrow.trianglehead.counterclockwise.rotate.90"
+                        )
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("更多记忆操作")
+            }
             if memoriesStore.loadState == .ready && memoriesStore.memoryGateEnabled != false {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -91,52 +91,133 @@ struct MemoryView: View {
         .sheet(isPresented: $showCreateMemorySheet) {
             MemoryEntryEditorView(store: memoriesStore, mode: .create)
         }
+        .sheet(isPresented: $showMemoryAdvancedSheet) {
+            MemoryAdvancedView(
+                status: $status,
+                errorMessage: $errorMessage,
+                isLoading: $isLoading,
+                toast: $toast,
+                showMemoryEditorSheet: $showMemoryEditorSheet,
+                showMemoryRewindSheet: $showMemoryRewindSheet,
+                reload: load
+            )
+        }
         .sheet(isPresented: $showMemoryEditorSheet) {
             MemoryMarkdownEditorSheet(appState: appState) {
-                notice = "记忆文档与审批策略已保存。"
+                toast = AppToast.info("记忆文档与审批策略已保存。")
                 Task { await load() }
             }
         }
         .sheet(isPresented: $showMemoryRewindSheet) {
             MemoryRewindSheet(appState: appState) { targetRev in
-                notice = "已提交记忆回滚请求：\(targetRev)"
+                toast = AppToast.info("已提交记忆回滚请求：\(targetRev)")
                 Task { await load() }
             }
         }
-        .confirmationDialog(
-            "选择要清空的范围",
-            isPresented: $showClearOptions,
-            titleVisibility: .visible
-        ) {
-            Button("清空全部记忆与档案", role: .destructive) {
-                resetTarget = "all"
+    }
+
+    private func load() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            status = try await appState.performAdmin { client, config in
+                try await client.memoryStatus(config: config)
             }
-            Button("仅清空长期记忆（MEMORY）", role: .destructive) {
-                resetTarget = "memory"
-            }
-            Button("仅清空用户档案（USER）", role: .destructive) {
-                resetTarget = "user"
-            }
-            Button("取消", role: .cancel) {}
+            errorMessage = nil
+        } catch {
+            errorMessage = (error as? HermesError)?.userMessage ?? "记忆状态没读出来，可能是网络或服务暂时没响应"
         }
-        .confirmationDialog(
-            "确认清空？",
-            isPresented: Binding(
-                get: { resetTarget != nil },
-                set: { if !$0 { resetTarget = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("确认清空", role: .destructive) {
-                if let target = resetTarget {
-                    Task { await reset(target) }
+    }
+}
+
+/// 记忆高级管理：提供方、内置文件、四层记忆与重置，与主列表分离以减轻首屏负担。
+struct MemoryAdvancedView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    @Binding var status: MemoryStatus?
+    @Binding var errorMessage: String?
+    @Binding var isLoading: Bool
+    @Binding var toast: AppToast?
+    @Binding var showMemoryEditorSheet: Bool
+    @Binding var showMemoryRewindSheet: Bool
+    var reload: () async -> Void
+
+    @State private var showClearOptions = false
+    @State private var resetTarget: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let status {
+                    builtinSection(status)
+                    providersSection(status)
+                    resetSection
+                } else if let errorMessage {
+                    Section {
+                        InlineError(errorMessage)
+                        Button("重试") { Task { await reload() } }
+                            .foregroundStyle(Palette.primary)
+                    }
+                    .listRowBackground(Palette.surface)
+                } else {
+                    Section {
+                        ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
+                    }
+                    .listRowBackground(Color.clear)
                 }
-                resetTarget = nil
+
+                LayeredMemorySection()
             }
-            Button("取消", role: .cancel) { resetTarget = nil }
-        } message: {
-            Text(resetDescription)
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .scrollContentBackground(.hidden)
+            .background(Palette.settingsBG)
+            .navigationTitle("高级管理")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .refreshable { await reload() }
+            .confirmationDialog(
+                "选择要清空的范围",
+                isPresented: $showClearOptions,
+                titleVisibility: .visible
+            ) {
+                Button("清空全部记忆与档案", role: .destructive) {
+                    resetTarget = "all"
+                }
+                Button("仅清空长期记忆（MEMORY）", role: .destructive) {
+                    resetTarget = "memory"
+                }
+                Button("仅清空用户档案（USER）", role: .destructive) {
+                    resetTarget = "user"
+                }
+                Button("取消", role: .cancel) {}
+            }
+            .confirmationDialog(
+                "确认清空？",
+                isPresented: Binding(
+                    get: { resetTarget != nil },
+                    set: { if !$0 { resetTarget = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("确认清空", role: .destructive) {
+                    if let target = resetTarget {
+                        Task { await reset(target) }
+                    }
+                    resetTarget = nil
+                }
+                Button("取消", role: .cancel) { resetTarget = nil }
+            } message: {
+                Text(resetDescription)
+            }
         }
+        .fullscreenPopBridge()
     }
 
     private var resetDescription: String {
@@ -167,7 +248,10 @@ struct MemoryView: View {
 
             ForEach(status.providers) { provider in
                 NavigationLink {
-                    MemoryProviderConfigView(provider: provider, isActive: isActive(provider, in: status))
+                    MemoryProviderConfigView(
+                        provider: provider,
+                        isActive: isActive(provider, in: status)
+                    )
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "brain")
@@ -175,7 +259,8 @@ struct MemoryView: View {
                             Text(provider.name)
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
-                            if let desc = provider.description, !desc.isEmpty, ServerLabels.isChineseText(desc) {
+                            if let desc = provider.description, !desc.isEmpty,
+                               ServerLabels.isChineseText(desc) {
                                 Text(desc)
                                     .font(.footnote)
                                     .foregroundStyle(Palette.inkSecondary)
@@ -241,7 +326,10 @@ struct MemoryView: View {
                 showMemoryRewindSheet = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    SettingsRowIcon(
+                        symbol:
+                            "clock.arrow.trianglehead.counterclockwise.rotate.90"
+                    )
                     Text("版本历史与回滚")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -268,39 +356,15 @@ struct MemoryView: View {
                 Text("清空记忆…")
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.danger)
-                    .frame(maxWidth: .infinity, minHeight: OneDayMetrics.settingsRowHeight, alignment: .center)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: OneDayMetrics.settingsRowHeight,
+                        alignment: .center
+                    )
             }
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private func resetRow(title: String, target: String) -> some View {
-        Button(role: .destructive) {
-            resetTarget = target
-        } label: {
-            HStack {
-                Text(title)
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.danger)
-                Spacer()
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-        }
-    }
-
-    private func load() async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            status = try await appState.performAdmin { client, config in
-                try await client.memoryStatus(config: config)
-            }
-            errorMessage = nil
-        } catch {
-            errorMessage = (error as? HermesError)?.userMessage ?? "记忆状态没读出来，可能是网络或服务暂时没响应"
-        }
     }
 
     private func reset(_ target: String) async {
@@ -308,10 +372,12 @@ struct MemoryView: View {
             try await appState.performAdmin { client, config in
                 try await client.resetMemory(config: config, target: target)
             }
-            notice = "已重置。新的记忆会从下一次对话重新积累。"
-            await load()
+            toast = AppToast.info("已重置。新的记忆会从下一次对话重新积累。")
+            await reload()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "重置失败，请稍后再试。"
+            toast = AppToast.error(
+                (error as? HermesError)?.userMessage ?? "重置失败，请稍后再试。"
+            )
         }
     }
 }
@@ -328,7 +394,7 @@ struct MemoryProviderConfigView: View {
     @State private var isSaving = false
     @State private var isSwitching = false
     @State private var showSwitchConfirm = false
-    @State private var notice: String?
+    @State private var toast: AppToast?
 
     var body: some View {
         List {
@@ -351,21 +417,7 @@ struct MemoryProviderConfigView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取配置…")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
-            }
-            if let notice {
-                Section {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                    ListSkeletonPlaceholder(rows: 3, showsAvatar: false)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -377,6 +429,7 @@ struct MemoryProviderConfigView: View {
         .background(Palette.settingsBG)
         .navigationTitle(provider.name)
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
         .task { await load() }
         .confirmationDialog(
             "切换记忆提供方？",
@@ -492,7 +545,7 @@ struct MemoryProviderConfigView: View {
             }
         }
         guard !changed.isEmpty else {
-            notice = "没有改动。"
+            toast = .info("没有改动。")
             return
         }
         do {
@@ -502,10 +555,12 @@ struct MemoryProviderConfigView: View {
                 )
             }
             values = [:]
-            notice = "已保存。"
+            toast = .info("已保存。")
             await load()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "保存失败，请稍后再试。"
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "保存失败，请稍后再试。"
+            )
         }
     }
 
@@ -516,9 +571,11 @@ struct MemoryProviderConfigView: View {
             try await appState.performAdmin { client, config in
                 try await client.setMemoryProvider(config: config, name: provider.name)
             }
-            notice = "已切换。返回上一页可看到新的当前提供方。"
+            toast = .info("已切换。返回上一页可看到新的当前提供方。")
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "切换失败，请稍后再试。"
+            toast = .error(
+                (error as? HermesError)?.userMessage ?? "切换失败，请稍后再试。"
+            )
         }
     }
 }

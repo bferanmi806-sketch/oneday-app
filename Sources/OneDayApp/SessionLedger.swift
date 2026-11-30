@@ -237,6 +237,10 @@ final class SessionLedger {
         ) ?? identityStore.string(
             forKey: IdentityKey.mainServerSessionID
         )
+        // 测试夹具 id 泄漏进真机：清掉并待重认领
+        if SideChatLink.isContaminatedSessionID(mainServerSessionID) {
+            clearContaminatedMainServerSessionID()
+        }
         mainServerConfirmed = Self.identityBool(
             legacy: defaults, legacyKey: Key.mainServerConfirmed,
             store: identityStore,
@@ -485,11 +489,38 @@ final class SessionLedger {
     }
 
     func setMainServerSessionID(_ id: String) {
+        // 不许把测试夹具写进钦定主线
+        if SideChatLink.isContaminatedSessionID(id) {
+            clearContaminatedMainServerSessionID()
+            return
+        }
         mainServerSessionID = id
         identityStore.set(
             id, forKey: IdentityKey.mainServerSessionID
         )
         defaults?.set(id, forKey: Key.mainServerSessionID)
+    }
+
+    /// 清掉泄漏的测试假会话绑定，下次发送走认领/建链
+    func clearContaminatedMainServerSessionID() {
+        mainServerSessionID = nil
+        mainServerConfirmed = false
+        mainServerSeeded = false
+        identityStore.set(
+            nil, forKey: IdentityKey.mainServerSessionID
+        )
+        identityStore.set(
+            false, forKey: IdentityKey.mainServerConfirmed
+        )
+        identityStore.set(
+            false, forKey: IdentityKey.mainServerSeeded
+        )
+        defaults?.removeObject(forKey: Key.mainServerSessionID)
+        defaults?.set(false, forKey: Key.mainServerConfirmed)
+        defaults?.set(false, forKey: Key.mainServerSeeded)
+        noteMainLinkError(
+            "主线绑定曾指向无效会话，已清掉，正在重新认领"
+        )
     }
 
     func confirmMainServer() {

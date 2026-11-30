@@ -11,10 +11,11 @@ import XCTest
 /// 视觉序同向，DrawerRowContextMenuTests 的失败
 /// 取证快照实证），钉：
 /// - 入口行全集在场且全序为：选项卡组头→主线聊
-///   天→动态→点子→目标→资源库→全部对话→频道组
-///   头→旁聊组头（六行被两组头夹住即归类成立）
+///   天→动态→点子→目标→资源库→全部对话→旁聊组
+///   头（频道区已迁设置「消息渠道」，抽屉只留会话
+///   切换）
 /// - 折叠态：点「选项卡」组头后组内行退出按钮
-///   树、组头与另两组在场；验毕再点一次展开复位
+///   树、组头与旁聊组头在场；验毕再点一次展开复位
 ///   （折叠账跨启动持久，不许给后续套件留折叠态）
 /// 为何走 UI 测试而非单测：进程内遍历拿不到
 /// SwiftUI 生成的 AX 树——本仓 AttachmentPanel-
@@ -26,12 +27,12 @@ import XCTest
 /// 区域实测 "All conversations"），断言双名兼容
 final class DrawerIAAssemblyUITests: XCTestCase {
 
-    private let channelRowID = "drawer.row.channel.hermes"
+    private let openSignalID = "旁聊"
 
     /// 钉序标签（全部对话双名归一为 "全部对话"）
     private let pinnedOrder = [
         "选项卡", "主线聊天", "动态", "点子",
-        "目标", "资源库", "全部对话", "频道", "旁聊",
+        "目标", "资源库", "全部对话", "旁聊",
     ]
 
     override func setUpWithError() throws {
@@ -78,7 +79,7 @@ final class DrawerIAAssemblyUITests: XCTestCase {
                 || app.buttons["All conversations"].exists,
             "折叠后「全部对话」仍在按钮树"
         )
-        for label in ["选项卡", "频道", "旁聊"] {
+        for label in ["选项卡", "旁聊"] {
             XCTAssertTrue(
                 app.buttons[label].exists,
                 "折叠态下组头「\(label)」缺失"
@@ -110,7 +111,7 @@ final class DrawerIAAssemblyUITests: XCTestCase {
         if openButton.isHittable {
             openButton.tap()
         }
-        let row = app.buttons[channelRowID]
+        let row = app.buttons[openSignalID]
         XCTAssertTrue(
             row.waitForExistence(timeout: 10), "生产抽屉未打开"
         )
