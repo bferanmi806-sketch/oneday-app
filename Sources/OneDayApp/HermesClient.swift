@@ -568,6 +568,11 @@ protocol HermesClientProtocol: Sendable {
     func setMainModel(
         config: ServerConfig, provider: String, model: String
     ) async throws
+    /// POST /api/model/set 完整形态（支持附带 custom 端点的 base_url 与 api_key，彻底脱离 auto 默认模型）
+    func setMainModel(
+        config: ServerConfig, provider: String, model: String,
+        baseURL: String?, apiKey: String?
+    ) async throws
     /// GET /api/model/options 的结构化回读（§141）：当前
     /// 默认的归属（哪家服务商＋哪个模型），Core
     /// MainModelAssignment 解析、回读为准
@@ -1021,6 +1026,13 @@ protocol HermesClientProtocol: Sendable {
 /// 后续 /api/* 自动带上；进程重启后 cookie 仍在（系统持久化），
 /// 过期则由 AppState 的自动重登兜底。
 extension HermesClientProtocol {
+    func setMainModel(
+        config: ServerConfig, provider: String, model: String,
+        baseURL: String?, apiKey: String?
+    ) async throws {
+        try await setMainModel(config: config, provider: provider, model: model)
+    }
+
     func kanbanAssignTask(
         config: ServerConfig, board: String, id: String, assignee: String
     ) async throws {

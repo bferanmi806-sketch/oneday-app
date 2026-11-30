@@ -790,12 +790,14 @@ extension ChatView {
 
     /// 消费首次登录引导完成后的「初次见面」首聊惊艳请求：
     /// 立即清零防重入 → 自动新建一条独立的「初次见面」旁聊并切入 →
-    /// 本地轻量采集已授权的近期信息（日历/待办/位置/照片，未授权项绝不编造）→
-    /// 通过标准 `send()` 发起首轮开场，由软圆结合近期情况打招呼、自我介绍并询问称呼、
-    /// 同时温和提示「设置 → 快速部署配置包（懒人部署）」。
+    /// 若引导收尾阶段已在后台预热好首轮问候，0ms 直接写入助手首条气泡呈现（零空白等待）；
+    /// 否则回落标准 `send()` 发起实时流式生成。
     func consumePendingFirstWowOnboarding() async {
         guard appState.router.pendingFirstWowOnboarding else { return }
         appState.router.pendingFirstWowOnboarding = false
+        let prefetchedReply = appState.router.pendingFirstWowPrefetchedReply?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        appState.router.pendingFirstWowPrefetchedReply = nil
         guard !appState.isDemo, appState.config != nil else { return }
 
         let welcomeThread = ChatThread(title: L10n.string("初次见面"))
@@ -803,6 +805,19 @@ extension ChatView {
         try? modelContext.save()
         currentThreadID = welcomeThread.id
         syncDrawerObjectFromCurrentThread()
+
+        if let prefetchedReply, !prefetchedReply.isEmpty {
+            let greeting = ChatEntry(
+                role: "assistant",
+                content: prefetchedReply,
+                thread: welcomeThread
+            )
+            modelContext.insert(greeting)
+            welcomeThread.updatedAt = Date()
+            try? modelContext.save()
+            Haptics.success()
+            return
+        }
 
         let prompt = await FirstWowContextBuilder.buildPrompt(
             agentName: appState.agentDisplayName

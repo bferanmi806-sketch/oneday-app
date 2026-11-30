@@ -1,19 +1,19 @@
 import Foundation
 
-/// 首次登录渐进式激活漏斗（Progressive Onboarding + Permission Priming）
-/// 的每一步骤定义与纯状态机逻辑。
+/// 首次登录渐进式激活漏斗（Model-First + Progressive Permission Priming + Speculative Pre-warming）：
 ///
 /// 流程顺序：
-/// 1. 权限预热（逐项单屏＋进度条，授权或拒绝均平滑推进，绝不卡死）
+/// 1. 模型配置与连通性实测（前置第 1 步：自动识别网页端已配好的模型；新配服务商自动设为默认）
+/// 2. 权限预热（逐项单屏＋进度条，授权或拒绝均平滑推进，绝不卡死）
 ///    日历 → 待办提醒 → 位置 → 照片 → 通知
-/// 2. 模型配置与连通性实测（已配好模型自动高亮就绪，支持一键实测或新增服务商）
+/// 3. 后台预热生成首条问候，进入「初次见面」旁聊即刻呈现
 public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatable {
+    case modelSetup
     case calendar
     case reminders
     case location
     case photos
     case notifications
-    case modelSetup
 
     public var id: String { rawValue }
 
@@ -253,11 +253,16 @@ public struct FirstRunOnboardingMachine: Sendable, Equatable {
         return true
     }
 
-    /// 直接跳到模型配置步（用户点顶部「跳过权限」快捷出口时使用）
+    /// 直接跳到模型配置步
     public mutating func skipToModelSetup() {
         if let idx = steps.firstIndex(of: .modelSetup) {
             currentIndex = idx
         }
+    }
+
+    /// 跳过剩余所有权限步，直接准备进入首聊
+    public mutating func skipToEnd() {
+        currentIndex = max(0, steps.count - 1)
     }
 }
 

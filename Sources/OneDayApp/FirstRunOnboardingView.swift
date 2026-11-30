@@ -2,11 +2,12 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 首次登录渐进式激活漏斗（Progressive Onboarding + Permission Priming）：
-/// - 视觉：沿用 OneDay 暖色日轮氛围、柔和光晕、分段胶囊进度条、单色线性 SF Symbols、大留白；
-/// - 动效：居中柔呼吸徽章、步进非对称弹簧切换、授权成功瞬间绿色对勾脉动确认；
-/// - 触感：授权成功 `.success`、跳过/切步 `.selection`、回退 `.light`；
-/// - 闭环：权限预热（日历 → 待办提醒 → 位置 → 照片 → 通知）→ 模型自动探活/就地配置 → 自动开启「初次见面」旁聊。
+/// 首次登录渐进式激活漏斗（大厂 Model-First + Permission Priming + Speculative Pre-warming）：
+/// 1. 第 1 步前置模型配置与连通实测：
+///    - 自动识别用户在网页端已配置好的服务商与默认模型，已通即可直接沿用；
+///    - 在引导页新增服务商后，**无条件切换为默认模型**并立刻实测新模型（彻底告别旧默认模型残留）；
+/// 2. 第 2–6 步逐项权限预热（日历 → 待办提醒 → 位置 → 照片 → 通知），随时可跳过；
+/// 3. 收尾阶段在 1.5–5s 柔和过渡中后台预生成「初次见面」开场白，进聊天框 0ms 秒出（超时则无缝回落流式）。
 struct FirstRunOnboardingView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,7 +18,7 @@ struct FirstRunOnboardingView: View {
     @State private var machine = FirstRunOnboardingMachine()
     @State private var permissionStates: [DeviceSourceID: DevicePermissionState] = [:]
     @State private var isRequestingPermission = false
-    /// 刚授权成功时的瞬时绿色对勾庆祝态（450ms 后平滑切下一步）
+    /// 刚授权成功时的瞬时绿色对勾庆祝态
     @State private var justGrantedStep: FirstRunStep?
     /// 英雄徽章弹跳触发计数
     @State private var heroBounceTick = 0
@@ -34,6 +35,10 @@ struct FirstRunOnboardingView: View {
     @State private var modelTestOutcome: ProviderConnectionOutcome?
     @State private var modelVerifiedOK = false
 
+    // 收尾后台预生成状态（Speculative Pre-warming）
+    @State private var isPreparingFirstWow = false
+    @State private var preparingHintText = "正在为你整理今天的安排…"
+
     private static let brandAccent = Color(red: 0.769, green: 0.361, blue: 0.149)
     private static let emeraldAccent = Color(hex: 0x248A3D)
 
@@ -49,6 +54,18 @@ struct FirstRunOnboardingView: View {
             || (modelStore.currentModel?.isEmpty == false)
     }
 
+    /// 检测是否已经同步了用户在网页端/服务端配置好的模型
+    private var syncedProviderTitle: String? {
+        switch modelStore.defaultAssignment?.owner {
+        case .named(let name):
+            return name
+        case .other(let slug) where slug != "auto":
+            return slug
+        default:
+            return modelStore.userProviders.first?.name
+        }
+    }
+
     private var activeModelDisplayName: String? {
         if let model = modelStore.defaultAssignment?.model, !model.isEmpty {
             return model
@@ -56,41 +73,52 @@ struct FirstRunOnboardingView: View {
         if let model = modelStore.currentModel, !model.isEmpty {
             return model
         }
-        if let firstGateway = appState.availableModels.first {
-            return firstGateway
+        if let firstProviderModel = modelStore.userProviders.last?.models.first {
+            return firstProviderModel
         }
-        return modelStore.userProviders.first?.models.first
+        return appState.availableModels.first
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topProgressHeader
-                .padding(.top, OneDayMetrics.spacingXS)
+        Group {
+            if isPreparingFirstWow {
+                preparingFirstWowView
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else {
+                VStack(spacing: 0) {
+                    topProgressHeader
+                        .padding(.top, OneDayMetrics.spacingXS)
 
-            ScrollView {
-                VStack(spacing: OneDayMetrics.spacingL) {
-                    if machine.currentStep.isPermissionStep {
-                        permissionStepContent(machine.currentStep)
-                            .id(machine.currentStep.id)
-                            .transition(stepTransition)
-                    } else {
-                        modelSetupStepContent
-                            .id(FirstRunStep.modelSetup.id)
-                            .transition(stepTransition)
+                    ScrollView {
+                        VStack(spacing: OneDayMetrics.spacingL) {
+                            if machine.currentStep.isPermissionStep {
+                                permissionStepContent(machine.currentStep)
+                                    .id(machine.currentStep.id)
+                                    .transition(stepTransition)
+                            } else {
+                                modelSetupStepContent
+                                    .id(FirstRunStep.modelSetup.id)
+                                    .transition(stepTransition)
+                            }
+                        }
+                        .padding(.top, OneDayMetrics.spacingL)
+                        .padding(.bottom, OneDayMetrics.spacingXL)
                     }
-                }
-                .padding(.top, OneDayMetrics.spacingL)
-                .padding(.bottom, OneDayMetrics.spacingXL)
-            }
-            .scrollIndicators(.hidden)
+                    .scrollIndicators(.hidden)
 
-            bottomActionDock
-                .padding(.top, OneDayMetrics.spacingS)
-                .padding(.bottom, OneDayMetrics.spacingL)
+                    bottomActionDock
+                        .padding(.top, OneDayMetrics.spacingS)
+                        .padding(.bottom, OneDayMetrics.spacingL)
+                }
+            }
         }
         .animation(
             MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
             value: machine.currentIndex
+        )
+        .animation(
+            MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
+            value: isPreparingFirstWow
         )
         .onAppear {
             if !reduceMotion {
@@ -102,26 +130,26 @@ struct FirstRunOnboardingView: View {
         .task {
             await refreshAllPermissionStates()
             await modelStore.load(appState: appState)
-        }
-        .onChange(of: machine.currentStep) { _, newStep in
-            heroBounceTick += 1
-            if newStep == .modelSetup, !hasAutoProbedModel {
+            if machine.currentStep == .modelSetup, !hasAutoProbedModel {
                 hasAutoProbedModel = true
-                Task {
-                    await modelStore.load(appState: appState)
-                    if hasConfiguredModels {
-                        await runLiveModelTest(silentHaptics: true)
-                    }
+                if hasConfiguredModels {
+                    await runLiveModelTest(silentHaptics: true)
                 }
             }
+        }
+        .onChange(of: machine.currentStep) { _, _ in
+            heroBounceTick += 1
         }
         .sheet(isPresented: $showProviderEditor) {
             ProviderEditorView(store: modelStore) { added in
                 guard added else { return }
                 Task {
+                    let beforeNames = Set(modelStore.userProviders.map(\.name))
                     await modelStore.load(appState: appState, forceCatalog: true)
-                    if modelStore.defaultAssignment?.model == nil,
-                       let newest = modelStore.userProviders.last,
+                    // 无条件将用户刚刚新配置的服务商首模型设为全局默认（彻底覆盖旧 auto/默认模型）
+                    let targetProvider = modelStore.userProviders.first(where: { !beforeNames.contains($0.name) })
+                        ?? modelStore.userProviders.last
+                    if let newest = targetProvider,
                        let firstModel = newest.models.first {
                         await modelStore.setDefaultModel(
                             provider: newest,
@@ -133,6 +161,71 @@ struct FirstRunOnboardingView: View {
                 }
             }
         }
+    }
+
+    // MARK: - 收尾后台预热过渡页（吃掉大模型首字延迟，进聊天即刻秒出）
+
+    private var preparingFirstWowView: some View {
+        VStack(spacing: OneDayMetrics.spacingL) {
+            Spacer(minLength: 32)
+
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                Self.brandAccent.opacity(colorScheme == .dark ? 0.26 : 0.20),
+                                Color.clear,
+                            ],
+                            center: .center,
+                            startRadius: 10,
+                            endRadius: 96
+                        )
+                    )
+                    .frame(width: 196, height: 196)
+                    .scaleEffect(haloBreathing && !reduceMotion ? 1.08 : 0.94)
+                    .animation(
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
+                        value: haloBreathing
+                    )
+                    .accessibilityHidden(true)
+
+                Image("YiribanOnboardWave")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 112, height: 112)
+                    .offset(y: haloBreathing && !reduceMotion ? -6 : 0)
+                    .animation(
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
+                        value: haloBreathing
+                    )
+                    .accessibilityLabel(agentName)
+            }
+            .frame(height: 176)
+
+            VStack(spacing: 8) {
+                Text("\(agentName) 正在准备见面礼")
+                    .font(.title2.weight(.bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(Palette.ink)
+                Text(preparingHintText)
+                    .font(.callout)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+                    .contentTransition(.numericText())
+            }
+
+            ProgressView()
+                .tint(Self.brandAccent)
+                .padding(.top, 4)
+
+            Spacer(minLength: 32)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - 顶部：返回 + 步数 + 分段胶囊进度条
@@ -180,8 +273,7 @@ struct FirstRunOnboardingView: View {
                 if machine.currentStep.isPermissionStep {
                     Button {
                         Haptics.selection()
-                        isMovingBackward = false
-                        machine.skipToModelSetup()
+                        Task { await finishWithPrewarm() }
                     } label: {
                         Text("跳过权限")
                             .font(.subheadline.weight(.medium))
@@ -198,7 +290,7 @@ struct FirstRunOnboardingView: View {
                 }
             }
 
-            // 分段胶囊进度条（每一步清晰可见，已完成实心、当前高亮微扩、未到浅底）
+            // 分段胶囊进度条
             HStack(spacing: 6) {
                 ForEach(Array(machine.steps.enumerated()), id: \.element.id) { idx, _ in
                     let isCompleted = idx < machine.currentIndex
@@ -224,14 +316,13 @@ struct FirstRunOnboardingView: View {
         }
     }
 
-    // MARK: - 权限预热单步页（居中呼吸徽章 + 极简价值卡片）
+    // MARK: - 权限预热单步页（第 2–6 步）
 
     private func permissionStepContent(_ step: FirstRunStep) -> some View {
         let state = currentPermissionState(for: step)
         let showingGrantedCelebration = (justGrantedStep == step) || state.isUsable
 
         return VStack(spacing: OneDayMetrics.spacingL) {
-            // 居中柔和呼吸光晕 + 图标徽章
             ZStack {
                 Circle()
                     .fill(
@@ -310,7 +401,6 @@ struct FirstRunOnboardingView: View {
                     .padding(.horizontal, OneDayMetrics.spacingS)
             }
 
-            // 两条精炼用途卡（苹果 Permission Priming 黄金定额）
             VStack(spacing: 0) {
                 let benefits = step.benefits()
                 ForEach(Array(benefits.enumerated()), id: \.offset) { index, item in
@@ -380,7 +470,7 @@ struct FirstRunOnboardingView: View {
         }
     }
 
-    // MARK: - 模型配置与连通性实测步
+    // MARK: - 第 1 步：模型配置与连通性实测（State-Aware 自动同步网页端配置）
 
     private var modelSetupStepContent: some View {
         VStack(spacing: OneDayMetrics.spacingL) {
@@ -437,7 +527,7 @@ struct FirstRunOnboardingView: View {
             .frame(height: 122)
 
             VStack(spacing: OneDayMetrics.spacingS) {
-                Text("最后一步")
+                Text("第 1 步 · 大脑模型")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Self.brandAccent)
 
@@ -447,7 +537,7 @@ struct FirstRunOnboardingView: View {
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
 
-                Text(FirstRunStep.modelSetup.detail())
+                Text("如果已在网页端配好模型会自动沿用；也可以现在添加自己的服务商，新配好会自动设为默认。")
                     .font(.callout)
                     .foregroundStyle(Palette.inkSecondary)
                     .multilineTextAlignment(.center)
@@ -473,14 +563,15 @@ struct FirstRunOnboardingView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(
                             modelVerifiedOK
-                                ? "模型已就绪 · 连接畅通"
-                                : (hasConfiguredModels ? "已检测到可用模型" : "尚未配置对话模型")
+                                ? "已同步服务端模型 · 连接畅通"
+                                : (hasConfiguredModels ? "已检测到服务端模型" : "尚未配置对话模型")
                         )
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(Palette.ink)
 
                         if let activeModelDisplayName {
-                            Text(activeModelDisplayName)
+                            let prefix = syncedProviderTitle.map { "\($0) · " } ?? ""
+                            Text("\(prefix)\(activeModelDisplayName)")
                                 .font(.footnote.monospaced())
                                 .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
@@ -526,7 +617,7 @@ struct FirstRunOnboardingView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "plus.circle")
                                 .font(.system(size: 14, weight: .medium))
-                            Text(hasConfiguredModels ? "添加服务商" : "配置服务商与密钥")
+                            Text(hasConfiguredModels ? "更换 / 添加服务商" : "配置服务商与密钥")
                                 .font(.subheadline.weight(.semibold))
                         }
                         .foregroundStyle(Self.brandAccent)
@@ -576,26 +667,6 @@ struct FirstRunOnboardingView: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.75)
             }
-
-            // 首聊预告柔和提示卡
-            HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-                Image("YiribanOnboardWave")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                Text("接下来会为你自动新建一条「初次见面」旁聊，\(agentName) 会结合你刚才分享的情况打招呼、自我介绍并询问你希望怎么称呼它。")
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(OneDayMetrics.spacingM)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Self.brandAccent.opacity(colorScheme == .dark ? 0.12 : 0.06),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
         }
         .frame(maxWidth: .infinity)
     }
@@ -616,9 +687,13 @@ struct FirstRunOnboardingView: View {
                                 .tint(.white)
                                 .controlSize(.small)
                         }
-                        Text(step.primaryButtonTitle(permissionState: state))
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.white)
+                        Text(
+                            machine.isLastStep && state.isUsable
+                                ? "完成设置，见见 \(agentName)"
+                                : step.primaryButtonTitle(permissionState: state)
+                        )
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.white)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.primaryButtonHeight)
@@ -640,7 +715,7 @@ struct FirstRunOnboardingView: View {
                         Haptics.selection()
                         advanceStep()
                     } label: {
-                        Text("先跳过这一项")
+                        Text(machine.isLastStep ? "跳过，直接见 \(agentName)" : "先跳过这一项")
                             .font(.callout.weight(.medium))
                             .foregroundStyle(Palette.inkSecondary)
                             .frame(maxWidth: .infinity)
@@ -650,6 +725,7 @@ struct FirstRunOnboardingView: View {
                     .buttonStyle(.odPressable)
                 }
             } else {
+                // 第 1 步（模型配置）主按钮：测通后直接推进到权限预热
                 Button {
                     Task { await handleModelContinueTap() }
                 } label: {
@@ -661,7 +737,7 @@ struct FirstRunOnboardingView: View {
                         }
                         Text(
                             hasConfiguredModels
-                                ? (modelVerifiedOK ? "开启第一次见面" : "测通并认识 \(agentName)")
+                                ? (modelVerifiedOK ? "使用当前模型，下一步" : "测通并继续")
                                 : "去配置模型"
                         )
                         .font(.body.weight(.semibold))
@@ -681,9 +757,9 @@ struct FirstRunOnboardingView: View {
 
                 Button {
                     Haptics.selection()
-                    onFinish(hasConfiguredModels)
+                    advanceStep()
                 } label: {
-                    Text(hasConfiguredModels ? "直接进入聊天" : "稍后再配，先逛逛")
+                    Text(hasConfiguredModels ? "暂不测试，先看权限" : "稍后再配，先看权限")
                         .font(.callout.weight(.medium))
                         .foregroundStyle(Palette.inkSecondary)
                         .frame(maxWidth: .infinity)
@@ -695,7 +771,7 @@ struct FirstRunOnboardingView: View {
         }
     }
 
-    // MARK: - 交互与动画逻辑
+    // MARK: - 交互、测通与后台预热逻辑
 
     private var stepTransition: AnyTransition {
         if reduceMotion { return .opacity }
@@ -746,13 +822,13 @@ struct FirstRunOnboardingView: View {
                     heroBounceTick += 1
                 }
                 if !reduceMotion {
-                    try? await Task.sleep(for: .milliseconds(440))
+                    try? await Task.sleep(for: .milliseconds(420))
                 }
                 justGrantedStep = nil
             } else {
                 Haptics.selection()
                 if !reduceMotion {
-                    try? await Task.sleep(for: .milliseconds(160))
+                    try? await Task.sleep(for: .milliseconds(150))
                 }
             }
             advanceStep()
@@ -765,8 +841,82 @@ struct FirstRunOnboardingView: View {
     private func advanceStep() {
         isMovingBackward = false
         if !machine.advance() {
+            Task { await finishWithPrewarm() }
+        }
+    }
+
+    /// 引导收尾：后台预生成「初次见面」开场白（吃掉模型首字延迟），
+    /// 最多等待 5.5 秒——拿到完整回复立即 0ms 呈现，超时则平滑进页走流式生成。
+    private func finishWithPrewarm() async {
+        guard !isPreparingFirstWow else { return }
+        guard hasConfiguredModels,
+              let config = appState.config,
+              let apiKey = appState.apiKey,
+              let model = activeModelDisplayName, !model.isEmpty
+        else {
             Haptics.success()
             onFinish(hasConfiguredModels)
+            return
+        }
+
+        isPreparingFirstWow = true
+        preparingHintText = "正在读取你刚授权的近期安排…"
+
+        let prompt = await FirstWowContextBuilder.buildPrompt(agentName: agentName)
+        preparingHintText = "\(agentName) 正在为你写第一句问候…"
+
+        let prefetched = await prefetchFirstWowGreeting(
+            config: config,
+            apiKey: apiKey,
+            model: model,
+            prompt: prompt,
+            timeoutSeconds: 5.5
+        )
+        if let prefetched, !prefetched.isEmpty {
+            appState.router.pendingFirstWowPrefetchedReply = prefetched
+        }
+        Haptics.success()
+        onFinish(true)
+    }
+
+    private func prefetchFirstWowGreeting(
+        config: ServerConfig,
+        apiKey: String,
+        model: String,
+        prompt: String,
+        timeoutSeconds: Double
+    ) async -> String? {
+        let client = appState.client
+        return await withTaskGroup(of: String?.self) { group in
+            group.addTask {
+                var buffer = ""
+                let stream = client.chatStream(
+                    config: config,
+                    apiKey: apiKey,
+                    model: model,
+                    messages: [ChatMessage(role: "user", content: prompt)],
+                    sessionID: nil
+                )
+                do {
+                    for try await event in stream {
+                        if Task.isCancelled { return nil }
+                        if case .content(let delta) = event {
+                            buffer.append(delta)
+                        }
+                    }
+                    let trimmed = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return trimmed.isEmpty ? nil : trimmed
+                } catch {
+                    return nil
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(timeoutSeconds))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
         }
     }
 
@@ -777,16 +927,16 @@ struct FirstRunOnboardingView: View {
             return
         }
         if modelVerifiedOK {
-            Haptics.success()
-            onFinish(true)
+            Haptics.selection()
+            advanceStep()
             return
         }
         await runLiveModelTest(silentHaptics: false)
         if modelVerifiedOK {
             if !reduceMotion {
-                try? await Task.sleep(for: .milliseconds(320))
+                try? await Task.sleep(for: .milliseconds(280))
             }
-            onFinish(true)
+            advanceStep()
         }
     }
 
@@ -799,6 +949,9 @@ struct FirstRunOnboardingView: View {
         if case .named(let providerName) = modelStore.defaultAssignment?.owner,
            let entry = modelStore.userProviders.first(where: { $0.name == providerName }) {
             outcome = await modelStore.testConnection(entry: entry, appState: appState)
+        } else if let newestProvider = modelStore.userProviders.last,
+                  modelStore.defaultAssignment?.owner != .gateway {
+            outcome = await modelStore.testConnection(entry: newestProvider, appState: appState)
         } else if !appState.availableModels.isEmpty {
             outcome = await modelStore.testMainEndpoint(appState: appState)
         } else if let firstUserProvider = modelStore.userProviders.first {
