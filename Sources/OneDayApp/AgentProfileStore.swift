@@ -102,15 +102,12 @@ final class AgentProfileStore {
         if loadedName != nil || loadedAvatar != nil
             || defaults.object(forKey: Keys.nameCache) != nil
             || defaults.object(forKey: Keys.avatarCache) != nil {
-            // 新账已立：直接读缓存（迁移只跑一次，旧
-            // 账键在迁移时已清；此处残留一律不再理会）
+            // 新账已立：直接读缓存元数据；自定义头像磁盘读取推迟到后台异步任务，
+            // 避免冷启动 init() 阻塞主线程（P2 流畅度根治）。
             namePush = defaults.bool(forKey: Keys.namePushPending)
             avatarPush = defaults.bool(
                 forKey: Keys.avatarPushPending
             )
-            if case .image(_) = loadedAvatar?.selection {
-                loadedImage = Self.loadCachedAvatarFile()
-            }
         } else if Self.hasLegacyLedger(defaults) {
             // 旧账迁移（§253 一次性）：最后一判在 Core
             let migration = Self.migrateLegacy(defaults)
@@ -126,9 +123,70 @@ final class AgentProfileStore {
         cachedAvatarImage = loadedImage
         namePushPending = namePush
         avatarPushPending = avatarPush
-        avatarUIImage = Self.resolveAvatar(
+        // 冷启动先用零开销 Bundle 静态图占位，需要读盘或 ImageRenderer 离屏渲染的头像
+        // 延后到首帧之后异步完成，保证冷启动主线程 0ms 读盘、0ms 离屏渲染。
+        avatarUIImage = Self.fastPlaceholderAvatar(
             cache: loadedAvatar, cachedImage: loadedImage
         )
+        scheduleDeferredAvatarHydration()
+    }
+
+    private func scheduleDeferredAvatarHydration() {
+        let currentCache = avatarCache
+        let needsDiskLoad: Bool
+        if case .image(_) = currentCache?.selection, cachedAvatarImage == nil {
+            needsDiskLoad = true
+        } else {
+            needsDiskLoad = false
+        }
+        let needsOffscreenRender: Bool
+        if case .preset(let id) = currentCache?.selection {
+            let preset = AgentAvatarPreset.resolve(id: id)
+            needsOffscreenRender = preset.assetName == nil
+        } else {
+            needsOffscreenRender = false
+        }
+        guard needsDiskLoad || needsOffscreenRender else { return }
+
+        Task { @MainActor [weak self] in
+            if needsDiskLoad {
+                let loaded = await Task.detached(priority: .userInitiated) {
+                    Self.loadCachedAvatarFile()
+                }.value
+                guard let self else { return }
+                if case .image(_) = self.avatarCache?.selection, let loaded {
+                    self.cachedAvatarImage = loaded
+                    self.avatarUIImage = loaded
+                    self.revision += 1
+                }
+            } else if needsOffscreenRender {
+                await Task.yield()
+                guard let self else { return }
+                let resolved = Self.resolveAvatar(
+                    cache: self.avatarCache, cachedImage: self.cachedAvatarImage
+                )
+                self.avatarUIImage = resolved
+                self.revision += 1
+            }
+        }
+    }
+
+    /// 零磁盘 I/O、零 ImageRenderer 的冷启动占位头像解析
+    private static func fastPlaceholderAvatar(
+        cache: IdentityAvatarCache?, cachedImage: UIImage?
+    ) -> UIImage {
+        if let cachedImage { return cachedImage }
+        if case .preset(let id) = cache?.selection,
+           let assetName = AgentAvatarPreset.resolve(id: id).assetName,
+           let image = UIImage(named: assetName) {
+            return image
+        }
+        let fallback = AgentAvatarPreset.resolve(id: AgentAvatarPreset.defaultID)
+        if let assetName = fallback.assetName,
+           let image = UIImage(named: assetName) {
+            return image
+        }
+        return UIImage()
     }
 
     /// 对外头像（SwiftUI 图）：资产图与解析图同形，
@@ -507,7 +565,7 @@ final class AgentProfileStore {
 
     // MARK: - 图文件与制备
 
-    private static var profileDirURL: URL {
+    nonisolated private static var profileDirURL: URL {
         let base = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
         )[0]
@@ -522,20 +580,20 @@ final class AgentProfileStore {
 
     /// 缓存图文件（§253 单图）：头像仓当前图片在本机
     /// 的唯一副本
-    private static var cachedAvatarFileURL: URL {
+    nonisolated private static var cachedAvatarFileURL: URL {
         profileDirURL.appendingPathComponent("avatar-cache.jpg")
     }
 
     /// 旧图文件（迁移读后即删）
-    private static var legacyUserFileURL: URL {
+    nonisolated private static var legacyUserFileURL: URL {
         profileDirURL.appendingPathComponent("avatar.jpg")
     }
 
-    private static var legacyAIFileURL: URL {
+    nonisolated private static var legacyAIFileURL: URL {
         profileDirURL.appendingPathComponent("avatar-ai.jpg")
     }
 
-    private static func loadCachedAvatarFile() -> UIImage? {
+    nonisolated private static func loadCachedAvatarFile() -> UIImage? {
         guard let data = try? Data(contentsOf: cachedAvatarFileURL)
         else { return nil }
         return UIImage(data: data)

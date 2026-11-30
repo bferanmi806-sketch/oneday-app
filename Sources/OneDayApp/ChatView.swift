@@ -94,7 +94,7 @@ struct ChatView: View {
     /// 托的 openURL 与托管形态同一环境动作）
     @Environment(\.self) var environment
     @Environment(\.openURL) var openURL
-    @Query(sort: \ChatThread.updatedAt, order: .reverse) var threads: [ChatThread]
+    @Query(ChatThreadQueries.recent(limit: 200)) var threads: [ChatThread]
 
     @State var currentThreadID: UUID?
     /// 留痕回响拉取缓冲（P2 会话包；§229 起只作
@@ -106,15 +106,20 @@ struct ChatView: View {
     /// 拉取失败保留旧值（见 refreshEchoTraces）
     @State var echoTraces: [BridgeTrace] = []
     @State var expandedTraceGroupIDs: Set<UUID> = []
-    @State var input = ""
+    /// 输入框草稿独立状态容器（P0 流畅度根治）：
+    /// 隔离高频输入状态，避免每次按键触发 11,000 行 ChatView.body 重绘与消息流 diff。
+    @State var composerStore = ChatComposerStore()
+    /// 命令式读写代理（仅供 send/编辑/回调等非 body 路径访问）
+    var input: String {
+        get { composerStore.text }
+        nonmutating set { composerStore.text = newValue }
+    }
     /// 语音输入控制器（0.36.6，§71）：端上识别、录音
     /// 条占住发送舱；文本经 onTextChange 回写 input
     @State var dictation = DictationController()
     /// 链接预览提供者（按 iMessage 通行做法）：检出输入文本
     /// 中第一个 URL、异步获取元数据、会话级缓存
     @State var linkPreviewProvider = LinkPreviewProvider()
-    /// 链接预览防抖任务（300ms debounce，防每个字符都触发检测）
-    @State var linkPreviewDebounceTask: Task<Void, Never>?
     /// 在飞旗（§409 步 A 语义收口）：非 nil＝本轮
     /// 生成在飞、nil＝不在飞——只承载生命周期，
     /// 不再承载正文快照（生成期呈现只有 §407 占位
@@ -140,6 +145,9 @@ struct ChatView: View {
     @State var streamPublishGate = StreamingPublishGate()
     @State var livePublishedText = ""
     @State var livePublishGeneration = 0
+    /// 流式正文细粒度隔离存储：高频 32ms/50ms 增量直写此处，仅尾行 Cell 订阅刷新，
+    /// 避免每拍重算 11,000+ 行 ChatView.body 与全表 nativeRows()
+    @State var liveStreamStore = ChatLiveStreamStore()
     /// §494：直播行武装位——只许 driveRun 新发
     /// 轮置真（恢复轮半截条目已在屏、再挂直播
     /// 行必双份，见 liveStreamingRow 守卫）
@@ -1516,16 +1524,8 @@ struct ChatView: View {
             // （频道出处优先于线程派生，见该函数注）
             syncDrawerObjectFromCurrentThread()
         }
-        // 链接预览检测（按 iMessage 通行做法）：input 变化时
-        // debounce 300ms 后检出第一个 URL、异步获取元数据
-        .onChange(of: input) { _, newValue in
-            linkPreviewDebounceTask?.cancel()
-            linkPreviewDebounceTask = Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                linkPreviewProvider.detectAndFetch(from: newValue)
-            }
-        }
+        // 链接预览 300ms 防抖已下沉至孤立叶子视图 ChatStandardComposerRowView，
+        // 避免按键在 ChatView 根层建立对 input 的依赖。
         // 0.4.5：消费抽屉的线程选择（DrawerView 点行/
         // 新建时置位；与 pendingChatSessionID 同模式：
         // 消费即清零，防重入）
@@ -2052,18 +2052,11 @@ struct ChatView: View {
                     await refreshEchoTraces()
                 }
                 syncTailIfIdle(force: true)
-                if !showVoiceCallSheet,
-                   (UserDefaults.standard.bool(forKey: VoiceSpeechPreferences.autoReadKey)
-                    || UserDefaults.standard.bool(forKey: "voice.fullDuplexEnabled.v1")),
-                   let latestReply = currentThread?.sortedEntries.last(where: {
-                       $0.role == "assistant" && $0.toolCard == nil && !$0.content.isEmpty
-                   }) {
-                    SpeechPlayer.shared.toggle(
-                        entryID: latestReply.id,
-                        content: latestReply.content,
-                        appState: appState
-                    )
-                }
+                // 自动朗读只走 SendAndOutbox 落定点的
+                // autoReadIfEnabled（认 v2 开关、默认关）。
+                // 这里禁止再 toggle 起播——旧路径曾与
+                // 全双工 OR、或与落定点双触发，造成
+                // 「朗读关着仍自动播放」。
                 if !queuedFollowUpMessages.isEmpty {
                     let nextMsg = queuedFollowUpMessages.removeFirst()
                     Task { @MainActor in
@@ -2285,92 +2278,69 @@ struct ChatView: View {
                     )
                 )
                 : nil,
-            slashCommandPaletteVisible: !HermesSlashCommand.matching(for: input).isEmpty
-                || ChatMentionQuery.activeQuery(in: input) != nil
-                || !residentSubagents.activeAgents(in: currentThread?.id.uuidString).isEmpty,
-            slashCommandPaletteView: {
-                let matched = HermesSlashCommand.matching(for: input)
-                if !matched.isEmpty {
-                    return AnyView(
-                        ChatSlashCommandPaletteView(commands: matched) { item in
-                            switch item.id {
-                            case "spawn":
-                                input = ""
-                                showSpawnResidentSheet = true
-                            case "close":
-                                input = "/close "
-                                composerFocusHandle.focusAtEnd()
-                            case "branch":
-                                input = ""
-                                forkCurrentSession()
-                            case "profiles":
-                                input = ""
-                                showQuickProfilesSheet = true
-                            case "connectors":
-                                input = ""
-                                showQuickConnectorsSheet = true
-                            case "context":
-                                input = ""
-                                showContextMeterSheet = true
-                            case "reasoning":
-                                input = ""
-                                showReasoningEffortSheet = true
-                            case "rollback":
-                                input = ""
-                                showCheckpointHistorySheet = true
-                            case "export", "handoff":
-                                input = ""
-                                showSessionExportSheet = true
-                            case "bundle":
-                                input = ""
-                                showSkillBundlesSheet = true
-                            case "preview":
-                                input = ""
-                                showInteractivePreviewSheet = true
-                            default:
-                                input = item.insertText
-                                composerFocusHandle.focusAtEnd()
-                            }
+            slashCommandPaletteSlot: AnyView(
+                ChatSlashMentionPaletteSlot(
+                    composerStore: composerStore,
+                    activeResidents: residentSubagents.activeAgents(in: currentThread?.id.uuidString),
+                    isLoadingMentionRoster: isLoadingMentionRoster,
+                    mentionProfilesProvider: {
+                        mergedMentionProfiles(for: currentThread?.id.uuidString)
+                    },
+                    onSlashCommand: { item in
+                        switch item.id {
+                        case "spawn":
+                            input = ""
+                            showSpawnResidentSheet = true
+                        case "close":
+                            input = "/close "
+                            composerFocusHandle.focusAtEnd()
+                        case "branch":
+                            input = ""
+                            forkCurrentSession()
+                        case "profiles":
+                            input = ""
+                            showQuickProfilesSheet = true
+                        case "connectors":
+                            input = ""
+                            showQuickConnectorsSheet = true
+                        case "context":
+                            input = ""
+                            showContextMeterSheet = true
+                        case "reasoning":
+                            input = ""
+                            showReasoningEffortSheet = true
+                        case "rollback":
+                            input = ""
+                            showCheckpointHistorySheet = true
+                        case "export", "handoff":
+                            input = ""
+                            showSessionExportSheet = true
+                        case "bundle":
+                            input = ""
+                            showSkillBundlesSheet = true
+                        case "preview":
+                            input = ""
+                            showInteractivePreviewSheet = true
+                        default:
+                            input = item.insertText
+                            composerFocusHandle.focusAtEnd()
                         }
-                    )
-                }
-                if let mention = ChatMentionQuery.activeQuery(in: input) {
-                    return AnyView(
-                        ChatMentionPaletteView(
-                            query: mention.keyword,
-                            profiles: mergedMentionProfiles(for: currentThread?.id.uuidString),
-                            isLoading: isLoadingMentionRoster,
-                            onSelect: { token in
-                                input = ChatMentionQuery.applyingMention(token, to: input)
-                                composerFocusHandle.focusAtEnd()
-                            },
-                            onManageProfiles: {
-                                showSpawnResidentSheet = true
-                            }
-                        )
-                    )
-                }
-                let activeResidents = residentSubagents.activeAgents(in: currentThread?.id.uuidString)
-                if !activeResidents.isEmpty {
-                    return AnyView(
-                        ResidentSubagentBarView(
-                            agents: activeResidents,
-                            onTapMention: { agent in
-                                input = ChatMentionQuery.applyingMention(agent.name, to: input)
-                                composerFocusHandle.focusAtEnd()
-                            },
-                            onDismiss: { agent in
-                                residentSubagents.dismiss(id: agent.id)
-                                showNotice("已关闭常驻分身 @\(agent.name)")
-                            },
-                            onAddNew: {
-                                showSpawnResidentSheet = true
-                            }
-                        )
-                    )
-                }
-                return nil
-            }(),
+                    },
+                    onFocusAtEnd: {
+                        composerFocusHandle.focusAtEnd()
+                    },
+                    onManageProfiles: {
+                        showSpawnResidentSheet = true
+                    },
+                    onDismissResident: { agent in
+                        residentSubagents.dismiss(id: agent.id)
+                        showNotice("已关闭常驻分身 @\(agent.name)")
+                    },
+                    onAddNewResident: {
+                        showSpawnResidentSheet = true
+                    }
+                )
+            ),
             // 直播舱：只在有「必须动手」的内容时出现——
             // 审批 / 澄清 / 分身·待办卡 / 待发队列。
             // 「回复中」归顶栏胶囊；停止归发送键变形；
@@ -3088,6 +3058,7 @@ struct ChatView: View {
                 reportRevision.addData(
                     try? JSONEncoder().encode(item)
                 )
+                reportRevision.addText(styleKey)
                 // §331：回告卡行高同走量测台
                 let reportMemoKey =
                     composer.reportMemoKey(item)
@@ -3132,10 +3103,13 @@ struct ChatView: View {
             entryCount: currentThread?.sortedEntries.count ?? 0,
             isStreaming: isStreaming
         ) {
+            var emptyRevision = ChatNativeRowRevision()
+            emptyRevision.addText(styleKey)
             rows.append(
                 ChatNativeRow(
                     key: "empty-suggestions",
                     entryID: nil,
+                    revision: emptyRevision,
                     height: composer.emptySuggestionsHeight(texts: StarterSuggestionsAssembly.currentSuggestions(appState: appState).map(\.text)),
                     makeView: { AnyView(emptyStateSuggestions) }
                 )
@@ -3145,6 +3119,7 @@ struct ChatView: View {
                     ChatNativeRow(
                         key: "empty-modelsetup",
                         entryID: nil,
+                        revision: emptyRevision,
                         height: composer.modelSetupCardHeight(),
                         makeView: {
                             AnyView(
@@ -3157,25 +3132,8 @@ struct ChatView: View {
                 )
             }
         }
-        // 外观设置由根层 AppStorage 观察触发 SwiftUI 重算，但原生
-        // UICollectionView 只按行 revision 决定是否 reconfigure。
-        // 把统一外观指纹加到所有行，避免主题/强调色/背景/字号切换
-        // 后部分 cell 等下一次滚动或导航才换色。
-        let appearanceKey = nativeRowStyleKey
-        rows = rows.map { row in
-            var revision = row.revision
-            revision.addText(appearanceKey)
-            return ChatNativeRow(
-                key: row.key,
-                entryID: row.entryID,
-                revision: revision,
-                height: row.height,
-                heightIsProvisional: row.heightIsProvisional,
-                makeContextMenuData: row.makeContextMenuData,
-                contextMenuAlignsTrailing: row.contextMenuAlignsTrailing,
-                makeView: row.makeView
-            )
-        }
+        // 治本优化：styleKey 已在各行构造点直接折入 revision（条目/工具组/回告/空态/直播），
+        // 彻底删除旧的 O(N) `rows.map` 全表克隆循环，保住 nativeRowMemo 零分配复用红利。
         // §331：本趟收集的量测工单统一投递（逆序
         // ——最新行先量先就绪）
         rowMeasureDesk.flushCollected()
@@ -3417,6 +3375,16 @@ struct ChatView: View {
                 || !entry.allImageDatas.isEmpty
                 || !entry.remoteImagePaths.isEmpty
                 || !entry.remoteFilePaths.isEmpty
+            let prosePayload = nativeProsePayload(
+                for: entry,
+                dividerText: dividerText,
+                showsUnreadDivider: showsUnread,
+                sources: sources,
+                optionsCard: optionsCard,
+                vaultCards: vaultCards,
+                highlighted: highlighted,
+                findHL: findHL
+            )
             return ChatNativeRow(
                 key: key,
                 entryID: entry.id,
@@ -3426,6 +3394,7 @@ struct ChatView: View {
                 // 高顶替）标临界——布局提供者对将入
                 // 视口的临界行就地量测给确定高
                 heightIsProvisional: !feedIsExact,
+                nativeProse: prosePayload,
                 makeContextMenuData: menuEnabled ? { actionSheetData(for: entry) } : nil,
                 contextMenuAlignsTrailing: entry.role == "user" && !AsyncDelegationCallbackParser.isSystemCallback(entry.content),
                 makeView: {
@@ -3439,6 +3408,195 @@ struct ChatView: View {
                 }
             )
         }
+    }
+
+    /// 纯 UIKit 原生散文快路径资格判定与载荷拼装：
+    /// 标准纯文本用户消息与单段散文助手回复（~85–90% 对话行）直出 NSAttributedString + 几何参数，
+    /// 由 ChatNativeHostingCell 内纯 UIKit TextKit 2 渲染，彻底零 UIHostingController / SwiftUI 开销。
+    private func nativeProsePayload(
+        for entry: ChatEntry,
+        dividerText: String?,
+        showsUnreadDivider: Bool,
+        sources: [MessageSource],
+        optionsCard: OptionsCardHeightInput?,
+        vaultCards: [VaultCardHeightInput],
+        highlighted: Bool,
+        findHL: String?
+    ) -> ChatNativeProsePayload? {
+        guard !showsUnreadDivider,
+              sources.isEmpty,
+              optionsCard == nil,
+              vaultCards.isEmpty,
+              reactionBarSession?.entryID != entry.id,
+              entry.reactions.isEmpty,
+              entry.toolCard == nil,
+              entry.traceKey == nil,
+              entry.echoKey == nil,
+              entry.approvalKey == nil
+        else { return nil }
+
+        let category = dynamicTypeSize.contentSizeCategory
+        let isBold = environment.legibilityWeight == .bold
+        let baseFont = InlineTextFonts.baseFont(
+            textStyle: .body, category: category, boldText: isBold
+        )
+        let dividerFont = UIFont.preferredFont(
+            forTextStyle: .footnote,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
+        )
+        let resolveColor: (Color) -> UIColor = { color in
+            UIColor(cgColor: color.resolve(in: environment).cgColor)
+        }
+        let linkColor = resolveColor(Palette.primary)
+        let dividerTextColor = resolveColor(Palette.inkSecondary)
+        let highlightBg: UIColor? = highlighted ? resolveColor(Palette.primaryTint) : nil
+        let applyFind: (NSAttributedString) -> NSAttributedString = { base in
+            guard let query = findHL else { return base }
+            let isCurrent = entry.id == findController.session.currentMatchID
+            let color = resolveColor(isCurrent ? Palette.findMatchCurrent : Palette.findMatchOther)
+            return SelectableInlineText.applyingFindHighlight(to: base, query: query, color: color)
+        }
+
+        if entry.role == "user" {
+            guard !entry.content.isEmpty,
+                  entry.quote == nil,
+                  entry.sourceQuote == nil,
+                  (optimisticAttachments[entry.id] ?? entry.allImageDatas).isEmpty,
+                  entry.remoteImagePaths.isEmpty,
+                  entry.remoteFilePaths.isEmpty,
+                  !entry.sendFailed,
+                  !entry.isUnconfirmedSend,
+                  !AsyncDelegationCallbackParser.isSystemCallback(entry.content)
+            else { return nil }
+
+            let rawAttributed: NSAttributedString
+            if let prebuilt = entrySegmentProducts(entry)?[0] {
+                rawAttributed = prebuilt
+            } else {
+                let para = InlineTextParagraph(
+                    runs: TextShaping.shapeRuns(InlineRunBuilder.plainRuns(entry.content))
+                )
+                rawAttributed = SelectableInlineText.build(
+                    paragraphs: [para],
+                    baseFont: baseFont,
+                    overrideFont: { style in
+                        InlineTextFonts.baseFont(
+                            textStyle: style, category: category, boldText: isBold
+                        )
+                    },
+                    textColor: resolveColor(Palette.userBubbleText),
+                    dimmedColor: resolveColor(Palette.inkSecondaryOnFill)
+                )
+            }
+            let entryID = entry.id
+            return ChatNativeProsePayload(
+                isUser: true,
+                attributedText: applyFind(rawAttributed),
+                dividerText: dividerText,
+                bubbleFillColor: resolveColor(Palette.userBubbleFill),
+                linkColor: linkColor,
+                dividerTextColor: dividerTextColor,
+                dividerFont: dividerFont,
+                bubbleCornerRadius: OneDayMetrics.bubbleCorner,
+                bubblePaddingH: OneDayMetrics.bubblePaddingH,
+                bubblePaddingV: OneDayMetrics.bubblePaddingV,
+                bubbleSideInset: OneDayMetrics.bubbleSideInset,
+                bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
+                bubbleOpacity: CGFloat(Self.userBubbleOpacity(isUnconfirmedSend: entry.isUnconfirmedSend)),
+                highlightBackgroundColor: highlightBg,
+                highlightCornerRadius: OneDayMetrics.containerCorner,
+                onSelectionChange: { active in
+                    noteTextSelection(entryID: entryID, active: active)
+                },
+                onOpenURL: { url in
+                    openURL(url)
+                },
+                onSwipeReply: {
+                    beginReply(to: entry)
+                }
+            )
+        }
+
+        guard entry.role == "assistant",
+              (entry.reasoning ?? "").isEmpty,
+              entry.remoteImagePaths.isEmpty,
+              !entry.content.contains("![")
+        else { return nil }
+
+        let scans = EntryScanMemo.scans(
+            entryID: entry.id,
+            content: entry.content,
+            remoteImagePaths: entry.remoteImagePaths
+        )
+        guard scans.media.imagePaths.isEmpty,
+              scans.inlineCandidates.isEmpty,
+              scans.delivery.deliveryIDs.isEmpty,
+              scans.cloudComputer.targets.isEmpty,
+              scans.vaultRequest.requestIDs.isEmpty,
+              FileRefDetector.wholeMessagePath(in: scans.media.text) == nil,
+              ChatCardCodec.validCards(from: entry.content).isEmpty,
+              FileRefDetector.detectStandaloneAnchored(in: entry.content, excluding: []).isEmpty
+        else { return nil }
+
+        let displayText = ChatCardCodec.strippingCardMarkers(from: scans.media.text)
+        guard !displayText.isEmpty else { return nil }
+        if case .plain = ChatSpecialistReplyParser.parse(
+            markdown: displayText,
+            inferredSingleProfile: inferredSingleSpecialistProfile(for: entry)
+        ) {
+            // ok
+        } else {
+            return nil
+        }
+        let blocks = MarkdownParser.parse(displayText)
+        let segments = MarkdownMessageAssembler.segments(from: blocks)
+        guard segments.count == 1,
+              case .prose(let paragraphs) = segments[0]
+        else { return nil }
+
+        let rawAttributed: NSAttributedString
+        if let prebuilt = entrySegmentProducts(entry)?[0] {
+            rawAttributed = prebuilt
+        } else {
+            rawAttributed = SelectableInlineText.build(
+                paragraphs: MarkdownText.proseParagraphs(paragraphs),
+                baseFont: baseFont,
+                overrideFont: { style in
+                    InlineTextFonts.baseFont(
+                        textStyle: style, category: category, boldText: isBold
+                    )
+                },
+                textColor: resolveColor(Palette.bodyInk),
+                dimmedColor: resolveColor(Palette.inkSecondaryOnFill)
+            )
+        }
+        let entryID = entry.id
+        return ChatNativeProsePayload(
+            isUser: false,
+            attributedText: applyFind(rawAttributed),
+            dividerText: dividerText,
+            bubbleFillColor: resolveColor(Palette.bubbleFill),
+            linkColor: linkColor,
+            dividerTextColor: dividerTextColor,
+            dividerFont: dividerFont,
+            bubbleCornerRadius: OneDayMetrics.assistantBubbleCorner,
+            bubblePaddingH: OneDayMetrics.bubblePaddingH,
+            bubblePaddingV: OneDayMetrics.bubblePaddingV,
+            bubbleSideInset: OneDayMetrics.bubbleSideInset,
+            bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
+            bubbleOpacity: 1.0,
+            highlightBackgroundColor: highlightBg,
+            highlightCornerRadius: OneDayMetrics.containerCorner,
+            onSelectionChange: { active in
+                noteTextSelection(entryID: entryID, active: active)
+            },
+            onOpenURL: { url in
+                openURL(url)
+            },
+            onSwipeReply: {
+                beginReply(to: entry)
+            }
+        )
     }
 
     /// 条目菜单数据（台账 187 立制；台账 200 拆
@@ -4078,8 +4236,8 @@ struct ChatView: View {
         }
         let text = livePublishedText
         var revision = ChatNativeRowRevision()
-        revision.addText(text)
         revision.addCount(livePublishGeneration)
+        revision.addText(nativeRowStyleKey)
         return ChatNativeRow(
             key: liveStreamRowKey(),
             entryID: nil,
@@ -4090,7 +4248,7 @@ struct ChatView: View {
                 + OneDayMetrics.bubblePaddingV * 2,
             heightIsProvisional: true,
             makeView: {
-                AnyView(liveStreamingContent(text: text))
+                AnyView(liveStreamingContent())
             }
         )
     }
@@ -4146,41 +4304,42 @@ struct ChatView: View {
         return "stream-live"
     }
 
-    /// 直播行视图：助手泡（不传 menuEntry——流
-    /// 式泡无菜单、形态与落定泡逐字同，见 assi-
-    /// stantBubble 注）＋块级正文；入场计划按发
-    /// 布门拍数单点裁定（首批＝首拍、直显）
-    func liveStreamingContent(
-        text: String
-    ) -> some View {
+    /// 直播行视图：由尾行局部订阅 liveStreamStore，
+    /// 32ms/50ms 逐字流式增量仅刷新尾行气泡，不再触发父级 ChatView.body 全页重算。
+    func liveStreamingContent() -> some View {
         assistantBubble {
-            StreamingLiveText(
-                text: text,
-                entrancePlan: StreamingEntrance.plan(
-                    // §503：打字渐显定死常开（开关
-                    // 退役）；Reduce Motion 仍在计划
-                    // 层恒压过（下一行实参不变）
-                    typewriterEnabled: true,
-                    reduceMotion: reduceMotion,
-                    isFirstBatchOfGeneration:
-                        streamPublishGate.publishCount <= 1
-                ),
-                publishGeneration: livePublishGeneration
-            )
+            StreamingLiveStoreView(store: liveStreamStore)
         }
     }
 
-    // MARK: - §494 发布接线
+    // MARK: - §494 发布接线（流式状态隔离治本改造）
 
-    /// 发布快照上屏单点：等值不重写（防无谓重
-    /// 喂行集），代次随真发布递增（入场计划与
-    /// 行修订同源）
-    func noteStreamPublish(_ snapshot: String?) {
+    /// 流式高度桶：仅当换行数或字符跨约 2 行阶梯变化时才通知集合视图更新尾行高度，
+    /// 避免每个 token 都触发整表布局失效。
+    private static func liveHeightBucket(_ text: String) -> Int {
+        let newlines = text.reduce(into: 0) { count, ch in
+            if ch == "\n" { count += 1 }
+        }
+        return newlines + (text.count / 40)
+    }
+
+    /// 发布快照上屏单点：高频增量直写 liveStreamStore 局部刷新尾行；
+    /// 仅在首包入列或高度桶跃迁时才更新 livePublishedText 驱动列表高度同步。
+    func noteStreamPublish(_ snapshot: String?, forceLayoutSync: Bool = false) {
         guard let snapshot,
-              snapshot != livePublishedText
+              snapshot != liveStreamStore.text
         else { return }
-        livePublishedText = snapshot
-        livePublishGeneration += 1
+        liveStreamStore.publish(
+            snapshot,
+            isFirstBatch: streamPublishGate.publishCount <= 1
+        )
+        let needsLayoutSync = forceLayoutSync
+            || livePublishedText.isEmpty
+            || Self.liveHeightBucket(snapshot) != Self.liveHeightBucket(livePublishedText)
+        if needsLayoutSync {
+            livePublishedText = snapshot
+            livePublishGeneration += 1
+        }
         updateOpenAssistantPartialIfNeeded(text: snapshot)
     }
 
@@ -4213,13 +4372,14 @@ struct ChatView: View {
     /// 一帧与装配器兜底全文逐字一致）
     func flushStreamPublish() {
         guard streamPresentationArmed else { return }
-        noteStreamPublish(streamPublishGate.flush())
+        noteStreamPublish(streamPublishGate.flush(), forceLayoutSync: true)
     }
 
     /// 发布态整清（新轮起点/恢复轮/落定收尾共
     /// 用）：门、快照、代次、武装位一并归零
     func resetStreamPresentation() {
         streamPublishGate.reset()
+        liveStreamStore.reset()
         livePublishedText = ""
         livePublishGeneration = 0
         streamPresentationArmed = false
@@ -4230,6 +4390,7 @@ struct ChatView: View {
     ) -> ChatNativeRow {
         var revision = ChatNativeRowRevision()
         revision.addText(livePlaceholderStatusText())
+        revision.addText(nativeRowStyleKey)
         return ChatNativeRow(
             key: "live-placeholder",
             entryID: nil,
@@ -8617,33 +8778,24 @@ struct ChatView: View {
     }
 
     var standardComposerRow: some View {
-        ComposerBarLayout(
-            draft: input,
-            contentSizeCategory: dynamicTypeSize.contentSizeCategory
-        ) {
-            attachButton
-            // 0.2.7：SwiftUI 纵向 TextField 换自量高
-            // UITextView（ComposerTextView）——高度由
-            // 文本布局单方决定（§11）；0.3.3 起视图由
-            // ComposerTextMetrics.makeTextView 工厂以显
-            // 式 TextKit-1 栈构造（与量测同源，治光标
-            // 逃逸/换行不对齐，见该文件几何节）；占位符
-            // 由文本视图内部的子标签承担
-            ComposerTextView(
-                text: $input,
-                focusHandle: composerFocusHandle,
-                onFocusChange: { focused in
-                    composerFocused = focused
-                },
-                // caret 跟主题走（§19 变表）：强调色令牌
-                caretColor: UIColor(Palette.primary)
-            )
-            trailingControl
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        // 实测高回写已上移到 composerRow 总装层（0.36.6
-        // 两态共用）；0.2.6–0.3.4 的离散形状动画撤销史
-        // 见 §20.1，不在此复述
+        ChatStandardComposerRowView(
+            composerStore: composerStore,
+            hasAttachments: !attachments.isEmpty,
+            isStreaming: isStreaming,
+            focusHandle: composerFocusHandle,
+            linkPreviewProvider: linkPreviewProvider,
+            attachButtonView: AnyView(attachButton),
+            onFocusChange: { focused in
+                composerFocused = focused
+            },
+            onSend: send,
+            onStop: requestRunStop,
+            onMicTap: { currentDraft in
+                composerFocusHandle.dismiss()
+                SpeechPlayer.shared.stop()
+                dictation.handleMicTap(baseDraft: currentDraft)
+            }
+        )
     }
 
 /// 发送舱布局（0.3.3 上文下钮）：子视图序固定为
@@ -8981,15 +9133,15 @@ struct ComposerBarLayout: Layout {
         ZStack(alignment: .topTrailing) {
             switch attachment.kind {
             case .image(let data):
-                if let image = UIImage(data: data) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 54, height: 54)
-                        .clipShape(
-                            RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
-                        )
-                }
+                AsyncDecodedImageFillView(
+                    data: data,
+                    cacheKey: "pending-att:\(attachment.id.uuidString)",
+                    maxPixelSize: 162
+                )
+                .frame(width: 54, height: 54)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
+                )
             case .file(let name, let data):
                 HStack(spacing: OneDayMetrics.spacingS) {
                     // §125：待发筹码图标与文件卡/打开页
@@ -9157,17 +9309,15 @@ struct ComposerBarLayout: Layout {
                 try? await item.loadTransferable(type: Data.self)
             )
         }
-        ingestPhotoData(dataList)
+        await ingestPhotoDataAsync(dataList)
     }
 
-    /// 图片入条共用口（§152 收编）：选图器与附件面
-    /// 板照片条两条取图路在此合流——同一大小闸
-    /// （Core AttachmentPanel.photoFits）、同一汇总
-    /// 口径（超限/失败各一条 notice、不静默吞，P-18）；
-    /// §152 照片条改多选后整批一次汇入此处，口径不变
-    func ingestPhotoData(_ dataList: [Data?]) {
+    /// 后台转码图片入条共用口：把高像素 HEIC/PNG 解码与 JPEG 重编码迁至后台线程，
+    /// 避免多选照片时阻塞主线程 0.5–1s，同时保持原顺序、20MB 大小闸与汇总 notice。
+    func ingestPhotoDataAsync(_ dataList: [Data?]) async {
         var oversized = 0
         var failed = 0
+        var validRaw: [Data] = []
         for data in dataList {
             guard let data else {
                 failed += 1
@@ -9177,7 +9327,21 @@ struct ComposerBarLayout: Layout {
                 oversized += 1
                 continue
             }
-            appendImage(data)
+            validRaw.append(data)
+        }
+        if !validRaw.isEmpty {
+            let encoded: [Data] = await Task.detached(priority: .userInitiated) {
+                validRaw.map { raw in
+                    if let image = UIImage(data: raw),
+                       let jpeg = image.jpegData(compressionQuality: 0.85) {
+                        return jpeg
+                    }
+                    return raw
+                }
+            }.value
+            for jpeg in encoded {
+                attachments.append(PendingAttachment(kind: .image(jpeg)))
+            }
         }
         let notices = [
             AttachmentPanel.oversizedPhotosNotice(count: oversized),
@@ -9188,18 +9352,18 @@ struct ComposerBarLayout: Layout {
         }
     }
 
-    /// 附件面板照片取数（§147 立、§152 改多选批
-    /// 量）：逐张按资产 id 取原图数据（允许 iCloud
-    /// 下载），整批数据一次汇入共用口 ingestPhoto-
-    /// Data——与选图器同闸同汇总口径（20MB 闸/超限
-    /// 与失败各一条汇总 notice、不静默吞，P-18），
-    /// 批量不另开一套
+    /// 图片入条共用口（保留同步签名兼容既有调用方）
+    func ingestPhotoData(_ dataList: [Data?]) {
+        Task { await ingestPhotoDataAsync(dataList) }
+    }
+
+    /// 附件面板照片取数（§147 立、§152 改多选批量）
     func loadStripPhotos(assetIDs: [String]) async {
         var dataList: [Data?] = []
         for assetID in assetIDs {
             dataList.append(await loadStripPhotoData(assetID: assetID))
         }
-        ingestPhotoData(dataList)
+        await ingestPhotoDataAsync(dataList)
     }
 
     /// 单张取数本体（§147 原 loadStripPhoto 的取数

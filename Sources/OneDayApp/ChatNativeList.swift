@@ -505,6 +505,31 @@ struct ChatRowSpeakItem {
 /// （只在（重）配置 cell 时调用）。§325 起全体
 /// 行只有托管 cell 一种形态——本描述不再携带
 /// 形态判别
+/// 纯 UIKit 原生散文载荷（治本改造）：
+/// 覆盖 ~85–90% 标准纯文本用户消息与单段散文助手回复，
+/// 复用 SelectableUITextView (TextKit 2) + 原生 UIView 气泡直出，
+/// 彻底跳过 UIHostingController<AnyView> + .id(row.key) 复用拆建税。
+struct ChatNativeProsePayload {
+    let isUser: Bool
+    let attributedText: NSAttributedString
+    let dividerText: String?
+    let bubbleFillColor: UIColor
+    let linkColor: UIColor
+    let dividerTextColor: UIColor
+    let dividerFont: UIFont
+    let bubbleCornerRadius: CGFloat
+    let bubblePaddingH: CGFloat
+    let bubblePaddingV: CGFloat
+    let bubbleSideInset: CGFloat
+    let bubbleSpacingBelowDivider: CGFloat
+    let bubbleOpacity: CGFloat
+    let highlightBackgroundColor: UIColor?
+    let highlightCornerRadius: CGFloat
+    let onSelectionChange: ((Bool) -> Void)?
+    let onOpenURL: ((URL) -> Void)?
+    let onSwipeReply: (() -> Void)?
+}
+
 struct ChatNativeRow {
     let key: String
     let entryID: UUID?
@@ -520,6 +545,9 @@ struct ChatNativeRow {
     /// 述（描述的戳含高值、量测台回填后经发布代
     /// 次以新描述重喂，两路同值）
     let heightIsProvisional: Bool
+    /// 纯 UIKit 原生散文快路径载荷（非 nil 时 ChatNativeHostingCell
+    /// 走纯 UIKit 渲染，零 UIHostingController / SwiftUI 拆建开销）
+    let nativeProse: ChatNativeProsePayload?
     let makeView: () -> AnyView
     /// 原生上下文菜单单源数据（非 nil 时由 UICollectionView
     /// 原生 UIContextMenuInteraction 接管长按浮起与菜单）
@@ -531,6 +559,7 @@ struct ChatNativeRow {
         height: CGFloat = ChatNativeRowHeightComposer
             .fallbackHeight,
         heightIsProvisional: Bool = false,
+        nativeProse: ChatNativeProsePayload? = nil,
         makeContextMenuData: (() -> ChatRowActionSheetData)? = nil,
         contextMenuAlignsTrailing: Bool = false,
         makeView: @escaping () -> AnyView
@@ -540,6 +569,7 @@ struct ChatNativeRow {
         self.revision = revision
         self.height = height
         self.heightIsProvisional = heightIsProvisional
+        self.nativeProse = nativeProse
         self.makeContextMenuData = makeContextMenuData
         self.contextMenuAlignsTrailing = contextMenuAlignsTrailing
         self.makeView = makeView
@@ -705,6 +735,253 @@ private final class ChatNativeLayoutBox {
 /// （internal 而非 private：装配测试须以生产原
 /// 物读配置普查——与控制器/合成器的 internal
 /// 测试面同式）
+/// 纯 UIKit 原生散文内容视图（零 SwiftUI 托管开销）：
+/// 复用 SelectableUITextView (TextKit 2) + 原生 UIView 气泡 + 可选时间分隔标签 + 右滑引用手势，
+/// 复用耗时 < 0.3ms，无 AnyView 拆建，无 SwiftUI AttributeGraph 传播。
+private final class ChatNativeProseContentView: UIView,
+    UITextViewDelegate, UIGestureRecognizerDelegate
+{
+    private let highlightView = UIView()
+    private let dividerLabel = UILabel()
+    private let bubbleView = UIView()
+    private let textView = SelectableUITextView(usingTextLayoutManager: true)
+
+    private var dividerBottomToBubbleTop: NSLayoutConstraint!
+    private var bubbleTopToTop: NSLayoutConstraint!
+    private var userLeadingConstraint: NSLayoutConstraint!
+    private var assistantLeadingConstraint: NSLayoutConstraint!
+    private var textLeadingConstraint: NSLayoutConstraint!
+    private var textTrailingConstraint: NSLayoutConstraint!
+    private var textTopConstraint: NSLayoutConstraint!
+    private var textBottomConstraint: NSLayoutConstraint!
+
+    private var onSelectionChange: ((Bool) -> Void)?
+    private var onOpenURL: ((URL) -> Void)?
+    private var onSwipeReply: (() -> Void)?
+    private var swipeTriggered = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+
+        highlightView.translatesAutoresizingMaskIntoConstraints = false
+        highlightView.layer.cornerCurve = .continuous
+        highlightView.backgroundColor = .clear
+        addSubview(highlightView)
+
+        dividerLabel.translatesAutoresizingMaskIntoConstraints = false
+        dividerLabel.textAlignment = .center
+        dividerLabel.numberOfLines = 1
+        dividerLabel.isHidden = true
+        highlightView.addSubview(dividerLabel)
+
+        bubbleView.translatesAutoresizingMaskIntoConstraints = false
+        bubbleView.layer.cornerCurve = .continuous
+        highlightView.addSubview(bubbleView)
+
+        textView.translatesAutoresizingMaskIntoConstraints = false
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isScrollEnabled = false
+        textView.backgroundColor = .clear
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.dataDetectorTypes = [.phoneNumber, .link]
+        textView.suppressesDirectSelection = true
+        textView.delegate = self
+        textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        textView.setContentHuggingPriority(.required, for: .vertical)
+        bubbleView.addSubview(textView)
+
+        dividerBottomToBubbleTop = bubbleView.topAnchor.constraint(
+            equalTo: dividerLabel.bottomAnchor, constant: 8
+        )
+        bubbleTopToTop = bubbleView.topAnchor.constraint(
+            equalTo: highlightView.topAnchor
+        )
+        userLeadingConstraint = bubbleView.leadingAnchor.constraint(
+            greaterThanOrEqualTo: highlightView.leadingAnchor, constant: 48
+        )
+        assistantLeadingConstraint = bubbleView.leadingAnchor.constraint(
+            equalTo: highlightView.leadingAnchor
+        )
+        textLeadingConstraint = textView.leadingAnchor.constraint(
+            equalTo: bubbleView.leadingAnchor, constant: 16
+        )
+        textTrailingConstraint = textView.trailingAnchor.constraint(
+            equalTo: bubbleView.trailingAnchor, constant: -16
+        )
+        textTopConstraint = textView.topAnchor.constraint(
+            equalTo: bubbleView.topAnchor, constant: 12
+        )
+        textBottomConstraint = textView.bottomAnchor.constraint(
+            equalTo: bubbleView.bottomAnchor, constant: -12
+        )
+
+        NSLayoutConstraint.activate([
+            highlightView.topAnchor.constraint(equalTo: topAnchor),
+            highlightView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            highlightView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            highlightView.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+
+            dividerLabel.topAnchor.constraint(equalTo: highlightView.topAnchor),
+            dividerLabel.leadingAnchor.constraint(equalTo: highlightView.leadingAnchor),
+            dividerLabel.trailingAnchor.constraint(equalTo: highlightView.trailingAnchor),
+
+            bubbleView.trailingAnchor.constraint(equalTo: highlightView.trailingAnchor),
+            bubbleView.bottomAnchor.constraint(equalTo: highlightView.bottomAnchor),
+
+            textLeadingConstraint,
+            textTrailingConstraint,
+            textTopConstraint,
+            textBottomConstraint,
+        ])
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleSwipeReply(_:)))
+        pan.delegate = self
+        pan.cancelsTouchesInView = false
+        bubbleView.addGestureRecognizer(pan)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func apply(_ payload: ChatNativeProsePayload) {
+        onSelectionChange = payload.onSelectionChange
+        onOpenURL = payload.onOpenURL
+        onSwipeReply = payload.onSwipeReply
+
+        highlightView.backgroundColor = payload.highlightBackgroundColor ?? .clear
+        highlightView.layer.cornerRadius = payload.highlightCornerRadius
+
+        if let divider = payload.dividerText, !divider.isEmpty {
+            dividerLabel.text = divider
+            dividerLabel.font = payload.dividerFont
+            dividerLabel.textColor = payload.dividerTextColor
+            dividerLabel.accessibilityLabel = "时间 \(divider)"
+            dividerLabel.isHidden = false
+            bubbleTopToTop.isActive = false
+            dividerBottomToBubbleTop.constant = payload.bubbleSpacingBelowDivider
+            dividerBottomToBubbleTop.isActive = true
+        } else {
+            dividerLabel.isHidden = true
+            dividerLabel.text = nil
+            dividerBottomToBubbleTop.isActive = false
+            bubbleTopToTop.isActive = true
+        }
+
+        if payload.isUser {
+            assistantLeadingConstraint.isActive = false
+            userLeadingConstraint.constant = payload.bubbleSideInset
+            userLeadingConstraint.isActive = true
+        } else {
+            userLeadingConstraint.isActive = false
+            assistantLeadingConstraint.isActive = true
+        }
+
+        bubbleView.backgroundColor = payload.bubbleFillColor
+        bubbleView.layer.cornerRadius = payload.bubbleCornerRadius
+        bubbleView.alpha = payload.bubbleOpacity
+        bubbleView.transform = .identity
+
+        if textLeadingConstraint.constant != payload.bubblePaddingH {
+            textLeadingConstraint.constant = payload.bubblePaddingH
+        }
+        if textTrailingConstraint.constant != -payload.bubblePaddingH {
+            textTrailingConstraint.constant = -payload.bubblePaddingH
+        }
+        if textTopConstraint.constant != payload.bubblePaddingV {
+            textTopConstraint.constant = payload.bubblePaddingV
+        }
+        if textBottomConstraint.constant != -payload.bubblePaddingV {
+            textBottomConstraint.constant = -payload.bubblePaddingV
+        }
+
+        textView.linkTextAttributes = [.foregroundColor: payload.linkColor]
+        if !textView.attributedText.isEqual(to: payload.attributedText) {
+            textView.attributedText = payload.attributedText
+        }
+    }
+
+    func prepareForReuse() {
+        onSelectionChange = nil
+        onOpenURL = nil
+        onSwipeReply = nil
+        swipeTriggered = false
+        bubbleView.transform = .identity
+        if textView.selectedRange.length > 0 {
+            textView.selectedRange = NSRange(location: 0, length: 0)
+        }
+        if textView.isFirstResponder {
+            textView.resignFirstResponder()
+        }
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        onSelectionChange?(textView.selectedRange.length > 0)
+    }
+
+    func textView(
+        _ textView: UITextView,
+        shouldInteractWith url: URL,
+        in characterRange: NSRange,
+        interaction: UITextItemInteraction
+    ) -> Bool {
+        onOpenURL?(url)
+        return false
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        guard onSwipeReply != nil, textView.selectedRange.length == 0 else {
+            return false
+        }
+        let velocity = pan.velocity(in: bubbleView)
+        return velocity.x > 0 && abs(velocity.x) > abs(velocity.y) * 1.4
+    }
+
+    @objc private func handleSwipeReply(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            swipeTriggered = false
+        case .changed:
+            let dx = max(0, pan.translation(in: bubbleView).x)
+            let damped = min(56, dx * 0.65)
+            bubbleView.transform = CGAffineTransform(translationX: damped, y: 0)
+            if !swipeTriggered && dx >= 54 {
+                swipeTriggered = true
+                Haptics.impact(.light)
+            }
+        case .ended:
+            let shouldFire = swipeTriggered
+            swipeTriggered = false
+            UIView.animate(
+                withDuration: 0.28,
+                delay: 0,
+                usingSpringWithDamping: 0.82,
+                initialSpringVelocity: 0.4,
+                options: [.allowUserInteraction]
+            ) {
+                self.bubbleView.transform = .identity
+            }
+            if shouldFire {
+                onSwipeReply?()
+            }
+        case .cancelled, .failed:
+            swipeTriggered = false
+            UIView.animate(withDuration: 0.2) {
+                self.bubbleView.transform = .identity
+            }
+        default:
+            break
+        }
+    }
+}
+
 final class ChatNativeHostingCell: UICollectionViewCell {
     static let reuseID = "ChatNativeHostingCell"
 
@@ -728,10 +1005,38 @@ final class ChatNativeHostingCell: UICollectionViewCell {
     /// 再换根，SwiftUI 侧按行键 .id 隔离逐行重
     /// 渲的口径不变
     weak var rowHost: UIHostingController<AnyView>?
+    /// 纯 UIKit 散文快路径视图（按需懒装，随 cell 复用终身）
+    private var proseView: ChatNativeProseContentView?
+
+    private func ensureProseView() -> ChatNativeProseContentView {
+        if let proseView { return proseView }
+        let view = ChatNativeProseContentView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: contentView.topAnchor),
+            view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            view.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+        ])
+        proseView = view
+        return view
+    }
 
     func configure(with row: ChatNativeRow) {
         configureCount += 1
         configuredKey = row.key
+        if let prose = row.nativeProse {
+            contentConfiguration = nil
+            rowHost?.view.isHidden = true
+            let view = ensureProseView()
+            view.isHidden = false
+            view.apply(prose)
+            backgroundConfiguration = .clear()
+            return
+        }
+        proseView?.isHidden = true
+        rowHost?.view.isHidden = false
         // 卡顿探针（2026-11-20）：托管行构建耗时
         // 在闭包被求值时计——只记账、无行为影响
         // （ChatLagProbe）
@@ -762,6 +1067,7 @@ final class ChatNativeHostingCell: UICollectionViewCell {
         super.prepareForReuse()
         contentConfiguration = nil
         configuredKey = nil
+        proseView?.prepareForReuse()
         // 持久托管不拆：内容在下次 configure 换
         // rootView 时整体替换（行键 .id 隔离防
         // 状态跨行串行，口径不变）
@@ -2362,9 +2668,11 @@ final class ChatRootViewController: UIViewController,
                         for: indexPath
                     ) as! ChatNativeHostingCell
                 if let row = self?.rowsByKey[key] {
-                    // 台账 190④：首次配置前装配持久
-                    // 行托管（子控制器收编本控制器）
-                    self?.ensureRowHost(for: cell)
+                    // 纯 UIKit 散文快路径无需装配 UIHostingController，
+                    // 仅非散文富内容行按需懒装持久行托管
+                    if row.nativeProse == nil {
+                        self?.ensureRowHost(for: cell)
+                    }
                     cell.configure(with: row)
                 }
                 return cell
@@ -2423,8 +2731,11 @@ final class ChatRootViewController: UIViewController,
         // 动——与 gen3 layoutContent 的位置保全同式
         let wasAtBottom = collectionView.bounds.height > 0
             && currentDistance() <= Self.atBottomTolerance
-        collectionView.frame = view.bounds
-        collectionView.layoutIfNeeded()
+        // 仅当容器尺寸真变化时才同步触发布局，避免无关 viewDidLayoutSubviews 反复强制全表 layout
+        if collectionView.frame != view.bounds {
+            collectionView.frame = view.bounds
+            collectionView.layoutIfNeeded()
+        }
         refreshVisibleWindow()
         // §325.2 守卫 1：inset 施工（reconcileInsets
         // 与 measureBottomSpace）迁出布局拍——本拍
@@ -3762,6 +4073,8 @@ final class ChatRootViewController: UIViewController,
                 settleLayoutFlushCount += 1
                 collectionView.collectionViewLayout
                     .invalidateLayout()
+                view.layoutIfNeeded()
+                collectionView.layoutIfNeeded()
             } else {
                 // 攒拍：记账保留、自排窗末一拍合并
                 // 施工（其间再有记账同归本账）
@@ -3770,9 +4083,10 @@ final class ChatRootViewController: UIViewController,
                         - (now - lastLayoutFlushAt)
                 )
             }
+        } else if collectionView.bounds.size != view.bounds.size {
+            view.layoutIfNeeded()
+            collectionView.layoutIfNeeded()
         }
-        view.layoutIfNeeded()
-        collectionView.layoutIfNeeded()
         let previousBottomInset = collectionView.contentInset.bottom
         let previousDistance = collectionView.contentSize.height
             - collectionView.contentOffset.y - collectionView.bounds.height

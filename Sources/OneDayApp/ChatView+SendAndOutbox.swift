@@ -2233,6 +2233,7 @@ extension ChatView {
         else { return }
         promoteSealedSegmentToTimeline(sealed)
         streamPublishGate.reset()
+        liveStreamStore.reset()
         livePublishedText = ""
         livePublishGeneration += 1
         let marker = LiveOrderItem.sealedText(
@@ -3532,6 +3533,7 @@ extension ChatView {
         livePartialEntryIDs = ids
         // 打开段已落盘成半截条目，清直播快照防双份
         streamPublishGate.reset()
+        liveStreamStore.reset()
         livePublishedText = ""
     }
 

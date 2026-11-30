@@ -288,24 +288,31 @@ final class AgentHubStore {
             try await client.status(config: config)
         }
         headerLoaded = true
-        // 身份名顺带解析（0.6.1）：复用身份段的 soul 拉
-        // 取（同一份数据、段内已加载不重拉），只为页头
-        // 大名取身份名；取不到/失败回落 Hermes，不阻塞
-        // 活动流
+        // 身份段仍拉档案 soul（人设正文／编辑原稿）。
+        // 显示名禁止只用 profileSoul 回写全局缓存——
+        // AI 改名常只动工作区 IDENTITY.md / SOUL.md，
+        // 档案口仍是旧「大宝」时，这里一 applyName 就会
+        // 把 AppState 多源择优刚刷到的新名冲掉。
         await loadIdentityIfNeeded()
-        if let content = soulDocument?.content {
-            identityName = AgentName.resolve(soulContent: content)
-            if let identityName {
-                // §253：枢纽拉到的同一份 soul 顺带刷新
-                // 全局名字缓存（时刻取文档回执）——全
-                // App 露脸面同值，枢纽不另起一份名账
-                appState.agentProfileStore.applyName(
-                    identityName,
-                    serverUpdatedAt: soulDocument?.updatedAt
-                )
-            }
-        }
+        await appState.refreshIdentityName(force: true)
+        identityName = appState.identityName
+            ?? AgentName.resolve(soulContent: soulDocument?.content)
         await recheckProfileOnce()
+    }
+
+    /// 露脸面刷新后同步页头名；若档案 soul 解析名已
+    /// 与全局缓存不一致，丢弃本店 soul 快照，下次进
+    /// 身份段按新内容重拉（避免 bio 仍挂旧「我是大宝」）
+    func syncIdentityNameFromAppState() {
+        identityName = appState.identityName ?? identityName
+        guard let cached = appState.identityName,
+              let content = soulDocument?.content
+        else { return }
+        let fromSoul = AgentName.resolve(soulContent: content)
+        if fromSoul != cached {
+            soulDocument = nil
+            soulSections = nil
+        }
     }
 
     /// 网关状态回读（台账 198 收敛 C4）：状态页身份头

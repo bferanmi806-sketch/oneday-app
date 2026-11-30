@@ -257,6 +257,8 @@ enum ConnectorBrandStyle {
 
     static func spec(for rawName: String, fallbackTitle: String? = nil) -> Spec {
         let key = rawName.lowercased()
+
+        // 设备侧 Google / 社交通道等非 Hermes optional-mcps 条目（保留本地中文案）
         if key.contains("gmail") {
             return Spec(displayName: "Gmail", assetName: "BrandGmail", domain: "mail.google.com", fallbackMark: "M", bgHex: 0xEA4335, defaultDesc: "收发、搜索与整理你的 Gmail 邮件")
         }
@@ -268,12 +270,6 @@ enum ConnectorBrandStyle {
         }
         if key.contains("google-sheets") || key.contains("gsheets") || key == "google_sheets" {
             return Spec(displayName: "Google 表格", assetName: "BrandGoogleSheets", domain: "sheets.google.com", fallbackMark: "S", bgHex: 0x0F9D58, defaultDesc: "读取与编辑 Google 表格数据")
-        }
-        if key.contains("notion") {
-            return Spec(displayName: "Notion", assetName: "BrandNotion", domain: "notion.so", fallbackMark: "N", bgHex: 0x191919, defaultDesc: "读写 Notion 页面、数据库与知识库")
-        }
-        if key.contains("github") {
-            return Spec(displayName: "GitHub", assetName: "BrandGitHub", domain: "github.com", fallbackMark: "G", bgHex: 0x24292F, defaultDesc: "访问代码仓库、PR 与 Issue")
         }
         if key.contains("spotify") {
             return Spec(displayName: "Spotify", assetName: "BrandSpotify", domain: "spotify.com", fallbackMark: "S", bgHex: 0x1DB954, defaultDesc: "搜索音乐、管理歌单与播放状态")
@@ -305,75 +301,33 @@ enum ConnectorBrandStyle {
         if key.contains("wecom") {
             return Spec(displayName: "企业微信", assetName: "ChannelWecom", domain: "work.weixin.qq.com", fallbackMark: "企", bgHex: 0x2B7DE9, defaultDesc: "企业微信消息与协同")
         }
-        if key.contains("linear") {
-            return Spec(displayName: "Linear", assetName: nil, domain: "linear.app", fallbackMark: "L", bgHex: 0x5E6AD2, defaultDesc: "创建与追踪 Linear Issue 与项目周期")
-        }
-        if key.contains("figma") {
-            return Spec(displayName: "Figma", assetName: nil, domain: "figma.com", fallbackMark: "F", bgHex: 0x1E1E1E, defaultDesc: "读取 Figma 设计稿节点与组件标注")
-        }
-        if key.contains("atlassian") || key.contains("jira") || key.contains("confluence") {
-            return Spec(displayName: "Atlassian", assetName: nil, domain: "atlassian.com", fallbackMark: "A", bgHex: 0x0052CC, defaultDesc: "连接 Jira 工单与 Confluence 文档")
-        }
-        if key.contains("stripe") {
-            return Spec(displayName: "Stripe", assetName: nil, domain: "stripe.com", fallbackMark: "S", bgHex: 0x635BFF, defaultDesc: "查询 Stripe 账单、订阅与支付状态")
-        }
-        if key.contains("supabase") {
-            return Spec(displayName: "Supabase", assetName: nil, domain: "supabase.com", fallbackMark: "S", bgHex: 0x1C1C1C, defaultDesc: "管理 Supabase 数据库表与 SQL 查询")
-        }
-        if key.contains("vercel") {
-            return Spec(displayName: "Vercel", assetName: nil, domain: "vercel.com", fallbackMark: "V", bgHex: 0x111111, defaultDesc: "查看 Vercel 部署记录与日志")
-        }
-        if key.contains("sentry") {
-            return Spec(displayName: "Sentry", assetName: nil, domain: "sentry.io", fallbackMark: "S", bgHex: 0x362D59, defaultDesc: "检索 Sentry 线上报错堆栈与异常")
-        }
-        if key.contains("n8n") {
-            return Spec(displayName: "n8n", assetName: nil, domain: "n8n.io", fallbackMark: "n", bgHex: 0xEA4B71, defaultDesc: "自动化工作流编排")
-        }
-        if key.contains("asana") {
-            return Spec(displayName: "Asana", assetName: nil, domain: "asana.com", fallbackMark: "A", bgHex: 0xF06A6A, defaultDesc: "同步 Asana 任务清单与项目进度")
-        }
-        if key.contains("airtable") {
-            return Spec(displayName: "Airtable", assetName: nil, domain: "airtable.com", fallbackMark: "A", bgHex: 0x18BFFF, defaultDesc: "查询与更新 Airtable 多维表格")
-        }
-        if key.contains("todoist") {
-            return Spec(displayName: "Todoist", assetName: nil, domain: "todoist.com", fallbackMark: "T", bgHex: 0xE44332, defaultDesc: "管理 Todoist 待办事项与清单")
-        }
-        if key.contains("clickup") {
-            return Spec(displayName: "ClickUp", assetName: nil, domain: "clickup.com", fallbackMark: "C", bgHex: 0x7B68EE, defaultDesc: "管理 ClickUp 空间与任务")
-        }
-        if key.contains("dropbox") {
-            return Spec(displayName: "Dropbox", assetName: nil, domain: "dropbox.com", fallbackMark: "D", bgHex: 0x0061FF, defaultDesc: "访问 Dropbox 云端文件与目录")
-        }
-        if key.contains("miro") {
-            return Spec(displayName: "Miro", assetName: nil, domain: "miro.com", fallbackMark: "M", bgHex: 0xFFD02F, defaultDesc: "读取与协作编辑 Miro 白板")
-        }
-        if key.contains("calendly") {
-            return Spec(displayName: "Calendly", assetName: nil, domain: "calendly.com", fallbackMark: "C", bgHex: 0x006BFF, defaultDesc: "日程预约与会议排期")
-        }
-        if key.contains("intercom") {
-            return Spec(displayName: "Intercom", assetName: nil, domain: "intercom.com", fallbackMark: "I", bgHex: 0x1F8DED, defaultDesc: "读取 Intercom 客户会话与工单")
-        }
-        if key.contains("paypal") {
-            return Spec(displayName: "PayPal", assetName: nil, domain: "paypal.com", fallbackMark: "P", bgHex: 0x003087, defaultDesc: "查询 PayPal 订单、发票与流水")
-        }
-        if key.contains("webflow") {
-            return Spec(displayName: "Webflow", assetName: nil, domain: "webflow.com", fallbackMark: "W", bgHex: 0x146EF5, defaultDesc: "管理 Webflow 站点 CMS 与发布")
-        }
-        if key.contains("microsoft") || key.contains("m365") || key.contains("outlook") {
-            return Spec(displayName: "Microsoft 365", assetName: nil, domain: "microsoft.com", fallbackMark: "M", bgHex: 0x0078D4, defaultDesc: "连接 Outlook 邮件、日历与 OneDrive")
-        }
-        if key.contains("cloudflare") {
-            return Spec(displayName: "Cloudflare", assetName: nil, domain: "cloudflare.com", fallbackMark: "C", bgHex: 0xF38020, defaultDesc: "管理域名 DNS 与边缘服务")
+        if key.contains("box") && !key.contains("dropbox") {
+            return Spec(displayName: "Box 云电脑", assetName: nil, domain: "simular.ai", fallbackMark: "B", bgHex: 0x1E293B, defaultDesc: "云端桌面与浏览器操作")
         }
         if key.contains("zoom") {
             return Spec(displayName: "Zoom", assetName: nil, domain: "zoom.us", fallbackMark: "Z", bgHex: 0x0B5CFF, defaultDesc: "视频会议与日程管理")
         }
-        if key.contains("canva") {
-            return Spec(displayName: "Canva", assetName: nil, domain: "canva.com", fallbackMark: "C", bgHex: 0x00C4CC, defaultDesc: "在线平面设计与素材模板")
+
+        // Hermes optional-mcps 全量 66：原生 Brand* 资产优先（大厂做法：本地图标 > 远程 clearbit）
+        if let brand = HermesMCPBrandCatalog.entry(for: key) {
+            let mark = brand.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .first.map { String($0).uppercased() } ?? "M"
+            let domain = brand.domain.isEmpty ? nil : brand.domain
+            return Spec(
+                displayName: brand.displayName,
+                assetName: brand.assetName,
+                domain: domain,
+                fallbackMark: mark,
+                bgHex: brand.bgHex,
+                defaultDesc: brand.defaultDesc
+            )
         }
-        if key.contains("box") {
-            return Spec(displayName: "Box 云电脑", assetName: nil, domain: "simular.ai", fallbackMark: "B", bgHex: 0x1E293B, defaultDesc: "云端桌面与浏览器操作")
+
+        // GitHub 不在 Hermes optional-mcps，但精选仍用 PAT 路径
+        if key.contains("github") {
+            return Spec(displayName: "GitHub", assetName: "BrandGitHub", domain: "github.com", fallbackMark: "G", bgHex: 0x24292F, defaultDesc: "访问代码仓库、PR 与 Issue")
         }
+
         let title = fallbackTitle ?? rawName
         let firstChar = title.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "M"
         let guessedDomain = key.contains(".") ? key : nil

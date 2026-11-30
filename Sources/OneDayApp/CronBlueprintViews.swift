@@ -362,12 +362,9 @@ struct CronBlueprintFormView: View {
     /// 单源组装（必填缺失整单拦下，不发半成品到服务端）
     private func submit() async {
         var assembled = texts
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
         for field in blueprint.fields where field.isTime {
             if let date = times[field.name] {
-                assembled[field.name] = formatter.string(from: date)
+                assembled[field.name] = SharedFormatterPool.shared.formatHourMinute(date)
             }
         }
         guard let values = CronBlueprintFill.values(

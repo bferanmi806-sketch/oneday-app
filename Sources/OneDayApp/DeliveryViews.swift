@@ -1,6 +1,99 @@
+import ImageIO
 import OneDayCore
 import OneDayDesign
 import SwiftUI
+
+/// 大厂标准后台图片降采样 + 预解码 + 内存缓存管线：
+/// 1. `CGImageSourceCreateThumbnailAtIndex` 按目标像素降采样，避免大图主线程爆内存；
+/// 2. 后台线程调用 `preparingForDisplay()` 完成像素解压缩，消除滚动首帧掉帧；
+/// 3. `NSCache` 缓存解码后位图，同步命中即渲染、零闪烁。
+final class AsyncImageDecoder: @unchecked Sendable {
+    static let shared = AsyncImageDecoder()
+
+    private let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 120
+        c.totalCostLimit = 80 * 1024 * 1024
+        return c
+    }()
+
+    private init() {}
+
+    func cachedImage(forKey key: String, maxPixelSize: Int) -> UIImage? {
+        cache.object(forKey: "\(key)#\(maxPixelSize)" as NSString)
+    }
+
+    func decode(data: Data, cacheKey: String, maxPixelSize: Int) async -> UIImage? {
+        let fullKey = "\(cacheKey)#\(maxPixelSize)" as NSString
+        if let hit = cache.object(forKey: fullKey) {
+            return hit
+        }
+        let decoded: UIImage? = await Task.detached(priority: .userInitiated) {
+            Self.downsampleAndPrepare(data: data, maxPixelSize: maxPixelSize)
+        }.value
+        if let decoded {
+            let cost = Int(decoded.size.width * decoded.size.height * decoded.scale * decoded.scale * 4)
+            cache.setObject(decoded, forKey: fullKey, cost: max(cost, 1))
+        }
+        return decoded
+    }
+
+    private static func downsampleAndPrepare(data: Data, maxPixelSize: Int) -> UIImage? {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return UIImage(data: data)?.preparingForDisplay()
+        }
+        let downsampleOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(64, maxPixelSize),
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(
+            source, 0, downsampleOptions as CFDictionary
+        ) else {
+            return UIImage(data: data)?.preparingForDisplay()
+        }
+        let image = UIImage(cgImage: cgImage)
+        return image.preparingForDisplay() ?? image
+    }
+}
+
+/// 通用后台异步降采样填充图视图：
+/// 同步命中缓存时首帧直出，未命中时后台降采样预解码，杜绝 body 内主线程 `UIImage(data:)`。
+struct AsyncDecodedImageFillView: View {
+    let data: Data
+    let cacheKey: String
+    let maxPixelSize: Int
+
+    @State private var decoded: UIImage?
+
+    var body: some View {
+        let resolved = decoded
+            ?? AsyncImageDecoder.shared.cachedImage(forKey: cacheKey, maxPixelSize: maxPixelSize)
+        Group {
+            if let resolved {
+                Image(uiImage: resolved)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Palette.bubbleFill
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .task(id: cacheKey) {
+            guard decoded == nil else { return }
+            if let hit = AsyncImageDecoder.shared.cachedImage(forKey: cacheKey, maxPixelSize: maxPixelSize) {
+                decoded = hit
+                return
+            }
+            decoded = await AsyncImageDecoder.shared.decode(
+                data: data, cacheKey: cacheKey, maxPixelSize: maxPixelSize
+            )
+        }
+    }
+}
 
 /// 助手侧登记交付项（§146，规格 delivery-registry-
 /// spec-20261111 §7 消费契约）：正文标记只是号，
@@ -225,26 +318,44 @@ struct DeliveryImageView: View {
 
     private func loadSnapshots() async {
         if hasSnapshots {
-            if meta.cover.thumb, thumb == nil,
-               let data = await DeliveryStore.shared.image(
-                   id: meta.id, variant: .thumb,
-                   client: client, appState: appState
-               ) {
-                thumb = UIImage(data: data)
+            if meta.cover.thumb, thumb == nil {
+                let key = "delivery:\(meta.id):thumb"
+                if let cached = AsyncImageDecoder.shared.cachedImage(forKey: key, maxPixelSize: 480) {
+                    thumb = cached
+                } else if let data = await DeliveryStore.shared.image(
+                    id: meta.id, variant: .thumb,
+                    client: client, appState: appState
+                ) {
+                    thumb = await AsyncImageDecoder.shared.decode(
+                        data: data, cacheKey: key, maxPixelSize: 480
+                    )
+                }
             }
-            if meta.cover.cover, cover == nil,
-               let data = await DeliveryStore.shared.image(
-                   id: meta.id, variant: .cover,
-                   client: client, appState: appState
-               ) {
-                cover = UIImage(data: data)
+            if meta.cover.cover, cover == nil {
+                let key = "delivery:\(meta.id):cover"
+                if let cached = AsyncImageDecoder.shared.cachedImage(forKey: key, maxPixelSize: 960) {
+                    cover = cached
+                } else if let data = await DeliveryStore.shared.image(
+                    id: meta.id, variant: .cover,
+                    client: client, appState: appState
+                ) {
+                    cover = await AsyncImageDecoder.shared.decode(
+                        data: data, cacheKey: key, maxPixelSize: 960
+                    )
+                }
             }
         }
-        if thumb == nil, cover == nil,
-           let data = await DeliveryStore.shared.content(
-               id: meta.id, client: client, appState: appState
-           ) {
-            cover = UIImage(data: data)
+        if thumb == nil, cover == nil {
+            let key = "delivery:\(meta.id):content"
+            if let cached = AsyncImageDecoder.shared.cachedImage(forKey: key, maxPixelSize: 960) {
+                cover = cached
+            } else if let data = await DeliveryStore.shared.content(
+                id: meta.id, client: client, appState: appState
+            ) {
+                cover = await AsyncImageDecoder.shared.decode(
+                    data: data, cacheKey: key, maxPixelSize: 960
+                )
+            }
         }
         snapshotsSettled = true
     }
@@ -375,10 +486,25 @@ struct DeliveryFileCard: View {
     /// 真图填充裁切，未到/无图占位面落居中类型图标
     private var previewArea: some View {
         Group {
-            if let webPreviewHTML {
-                ArtifactWKWebView(html: webPreviewHTML)
-                    .allowsHitTesting(false)
-                    .background(Color.white)
+            if isWebArtifact {
+                // P1 流畅度根治：聊天列表内绝不急切挂载 WKWebView，
+                // 用轻量原生静态预览卡占位，点卡片走完整交互预览。
+                ZStack {
+                    LinearGradient(
+                        colors: [Palette.surface, Palette.primaryTint.opacity(0.28)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    VStack(spacing: OneDayMetrics.spacingS) {
+                        FileTypeIconView(fileName: meta.name, height: 56)
+                        Text(fileExt == "svg" ? "矢量图形 · 点击打开预览" : "交互网页 · 点击打开预览")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Palette.inkSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Palette.surface.opacity(0.9), in: Capsule())
+                    }
+                }
             } else if let coverImage {
                 Image(uiImage: coverImage)
                     .resizable()
@@ -429,49 +555,31 @@ struct DeliveryFileCard: View {
     }
 
     private func loadCover() async {
-        // HTML / SVG 交付物：直接取源码并由沙盒 WKWebView 真实渲染，绝不显示纯文本源码截图
+        // HTML / SVG 交付物：列表卡片走轻量原生预览卡，点击后在独立预览页按需挂载 WKWebView
         if isWebArtifact {
-            guard webPreviewHTML == nil, !coverSettled else { return }
-            let rawBytes: Data? = await { () async -> Data? in
-                if let bytes = await DeliveryStore.shared.content(
-                    id: meta.id, client: client, appState: appState
-                ) {
-                    return bytes
-                }
-                return try? await appState.performAdmin { client, config in
-                    try await client.fileData(config: config, path: meta.path)
-                }
-            }()
-            if let rawBytes, let rawText = String(data: rawBytes, encoding: .utf8) {
-                if fileExt == "svg" {
-                    webPreviewHTML = """
-                    <!doctype html>
-                    <html><head>
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                    <style>
-                      html, body { margin: 0; padding: 12px; width: 100%; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #FFFFFF; overflow: hidden; }
-                      svg { max-width: 100%; max-height: 100%; height: auto; display: block; }
-                    </style>
-                    </head><body>\(rawText)</body></html>
-                    """
-                } else {
-                    webPreviewHTML = rawText
-                }
-            }
             coverSettled = true
             return
         }
 
-        // 非网页类交付物：沿用登记封面与缩略图管线
+        // 非网页类交付物：沿用登记封面与后台异步降采样解码管线
         guard meta.cover.cover, coverImage == nil,
               !coverSettled
         else { return }
+        let coverKey = "delivery-file-cover:\(meta.id)"
+        if let cached = AsyncImageDecoder.shared.cachedImage(forKey: coverKey, maxPixelSize: 720) {
+            coverImage = cached
+            coverSettled = true
+            return
+        }
         if let data = await DeliveryStore.shared.image(
             id: meta.id, variant: .cover,
             client: client, appState: appState
         ),
-           let image = UIImage(data: data) {
+           let image = await AsyncImageDecoder.shared.decode(
+               data: data, cacheKey: coverKey, maxPixelSize: 720
+           ) {
             coverImage = image
+            coverSettled = true
             return
         }
         if let bytes = await DeliveryStore.shared.content(

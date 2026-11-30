@@ -22,12 +22,12 @@ enum OneDayVersionLabel {
 
     static var full: String {
         bundleVersion.map { "OneDay v\($0.0) (\($0.1))" }
-            ?? "OneDay v0.51.2 (257)"
+            ?? "OneDay v1.0.0 (258)"
     }
 
     static var hero: String {
         bundleVersion.map { "v\($0.0) (\($0.1))" }
-            ?? "v0.50.78 (206)"
+            ?? "v1.0.0 (258)"
     }
 }
 

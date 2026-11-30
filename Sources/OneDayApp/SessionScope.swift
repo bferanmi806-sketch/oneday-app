@@ -34,6 +34,10 @@ final class SessionScope {
         return store
     }
 
+    /// 已建则返回，未建不懒建（身份刷新同步用，避免
+    /// 冷路径仅为同步名而拉起整份枢纽店）
+    func hubStoreIfLoaded() -> AgentHubStore? { _hubStore }
+
     func cronStore() -> CronStore {
         if let existing = _cronStore { return existing }
         let store = CronStore(appState: appState)

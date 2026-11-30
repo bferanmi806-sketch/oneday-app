@@ -18,6 +18,29 @@ final class SessionTitleSanitizerTests: XCTestCase {
                 "You are a title writer for activity logs."
             )
         )
+        XCTAssertTrue(
+            SessionTitleSanitizer.looksLikeInternalPrompt(
+                "你是 OneDay，用户的长期个人协作伙伴。"
+            )
+        )
+        XCTAssertTrue(
+            SessionTitleSanitizer.looksLikeInternalPrompt("feed_const")
+        )
+        XCTAssertTrue(
+            SessionTitleSanitizer.looksLikeInternalPrompt(
+                "OneDay 动态报社宪法 (feed_const…"
+            )
+        )
+        XCTAssertTrue(
+            SessionTitleSanitizer.looksLikeInternalPrompt(
+                "你是 OneDay 的点子生成器。OneDay…"
+            )
+        )
+        XCTAssertTrue(
+            SessionTitleSanitizer.looksLikeInternalPrompt(
+                "你是 OneDay 的会话摘要器。下面给出最近…"
+            )
+        )
     }
 
     func testKeepsNormalUserTitles() {
@@ -29,6 +52,9 @@ final class SessionTitleSanitizerTests: XCTestCase {
         )
         XCTAssertFalse(
             SessionTitleSanitizer.looksLikeInternalPrompt("这是一个普通标题")
+        )
+        XCTAssertFalse(
+            SessionTitleSanitizer.looksLikeInternalPrompt("你是大宝吗")
         )
     }
 

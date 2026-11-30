@@ -59,7 +59,7 @@ struct AllConversationsView: View {
     @Namespace private var rotorNamespace
     /// 本地线程全集（分类 R2 的关联集派生用，与抽屉
     /// /频道页同一 ThreadLinkage 派生）
-    @Query private var threads: [ChatThread]
+    @Query(ChatThreadQueries.recent(limit: 500)) private var threads: [ChatThread]
     /// 本地写上下文（§223 删除收口与名单对账清线
     /// 程用）
     @Environment(\.modelContext) private var modelContext

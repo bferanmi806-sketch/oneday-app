@@ -139,50 +139,53 @@ final class VoiceCallAudioSessionManager: ObservableObject {
         return true
     }
 
-    /// 每次准备播报 AI 语音前显式加固扬声器/蓝牙路由：
-    /// 使用 `.default` 模式避免 `.voiceChat` 把扬声器音量压到极小导致用户听不到声音。
+    /// 每次准备播报 AI 语音前显式加固扬声器/蓝牙路由。
+    /// `.spokenAudio` 保证 TTS／系统语音走可听通路；
+    /// 外放时强制 override 到扬声器，避免听筒极小声。
     func ensurePlaybackRoute() {
         guard isVoiceCallActive else { return }
-        let session = AVAudioSession.sharedInstance()
-        var options: AVAudioSession.CategoryOptions = [
-            .allowBluetoothHFP,
-            .allowBluetoothA2DP,
-        ]
-        if prefersSpeaker {
-            options.insert(.defaultToSpeaker)
-        }
-        try? session.setCategory(.playAndRecord, mode: .default, options: options)
-        try? session.setActive(true)
-        let currentOutputs = session.currentRoute.outputs
-        let hasExternal = currentOutputs.contains { port in
-            port.portType == .bluetoothHFP
-                || port.portType == .bluetoothA2DP
-                || port.portType == .bluetoothLE
-                || port.portType == .headphones
-                || port.portType == .usbAudio
-        }
-        if !hasExternal {
-            try? session.overrideOutputAudioPort(prefersSpeaker ? .speaker : .none)
-        }
+        applyAudioSession(preferSpeaker: prefersSpeaker, forSpeechPlayback: true)
         refreshCurrentRoute()
     }
 
     // MARK: - 内部 AVAudioSession 调度
 
-    private func applyAudioSession(preferSpeaker: Bool) {
+    private func applyAudioSession(
+        preferSpeaker: Bool,
+        forSpeechPlayback: Bool = false
+    ) {
         let session = AVAudioSession.sharedInstance()
+        if forSpeechPlayback {
+            // 播报切 .playback：无视静音键、音量走媒体
+            // 通路，避免 playAndRecord 下听筒极小声／静音
+            // 键无声；播完回双工由录音重启再切回
+            var options: AVAudioSession.CategoryOptions = [
+                .duckOthers,
+                .allowBluetoothA2DP,
+            ]
+            try? session.setCategory(
+                .playback, mode: .spokenAudio, options: options
+            )
+            try? session.setActive(true, options: [])
+            if preferSpeaker {
+                try? session.overrideOutputAudioPort(.speaker)
+            }
+            return
+        }
+
         var options: AVAudioSession.CategoryOptions = [
             .allowBluetoothHFP,
             .allowBluetoothA2DP,
+            .duckOthers,
         ]
         if preferSpeaker {
             options.insert(.defaultToSpeaker)
         }
-        // 使用 `.default` 模式保证外放响度正常（避免 `.voiceChat` 导致系统语音音量过小听不见）
-        try? session.setCategory(.playAndRecord, mode: .default, options: options)
-        try? session.setActive(true)
+        try? session.setCategory(
+            .playAndRecord, mode: .default, options: options
+        )
+        try? session.setActive(true, options: [])
 
-        // 当未连接外部蓝牙/耳机时，显式覆盖扬声器/听筒输出端口
         let currentOutputs = session.currentRoute.outputs
         let hasExternal = currentOutputs.contains { port in
             port.portType == .bluetoothHFP
@@ -192,7 +195,9 @@ final class VoiceCallAudioSessionManager: ObservableObject {
                 || port.portType == .usbAudio
         }
         if !hasExternal {
-            try? session.overrideOutputAudioPort(preferSpeaker ? .speaker : .none)
+            try? session.overrideOutputAudioPort(
+                preferSpeaker ? .speaker : .none
+            )
         }
     }
 

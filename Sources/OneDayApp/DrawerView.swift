@@ -161,7 +161,7 @@ struct DrawerView: View {
     /// §318 面板底改恒实色后本面再无消费方，声明
     /// 随回退分支一并退役（TransparencyFallback
     /// 本体在 Core 保留、他面仍可用）
-    @Query(sort: \ChatThread.updatedAt, order: .reverse)
+    @Query(ChatThreadQueries.recent(limit: 200))
     private var threads: [ChatThread]
     /// 底条搜索词（本地过滤旁聊区，22:45 纠正后恢复
     /// 0.18.0 抽屉搜索口径）
@@ -622,7 +622,8 @@ struct DrawerView: View {
     private func drawerNavList(
         rows: [DrawerSideRow], titles: [UUID: String]
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // 大厂标准懒加载：仅实例化首屏可见行，消除侧边栏打开首帧 O(N) 建树卡顿
+        LazyVStack(alignment: .leading, spacing: 0) {
             drawerTabSection
             // 频道区已迁设置「消息通道」——抽屉只留
             // 会话切换（选项卡 → 旁聊）
@@ -830,7 +831,7 @@ struct DrawerView: View {
     private func drawerSearchList(
         rows: [DrawerSideRow], titles: [UUID: String]
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             // §158：搜索态头走同一折叠件但状态被呈现
             // 层强制为展开（搜到一半不许被折叠挡住）；
             // 点它切换的是同一本账（旁聊区键）
@@ -1750,8 +1751,8 @@ struct DrawerView: View {
                 Capsule().stroke(Palette.hairline, lineWidth: 1)
             }
             .shadow(
-                color: Palette.shadowBase.opacity(0.08),
-                radius: 10, x: 0, y: 3
+                color: Palette.shadowBase.opacity(0.06),
+                radius: 3, x: 0, y: 1
             )
             drawerRoundButton(
                 systemName: "square.and.pencil",
@@ -1799,8 +1800,8 @@ struct DrawerView: View {
                     Circle().stroke(Palette.hairline, lineWidth: 1)
                 }
                 .shadow(
-                    color: Palette.shadowBase.opacity(0.08),
-                    radius: 10, x: 0, y: 3
+                    color: Palette.shadowBase.opacity(0.06),
+                    radius: 3, x: 0, y: 1
                 )
                 .contentShape(Circle())
         }
@@ -1833,7 +1834,7 @@ struct DrawerCollapsibleContent<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)

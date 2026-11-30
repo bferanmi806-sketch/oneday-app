@@ -16,7 +16,7 @@ enum ChatDiagTrace {
 
     static func record(_ line: String) {
         log.info("\(line, privacy: .public)")
-        let stamp = ISO8601DateFormatter().string(from: Date())
+        let stamp = SharedFormatterPool.shared.formatISO8601()
         var traces = snapshots
         traces.append("\(stamp) \(line)")
         if traces.count > cap {

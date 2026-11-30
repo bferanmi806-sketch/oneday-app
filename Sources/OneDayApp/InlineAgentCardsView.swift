@@ -449,13 +449,12 @@ struct CloudComputerActionCardView: View {
 
             ZStack {
                 Color(white: 0.09)
-                if let data = store.screenshot?.imageData,
-                   let image = UIImage(data: data) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
+                if let data = store.screenshot?.imageData {
+                    AsyncDecodedImageFillView(
+                        data: data,
+                        cacheKey: "inline-computer:\(data.count):\(data.prefix(16).hashValue)",
+                        maxPixelSize: 720
+                    )
                 } else {
                     VStack(spacing: 8) {
                         if store.screenshotLoading {

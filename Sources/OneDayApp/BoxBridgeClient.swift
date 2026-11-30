@@ -74,7 +74,7 @@ final class BoxBridgeClient: @unchecked Sendable {
             ]
             enhanced["lastKnownPageAt"] = lkp.checkedAt
         }
-        enhanced["checkedAt"] = ISO8601DateFormatter().string(from: Date())
+        enhanced["checkedAt"] = SharedFormatterPool.shared.formatISO8601()
 
         // 转换为 BoxBridgeStatus
         return try parseStatus(enhanced)
@@ -125,7 +125,7 @@ final class BoxBridgeClient: @unchecked Sendable {
 
                 // 解析 "Page: 标题 (url)" 行
                 if let page = parsePage(result) {
-                    let checkedAt = ISO8601DateFormatter().string(from: Date())
+                    let checkedAt = SharedFormatterPool.shared.formatISO8601()
                     return MCPPageRef(title: page.title, url: page.url, checkedAt: checkedAt)
                 }
 
@@ -183,7 +183,7 @@ final class BoxBridgeClient: @unchecked Sendable {
         }
         let texts = mcpTexts(result)
         let joined = texts.joined(separator: "\n")
-        if let regex = try? NSRegularExpression(pattern: #"https?://[^\s"'<>]+"#),
+        if let regex = Self.viewURLRegex,
            let match = regex.firstMatch(in: joined, range: NSRange(joined.startIndex..., in: joined)),
            let range = Range(match.range, in: joined) {
             let raw = String(joined[range])
@@ -193,6 +193,10 @@ final class BoxBridgeClient: @unchecked Sendable {
         }
         return ViewTokenResult(url: nil, rawText: joined.isEmpty ? nil : joined)
     }
+
+    private static let viewURLRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"https?://[^\s"'<>]+"#
+    )
 
     func screenshot(config: ServerConfig) async throws -> BoxScreenshot {
         let client = try await getClient()
@@ -403,7 +407,7 @@ final class BoxBridgeClient: @unchecked Sendable {
                     height: height ?? 640,
                     bytes: imageData.count,
                     imageBase64: data,
-                    capturedAtRaw: ISO8601DateFormatter().string(from: Date())
+                    capturedAtRaw: SharedFormatterPool.shared.formatISO8601()
                 )
             }
         }

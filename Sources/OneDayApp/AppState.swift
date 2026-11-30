@@ -708,6 +708,19 @@ final class AppState {
             if pending == fetched.name {
                 agentProfileStore.markNamePushed()
             } else if config != nil {
+                // 工作区 IDENTITY／SOUL 已是多源胜出名且
+                // 与迁移待推不同＝AI 已改名；丢掉待推，
+                // 勿把旧「大宝」写穿回去盖掉新名
+                if let workspace = await fetchWorkspaceFileIdentity(),
+                   workspace.name == fetched.name,
+                   workspace.name != pending {
+                    agentProfileStore.markNamePushed()
+                    agentProfileStore.applyName(
+                        fetched.name,
+                        serverUpdatedAt: fetched.updatedAt
+                    )
+                    return
+                }
                 let pushed = (try? await writeAgentNameDirect(
                     pending
                 )) != nil
@@ -764,6 +777,30 @@ final class AppState {
         else { return }
         identityNameResolved = true
         await adoptFetchedIdentityName(fetched)
+        // 对话落定等 force 路径：工作区已改名、档案
+        // soul 仍旧时，把档案标题也写齐，避免中枢只
+        // 读 profileSoul 的 bio／下一次误回落旧名
+        if force {
+            await reconcileProfileSoulNameIfNeeded(fetched.name)
+        }
+        sessionScope.hubStoreIfLoaded()?
+            .syncIdentityNameFromAppState()
+    }
+
+    /// 工作区 IDENTITY／SOUL 已是新名、默认档案 soul
+    /// 仍解析成旧名时，直连写穿档案（与 App 改名同口）。
+    /// 失败静默——呈现已以多源择优名为准，不挡刷新
+    private func reconcileProfileSoulNameIfNeeded(
+        _ resolvedName: String
+    ) async {
+        guard config != nil, !isDemo else { return }
+        guard let profile = await fetchProfileSoulIdentity()
+        else { return }
+        guard profile.name != resolvedName else { return }
+        guard let workspace = await fetchWorkspaceFileIdentity(),
+              workspace.name == resolvedName
+        else { return }
+        _ = try? await writeAgentNameDirect(resolvedName)
     }
 
     /// soul 编辑保存后的身份名重解析（§155 HUB-1）：

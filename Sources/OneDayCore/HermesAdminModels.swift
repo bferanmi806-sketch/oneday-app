@@ -1843,8 +1843,10 @@ public struct MCPOAuthFlowSnapshot: Decodable, Sendable, Equatable {
     }
 
     public var isTerminal: Bool {
-        switch status {
-        case "approved", "completed", "succeeded", "connected", "error", "failed", "cancelled", "expired":
+        switch status.lowercased() {
+        case "approved", "completed", "succeeded", "connected",
+             "success", "authorized", "done", "ok", "active",
+             "error", "failed", "cancelled", "canceled", "expired":
             return true
         default:
             return false
@@ -1852,7 +1854,13 @@ public struct MCPOAuthFlowSnapshot: Decodable, Sendable, Equatable {
     }
 
     public var isSuccess: Bool {
-        status == "approved" || status == "completed" || status == "succeeded" || status == "connected"
+        switch status.lowercased() {
+        case "approved", "completed", "succeeded", "connected",
+             "success", "authorized", "done", "ok", "active":
+            return true
+        default:
+            return false
+        }
     }
 }
 

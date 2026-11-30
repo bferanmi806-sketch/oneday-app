@@ -1,7 +1,205 @@
 import LinkPresentation
+import Observation
 import OneDayDesign
 import OneDayCore
 import SwiftUI
+
+/// 输入框草稿独立状态容器（P0 流畅度根治）：
+/// 把高频变化的草稿文本从 11,000 行 `ChatView` 的 `@State` 中彻底剥离。
+/// 只有直接读取 `composerStore.text` 的叶子子视图（输入行、斜杠/@ 面板）
+/// 会在按键时重绘；`ChatView.body`、消息列表与 `feedChangeTracker` 零触发。
+@MainActor
+@Observable
+final class ChatComposerStore {
+    var text: String = ""
+}
+
+/// 孤立的斜杠命令 / @提及 / 常驻分身面板槽位：
+/// 内部直接观察 `composerStore.text`，不让 `ChatView.bottomBar` 读取输入文本。
+struct ChatSlashMentionPaletteSlot: View {
+    let composerStore: ChatComposerStore
+    let activeResidents: [ResidentSubagent]
+    let isLoadingMentionRoster: Bool
+    let mentionProfilesProvider: () -> [ProfileItem]
+    let onSlashCommand: (HermesSlashCommand) -> Void
+    let onFocusAtEnd: () -> Void
+    let onManageProfiles: () -> Void
+    let onDismissResident: (ResidentSubagent) -> Void
+    let onAddNewResident: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let draft = composerStore.text
+        let matched = HermesSlashCommand.matching(for: draft)
+        let mention = matched.isEmpty ? ChatMentionQuery.activeQuery(in: draft) : nil
+        let isVisible = !matched.isEmpty || mention != nil || !activeResidents.isEmpty
+
+        Group {
+            if !matched.isEmpty {
+                ChatSlashCommandPaletteView(commands: matched, onSelect: onSlashCommand)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let mention {
+                ChatMentionPaletteView(
+                    query: mention.keyword,
+                    profiles: mentionProfilesProvider(),
+                    isLoading: isLoadingMentionRoster,
+                    onSelect: { token in
+                        composerStore.text = ChatMentionQuery.applyingMention(token, to: composerStore.text)
+                        onFocusAtEnd()
+                    },
+                    onManageProfiles: onManageProfiles
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if !activeResidents.isEmpty {
+                ResidentSubagentBarView(
+                    agents: activeResidents,
+                    onTapMention: { agent in
+                        composerStore.text = ChatMentionQuery.applyingMention(agent.name, to: composerStore.text)
+                        onFocusAtEnd()
+                    },
+                    onDismiss: onDismissResident,
+                    onAddNew: onAddNewResident
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(
+            MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion),
+            value: isVisible
+        )
+    }
+}
+
+/// 孤立的标准输入行（＋键 / ComposerTextView / 右端发送·停止·语音状态机）：
+/// 内部直接观察 `composerStore.text` 并承载 300ms 链接预览防抖，
+/// 确保每次按键只重算这一小块叶子视图。
+struct ChatStandardComposerRowView: View {
+    @Bindable var composerStore: ChatComposerStore
+    let hasAttachments: Bool
+    let isStreaming: Bool
+    let focusHandle: ComposerFocusHandle
+    let linkPreviewProvider: LinkPreviewProvider
+    let attachButtonView: AnyView
+    let onFocusChange: (Bool) -> Void
+    let onSend: () -> Void
+    let onStop: () -> Void
+    let onMicTap: (String) -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var linkPreviewDebounceTask: Task<Void, Never>?
+
+    private var canSend: Bool {
+        !composerStore.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || hasAttachments
+    }
+
+    private var trailingState: ComposerTrailingState {
+        ComposerTrailingState.resolve(isStreaming: isStreaming, canSend: canSend)
+    }
+
+    var body: some View {
+        ChatView.ComposerBarLayout(
+            draft: composerStore.text,
+            contentSizeCategory: dynamicTypeSize.contentSizeCategory
+        ) {
+            attachButtonView
+            ComposerTextView(
+                text: $composerStore.text,
+                focusHandle: focusHandle,
+                onFocusChange: onFocusChange,
+                caretColor: UIColor(Palette.primary)
+            )
+            trailingControl
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: composerStore.text) { _, newValue in
+            linkPreviewDebounceTask?.cancel()
+            linkPreviewDebounceTask = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                linkPreviewProvider.detectAndFetch(from: newValue)
+            }
+        }
+        .onDisappear {
+            linkPreviewDebounceTask?.cancel()
+        }
+    }
+
+    private var trailingControl: some View {
+        ZStack {
+            if trailingState.isDiscKey {
+                sendStopButton
+                    .transition(.opacity)
+            } else {
+                micButton
+                    .transition(.opacity)
+            }
+        }
+        .animation(
+            MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion),
+            value: trailingState
+        )
+    }
+
+    private var sendStopButton: some View {
+        let isStopDisc = trailingState == .stop
+        return Button {
+            trailingState.activateDisc(onSend: onSend, onStop: onStop)
+        } label: {
+            Image(systemName: isStopDisc ? "stop.fill" : "arrow.up")
+                .font(.system(
+                    size: isStopDisc ? FrameworkIcon.miniGlyphSize : FrameworkIcon.smallGlyphSize,
+                    weight: .bold
+                ))
+                .foregroundStyle(Palette.onPrimary)
+                .frame(
+                    width: ComposerLayout.buttonHeight,
+                    height: ComposerLayout.buttonHeight
+                )
+                .background(Palette.primaryPale, in: Circle())
+                .contentTransition(.symbolEffect(.replace))
+                .frame(
+                    width: OneDayMetrics.minTapTarget,
+                    height: OneDayMetrics.minTapTarget
+                )
+                .contentShape(Rectangle())
+                .padding(
+                    -(OneDayMetrics.minTapTarget - ComposerLayout.buttonHeight) / 2
+                )
+        }
+        .buttonStyle(.odPressable)
+        .accessibilityLabel(isStopDisc ? "停止生成" : "发送")
+    }
+
+    private var micButton: some View {
+        Button {
+            onMicTap(composerStore.text)
+        } label: {
+            Image(systemName: "mic")
+                .font(.system(
+                    size: FrameworkIcon.composerGlyphSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(Palette.ink)
+                .frame(
+                    width: ComposerLayout.buttonHeight,
+                    height: ComposerLayout.buttonHeight
+                )
+                .frame(
+                    width: OneDayMetrics.minTapTarget,
+                    height: OneDayMetrics.minTapTarget
+                )
+                .contentShape(Rectangle())
+                .padding(
+                    -(OneDayMetrics.minTapTarget - ComposerLayout.buttonHeight) / 2
+                )
+        }
+        .buttonStyle(.odPressable)
+        .accessibilityLabel("语音输入")
+    }
+}
 
 /// 发送区三件独立结构体（§373 结构性减深，2026-11-23）：
 /// 原为 ChatView 的内联成员（bottomBar/inputBar/
@@ -41,6 +239,7 @@ struct ChatBottomBarView: View {
     var approvalZoneView: AnyView?
     var slashCommandPaletteVisible: Bool = false
     var slashCommandPaletteView: AnyView? = nil
+    var slashCommandPaletteSlot: AnyView? = nil
     var liveRunDockVisible: Bool = false
     var liveRunDockView: AnyView? = nil
     // 输入舱段依赖（透传下两件结构体）
@@ -141,7 +340,9 @@ struct ChatBottomBarView: View {
                     .padding(.horizontal, OneDayMetrics.pageGutter)
                     .transition(.opacity)
             }
-            if slashCommandPaletteVisible, let slashCommandPaletteView {
+            if let slashCommandPaletteSlot {
+                slashCommandPaletteSlot
+            } else if slashCommandPaletteVisible, let slashCommandPaletteView {
                 slashCommandPaletteView
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }

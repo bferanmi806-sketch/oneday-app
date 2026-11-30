@@ -93,6 +93,9 @@ private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSy
     override init() {
         super.init()
         synthesizer.delegate = self
+        // 走 App 自己的 AVAudioSession，否则系统会
+        // 另开会话，playAndRecord 下常出现「无声」
+        synthesizer.usesApplicationAudioSession = true
     }
 
     func enqueue(_ sentence: String, appState: AppState, forceLocal: Bool = false) {
@@ -131,8 +134,9 @@ private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSy
             return
         }
 
-        // 播报前先通知通话页暂停外放录音（防止 AVAudioEngine 抢占导致 AVSpeechSynthesizer 静音），
-        // 再显式加固扬声器路由，确保 100% 有声
+        // 播报前必须先停掉外放录音引擎——AVAudioEngine
+        // 抢会话会导致 AVSpeechSynthesizer / AVAudioPlayer
+        // 无声；再加固扬声器路由
         onWillStartSpeaking?()
         VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
 
@@ -143,7 +147,11 @@ private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSy
         VoiceCallAudioSessionManager.shared.markAISpeechStarted(text: next)
 
         if forceLocal || serverTTSFailedCount >= 1 || appState.config == nil {
-            speakLocally(next, appState: appState)
+            // 给录音引擎一帧释放时间，避免仍静音
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(40))
+                self?.speakLocally(next, appState: appState)
+            }
             return
         }
 
@@ -162,9 +170,13 @@ private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSy
                 guard let data = response.audioData else {
                     throw NSError(domain: "VoiceCall", code: -2)
                 }
+                // 等录音引擎释放后再加固路由并开播
+                try? await Task.sleep(for: .milliseconds(40))
+                guard !Task.isCancelled else { return }
                 VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
                 let player = try AVAudioPlayer(data: data)
                 player.volume = 1.0
+                player.prepareToPlay()
                 let delegate = LocalAVPlayerDelegate { [weak self] in
                     Task { @MainActor in
                         self?.activeAudioPlayer = nil
@@ -463,10 +475,21 @@ struct VoiceCallSheetView: View {
                 handleOrbTap()
             } label: {
                 ZStack {
+                    // RadialGradient 替代动画态 .blur(radius: 5)，消除逐帧离屏高斯模糊
                     Circle()
-                        .fill(orbGradientColors[0].opacity(0.18))
-                        .frame(width: orbPulse ? 176 : 148, height: orbPulse ? 176 : 148)
-                        .blur(radius: 5)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    orbGradientColors[0].opacity(0.24),
+                                    orbGradientColors[0].opacity(0.08),
+                                    .clear,
+                                ],
+                                center: .center,
+                                startRadius: 36,
+                                endRadius: 96
+                            )
+                        )
+                        .frame(width: orbPulse ? 186 : 158, height: orbPulse ? 186 : 158)
                     Circle()
                         .fill(orbGradientColors[1].opacity(0.28))
                         .frame(width: orbPulse ? 138 : 118, height: orbPulse ? 138 : 118)
@@ -683,11 +706,18 @@ struct VoiceCallSheetView: View {
 
         // 播报期间暂停外放录音，彻底避免 AVAudioEngine 压制系统语音导致无声；播完自动恢复收音
         speechQueue.onWillStartSpeaking = { [self] in
-            if !audioManager.currentRoute.isExternalAccessory, callDictation.isRecording {
+            // 一律停录音：外放/听筒都会被引擎抢会话；
+            // 耳机也先停，避免双工抢麦导致 TTS 无声
+            if callDictation.isRecording {
                 callDictation.cancel()
             }
         }
         speechQueue.onAllFinished = { [self] in
+            // TTS 用过 .playback，回双工前先切回
+            // playAndRecord，否则麦克风起不来
+            audioManager.activateForVoiceCall(
+                preferSpeaker: audioManager.prefersSpeaker
+            )
             if !isMuted && !isAssistantStreaming && !hasPermissionBlocker {
                 startListeningIfAllowed()
             }

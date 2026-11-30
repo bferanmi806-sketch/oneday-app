@@ -156,7 +156,7 @@ final class ModelManagementStore {
             return
         }
         let result = PresetMigration.migrate(legacy)
-        let stamp = ISO8601DateFormatter().string(from: Date())
+        let stamp = SharedFormatterPool.shared.formatISO8601()
         let report = "条数 \(result.report.comboCount)"
             + "／填跟随 \(result.report.filledCount)"
             + "／对账 \(result.report.isConsistent ? "一致" : "不一致")"

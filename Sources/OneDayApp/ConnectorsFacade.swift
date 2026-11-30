@@ -383,14 +383,20 @@ final class ConnectorsFacade {
                 await loadServers(appState: appState)
                 if !silent { notice = "「\(serverName)」已完成 OAuth 授权。" }
             } else if let err = snapshot.error, !err.isEmpty {
-                lastOAuthError = err
-                if !silent { notice = err }
+                let human = MCPOAuthErrorHumanizer.userMessage(
+                    raw: err, displayName: serverName
+                )
+                lastOAuthError = human
+                if !silent { notice = human }
             }
             return nil
         } catch {
             let msg = (error as? HermesError)?.userMessage ?? "发起 OAuth 授权失败。"
-            lastOAuthError = msg
-            if !silent { notice = msg }
+            let human = MCPOAuthErrorHumanizer.userMessage(
+                raw: msg, displayName: serverName
+            )
+            lastOAuthError = human
+            if !silent { notice = human }
             return nil
         }
     }
@@ -421,6 +427,67 @@ final class ConnectorsFacade {
                 return
             }
         }
+    }
+
+    /// 浏览器关掉后收尾：Hermes 回调页只写「Authorization
+    /// received」、不回调 App scheme——必须以轮询＋
+    /// /test 判定是否真连上，禁止把「关页」当成失败回滚。
+    func settleOAuthAfterBrowserDismiss(
+        serverName: String,
+        flowID: String?,
+        appState: AppState
+    ) async -> Bool {
+        if oauthFlows[serverName]?.isSuccess == true {
+            verifiedOAuthServers.insert(serverName.lowercased())
+            return true
+        }
+        if let flowID {
+            for _ in 0..<8 {
+                if Task.isCancelled { break }
+                do {
+                    let snapshot = try await appState.performAdmin { client, config in
+                        try await client.pollMCPOAuthFlow(
+                            config: config, flowID: flowID
+                        )
+                    }
+                    oauthFlows[serverName] = snapshot
+                    if snapshot.isSuccess {
+                        verifiedOAuthServers.insert(serverName.lowercased())
+                        if let tools = snapshot.tools {
+                            cachedToolCounts[serverName] = tools.count
+                        }
+                        await loadServers(appState: appState)
+                        return true
+                    }
+                    if snapshot.isTerminal { break }
+                } catch {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(750))
+            }
+        }
+        // Token 可能已写入 Hermes，flow 状态却未对齐——测连兜底
+        if let result = try? await appState.performAdmin({ client, config in
+            try await client.testMCPServer(config: config, name: serverName)
+        }) {
+            testResults[serverName] = result
+            if result.succeeded {
+                verifiedOAuthServers.insert(serverName.lowercased())
+                if let count = result.toolCount {
+                    cachedToolCounts[serverName] = count
+                }
+                await loadServers(appState: appState)
+                return true
+            }
+        }
+        await loadServers(appState: appState)
+        if let server = servers.first(where: {
+            $0.name.lowercased() == serverName.lowercased()
+        }), isTrulyConnected(server) {
+            return true
+        }
+        return oauthFlows[serverName]?.isSuccess == true
+            || verifiedOAuthServers.contains(serverName.lowercased())
     }
 
     /// 取消进行中的 MCP OAuth 流，释放服务端占用的并发槽位
@@ -531,7 +598,7 @@ final class ConnectorsFacade {
     private func probeOverviewBridge(
         config: ServerConfig
     ) async -> LocalServiceProbeOutcome {
-        overviewGeneratedAt = ISO8601DateFormatter().string(from: Date())
+        overviewGeneratedAt = SharedFormatterPool.shared.formatISO8601()
         return .success(metric: "官方原生模式")
     }
 
