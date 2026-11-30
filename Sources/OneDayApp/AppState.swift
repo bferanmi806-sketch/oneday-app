@@ -208,7 +208,7 @@ final class AppState {
     /// （Core ChatModelGroups.build 唯一拼装口），随
     /// 目录刷新一并重建；设置页增删服务商后同源刷新
     /// （refreshModelCatalog 是两面的共同入口）
-    private(set) var chatModelGroups: [ChatModelGroup] = []
+    var chatModelGroups: [ChatModelGroup] = []
 
     /// 本会话选择账（§153 B2）：按会话键记各自的执行
     /// 选择（model＋providerField），UserDefaults 一份
@@ -216,11 +216,11 @@ final class AppState {
     /// 私有 chatModel 全局单值层自此退场——旧键
     /// chatModelID 只在迁移播种时读一次（见
     /// refreshModelCatalog），不再写入
-    private(set) var sessionModelChoices: [String: ChatModelChoice] = [:]
+    var sessionModelChoices: [String: ChatModelChoice] = [:]
 
     /// 旧全局选择迁移标记（只迁一次：把 chatModelID
     /// 旧值播种给主线会话，免用户升级后被默认顶掉）
-    private var legacyChatModelMigrated: Bool {
+    var legacyChatModelMigrated: Bool {
         get { AppPreferences.legacyChatModelMigrated }
         set { AppPreferences.legacyChatModelMigrated = newValue }
     }
@@ -362,7 +362,7 @@ final class AppState {
         return true
     }
 
-    private func persistSessionModelChoices() {
+    func persistSessionModelChoices() {
         AppPreferences.saveSessionModelChoices(sessionModelChoices)
     }
 
@@ -424,19 +424,19 @@ final class AppState {
     }
     /// 服务端默认模型（0.2.2 获取制）：自 /api/config 的 model 键
     /// 拉取，聊天页顶栏与抽屉身份块展示它；切换走 setDefaultModel
-    private(set) var defaultModel: String?
+    var defaultModel: String?
     /// 可切换模型目录（0.2.4 根治）：候选只许来自上游——
     /// /api/model/options 正规端点优先，为空回落「用量 ∪
     /// 当前值」，且硬排除网关别名（见 ModelCatalog）。0.2.2
     /// 把网关 /v1/models 的别名并进候选是 bug，已撤销
-    private(set) var availableModels: [String] = []
+    var availableModels: [String] = []
     /// 具名服务商模型总数（§119 未配模型判定用，随
     /// 目录刷新从 config 派生；nil＝还没读到配置）
-    private(set) var providerModelTotal: Int?
+    var providerModelTotal: Int?
     /// 网关别名集（/v1/models 返回的 id，如 hermes-agent）：
     /// 是客户端调网关时填的模型名、不是上游模型；只许在
     /// 连接信息里只读出现，永不进默认模型候选
-    private(set) var gatewayAliases: Set<String> = []
+    var gatewayAliases: Set<String> = []
 
     let client: HermesClientProtocol
     /// 演示模式（截图验收环）：为真时不读不写 Keychain、
@@ -502,7 +502,7 @@ final class AppState {
     /// 统一托管当前服务器生命周期内的全部共享 Store，断开或切服时整包销毁重建。
     private var sessionScopeInstance: SessionScope?
 
-    private var sessionScope: SessionScope {
+    var sessionScope: SessionScope {
         if let existing = sessionScopeInstance { return existing }
         let scope = SessionScope(appState: self, isDemo: isDemo)
         sessionScopeInstance = scope
@@ -599,247 +599,15 @@ final class AppState {
     /// 旧「档案名翻译当标题」（default→默认档案）与
     /// 本机改名覆盖两套口径均已退役
     var identityName: String? { agentProfileStore.cachedName }
-    private var identityNameResolved = false
+    var identityNameResolved = false
 
     /// 身份名拉取：Dashboard 档案 SOUL ＋ AI 常改的工作区
     /// 文件（`SOUL.md` / `IDENTITY.md`）。AI 用文件工具改名
     /// 时往往只动后者，只读档案口会一直停在旧名（如「姐姐」）。
-    private func fetchResolvedIdentityName() async
-        -> (name: String, updatedAt: Date?)? {
-        async let profile = fetchProfileSoulIdentity()
-        async let workspace = fetchWorkspaceFileIdentity()
-        let profileHit = await profile
-        let workspaceHit = await workspace
-
-        // 多源择优：显式「名字:」＞自称「我是X」＞
-        // 标题 `# X`；并丢掉模板名「我是谁」
-        let hits = [workspaceHit, profileHit].compactMap { $0 }
-        if let best = pickBestIdentityName(from: hits) {
-            return (best.name, best.updatedAt)
-        }
-        return nil
-    }
-
-    private func pickBestIdentityName(
-        from hits: [IdentityNameHit]
-    ) -> IdentityNameHit? {
-        let usable = hits.filter {
-            AgentName.hasResolvedName(in: $0.raw)
-                && $0.name != "我是谁"
-        }
-        if let idFile = usable.first(where: \.fromIdentityFile) {
-            return idFile
-        }
-        // 正文含显式「名字:」的次之
-        if let labeled = usable.first(where: {
-            $0.raw.contains("名字:") || $0.raw.contains("名字：")
-                || $0.raw.lowercased().contains("name:")
-        }) {
-            return labeled
-        }
-        return usable.first
-    }
-
-    private struct IdentityNameHit {
-        let name: String
-        let updatedAt: Date?
-        let raw: String
-        var fromIdentityFile: Bool = false
-    }
-
-    private func fetchProfileSoulIdentity() async -> IdentityNameHit? {
-        guard let profiles = try? await performAdmin({ client, config in
-            try await client.profiles(config: config)
-        }),
-              let profile = profiles.first(where: { $0.isDefault == true })
-                ?? profiles.first,
-              let document = try? await performAdmin({ client, config in
-                  try await client.profileSoul(config: config, name: profile.name)
-              })
-        else { return nil }
-        return IdentityNameHit(
-            name: AgentName.resolve(soulContent: document.content),
-            updatedAt: document.updatedAt,
-            raw: document.content
-        )
-    }
-
-    /// 读 AI 实际改写的身份文件（与对话里列出的路径对齐）
-    private func fetchWorkspaceFileIdentity() async -> IdentityNameHit? {
-        guard config != nil else { return nil }
-        let paths = await identityFileCandidatePaths()
-        var best: IdentityNameHit?
-        for path in paths {
-            guard let data = try? await performAdmin({ client, config in
-                try await client.fileData(config: config, path: path)
-            }),
-                  let text = String(data: data, encoding: .utf8),
-                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else { continue }
-            let name = AgentName.resolve(soulContent: text)
-            let isIdentityFile = path.lowercased().contains("identity")
-            if AgentName.hasResolvedName(in: text), name != "我是谁" {
-                let hit = IdentityNameHit(
-                    name: name, updatedAt: Date(), raw: text,
-                    fromIdentityFile: isIdentityFile
-                )
-                if isIdentityFile { return hit }
-                if best == nil || best?.name == AgentName.fallback {
-                    best = hit
-                }
-            }
-        }
-        return best
-    }
-
-    private func identityFileCandidatePaths() async -> [String] {
-        var paths = [
-            "/opt/data/memories/oneday/identity/IDENTITY.md",
-            "/opt/data/SOUL.md",
-            "/opt/data/IDENTITY.md",
-            "memories/oneday/identity/IDENTITY.md",
-            "SOUL.md",
-            "IDENTITY.md",
-        ]
-        if let root = try? await performAdmin({ client, config in
-            try await HermesWorkspaceRoot.resolve(using: client, config: config)
-        }), !root.isEmpty {
-            paths.insert(contentsOf: [
-                "\(root)/memories/oneday/identity/IDENTITY.md",
-                "\(root)/SOUL.md",
-                "\(root)/IDENTITY.md",
-                "\(root)/../SOUL.md",
-                "\(root)/../memories/oneday/identity/IDENTITY.md",
-            ], at: 0)
-        }
-        // 去重保序
-        var seen = Set<String>()
-        return paths.filter { seen.insert($0).inserted }
-    }
-
-    /// 服务器名回读后的统一收尾（§253）：先处置迁移
-    /// 待推——§253 迁移时本机旧改名胜出且与回读名不
-    /// 同时，先直连写穿服务端（§383 包一），成功后重读一次以
-    /// 服务端回读为准落缓存；写穿失败保留缓存里的待
-    /// 推值呈现、本次回读不覆盖（下个触发点再试）。
-    /// 无待推时整份替换名字缓存
-    private func adoptFetchedIdentityName(
-        _ fetched: (name: String, updatedAt: Date?)
-    ) async {
-        if agentProfileStore.namePushPending,
-           let pending = agentProfileStore.cachedName {
-            if pending == fetched.name {
-                agentProfileStore.markNamePushed()
-            } else if config != nil {
-                // 工作区 IDENTITY／SOUL 已是多源胜出名且
-                // 与迁移待推不同＝AI 已改名；丢掉待推，
-                // 勿把旧「大宝」写穿回去盖掉新名
-                if let workspace = await fetchWorkspaceFileIdentity(),
-                   workspace.name == fetched.name,
-                   workspace.name != pending {
-                    agentProfileStore.markNamePushed()
-                    agentProfileStore.applyName(
-                        fetched.name,
-                        serverUpdatedAt: fetched.updatedAt
-                    )
-                    return
-                }
-                let pushed = (try? await writeAgentNameDirect(
-                    pending
-                )) != nil
-                if pushed {
-                    agentProfileStore.markNamePushed()
-                    if let again = await fetchResolvedIdentityName() {
-                        agentProfileStore.applyName(
-                            again.name, serverUpdatedAt: again.updatedAt
-                        )
-                    } else {
-                        agentProfileStore.applyName(
-                            pending, serverUpdatedAt: nil
-                        )
-                    }
-                    return
-                }
-                return
-            }
-        }
-        agentProfileStore.applyName(
-            fetched.name, serverUpdatedAt: fetched.updatedAt
-        )
-    }
-
-    /// 解析身份名（幂等：只真正拉取一次；失败也记已解
-    /// 析、回落显示，不逐次重试打服务端）
-    func resolveIdentityNameIfNeeded() async {
-        guard !identityNameResolved, config != nil else { return }
-        identityNameResolved = true
-        guard let fetched = await fetchResolvedIdentityName()
-        else { return }
-        await adoptFetchedIdentityName(fetched)
-    }
 
     /// 上次刷新尝试时刻（身份反映修复）：回前台/连接
     /// 成立/冷启与头像仓同步同拍刷新，30 秒内不重打
-    private var lastIdentityRefreshAt: Date?
-
-    /// 身份名生命周期刷新（身份反映修复）：旧口径解
-    /// 析一次闩死、进程内永不重拉——AI 在服务器改了
-    /// 名，App 要等冷重启才跟上（2026-11-13 改名事
-    /// 故的第二断点）。刷新失败保旧值不翻假名；演示
-    /// 模式不连真服务端、跳过
-/// §416 新鲜度普查豁免：单值尝试节流（尝试计时、保旧值），非名单新鲜度判定，与门口径分离（判定表见 DESIGN §416）
-    /// - Parameter force: 对话落定／已知身份工具后必
-    ///   须立刻跟上时绕过 30 秒节流（大厂：回合后刷新，
-    ///   不是只靠回前台）
-    func refreshIdentityName(force: Bool = false) async {
-        guard config != nil, !isDemo else { return }
-        if !force, let last = lastIdentityRefreshAt,
-           Date().timeIntervalSince(last) < 30 { return }
-        lastIdentityRefreshAt = Date()
-        guard let fetched = await fetchResolvedIdentityName()
-        else { return }
-        identityNameResolved = true
-        await adoptFetchedIdentityName(fetched)
-        // 对话落定等 force 路径：工作区已改名、档案
-        // soul 仍旧时，把档案标题也写齐，避免中枢只
-        // 读 profileSoul 的 bio／下一次误回落旧名
-        if force {
-            await reconcileProfileSoulNameIfNeeded(fetched.name)
-        }
-        sessionScope.hubStoreIfLoaded()?
-            .syncIdentityNameFromAppState()
-    }
-
-    /// 工作区 IDENTITY／SOUL 已是新名、默认档案 soul
-    /// 仍解析成旧名时，直连写穿档案（与 App 改名同口）。
-    /// 失败静默——呈现已以多源择优名为准，不挡刷新
-    private func reconcileProfileSoulNameIfNeeded(
-        _ resolvedName: String
-    ) async {
-        guard config != nil, !isDemo else { return }
-        guard let profile = await fetchProfileSoulIdentity()
-        else { return }
-        guard profile.name != resolvedName else { return }
-        guard let workspace = await fetchWorkspaceFileIdentity(),
-              workspace.name == resolvedName
-        else { return }
-        _ = try? await writeAgentNameDirect(resolvedName)
-    }
-
-    /// soul 编辑保存后的身份名重解析（§155 HUB-1）：
-    /// 内容已由保存方重新取回并比对确认，直接以确认
-    /// 内容重算显示名并整份替换名字缓存，不再走一次
-    /// 性解析的网络链。§253：这次编辑本身就是一次服
-    /// 务端写入（服务器收到时刻＝当下），迁移待推就
-    /// 此作废——末写胜按时间裁决，这次写最晚
-    func reresolveIdentityName(soulContent: String) {
-        identityNameResolved = true
-        agentProfileStore.markNamePushed()
-        agentProfileStore.applyName(
-            AgentName.resolve(soulContent: soulContent),
-            serverUpdatedAt: Date()
-        )
-    }
+    var lastIdentityRefreshAt: Date?
 
     /// 智能体身份缓存（§253）：名字/头像的服务端单真
     /// 值在本机只剩带时间戳的缓存副本，全 App 露脸面
@@ -847,266 +615,10 @@ final class AppState {
     /// 写死字面名
     let agentProfileStore = AgentProfileStore()
 
-    /// 伴生探测（本包，DESIGN §110）：登录后自动探
-    /// 测伴生存在与版本（/api/companion/info），派生
-    /// 态供设置页版本组消费；触发点在 RootView（连接
-    /// 成立/回前台/冷启恢复，与设备会话同拍），派生
-    /// 与缓存口径在 Core CompanionProbe 一件
-    let companionProbe = CompanionProbeStore()
-
     /// 上次头像仓同步尝试时刻（呈现跟随节流）：开枢
     /// 纽/开抽屉也成了触发点后防高频打仓，30 秒内不
     /// 重打（与身份名刷新同口径）
-    private var lastAvatarSyncAt: Date?
-
-    /// 头像仓同步（P1 身份包、§253 改镜像口径）：触
-    /// 发点与伴生探测同拍（OneDayApp 的连接成立/回前
-    /// 台/冷启恢复），另加开枢纽/开抽屉（经 refresh-
-    /// IdentitySurfaces）——2026-11-13 事故里 App 全
-    /// 程在前台聊天、三触发点一个都没响，AI 换完头像
-    /// 8 分钟没人重拉。把头像仓当前指针整份替换进缓
-    /// 存；演示模式不连真仓；失败静默保现状，口径在
-    /// AgentAvatarSync。force＝写穿链回读（刚写完必
-    /// 须立刻以仓指针为准刷新缓存，绕过节流）
-    /// 头像仓同步（有 identity-bridge 则跟 Hermes；
-    /// 无桥静默保本地）。force＝写穿后／对话落定立刻刷。
-    func syncAgentAvatarFromBridge(force: Bool = false) async {
-        guard let config, !isDemo else { return }
-        if !force, let last = lastAvatarSyncAt,
-           Date().timeIntervalSince(last) < 30 { return }
-        lastAvatarSyncAt = Date()
-        await AgentAvatarSync.run(
-            config: config, store: agentProfileStore
-        )
-    }
-
-    /// 露脸面总刷新：名字（SOUL）＋头像仓。对话落定
-    /// 传 force，让 AI 刚改的身份当场出现在胶囊／中枢。
-    func refreshIdentitySurfaces(force: Bool = false) async {
-        await refreshIdentityName(force: force)
-        await syncAgentAvatarFromBridge(force: force)
-    }
-
-    /// 露脸面显示名单一出口：名字缓存 → Hermes 回落
-    /// （OneDayCore.AgentDisplayName，§253 收敛后只剩
-    /// 这一级链）
-    var agentDisplayName: String {
-        AgentDisplayName.resolve(
-            cachedName: agentProfileStore.cachedName
-        )
-    }
-
-    /// 改名直连写（§383 包一）：校验（Core，与
-    /// 桥规则同口径）→ 默认档案 soul 读改写（与
-    /// 名读同源：profiles 取默认档）→ 留痕自报。
-    /// 桥 _set_name 的备份/name-state 账随迁退
-    /// 出 App 写路（桥侧对他路写入有 mtime 兜底，
-    /// §383.2 记账）；写后回读验名由调用方的回
-    /// 读尾链承接。错误口径与 §253 写穿一致：校
-    /// 验失败给具体人话、401 映射未授权、余皆通
-    /// 用失败文案不露原文
-    private func writeAgentNameDirect(
-        _ rawName: String
-    ) async throws {
-        guard let config else {
-            throw IdentityBridgeError.noKey
-        }
-        let name: String
-        do {
-            name = try AgentName.validatedNewName(rawName)
-        } catch let error as AgentNameWriteError {
-            throw IdentityBridgeError.failed(
-                Self.agentNameWriteMessage(error)
-            )
-        }
-        let outcome: (previousName: String, replacedTitle: Bool)
-        do {
-            let profiles = try await performAdmin { client, config in
-                try await client.profiles(config: config)
-            }
-            guard let profile = profiles.first(where: {
-                $0.isDefault == true
-            }) ?? profiles.first else {
-                throw IdentityBridgeError.failed(
-                    L10n.string("身份名保存失败，请稍后再试。")
-                )
-            }
-            outcome = try await performAdmin { client, config in
-                let document = try await client.profileSoul(
-                    config: config, name: profile.name
-                )
-                let previous = AgentName.resolve(
-                    soulContent: document.content
-                )
-                let replaced = AgentName.hasIdentityTitle(
-                    in: document.content
-                )
-                guard let updated = AgentName.applyingNewName(
-                    name, to: document.content
-                ) else {
-                    throw IdentityBridgeError.failed(
-                        L10n.string("身份名保存失败，请稍后再试。")
-                    )
-                }
-                try await client.updateProfileSoul(
-                    config: config, name: profile.name,
-                    content: updated
-                )
-                return (previousName: previous,
-                        replacedTitle: replaced)
-            }
-        } catch let error as IdentityBridgeError {
-            throw error
-        } catch HermesError.sessionExpired {
-            throw IdentityBridgeError.unauthorized
-        } catch {
-            throw IdentityBridgeError.failed(
-                L10n.string("身份名保存失败，请稍后再试。")
-            )
-        }
-        await reportAgentNameTrace(
-            config: config, name: name,
-            previousName: outcome.previousName,
-            replacedTitle: outcome.replacedTitle
-        )
-    }
-
-    /// 改名留痕自报（§383 包一，best-effort）：
-    /// 五要素与桥 _set_name 自记同形（action=
-    /// identity.set_name、actor=user、target 为
-    /// soul 名位、result 摘要同桥文案式样），
-    /// detail 标 via=app-direct 以别于桥内改名；
-    /// 自报失败不回滚改名——落本地诊断留痕（对
-    /// 齐「留痕不许静默消失」口径的 App 侧等价物）
-    /// 纯原生模式下改名已直写官方 `/api/profiles/{name}/soul`，不再向旧伴生桥写 trace。
-    private func reportAgentNameTrace(
-        config: ServerConfig, name: String,
-        previousName: String, replacedTitle: Bool
-    ) async {}
-
-    /// 改名校验人话（与桥 _validate_new_name 的
-    /// 拒绝文案同义，编辑器经 identityWriteErrorText 呈现）
-    private static func agentNameWriteMessage(
-        _ error: AgentNameWriteError
-    ) -> String {
-        switch error {
-        case .empty:
-            return L10n.string("名字不能为空。")
-        case .tooLong:
-            return L10n.string("名字超过 20 字了。")
-        case .punctuation:
-            return L10n.string("名字不能含句读标点。")
-        case .structural:
-            return L10n.string("这个名字是文档结构词，换一个。")
-        case .illegalCharacter:
-            return L10n.string("名字含非法字符。")
-        }
-    }
-
-    // MARK: - 身份写穿（§253：App 改名/换头像直达服务端单真值）
-    //
-    // 写口共用口径：成功后以服务端回读/仓指针整份
-    // 替换缓存——App 不留第二真值。失败原样抛回编辑
-    // 器呈现（IdentityBridgeError 文案已过 §232 安全
-    // 门）。演示模式无真服务端：只动缓存演示、不发网
-    // 络（与演示数据同性子）。改名面 §383 包一修订：
-    // 改名走 Dashboard 直连写（校验与标题行手术在
-    // Core、与桥规则同口径；留痕经桥 POST /traces
-    // 自报补账）；换头像仍走服务端既有窄口写穿。
-
-    /// App 改名（§253 立口、§383 包一迁 Dashboard 直连写）
-    func renameAgent(to newName: String) async throws {
-        if isDemo {
-            agentProfileStore.applyName(newName, serverUpdatedAt: nil)
-            return
-        }
-        try await writeAgentNameDirect(newName)
-        if let fetched = await fetchResolvedIdentityName() {
-            agentProfileStore.applyName(
-                fetched.name, serverUpdatedAt: fetched.updatedAt
-            )
-        } else {
-            agentProfileStore.applyName(newName, serverUpdatedAt: nil)
-        }
-    }
-
-    /// 换预置头像：本机立刻生效；有身份桥则写穿 Hermes
-    /// 并回读。无桥不挡用户改形象（本地为回落真源）。
-    func selectAvatarPreset(id: String) async throws {
-        let resolved = AgentAvatarPreset.resolve(id: id).id
-        agentProfileStore.applyAvatarFromSync(
-            cache: IdentityAvatarCache(
-                selection: .preset(id: resolved),
-                itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
-            ),
-            imageData: nil
-        )
-        guard let config, !isDemo else { return }
-        do {
-            try await IdentityBridgeClient().addAvatarPreset(
-                config: config, presetID: resolved
-            )
-            await syncAgentAvatarFromBridge(force: true)
-        } catch IdentityBridgeError.noKey {
-            return
-        } catch IdentityBridgeError.unauthorized {
-            throw IdentityBridgeError.unauthorized
-        } catch {
-            // 仓未部署／网络失败：本机已改好，不回滚
-            return
-        }
-    }
-
-    /// 换图片头像：本机立刻生效；有身份桥则写穿 Hermes。
-    func setCustomAvatar(imageData: Data) async throws {
-        guard let jpeg = AgentProfileStore.preparedAvatarJPEG(
-            from: imageData
-        ) else {
-            throw IdentityBridgeError.failed(
-                L10n.string("这张图片读不了，换一张试试。")
-            )
-        }
-        agentProfileStore.applyAvatarFromSync(
-            cache: IdentityAvatarCache(
-                selection: .image(itemID: "local-custom"),
-                itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
-            ),
-            imageData: jpeg
-        )
-        guard let config, !isDemo else { return }
-        do {
-            try await IdentityBridgeClient().addAvatarImage(
-                config: config, imageData: jpeg
-            )
-            await syncAgentAvatarFromBridge(force: true)
-        } catch IdentityBridgeError.noKey {
-            return
-        } catch IdentityBridgeError.unauthorized {
-            throw IdentityBridgeError.unauthorized
-        } catch {
-            return
-        }
-    }
-
-    /// 露脸面头像单一出口：档案解析图（预置/符号盘/
-    /// 自定义图已在存储层收敛成一张）
-    var agentAvatarImage: Image {
-        agentProfileStore.avatarImage
-    }
-
-    /// 当前角色预设 id（一日伴衣橱 / 灵动形象）；相册自定义为 nil
-    var agentCharacterPresetID: String? {
-        switch agentProfileStore.currentAvatarSelection {
-        case .preset(let id):
-            let preset = AgentAvatarPreset.resolve(id: id)
-            return preset.usesLiveAvatar ? preset.id : nil
-        case .custom:
-            return nil
-        case nil:
-            // 未选过也走一日伴 Live，勿落成死静态图
-            return AgentAvatarPreset.defaultID
-        }
-    }
+    var lastAvatarSyncAt: Date?
 
     /// 分享名片域名：只出 host（AgentServerHost 红线
     /// 口径）——读 Keychain 里的服务器地址串当场提取，
@@ -1819,15 +1331,6 @@ final class AppState {
         }
     }
 
-    // MARK: - 模型目录（0.2.2 获取制）
-
-    /// §368 新鲜度门 TTL：300 秒。定档理由（§368.2）：
-    /// 模型目录的变更源最窄——本机写全部走显式失效、
-    /// 不靠 TTL 兜底；服务端侧变更低频且后果轻（目录
-    /// 晚换新，顶栏回退链兜底、已选会话执行不受影响）。
-    /// 仓内先例（身份 30s／伴生探测 60s／名单类 60s）
-    /// 都是变更源更宽的面，不可比照短定
-    static let modelCatalogTTL: TimeInterval = 300
 
     /// §368 载入时刻＋配置键（CronStore 的 hasLoaded/
     /// loadedForConfig 范本再加时刻件，凑成新鲜判定三
@@ -1837,225 +1340,11 @@ final class AppState {
     /// §368 失效代次：写/强制刷新递增；一轮载入只服
     /// 务于它的起始代次——载入期间被失效的轮次，落地
     /// 也不算新鲜
-    private var modelCatalogEpoch = 0
-    private var modelCatalogLoadedEpoch = -1
-    private var modelCatalogAttemptEpoch = -1
+    var modelCatalogEpoch = 0
+    var modelCatalogLoadedEpoch = -1
+    var modelCatalogAttemptEpoch = -1
     /// §368 单飞句柄：并发触发搭同一轮，不各拉各的
-    private var modelCatalogLoadTask: Task<Void, Never>?
-
-    /// §368 目录失效：模型写路径的成功点与强制刷新
-    /// 调用；只动取数时机，目录消费语义一字不变
-    func invalidateModelCatalog() {
-        modelCatalogEpoch += 1
-        modelCatalogLoadedAt = nil
-    }
-
-/// §416 新鲜度普查豁免：§368 已是门同口径（TTL＋配置键＋只许成功落账＋写失效），判定与 epoch/单飞焊死且有专属钉测，机械替换无口径收益（判定表见 DESIGN §416）
-    private var modelCatalogIsFresh: Bool {
-        guard modelCatalogLoadedEpoch == modelCatalogEpoch,
-              modelCatalogLoadedForConfig == config?.baseString,
-              let modelCatalogLoadedAt
-        else { return false }
-        return Date().timeIntervalSince(modelCatalogLoadedAt)
-            < Self.modelCatalogTTL
-    }
-
-    /// 冷口（§368）：新鲜即 0 请求返回；过期/配置键
-    /// 变才起一轮；在飞则搭在飞的一轮
-    func refreshModelCatalog() async {
-        guard phase == .connected else { return }
-        if modelCatalogIsFresh { return }
-        await awaitOneModelCatalogLoad()
-    }
-
-    /// 强制口（§368）：手动刷新/测连通走它——先失效，
-    /// 再确保「失效后的一轮」落地，不许被 TTL 吞、
-    /// 也不许被失效前已在飞的旧轮冒充
-    func refreshModelCatalogForced() async {
-        guard phase == .connected else { return }
-        invalidateModelCatalog()
-        let target = modelCatalogEpoch
-        while modelCatalogLoadedEpoch != target,
-              modelCatalogAttemptEpoch < target {
-            await awaitOneModelCatalogLoad()
-            guard phase == .connected else { return }
-        }
-    }
-
-    /// 起一轮（或搭在飞的一轮）并等它落地；落 stamp
-    /// 只在本轮有应答时（成功口径见 fetchModelCatalog）
-    private func awaitOneModelCatalogLoad() async {
-        if let task = modelCatalogLoadTask {
-            await task.value
-            return
-        }
-        let epochAtStart = modelCatalogEpoch
-        let keyAtStart = config?.baseString
-        modelCatalogAttemptEpoch = epochAtStart
-        let task = Task { @MainActor in
-            let answered = await self.fetchModelCatalog()
-            if answered {
-                self.modelCatalogLoadedAt = Date()
-                self.modelCatalogLoadedForConfig = keyAtStart
-                self.modelCatalogLoadedEpoch = epochAtStart
-            }
-        }
-        modelCatalogLoadTask = task
-        await task.value
-        modelCatalogLoadTask = nil
-    }
-
-    /// 刷新默认模型与可切换目录（0.2.4）：当前值来自
-    /// /api/config；候选只来自上游（ModelCatalog 口径）：
-    /// /api/model/options 优先，为空回落近 30 天用量 ∪
-    /// 当前值；网关 /v1/models 的返回只作别名集用于排除，
-    /// 本身永不进候选（0.2.2 的并集口径是 bug 源头）。
-    /// §368：本函数只管取数与落值，新鲜度门/单飞在
-    /// refreshModelCatalog 两口；返回本轮是否有应答
-    /// （rawConfig 与 modelOptionsRaw 任一成功）——两
-    /// 口全灭（离线）不落 stamp，下次触发照旧重试，
-    /// 失败恢复与修前一致
-    private func fetchModelCatalog() async -> Bool {
-        var answered = false
-        var registryEntries: [ProviderRegistry.Entry] = []
-        let rawResult = try? await performAdmin { client, config in
-            try await client.rawConfig(config: config)
-        }
-        if rawResult != nil { answered = true }
-        if let raw = rawResult, let current = raw["model"]?.stringValue {
-            defaultModel = current
-            // §119 未配模型判定输入：具名服务商的模型
-            // 总数（读到配置才有值；未知时判定不报）
-            registryEntries = ProviderRegistry
-                .entries(from: raw["providers"])
-            providerModelTotal = registryEntries
-                .reduce(0) { $0 + $1.models.count }
-        }
-        var aliases = Set<String>()
-        if let apiKey,
-           let ids = try? await performAdmin({ client, config in
-               try await client.models(config: config, apiKey: apiKey)
-           }) {
-            aliases = Set(ids)
-        }
-        gatewayAliases = aliases
-        var options: [String] = []
-        var optionsRoot: JSONValue?
-        if let root = try? await performAdmin({ client, config in
-            try await client.modelOptionsRaw(config: config)
-        }) {
-            answered = true
-            optionsRoot = root
-            options = ModelCatalog.extractModelIDs(from: root)
-        }
-        var usage: [String] = []
-        if let analytics = try? await performAdmin({ client, config in
-            try await client.modelAnalytics(config: config, days: 30)
-        }) {
-            usage = analytics.models.map(\.model)
-        }
-        let merged = ModelCatalog.candidates(
-            options: options, usage: usage,
-            current: defaultModel, gatewayAliases: aliases
-        )
-        if !merged.isEmpty {
-            availableModels = merged
-        }
-        // §153 B1：顶栏全量分组同源重建（网关组回执
-        // 分组＋注册表具名组）；拼装失败/全空不覆盖
-        // 已有分组（离线保旧清单，与 availableModels
-        // 同纪律）
-        let groups = ChatModelGroups.build(
-            optionsRoot: optionsRoot,
-            providers: registryEntries,
-            gatewayCandidates: merged,
-            defaultModel: defaultModel,
-            gatewayAliases: aliases
-        )
-        if !groups.isEmpty {
-            // §158：隐藏名单过滤只作用于呈现清单——
-            // chatModelGroups 本体保留全量（枢纽模型
-            // 区/恢复名单/默认解析都要拿全量对账），
-            // 选择器消费端过 Core visibleGroups；含默
-            // 认的组结构上不许被滤掉（Core 闸）
-            chatModelGroups = groups
-            // §390 H9：会商组同轮追加——拉到 MoA 配置
-            // 且有预设时在目录尾加「多模型会商」组
-            // （逐请求 provider=moa）；拉不到/无预设
-            // 就不加，不拖垮目录（同拼装失败不覆盖）
-            if !isDemo {
-                let moa = try? await performAdmin { client, config in
-                    try await client.moaConfig(config: config)
-                }
-                if let moa, !moa.presets.isEmpty {
-                    chatModelGroups = groups + [moa.pickerGroup()]
-                }
-            }
-        }
-        // §153 旧全局选择一次性迁移：chatModelID 旧值
-        // 播种给主线会话键（升级不丢用户既有选择）；
-        // 此后旧键只读不写
-        if !isDemo, !legacyChatModelMigrated {
-            legacyChatModelMigrated = true
-            if let legacy = AppPreferences.legacyChatModelID,
-               ChatModels.contains(legacy),
-               sessionModelChoices[Self.sessionModelKey(
-                   serverSessionID: nil, threadID: nil
-               )] == nil {
-                sessionModelChoices[Self.sessionModelKey(
-                    serverSessionID: nil, threadID: nil
-                )] = ChatModelChoice(
-                    model: legacy, providerField: "custom"
-                )
-                persistSessionModelChoices()
-            }
-        }
-        return answered
-    }
-
-    /// 切换服务端默认模型：读全量 config → 只改 model 键 →
-    /// 整包写回（PUT /api/config 既有写接口，演示/单测验证，
-    /// 不对生产执行）
-    func setDefaultModel(_ model: String) async throws {
-        // 写入校验（0.2.4）：不在上游候选集内的值一律拦截，
-        // 不许把网关别名等非法值写进生产配置
-        guard ModelCatalog.isWritable(model, candidates: availableModels) else {
-            throw HermesError.modelNotUpstream(model)
-        }
-        var raw = try await performAdmin { client, config in
-            try await client.rawConfig(config: config)
-        }
-        raw["model"] = .string(model)
-        try await performAdmin { client, config in
-            try await client.updateConfig(config: config, newConfig: raw)
-        }
-        defaultModel = model
-        if !availableModels.contains(model) {
-            availableModels.insert(model, at: 0)
-        }
-        // §368：写后失效——下次触发必真拉（新值已同步
-        // 进内存，失效只影响取数时机）
-        invalidateModelCatalog()
-    }
-
-    /// 设置页在本页内写回 config 后同步内存态（避免两处口径漂移）。
-    /// 网关别名不回填候选（它不是可选的上游模型）。
-    func noteDefaultModel(_ model: String) {
-        defaultModel = model
-        if !availableModels.contains(model), !gatewayAliases.contains(model) {
-            availableModels.insert(model, at: 0)
-        }
-        // §368：本口是写回后的同步口（三处调用全为写
-        // 后），同步内存态的同时失效目录新鲜度
-        invalidateModelCatalog()
-    }
-
-    /// 拉配置摘要（总览旧路径，走统一通道）
-    func configSummary() async throws -> ServerConfigSummary {
-        try await performAdmin { client, config in
-            try await client.configSummary(config: config)
-        }
-    }
+    var modelCatalogLoadTask: Task<Void, Never>?
 
     // MARK: - 断开
 
