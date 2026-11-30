@@ -41,7 +41,8 @@ struct ProfilesView: View {
     @State private var activeName: String?
     @State private var errorMessage: String?
     @State private var isLoading = false
-    @State private var pendingSwitch: ProfileItem?
+    // 287 件六：切换档案是纯切换，确认已摘
+    // （pendingSwitch 状态随之退役）
     @State private var notice: String?
     @State private var showCreateSheet = false
     @State private var showImportSheet = false
@@ -135,24 +136,6 @@ struct ProfilesView: View {
         }
         .refreshable { await load() }
         .task { await load() }
-        .confirmationDialog(
-            "切换档案？",
-            isPresented: Binding(
-                get: { pendingSwitch != nil },
-                set: { if !$0 { pendingSwitch = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("切换到 \(pendingSwitch?.name ?? "")") {
-                if let profile = pendingSwitch {
-                    Task { await switchTo(profile) }
-                }
-                pendingSwitch = nil
-            }
-            Button("取消", role: .cancel) { pendingSwitch = nil }
-        } message: {
-            Text("切换后新的对话将使用该档案的模型、技能与记忆；当前对话不受影响。")
-        }
         .sheet(isPresented: $showCreateSheet) {
             CreateProfileSheet(existingNames: profiles.map(\.name)) { name, cloneFrom in
                 await createProfile(name: name, cloneFrom: cloneFrom)
@@ -185,22 +168,21 @@ struct ProfilesView: View {
                 }
             )
         }
-        .confirmationDialog(
-            "删除档案？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { deleteTarget != nil },
                 set: { if !$0 { deleteTarget = nil } }
             ),
-            titleVisibility: .visible,
-            presenting: deleteTarget
-        ) { profile in
-            Button("删除", role: .destructive) {
+            title: "删除档案？",
+            message: deleteTarget.map {
+                "将删除档案「\($0.name)」的配置与记忆，此操作不可恢复。"
+            },
+            actionTitle: "删除"
+        ) {
+            if let profile = deleteTarget {
                 Task { await deleteProfile(profile) }
-                deleteTarget = nil
             }
-            Button("取消", role: .cancel) { deleteTarget = nil }
-        } message: { profile in
-            Text("将删除档案「\(profile.name)」的配置与记忆，此操作不可恢复。")
+            deleteTarget = nil
         }
     }
 
@@ -209,7 +191,7 @@ struct ProfilesView: View {
         return HStack(spacing: OneDayMetrics.spacingSM) {
             Button {
                 if !isActive {
-                    pendingSwitch = profile
+                    Task { await switchTo(profile) }
                 }
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
@@ -277,7 +259,7 @@ struct ProfilesView: View {
             }
             if !isActive {
                 Button("切换到此档案") {
-                    pendingSwitch = profile
+                    Task { await switchTo(profile) }
                 }
             }
             Button("导出档案包") {

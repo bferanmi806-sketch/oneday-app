@@ -171,24 +171,21 @@ struct CommandGrantsSection: View {
         } header: {
             Text("命令授权")
         }
-        .confirmationDialog(
-            "撤销这条命令授权？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { revokeTarget != nil },
                 set: { if !$0 { revokeTarget = nil } }
             ),
-            titleVisibility: .visible,
-            presenting: revokeTarget
-        ) { entry in
-            Button("撤销授权", role: .destructive) {
+            title: "撤销这条命令授权？",
+            message: revokeTarget.map {
+                "撤销后，「\($0.scopeLabel)」这类命令会重新逐条等你审批。"
+            },
+            actionTitle: "撤销"
+        ) {
+            if let entry = revokeTarget {
                 Task { await store.revoke(entry, appState: appState) }
-                revokeTarget = nil
             }
-            Button("取消", role: .cancel) {
-                revokeTarget = nil
-            }
-        } message: { entry in
-            Text("撤销后，「\(entry.scopeLabel)」这类命令会重新逐条等你审批。")
+            revokeTarget = nil
         }
     }
 

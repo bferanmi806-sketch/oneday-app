@@ -495,17 +495,13 @@ struct HubSkillDetailView: View {
         .navigationTitle(skill.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadPreview() }
-        .confirmationDialog(
-            "卸载这个技能？",
+        .confirmAlert(
             isPresented: $confirmUninstall,
-            titleVisibility: .visible
+            title: "卸载这个技能？",
+            message: "卸载后智能体将不能再用这个技能，随时可以重新安装。",
+            actionTitle: "卸载"
         ) {
-            Button("卸载", role: .destructive) {
-                Task { await uninstall() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("卸载后智能体将不能再用这个技能，随时可以重新安装。")
+            Task { await uninstall() }
         }
     }
 

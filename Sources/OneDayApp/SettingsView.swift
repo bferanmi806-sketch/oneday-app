@@ -268,17 +268,13 @@ struct SettingsView: View {
             }
             // §496：断开行已迁当前服务器页，本确认框
             // 只余搜索 activate(.disconnect) 路径在用
-            .confirmationDialog(
-                "断开连接？",
+            .confirmAlert(
                 isPresented: $showDisconnectConfirm,
-                titleVisibility: .visible
+                title: "断开连接？",
+                message: "将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。",
+                actionTitle: "断开"
             ) {
-                Button("断开连接", role: .destructive) {
-                    appState.disconnect()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。")
+                appState.disconnect()
             }
         }
         .fullscreenPopBridge()

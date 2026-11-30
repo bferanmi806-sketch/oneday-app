@@ -126,17 +126,13 @@ struct ServerDetailView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .confirmationDialog(
-            "断开连接？",
+        .confirmAlert(
             isPresented: $showDisconnectConfirm,
-            titleVisibility: .visible
+            title: "断开连接？",
+            message: "将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。",
+            actionTitle: "断开"
         ) {
-            Button("断开连接", role: .destructive) {
-                appState.disconnect()
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。")
+            appState.disconnect()
         }
         .navigationTitle("当前服务器")
         .navigationBarTitleDisplayMode(.inline)

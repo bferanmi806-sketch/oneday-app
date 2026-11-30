@@ -139,25 +139,22 @@ struct IdeasView: View {
                     .presentationCornerRadius(28)
                 }
             }
-            .confirmationDialog(
-                "删除这个点子？",
+            .confirmAlert(
                 isPresented: Binding(
                     get: { deleteCandidate != nil },
                     set: { if !$0 { deleteCandidate = nil } }
                 ),
-                titleVisibility: .visible,
-                presenting: deleteCandidate
-            ) { idea in
-                Button("删除点子", role: .destructive) {
+                title: "删除这个点子？",
+                message: "只删点子本身；已经转成的任务不会受影响。此操作无法撤销。",
+                actionTitle: "删除"
+            ) {
+                if let idea = deleteCandidate {
                     // 触感矩阵（规格 §2.3）：删除确认
                     // 落锤＝impact heavy；删除成功后不
                     // 再叠 success（同一因果链只震一次）
                     Haptics.impact(.heavy)
                     Task { await store.delete(appState: appState, idea: idea) }
                 }
-                Button("取消", role: .cancel) {}
-            } message: { _ in
-                Text("只删点子本身；已经转成的任务不会受影响。")
             }
             // §470：详情每次打开回默认档（上一回拖到
             // 大档不带进下一回，默认半屏是裁定口径）
@@ -589,34 +586,30 @@ struct IdeaDetailView: View {
             await store.loadIfNeeded(appState: appState)
         }
         .background(Palette.pageBG)
-        .confirmationDialog(
-            "删除这个点子？",
+        .confirmAlert(
             isPresented: $confirmDelete,
-            titleVisibility: .visible
+            title: "删除这个点子？",
+            message: "只删点子本身；已经转成的任务不会受影响。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除点子", role: .destructive) {
-                // 触感矩阵（规格 §2.3）：删除确认落锤
-                // ＝impact heavy；删除成功后不再叠
-                // success（同一因果链只震一次）
-                Haptics.impact(.heavy)
-                if let idea {
-                    Task {
-                        await store.delete(
-                            appState: appState, idea: idea
-                        )
-                        // 删成（回读确认不在列表）才退页；
-                        // 失败留在本页看 notes 的原因
-                        if !store.ideas.contains(
-                            where: { $0.id == idea.id }
-                        ) {
-                            dismiss()
-                        }
+            // 触感矩阵（规格 §2.3）：删除确认落锤
+            // ＝impact heavy；删除成功后不再叠
+            // success（同一因果链只震一次）
+            Haptics.impact(.heavy)
+            if let idea {
+                Task {
+                    await store.delete(
+                        appState: appState, idea: idea
+                    )
+                    // 删成（回读确认不在列表）才退页；
+                    // 失败留在本页看 notes 的原因
+                    if !store.ideas.contains(
+                        where: { $0.id == idea.id }
+                    ) {
+                        dismiss()
                     }
                 }
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只删点子本身；已经转成的任务不会受影响。")
         }
         // §459：建为例行走既有 cron 创建面（预填点子
         // 标题/正文，用户在面里定计划）；建成回执带

@@ -138,25 +138,19 @@ struct SkillsView: View {
                 launchAIInstallSideChat(prompt: prompt)
             }
         }
-        .confirmationDialog(
-            confirmDeleteSkill.map { "删除技能「\($0.name)」？" } ?? "删除技能？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDeleteSkill != nil },
                 set: { if !$0 { confirmDeleteSkill = nil } }
             ),
-            titleVisibility: .visible
+            title: confirmDeleteSkill.map { "删除技能「\($0.name)」？" } ?? "删除技能？",
+            message: "删除后 Hermes 将不再加载此技能，可随时在「可安装」中重新安装。",
+            actionTitle: "删除"
         ) {
-            Button("确认删除", role: .destructive) {
-                if let target = confirmDeleteSkill {
-                    confirmDeleteSkill = nil
-                    Task { await deleteSkill(target) }
-                }
-            }
-            Button("取消", role: .cancel) {
+            if let target = confirmDeleteSkill {
                 confirmDeleteSkill = nil
+                Task { await deleteSkill(target) }
             }
-        } message: {
-            Text("删除后 Hermes 将不再加载此技能，可随时在「可安装」中重新安装。")
         }
         .task {
             await loadAll(forceRefresh: false)
@@ -1247,17 +1241,13 @@ struct SkillDetailView: View {
         .appToast($notice)
         .navigationTitle(skill.name)
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            "删除技能「\(skill.name)」？",
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: "删除技能「\(skill.name)」？",
+            message: "删除后 Hermes 将不再加载此技能，可随时重新安装。",
+            actionTitle: "删除"
         ) {
-            Button("确认删除", role: .destructive) {
-                Task { await deleteSelf() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后 Hermes 将不再加载此技能，可随时重新安装。")
+            Task { await deleteSelf() }
         }
         .task { await load() }
     }

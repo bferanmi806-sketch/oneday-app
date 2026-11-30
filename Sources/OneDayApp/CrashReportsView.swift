@@ -145,18 +145,14 @@ struct CrashReportsView: View {
                 .disabled(records.isEmpty)
             }
         }
-        .confirmationDialog(
-            "清空全部本机崩溃报告？",
+        .confirmAlert(
             isPresented: $showClearConfirm,
-            titleVisibility: .visible
+            title: "清空全部本机崩溃报告？",
+            message: "只清这台手机上的报告副本，不影响服务端已上报的记录。",
+            actionTitle: "清空"
         ) {
-            Button("清空", role: .destructive) {
-                CrashReportStore.shared.clear()
-                refreshTick += 1
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只清这台手机上的报告副本，不影响服务端已上报的记录。")
+            CrashReportStore.shared.clear()
+            refreshTick += 1
         }
     }
 

@@ -439,10 +439,9 @@ struct ChatBottomBarView: View {
         // （RewindTurnSlicing.roundsAfter 呈现时刻现
         // 算）、文案明示不可恢复；取消回编辑态、发送
         // 舱一字不动
-        .confirmationDialog(
+        .alert(
             "编辑这条消息？",
-            isPresented: editConfirmPresented,
-            titleVisibility: .visible
+            isPresented: editConfirmPresented
         ) {
             Button("发送并删除之后内容", role: .destructive) {
                 onConfirmEditSend()

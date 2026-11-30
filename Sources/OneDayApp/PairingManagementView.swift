@@ -89,45 +89,38 @@ struct PairingManagementView: View {
                 operations: operations, serverBase: serverBase
             )
         }
-        .confirmationDialog(
-            "撤销这个用户的批准？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { revokeTarget != nil },
                 set: { if !$0 { revokeTarget = nil } }
             ),
-            titleVisibility: .visible,
-            presenting: revokeTarget
-        ) { entry in
-            Button("撤销批准", role: .destructive) {
+            title: "撤销这个用户的批准？",
+            message: revokeTarget.map {
+                "撤销后，\($0.userName.isEmpty ? $0.userID : $0.userName) 将不能再和网关对话，需要重新申请配对。"
+            },
+            actionTitle: "撤销"
+        ) {
+            if let entry = revokeTarget {
                 Task {
                     await store.revoke(
                         entry, operations: operations,
                         serverBase: serverBase
                     )
                 }
-                revokeTarget = nil
             }
-            Button("取消", role: .cancel) {
-                revokeTarget = nil
-            }
-        } message: { entry in
-            Text("撤销后，\(entry.userName.isEmpty ? entry.userID : entry.userName) 将不能再和网关对话，需要重新申请配对。")
+            revokeTarget = nil
         }
-        .confirmationDialog(
-            "清空全部待批申请？",
+        .confirmAlert(
             isPresented: $showClearConfirm,
-            titleVisibility: .visible
+            title: "清空全部待批申请？",
+            message: "会清掉所有平台的待批申请（不分平台），已批准的用户不受影响。",
+            actionTitle: "清空"
         ) {
-            Button("全部清空", role: .destructive) {
-                Task {
-                    await store.clearPending(
-                        operations: operations, serverBase: serverBase
-                    )
-                }
+            Task {
+                await store.clearPending(
+                    operations: operations, serverBase: serverBase
+                )
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("会清掉所有平台的待批申请（不分平台），已批准的用户不受影响。")
         }
     }
 

@@ -140,24 +140,19 @@ struct CronJobsView: View {
                 Task { await store.refresh() }
             }
         }
-        .confirmationDialog(
-            "删除这个定时任务？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { swipeDeleteJob != nil },
                 set: { if !$0 { swipeDeleteJob = nil } }
             ),
-            titleVisibility: .visible
+            title: "删除这个定时任务？",
+            message: "任务与它的计划将被删除，运行记录保留在服务端会话里。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let job = swipeDeleteJob {
-                    Task { await swipeDelete(job) }
-                }
+            if let job = swipeDeleteJob {
+                Task { await swipeDelete(job) }
             }
-            Button("取消", role: .cancel) {
-                swipeDeleteJob = nil
-            }
-        } message: {
-            Text("任务与它的计划将被删除，运行记录保留在服务端会话里。")
+            swipeDeleteJob = nil
         }
         .refreshable { await store.refresh() }
         .task { await store.loadIfNeeded() }
@@ -376,17 +371,13 @@ struct CronJobDetailView: View {
                 Task { await reloadJob() }
             }
         }
-        .confirmationDialog(
-            "删除这个定时任务？",
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: "删除这个定时任务？",
+            message: "任务与它的计划将被删除，运行记录保留在服务端会话里。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                Task { await deleteJob() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("任务与它的计划将被删除，运行记录保留在服务端会话里。")
+            Task { await deleteJob() }
         }
     }
 

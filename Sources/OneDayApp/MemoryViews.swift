@@ -182,10 +182,12 @@ struct MemoryAdvancedView: View {
                 }
             }
             .refreshable { await reload() }
-            .confirmationDialog(
+            // 287 件六：两段都换系统 .alert——第一段
+            // 三选一用多钮承载，第二段走统一确认封装
+            // （标题按范围点名对象，不再用「确认清空？」）
+            .alert(
                 "选择要清空的范围",
-                isPresented: $showClearOptions,
-                titleVisibility: .visible
+                isPresented: $showClearOptions
             ) {
                 Button("清空全部记忆与档案", role: .destructive) {
                     resetTarget = "all"
@@ -198,26 +200,34 @@ struct MemoryAdvancedView: View {
                 }
                 Button("取消", role: .cancel) {}
             }
-            .confirmationDialog(
-                "确认清空？",
+            .confirmAlert(
                 isPresented: Binding(
                     get: { resetTarget != nil },
                     set: { if !$0 { resetTarget = nil } }
                 ),
-                titleVisibility: .visible
+                title: resetTitle,
+                message: resetDescription,
+                actionTitle: "清空"
             ) {
-                Button("确认清空", role: .destructive) {
-                    if let target = resetTarget {
-                        Task { await reset(target) }
-                    }
-                    resetTarget = nil
+                if let target = resetTarget {
+                    Task { await reset(target) }
                 }
-                Button("取消", role: .cancel) { resetTarget = nil }
-            } message: {
-                Text(resetDescription)
+                resetTarget = nil
             }
         }
         .fullscreenPopBridge()
+    }
+
+    /// 清空确认标题（287 件六）：按所选范围点名对象
+    private var resetTitle: String {
+        switch resetTarget {
+        case "memory":
+            return "清空长期记忆？"
+        case "user":
+            return "清空用户档案？"
+        default:
+            return "清空全部记忆与档案？"
+        }
     }
 
     private var resetDescription: String {
@@ -393,7 +403,8 @@ struct MemoryProviderConfigView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var isSwitching = false
-    @State private var showSwitchConfirm = false
+    // 287 件六：切换记忆提供方是纯切换，确认已摘
+    // （showSwitchConfirm 状态随之退役）
     @State private var toast: AppToast?
 
     var body: some View {
@@ -431,18 +442,6 @@ struct MemoryProviderConfigView: View {
         .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)
         .task { await load() }
-        .confirmationDialog(
-            "切换记忆提供方？",
-            isPresented: $showSwitchConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("切换到 \(provider.name)") {
-                Task { await switchProvider() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("切换后新的对话将使用 \(provider.name) 读写长期记忆；已有记忆文件不删除。")
-        }
     }
 
     @ViewBuilder
@@ -461,7 +460,7 @@ struct MemoryProviderConfigView: View {
         if !isActive {
             Section {
                 Button(isSwitching ? "切换中…" : "切换为当前提供方") {
-                    showSwitchConfirm = true
+                    Task { await switchProvider() }
                 }
                 .buttonStyle(.odPrimary)
                 .disabled(isSwitching)

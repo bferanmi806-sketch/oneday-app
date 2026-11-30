@@ -58,23 +58,19 @@ struct MonitorDetailView: View {
             await store.load(appState: appState)
             await store.loadChanges(appState: appState, monitorID: monitorID)
         }
-        .confirmationDialog(
-            "删除这条监测？",
+        .confirmAlert(
             isPresented: $confirmingDelete,
-            titleVisibility: .visible
+            title: "删除这条监测？",
+            message: "删除后，它的变化记录也会一并删掉。",
+            actionTitle: "删除"
         ) {
-            Button("删除监测", role: .destructive) {
-                Task {
-                    if await store.delete(
-                        appState: appState, monitorID: monitorID
-                    ) {
-                        dismiss()
-                    }
+            Task {
+                if await store.delete(
+                    appState: appState, monitorID: monitorID
+                ) {
+                    dismiss()
                 }
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后，它的变化记录也会一并删掉。")
         }
     }
 

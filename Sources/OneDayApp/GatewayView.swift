@@ -100,7 +100,13 @@ struct GatewayView: View {
                     .disabled(isActing)
 
                     Button(role: running ? .destructive : nil) {
-                        pendingAction = running ? "stop" : "start"
+                        // 287 件六：启动是纯开启动作，摘确
+                        // 认直接执行；停止仍走确认框
+                        if running {
+                            pendingAction = "stop"
+                        } else {
+                            Task { await perform("start") }
+                        }
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             SettingsRowIcon(

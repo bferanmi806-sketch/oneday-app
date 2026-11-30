@@ -1002,18 +1002,14 @@ struct FileChip: View {
         .sheet(item: $shareItem) { item in
             FileShareSheet(url: item.url)
         }
-        .confirmationDialog(
-            "删除「\(name)」？",
+        .confirmAlert(
             isPresented: $deletePending,
-            titleVisibility: .visible
+            title: "删除「\(name)」？",
+            message: "删除后无法恢复。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                Haptics.impact(.heavy)
-                Task { await deleteFile() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后无法恢复。")
+            Haptics.impact(.heavy)
+            Task { await deleteFile() }
         }
     }
 
