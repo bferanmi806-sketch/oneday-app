@@ -128,7 +128,7 @@ struct ConnectorsView: View {
     }
 
     private var filteredDevices: [DeviceSourceDescriptor] {
-        let roster = DeviceSourceDirectory.roster
+        let roster = DeviceSourceDirectory.connectorRoster
         guard !trimmedQuery.isEmpty else { return roster }
         let needle = trimmedQuery.lowercased()
         return roster.filter { descriptor in
@@ -485,7 +485,7 @@ struct ConnectorsView: View {
     }
 
     private var devicesSection: some View {
-        let visibleDevices = trimmedQuery.isEmpty ? Array(filteredDevices.prefix(5)) : filteredDevices
+        let visibleDevices = trimmedQuery.isEmpty ? Array(filteredDevices.prefix(6)) : filteredDevices
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -493,7 +493,7 @@ struct ConnectorsView: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer()
-                if filteredDevices.count > 5 && trimmedQuery.isEmpty {
+                if filteredDevices.count > 6 && trimmedQuery.isEmpty {
                     NavigationLink {
                         ConnectorDevicesDetailView(devices: filteredDevices)
                     } label: {

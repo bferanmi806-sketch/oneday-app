@@ -2,10 +2,11 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 首次登录渐进式引导流（Progressive Onboarding）：
-/// 1. 权限预热（日历 → 待办提醒 → 位置 → 照片 → 通知），一步一进度，授权或拒绝均平滑推进；
-/// 2. 模型配置与连通性实测（已配好自动亮绿灯可实测，未配好支持就地添加服务商并验证）；
-/// 3. 完成后触发首聊惊艳流（自动新建「初次见面」旁聊）。
+/// 首次登录渐进式激活漏斗（Progressive Onboarding + Permission Priming）：
+/// - 视觉：沿用 OneDay 暖色日轮氛围、柔和光晕、分段胶囊进度条、单色线性 SF Symbols、大留白；
+/// - 动效：居中柔呼吸徽章、步进非对称弹簧切换、授权成功瞬间绿色对勾脉动确认；
+/// - 触感：授权成功 `.success`、跳过/切步 `.selection`、回退 `.light`；
+/// - 闭环：权限预热（日历 → 待办提醒 → 位置 → 照片 → 通知）→ 模型自动探活/就地配置 → 自动开启「初次见面」旁聊。
 struct FirstRunOnboardingView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,15 +17,25 @@ struct FirstRunOnboardingView: View {
     @State private var machine = FirstRunOnboardingMachine()
     @State private var permissionStates: [DeviceSourceID: DevicePermissionState] = [:]
     @State private var isRequestingPermission = false
+    /// 刚授权成功时的瞬时绿色对勾庆祝态（450ms 后平滑切下一步）
+    @State private var justGrantedStep: FirstRunStep?
+    /// 英雄徽章弹跳触发计数
+    @State private var heroBounceTick = 0
+    /// 柔和呼吸光晕开关
+    @State private var haloBreathing = false
+    /// 步进方向（控制非对称滑入/滑出方向）
+    @State private var isMovingBackward = false
 
     // 模型配置与探活状态
     @State private var modelStore = ModelManagementStore()
     @State private var showProviderEditor = false
     @State private var isTestingModel = false
+    @State private var hasAutoProbedModel = false
     @State private var modelTestOutcome: ProviderConnectionOutcome?
     @State private var modelVerifiedOK = false
 
     private static let brandAccent = Color(red: 0.769, green: 0.361, blue: 0.149)
+    private static let emeraldAccent = Color(hex: 0x248A3D)
 
     private var agentName: String {
         let name = appState.agentDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -53,11 +64,11 @@ struct FirstRunOnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topProgressBar
-                .padding(.top, OneDayMetrics.spacingS)
+            topProgressHeader
+                .padding(.top, OneDayMetrics.spacingXS)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingL) {
+                VStack(spacing: OneDayMetrics.spacingL) {
                     if machine.currentStep.isPermissionStep {
                         permissionStepContent(machine.currentStep)
                             .id(machine.currentStep.id)
@@ -68,29 +79,47 @@ struct FirstRunOnboardingView: View {
                             .transition(stepTransition)
                     }
                 }
-                .padding(.top, OneDayMetrics.spacingXL)
-                .padding(.bottom, OneDayMetrics.spacingXXL)
+                .padding(.top, OneDayMetrics.spacingL)
+                .padding(.bottom, OneDayMetrics.spacingXL)
             }
             .scrollIndicators(.hidden)
 
             bottomActionDock
                 .padding(.top, OneDayMetrics.spacingS)
-                .padding(.bottom, OneDayMetrics.spacingM)
+                .padding(.bottom, OneDayMetrics.spacingL)
         }
         .animation(
             MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
             value: machine.currentIndex
         )
+        .onAppear {
+            if !reduceMotion {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    haloBreathing = true
+                }
+            }
+        }
         .task {
             await refreshAllPermissionStates()
             await modelStore.load(appState: appState)
+        }
+        .onChange(of: machine.currentStep) { _, newStep in
+            heroBounceTick += 1
+            if newStep == .modelSetup, !hasAutoProbedModel {
+                hasAutoProbedModel = true
+                Task {
+                    await modelStore.load(appState: appState)
+                    if hasConfiguredModels {
+                        await runLiveModelTest(silentHaptics: true)
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showProviderEditor) {
             ProviderEditorView(store: modelStore) { added in
                 guard added else { return }
                 Task {
                     await modelStore.load(appState: appState, forceCatalog: true)
-                    // 新添加服务商后，如果尚无默认模型，自动把第一条模型设为默认并立即测通
                     if modelStore.defaultAssignment?.model == nil,
                        let newest = modelStore.userProviders.last,
                        let firstModel = newest.models.first {
@@ -100,20 +129,21 @@ struct FirstRunOnboardingView: View {
                             appState: appState
                         )
                     }
-                    await runLiveModelTest()
+                    await runLiveModelTest(silentHaptics: false)
                 }
             }
         }
     }
 
-    // MARK: - 顶部线性进度条
+    // MARK: - 顶部：返回 + 步数 + 分段胶囊进度条
 
-    private var topProgressBar: some View {
+    private var topProgressHeader: some View {
         VStack(spacing: OneDayMetrics.spacingS) {
             HStack(spacing: OneDayMetrics.spacingS) {
                 if machine.currentIndex > 0 {
                     Button {
                         Haptics.light()
+                        isMovingBackward = true
                         machine.goBack()
                     } label: {
                         Image(systemName: "chevron.left")
@@ -137,19 +167,24 @@ struct FirstRunOnboardingView: View {
 
                 Spacer(minLength: 0)
 
-                Text(machine.stepCounterText)
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                Text(L10n.format(
+                    "第 %lld 步 · 共 %lld 步",
+                    Int64(machine.currentIndex + 1),
+                    Int64(machine.steps.count)
+                ))
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(Palette.inkSecondary)
 
                 Spacer(minLength: 0)
 
                 if machine.currentStep.isPermissionStep {
                     Button {
-                        Haptics.light()
+                        Haptics.selection()
+                        isMovingBackward = false
                         machine.skipToModelSetup()
                     } label: {
                         Text("跳过权限")
-                            .font(.callout.weight(.medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.inkSecondary)
                             .frame(minHeight: OneDayMetrics.minTapTarget)
                     }
@@ -163,58 +198,119 @@ struct FirstRunOnboardingView: View {
                 }
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
+            // 分段胶囊进度条（每一步清晰可见，已完成实心、当前高亮微扩、未到浅底）
+            HStack(spacing: 6) {
+                ForEach(Array(machine.steps.enumerated()), id: \.element.id) { idx, _ in
+                    let isCompleted = idx < machine.currentIndex
+                    let isCurrent = idx == machine.currentIndex
                     Capsule(style: .continuous)
-                        .fill(Palette.ink.opacity(0.08))
-                    Capsule(style: .continuous)
-                        .fill(Self.brandAccent)
-                        .frame(width: max(12, geo.size.width * machine.progress))
+                        .fill(
+                            isCompleted || isCurrent
+                                ? Self.brandAccent.opacity(isCurrent ? 1.0 : 0.55)
+                                : Palette.ink.opacity(colorScheme == .dark ? 0.14 : 0.08)
+                        )
+                        .frame(height: isCurrent ? 5.5 : 4.5)
+                        .animation(
+                            MotionTokens.resolved(
+                                .spring(response: 0.36, dampingFraction: 0.82),
+                                reduceMotion: reduceMotion
+                            ),
+                            value: machine.currentIndex
+                        )
                 }
             }
-            .frame(height: 5)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.format("引导进度 %@", machine.stepCounterText))
         }
     }
 
-    // MARK: - 权限预热单步页（一步一卡，授权/拒绝均推进）
+    // MARK: - 权限预热单步页（居中呼吸徽章 + 极简价值卡片）
 
     private func permissionStepContent(_ step: FirstRunStep) -> some View {
         let state = currentPermissionState(for: step)
-        return VStack(alignment: .leading, spacing: OneDayMetrics.spacingL) {
-            HStack(spacing: OneDayMetrics.spacingM) {
-                Image(systemName: step.symbol)
-                    .font(.system(size: 26, weight: .regular))
-                    .foregroundStyle(Self.brandAccent)
-                    .frame(width: 58, height: 58)
-                    .background(
-                        Self.brandAccent.opacity(colorScheme == .dark ? 0.18 : 0.10),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let showingGrantedCelebration = (justGrantedStep == step) || state.isUsable
+
+        return VStack(spacing: OneDayMetrics.spacingL) {
+            // 居中柔和呼吸光晕 + 图标徽章
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                (showingGrantedCelebration ? Color(hex: 0x34C759) : Self.brandAccent)
+                                    .opacity(colorScheme == .dark ? 0.24 : 0.18),
+                                Color.clear,
+                            ],
+                            center: .center,
+                            startRadius: 8,
+                            endRadius: 68
+                        )
+                    )
+                    .frame(width: 136, height: 136)
+                    .scaleEffect(haloBreathing && !reduceMotion ? 1.08 : 0.96)
+                    .animation(
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: 2.6).repeatForever(autoreverses: true),
+                        value: haloBreathing
                     )
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(step.title())
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Self.brandAccent)
-                        permissionStatusPill(state)
-                    }
-                    Text(step.headline(agentName: agentName))
-                        .font(.title2.weight(.bold))
-                        .tracking(-0.3)
-                        .foregroundStyle(Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(
+                            Palette.surface.opacity(colorScheme == .dark ? 0.85 : 0.96)
+                        )
+                        .frame(width: 78, height: 78)
+                        .shadow(
+                            color: (showingGrantedCelebration ? Color(hex: 0x34C759) : Self.brandAccent)
+                                .opacity(colorScheme == .dark ? 0.18 : 0.14),
+                            radius: 16,
+                            y: 6
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(
+                                    (showingGrantedCelebration ? Color(hex: 0x34C759) : Self.brandAccent)
+                                        .opacity(0.22),
+                                    lineWidth: 1
+                                )
+                        }
+
+                    Image(systemName: showingGrantedCelebration ? "checkmark" : step.symbol)
+                        .font(.system(size: 30, weight: showingGrantedCelebration ? .semibold : .regular))
+                        .foregroundStyle(showingGrantedCelebration ? Self.emeraldAccent : Self.brandAccent)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: heroBounceTick)
                 }
             }
+            .frame(height: 122)
 
-            Text(step.detail())
-                .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: OneDayMetrics.spacingS) {
+                HStack(spacing: 8) {
+                    Text(step.title())
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Self.brandAccent)
+                    permissionStatusPill(state, celebrated: justGrantedStep == step)
+                }
 
+                Text(step.headline(agentName: agentName))
+                    .font(.title2.weight(.bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(step.detail())
+                    .font(.callout)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, OneDayMetrics.spacingS)
+            }
+
+            // 两条精炼用途卡（苹果 Permission Priming 黄金定额）
             VStack(spacing: 0) {
                 let benefits = step.benefits()
                 ForEach(Array(benefits.enumerated()), id: \.offset) { index, item in
@@ -225,9 +321,13 @@ struct FirstRunOnboardingView: View {
                         Image(systemName: item.symbol)
                             .font(.system(size: 16, weight: .regular))
                             .foregroundStyle(Self.brandAccent)
-                            .frame(width: 24, alignment: .center)
-                            .padding(.top, 2)
+                            .frame(width: 26, height: 26)
+                            .background(
+                                Self.brandAccent.opacity(colorScheme == .dark ? 0.16 : 0.09),
+                                in: Circle()
+                            )
                             .accessibilityHidden(true)
+
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.title)
                                 .font(.callout.weight(.semibold))
@@ -235,39 +335,47 @@ struct FirstRunOnboardingView: View {
                             Text(item.detail)
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
+                                .lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(OneDayMetrics.spacingM)
+                    .padding(.horizontal, OneDayMetrics.spacingM)
+                    .padding(.vertical, 14)
                 }
             }
             .background(
-                Palette.surface.opacity(colorScheme == .dark ? 0.65 : 0.92),
-                in: RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.75)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
-    private func permissionStatusPill(_ state: DevicePermissionState) -> some View {
-        if state.isUsable {
-            Text("已开启")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color(hex: 0x248A3D))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Color(hex: 0x34C759).opacity(0.14), in: Capsule())
+    private func permissionStatusPill(_ state: DevicePermissionState, celebrated: Bool) -> some View {
+        if celebrated || state.isUsable {
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                Text(celebrated ? "已开启，记住了" : "已开启")
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Self.emeraldAccent)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color(hex: 0x34C759).opacity(0.14), in: Capsule())
+            .transition(.scale.combined(with: .opacity))
         } else if state == .denied || state == .restricted {
             Text("系统未开启")
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(Palette.inkSecondary)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 2)
+                .padding(.vertical, 3)
                 .background(Palette.ink.opacity(0.06), in: Capsule())
         }
     }
@@ -275,68 +383,115 @@ struct FirstRunOnboardingView: View {
     // MARK: - 模型配置与连通性实测步
 
     private var modelSetupStepContent: some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingL) {
-            HStack(spacing: OneDayMetrics.spacingM) {
-                Image(systemName: "cpu")
-                    .font(.system(size: 26, weight: .regular))
-                    .foregroundStyle(Self.brandAccent)
-                    .frame(width: 58, height: 58)
-                    .background(
-                        Self.brandAccent.opacity(colorScheme == .dark ? 0.18 : 0.10),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        VStack(spacing: OneDayMetrics.spacingL) {
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                (modelVerifiedOK ? Color(hex: 0x34C759) : Self.brandAccent)
+                                    .opacity(colorScheme == .dark ? 0.24 : 0.18),
+                                Color.clear,
+                            ],
+                            center: .center,
+                            startRadius: 8,
+                            endRadius: 68
+                        )
+                    )
+                    .frame(width: 136, height: 136)
+                    .scaleEffect(haloBreathing && !reduceMotion ? 1.08 : 0.96)
+                    .animation(
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: 2.6).repeatForever(autoreverses: true),
+                        value: haloBreathing
                     )
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("最后一步")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Self.brandAccent)
-                    Text(FirstRunStep.modelSetup.headline(agentName: agentName))
-                        .font(.title2.weight(.bold))
-                        .tracking(-0.3)
-                        .foregroundStyle(Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(Palette.surface.opacity(colorScheme == .dark ? 0.85 : 0.96))
+                        .frame(width: 78, height: 78)
+                        .shadow(
+                            color: (modelVerifiedOK ? Color(hex: 0x34C759) : Self.brandAccent)
+                                .opacity(colorScheme == .dark ? 0.18 : 0.14),
+                            radius: 16,
+                            y: 6
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(
+                                    (modelVerifiedOK ? Color(hex: 0x34C759) : Self.brandAccent)
+                                        .opacity(0.22),
+                                    lineWidth: 1
+                                )
+                        }
+
+                    Image(systemName: modelVerifiedOK ? "checkmark.seal.fill" : "cpu")
+                        .font(.system(size: 30, weight: .regular))
+                        .foregroundStyle(modelVerifiedOK ? Self.emeraldAccent : Self.brandAccent)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: heroBounceTick)
                 }
             }
+            .frame(height: 122)
 
-            Text(FirstRunStep.modelSetup.detail())
-                .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: OneDayMetrics.spacingS) {
+                Text("最后一步")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Self.brandAccent)
 
-            // 当前模型状态卡
+                Text(FirstRunStep.modelSetup.headline(agentName: agentName))
+                    .font(.title2.weight(.bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.center)
+
+                Text(FirstRunStep.modelSetup.detail())
+                    .font(.callout)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .padding(.horizontal, OneDayMetrics.spacingS)
+            }
+
+            // 模型状态与实测卡
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(
-                        systemName: hasConfiguredModels
-                            ? (modelVerifiedOK ? "checkmark.seal.fill" : "sparkles")
-                            : "exclamationmark.circle"
+                        systemName: modelVerifiedOK
+                            ? "checkmark.circle.fill"
+                            : (hasConfiguredModels ? "sparkles" : "exclamationmark.circle")
                     )
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(
                         modelVerifiedOK
-                            ? Color(hex: 0x34C759)
+                            ? Self.emeraldAccent
                             : (hasConfiguredModels ? Self.brandAccent : Palette.inkSecondary)
                     )
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(hasConfiguredModels ? "已检测到可用模型" : "尚未配置对话模型")
-                            .font(.callout.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                        Text(
+                            modelVerifiedOK
+                                ? "模型已就绪 · 连接畅通"
+                                : (hasConfiguredModels ? "已检测到可用模型" : "尚未配置对话模型")
+                        )
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+
                         if let activeModelDisplayName {
                             Text(activeModelDisplayName)
                                 .font(.footnote.monospaced())
                                 .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
                         } else {
-                            Text("添加一家 OpenAI 兼容服务商并填好 API Key 即可开始对话。")
+                            Text("添加一家 OpenAI 兼容服务商并填好 API Key 即可。")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
                     }
                     Spacer(minLength: 0)
-                    if modelStore.isLoading {
+                    if modelStore.isLoading || isTestingModel {
                         ProgressView().controlSize(.small)
                     }
                 }
@@ -346,7 +501,7 @@ struct FirstRunOnboardingView: View {
                     HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                         Image(systemName: modelVerifiedOK ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .font(.system(size: 15))
-                            .foregroundStyle(modelVerifiedOK ? Color(hex: 0x34C759) : Palette.danger)
+                            .foregroundStyle(modelVerifiedOK ? Self.emeraldAccent : Palette.danger)
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(outcome.headline())
@@ -365,6 +520,7 @@ struct FirstRunOnboardingView: View {
 
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Button {
+                        Haptics.selection()
                         showProviderEditor = true
                     } label: {
                         HStack(spacing: 6) {
@@ -385,7 +541,8 @@ struct FirstRunOnboardingView: View {
 
                     if hasConfiguredModels {
                         Button {
-                            Task { await runLiveModelTest() }
+                            Haptics.selection()
+                            Task { await runLiveModelTest(silentHaptics: false) }
                         } label: {
                             HStack(spacing: 6) {
                                 if isTestingModel {
@@ -394,7 +551,7 @@ struct FirstRunOnboardingView: View {
                                     Image(systemName: "bolt.horizontal")
                                         .font(.system(size: 14, weight: .medium))
                                 }
-                                Text(isTestingModel ? "测试中…" : "测试连接")
+                                Text(isTestingModel ? "测通中…" : "重新测试")
                                     .font(.subheadline.weight(.semibold))
                             }
                             .foregroundStyle(Palette.ink)
@@ -412,37 +569,41 @@ struct FirstRunOnboardingView: View {
             }
             .padding(OneDayMetrics.spacingM)
             .background(
-                Palette.surface.opacity(colorScheme == .dark ? 0.65 : 0.92),
-                in: RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.75)
             }
 
+            // 首聊预告柔和提示卡
             HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Self.brandAccent)
-                    .padding(.top, 2)
-                Text("完成后会自动新建一条「初次见面」对话，由 \(agentName) 结合你刚才授权的信息跟你打招呼，并引导你自定义称呼。")
+                Image("YiribanOnboardWave")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+                Text("接下来会为你自动新建一条「初次见面」旁聊，\(agentName) 会结合你刚才分享的情况打招呼、自我介绍并询问你希望怎么称呼它。")
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
                     .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(OneDayMetrics.spacingM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                Self.brandAccent.opacity(colorScheme == .dark ? 0.10 : 0.06),
-                in: RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                Self.brandAccent.opacity(colorScheme == .dark ? 0.12 : 0.06),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
             )
         }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - 底部主次操作区
 
     private var bottomActionDock: some View {
-        VStack(spacing: OneDayMetrics.spacingS) {
+        VStack(spacing: OneDayMetrics.spacingXS) {
             if machine.currentStep.isPermissionStep {
                 let step = machine.currentStep
                 let state = currentPermissionState(for: step)
@@ -461,14 +622,22 @@ struct FirstRunOnboardingView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.primaryButtonHeight)
-                    .background(Self.brandAccent, in: Capsule(style: .continuous))
+                    .background(
+                        (state.isUsable ? Self.emeraldAccent : Self.brandAccent),
+                        in: Capsule(style: .continuous)
+                    )
+                    .shadow(
+                        color: (state.isUsable ? Self.emeraldAccent : Self.brandAccent).opacity(0.22),
+                        radius: 10,
+                        y: 4
+                    )
                 }
                 .disabled(isRequestingPermission)
                 .buttonStyle(.odPressable)
 
                 if !state.isUsable && state != .denied && state != .restricted {
                     Button {
-                        Haptics.light()
+                        Haptics.selection()
                         advanceStep()
                     } label: {
                         Text("先跳过这一项")
@@ -492,8 +661,8 @@ struct FirstRunOnboardingView: View {
                         }
                         Text(
                             hasConfiguredModels
-                                ? (modelVerifiedOK ? "进入聊天，认识 \(agentName)" : "测试并进入聊天")
-                                : "先配置模型"
+                                ? (modelVerifiedOK ? "开启第一次见面" : "测通并认识 \(agentName)")
+                                : "去配置模型"
                         )
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Color.white)
@@ -501,12 +670,17 @@ struct FirstRunOnboardingView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: OneDayMetrics.primaryButtonHeight)
                     .background(Self.brandAccent, in: Capsule(style: .continuous))
+                    .shadow(
+                        color: Self.brandAccent.opacity(0.24),
+                        radius: 10,
+                        y: 4
+                    )
                 }
                 .disabled(isTestingModel)
                 .buttonStyle(.odPressable)
 
                 Button {
-                    Haptics.light()
+                    Haptics.selection()
                     onFinish(hasConfiguredModels)
                 } label: {
                     Text(hasConfiguredModels ? "直接进入聊天" : "稍后再配，先逛逛")
@@ -521,13 +695,18 @@ struct FirstRunOnboardingView: View {
         }
     }
 
-    // MARK: - 交互逻辑
+    // MARK: - 交互与动画逻辑
 
     private var stepTransition: AnyTransition {
         if reduceMotion { return .opacity }
+        let enterEdge: Edge = isMovingBackward ? .leading : .trailing
+        let exitEdge: Edge = isMovingBackward ? .trailing : .leading
         return .asymmetric(
-            insertion: .opacity.combined(with: .move(edge: .trailing)),
-            removal: .opacity.combined(with: .move(edge: .leading))
+            insertion: .opacity
+                .combined(with: .move(edge: enterEdge))
+                .combined(with: .scale(scale: 0.97)),
+            removal: .opacity
+                .combined(with: .move(edge: exitEdge))
         )
     }
 
@@ -550,6 +729,7 @@ struct FirstRunOnboardingView: View {
         }
         let before = currentPermissionState(for: step)
         if before == .notDetermined {
+            Haptics.light()
             isRequestingPermission = true
             defer { isRequestingPermission = false }
             let after: DevicePermissionState
@@ -561,12 +741,19 @@ struct FirstRunOnboardingView: View {
             permissionStates[source] = after
             if after.isUsable {
                 Haptics.success()
+                withAnimation(MotionTokens.resolved(.snappy(duration: 0.25), reduceMotion: reduceMotion)) {
+                    justGrantedStep = step
+                    heroBounceTick += 1
+                }
+                if !reduceMotion {
+                    try? await Task.sleep(for: .milliseconds(440))
+                }
+                justGrantedStep = nil
             } else {
-                Haptics.light()
-            }
-            // 给用户一个极短暂的落定感再平滑推进下一步
-            if !reduceMotion {
-                try? await Task.sleep(for: .milliseconds(220))
+                Haptics.selection()
+                if !reduceMotion {
+                    try? await Task.sleep(for: .milliseconds(160))
+                }
             }
             advanceStep()
         } else {
@@ -576,13 +763,16 @@ struct FirstRunOnboardingView: View {
     }
 
     private func advanceStep() {
+        isMovingBackward = false
         if !machine.advance() {
+            Haptics.success()
             onFinish(hasConfiguredModels)
         }
     }
 
     private func handleModelContinueTap() async {
         guard hasConfiguredModels else {
+            Haptics.selection()
             showProviderEditor = true
             return
         }
@@ -591,7 +781,7 @@ struct FirstRunOnboardingView: View {
             onFinish(true)
             return
         }
-        await runLiveModelTest()
+        await runLiveModelTest(silentHaptics: false)
         if modelVerifiedOK {
             if !reduceMotion {
                 try? await Task.sleep(for: .milliseconds(320))
@@ -600,7 +790,7 @@ struct FirstRunOnboardingView: View {
         }
     }
 
-    private func runLiveModelTest() async {
+    private func runLiveModelTest(silentHaptics: Bool) async {
         guard !isTestingModel else { return }
         isTestingModel = true
         defer { isTestingModel = false }
@@ -617,13 +807,21 @@ struct FirstRunOnboardingView: View {
             outcome = await modelStore.testMainEndpoint(appState: appState)
         }
 
-        modelTestOutcome = outcome
-        if case .connected = outcome {
-            modelVerifiedOK = true
-            Haptics.success()
-        } else {
-            modelVerifiedOK = false
-            Haptics.error()
+        withAnimation(MotionTokens.resolved(.snappy(duration: 0.25), reduceMotion: reduceMotion)) {
+            modelTestOutcome = outcome
+            if case .connected = outcome {
+                modelVerifiedOK = true
+                heroBounceTick += 1
+            } else {
+                modelVerifiedOK = false
+            }
+        }
+        if !silentHaptics {
+            if modelVerifiedOK {
+                Haptics.success()
+            } else {
+                Haptics.error()
+            }
         }
     }
 }

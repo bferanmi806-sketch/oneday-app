@@ -1457,21 +1457,43 @@ struct ConnectView: View {
 
             Group {
                 if firstRunSetupNeeded {
-                    Button {
-                        Haptics.selection()
-                        goToPage(.firstRunSetup)
-                    } label: {
-                        Text("开始个性化设置")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: OneDayMetrics.primaryButtonHeight)
-                            .background(
-                                WelcomeStory.sunDisk,
-                                in: Capsule(style: .continuous)
-                            )
+                    VStack(spacing: OneDayMetrics.spacingXS) {
+                        Button {
+                            Haptics.selection()
+                            goToPage(.firstRunSetup)
+                        } label: {
+                            Text("开始个性化设置")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: OneDayMetrics.primaryButtonHeight)
+                                .background(
+                                    WelcomeStory.sunDisk,
+                                    in: Capsule(style: .continuous)
+                                )
+                                .shadow(
+                                    color: WelcomeStory.sunDisk.opacity(0.22),
+                                    radius: 10,
+                                    y: 4
+                                )
+                        }
+                        .buttonStyle(.odPressable)
+
+                        Button {
+                            Haptics.light()
+                            if let baseURL = appState.config?.baseString {
+                                FirstRunOnboardingPersistence.markCompleted(for: baseURL)
+                            }
+                            appState.activatePreparedConnection()
+                        } label: {
+                            Text("跳过引导，直接聊天")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(Palette.inkSecondary)
+                                .frame(maxWidth: .infinity)
+                                .frame(minHeight: OneDayMetrics.minTapTarget)
+                        }
+                        .buttonStyle(.odPressable)
                     }
-                    .buttonStyle(.odPressable)
                 } else if notificationsSegmentNeeded {
                     Button {
                         goToPage(.notifications)
