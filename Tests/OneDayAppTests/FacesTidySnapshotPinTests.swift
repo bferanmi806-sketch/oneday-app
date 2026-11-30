@@ -173,7 +173,7 @@ final class FacesTidySnapshotPinTests: XCTestCase {
 
     // MARK: - 点子面（IdeasStore 存储快照）
 
-    func testIdeasDomainSectionsStoredSnapshotRevision() {
+    func testIdeasCategorySectionsStoredSnapshotRevision() {
         let store = IdeasStore()
         let now = Date().timeIntervalSince1970
         let categories = [
@@ -191,40 +191,40 @@ final class FacesTidySnapshotPinTests: XCTestCase {
             )
         }
         store.installLoadedIdeas(ideas)
-        XCTAssertEqual(store.domainSectionsRevision, 1)
+        XCTAssertEqual(store.categorySectionsRevision, 1)
         // 存储快照与 Core 直算逐项同
         XCTAssertEqual(
-            store.domainSections,
-            IdeaBoard.domainSections(
+            store.categorySections,
+            IdeaBoard.categorySections(
                 ideas, now: Date().timeIntervalSince1970
             )
         )
         XCTAssertEqual(
-            store.domainSections.flatMap(\.ideas).count, 1500
+            store.categorySections.flatMap(\.ideas).count, 1500
         )
         // 呈现侧反复读（含 hasVisibleIdeas 的二次访
         // 问）：零重算
         for _ in 0..<8 {
-            _ = store.domainSections
+            _ = store.categorySections
             _ = store.hasVisibleIdeas
         }
-        XCTAssertEqual(store.domainSectionsRevision, 1)
+        XCTAssertEqual(store.categorySectionsRevision, 1)
         // 乐观离场（数据变更漏斗）→ 重算
         let removed = store.applyOptimisticDismiss(ideaID: "i0")
         XCTAssertNotNil(removed)
-        XCTAssertEqual(store.domainSectionsRevision, 2)
+        XCTAssertEqual(store.categorySectionsRevision, 2)
         XCTAssertEqual(
-            store.domainSections.flatMap(\.ideas).count, 1499
+            store.categorySections.flatMap(\.ideas).count, 1499
         )
         // 失败恢复（数据变更漏斗）→ 再重算
         store.restoreDismissed(removed!)
-        XCTAssertEqual(store.domainSectionsRevision, 3)
+        XCTAssertEqual(store.categorySectionsRevision, 3)
         XCTAssertEqual(
-            store.domainSections.flatMap(\.ideas).count, 1500
+            store.categorySections.flatMap(\.ideas).count, 1500
         )
         // 恢复幂等：已在名单不重复插＝数据未变、不
         // 重算
         store.restoreDismissed(removed!)
-        XCTAssertEqual(store.domainSectionsRevision, 3)
+        XCTAssertEqual(store.categorySectionsRevision, 3)
     }
 }

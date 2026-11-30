@@ -8,9 +8,9 @@ import SwiftUI
 /// 内容 emoji 大字（无底砖）＋semibold 标题＋次色宽
 /// 松正文，行面不摆元信息；点行开底部 sheet 详情
 /// （「包含哪些内容」交付物清单＋底部动作栏「开始
-/// 吧」）。列表结构只有领域小节（标题＋其下卡片；
-/// §459 起分节键＝桥下发 domain、App 不自判，旧
-/// category 只作存量折算兜底、恒有落点不丢卡），
+/// 吧」）。列表结构只有分类小节（标题＋其下卡片；
+/// 分节键＝category（§177 七类原名；§459 曾换
+/// domain 十二域，2026-11-30 皇上定回七类），
 /// 页面不出现「待阅/已采纳」分区、
 /// 状态字与角标（§123 M3 底栏角标随本包退役，用
 /// 户 2026-11-12 亲定）。数据口径：生成卡由桥端管
@@ -294,8 +294,8 @@ struct IdeasView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                ForEach(store.domainSections) { section in
-                    groupHeader(section.domain.title)
+                ForEach(store.categorySections) { section in
+                    groupHeader(section.category.title)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     ForEach(section.ideas) { idea in
