@@ -261,12 +261,19 @@ final class OverviewBridgeStore {
         }
     }
 
+    /// 全部已读：按历史面（现行∪存档）清未读——
+    /// 面板列表读的是 historyNotifications，不能只扫
+    /// 现行窗口；archive 为 ObservationIgnored，写完
+    /// 必须碰一下被观察的 notifications 才会重绘。
     func markAllRead(appState: AppState) async -> Bool {
-        let pending = notifications.filter { !$0.read }.map(\.id)
+        let pending = historyNotifications.filter { !$0.read }.map(\.id)
+        guard !pending.isEmpty else { return true }
         for id in pending {
-            applyLocalRead(id: id)
+            _ = applyLocalRead(id: id)
             if !appState.isDemo { markArchiveRead(id: id) }
         }
+        pokeNotificationObservation()
+        syncUnreadSnapshot()
         return true
     }
 
@@ -274,7 +281,10 @@ final class OverviewBridgeStore {
     func applyLocalRead(id: String) -> Bool {
         guard let index = notifications.firstIndex(where: { $0.id == id }),
               !notifications[index].read else { return false }
-        notifications[index].read = true
+        // 整组替换，避免数组元素原地改写漏触发 Observation
+        var next = notifications
+        next[index].read = true
+        notifications = next
         if var current = snapshot, current.unreadNotifications > 0 {
             current.unreadNotifications -= 1
             snapshot = current
@@ -287,13 +297,28 @@ final class OverviewBridgeStore {
     }
 
     func markRead(appState: AppState, id: String) async {
-        guard applyLocalRead(id: id) else {
-            if !appState.isDemo { markArchiveRead(id: id) }
-            return
-        }
+        let touchedLive = applyLocalRead(id: id)
         if !appState.isDemo {
             markArchiveRead(id: id)
         }
+        // 仅存档里的条目：applyLocalRead 是 no-op，
+        // 必须主动 poke，否则历史面未读数不动
+        if !touchedLive {
+            pokeNotificationObservation()
+            syncUnreadSnapshot()
+        }
+    }
+
+    private func pokeNotificationObservation() {
+        notifications = Array(notifications)
+    }
+
+    private func syncUnreadSnapshot() {
+        guard var current = snapshot else { return }
+        let unread = historyNotifications.filter { !$0.read }.count
+        guard current.unreadNotifications != unread else { return }
+        current.unreadNotifications = unread
+        snapshot = current
     }
 }
 

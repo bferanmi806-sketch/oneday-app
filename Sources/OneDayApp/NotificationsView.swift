@@ -34,8 +34,8 @@ import SwiftUI
 /// - 伴生 1.0.27「已决不提醒」：已决回执在桥侧已读
 ///   出生，本页不重算、不复活未读；角标口径原样由
 ///   桥快照出，本页零改动；
-/// - 已读通道走 store 既有 markRead/markAllRead（桥
-///   确认后才改本地态、失败保持未读如实提示）；
+/// - 已读通道走 store 既有 markRead/markAllRead（本机
+///   存档为真源；按历史面清未读，失败保持未读提示）；
 /// - 落点走 §123 NotificationDestination＋AppState
 ///   .requestHubDestination 既有分发（枢纽由 ChatView
 ///   在 sheet 关闭后接力打开）；锚点包的原对话落点

@@ -2,7 +2,7 @@
 
 本配置包综合了 [win4r/MuseAI-Skills](https://github.com/win4r/MuseAI-Skills) 的核心 Agent 工作流以及双层记忆、噪音预算、三区门控收件箱、人脉通讯录与防注入边界设计，全面**汉化并重构为 100% 适配官方原生 Hermes 的中文开箱包**——**零服务端私有补丁**，配合 OneDay 极简 4 格纯原生客户端（`对话 · 分身 · 定时 · 资料`）开箱即用。
 
-> 👋 **最省心用法（推荐新用户）**：直接把压缩包发给 OneDay 里的 Hermes，按 **[`QUICKSTART-新用户5分钟上手.md`](./QUICKSTART-新用户5分钟上手.md)** 复制一句话，让 AI 自己替你装好全部技能、工作区模板和 5 个中文定时任务！
+> 👋 **最省心用法（推荐新用户）**：直接把压缩包发给 OneDay 里的 Hermes，按 **[`QUICKSTART-新用户5分钟上手.md`](./QUICKSTART-新用户5分钟上手.md)** 复制一句话，让 AI 自己替你装好全部技能、工作区模板和 6 个中文定时任务！
 
 ## 一、本包包含什么？
 
@@ -16,7 +16,7 @@
 | `MEMORY.md` | 两层长期记忆：上半部分精简红线核心（≤30 行），下半部分按需场景路由索引 |
 | `INBOX.md` | 三区门控收件箱（待确认 / 已确认 / 已提炼归档），杜绝 AI 临时推测污染长期记忆 |
 | `goals/INDEX.md` | 长期目标总览模板（平替旧「目标」页） |
-| `ideas/INBOX.md` | 灵感收集箱模板（平替旧「点子」页） |
+| `ideas/INBOX.md` | 灵感收集箱模板（OneDay 点子页数据源，v2 行格式） |
 | `deliverables/README.md` | 交付物归档目录说明（平替旧「文件库/交付物」） |
 | `memory/people/INDEX.md` + `_template.md` | 按亲近度排序的人脉通讯录，强制每条事实附 `[证据来源 + 日期]` |
 | `memory/scenes/work.md` | 按需加载的工作场景记忆示例 |
@@ -28,7 +28,7 @@
 | `skills/wide-research` | **多路并行深度调研** | 主协调者 + 并行分身 `delegate_task` 调研、统一字段对比表、透明汇报覆盖率与缺项 |
 | `skills/goals-tracker` | **分领域目标拆解与持续跟进** | 区分首次建档与后续跟进、避免重复追问，用原生 Memory + `goals/` 文件 + 定时复盘 |
 | `skills/daily-briefing` | **个人早报与行业动态简报** | 按个人偏好定向检索一手动态、附原始链接，自动归档到 `briefings/` |
-| `skills/idea-capture` | **灵感捕捉与可执行转化** | 零摩擦记录零散想法到 `ideas/INBOX.md`，支持一键转分身调研或目标 |
+| `skills/idea-capture` | **点子捕捉与自动提炼** | 随口记点子按 v2 行格式写入 `ideas/INBOX.md`；每晚 20:30 结合口味账、目标与近期对话自动提炼新点子卡 |
 | `skills/artifact-delivery-qa` | **交付物生产与发布前独立验收** | 占位符清零、公式校验、链接核验、回读确认 |
 | `skills/forget-protocol` | **精准遗忘与记忆清理流程** | 盘点 Memory / 工作区 / 定时任务 → 确认 → 清理并阻断后台重写 → 回读验证 |
 | `skills/self-awareness` | **自我能力与状态诚实盘点** | 基于真实已装技能、MCP、记忆与文件如实作答，严禁编造能力或进度 |
@@ -37,7 +37,7 @@
 
 ### 3. 配套常用配置模板与自动注册脚本（`config-templates/` + 根目录脚本）
 1. **`PROACTIVE_PREFERENCES.md`**：个人关注主题 + 噪音预算（安静时段 `22:30–08:00`、每日 ≤3 次打扰、同主题 ≥24h 冷却、被拦截直接丢弃不补发）。
-2. **`cron-presets.json`**：5 条官方 `/api/jobs` 中文定时任务预设（工作日 08:30 每日早报、每天 21:30 晚间收口、每天 23:30 夜间静默记忆整理、周日 20:00 周目标复盘、周日 20:30 周记忆与人脉养护），可在 OneDay「定时」页按模板启用，或直接让 Hermes 用原生定时任务工具帮你创建。
+2. **`cron-presets.json`**：6 条官方 `/api/jobs` 中文定时任务预设（工作日 08:30 每日早报、每天 20:30 每日点子生成、每天 21:30 晚间收口、每天 23:30 夜间静默记忆整理、周日 20:00 周目标复盘、周日 20:30 周记忆与人脉养护），可在 OneDay「定时」页按模板启用，或直接让 Hermes 用原生定时任务工具帮你创建。
 3. **`profiles-presets.json`**：3 个纯中文开箱分身预设（深度调研员、个人幕僚、交付验收官）。
 4. **`mcp-recommended.yaml`**：全中文注释的标准 MCP 连接器参考（Playwright 浏览器、1Password / Bitwarden 密码库、Notion、GitHub、本地文件系统）。
 

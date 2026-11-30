@@ -925,20 +925,20 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
         let forms: [(String, ToolCard)] = [
             ("短题短详情", structuredCard(
-                "fit-cloud-0", "computer_act",
-                title: "打开浏览器",
-                summary: "导航到示例页面", result: "done"
+                "fit-cloud-0", "box_view",
+                title: "打开电脑画面",
+                summary: "请登录后继续", result: "done"
             )),
             ("长题长详情", structuredCard(
                 "fit-cloud-1", "computer_act",
                 title: "在云电脑上打开电子表格并把第三季度的汇总数据逐行核对一遍",
-                summary: "正在逐行核对汇总数据与源表是否一致，发现差异会停下来标注",
+                summary: "页面出现验证码，需要你完成人机验证",
                 result: "done"
             )),
             ("运行中", structuredCard(
-                "fit-cloud-2", "screenshot",
-                title: "截取当前屏幕",
-                summary: "等待画面返回"
+                "fit-cloud-2", "box_view",
+                title: "打开电脑画面",
+                summary: "等待你接管登录"
             )),
         ]
         for form in forms {

@@ -402,10 +402,12 @@ final class ConnectorsFacade {
     }
 
     /// 轮询进行中的 MCP OAuth 流，直到完成/失败/取消或超时
+    /// 前 30 秒每 500ms 快轮询，后续 1.5s 轮询，确保即便切换 Safari 也能第一时间自动收口。
     func pollOAuthUntilSettled(serverName: String, flowID: String, appState: AppState, silent: Bool = false) async {
-        for _ in 0..<90 {
+        for attempt in 0..<140 {
             if Task.isCancelled { return }
-            try? await Task.sleep(for: .seconds(2))
+            let interval: Duration = attempt < 60 ? .milliseconds(500) : .milliseconds(1500)
+            try? await Task.sleep(for: interval)
             if Task.isCancelled { return }
             do {
                 let snapshot = try await appState.performAdmin { client, config in
@@ -442,7 +444,9 @@ final class ConnectorsFacade {
             return true
         }
         if let flowID {
-            for _ in 0..<8 {
+            // 给予后端最多 25 秒（50 × 500ms）完成 Token 交换 + 远端 MCP 握手拉工具，
+            // 防止海外服务慢响应时被客户端提前误判失败并触发回滚删除。
+            for _ in 0..<50 {
                 if Task.isCancelled { break }
                 do {
                     let snapshot = try await appState.performAdmin { client, config in
@@ -463,7 +467,7 @@ final class ConnectorsFacade {
                 } catch {
                     break
                 }
-                try? await Task.sleep(for: .milliseconds(750))
+                try? await Task.sleep(for: .milliseconds(500))
             }
         }
         // Token 可能已写入 Hermes，flow 状态却未对齐——测连兜底

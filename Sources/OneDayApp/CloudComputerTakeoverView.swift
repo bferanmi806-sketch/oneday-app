@@ -82,10 +82,10 @@ struct CloudComputerChatPreviewCard: View {
     }
 
     private var needsUserAction: Bool {
-        // 有画面时默认「需要你完成」——对标登录/人机
-        // 节点的接管卡文案；休眠则改报状态
-        store.status?.isRunning != false
-            && store.screenshot?.imageData != nil
+        // 大厂口径：预览卡默认报页面状态；「需要你完成」
+        // 只在真有登录/人机语义时由工具卡路径给出，
+        // 这里不因「有截图」就催接管。
+        false
     }
 
     private var statusSubtitle: String {
