@@ -111,17 +111,25 @@ final class ChatNativeListR3AssemblyTests: XCTestCase {
         window.layoutIfNeeded()
     }
 
+    /// 行寻址（清扫改钉，2026-11-30）：列表引擎已切
+    /// 单 section 组织（ChatListSingleSectionFeature
+    /// 缺省开）——行＝section 0 的 item；旧组织一行一
+    /// section。按集合视图活组织寻址、两形态兼容
+    private func rowPath(_ index: Int) -> IndexPath {
+        controller.collectionView.numberOfSections == 1
+            ? IndexPath(item: index, section: 0)
+            : IndexPath(item: 0, section: index)
+    }
+
     private func frame(at index: Int) throws -> CGRect {
         let attrs = controller.collectionView
-            .layoutAttributesForItem(
-                at: IndexPath(item: 0, section: index)
-            )
+            .layoutAttributesForItem(at: rowPath(index))
         return try XCTUnwrap(attrs).frame
     }
 
     private func cell(at index: Int) -> UICollectionViewCell? {
         controller.collectionView.cellForItem(
-            at: IndexPath(item: 0, section: index)
+            at: rowPath(index)
         )
     }
 

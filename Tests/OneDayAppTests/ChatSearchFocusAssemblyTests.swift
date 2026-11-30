@@ -115,8 +115,12 @@ final class ChatSearchFocusAssemblyTests: XCTestCase {
     /// 目标行屏上位置（行顶距视口顶）
     private func shownPosition(of index: Int) -> CGFloat? {
         let cv = controller.collectionView
+        // 行寻址按活组织（单 section 模式行＝section 0
+        // 的 item，清扫改钉 2026-11-30，同 Assembly 口径）
         guard let attrs = cv.layoutAttributesForItem(
-            at: IndexPath(item: 0, section: index)
+            at: cv.numberOfSections == 1
+                ? IndexPath(item: index, section: 0)
+                : IndexPath(item: 0, section: index)
         ) else { return nil }
         return attrs.frame.minY - cv.contentOffset.y
     }

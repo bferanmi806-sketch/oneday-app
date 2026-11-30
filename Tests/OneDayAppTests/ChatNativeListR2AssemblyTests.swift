@@ -116,11 +116,29 @@ final class ChatNativeListR2AssemblyTests: XCTestCase {
         window.layoutIfNeeded()
     }
 
+    /// 行寻址（清扫改钉，2026-11-30）：列表引擎已切
+    /// 单 section 组织（ChatListSingleSectionFeature
+    /// 缺省开）——行＝section 0 的 item；旧组织一行一
+    /// section。按集合视图活组织寻址、两形态兼容
+    private func rowPath(_ index: Int) -> IndexPath {
+        controller.collectionView.numberOfSections == 1
+            ? IndexPath(item: index, section: 0)
+            : IndexPath(item: 0, section: index)
+    }
+
+    /// 行数（清扫改钉，2026-11-30）：单 section 组织
+    /// 下行＝item 总数、旧组织行＝section 数，两形态
+    /// 同义——计数口径随活组织，不再直读 section 数
+    private func totalRowCount() -> Int {
+        let cv = controller.collectionView
+        return (0..<cv.numberOfSections).reduce(0) {
+            $0 + cv.numberOfItems(inSection: $1)
+        }
+    }
+
     private func frame(at index: Int) throws -> CGRect {
         let attrs = controller.collectionView
-            .layoutAttributesForItem(
-                at: IndexPath(item: 0, section: index)
-            )
+            .layoutAttributesForItem(at: rowPath(index))
         return try XCTUnwrap(attrs).frame
     }
 
@@ -287,8 +305,8 @@ final class ChatNativeListR2AssemblyTests: XCTestCase {
         drain()
         let cv = controller.collectionView
         XCTAssertEqual(
-            cv.numberOfSections, rows.count,
-            "直播逐项须各自成行（§329 一行一 section、非整段一块）"
+            totalRowCount(), rows.count,
+            "直播逐项须各自成行（§329 一行一 item、非整段一块）"
         )
         var frames: [CGRect] = []
         for index in rows.indices {
@@ -335,7 +353,7 @@ final class ChatNativeListR2AssemblyTests: XCTestCase {
         ])
         drain()
         XCTAssertEqual(
-            controller.collectionView.numberOfSections,
+            totalRowCount(),
             1,
             "闭合前须为打开段单行（前缀＋尾块同行内分工）"
         )
@@ -366,7 +384,7 @@ final class ChatNativeListR2AssemblyTests: XCTestCase {
         ])
         drain()
         XCTAssertEqual(
-            controller.collectionView.numberOfSections,
+            totalRowCount(),
             3,
             "封段后须为封存段/工具/打开段三行"
         )
