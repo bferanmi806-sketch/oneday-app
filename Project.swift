@@ -63,6 +63,7 @@ let project = Project(
                 // App 内发起的聊天运行进行态上锁屏/灵
                 // 动岛；缺此键 Activity.request 必失败
                 "NSSupportsLiveActivities": true,
+                "UIRequiredDeviceCapabilities": ["arm64"],
                 "UILaunchScreen": ["UIColorName": "LaunchBackground"],
                 // 自托管场景：允许连接局域网内的自建服务器（http）。
                 // 公网服务器仍走 https；上架前如需收紧在此复核
@@ -195,6 +196,8 @@ let project = Project(
             bundleId: "site.didichou.oneday.widgets",
             deploymentTargets: iOS26,
             infoPlist: .extendingDefault(with: [
+                "CFBundleShortVersionString": "1.0.0",
+                "CFBundleVersion": "287",
                 "NSExtension": [
                     "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                 ],
