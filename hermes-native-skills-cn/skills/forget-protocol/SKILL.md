@@ -12,7 +12,7 @@ description: 规划、确认并验证跨长期记忆、工作区文件与定时�
 1. **先盘点范围（不立刻盲删）**：
    - 同步检索全部可能存有副本的位置：
      - Hermes 原生长期记忆（Memory）
-     - 工作区 Markdown 档案（`goals/`、`ideas/`、`briefings/`、`PROACTIVE_PREFERENCES.md` 等）
+     - 工作区 Markdown 档案（`ideas/`、`briefings/`、`PROACTIVE_PREFERENCES.md` 等）
      - 正在运行的定时任务（Cron）的 Prompt 中是否引用了该主题
 2. **向用户展示清理清单并确认**：
    - 简明列出将要删除或修改的记忆条目、文件路径以及需要调整的定时任务，经用户明确确认后再执行删除（若用户仅要求删除刚说的一条简单记忆且无衍生文件，可直接执行后汇报）。
