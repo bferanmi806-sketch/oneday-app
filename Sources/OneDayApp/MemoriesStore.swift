@@ -141,15 +141,21 @@ final class MemoriesStore {
         for raw in lines {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+            guard !MemoryEntryPresentation.isStructuralLine(trimmed) else { continue }
             var body = trimmed
             if body.hasPrefix("- ") || body.hasPrefix("* ") {
                 body = String(body.dropFirst(2)).trimmingCharacters(in: .whitespaces)
             }
-            guard !body.isEmpty else { continue }
+            guard !body.isEmpty,
+                  !MemoryEntryPresentation.isStructuralLine(body) else { continue }
+            let cleaned = MemoryEntryPresentation.cleanedPlainText(body)
+            guard !cleaned.isEmpty else { continue }
             let digest = MemoryDigest.sha256Hex(body)
             let id = MemoryDigest.entryID(forContent: body)
-            let title = String(body.prefix(48))
-            let summary = body.count > 120 ? String(body.prefix(120)) + "…" : body
+            let title = String(cleaned.prefix(48))
+            let summary = cleaned.count > 120
+                ? String(cleaned.prefix(120)) + "…"
+                : cleaned
             let entry = BridgeMemoryEntry(
                 id: id,
                 targetRaw: target.rawValue,

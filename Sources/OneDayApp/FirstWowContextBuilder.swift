@@ -162,7 +162,7 @@ enum FirstWowContextBuilder {
             group.addTask {
                 let engine = LocationEngine()
                 guard let result = try? await engine.currentResult(
-                    LocationCurrentArgs(humanSummary: "初次见面城市定位")
+                    LocationCurrentArgs()
                 ),
                 case .object(let dict) = result else {
                     return nil

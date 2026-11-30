@@ -81,6 +81,7 @@ public enum OneDayAppAsset: Sendable {
   public static let brandNeon = OneDayAppImages(name: "BrandNeon")
   public static let brandNetlify = OneDayAppImages(name: "BrandNetlify")
   public static let brandNotion = OneDayAppImages(name: "BrandNotion")
+  public static let brandOneDay = OneDayAppImages(name: "BrandOneDay")
   public static let brandPaypal = OneDayAppImages(name: "BrandPaypal")
   public static let brandPlaid = OneDayAppImages(name: "BrandPlaid")
   public static let brandPostman = OneDayAppImages(name: "BrandPostman")

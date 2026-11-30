@@ -743,7 +743,10 @@ public struct StarterSuggestionMarkBook: Codable, Equatable, Sendable {
         }
         if impressions.count > 64 {
             impressions = Dictionary(
-                uniqueKeysWithValues: impressions.sorted { $0.value > $1.value }.prefix(32)
+                uniqueKeysWithValues: impressions
+                    .sorted { $0.value > $1.value }
+                    .prefix(32)
+                    .map { ($0.key, $0.value) }
             )
         }
     }

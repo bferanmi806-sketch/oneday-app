@@ -1,4 +1,5 @@
 {
+  "originHash" : "1be882a4a61255f5082e6831113eafb0313980fee21a8a6684269fe0caeaa50c",
   "pins" : [
     {
       "identity" : "eventsource",

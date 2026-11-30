@@ -6,6 +6,8 @@ import OneDayCore
 enum IdentityBridgeError: Error, Sendable, Equatable {
     case noKey
     case unauthorized
+    /// 身份桥未开通（404）——调用方可负缓存，会话内不再重复探测
+    case bridgeMissing
     case failed(String)
 }
 
@@ -154,6 +156,9 @@ final class IdentityBridgeClient: @unchecked Sendable {
         if http.statusCode == 401 {
             throw IdentityBridgeError.unauthorized
         }
+        if http.statusCode == 404 {
+            throw IdentityBridgeError.bridgeMissing
+        }
         if let raw = base.serverMessage(data),
            let safe = ServerErrorText.userSafe(raw) {
             throw IdentityBridgeError.failed(safe)
@@ -178,6 +183,9 @@ final class IdentityBridgeClient: @unchecked Sendable {
         )
         if http.statusCode == 401 {
             throw IdentityBridgeError.unauthorized
+        }
+        if http.statusCode == 404 {
+            throw IdentityBridgeError.bridgeMissing
         }
         guard http.statusCode == 200 else {
             throw IdentityBridgeError.failed(

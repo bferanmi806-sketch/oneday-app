@@ -273,19 +273,36 @@ struct MemoryEntriesSection: View {
             )
     }
 
-    /// 条目行：标题＋时间；原生 NavigationLink 提供披露箭头，不手绘第二个箭头
+    /// 条目行：来源图标 + 清洗后的标签/值 + 时间
     private func entryRow(_ entry: BridgeMemoryEntry) -> some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
+        let parts = MemoryEntryPresentation.fieldParts(of: entry)
+        return HStack(spacing: OneDayMetrics.spacingSM) {
+            SettingsRowIcon(
+                symbol: entry.target == .user
+                    ? "person.text.rectangle"
+                    : "brain"
+            )
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                Text(MemoryEntryPresentation.displayTitle(of: entry))
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(2)
+                if let label = parts.label {
+                    Text(label)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                    Text(parts.value)
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                } else {
+                    Text(parts.value)
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                }
                 Text(AdminFormat.short(
                     Date(timeIntervalSince1970: entry.updatedAt)
                 ))
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .font(.caption)
+                .foregroundStyle(Palette.inkMuted)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
             if store.hasPendingOperation(entry) {
@@ -413,10 +430,7 @@ struct MemoryEntryDetailView: View {
     private func contentGroup(_ entry: BridgeMemoryEntry) -> some View {
         Section {
             if let detail = store.details[entryID] {
-                Text(detail.content)
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                    .textSelection(.enabled)
+                MarkdownText(detail.content)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(OneDayMetrics.spacingM)
             } else if let error = store.detailErrors[entryID] {

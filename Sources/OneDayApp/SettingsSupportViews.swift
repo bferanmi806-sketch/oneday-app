@@ -31,59 +31,99 @@ enum OneDayVersionLabel {
     }
 }
 
-/// App 图标位图（§188）：经 Info.plist 的 CFBundleIcons
-/// 取图标集文件名再 UIImage(named:)——与桌面图标同
-/// 源（Assets 的 AppIcon 图标集）、换图标自动跟随，
-/// 不复制位图、不占位。取不到返回 nil，消费方整件
-/// 降级（只少图标、不留空框）
+/// App 图标位图（§188）：优先走桌面图标同源通道
+/// （CFBundleIcons → AppIcon60x60），Xcode 27 单尺寸
+/// AppIcon 在模拟器常不再落 loose 文件——再回落
+/// 到 Assets 的 `BrandOneDay` 品牌图集（与母版同源），
+/// 保证关于页／设置页脚不会静默缺图标。
 enum AppIconBitmap {
+    /// 与桌面图标同源的品牌图集名（普通 imageset，
+    /// UIImage(named:) 稳定可取）
+    static let brandAssetName = "BrandOneDay"
+
     static let image: UIImage? = {
+        if let fromBundleIcons = imageFromBundleIcons() {
+            return fromBundleIcons
+        }
+        if let branded = UIImage(named: brandAssetName) {
+            return branded
+        }
+        return nil
+    }()
+
+    private static func imageFromBundleIcons() -> UIImage? {
         guard let icons = Bundle.main.infoDictionary?[
             "CFBundleIcons"
         ] as? [String: Any],
         let primary = icons["CFBundlePrimaryIcon"]
             as? [String: Any] else { return nil }
         if let files = primary["CFBundleIconFiles"]
-            as? [String],
-            let name = files.last,
-            let image = UIImage(named: name) {
-            return image
+            as? [String] {
+            for name in files.reversed() {
+                if let image = UIImage(named: name)
+                    ?? UIImage(
+                        contentsOfFile: Bundle.main
+                            .bundlePath + "/\(name)@2x.png"
+                    )
+                    ?? UIImage(
+                        contentsOfFile: Bundle.main
+                            .bundlePath + "/\(name)@3x.png"
+                    )
+                    ?? UIImage(
+                        contentsOfFile: Bundle.main
+                            .bundlePath + "/\(name).png"
+                    ) {
+                    return image
+                }
+            }
         }
-        // §489（HIG 批 A／P2-04 连带）：图标集转单尺寸
-        // 格式后 Info.plist 只写 CFBundleIconName、无
-        // CFBundleIconFiles 数组；actool 仍把主尺寸位
-        // 图以 AppIcon60x60 loose 文件落在包根，按约
-        // 定名取（与旧通道同为包内位图、同源桌面图标）
+        // §489：单尺寸格式只写 CFBundleIconName 时，
+        // 真机仍可能有 AppIcon60x60 loose；模拟器常无
         if primary["CFBundleIconName"] != nil {
             return UIImage(named: "AppIcon60x60")
+                ?? UIImage(
+                    contentsOfFile: Bundle.main.bundlePath
+                        + "/AppIcon60x60@2x.png"
+                )
+                ?? UIImage(
+                    contentsOfFile: Bundle.main.bundlePath
+                        + "/AppIcon60x60@3x.png"
+                )
         }
         return nil
-    }()
+    }
 }
 
 /// App 图标视图（§188）：真实位图＋连续圆角裁切。
-/// 消费点＝设置页脚签名行（19pt/角 5）与关于页 hero
-/// （68pt/角 17），尺寸由消费点按原型口径给。图标本
+/// 消费点＝设置页脚签名行（19pt/角 5）、关于页 hero
+/// （76pt/角 19）、关于入口行（29pt/角 7）。图标本
 /// 身自带底色，深浅色同图、不另加框；无障碍恒隐藏
-/// （相邻名称文字已达意）
+/// （相邻名称文字已达意）。位图通道全失败时仍用
+/// `BrandOneDay` 资产名兜底，避免只剩光晕空圈。
 struct AppIconView: View {
     let size: CGFloat
     let cornerRadius: CGFloat
 
     var body: some View {
+        iconImage
+            .resizable()
+            .interpolation(.high)
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: cornerRadius,
+                    style: .continuous
+                )
+            )
+            .accessibilityHidden(true)
+    }
+
+    private var iconImage: Image {
         if let image = AppIconBitmap.image {
             Image(uiImage: image)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: cornerRadius,
-                        style: .continuous
-                    )
-                )
-                .accessibilityHidden(true)
+        } else {
+            Image(AppIconBitmap.brandAssetName)
         }
     }
 }
@@ -105,6 +145,7 @@ private func supportHeader(_ title: String) -> some View {
 struct HelpView: View {
     @State private var expandedFAQIDs: Set<String> = []
     @State private var feedbackHistory: [FeedbackHistoryEntry] = []
+    @State private var faqQuery = ""
 
     private struct FAQItem: Identifiable {
         let id: String
@@ -122,9 +163,9 @@ struct HelpView: View {
         ),
         FAQItem(
             id: "auth-mode",
-            icon: "key",
-            question: "密码登录和密钥登录有什么区别？",
-            answer: "密码登录使用官方 Hermes Web 面板的账号与密码，验证通过后 App 会自动换取 API 密钥并安全存入本机钥匙串；密钥登录则直接填写 API_SERVER_KEY，适合仅开启网关的场景。"
+            icon: "person.crop.circle",
+            question: "登录后还要填密钥吗？",
+            answer: "不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。"
         ),
         FAQItem(
             id: "no-reply",
@@ -140,13 +181,22 @@ struct HelpView: View {
         ),
     ]
 
+    private var filteredFAQItems: [FAQItem] {
+        let needle = faqQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return Self.faqItems }
+        return Self.faqItems.filter {
+            $0.question.lowercased().contains(needle)
+                || $0.answer.lowercased().contains(needle)
+        }
+    }
+
     var body: some View {
         List {
             SettingsHeroCard(
                 symbol: "questionmark.circle.fill",
                 tint: Color(hex: 0x30B0C7),
                 title: "帮助与反馈",
-                subtitle: "应用内直接反馈问题与建议，或通过常见问题与自助诊断快速排查。",
+                subtitle: "先查常见问题，或一键提交反馈与自助诊断。",
                 statusText: OneDayVersionLabel.hero,
                 statusTone: .healthy
             )
@@ -157,6 +207,7 @@ struct HelpView: View {
                 feedbackHistorySection
             }
 
+            faqSearchSection
             faqSection
             selfServiceSection
             communitySection
@@ -178,55 +229,59 @@ struct HelpView: View {
             NavigationLink(value: SettingsRoute.feedback(.bug)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Palette.primary.opacity(0.12))
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Palette.primary.opacity(0.14))
                         Image(systemName: "paperplane.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Palette.primary)
                     }
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("提交意见反馈")
                             .font(.rowTitleL.weight(.semibold))
                             .foregroundStyle(Palette.ink)
-                        Text("支持问题回报、功能建议、附带截图与自动脱敏诊断")
+                        Text("问题回报 · 可附截图与自动脱敏诊断")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
 
             NavigationLink(value: SettingsRoute.feedback(.feature)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "lightbulb", tint: Color(hex: 0xFF9F0A), size: 30)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("提一个功能想法")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("告诉我们你希望 OneDay 下一步进化什么能力")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    SettingsRowIcon(symbol: "lightbulb")
+                    Text("提一个功能想法")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 54)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
         } header: {
             supportHeader("意见反馈")
         } footer: {
-            Text("应用内提交免登录、免配置邮箱；附带的诊断信息会自动脱敏，不含服务器地址、密钥或聊天记录。")
+            Text("免登录提交；诊断信息自动脱敏，不含密钥与聊天记录。")
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var faqSearchSection: some View {
+        Section {
+            SettingsCapsuleSearchBar(placeholder: "搜索常见问题", text: $faqQuery)
+                .padding(.vertical, 4)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+        .listRowSeparator(.hidden)
     }
 
     private var feedbackHistorySection: some View {
@@ -268,48 +323,56 @@ struct HelpView: View {
 
     private var faqSection: some View {
         Section {
-            ForEach(Self.faqItems) { item in
-                let isExpanded = expandedFAQIDs.contains(item.id)
-                Button {
-                    Haptics.selection()
-                    withAnimation(.snappy(duration: 0.24)) {
-                        if isExpanded {
-                            expandedFAQIDs.remove(item.id)
-                        } else {
-                            expandedFAQIDs.insert(item.id)
+            if filteredFAQItems.isEmpty {
+                Text("没有匹配的问题，试试别的关键词，或直接提交反馈。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(filteredFAQItems) { item in
+                    let isExpanded = expandedFAQIDs.contains(item.id)
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.snappy(duration: 0.24)) {
+                            if isExpanded {
+                                expandedFAQIDs.remove(item.id)
+                            } else {
+                                expandedFAQIDs.insert(item.id)
+                            }
                         }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsGradientBadge(symbol: item.icon, tint: Palette.ink, size: 30)
-                            Text(item.question)
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.inkMuted)
-                                .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                        }
-                        .frame(minHeight: 46)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: OneDayMetrics.spacingSM) {
+                                SettingsRowIcon(symbol: item.icon)
+                                Text(item.question)
+                                    .font(.rowTitleL)
+                                    .foregroundStyle(Palette.ink)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.down")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Palette.inkMuted)
+                                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                            }
+                            .frame(minHeight: 46)
 
-                        if isExpanded {
-                            Text(item.answer)
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineSpacing(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.leading, 42)
-                                .padding(.bottom, 6)
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            if isExpanded {
+                                Text(item.answer)
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                    .lineSpacing(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.leading, 40)
+                                    .padding(.bottom, 6)
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
                         }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         } header: {
             supportHeader("常见问题")
@@ -322,34 +385,34 @@ struct HelpView: View {
         Section {
             NavigationLink(value: SettingsRoute.connectionSelfCheck) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "antenna.radiowaves.left.and.right", tint: Color(hex: 0x34C759), size: 30)
+                    SettingsRowIcon(symbol: "antenna.radiowaves.left.and.right")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("连接自检")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
-                        Text("逐项检测域名解析、TLS 证书与网关连通性")
+                        Text("域名、TLS 与网关连通性")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 54)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
             NavigationLink(value: SettingsRoute.healthCheck) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "stethoscope", tint: Color(hex: 0xFF2D55), size: 30)
+                    SettingsRowIcon(symbol: "stethoscope")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("体检与存档")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
-                        Text("全面检查 Hermes 服务运行状态并导出诊断报告")
+                        Text("服务状态检查并导出诊断报告")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 54)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
         } header: {
@@ -361,6 +424,27 @@ struct HelpView: View {
 
     private var communitySection: some View {
         Section {
+            linkRow(
+                icon: "envelope.fill",
+                color: Color(hex: 0xFF9F0A),
+                title: "邮件联系",
+                subtitle: FeedbackEndpointConfig.supportEmail,
+                url: "mailto:\(FeedbackEndpointConfig.supportEmail)"
+            )
+            linkRow(
+                icon: "paperplane.fill",
+                color: Color(hex: 0x2AABEE),
+                title: "Telegram",
+                subtitle: "@threedog03",
+                url: "https://t.me/threedog03"
+            )
+            linkRow(
+                icon: "at",
+                color: Color(hex: 0x111111),
+                title: "X",
+                subtitle: "@inkroot001",
+                url: "https://x.com/inkroot001"
+            )
             linkRow(
                 icon: "text.bubble.fill",
                 color: Color(hex: 0x007AFF),
@@ -376,9 +460,9 @@ struct HelpView: View {
                 url: "https://github.com/NousResearch/hermes-agent"
             )
         } header: {
-            supportHeader("开发者与社区")
+            supportHeader("联系与社区")
         } footer: {
-            Text("请勿在公开议题中粘贴密钥、服务器地址或个人数据。")
+            Text("邮件、Telegram、X 可直接联系维护方；公开议题请勿粘贴密钥、服务器地址或个人数据。")
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
@@ -647,6 +731,24 @@ struct AboutView: View {
     private var openSourceSection: some View {
         Section {
             linkRow(
+                icon: "envelope.fill",
+                color: Color(hex: 0xFF9F0A),
+                title: "邮件联系",
+                url: "mailto:\(FeedbackEndpointConfig.supportEmail)"
+            )
+            linkRow(
+                icon: "paperplane.fill",
+                color: Color(hex: 0x2AABEE),
+                title: "Telegram · @threedog03",
+                url: "https://t.me/threedog03"
+            )
+            linkRow(
+                icon: "at",
+                color: Color(hex: 0x111111),
+                title: "X · @inkroot001",
+                url: "https://x.com/inkroot001"
+            )
+            linkRow(
                 icon: "chevron.left.forwardslash.chevron.right",
                 color: Color(hex: 0x2F3640),
                 title: "OneDay 开源项目",
@@ -659,7 +761,7 @@ struct AboutView: View {
                 url: "https://github.com/NousResearch/hermes-agent"
             )
         } header: {
-            supportHeader("开源与署名")
+            supportHeader("联系与开源")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)

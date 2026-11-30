@@ -535,18 +535,57 @@ public struct WriteGateDecisionsResponse: Decodable, Equatable, Sendable {
 // MARK: - 条目呈现（标题/分组/过滤，纯函数）
 
 public enum MemoryEntryPresentation {
-    /// 行标题：桥生成 title 优先；为空回落摘要；
-    /// 再为空（异常数据）明说无标题，不编造
+    /// 解析期跳过：纯结构行（分隔线、表格对齐行、空引用），
+    /// 避免 MEMORY.md 骨架污染记忆列表
+    public static func isStructuralLine(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        if isHorizontalRule(trimmed) { return true }
+        if isTableAlignmentRow(trimmed) { return true }
+        if trimmed == ">" || trimmed == ">|" { return true }
+        let cleaned = cleanedPlainText(trimmed)
+        return cleaned.isEmpty
+    }
+
+    /// 行内 Markdown → 可读纯文本（粗体/代码/引用前缀等）
+    public static func cleanedPlainText(_ raw: String) -> String {
+        MessagePlainText.make(from: raw)
+            .replacingOccurrences(of: #"\|+"#, with: " · ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 键值拆分：`标签: 值` / `标签：值`（标签 ≤ 24 字）→ 字段行；否则整段为值
+    public static func fieldParts(of text: String) -> (label: String?, value: String) {
+        let cleaned = cleanedPlainText(text)
+        guard !cleaned.isEmpty else { return (nil, "（无标题）") }
+        let separators: [Character] = [":", "："]
+        for sep in separators {
+            guard let idx = cleaned.firstIndex(of: sep) else { continue }
+            let label = cleaned[..<idx]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = cleaned[cleaned.index(after: idx)...]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...24).contains(label.count), !value.isEmpty else { continue }
+            return (label, value)
+        }
+        return (nil, cleaned)
+    }
+
+    public static func fieldParts(of entry: BridgeMemoryEntry) -> (label: String?, value: String) {
+        let raw = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !raw.isEmpty { return fieldParts(of: raw) }
+        let summary = entry.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !summary.isEmpty { return fieldParts(of: summary) }
+        return (nil, "（无标题）")
+    }
+
+    /// 行标题：清洗 Markdown；键值行优先展示「值」，无值时回落标签
     public static func displayTitle(of entry: BridgeMemoryEntry) -> String {
-        let title = entry.title.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
-        if !title.isEmpty { return title }
-        let summary = entry.summary.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
-        if !summary.isEmpty { return summary }
-        return "（无标题）"
+        let parts = fieldParts(of: entry)
+        if let label = parts.label {
+            return parts.value.isEmpty ? label : parts.value
+        }
+        return parts.value
     }
 
     /// 分组：按来源分组（长期记忆→用户档案→未注
@@ -563,8 +602,7 @@ public enum MemoryEntryPresentation {
             .map { (target: $0.key, entries: $0.value) }
     }
 
-    /// 客户端搜索过滤：标题/摘要/来源人话做包含
-    /// 匹配（大小写不敏感）；空查询返回全量
+    /// 客户端搜索过滤：清洗后标题/标签/摘要/来源人话
     public static func filtered(
         _ entries: [BridgeMemoryEntry], query: String
     ) -> [BridgeMemoryEntry] {
@@ -573,10 +611,27 @@ public enum MemoryEntryPresentation {
             .lowercased()
         guard !needle.isEmpty else { return entries }
         return entries.filter { entry in
-            displayTitle(of: entry).lowercased().contains(needle)
-                || entry.summary.lowercased().contains(needle)
+            let parts = fieldParts(of: entry)
+            return displayTitle(of: entry).lowercased().contains(needle)
+                || (parts.label?.lowercased().contains(needle) ?? false)
+                || cleanedPlainText(entry.summary).lowercased().contains(needle)
                 || entry.target.label.lowercased().contains(needle)
         }
+    }
+
+    private static func isHorizontalRule(_ trimmed: String) -> Bool {
+        guard trimmed.count >= 3 else { return false }
+        return trimmed.allSatisfy { $0 == "-" || $0 == "*" || $0 == "_" }
+    }
+
+    private static func isTableAlignmentRow(_ trimmed: String) -> Bool {
+        guard trimmed.contains("|") else { return false }
+        let core = trimmed
+            .replacingOccurrences(of: "|", with: "")
+            .replacingOccurrences(of: ":", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return core.isEmpty
     }
 }
 

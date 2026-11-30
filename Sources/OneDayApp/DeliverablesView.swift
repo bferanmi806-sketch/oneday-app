@@ -1956,16 +1956,16 @@ struct DeliverablesView: View {
                 for ref in refs {
                     addPath(ref.path, source: "user")
                 }
-                let media = AssistantMediaMarker.split(content)
+                let media = MediaMarker.split(in: content)
                 for path in media.imagePaths {
                     addPath(path, source: "user")
                 }
             } else if role == "assistant" {
-                let delivery = DeliveryMarker.split(content)
+                let delivery = DeliveryMarker.split(in: content)
                 for id in delivery.deliveryIDs where seenIDs.insert(id).inserted {
                     deliveryIDs.append(id)
                 }
-                let media = AssistantMediaMarker.split(delivery.text)
+                let media = MediaMarker.split(in: delivery.text)
                 for path in media.imagePaths {
                     addPath(path, source: "agent")
                 }

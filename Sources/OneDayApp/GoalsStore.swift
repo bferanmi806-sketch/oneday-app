@@ -1014,8 +1014,8 @@ final class GoalsStore {
             }
             await refetch(appState: appState)
             await loadDetail(appState: appState, goalID: goalID)
-            if !receipt.ok, let reason = receipt.reason, !reason.isEmpty {
-                notes[goalID] = reason
+            if !receipt.ok, !receipt.reason.isEmpty {
+                notes[goalID] = receipt.reason
                 return false
             }
             return true

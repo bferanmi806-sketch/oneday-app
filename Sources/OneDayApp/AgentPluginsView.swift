@@ -2,10 +2,7 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// Agent Plugins 插件市场（Hermes v0.23.0 `dashboard_ui.py` 全闭环）：
-/// - 收口在「设置 → 智能体工作台 → 插件市场」，绝不污染一级设置页；
-/// - 统一 Apple HIG 视觉语言：`SettingsHeroCard` + 29×29 语义色块 + `.searchable` 搜索；
-/// - 支持已装插件一键启停/更新/卸载、全部更新、自动更新开关、官方精选目录安装以及自定义 Git/标识安装。
+/// Agent Plugins 插件市场（大厂标准）：KPI + 胶囊搜索 +「已安装｜精选」分段
 struct AgentPluginsView: View {
     @Environment(AppState.self) private var appState
 
@@ -19,9 +16,21 @@ struct AgentPluginsView: View {
     @State private var showCustomInstall = false
     @State private var errorMessage: String?
     @State private var notice: String?
+    @State private var activeTab: PluginTab = .installed
+    @Namespace private var tabNamespace
+
+    private enum PluginTab: String, CaseIterable, Identifiable {
+        case installed = "已安装"
+        case catalog = "精选目录"
+        var id: String { rawValue }
+    }
 
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var updateCount: Int {
+        installed.filter(\.updateAvailable).count
     }
 
     private var filteredInstalled: [AgentPluginItem] {
@@ -44,57 +53,17 @@ struct AgentPluginsView: View {
 
     var body: some View {
         List {
-            if trimmedQuery.isEmpty {
-                SettingsHeroCard(
-                    symbol: "shippingbox.fill",
-                    tint: Palette.tintLavenderInk,
-                    title: "插件市场",
-                    subtitle: "扩展 Hermes 的 Agent 插件、工具包与后台能力；启停与更新均即时同步服务端。",
-                    statusText: installed.isEmpty ? nil : "已安装 \(installed.count) 个",
-                    statusTone: .healthy
-                )
+            SettingsHeroCard(
+                symbol: "shippingbox",
+                tint: Palette.tintLavenderInk,
+                title: "插件市场",
+                subtitle: "扩展 Agent 能力；启停与更新即时同步服务端。",
+                statusText: installed.isEmpty ? nil : "已装 \(installed.count)",
+                statusTone: .healthy
+            )
 
-                Section {
-                    Toggle(isOn: Binding(
-                        get: { autoUpdate },
-                        set: { newValue in
-                            Task { await toggleAutoUpdate(newValue) }
-                        }
-                    )) {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "arrow.triangle.2.circlepath", color: Palette.tintSkyInk)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("自动更新插件")
-                                    .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
-                                Text("后台自动更新无风险变更的已装插件")
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
-                            }
-                        }
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-
-                    if installed.contains(where: \.updateAvailable) {
-                        Button {
-                            Task { await updateAll() }
-                        } label: {
-                            HStack(spacing: OneDayMetrics.spacingSM) {
-                                SettingsRowIcon(symbol: "arrow.down.circle.fill", color: Palette.tintGreenInk)
-                                Text(isUpdatingAll ? "正在更新全部插件…" : "一键更新全部可用插件")
-                                    .font(.rowTitleL)
-                                    .foregroundStyle(Palette.primary)
-                                Spacer()
-                                if isUpdatingAll { ProgressView().controlSize(.small) }
-                            }
-                            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                        }
-                        .disabled(isUpdatingAll)
-                    }
-                }
-                .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
-            }
+            kpiSection
+            searchAndTabsSection
 
             if let notice {
                 Section {
@@ -123,33 +92,12 @@ struct AgentPluginsView: View {
                 }
                 .listRowBackground(Palette.surface)
             } else {
-                if !filteredInstalled.isEmpty {
-                    Section {
-                        ForEach(filteredInstalled) { plugin in
-                            installedRow(plugin)
-                        }
-                    } header: {
-                        SettingsSectionHeader("已安装插件")
-                    }
-                    .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
-                }
-
-                if !filteredCatalog.isEmpty {
-                    Section {
-                        ForEach(filteredCatalog) { entry in
-                            catalogRow(entry)
-                        }
-                    } header: {
-                        SettingsSectionHeader("精选插件目录")
-                    }
-                    .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
-                }
-
-                if filteredInstalled.isEmpty && filteredCatalog.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                        .listRowBackground(Color.clear)
+                switch activeTab {
+                case .installed:
+                    installedControlsSection
+                    installedListSection
+                case .catalog:
+                    catalogListSection
                 }
             }
         }
@@ -159,11 +107,6 @@ struct AgentPluginsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("插件市场")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $query,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "搜索已装插件或精选目录"
-        )
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -183,18 +126,191 @@ struct AgentPluginsView: View {
         .task { await load() }
     }
 
+    private var kpiSection: some View {
+        Section {
+            SettingsKPIRow(items: [
+                .init(title: "已安装", value: "\(installed.count)"),
+                .init(
+                    title: "可更新",
+                    value: "\(updateCount)",
+                    valueColor: updateCount > 0 ? Palette.primary : nil
+                ),
+                .init(title: "精选", value: "\(catalog.filter { !$0.installed }.count)"),
+            ])
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var searchAndTabsSection: some View {
+        Section {
+            VStack(spacing: OneDayMetrics.spacingSM) {
+                SettingsCapsuleSearchBar(
+                    placeholder: activeTab == .installed ? "搜索已装插件" : "搜索精选目录",
+                    text: $query
+                )
+                pluginTabSwitcher
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowSeparator(.hidden)
+    }
+
+    private var pluginTabSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(PluginTab.allCases) { tab in
+                let selected = activeTab == tab
+                let label: String = {
+                    switch tab {
+                    case .installed:
+                        return installed.isEmpty ? tab.rawValue : "\(tab.rawValue) (\(installed.count))"
+                    case .catalog:
+                        let count = catalog.filter { !$0.installed }.count
+                        return count == 0 ? tab.rawValue : "\(tab.rawValue) (\(count))"
+                    }
+                }()
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        activeTab = tab
+                    }
+                } label: {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Palette.fillTertiary)
+                                    .matchedGeometryEffect(id: "pluginTabPill", in: tabNamespace)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(Palette.surface, in: Capsule())
+    }
+
+    private var installedControlsSection: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { autoUpdate },
+                set: { newValue in
+                    Task { await toggleAutoUpdate(newValue) }
+                }
+            )) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(symbol: "arrow.triangle.2.circlepath")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自动更新")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Text("无风险变更时后台更新已装插件")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                }
+            }
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+
+            if updateCount > 0 {
+                Button {
+                    Task { await updateAll() }
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "arrow.down.circle")
+                        Text(isUpdatingAll ? "正在更新…" : "更新全部可更新插件")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.primary)
+                        Spacer()
+                        if isUpdatingAll { ProgressView().controlSize(.small) }
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .disabled(isUpdatingAll)
+            }
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    @ViewBuilder
+    private var installedListSection: some View {
+        if filteredInstalled.isEmpty {
+            Section {
+                if trimmedQuery.isEmpty {
+                    SettingsEmptyStateCard(
+                        symbol: "shippingbox",
+                        title: "还没有安装插件",
+                        message: "切换到「精选目录」安装，或点右上角 + 用地址安装。",
+                        actionTitle: "浏览精选"
+                    ) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                            activeTab = .catalog
+                        }
+                    }
+                } else {
+                    Text("没有匹配的已装插件。")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+        } else {
+            Section {
+                ForEach(filteredInstalled) { plugin in
+                    installedRow(plugin)
+                }
+            } header: {
+                SettingsSectionHeader("已安装")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+        }
+    }
+
+    @ViewBuilder
+    private var catalogListSection: some View {
+        if filteredCatalog.isEmpty {
+            Section {
+                Text(trimmedQuery.isEmpty ? "精选目录暂时为空。" : "没有匹配的精选插件。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+        } else {
+            Section {
+                ForEach(filteredCatalog) { entry in
+                    catalogRow(entry)
+                }
+            } header: {
+                SettingsSectionHeader("可安装")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+        }
+    }
+
     private func installedRow(_ plugin: AgentPluginItem) -> some View {
         let isBusy = busyNames.contains(plugin.name)
         return HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(
-                symbol: "shippingbox.fill",
-                color: plugin.enabled ? Palette.tintLavenderInk : Palette.inkMuted
-            )
+            SettingsRowIcon(symbol: "shippingbox")
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(plugin.name)
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
                     if let version = plugin.version, !version.isEmpty {
                         Text(version)
                             .font(.caption2.monospaced())
@@ -203,10 +319,15 @@ struct AgentPluginsView: View {
                             .padding(.vertical, 1)
                             .background(Palette.fillTertiary, in: Capsule())
                     }
+                    if !plugin.enabled {
+                        Text("已停用")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Palette.inkMuted)
+                    }
                 }
                 if let desc = plugin.description, !desc.isEmpty {
                     Text(desc)
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(2)
                 }
@@ -226,15 +347,6 @@ struct AgentPluginsView: View {
                     .background(Palette.primaryTint, in: Capsule())
                     .buttonStyle(.plain)
                 }
-                Button("卸载") {
-                    Task { await deletePlugin(plugin) }
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.danger)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Palette.errorSurface, in: Capsule())
-                .buttonStyle(.plain)
                 Toggle("", isOn: Binding(
                     get: { plugin.enabled },
                     set: { newValue in
@@ -256,14 +368,15 @@ struct AgentPluginsView: View {
     private func catalogRow(_ entry: AgentPluginCatalogEntry) -> some View {
         let isBusy = busyNames.contains(entry.name)
         return HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: "sparkles.rectangle.stack.fill", color: Palette.tintSkyInk)
+            SettingsRowIcon(symbol: "sparkles.rectangle.stack")
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title ?? entry.name)
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
                 if let desc = entry.description, !desc.isEmpty {
                     Text(desc)
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(2)
                 }
