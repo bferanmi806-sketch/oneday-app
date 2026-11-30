@@ -125,8 +125,7 @@ final class TabBarFloatTests: XCTestCase {
             if productionPlacement {
                 DrawerContainer(
                     selection: $selection,
-                    presented: appState.router.drawerPresented,
-                    onOpenChannel: { _ in }
+                    presented: appState.router.drawerPresented
                 ) {
                     TabStandIn(box: box)
                 }
@@ -134,8 +133,7 @@ final class TabBarFloatTests: XCTestCase {
             } else {
                 DrawerContainer(
                     selection: $selection,
-                    presented: appState.router.drawerPresented,
-                    onOpenChannel: { _ in }
+                    presented: appState.router.drawerPresented
                 ) {
                     TabStandIn(box: box)
                 }

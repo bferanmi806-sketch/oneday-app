@@ -1263,3 +1263,16 @@ extension ScriptedSessionsClient {
         throw HermesError.unreachable("离线桩")
     }
 }
+
+// MARK: - 协议对齐补桩（2026-11-30 修过期单测批）
+// resolveApproval（官方 Hermes 内联审批口）是协议后
+// 加的要求；按本桩既有口径恒抛 unreachable 只同步签
+// 名、不长行为（与五桩同批对齐）。
+extension ScriptedSessionsClient {
+    func resolveApproval(
+        config: ServerConfig, apiKey: String,
+        requestID: String, choice: String, reason: String?
+    ) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+}

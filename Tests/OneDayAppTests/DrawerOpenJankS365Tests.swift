@@ -28,8 +28,7 @@ private struct DrawerJankHarness: View {
         @Bindable var selectionBox = selectionBox
         return DrawerContainer(
             selection: $selectionBox.tab,
-            presented: appState.router.drawerPresented,
-            onOpenChannel: { _ in }
+            presented: appState.router.drawerPresented
         ) {
             Text("content替身")
         }

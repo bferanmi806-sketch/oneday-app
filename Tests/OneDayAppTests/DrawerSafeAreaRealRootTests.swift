@@ -104,8 +104,7 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
                 width: width,
                 currentTab: .chat,
                 onSelectTab: { _ in },
-                onClose: {},
-                onOpenChannel: { _ in }
+                onClose: {}
             )
             .environment(appState)
             .environment(\.modelContext, modelContext)
@@ -431,8 +430,7 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
                     width: 301.5,
                     currentTab: .chat,
                     onSelectTab: { _ in },
-                    onClose: {},
-                    onOpenChannel: { _ in }
+                    onClose: {}
                 )
                 .environment(appState)
                 .environment(\.modelContext, container.mainContext)
