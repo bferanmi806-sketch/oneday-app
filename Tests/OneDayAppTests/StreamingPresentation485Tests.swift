@@ -68,8 +68,8 @@ final class StreamingPresentation485Tests: XCTestCase {
     func testDeltaPathFeedsPublishGate() throws {
         let follow = try segment(
             chatView,
-            from: "private func followRunEvents(",
-            to: "private func sealStreamSegment()"
+            from: "func followRunEvents(",
+            to: "func sealStreamSegment()"
         )
         XCTAssertTrue(follow.contains("streamAssembler.offer(delta)"))
         XCTAssertTrue(
@@ -83,16 +83,26 @@ final class StreamingPresentation485Tests: XCTestCase {
     func testSealAndTerminalAndStreamLostFlush() throws {
         let seal = try segment(
             chatView,
-            from: "private func sealStreamSegment()",
-            to: "private func appendLiveToolCard"
+            from: "func sealStreamSegment()",
+            to: "func appendLiveToolCard"
         )
+        // 封段拍改判（清扫线 G5 定性）：封段已不再走
+        // 发布门 flush——现行机制为装配器封段后整段
+        // 直提时间线（promoteSealedSegmentToTimeline）
+        // ＋发布门复位，全量落定语义不变、路径换代
         XCTAssertTrue(
-            seal.contains("flushStreamPublish()"),
-            "封段拍须全量发布")
+            seal.contains("sealCurrentSegment()"),
+            "封段拍须先由装配器封段")
+        XCTAssertTrue(
+            seal.contains("promoteSealedSegmentToTimeline"),
+            "封段拍须整段直提时间线（全量落定）")
+        XCTAssertTrue(
+            seal.contains("streamPublishGate.reset()"),
+            "封段拍须复位发布门")
         let follow = try segment(
             chatView,
-            from: "private func followRunEvents(",
-            to: "private func sealStreamSegment()"
+            from: "func followRunEvents(",
+            to: "func sealStreamSegment()"
         )
         let flushCount = follow.components(
             separatedBy: "flushStreamPublish()"
@@ -107,8 +117,8 @@ final class StreamingPresentation485Tests: XCTestCase {
     func testNativeRowsPreferLiveRowOverPlaceholder() throws {
         let rows = try segment(
             chatView,
-            from: "private func nativeRows()",
-            to: "private func nativeEntryRow("
+            from: "func nativeRows()",
+            to: "func nativeEntryRow("
         )
         let liveIndex = try XCTUnwrap(
             rows.range(of: "liveStreamingRow(")?.lowerBound)
@@ -123,16 +133,20 @@ final class StreamingPresentation485Tests: XCTestCase {
     func testLiveRowGuardsKeyAndProvisionalHeight() throws {
         let row = try segment(
             chatView,
-            from: "private func liveStreamingRow(",
-            to: "private func liveStreamRowKey()"
+            from: "func liveStreamingRow(",
+            to: "func liveStreamRowKey()"
         )
         // 0.51.0 改钉（判读 B2）：gen4StreamingEnabled
         // 随 §503 gen4 特性退役摘除（退役已在 Streaming-
         // BlockProductTests.testStreamingFeatureRetired503
         // 落钉），令牌数组删该项，余五项不变
+        // 清扫线 G5 改钉：守卫令牌 livePartialEntryIDs
+        // .isEmpty 已换代——封段直提时间线后半截名单
+        // 常非空，现行以 hasPersistedOpenAssistantPartial()
+        // 精确判「打开段已落盘」才让位，语义同门更准
         for token in [
             "streamPresentationArmed",
-            "livePartialEntryIDs.isEmpty",
+            "hasPersistedOpenAssistantPartial()",
             "liveStreamRowKey()",
             "heightIsProvisional: true",
             "StreamingLiveText.estimatedHeight(",
@@ -148,8 +162,8 @@ final class StreamingPresentation485Tests: XCTestCase {
     func testFinishClearsPresentation() throws {
         let finish = try segment(
             chatView,
-            from: "private func finishRunPresentation(",
-            to: "private func requestRunStop()"
+            from: "func finishRunPresentation(",
+            to: "func requestRunStop()"
         )
         XCTAssertTrue(finish.contains("resetStreamPresentation()"))
         XCTAssertTrue(finish.contains("streamingText = nil"))
@@ -159,8 +173,8 @@ final class StreamingPresentation485Tests: XCTestCase {
     func testDriveRunArmsPresentationAndTicker() throws {
         let drive = try segment(
             chatView,
-            from: "private func driveRun(",
-            to: "private func followRunEvents("
+            from: "func driveRun(",
+            to: "func followRunEvents("
         )
         XCTAssertTrue(
             drive.contains("streamPresentationArmed = true"),
