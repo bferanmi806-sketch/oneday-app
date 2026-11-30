@@ -605,12 +605,8 @@ struct ConnectView: View {
 
             VStack(spacing: OneDayMetrics.spacingS) {
                 Text(L10n.string(story.title))
-                    .font(.system(
-                        size: story == .meet ? 40 : 28,
-                        weight: .bold,
-                        design: .default
-                    ))
-                    .tracking(story == .meet ? -1.0 : -0.4)
+                    .font(story == .meet ? .largeTitle.weight(.bold) : .title.weight(.bold))
+                    .tracking(story == .meet ? -0.8 : -0.4)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -887,7 +883,7 @@ struct ConnectView: View {
 
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text("接回家")
-                    .font(.system(size: 30, weight: .bold))
+                    .font(.title.weight(.bold))
                     .tracking(-0.4)
                     .foregroundStyle(Palette.ink)
                 Text("连接你的 Hermes，一日伴就在身边。")
@@ -901,9 +897,18 @@ struct ConnectView: View {
     }
 
     private var loginModeChips: some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
+        HStack(spacing: 4) {
             loginModeChip(.password, title: "密码登录")
             loginModeChip(.key, title: "密钥登录")
+        }
+        .padding(4)
+        .background(
+            Palette.surface.opacity(colorScheme == .dark ? 0.6 : 0.94),
+            in: Capsule(style: .continuous)
+        )
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(Palette.ink.opacity(0.08), lineWidth: 0.75)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.string("登录方式"))
@@ -918,38 +923,26 @@ struct ConnectView: View {
             failure = nil
             withAnimation(
                 MotionTokens.resolved(
-                    MotionTokens.swap, reduceMotion: reduceMotion
+                    MotionTokens.liquidSpring, reduceMotion: reduceMotion
                 )
             ) {
                 mode = value
             }
         } label: {
             Text(L10n.string(title))
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(selected ? Color.white : Palette.ink)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? Color.white : Palette.inkSecondary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(
-                            selected
-                                ? WelcomeStory.sunDisk
-                                : Palette.surface.opacity(
-                                    colorScheme == .dark ? 0.55 : 0.92
-                                )
-                        )
-                )
-                .overlay {
-                    if !selected {
+                .frame(height: 38)
+                .background {
+                    if selected {
                         Capsule(style: .continuous)
-                            .strokeBorder(
-                                Palette.ink.opacity(0.08),
-                                lineWidth: 1
-                            )
+                            .fill(WelcomeStory.sunDisk)
+                            .matchedGeometryEffect(id: "loginModePill", in: connectHeroNS)
                     }
                 }
         }
-        .buttonStyle(.odPressable)
+        .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -1054,7 +1047,7 @@ struct ConnectView: View {
                         .padding(.top, OneDayMetrics.spacingXXL)
 
                     Text("正在接回家")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.title.weight(.bold))
                         .tracking(-0.3)
                         .foregroundStyle(Palette.ink)
                         .padding(.top, OneDayMetrics.spacingL)
@@ -1190,39 +1183,87 @@ struct ConnectView: View {
 
     private func failureFace(_ failure: OnboardingFailure) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            orb(systemImage: "exclamationmark.triangle", isDanger: true)
+            orb(systemImage: "exclamationmark.triangle.fill", isDanger: true)
             Text(failure.headline())
-                .font(.largeTitle.weight(.bold))
+                .font(.title.weight(.bold))
+                .tracking(-0.3)
                 .foregroundStyle(Palette.ink)
-            Text("可能的原因")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Palette.danger)
-                .padding(.top, OneDayMetrics.spacingL)
-            Text(failure.advice())
-                .font(.callout)
-                .foregroundStyle(Palette.danger)
-                .padding(.top, OneDayMetrics.spacingXS)
-            Button("重新连接") { submit() }
-                .buttonStyle(.odPrimary)
-                .padding(.top, OneDayMetrics.spacingXL)
-            Button("修改连接信息") { goToPage(.login) }
-                .font(.callout.weight(.medium))
-                .foregroundStyle(Palette.ink)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: OneDayMetrics.minTapTarget)
-            Button("查看连接帮助") {
-                helpReturn = .connecting
-                goToPage(.help)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.danger)
+                        .accessibilityHidden(true)
+                    Text("可能的原因")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.danger)
+                }
+                Text(failure.advice())
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.callout.weight(.medium))
-            .foregroundStyle(WelcomeStory.sunDisk)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: OneDayMetrics.minTapTarget)
-            Button("查看连接自检") { showSelfCheck = true }
+            .padding(OneDayMetrics.spacingM)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.85),
+                in: RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                    .strokeBorder(Palette.danger.opacity(0.20), lineWidth: 1)
+            }
+            .padding(.top, OneDayMetrics.spacingL)
+
+            Button { submit() } label: {
+                Text("重新连接")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: OneDayMetrics.primaryButtonHeight)
+                    .background(
+                        WelcomeStory.sunDisk,
+                        in: Capsule(style: .continuous)
+                    )
+            }
+            .buttonStyle(.odPressable)
+            .padding(.top, OneDayMetrics.spacingXL)
+
+            Button { goToPage(.login) } label: {
+                Text("修改连接信息")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: OneDayMetrics.minTapTarget)
+                    .background(
+                        Palette.surface.opacity(colorScheme == .dark ? 0.6 : 0.92),
+                        in: Capsule(style: .continuous)
+                    )
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(Palette.ink.opacity(0.10), lineWidth: 1)
+                    }
+            }
+            .buttonStyle(.odPressable)
+            .padding(.top, OneDayMetrics.spacingS)
+
+            HStack(spacing: OneDayMetrics.spacingM) {
+                Button("查看连接帮助") {
+                    helpReturn = .connecting
+                    goToPage(.help)
+                }
                 .font(.callout.weight(.medium))
                 .foregroundStyle(WelcomeStory.sunDisk)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: OneDayMetrics.minTapTarget)
+                .frame(maxWidth: .infinity, minHeight: OneDayMetrics.minTapTarget)
+
+                Button("查看连接自检") { showSelfCheck = true }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(WelcomeStory.sunDisk)
+                    .frame(maxWidth: .infinity, minHeight: OneDayMetrics.minTapTarget)
+            }
+            .padding(.top, OneDayMetrics.spacingS)
         }
         .padding(.top, OneDayMetrics.spacingXXL)
     }
@@ -1288,7 +1329,7 @@ struct ConnectView: View {
             .padding(.top, OneDayMetrics.spacingXL)
 
             Text("今天可以开始了")
-                .font(.system(size: 30, weight: .bold))
+                .font(.title.weight(.bold))
                 .tracking(-0.4)
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
@@ -1483,7 +1524,7 @@ struct ConnectView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text("帮你接回家")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.title.weight(.bold))
                         .tracking(-0.3)
                         .foregroundStyle(Palette.ink)
                     Text("连接不上，或想先看官方 Hermes 怎么配。")
@@ -1534,7 +1575,7 @@ struct ConnectView: View {
 
             helpGroupTitle("反馈")
             VStack(spacing: 0) {
-                Link(destination: URL(string: "https://github.com/issues")!) {
+                Link(destination: URL(string: "https://github.com/yyyyymmmmm/oneday-app/issues")!) {
                     HStack(spacing: OneDayMetrics.spacingM) {
                         Image(systemName: "text.bubble")
                             .font(.system(size: FrameworkIcon.fileGlyphSize))
@@ -1680,13 +1721,15 @@ struct ConnectView: View {
     }
 }
 
-private extension View {
-    /// 帮助页信息卡：暖底 + 日轮轻描边，避免冷白工具感
-    func helpBrandCard() -> some View {
-        self
+private struct HelpBrandCardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
             .background(
-                Color(red: 0.980, green: 0.925, blue: 0.910)
-                    .opacity(0.55),
+                colorScheme == .dark
+                    ? Palette.surface.opacity(0.68)
+                    : Color(red: 0.980, green: 0.925, blue: 0.910).opacity(0.55),
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.fieldCorner,
                     style: .continuous
@@ -1698,9 +1741,17 @@ private extension View {
                     style: .continuous
                 )
                 .strokeBorder(
-                    Color(red: 0.769, green: 0.361, blue: 0.149).opacity(0.12),
+                    Color(red: 0.769, green: 0.361, blue: 0.149)
+                        .opacity(colorScheme == .dark ? 0.24 : 0.12),
                     lineWidth: 1
                 )
             }
+    }
+}
+
+private extension View {
+    /// 帮助页信息卡：浅色暖底 + 深色高对比表面 + 日轮轻描边
+    func helpBrandCard() -> some View {
+        modifier(HelpBrandCardModifier())
     }
 }
