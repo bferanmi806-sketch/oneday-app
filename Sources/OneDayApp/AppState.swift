@@ -67,6 +67,10 @@ final class AppState {
     /// 上一次成功连接的服务器规范地址（用于判定跨服务器切换与同服重登）
     private(set) var lastConnectedBaseURL: String? =
         UserDefaults.standard.string(forKey: "oneday.lastConnectedBaseURL")
+    /// 上一次登录的面板账号。地址和账号不是秘密，退出或钥匙串读失败后仍回填；
+    /// 密码只放钥匙串，不进这里，也不回填到输入框。
+    private(set) var lastDashboardUsername: String? =
+        UserDefaults.standard.string(forKey: "oneday.lastDashboardUsername")
     /// 切服本地 SwiftData 清理信号令牌（RootView 监听后清空 ChatThread）
     private(set) var pendingServerSwitchPurgeToken = 0
     private var hasPendingServerSwitchPurge = false
@@ -817,7 +821,11 @@ final class AppState {
             phase = .needsConnection
             return
         }
-        config.username = KeychainStore.read(account: CredentialKey.username)
+        let storedUsername = KeychainStore.read(account: CredentialKey.username)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        config.username = storedUsername.isEmpty
+            ? lastDashboardUsername
+            : storedUsername
         self.config = config
         if !storedKey.isEmpty { sessionAPIKey = storedKey }
         if !storedPassword.isEmpty { sessionPassword = storedPassword }
@@ -895,6 +903,7 @@ final class AppState {
                 let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmedUser.isEmpty {
                     KeychainStore.save(trimmedUser, account: CredentialKey.username)
+                    rememberDashboardUsername(trimmedUser)
                 }
             }
             if let sessionPassword, !sessionPassword.isEmpty {
@@ -1067,6 +1076,7 @@ final class AppState {
             if let user = config.username?.trimmingCharacters(in: .whitespacesAndNewlines),
                !user.isEmpty {
                 KeychainStore.save(user, account: CredentialKey.username)
+                rememberDashboardUsername(user)
             }
         }
         prepareForConnectedServer(config)
@@ -1315,7 +1325,17 @@ final class AppState {
         if !fromConfig.isEmpty { return fromConfig }
         let fromKeychain = KeychainStore.read(account: CredentialKey.username)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return fromKeychain
+        if !fromKeychain.isEmpty { return fromKeychain }
+        return lastDashboardUsername?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// 记住面板账号，供下次打开回填。主动退出也不清，只有用户改成别的账号才覆盖。
+    func rememberDashboardUsername(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        lastDashboardUsername = trimmed
+        UserDefaults.standard.set(trimmed, forKey: "oneday.lastDashboardUsername")
     }
 
     func readDashboardConfig() async throws -> [String: JSONValue] {
