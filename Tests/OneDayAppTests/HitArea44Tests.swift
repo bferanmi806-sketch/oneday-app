@@ -116,7 +116,12 @@ final class HitArea44Tests: XCTestCase {
         // #37 模块化拆分后 ChatView 分布在多个文件，合并读取
         let mainChat = try fileText("OneDayApp/ChatView.swift")
         let sendChat = try fileText("OneDayApp/ChatView+SendAndOutbox.swift")
-        let chat = mainChat + "\n" + sendChat
+        // 清扫改钉（2026-11-30 归因亲验）：发送/麦克风两键随
+        // §373 底栏提取迁 ChatStandardComposerRowView
+        // （ChatBottomBarViews.swift），合并源补入该文件；
+        // attachButton 摘 private（ChatView 内 AnyView 交付）
+        let barChat = try fileText("OneDayApp/ChatBottomBarViews.swift")
+        let chat = mainChat + "\n" + sendChat + "\n" + barChat
         let compensation =
             "ComposerLayout.buttonHeight) / 2"
         let send = segment(
@@ -140,7 +145,7 @@ final class HitArea44Tests: XCTestCase {
             "麦克风键：旧 30 圆命中形应被外层矩形取代"
         )
         let attach = segment(
-            chat, from: "private var attachButton",
+            chat, from: "var attachButton",
             to: ".accessibilityLabel(\"添加附件\")"
         )
         assertChain(
@@ -228,9 +233,13 @@ final class HitArea44Tests: XCTestCase {
             hub, from: "private func shareButton",
             to: "private func header"
         )
+        // 清扫改钉（2026-11-30 归因亲验）：分享钮两支已合
+        // 一——图/文本回落在同一钮的动作内分发（渲染失败回
+        // 落文本），钮只剩一个、外扩抵消恰一处；每钮必外
+        // 扩的 §83 实质不变
         XCTAssertEqual(
-            share.components(separatedBy: compensation).count - 1, 2,
-            "分享钮两支（名片图/文本回落）应各有一处外扩抵消"
+            share.components(separatedBy: compensation).count - 1, 1,
+            "分享钮（已合一）应有一处外扩抵消"
         )
         XCTAssertTrue(
             share.contains(".frame(width: 36, height: 36)"),
@@ -270,9 +279,13 @@ final class HitArea44Tests: XCTestCase {
     /// 3-硬7 动态帖「来源」钮
     func testFeedSourceButtonExpanded() throws {
         let feed = try fileText("OneDayApp/FeedView.swift")
+        // 清扫改钉（2026-11-30 归因亲验）：来源钮随 §453 改
+        // 「关于」原地展开钮（sourcesPost 面板退役），无障碍
+        // 名改「关于/收起关于」；命中域外扩链（44＋矩形命
+        // 中形＋(44−15)/2 抵消）逐字在位、§83 实质不变
         let seg = segment(
-            feed, from: "sourcesPost = post",
-            to: ".accessibilityLabel(\"来源\")"
+            feed, from: "\"info.circle.fill\"",
+            to: ".accessibilityLabel("
         )
         assertChain(
             seg, visual: "\"info.circle\"",
@@ -303,14 +316,21 @@ final class HitArea44Tests: XCTestCase {
     /// 3-硬9 交付物文档行 ⋮ 菜单
     func testDeliverableDocMenuExpanded() throws {
         let text = try fileText("OneDayApp/DeliverablesView.swift")
+        // 清扫改钉（2026-11-30 归因亲验）：文档行 ⋮ 菜单改
+        // 直帧形态——字形直接坐 44 帧（0.22.0 审计 F4），
+        // 不再走 40 视觉帧＋负内边距外扩；命中域 44 与矩
+        // 形命中形的 §83 实质不变，断言随形态改钉
         let seg = segment(
-            text, from: ".frame(width: 40, height: 40)",
+            text, from: "Image(systemName: \"ellipsis\")",
             to: ".accessibilityLabel(\"更多操作\")"
         )
-        assertChain(
-            seg, visual: ".frame(width: 40, height: 40)",
-            compensation: "OneDayMetrics.minTapTarget - 40) / 2",
-            "交付物文档行 ⋮ 菜单"
+        XCTAssertTrue(
+            seg.contains(".frame(width: 44, height: 44)"),
+            "交付物文档行 ⋮ 菜单：命中域直帧 44 应在位"
+        )
+        XCTAssertTrue(
+            seg.contains(".contentShape(Rectangle())"),
+            "交付物文档行 ⋮ 菜单：矩形命中形应在位"
         )
     }
 

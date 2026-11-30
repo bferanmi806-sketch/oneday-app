@@ -50,7 +50,7 @@ final class ErrorBannerG03StructureTests: XCTestCase {
         let sendChat = try source("Sources/OneDayApp/ChatView+SendAndOutbox.swift")
         let chatView = mainChat + "\n" + sendChat
         XCTAssertTrue(
-            chatView.contains("private func presentError(_ error: HermesError)"),
+            chatView.contains("func presentError(_ error: HermesError)"),
             "§389：HermesError 驱动失败须走 presentError 赋值口"
         )
         XCTAssertTrue(chatView.contains("errorOccurredAt"))
