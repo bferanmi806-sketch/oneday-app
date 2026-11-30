@@ -65,9 +65,11 @@ final class BridgeConvergenceStructureTests: XCTestCase {
             "Sources/OneDayApp/AppState.swift"
         ))
         XCTAssertTrue(appState.contains("writeAgentNameDirect"))
+        // 纯原生模式下改名直写官方 /api/profiles/{name}/soul，
+        // 旧伴生桥 recordTrace 已退役，保留 reportAgentNameTrace 接缝
         XCTAssertTrue(
-            appState.contains("recordTrace"),
-            "改名留痕自报未接"
+            appState.contains("reportAgentNameTrace"),
+            "改名留痕接缝缺失"
         )
         let core = try codeLines(source(
             "Sources/OneDayCore/AgentIdentity.swift"

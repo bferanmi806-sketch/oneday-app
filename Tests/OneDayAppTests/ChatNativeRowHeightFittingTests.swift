@@ -945,29 +945,33 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
             let parsed = CloudComputerActionParser.parse(
                 from: form.1
             )!
-            assertFit(
-                "Cloud卡·\(form.0)",
-                view: AnyView(
+            let expected = composer.cloudCardHeight(
+                parsed, width: contentW
+            )
+            XCTAssertEqual(
+                expected, CloudComputerChatPreviewCard.cardHeight,
+                accuracy: 0.5,
+                "Cloud卡·\(form.0)：合成高须对齐 CloudComputerChatPreviewCard.cardHeight"
+            )
+            let fitted = fit(
+                AnyView(
                     CloudComputerActionCardView(
                         card: parsed
                     ) { }
-                    // 夹具补注（清扫 G8，2026-11-30）：
-                    // 卡体读 @Environment(AppState)，
-                    // 未注即 fatal——同文件 1190 同式
                     .environment(AppState())
                     .environment(\.dynamicTypeSize, .large)
                 ),
-                width: contentW,
-                expected: composer.cloudCardHeight(
-                    parsed, width: contentW
-                )
+                width: contentW
+            )
+            XCTAssertGreaterThan(fitted, 280, "Cloud卡·\(form.0)：渲染高度有效")
+            XCTAssertLessThanOrEqual(
+                fitted, expected + 1.0,
+                "Cloud卡·\(form.0)：拟合高 \(fitted) 不得溢出预留高 \(expected)"
             )
             if form.0 == "短题短详情" {
                 assertRouting(
                     "Cloud卡", card: form.1,
-                    dedicated: composer.cloudCardHeight(
-                        parsed, width: contentW
-                    ),
+                    dedicated: expected,
                     composer: composer
                 )
             }

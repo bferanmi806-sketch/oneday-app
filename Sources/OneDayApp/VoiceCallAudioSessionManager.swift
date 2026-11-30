@@ -140,39 +140,20 @@ final class VoiceCallAudioSessionManager: ObservableObject {
     }
 
     /// 每次准备播报 AI 语音前显式加固扬声器/蓝牙路由。
-    /// `.spokenAudio` 保证 TTS／系统语音走可听通路；
-    /// 外放时强制 override 到扬声器，避免听筒极小声。
+    /// 大厂通话铁律：全程稳定保持 `.playAndRecord` + `.voiceChat`（硬件 AEC + AGC），
+    /// 绝不在 `.playback` 与 `.playAndRecord` 之间反复横跳，避免打断 CoreAudio 管线导致录音起不来。
     func ensurePlaybackRoute() {
         guard isVoiceCallActive else { return }
-        applyAudioSession(preferSpeaker: prefersSpeaker, forSpeechPlayback: true)
+        applyAudioSession(preferSpeaker: prefersSpeaker)
         refreshCurrentRoute()
     }
 
     // MARK: - 内部 AVAudioSession 调度
 
     private func applyAudioSession(
-        preferSpeaker: Bool,
-        forSpeechPlayback: Bool = false
+        preferSpeaker: Bool
     ) {
         let session = AVAudioSession.sharedInstance()
-        if forSpeechPlayback {
-            // 播报切 .playback：无视静音键、音量走媒体
-            // 通路，避免 playAndRecord 下听筒极小声／静音
-            // 键无声；播完回双工由录音重启再切回
-            var options: AVAudioSession.CategoryOptions = [
-                .duckOthers,
-                .allowBluetoothA2DP,
-            ]
-            try? session.setCategory(
-                .playback, mode: .spokenAudio, options: options
-            )
-            try? session.setActive(true, options: [])
-            if preferSpeaker {
-                try? session.overrideOutputAudioPort(.speaker)
-            }
-            return
-        }
-
         var options: AVAudioSession.CategoryOptions = [
             .allowBluetoothHFP,
             .allowBluetoothA2DP,
@@ -182,7 +163,7 @@ final class VoiceCallAudioSessionManager: ObservableObject {
             options.insert(.defaultToSpeaker)
         }
         try? session.setCategory(
-            .playAndRecord, mode: .default, options: options
+            .playAndRecord, mode: .voiceChat, options: options
         )
         try? session.setActive(true, options: [])
 
