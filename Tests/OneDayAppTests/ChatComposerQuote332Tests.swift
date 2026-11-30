@@ -18,18 +18,21 @@ final class ChatComposerQuote332Tests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
+        // 底栏抽出后（§373）：卡本体＝ChatBottomBarViews
+        // 的 ChatComposerCardView 独立结构体，段界取到
+        // 下一类型 ComposerCardFrameKey 为止
         let url = repositoryRoot.appendingPathComponent(
-            "Sources/OneDayApp/ChatView.swift"
+            "Sources/OneDayApp/ChatBottomBarViews.swift"
         )
         let raw = try String(contentsOf: url, encoding: .utf8)
         let start = try XCTUnwrap(
-            raw.range(of: "private var composerCard"),
-            "ChatView 须有 composerCard"
+            raw.range(of: "struct ChatComposerCardView"),
+            "ChatBottomBarViews 须有 ChatComposerCardView"
         )
         let tail = raw[start.lowerBound...]
         let end = try XCTUnwrap(
-            tail.range(of: "private var composerRow"),
-            "composerCard 后须有 composerRow 作界"
+            tail.range(of: "struct ComposerCardFrameKey"),
+            "ChatComposerCardView 后须有 ComposerCardFrameKey 作界"
         )
         return Self.stripComments(
             String(tail[..<end.lowerBound])
@@ -55,23 +58,23 @@ final class ChatComposerQuote332Tests: XCTestCase {
     func testQuoteVariantsAreDirectChildren() throws {
         let code = try composerCardCode()
         XCTAssertTrue(
-            code.contains("quoteBar(pendingQuote)"),
+            code.contains("if let quoteBarView"),
             "消息引用变体须在槽内"
         )
         XCTAssertTrue(
             code.contains(
-                "feedQuoteBar(pendingFeedQuote)"
+                "if let feedQuoteBarView"
             ),
             "动态引用变体须在槽内"
         )
         XCTAssertTrue(
             code.contains(
-                "sourceQuoteBar(pendingSourceQuote)"
+                "if let sourceQuoteBarView"
             ),
             "点子/文件引用变体须在槽内"
         )
         XCTAssertTrue(
-            code.contains("if !attachments.isEmpty"),
+            code.contains("if let attachmentsStripView"),
             "附件条须仍是卡根直接子级条件包含"
         )
     }
@@ -94,7 +97,7 @@ final class ChatComposerQuote332Tests: XCTestCase {
             "舱高回写目标须仍是 composerCapsuleHeight"
         )
         XCTAssertTrue(
-            code.contains("value: pendingQuote != nil"),
+            code.contains("value: quoteSlotOccupied"),
             "引用在场态须挂卡根动画键承接高变插值"
         )
     }

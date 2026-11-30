@@ -312,8 +312,8 @@ final class ChatPreLayoutStep1Tests: XCTestCase {
         // fileChipStackEstimate
         let entryRowSeg = try segment(
             chatView,
-            from: "private func nativeEntryRow",
-            to: "private func fileChipStackEstimate"
+            from: "func nativeEntryRow",
+            to: "func fileChipStackEstimate"
         )
         XCTAssertTrue(
             entryRowSeg.contains("urgentHeight = rowMeasureDesk.measureNow("),
@@ -327,8 +327,8 @@ final class ChatPreLayoutStep1Tests: XCTestCase {
         // 直播行
         let rowsSeg = try segment(
             chatView,
-            from: "private func nativeRows()",
-            to: "private func nativeEntryRow"
+            from: "func nativeRows()",
+            to: "func nativeEntryRow"
         )
         XCTAssertTrue(
             rowsSeg.contains("livePlaceholderRow("),

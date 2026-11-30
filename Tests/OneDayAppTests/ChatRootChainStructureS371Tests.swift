@@ -60,8 +60,8 @@ final class ChatRootChainStructureS371Tests: XCTestCase {
         )
         let scaffold = try segment(
             src,
-            from: "private var chatScaffold",
-            to: "private var chatSurface"
+            from: "var chatScaffold",
+            to: "var chatSurface"
         )
         XCTAssertFalse(
             scaffold.contains(needle),
@@ -70,8 +70,8 @@ final class ChatRootChainStructureS371Tests: XCTestCase {
         )
         let surface = try segment(
             src,
-            from: "private var chatSurface",
-            to: "private var overviewStatusWord"
+            from: "var chatSurface",
+            to: "var overviewStatusWord"
         )
         XCTAssertEqual(
             surface.components(separatedBy: needle).count - 1, 1,
