@@ -4908,7 +4908,37 @@ struct ChatView: View {
 
     /// 直播舱只挂需要用户看/点的卡；terminal/code 不进舱
     var userFacingLiveToolCards: [ToolCard] {
-        liveToolCards.filter(Self.isUserFacingInteractiveToolCard)
+        // 云电脑／浏览器系：同轮只留最新一张接管卡，
+        // 避免并行 navigate/screenshot/act 刷出三张。
+        Self.coalescedInteractiveToolCards(
+            liveToolCards.filter(Self.isUserFacingInteractiveToolCard)
+        )
+    }
+
+    /// 连续云电脑工具卡合流：只保留每段的最后一张。
+    static func coalescedInteractiveToolCards(
+        _ cards: [ToolCard]
+    ) -> [ToolCard] {
+        var result: [ToolCard] = []
+        var pendingCloud: ToolCard?
+        func flushCloud() {
+            if let pendingCloud {
+                result.append(pendingCloud)
+            }
+            pendingCloud = nil
+        }
+        for card in cards {
+            if CloudComputerActionParser.isCloudComputerTool(card)
+                || CloudComputerActionParser.parse(from: card) != nil
+            {
+                pendingCloud = card
+            } else {
+                flushCloud()
+                result.append(card)
+            }
+        }
+        flushCloud()
+        return result
     }
 
     /// 后台步骤（终端／代码等）→ 折叠卡，不进主时间线
@@ -4964,18 +4994,33 @@ struct ChatView: View {
             result.append(.traceGroup(traceBuffer))
             traceBuffer.removeAll(keepingCapacity: true)
         }
+        var pendingCloudEntry: ChatEntry?
+        func flushCloudEntry() {
+            if let pendingCloudEntry {
+                result.append(.entry(pendingCloudEntry))
+            }
+            pendingCloudEntry = nil
+        }
         for entry in entries where entry.toolCard == nil || isInlineInteractiveToolCard(entry) {
             if entry.traceKey != nil {
                 if isHiddenReadOnlyTraceEntry(entry) {
                     continue
                 }
+                flushCloudEntry()
                 traceBuffer.append(entry)
+            } else if let card = entry.toolCard,
+                      CloudComputerActionParser.parse(from: card) != nil {
+                // 同轮连续接管卡只留最后一张（大厂单浏览器面）
+                flushTraces()
+                pendingCloudEntry = entry
             } else {
                 flushTraces()
+                flushCloudEntry()
                 result.append(.entry(entry))
             }
         }
         flushTraces()
+        flushCloudEntry()
         return result
     }
 

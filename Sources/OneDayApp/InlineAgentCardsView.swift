@@ -439,7 +439,7 @@ struct CloudComputerActionCardView: View {
                             ProgressView().controlSize(.mini)
                         }
                     }
-                    Text(card.state == .running ? "需要你完成" : card.detail)
+                    Text(subtitleText)
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
@@ -480,15 +480,17 @@ struct CloudComputerActionCardView: View {
                     .strokeBorder(Palette.hairline, lineWidth: 0.5)
             }
 
-            Button(action: onTakeover) {
-                Text("接管")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(Palette.settingsBG, in: Capsule())
+            if card.needsTakeover {
+                Button(action: onTakeover) {
+                    Text("接管")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(Palette.settingsBG, in: Capsule())
+                }
+                .buttonStyle(.odPressable)
             }
-            .buttonStyle(.odPressable)
         }
         .padding(16)
         .background(
@@ -505,5 +507,15 @@ struct CloudComputerActionCardView: View {
                 await store.refreshScreenshot(appState: appState)
             }
         }
+    }
+
+    private var subtitleText: String {
+        if card.needsTakeover {
+            return "需要你完成"
+        }
+        if card.state == .running {
+            return card.detail.isEmpty ? "浏览中" : card.detail
+        }
+        return card.detail
     }
 }

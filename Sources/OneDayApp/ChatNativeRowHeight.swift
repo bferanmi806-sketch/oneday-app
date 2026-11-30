@@ -2342,13 +2342,14 @@ struct ChatNativeRowHeightComposer {
 
     /// CloudComputerActionCardView 高：与
     /// CloudComputerChatPreviewCard.cardHeight 同账
-    /// （头 + 180 预览 + 通栏「接管」）
+    /// （头 + 180 预览；需要接管时再加通栏按钮）
     func cloudCardHeight(
         _ card: CloudComputerActionCard, width: CGFloat
     ) -> CGFloat {
-        _ = card
         _ = width
-        return CloudComputerChatPreviewCard.cardHeight
+        let base = CloudComputerChatPreviewCard.cardHeight
+        // 无「接管」时去掉段间 12 + 按钮 44
+        return card.needsTakeover ? base : base - 56
     }
 
     /// CodeExecutionCardView 高（277 逐值复刻，

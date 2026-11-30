@@ -288,39 +288,117 @@ public enum TerminalExecutionParser {
     }
 }
 
-// MARK: - 云电脑操作实时卡（Hermes `computer_act` / `browser_navigate` / `screenshot`）
+// MARK: - 云电脑操作实时卡（仅「真要人动手」才进时间线）
 
+/// 大厂口径：导航 / 截图等自动浏览步骤只进页头活动胶囊；
+/// 对话流只出现「需要你登录 / 过人机 / 打开画面接手」类单卡。
 public struct CloudComputerActionCard: Equatable, Sendable {
     public let title: String
     public let detail: String
     public let state: ToolCardPresentation.State
+    /// true＝标题区用「需要你完成」+ 通栏「接管」
+    public let needsTakeover: Bool
 
-    public init(title: String, detail: String, state: ToolCardPresentation.State) {
+    public init(
+        title: String,
+        detail: String,
+        state: ToolCardPresentation.State,
+        needsTakeover: Bool = true
+    ) {
         self.title = title
         self.detail = detail
         self.state = state
+        self.needsTakeover = needsTakeover
     }
 }
 
 public enum CloudComputerActionParser {
+    /// 自动浏览工具：永不铺成接管卡（归活动胶囊）
+    public static let passiveBrowseShortNames: Set<String> = [
+        "browser_navigate", "browser_back", "browser_forward",
+        "browser_reload", "browser_click", "browser_type",
+        "browser_press", "browser_scroll", "browser_snapshot",
+        "browser_get_content", "browser_read", "browser_tabs",
+        "browser_vision", "browser_get_images", "browser_console",
+        "screenshot", "computer_state",
+    ]
+
+    /// 明确「请人接手画面」的工具（例如打开电脑画面）
+    public static let explicitTakeoverShortNames: Set<String> = [
+        "box_view",
+    ]
+
     public static func parse(from card: ToolCard) -> CloudComputerActionCard? {
-        let short = ToolCardClassifier.shortName(forToolName: card.toolName).lowercased()
-        guard short == "computer_act"
-            || short == "browser_navigate"
-            || short == "screenshot"
-            || short == "box_view"
-        else { return nil }
+        let short = ToolCardClassifier.shortName(forToolName: card.toolName)
+            .lowercased()
+
+        if passiveBrowseShortNames.contains(short) {
+            // 被动浏览里若工具结果明确卡在登录/人机，仍出单卡
+            guard requiresHumanTakeover(card) else { return nil }
+            return makeCard(from: card, needsTakeover: true)
+        }
+
+        if explicitTakeoverShortNames.contains(short) {
+            return makeCard(from: card, needsTakeover: true)
+        }
+
+        if short == "computer_act" || short == "computer_use" {
+            guard requiresHumanTakeover(card) else { return nil }
+            return makeCard(from: card, needsTakeover: true)
+        }
+
+        return nil
+    }
+
+    /// 是否为云电脑／浏览器系工具卡（合流去重用，含被动浏览）
+    public static func isCloudComputerTool(_ card: ToolCard) -> Bool {
+        let short = ToolCardClassifier.shortName(forToolName: card.toolName)
+            .lowercased()
+        if passiveBrowseShortNames.contains(short) { return true }
+        if explicitTakeoverShortNames.contains(short) { return true }
+        if short == "computer_act" || short == "computer_use" { return true }
+        if short.hasPrefix("browser_") { return true }
+        if short.hasPrefix("box_") { return true }
+        return false
+    }
+
+    /// 文案／结果是否表明必须人工接手（登录、验证码、人机、lease）
+    public static func requiresHumanTakeover(_ card: ToolCard) -> Bool {
+        let blob = [
+            card.title, card.summary, card.result ?? "", card.toolName,
+        ]
+            .joined(separator: "\n")
+            .lowercased()
+
+        let needles = [
+            "human_has_control", "human has control", "took over",
+            "take over", "takeover", "hand back", "hand_back",
+            "captcha", "recaptcha", "hcaptcha", "cloudflare",
+            "login", "log in", "sign in", "sign-in", "password",
+            "verification", "verify you", "2fa", "mfa", "otp",
+            "challenge", "consent",
+            "登录", "登入", "验证码", "人机", "接管", "交还给",
+            "密码", "身份验证", "安全验证", "滑动验证", "请你完成",
+            "需要你", "需要您", "请在浏览器", "请手动",
+        ]
+        return needles.contains { blob.contains($0) }
+    }
+
+    private static func makeCard(
+        from card: ToolCard, needsTakeover: Bool
+    ) -> CloudComputerActionCard {
         let detail: String = {
             if !card.summary.isEmpty { return card.summary }
             if let first = ToolCardPresentation.firstMeaningfulLine(of: card.result) {
                 return first
             }
-            return "正在云电脑上执行操作"
+            return needsTakeover ? "需要你在云电脑上完成这一步" : "正在云电脑上执行操作"
         }()
         return CloudComputerActionCard(
             title: card.title,
             detail: detail,
-            state: ToolCardPresentation.state(of: card)
+            state: ToolCardPresentation.state(of: card),
+            needsTakeover: needsTakeover
         )
     }
 }
