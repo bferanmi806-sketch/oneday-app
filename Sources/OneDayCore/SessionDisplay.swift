@@ -94,9 +94,10 @@ public enum SessionTitlePipeline {
         if let serverTitle = SessionTitleSanitizer.usableTitle(serverTitle) {
             return serverTitle
         }
-        if let localSnapshotTitle = SessionTitleSanitizer.usableTitle(
-            localSnapshotTitle
-        ) {
+        // 本地快照原样直通（管线头注既定口径）：旧本
+        // 地段末位回落逐字不变、空串也不改道派生；
+        // 消毒只管服务端段（标题员提示词泄漏面）
+        if let localSnapshotTitle {
             return localSnapshotTitle
         }
         if let derivedTitle = SessionTitleSanitizer.usableTitle(derivedTitle) {
