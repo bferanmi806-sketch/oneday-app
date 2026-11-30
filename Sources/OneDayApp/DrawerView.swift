@@ -1756,8 +1756,7 @@ struct DrawerView: View {
                 // 台账 147：延迟导航待办在位时整下忽
                 // 略（不建新线程、不重复跳页）
                 if !appState.router.hasPendingDrawerNavigation {
-                    createThread()
-                    onClose()
+                    createThreadAndClose()
                 }
             }
         }
@@ -1804,16 +1803,17 @@ struct DrawerView: View {
         .accessibilityLabel(label)
     }
 
-    /// 新建会话（0.4.5 通道化）：本地插入后经 AppState
-    /// 通道请 ChatView 切换过去（本面不持有当前线程
-    /// 状态；ChatView 消费 drawerThreadSelection 后清零）
-    private func createThread() {
+    /// 新建会话（无卡顿版）：先触发抽屉关闭动画，再挂入新线程并延迟到
+    /// 动画落定后落盘保存，避免同步 SQLite 写盘与双面 @Query 重绘撞在关抽屉首帧。
+    private func createThreadAndClose() {
         let thread = ChatThread()
         modelContext.insert(thread)
-        try? modelContext.save()
-        // 台账 147：新建同走延迟导航置位口（关到近
-        // 闭合才切过去）
         appState.router.stageDrawerThreadSelection(thread.id)
+        onClose()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(320))
+            try? modelContext.save()
+        }
     }
 }
 

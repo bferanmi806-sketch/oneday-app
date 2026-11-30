@@ -2097,6 +2097,13 @@ struct ChatView: View {
             }
         }
         .task(id: currentThreadID) {
+            // 新建空白本地会话（尚无服务端会话 ID 且无任何条目）直接短路：
+            // 无需走恢复、发件箱排空、审批/回响拉取、尾对账或预排版，彻底消除新建切页卡顿。
+            if let thread = currentThread,
+               thread.serverSessionID == nil,
+               thread.entries.isEmpty {
+                return
+            }
             await resumeRunIfNeeded()
             // 台账 154（DESIGN §336）：进/切对话排本
             // 线程发件箱。发送失败机制包（语义 4）：

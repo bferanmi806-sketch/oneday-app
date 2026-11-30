@@ -87,6 +87,8 @@ struct DeliverablesView: View {
     @AppStorage("files.sort")
     private var sortRaw = LibrarySort.lastModified.rawValue
     @State private var uploadPickerPresented = false
+    /// 动态解析后的上传目录（随服务端真实数据根更新，默认回落 /opt/data/uploads）
+    @State private var resolvedUploadsPath: String = Self.uploadsPath
     @State private var systemFilesRoute: SystemFilesRoute?
     /// 定位高亮（§131）：「在文件页中打开」消费后置
     /// 位目标路径，行/卡闪高亮、数秒后自清
@@ -259,11 +261,12 @@ struct DeliverablesView: View {
                 FileUploadPickerModifier(
                     appState: appState,
                     isPresented: $uploadPickerPresented,
-                    targetDirectory: Self.uploadsPath,
+                    targetDirectory: resolvedUploadsPath,
                     ensureDirectory: true
                 ) { message, confirmed in
                     presentToast(message)
                     if confirmed {
+                        appState.noteFileLibraryChanged()
                         Task { await collect() }
                     }
                 }
@@ -433,6 +436,14 @@ struct DeliverablesView: View {
                             Label(
                                 "上传文件",
                                 systemImage: "arrow.up.doc"
+                            )
+                        }
+                        Button {
+                            Task { await collect() }
+                        } label: {
+                            Label(
+                                "刷新列表",
+                                systemImage: "arrow.clockwise"
                             )
                         }
                     }
@@ -735,7 +746,7 @@ struct DeliverablesView: View {
                     ? "doc.text.magnifyingglass" : "magnifyingglass",
                 message: query.isEmpty
                     ? (category == .all && sourceFilter.isEmpty
-                        ? "聊天里发过的文件会出现在这里。"
+                        ? "聊天收发或上传的文件会出现在这里。"
                         : "换个筛选试试。")
                     : "换个关键词试试。"
             )
@@ -815,6 +826,9 @@ struct DeliverablesView: View {
                 }
                 .padding(.top, OneDayMetrics.spacingXS)
                 .padding(.bottom, OneDayMetrics.spacingXL)
+            }
+            .refreshable {
+                await collect()
             }
             .background(Palette.pageBG)
             // §170（用户 2026-11-11 23:28 亲定）：底部导
@@ -1010,6 +1024,9 @@ struct DeliverablesView: View {
                 }
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingXL)
+            }
+            .refreshable {
+                await collect()
             }
             .background(Palette.pageBG)
             // §185：底缘 .soft（口径见 fileListView 同注）
@@ -1473,6 +1490,11 @@ struct DeliverablesView: View {
     /// SwiftData 会话条目抽用户附件与助手交付，再
     /// 经 DeliveryStore／桥解析登记号；纯路径条目
     /// 对 /api/files 做父目录轻量确认，404 不收录。
+    /// 纯客户端双源并集对账（不改 Hermes 本体，直走官方 GET /api/files）：
+    /// 1. 服务端工作区交付目录并发扫描（解决跨设备/重装/手动上传/AI 落盘未发消息导致漏文件）；
+    /// 2. 本地聊天引用 + DeliveryStore 解析并入去重（保留用户发送优先级与 deliveryID 元数据）；
+    /// 3. 容错存在性核验：仅在服务端明确返回目录列表且文件缺席（或目录 404）时才剔除，
+    ///    网络抖动/超时绝不误删存量条目，更不把空数组写成新快照覆盖缓存。
     private func fetchLibraryPage() async throws
         -> [Deliverable] {
         guard let config = appState.config else {
@@ -1484,9 +1506,47 @@ struct DeliverablesView: View {
             )
         }
 
+        // 1. 服务端真实工作区发现（官方 /api/files，并发扫描用户可见交付目录）
+        let serverDiscovery: ServerDiscoveryResult?
+        var serverDiscoveryError: Error?
+        do {
+            let result = try await appState.performAdmin { client, cfg in
+                try await Self.discoverServerDeliverables(
+                    client: client, config: cfg
+                )
+            }
+            serverDiscovery = result
+            if !result.dataRoot.isEmpty {
+                resolvedUploadsPath = FileBrowserLogic.joinPath(
+                    directory: result.dataRoot,
+                    name: FileBrowserLogic.uploadsDirectoryName
+                )
+            }
+        } catch {
+            serverDiscovery = nil
+            serverDiscoveryError = error
+        }
+
+        var allowedRoots = [FileRefDetector.downloadRoot]
+        if let dataRoot = serverDiscovery?.dataRoot, !dataRoot.isEmpty {
+            allowedRoots.append(dataRoot)
+        }
+        if let workspaceRoot = serverDiscovery?.workspaceRoot,
+           !workspaceRoot.isEmpty {
+            allowedRoots.append(workspaceRoot)
+        }
+
+        // 2. 本地聊天引用抽样 + DeliveryStore 解析
         let refs = Self.collectChatLibraryRefs(
-            from: modelContext
+            from: modelContext, allowedRoots: allowedRoots
         )
+        // 若服务端彻底不可达且本地无任何聊天引用，必须抛错保留旧缓存，绝不用空数组覆盖快照
+        if serverDiscovery == nil,
+           refs.pathRefs.isEmpty, refs.deliveryIDs.isEmpty,
+           let serverDiscoveryError {
+            throw serverDiscoveryError
+        }
+
         let bridge = OneDayBridgeClient()
         let store = DeliveryStore.shared
 
@@ -1513,6 +1573,7 @@ struct DeliverablesView: View {
             var mtime: Double?
             var mimeType: String?
             var deliveryID: String?
+            var confirmedOnServer: Bool = false
         }
         var byPath: [String: Builder] = [:]
 
@@ -1528,6 +1589,9 @@ struct DeliverablesView: View {
                 if existing.mimeType == nil {
                     existing.mimeType = next.mimeType
                 }
+                if next.confirmedOnServer {
+                    existing.confirmedOnServer = true
+                }
                 // 用户发送优先保留（同路径双侧出现）
                 if existing.source != "user", next.source == "user" {
                     existing.source = "user"
@@ -1538,12 +1602,30 @@ struct DeliverablesView: View {
             }
         }
 
+        // 2a. 先并入服务端已实证在盘的交付文件（自带权威 size / mtime / mimeType）
+        if let discovered = serverDiscovery?.files {
+            for item in discovered {
+                upsert(Builder(
+                    path: item.entry.path,
+                    source: item.source,
+                    name: item.entry.name,
+                    size: item.entry.size,
+                    mtime: item.entry.mtime,
+                    mimeType: item.entry.mimeType,
+                    deliveryID: item.entry.deliveryID,
+                    confirmedOnServer: true
+                ))
+            }
+        }
+
+        // 2b. 并入本地聊天路径引用（升级用户发送来源并补齐未在扫描目录中的特例路径）
         for ref in refs.pathRefs {
             upsert(Builder(
                 path: ref.path, source: ref.source
             ))
         }
 
+        // 2c. 并入 DeliveryStore 登记文件
         for id in refs.deliveryIDs {
             guard let meta = deliveryMeta[id],
                   meta.status != .gone,
@@ -1556,27 +1638,30 @@ struct DeliverablesView: View {
                 size: meta.size,
                 mtime: mtime,
                 mimeType: meta.mime,
-                deliveryID: meta.id
+                deliveryID: meta.id,
+                confirmedOnServer: true
             ))
         }
 
-        // 纯路径条目：按父目录批量 list，缺席不收录
+        // 3. 仅对「未在服务端扫描中实证且无 deliveryID」的聊天纯路径做父目录存在性核验
         let unresolvedPaths = byPath.values
-            .filter { $0.deliveryID == nil }
+            .filter { !$0.confirmedOnServer && $0.deliveryID == nil }
             .map(\.path)
-        let confirmed = await Self.confirmExistingPaths(
+        let verification = await Self.confirmExistingPaths(
             unresolvedPaths, appState: appState
         )
-        for path in unresolvedPaths where confirmed[path] == nil {
+        // 只有服务端明确确认不存在的条目才剔除；网络抖动/超时保留不误删
+        for path in verification.definitelyMissing {
             byPath.removeValue(forKey: path)
         }
-        for (path, entry) in confirmed {
+        for (path, entry) in verification.confirmed {
             guard var builder = byPath[path] else { continue }
             builder.name = entry.name
             builder.size = entry.size
             builder.mtime = entry.mtime
             builder.mimeType = entry.mimeType
             builder.deliveryID = entry.deliveryID ?? builder.deliveryID
+            builder.confirmedOnServer = true
             byPath[path] = builder
         }
 
@@ -1612,6 +1697,16 @@ struct DeliverablesView: View {
     static func collectChatLibraryRefs(
         from context: ModelContext
     ) -> ChatLibraryRefs {
+        collectChatLibraryRefs(
+            from: context,
+            allowedRoots: [FileRefDetector.downloadRoot]
+        )
+    }
+
+    static func collectChatLibraryRefs(
+        from context: ModelContext,
+        allowedRoots: [String]
+    ) -> ChatLibraryRefs {
         let threads = (try? context.fetch(FetchDescriptor<ChatThread>()))
             ?? []
         var pathRefs: [ChatLibraryPathRef] = []
@@ -1622,7 +1717,7 @@ struct DeliverablesView: View {
         func addPath(_ path: String, source: String) {
             let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty,
-                  FileRefDetector.isInDownloadRoot(trimmed),
+                  Self.isPathAllowed(trimmed, roots: allowedRoots),
                   seenPaths.insert(trimmed).inserted else { return }
             pathRefs.append(
                 ChatLibraryPathRef(path: trimmed, source: source)
@@ -1671,33 +1766,291 @@ struct DeliverablesView: View {
         )
     }
 
-    /// 父目录一次 list，确认纯路径条目仍在盘上
+    // MARK: - 服务端工作区交付物发现与容错核验
+
+    private struct ServerDiscoveredFile: Sendable {
+        let entry: WorkspaceFileEntry
+        let source: String
+    }
+
+    private struct ServerDiscoveryResult: Sendable {
+        let dataRoot: String
+        let workspaceRoot: String
+        let files: [ServerDiscoveredFile]
+    }
+
+    private struct PathConfirmationResult: Sendable {
+        let confirmed: [String: WorkspaceFileEntry]
+        let definitelyMissing: Set<String>
+    }
+
+    private struct ScanTarget: Sendable {
+        let path: String
+        let source: String
+        let maxDepth: Int
+    }
+
+    /// 根目录系统/配置/数据库文件黑名单（避免把 SOUL.md / state.db 等系统文件混进用户资源库）
+    private static let excludedRootFileNames: Set<String> = [
+        "soul.md", "identity.md", "agents.md", "memory.md", "user.md",
+        "heartbeat.md", "proactive_preferences.md", "tools.md", "bootstrap.md",
+        "config.yaml", "config.yml", "config.json", "settings.json",
+        "state.db", "state.db-wal", "state.db-shm", "hermes.db",
+        "docker-compose.yml", "docker-compose.yaml", "dockerfile",
+        "readme.md", "license", "package.json", "package-lock.json",
+        "pyproject.toml", "requirements.txt", "makefile",
+    ]
+
+    private static let excludedSystemExtensions: Set<String> = [
+        "db", "sqlite", "sqlite3", "db-wal", "db-shm", "wal", "shm",
+        "lock", "pid", "sock", "log", "tmp", "bak", "env", "pyc", "pyo",
+    ]
+
+    private static let excludedDirectoryNames: Set<String> = [
+        "cron", "goals", "ideas", "briefings", "feed", "monitor",
+        "memories", "skills", "sessions", "plugins", "logs",
+        "node_modules", "__pycache__", "venv", ".venv", ".git", ".local", ".cache",
+    ]
+
+    nonisolated private static func isSystemRootFile(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        if lower.hasPrefix(".") || excludedRootFileNames.contains(lower) {
+            return true
+        }
+        let ext = (lower as NSString).pathExtension
+        return excludedSystemExtensions.contains(ext)
+    }
+
+    nonisolated private static func isExcludedDirectoryName(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower.hasPrefix(".") || excludedDirectoryNames.contains(lower)
+    }
+
+    nonisolated private static func isPathAllowed(
+        _ path: String, roots: [String]
+    ) -> Bool {
+        if FileRefDetector.isInDownloadRoot(path) { return true }
+        guard !path.contains("/../"), !path.hasSuffix("/..") else {
+            return false
+        }
+        for root in roots where !root.isEmpty {
+            let normalized = root.hasSuffix("/") ? String(root.dropLast()) : root
+            if path.hasPrefix(normalized + "/") { return true }
+        }
+        return false
+    }
+
+    nonisolated private static func isHTTPNotFound(_ error: Error) -> Bool {
+        guard let hermes = error as? HermesError else { return false }
+        switch hermes {
+        case .unexpectedStatus(_, let status),
+             .serverError(_, let status, _):
+            return status == 404
+        default:
+            return false
+        }
+    }
+
+    /// 并发扫描 Hermes 官方 /api/files 下的用户可见交付目录
+    nonisolated private static func discoverServerDeliverables(
+        client: HermesClientProtocol,
+        config: ServerConfig
+    ) async throws -> ServerDiscoveryResult {
+        let rootListing = try await client.files(config: config, path: nil)
+        let rawDataRoot = HermesWorkspaceRoot.dataRoot(from: rootListing)
+        let dataRoot = rawDataRoot.isEmpty ? FileRefDetector.downloadRoot : rawDataRoot
+
+        let workspaceCandidate = FileBrowserLogic.joinPath(
+            directory: dataRoot, name: "workspace"
+        )
+        let workspaceListing = try? await client.files(
+            config: config, path: workspaceCandidate
+        )
+        let workspaceRoot = HermesWorkspaceRoot.resolve(
+            dataRootListing: rootListing,
+            workspaceListing: workspaceListing
+        )
+
+        var discovered: [ServerDiscoveredFile] = []
+        var seenPaths = Set<String>()
+
+        func appendFile(_ entry: WorkspaceFileEntry, source: String, rootLevel: Bool) {
+            guard !entry.isDirectory,
+                  !entry.name.isEmpty,
+                  !entry.name.hasPrefix(".") else { return }
+            if rootLevel && isSystemRootFile(entry.name) { return }
+            let ext = (entry.name as NSString).pathExtension.lowercased()
+            if excludedSystemExtensions.contains(ext) { return }
+            guard seenPaths.insert(entry.path).inserted else { return }
+            discovered.append(ServerDiscoveredFile(entry: entry, source: source))
+        }
+
+        // 根目录直出用户交付物（排除系统/配置/数据库文件）
+        for entry in rootListing.entries {
+            appendFile(entry, source: "agent", rootLevel: true)
+        }
+        if let workspaceListing, workspaceRoot != dataRoot {
+            for entry in workspaceListing.entries {
+                appendFile(entry, source: "agent", rootLevel: true)
+            }
+        }
+
+        // 精选用户可见目录清单（用户上传目录标 "user"，智能体产出目录标 "agent"）
+        let userSubdirs = [FileBrowserLogic.uploadsDirectoryName, "attachments"]
+        let agentSubdirs = [
+            "deliverables", "outputs", "reports", "documents",
+            "images", "media", "files", "artifacts",
+            "image_cache", "audio_cache",
+            "cache/images", "cache/documents", "cache/videos",
+            "cache/audio", "cache/screenshots", "cache/scratch",
+        ]
+
+        var targets: [ScanTarget] = []
+        var seenDirs = Set<String>()
+        func addTarget(_ base: String, _ rel: String, source: String, depth: Int) {
+            let full = FileBrowserLogic.joinPath(directory: base, name: rel)
+            guard seenDirs.insert(full).inserted else { return }
+            targets.append(ScanTarget(path: full, source: source, maxDepth: depth))
+        }
+
+        for rel in userSubdirs {
+            addTarget(dataRoot, rel, source: "user", depth: 2)
+        }
+        for rel in agentSubdirs {
+            addTarget(dataRoot, rel, source: "agent", depth: 2)
+        }
+        if workspaceRoot != dataRoot && !workspaceRoot.isEmpty {
+            for rel in userSubdirs {
+                addTarget(workspaceRoot, rel, source: "user", depth: 2)
+            }
+            for rel in ["deliverables", "outputs", "reports", "documents", "images", "media", "files", "artifacts"] {
+                addTarget(workspaceRoot, rel, source: "agent", depth: 2)
+            }
+        }
+
+        // 并发扫描精选目录（每目标限深度 ≤ 2，不存在的目录静默跳过）
+        let batchResults: [[ServerDiscoveredFile]] = await withTaskGroup(
+            of: [ServerDiscoveredFile].self
+        ) { group in
+            for target in targets {
+                group.addTask {
+                    await Self.scanCuratedDirectory(
+                        client: client,
+                        config: config,
+                        target: target
+                    )
+                }
+            }
+            var all: [[ServerDiscoveredFile]] = []
+            for await batch in group {
+                all.append(batch)
+            }
+            return all
+        }
+
+        for batch in batchResults {
+            for item in batch {
+                appendFile(item.entry, source: item.source, rootLevel: false)
+            }
+        }
+
+        return ServerDiscoveryResult(
+            dataRoot: dataRoot,
+            workspaceRoot: workspaceRoot,
+            files: discovered
+        )
+    }
+
+    nonisolated private static func scanCuratedDirectory(
+        client: HermesClientProtocol,
+        config: ServerConfig,
+        target: ScanTarget
+    ) async -> [ServerDiscoveredFile] {
+        var collected: [ServerDiscoveredFile] = []
+        var queue: [(path: String, depth: Int)] = [(target.path, 0)]
+        var visited = Set<String>([target.path])
+        let maxSubdirVisits = 12
+        var visits = 0
+
+        while !queue.isEmpty, visits < maxSubdirVisits {
+            let current = queue.removeFirst()
+            visits += 1
+            guard let listing = try? await client.files(
+                config: config, path: current.path
+            ) else { continue }
+            for entry in listing.entries {
+                if entry.isDirectory {
+                    guard current.depth < target.maxDepth,
+                          !isExcludedDirectoryName(entry.name),
+                          visited.insert(entry.path).inserted else { continue }
+                    queue.append((entry.path, current.depth + 1))
+                } else {
+                    collected.append(
+                        ServerDiscoveredFile(entry: entry, source: target.source)
+                    )
+                }
+            }
+        }
+        return collected
+    }
+
+    /// 父目录并发容错核验：仅当父目录列表成功返回且文件缺席（或目录明确 404）时
+    /// 才判定为缺失；瞬时网络错误/超时一律保留，避免偶发抖动误删资源库条目。
     private static func confirmExistingPaths(
         _ paths: [String],
         appState: AppState
-    ) async -> [String: WorkspaceFileEntry] {
-        guard !paths.isEmpty else { return [:] }
+    ) async -> PathConfirmationResult {
+        guard !paths.isEmpty else {
+            return PathConfirmationResult(confirmed: [:], definitelyMissing: [])
+        }
         var byParent: [String: [String]] = [:]
         for path in paths {
             let parent = (path as NSString).deletingLastPathComponent
             byParent[parent, default: []].append(path)
         }
+        let parentGroups = byParent
         return (try? await appState.performAdmin { client, cfg in
-            var found: [String: WorkspaceFileEntry] = [:]
-            for (parent, wanted) in byParent {
-                let wantedSet = Set(wanted)
-                guard let listing = try? await client.files(
-                    config: cfg, path: parent
-                ) else { continue }
-                for entry in listing.entries where !entry.isDirectory {
-                    guard wantedSet.contains(entry.path) else {
-                        continue
+            await withTaskGroup(
+                of: (confirmed: [String: WorkspaceFileEntry], missing: [String]).self
+            ) { group in
+                for (parent, wanted) in parentGroups {
+                    group.addTask {
+                        let wantedSet = Set(wanted)
+                        do {
+                            let listing = try await client.files(
+                                config: cfg, path: parent
+                            )
+                            var found: [String: WorkspaceFileEntry] = [:]
+                            for entry in listing.entries where !entry.isDirectory {
+                                if wantedSet.contains(entry.path) {
+                                    found[entry.path] = entry
+                                }
+                            }
+                            let missing = wanted.filter { found[$0] == nil }
+                            return (found, missing)
+                        } catch {
+                            if Self.isHTTPNotFound(error) {
+                                return ([:], wanted)
+                            }
+                            // 网络抖动/超时/5xx：不确定存在性，绝不误删
+                            return ([:], [])
+                        }
                     }
-                    found[entry.path] = entry
                 }
+                var allConfirmed: [String: WorkspaceFileEntry] = [:]
+                var allMissing = Set<String>()
+                for await part in group {
+                    for (k, v) in part.confirmed {
+                        allConfirmed[k] = v
+                    }
+                    allMissing.formUnion(part.missing)
+                }
+                return PathConfirmationResult(
+                    confirmed: allConfirmed,
+                    definitelyMissing: allMissing
+                )
             }
-            return found
-        }) ?? [:]
+        }) ?? PathConfirmationResult(confirmed: [:], definitelyMissing: [])
     }
 
     private static func mtime(

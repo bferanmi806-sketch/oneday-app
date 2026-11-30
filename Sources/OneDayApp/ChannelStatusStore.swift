@@ -12,6 +12,8 @@ import OneDayCore
 @Observable
 final class ChannelStatusStore {
     private(set) var statuses: [String: ChannelPlatformStatus] = [:]
+    /// Hermes 官方 GET /api/messaging/platforms 原始全量平台列表（不写死、服务端新增自动呈现）
+    private(set) var officialPlatforms: [MessagingPlatformEntry] = []
     private(set) var gatewayRunning = false
     private(set) var isLoading = false
     private(set) var loadError: String?
@@ -22,10 +24,15 @@ final class ChannelStatusStore {
         statuses[platform]
     }
 
+    func officialPlatform(for id: String) -> MessagingPlatformEntry? {
+        officialPlatforms.first { $0.id == id }
+    }
+
 /// §416 新鲜度普查豁免：状态面——事实只认 status 现读，凭据写后即回读（判定表见 DESIGN §416）
     func load(appState: AppState) async {
         if appState.isDemo {
             statuses = Self.demoStatuses
+            officialPlatforms = Self.demoOfficialPlatforms
             gatewayRunning = true
             loadError = nil
             return
@@ -36,20 +43,90 @@ final class ChannelStatusStore {
         }
         isLoading = true
         do {
-            let response = try await client.status(appState: appState)
+            let rawResponse = try await appState.performAdmin { hermes, config in
+                try await hermes.messagingPlatforms(config: config)
+            }
+            officialPlatforms = rawResponse.platforms
+            let mapped = MessagingStatusMapping.map(rawResponse)
             statuses = Dictionary(
-                uniqueKeysWithValues: response.platforms.map {
-                    ($0.platform, $0)
+                uniqueKeysWithValues: mapped.statuses.map {
+                    (
+                        $0.platform,
+                        ChannelPlatformStatus(
+                            platform: $0.platform, kind: $0.kind, open: $0.open,
+                            configured: $0.configured, connected: $0.connected,
+                            needsIdentity: $0.needsIdentity, state: $0.state,
+                            sessionCount: $0.sessionCount, message: $0.message
+                        )
+                    )
                 }
             )
-            gatewayRunning = response.gatewayRunning
+            gatewayRunning = mapped.gatewayRunning
             loadError = nil
+        } catch let error as HermesError {
+            loadError = Self.message(
+                for: ChannelsDirectClient.bridgeError(
+                    for: error, endpoint: L10n.string("频道状态")
+                )
+            )
         } catch let error as ChannelsBridgeError {
             loadError = Self.message(for: error)
         } catch {
             loadError = L10n.string("频道状态没读下来，请稍后再试")
         }
         isLoading = false
+    }
+
+    /// 通用动态模板写口：直接把表单收集到的 env / clearEnv 与启用开关
+    /// 写入 Hermes 官方 PUT /api/messaging/platforms/{id} 并触发网关重启。
+    func submitDynamicConfig(
+        appState: AppState,
+        platform: String,
+        enabled: Bool,
+        env: [String: String],
+        clearEnv: [String]
+    ) async throws -> ChannelCredentialsReceipt {
+        guard appState.config != nil else {
+            throw ChannelsBridgeError.failed(
+                L10n.string("还没有连上服务器"))
+        }
+        do {
+            try await appState.performAdmin { hermes, config in
+                try await hermes.updateMessagingPlatform(
+                    config: config,
+                    platform: platform,
+                    enabled: enabled,
+                    env: env,
+                    clearEnv: clearEnv
+                )
+            }
+        } catch let error as HermesError {
+            throw ChannelsDirectClient.bridgeError(
+                for: error, endpoint: L10n.string("频道配对")
+            )
+        }
+        var applyError: String?
+        do {
+            try await appState.performAdmin { hermes, config in
+                try await hermes.gatewayRestart(config: config)
+            }
+        } catch {
+            applyError = L10n.string("即时生效没触发成功，将在网关下次重启时生效")
+        }
+        await load(appState: appState)
+        return ChannelCredentialsReceipt(
+            platform: platform,
+            configured: enabled,
+            state: enabled ? "pending_restart" : "disabled",
+            restartRequired: true,
+            applyTriggered: applyError == nil,
+            applyError: applyError,
+            botUsername: nil,
+            botName: nil,
+            message: applyError == nil
+                ? L10n.string("配置已保存，网关正在生效")
+                : L10n.string("配置已保存，将在网关下次重启时生效")
+        )
     }
 
     func submitTelegram(
@@ -122,6 +199,35 @@ final class ChannelStatusStore {
             return message
         }
     }
+
+    static let demoOfficialPlatforms: [MessagingPlatformEntry] = [
+        MessagingPlatformEntry(
+            id: "telegram", name: "Telegram", description: "Telegram Bot 接入",
+            enabled: false, configured: false, gatewayRunning: true,
+            state: "not_configured", errorMessage: nil,
+            envVars: [
+                MessagingEnvVar(key: "TELEGRAM_BOT_TOKEN", label: "Bot Token", required: true, isSet: false, secret: true),
+                MessagingEnvVar(key: "TELEGRAM_ALLOWED_USERS", label: "允许的用户 ID", required: false, isSet: false, secret: false),
+            ]
+        ),
+        MessagingPlatformEntry(
+            id: "feishu", name: "飞书", description: "飞书 / Lark 机器人接入",
+            enabled: false, configured: false, gatewayRunning: true,
+            state: "not_configured", errorMessage: nil,
+            envVars: [
+                MessagingEnvVar(key: "FEISHU_APP_ID", label: "App ID", required: true, isSet: false, secret: false),
+                MessagingEnvVar(key: "FEISHU_APP_SECRET", label: "App Secret", required: true, isSet: false, secret: true),
+            ]
+        ),
+        MessagingPlatformEntry(
+            id: "discord", name: "Discord", description: "Discord 机器人接入",
+            enabled: false, configured: false, gatewayRunning: true,
+            state: "not_configured", errorMessage: nil,
+            envVars: [
+                MessagingEnvVar(key: "DISCORD_BOT_TOKEN", label: "Bot Token", required: true, isSet: false, secret: true),
+            ]
+        ),
+    ]
 
     /// 演示合成态：与生产零接入基线同形
     static let demoStatuses: [String: ChannelPlatformStatus] = [

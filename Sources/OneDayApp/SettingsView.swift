@@ -505,7 +505,7 @@ struct SettingsView: View {
                 }
             )) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "iphone.radiowaves.left.and.right", tint: Color(hex: 0x30B0C7), size: 30)
+                    SettingsRowIcon(symbol: "iphone.radiowaves.left.and.right")
                     Text("触感反馈")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -902,11 +902,9 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func rowIcon(_ name: String, color: Color? = nil) -> some View {
-        if let color {
-            SettingsGradientBadge(symbol: name, tint: color, size: 30)
-        } else {
-            SettingsRowIcon(symbol: name)
-        }
+        // 大厂顶端 UI 标准（X / ChatGPT / Claude 设置风格）：
+        // 列表行统一无色线性符号，仅危险语义保留红，不做彩色方块堆砌。
+        SettingsRowIcon(symbol: name, color: color == Palette.danger ? Palette.danger : nil)
     }
 
     /// 导航行（共用行组件）：图标＋题（0.24.0 起
@@ -1123,23 +1121,30 @@ struct SettingsStatusPill: View {
     }
 }
 
-/// 设置行图标（保留清晰视觉节奏，支持语义色点缀或克制单色）
+/// 设置行图标（大厂极简无色线性标准：默认统一 Palette.ink，自动收口为线性描边符号，仅破坏性操作保留危险红）
 struct SettingsRowIcon: View {
     let symbol: String
     var color: Color? = nil
 
     private var resolvedColor: Color {
-        if let color {
-            if color == .red || color == Palette.danger {
-                return Palette.danger
-            }
-            return color
+        if let color, color == .red || color == Palette.danger {
+            return Palette.danger
         }
-        return Palette.inkSecondary
+        return Palette.ink
+    }
+
+    static func outlineSymbol(for raw: String) -> String {
+        if raw.hasSuffix(".fill") {
+            return String(raw.dropLast(5))
+        }
+        if raw.hasSuffix(".inverse") {
+            return String(raw.dropLast(8))
+        }
+        return raw
     }
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(systemName: Self.outlineSymbol(for: symbol))
             .font(.system(size: FrameworkIcon.settingsGlyphSize, weight: .regular))
             .foregroundStyle(resolvedColor)
             .frame(width: 28, height: 28)
@@ -1213,6 +1218,8 @@ struct SettingsValueRow: View {
 
 // MARK: - 1. 苹果风圆角渐变徽标
 
+/// 极简中性徽标（大厂顶端 UI 标准：去掉彩色渐变底，统一极简浅灰底 + 无色线性符号；
+/// 仅在外部传入明确危险红时保留危险语义，全部子页零改动自动收口为极简风）
 struct SettingsGradientBadge: View {
     let symbol: String
     let topColor: Color
@@ -1221,7 +1228,7 @@ struct SettingsGradientBadge: View {
 
     init(symbol: String, tint: Color, size: CGFloat = 32) {
         self.symbol = symbol
-        self.topColor = tint.opacity(0.88)
+        self.topColor = tint
         self.bottomColor = tint
         self.size = size
     }
@@ -1239,24 +1246,23 @@ struct SettingsGradientBadge: View {
         return 8
     }
 
+    private var isDanger: Bool {
+        bottomColor == .red || bottomColor == Palette.danger
+    }
+
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [topColor, bottomColor],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(.white)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(isDanger ? Palette.danger.opacity(0.10) : Palette.ink.opacity(0.05))
+            Image(systemName: SettingsRowIcon.outlineSymbol(for: symbol))
+                .font(.system(size: size * 0.46, weight: .regular))
+                .foregroundStyle(isDanger ? Palette.danger : Palette.ink)
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
+                .strokeBorder(Palette.hairline, lineWidth: 0.5)
         }
-        .shadow(color: .black.opacity(0.05), radius: size >= 44 ? 4 : 2, y: 1)
         .accessibilityHidden(true)
     }
 }
