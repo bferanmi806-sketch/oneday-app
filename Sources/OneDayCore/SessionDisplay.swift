@@ -112,14 +112,60 @@ public enum SessionTitleSanitizer: Sendable {
     public static func looksLikeInternalPrompt(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
+        let lower = trimmed.lowercased()
+        // 内部常量／管道标签当标题（如 feed_const）——
+        // 真机常见「OneDay 动态报社宪法 (feed_const…」
+        // 夹在标题中间，不能只认整串／前缀
+        if lower == "feed_const"
+            || lower.hasPrefix("feed_const ")
+            || lower.hasPrefix("feed_const:")
+            || lower.hasPrefix("feed_const：")
+            || lower.contains("feed_const") {
+            return true
+        }
+        // 产品壳系统任务名（动态报社／点子生成器／会话
+        // 摘要器等）：工作台只留用户任务，这些不进流水
+        if trimmed.contains("动态报社")
+            || trimmed.contains("点子生成器")
+            || trimmed.contains("会话摘要器")
+            || trimmed.contains("标题员")
+            || trimmed.contains("短语员") {
+            return true
+        }
         if trimmed.hasPrefix("你是一个") {
             return trimmed.contains("员")
                 || trimmed.contains("助手")
                 || trimmed.contains("下面给你")
         }
-        let lower = trimmed.lowercased()
+        // 「你是 OneDay…」「你是 Hermes…」产品壳提示
+        // （标题员消毒漏网：不以「一个…员」起句）
+        if trimmed.hasPrefix("你是") {
+            let rest = trimmed.dropFirst(2)
+                .trimmingCharacters(in: .whitespaces)
+            let head = rest.prefix(32)
+            if head.contains("OneDay") || head.contains("Hermes")
+                || head.contains("一天") || head.contains("助手")
+                || head.contains("智能体") || head.contains("Agent")
+                || head.contains("点子") || head.contains("摘要")
+                || head.lowercased().hasPrefix("oneday")
+                || head.lowercased().hasPrefix("hermes") {
+                return true
+            }
+        }
+        // 「OneDay xxx宪法／生成器…」无「你是」前缀的壳标题
+        if trimmed.hasPrefix("OneDay") || lower.hasPrefix("oneday") {
+            if trimmed.contains("宪法")
+                || trimmed.contains("生成器")
+                || trimmed.contains("摘要")
+                || trimmed.contains("调研")
+                || trimmed.contains("(") {
+                return true
+            }
+        }
         return lower.hasPrefix("you are a ")
             || lower.hasPrefix("you are an ")
+            || lower.hasPrefix("you are oneday")
+            || lower.hasPrefix("you are hermes")
     }
 
     public static func usableTitle(_ text: String?) -> String? {

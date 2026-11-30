@@ -14,7 +14,7 @@ Commercial assistants keep your agent — and your data — in someone else's cl
 
 The product face is **一日伴 (Day Companion)** — felt character, sun disk on the chest. Brand rights are separate from the MIT source license: [`BRAND.md`](BRAND.md).
 
-> **Status:** Active development, **0.51.x**. MIT. Issues, PRs, and co-maintainers welcome.
+> **Status:** Stable **1.0.0**. MIT. Issues, PRs, and co-maintainers welcome.
 
 ## Screenshots
 
@@ -24,7 +24,7 @@ The product face is **一日伴 (Day Companion)** — felt character, sun disk o
   <img src="docs/shots/04-overview.png" width="250" alt="Overview">
 </p>
 
-<sub>Screenshots from 0.51.x — brand welcome, 日轮 chat, hub, goals, settings.</sub>
+<sub>Screenshots from 1.0.0 — brand welcome, 日轮 chat, hub, goals, settings.</sub>
 
 ## Features
 

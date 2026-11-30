@@ -1,6 +1,48 @@
+import Observation
 import OneDayCore
 import OneDayDesign
 import SwiftUI
+
+/// 流式正文细粒度隔离存储（治本改造）：
+/// 32ms/50ms 高频流式增量直接写入本 @Observable 容器，由尾行 StreamingLiveStoreView 局部订阅刷新，
+/// 彻底避免每次流式 tick 重算 11,000+ 行 ChatView.body 与全表 nativeRows()。
+@Observable
+@MainActor
+final class ChatLiveStreamStore {
+    var text: String = ""
+    var generation: Int = 0
+    var isFirstBatch: Bool = true
+
+    func publish(_ snapshot: String, isFirstBatch: Bool) {
+        self.text = snapshot
+        self.isFirstBatch = isFirstBatch
+        self.generation += 1
+    }
+
+    func reset() {
+        text = ""
+        generation = 0
+        isFirstBatch = true
+    }
+}
+
+/// 尾行局部观察壳：只在尾行 Cell 内订阅 ChatLiveStreamStore，父级 ChatView 不因逐字增量失效。
+struct StreamingLiveStoreView: View {
+    let store: ChatLiveStreamStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        StreamingLiveText(
+            text: store.text,
+            entrancePlan: StreamingEntrance.plan(
+                typewriterEnabled: true,
+                reduceMotion: reduceMotion,
+                isFirstBatchOfGeneration: store.isFirstBatch
+            ),
+            publishGeneration: store.generation
+        )
+    }
+}
 
 /// §494 流式正文块级呈现：已闭合块走落定同路
 /// MarkdownText；尾块散文学 OpenBot——词级 reveal

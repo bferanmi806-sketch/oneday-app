@@ -288,9 +288,10 @@ struct AgentHubView: View {
             // 阶段 2：非必需后台请求延后到入场弹簧（≈0.38s）结束后再并发拉取
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            async let identity: Void = appState.refreshIdentitySurfaces()
+            async let identity: Void = appState.refreshIdentitySurfaces(force: true)
             async let grants: Void = hubStore.loadGrants()
             _ = await (identity, grants)
+            hubStore.syncIdentityNameFromAppState()
             refreshSegmentInputs()
         }
     }
@@ -785,7 +786,7 @@ struct AgentHubView: View {
             // 走中枢 hero，不另挂系统标题
             HubBrowserSection()
         case .identity:
-            HubIdentitySection(store: store, modelEntry: modelEntry)
+            HubIdentitySection(store: store)
         }
     }
 }
