@@ -457,4 +457,8 @@ final class AppRouter {
     /// 抽屉刚删掉的线程 id（DrawerView 写，ChatView 若
     /// 正显示该线程则置空 currentThreadID 并清零）
     var drawerDeletedThreadID: UUID?
+    /// 首次登录引导完成后的「初次见面」首聊惊艳请求：
+    /// ConnectView 完成权限预热与模型配置实测后置位，
+    /// ChatView 消费后自动新建独立旁聊并发送首轮本机上下文问候，随即清零。
+    var pendingFirstWowOnboarding = false
 }

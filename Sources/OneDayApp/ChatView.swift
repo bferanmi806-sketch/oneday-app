@@ -1914,6 +1914,11 @@ struct ChatView: View {
                 Task { await consumePendingChatSession(id) }
             }
         }
+        .onChange(of: appState.router.pendingFirstWowOnboarding) { _, requested in
+            if requested {
+                Task { await consumePendingFirstWowOnboarding() }
+            }
+        }
         // §165（锚点包）：点达原对话的锚定行——枢纽记
         // 录行/通知回执置位 approvalAnchorRequest，本
         // 页消费：切线程（与抽屉切线同字段）→等条目
@@ -2579,6 +2584,9 @@ struct ChatView: View {
         // 首次切入），onChange 可能先于挂载发生、在此补消费
         if let id = appState.router.pendingChatSessionID {
             Task { await consumePendingChatSession(id) }
+        }
+        if appState.router.pendingFirstWowOnboarding {
+            Task { await consumePendingFirstWowOnboarding() }
         }
         // 0.27.0：主线链接预热（未链才走；失败原因
         // 落 SideChatStore 设置页可见、发送前还会

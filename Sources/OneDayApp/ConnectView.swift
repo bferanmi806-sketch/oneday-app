@@ -15,7 +15,7 @@ struct ConnectView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private enum Page {
-        case welcome, login, connecting, success, notifications, help
+        case welcome, login, connecting, success, firstRunSetup, notifications, help
     }
 
     private enum LoginMode: String, CaseIterable {
@@ -113,6 +113,18 @@ struct ConnectView: View {
                             .padding(.bottom, OneDayMetrics.spacingXL)
                     }
                     .transition(connectSuccessTransition)
+                case .firstRunSetup:
+                    FirstRunOnboardingView { shouldLaunchFirstWowChat in
+                        if let baseURL = appState.config?.baseString {
+                            FirstRunOnboardingPersistence.markCompleted(for: baseURL)
+                        }
+                        if shouldLaunchFirstWowChat {
+                            appState.router.pendingFirstWowOnboarding = true
+                        }
+                        appState.activatePreparedConnection()
+                    }
+                    .padding(.horizontal, OneDayMetrics.pageGutter)
+                    .transition(connectPageTransition(edge: .trailing))
                 case .notifications:
                     ScrollView {
                         notificationsPage
@@ -317,7 +329,7 @@ struct ConnectView: View {
             WelcomeStory.day.wash
         case .success:
             Color(red: 0.995, green: 0.948, blue: 0.880)
-        case .notifications, .help:
+        case .firstRunSetup, .notifications, .help:
             WelcomeStory.meet.wash
         }
     }
@@ -328,7 +340,7 @@ struct ConnectView: View {
         case .login: 0.58
         case .connecting: 0.64
         case .success: 0.72
-        case .notifications, .help: 0.48
+        case .firstRunSetup, .notifications, .help: 0.48
         }
     }
 
@@ -342,7 +354,7 @@ struct ConnectView: View {
             WelcomeStory.day.glow
         case .success:
             WelcomeStory.sunDisk.opacity(0.42)
-        case .notifications, .help:
+        case .firstRunSetup, .notifications, .help:
             WelcomeStory.meet.glow.opacity(0.7)
         }
     }
@@ -353,7 +365,7 @@ struct ConnectView: View {
         case .login: .init(x: 0.5, y: 0.12)
         case .connecting: .init(x: 0.5, y: 0.28)
         case .success: .init(x: 0.5, y: 0.22)
-        case .notifications, .help: .init(x: 0.5, y: 0.18)
+        case .firstRunSetup, .notifications, .help: .init(x: 0.5, y: 0.18)
         }
     }
 
@@ -1423,16 +1435,20 @@ struct ConnectView: View {
 
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
                 nextItem(
-                    systemImage: "person.crop.circle",
-                    title: "形象与名称",
-                    detail: "稍后可在设置里修改，同步你的智能体配置档案"
+                    systemImage: "sparkles",
+                    title: firstRunSetupNeeded ? "一步步让它更懂你" : "形象与名称",
+                    detail: firstRunSetupNeeded
+                        ? "接下来会逐项引导权限与模型测通，拒绝也可平滑跳过"
+                        : "稍后可在设置里修改，同步你的智能体配置档案"
                 )
                 nextItem(
                     systemImage: "shield",
                     title: "设备权限",
-                    detail: notificationsSegmentNeeded
-                        ? "通知接下来会单独询问，其余需要时逐项开启"
-                        : "默认关闭，需要时逐项开启"
+                    detail: firstRunSetupNeeded
+                        ? "每项权限均由你决定，仅在你的设备与自有服务器间使用"
+                        : (notificationsSegmentNeeded
+                            ? "通知接下来会单独询问，其余需要时逐项开启"
+                            : "默认关闭，需要时逐项开启")
                 )
             }
             .padding(.top, OneDayMetrics.spacingXL)
@@ -1440,7 +1456,23 @@ struct ConnectView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Group {
-                if notificationsSegmentNeeded {
+                if firstRunSetupNeeded {
+                    Button {
+                        Haptics.selection()
+                        goToPage(.firstRunSetup)
+                    } label: {
+                        Text("开始个性化设置")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: OneDayMetrics.primaryButtonHeight)
+                            .background(
+                                WelcomeStory.sunDisk,
+                                in: Capsule(style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.odPressable)
+                } else if notificationsSegmentNeeded {
                     Button {
                         goToPage(.notifications)
                     } label: {
@@ -1499,6 +1531,13 @@ struct ConnectView: View {
                     await NotificationPermissionGate.currentState()
             }
         }
+    }
+
+    private var firstRunSetupNeeded: Bool {
+        guard !appState.isDemo, let baseURL = appState.config?.baseString else {
+            return false
+        }
+        return !FirstRunOnboardingPersistence.isCompleted(for: baseURL)
     }
 
     private var notificationsSegmentNeeded: Bool {

@@ -788,6 +788,30 @@ extension ChatView {
         )
     }
 
+    /// 消费首次登录引导完成后的「初次见面」首聊惊艳请求：
+    /// 立即清零防重入 → 自动新建一条独立的「初次见面」旁聊并切入 →
+    /// 本地轻量采集已授权的近期信息（日历/待办/位置/照片，未授权项绝不编造）→
+    /// 通过标准 `send()` 发起首轮开场，由软圆结合近期情况打招呼、自我介绍并询问称呼、
+    /// 同时温和提示「设置 → 快速部署配置包（懒人部署）」。
+    func consumePendingFirstWowOnboarding() async {
+        guard appState.router.pendingFirstWowOnboarding else { return }
+        appState.router.pendingFirstWowOnboarding = false
+        guard !appState.isDemo, appState.config != nil else { return }
+
+        let welcomeThread = ChatThread(title: L10n.string("初次见面"))
+        modelContext.insert(welcomeThread)
+        try? modelContext.save()
+        currentThreadID = welcomeThread.id
+        syncDrawerObjectFromCurrentThread()
+
+        let prompt = await FirstWowContextBuilder.buildPrompt(
+            agentName: appState.agentDisplayName
+        )
+        guard currentThreadID == welcomeThread.id else { return }
+        input = prompt
+        send()
+    }
+
     /// 导入执行体（消费口与失败重试行共用）：出处先
     /// 行落位、按结果收尾；失败除横幅外另记重试上下
     /// 文（基础止血包 P6——旧口径失败只剩一句横幅、
