@@ -7,14 +7,14 @@
       "schedule": "30 8 * * 1-5",
       "timezone": "Asia/Shanghai",
       "silent": false,
-      "prompt": "请按 daily-briefing 技能和工作区 PROACTIVE_PREFERENCES.md 中的关注主题与噪音预算，联网检索过去 24 小时最值得关注的 3 条一手动态（附原始链接），结合 memory/ 近期日志的未完事项与 Hermes 原生看板（kanban 插件）里进行中的目标，提醒我今天最重要的 1–2 件事，并归档到 briefings/ 目录。"
+      "prompt": "请按 Muse-每日简报 技能和工作区 PROACTIVE_PREFERENCES.md 中的关注主题与噪音预算，联网检索过去 24 小时最值得关注的 3 条一手动态（附原始链接），结合 memory/ 近期日志的未完事项与 Hermes 原生看板（kanban 插件）里进行中的目标，提醒我今天最重要的 1–2 件事，并归档到 briefings/ 目录。"
     },
     {
       "name": "每日点子生成",
       "schedule": "30 20 * * *",
       "timezone": "Asia/Shanghai",
       "silent": true,
-      "prompt": "请按 idea-capture 技能执行每晚点子提炼：先读工作区 taste/signals.md 口味账（点赞主题抬权、讨论说不要的避开），再读 Hermes 原生看板（kanban 插件）里的目标、PROACTIVE_PREFERENCES.md、最近对话与 ideas/INBOX.md（避重复），提炼 2–3 个点子追加到 ideas/INBOX.md 的「## 待评估灵感」下：每卡必须指得出依据（哪条目标/哪段对话），指不出不产出、素材不足宁可少产；标题用第一人称承揽句式「我可以…」、扎在主人真实事务上；分类限七类（health 健康 / relationships 人际关系 / finance 财务 / career 事业 / interest 兴趣 / efficiency 效率提升 / other 其他）、标签短语≤12 字、形态 chat/routine/goal 三选一、emoji 按每卡内容逐卡选；行格式：- [YYYY-MM-DD] #分类键 emoji 标题 ｜ 说明 ｜ 标签：短语 ｜ 依据：一句话 ｜ 交付物：名（说明）、名2 ｜ 形态：kind。"
+      "prompt": "请按 Muse-灵感捕捉 技能执行每晚点子提炼：先读工作区 taste/signals.md 口味账（点赞主题抬权、讨论说不要的避开），再读 Hermes 原生看板（kanban 插件）里的目标、PROACTIVE_PREFERENCES.md、最近对话与 ideas/INBOX.md（避重复），提炼 2–3 个点子追加到 ideas/INBOX.md 的「## 待评估灵感」下：每卡必须指得出依据（哪条目标/哪段对话），指不出不产出、素材不足宁可少产；标题用第一人称承揽句式「我可以…」、扎在主人真实事务上；分类限七类（health 健康 / relationships 人际关系 / finance 财务 / career 事业 / interest 兴趣 / efficiency 效率提升 / other 其他）、标签短语≤12 字、形态 chat/routine/goal 三选一、emoji 按每卡内容逐卡选；行格式：- [YYYY-MM-DD] #分类键 emoji 标题 ｜ 说明 ｜ 标签：短语 ｜ 依据：一句话 ｜ 交付物：名（说明）、名2 ｜ 形态：kind。"
     },
     {
       "name": "晚间收口与明日优先",

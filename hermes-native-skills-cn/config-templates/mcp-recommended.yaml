@@ -43,3 +43,9 @@ mcp_servers:
   #   args: ["-y", "@bitwarden/mcp-server"]
   #   env:
   #     BW_SESSION: "${BW_SESSION}"
+
+  # 6. 邮箱 / 日历 / 办公系（Gmail、Google 日历、Outlook、Calendly、Granola 等）
+  # 这类服务暂无统一的官方 MCP 包，不同实现的命令与授权方式不同，因此本模板不写死命令：
+  # 在 Hermes「设置 → MCP 服务」里按向导添加你选用的实现，并在「环境变量与密钥」里填好凭据。
+  # 本包的办公类技能（Muse-Gmail邮箱、Muse-Google日历、Muse-Outlook邮箱 等）只依赖
+  # 「接通后的读写能力」，不绑定任何具体 MCP 包名；未接通时技能会明说未接通并给出接入路径。

@@ -532,20 +532,31 @@ final class QuickDeployStore {
         appState: AppState
     ) async {
         var created = 0
+        var updated = 0
         var skipped = 0
         var failed = 0
         let total = kit.templateFiles.count
+
+        // 身份三件是部署包的人格/规矩本体，须随包更新：Hermes 首启自带原装
+        // SOUL.md 占位，「已有绝不覆盖」会让包内人格永远落不了地。故这三件
+        // 已有则先把旧版备份为 <文件名>.stock-<yyyyMMdd> 留底，再覆盖写入。
+        // 其余模板是用户会积累/改动的数据，维持已有绝不覆盖。
+        let identityPaths: Set<String> = ["SOUL.md", "AGENTS.md", "IDENTITY.md"]
+        let stockFormatter = DateFormatter()
+        stockFormatter.dateFormat = "yyyyMMdd"
+        let stockSuffix = ".stock-\(stockFormatter.string(from: Date()))"
 
         for (idx, tpl) in kit.templateFiles.enumerated() {
             currentProgressLabel = "检查模板 \(tpl.relativePath)（\(idx + 1)/\(total)）"
             stepStates[.templates] = .running(detail: currentProgressLabel)
             let targetPath = Self.joinPath(workspaceRoot, tpl.relativePath)
 
-            // 严格安全幂等：先查是否存在，已有文件绝不覆盖
-            let exists = (try? await appState.performAdmin { client, config in
+            // 先读现有内容：读不到视为不存在；读到了既判存在，也供身份三件备份
+            let existingData = try? await appState.performAdmin { client, config in
                 try await client.fileData(config: config, path: targetPath)
-            }) != nil
-            if exists {
+            }
+            let isIdentity = identityPaths.contains(tpl.relativePath)
+            if existingData != nil && !isIdentity {
                 skipped += 1
                 continue
             }
@@ -560,17 +571,33 @@ final class QuickDeployStore {
                 }
             }
 
-            let dataURL = Self.makeDataURL(data: tpl.data, path: tpl.relativePath)
             do {
+                if let existingData = existingData, isIdentity {
+                    // 覆盖前先备份旧版；备份失败则整件计失败，绝不无备份覆盖
+                    let backupURL = Self.makeDataURL(data: existingData, path: tpl.relativePath)
+                    try await appState.performAdmin { client, config in
+                        try await client.uploadFile(
+                            config: config,
+                            path: targetPath + stockSuffix,
+                            dataURL: backupURL,
+                            overwrite: true
+                        )
+                    }
+                }
+                let dataURL = Self.makeDataURL(data: tpl.data, path: tpl.relativePath)
                 try await appState.performAdmin { client, config in
                     try await client.uploadFile(
                         config: config,
                         path: targetPath,
                         dataURL: dataURL,
-                        overwrite: false
+                        overwrite: existingData != nil
                     )
                 }
-                created += 1
+                if existingData != nil {
+                    updated += 1
+                } else {
+                    created += 1
+                }
             } catch {
                 failed += 1
                 failureMessages.append("模板 \(tpl.relativePath)：\(error.localizedDescription)")
@@ -579,9 +606,9 @@ final class QuickDeployStore {
         }
 
         if failed == 0 {
-            stepStates[.templates] = .succeeded(summary: "新建 \(created) 份，保留已有 \(skipped) 份")
+            stepStates[.templates] = .succeeded(summary: "新建 \(created) 份，更新 \(updated) 份（旧版已备份为 .stock 副本），保留已有 \(skipped) 份")
         } else {
-            stepStates[.templates] = .warning(summary: "新建 \(created) 份，保留 \(skipped) 份，失败 \(failed) 份")
+            stepStates[.templates] = .warning(summary: "新建 \(created) 份，更新 \(updated) 份（旧版已备份为 .stock 副本），保留已有 \(skipped) 份，失败 \(failed) 份")
         }
     }
 

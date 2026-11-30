@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermes 原生中文技能与全套配置包 v3.6 一键安装脚本
+# Hermes 原生中文技能与全套配置包 v3.7 一键安装脚本
 # 特点：安全幂等，绝不覆盖用户已有的记忆、目标、灵感与偏好文件！
 # 例外：身份/规矩三件（SOUL.md、AGENTS.md、IDENTITY.md）部署时先把已有文件
 # 备份为 <名>.stock-YYYYMMDD 再覆盖——Hermes 首启自带原装 SOUL，只补缺失
@@ -8,7 +8,7 @@
 # 用法：
 #   ./install-to-hermes.sh                                      # 默认安装技能到 ~/.hermes/skills，初始化工作区到 ~/.hermes/workspace
 #   ./install-to-hermes.sh --skills /path/a --workspace /path/b # 指定自定义技能与工作区目录
-#   ./install-to-hermes.sh --skills-only                        # 仅安装/更新 8 个中文技能，不触碰工作区
+#   ./install-to-hermes.sh --skills-only                        # 仅安装/更新 62 个中文技能，不触碰工作区
 #   ./install-to-hermes.sh --dry-run                            # 预览模式，不写入任何文件
 
 set -euo pipefail
@@ -53,7 +53,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "=================================================="
-echo "  Hermes 原生中文技能与常驻配置包 v3.6 安装器"
+echo "  Hermes 原生中文技能与常驻配置包 v3.7 安装器"
 echo "=================================================="
 echo "技能目标目录  ：$TARGET_SKILLS"
 if [ "$SKILLS_ONLY" = false ]; then
@@ -61,7 +61,7 @@ if [ "$SKILLS_ONLY" = false ]; then
 fi
 echo ""
 
-# 1. 安装 8 个中文原生技能
+# 1. 安装 62 个中文技能（核心常驻＋技能库由 Hermes/技能管理员分流）
 if [ "$DRY_RUN" = true ]; then
   echo "[预览模式] 将安装/更新以下中文原生技能："
   for dir in "$SRC_SKILLS"/*/; do
