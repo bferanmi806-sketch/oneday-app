@@ -296,6 +296,18 @@ struct VoiceCallSheetView: View {
     private var humanStatusText: String {
         if let micErr = micPermissionIssue { return micErr }
         if let spErr = speechPermissionIssue { return spErr }
+        if let failure = callDictation.failure {
+            switch failure {
+            case .permissionDenied:
+                return "麦克风权限未开启"
+            case .assetDownloadFailed:
+                return "端上语音模型未就绪 · 轻点光球重试"
+            case .interrupted:
+                return "录音被系统中断 · 轻点光球继续"
+            case .engineError, .engineUnavailable:
+                return "收音启动失败 · 轻点光球重试"
+            }
+        }
         switch phase {
         case .permissionBlocked: return "请先开启权限"
         case .muted: return "已静音"
@@ -490,9 +502,13 @@ struct VoiceCallSheetView: View {
                             )
                         )
                         .frame(width: orbPulse ? 186 : 158, height: orbPulse ? 186 : 158)
+                    let voiceScale: CGFloat = (phase == .listening && callDictation.isRecording)
+                        ? 1.0 + CGFloat(min(callDictation.level, 1.0)) * 0.30
+                        : 1.0
                     Circle()
                         .fill(orbGradientColors[1].opacity(0.28))
                         .frame(width: orbPulse ? 138 : 118, height: orbPulse ? 138 : 118)
+                        .scaleEffect(voiceScale)
                     Circle()
                         .fill(
                             LinearGradient(
@@ -502,6 +518,7 @@ struct VoiceCallSheetView: View {
                             )
                         )
                         .frame(width: 102, height: 102)
+                        .scaleEffect(1.0 + (voiceScale - 1.0) * 0.45)
                         .shadow(color: orbGradientColors[0].opacity(0.55), radius: 22, y: 6)
 
                     Image(systemName: orbSymbol)
@@ -713,16 +730,14 @@ struct VoiceCallSheetView: View {
             }
         }
         speechQueue.onAllFinished = { [self] in
-            // TTS 用过 .playback，回双工前先切回
-            // playAndRecord，否则麦克风起不来
-            audioManager.activateForVoiceCall(
-                preferSpeaker: audioManager.prefersSpeaker
-            )
+            audioManager.ensurePlaybackRoute()
             if !isMuted && !isAssistantStreaming && !hasPermissionBlocker {
                 startListeningIfAllowed()
             }
         }
 
+        // 开启实时识别结果回调（不影响聊天输入框默认的停录落稿口径）
+        callDictation.emitLiveResults = true
         callDictation.armPreheat()
         callDictation.onTextChange = { text, _ in
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -836,6 +851,13 @@ struct VoiceCallSheetView: View {
             VoiceCallEarcon.playConnected()
             // 接通即播报一句简短问候，既像真人接起，又立即验证扬声器有声
             speechQueue.enqueue("已接通，我在听。", appState: appState, forceLocal: true)
+            // 兜底：若系统语音问候未按时触发 onAllFinished，3.5 秒后自动确保进入收音态
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(3500))
+                if !speechQueue.isSpeaking && !callDictation.isRecording && !isMuted && !hasPermissionBlocker {
+                    startListeningIfAllowed()
+                }
+            }
         } else {
             VoiceCallEarcon.playError()
         }
@@ -843,6 +865,10 @@ struct VoiceCallSheetView: View {
 
     private func startListeningIfAllowed() {
         guard !isMuted, !hasPermissionBlocker, !speechQueue.isSpeaking else { return }
+        audioManager.ensurePlaybackRoute()
+        if callDictation.failure != nil {
+            callDictation.clearFailure()
+        }
         if !callDictation.isRecording {
             callDictation.toggle(currentDraft: "")
         }
@@ -856,6 +882,7 @@ struct VoiceCallSheetView: View {
                 callDictation.cancel()
             }
         } else {
+            audioManager.ensurePlaybackRoute()
             startListeningIfAllowed()
         }
     }
@@ -863,11 +890,13 @@ struct VoiceCallSheetView: View {
     private func handleOrbTap() {
         if speechQueue.isSpeaking {
             speechQueue.stopAll()
+            audioManager.ensurePlaybackRoute()
             startListeningIfAllowed()
             return
         }
         if isAssistantStreaming {
             onStopGeneration()
+            audioManager.ensurePlaybackRoute()
             startListeningIfAllowed()
             return
         }
@@ -875,6 +904,7 @@ struct VoiceCallSheetView: View {
             commitCurrentTranscript()
         } else {
             isMuted = false
+            audioManager.ensurePlaybackRoute()
             startListeningIfAllowed()
         }
     }

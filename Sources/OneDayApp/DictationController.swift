@@ -121,10 +121,12 @@ final class DictationController {
 
     // MARK: - 回调（ChatView 在 onAppear 挂）
 
-    /// 文本落点：只在落稿（settle）时回写终值——
-    /// 0.36.17 改判后录音中不再逐结果回写输入框
-    /// （录时零文字，见类头注）
-    /// （text, volatileTailLength）
+    /// 是否在录音过程中实时回调 onTextChange：
+    /// 聊天输入框录音条保持 false（停录一次性落稿），
+    /// 实时语音电话设为 true 以驱动实时字幕与静音自动发送。
+    @ObservationIgnored
+    var emitLiveResults: Bool = false
+    /// 文本落点：（text, volatileTailLength）
     @ObservationIgnored
     var onTextChange: ((String, Int) -> Void)?
     /// 发送钮落定回调（0.36.17）：↑ 发送路径在
@@ -702,16 +704,14 @@ final class DictationController {
         let audioSession = AVAudioSession.sharedInstance()
         do {
             if VoiceCallAudioSessionManager.shared.isVoiceCallActive {
-                var options: AVAudioSession.CategoryOptions = [.allowBluetoothHFP, .allowBluetoothA2DP]
-                if VoiceCallAudioSessionManager.shared.prefersSpeaker {
-                    options.insert(.defaultToSpeaker)
-                }
-                try audioSession.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+                // 大厂通话单会话铁律：直接复用 VoiceCallAudioSessionManager 已激活的
+                // .playAndRecord + .voiceChat 硬件 AEC 会话，避免重复 setCategory 抢占路由
+                VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
             } else {
                 try audioSession.setCategory(
                     .playAndRecord, mode: .spokenAudio)
+                try audioSession.setActive(true)
             }
-            try audioSession.setActive(true)
         } catch {
             return .unavailable
         }
@@ -833,10 +833,9 @@ final class DictationController {
         session.applyResult(text: text, isFinal: isFinal)
         displayText = session.displayText
         volatileLength = session.volatileLength
-        // 0.36.17 改判：录音中不回写输入框——结果只
-        // 进会话攒稿，呈现等停录落稿一次性给（录音
-        // 条上零文字）。旧逐结果回写是「实时上屏」
-        // 路线的呈现口，该路线已被产品改判撤销
+        if emitLiveResults {
+            onTextChange?(displayText, volatileLength)
+        }
     }
 
     /// 引擎侧故障统一入口（0.36.8，诊断 §6）：处置由
