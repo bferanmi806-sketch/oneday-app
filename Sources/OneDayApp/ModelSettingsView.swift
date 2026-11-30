@@ -89,8 +89,31 @@ struct ModelSettingsView: View {
         }
     }
 
+    private var totalModelCount: Int {
+        appState.availableModels.count + store.userProviders.reduce(0) { $0 + $1.models.count }
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "cpu.fill",
+                tint: Color(hex: 0x5856D6),
+                title: "模型与服务商",
+                subtitle: "配置新对话默认模型、推理强度与自定义 OpenAI 兼容服务商。",
+                statusText: (store.defaultAssignment?.model ?? store.currentModel) != nil ? "已就绪" : "未配置",
+                statusTone: (store.defaultAssignment?.model ?? store.currentModel) != nil ? .healthy : .warning
+            )
+
+            Section {
+                SettingsKPIRow(items: [
+                    .init(title: "可用模型", value: "\(totalModelCount)"),
+                    .init(title: "服务商", value: "\(store.userProviders.count + (gatewayGroupHidden ? 0 : 1))"),
+                    .init(title: "专用分配", value: "\(store.auxAssignments.values.filter { !$0.isFollow }.count)"),
+                ])
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
             defaultSection
             providersSection
             auxSection
@@ -224,7 +247,7 @@ struct ModelSettingsView: View {
                 )
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "sparkles")
+                    SettingsGradientBadge(symbol: "sparkles", tint: Color(hex: 0x007AFF), size: 30)
                     Text("默认模型")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -234,10 +257,10 @@ struct ModelSettingsView: View {
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                     if store.isLoading {
-                        ProgressView()
+                        ProgressView().controlSize(.small)
                     }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 54)
             }
 
             let activeModelName = store.defaultAssignment?.model ?? store.currentModel ?? "default"
@@ -245,17 +268,20 @@ struct ModelSettingsView: View {
                 ReasoningEffortSheet(modelName: activeModelName)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "brain.head.profile", color: Palette.tintLavenderInk)
+                    SettingsGradientBadge(symbol: "brain.head.profile", tint: Color(hex: 0x7C5CFF), size: 30)
                     Text("推理强度与 Fast 档位")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     Text(ReasoningEffortStore.shared.summaryBadge(for: activeModelName))
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Palette.primary.opacity(0.10), in: Capsule())
                         .lineLimit(1)
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 54)
             }
         } header: {
             SettingsSectionHeader("默认")
@@ -465,7 +491,11 @@ struct ModelSettingsView: View {
         name: String, modelCount: Int, isDefaultOwner: Bool
     ) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: "server.rack")
+            SettingsGradientBadge(
+                symbol: "server.rack",
+                tint: isDefaultOwner ? Color(hex: 0x34C759) : Color(hex: 0x3A3A3C),
+                size: 30
+            )
             Text(name)
                 .font(.rowTitleL)
                 .foregroundStyle(Palette.ink)
@@ -475,10 +505,10 @@ struct ModelSettingsView: View {
             }
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(L10n.format("%lld 个", modelCount))
-                .font(.rowSubtitle)
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(Palette.inkSecondary)
         }
-        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        .frame(minHeight: 54)
     }
 
     // MARK: - 第三段：辅助模型＋预设入口（B5，降权）
@@ -489,40 +519,40 @@ struct ModelSettingsView: View {
                 AuxModelsView(store: store)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "slider.horizontal.3")
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+                    SettingsGradientBadge(symbol: "slider.horizontal.3", tint: Color(hex: 0x30B0C7), size: 30)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("给各用途分配模型")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                         Text(auxSummaryLine)
-                            .font(.rowSubtitle)
+                            .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(1)
                     }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 54)
             }
             NavigationLink {
                 PresetsView(store: store)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "wand.and.stars")
+                    SettingsGradientBadge(symbol: "wand.and.stars", tint: Color(hex: 0xFF9500), size: 30)
                     Text("预设")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 54)
             }
             NavigationLink {
                 MoaView(modelStore: store)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "person.3")
+                    SettingsGradientBadge(symbol: "person.3.fill", tint: Color(hex: 0xAF52DE), size: 30)
                     Text("多模型会商")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 54)
             }
         } header: {
             SettingsSectionHeader("辅助模型")

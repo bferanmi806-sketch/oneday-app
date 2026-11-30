@@ -48,6 +48,15 @@ struct DelegationRoutingView: View {
 
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "arrow.triangle.branch",
+                tint: Color(hex: 0x007AFF),
+                title: "委派路由",
+                subtitle: "管理子任务执行后端、重活/轻量模型分流与子智能体档案身份。",
+                statusText: store.routing.flatMap { $0.configured.isEmpty ? nil : $0.configured },
+                statusTone: (store.routing?.blockedReason?.isEmpty == false) ? .error : .healthy
+            )
+
             if let note = store.note {
                 Section {
                     Text(note)
@@ -58,6 +67,7 @@ struct DelegationRoutingView: View {
                         )
                 }
                 .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
             content
@@ -66,7 +76,7 @@ struct DelegationRoutingView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("子任务")
+        .navigationTitle("委派路由")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.load(ops: ops) }
         .refreshable { await store.load(ops: ops) }
@@ -102,25 +112,24 @@ struct DelegationRoutingView: View {
         switch store.state {
         case .idle, .loading:
             Section {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    ProgressView()
-                    Text("正在读取委派路由…")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
+                SettingsInlineLoadingRow(message: "正在读取委派路由…")
             }
             .listRowBackground(Palette.surface)
         case .notLoggedIn:
             Section {
-                Text("登录已失效，重新连接服务器后这里会显示委派路由。")
-                    .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                SettingsEmptyStateCard(
+                    symbol: "person.crop.circle.badge.exclamationmark",
+                    title: "登录已失效",
+                    message: "重新连接服务器后这里会显示委派路由配置。"
+                )
             }
             .listRowBackground(Palette.surface)
         case .failed(let message):
             Section {
                 InlineError(message)
-                Button("重试") { Task { await store.load(ops: ops) } }
+                Button("重新加载") { Task { await store.load(ops: ops) } }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.primary)
             }
             .listRowBackground(Palette.surface)
         case .ready(let routing):

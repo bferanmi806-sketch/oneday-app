@@ -52,7 +52,26 @@ struct ProfilesView: View {
 
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "person.crop.circle.fill",
+                tint: Color(hex: 0x007AFF),
+                title: "人设与配置档案",
+                subtitle: "为不同工作或生活场景创建独立档案，各自隔离人设、模型、技能与记忆。",
+                statusText: activeName.map { "当前：\($0)" },
+                statusTone: activeName != nil ? .healthy : .neutral
+            )
+
             if !profiles.isEmpty {
+                Section {
+                    SettingsKPIRow(items: [
+                        .init(title: "配置档案", value: "\(profiles.count)"),
+                        .init(title: "当前使用", value: activeName ?? "default", valueColor: Palette.primary),
+                        .init(title: "运行中网关", value: "\(profiles.filter { $0.gatewayRunning == true }.count)"),
+                    ])
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
                 Section {
                     ForEach(profiles) { profile in
                         profileRow(profile)
@@ -79,7 +98,7 @@ struct ProfilesView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                         InlineError(errorMessage)
                         Button("重试") { Task { await load() } }
-                            .font(.rowTitleL)
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.primary)
                     }
                     .padding(.vertical, OneDayMetrics.spacingS)
@@ -88,13 +107,7 @@ struct ProfilesView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取档案…")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    SettingsInlineLoadingRow(message: "正在读取档案…")
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)

@@ -2,8 +2,7 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 当前服务器详情页（统一原生 iOS 26 List(.insetGrouped) + Hero 摘要卡，
-/// 彻底替换旧版手绘 ScrollView + .odGroup() 拼接风格）
+/// 当前服务器详情页（大厂级 iOS 26 标准：顶部 Hero 状态卡 + 多网关切换 + 凭据表单 + 蓝渐变主操作按钮）
 struct ServerDetailView: View {
     @Environment(AppState.self) private var appState
 
@@ -21,17 +20,30 @@ struct ServerDetailView: View {
     private var heroTone: SettingsStatusTone {
         if retestFailed { return .error }
         if hasRetested { return .healthy }
-        return appState.config != nil ? .neutral : .warning
+        return appState.config != nil ? .healthy : .warning
     }
 
     private var heroStatusText: String {
         if retestFailed { return "连接异常" }
         if hasRetested { return "连接正常" }
-        return appState.config != nil ? "已保存凭据" : "未连接"
+        return appState.config != nil ? "已配置" : "未连接"
+    }
+
+    private var currentHostSummary: String {
+        let raw = appState.config?.baseString ?? ""
+        return raw.isEmpty ? "尚未配置 Hermes 服务器地址" : raw
     }
 
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "server.rack",
+                tint: Color(hex: 0x3A3A3C),
+                title: "Hermes 服务器",
+                subtitle: currentHostSummary,
+                statusText: heroStatusText,
+                statusTone: heroTone
+            )
 
             MultiGatewaySection { newAddress, newKey in
                 serverText = newAddress
@@ -62,41 +74,40 @@ struct ServerDetailView: View {
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                Button {
+                SettingsPrimaryCapsuleButton(
+                    title: isSaving ? "正在测试并保存…" : "保存并测试连接",
+                    symbol: "checkmark.shield.fill",
+                    isLoading: isSaving,
+                    isDisabled: !isEdited
+                ) {
                     Task { await save() }
-                } label: {
-                    HStack {
-                        Text(isSaving ? "正在测试…" : "保存并测试")
-                            .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(isEdited && !isSaving ? Palette.primary : Palette.inkMuted)
-                        Spacer()
-                        if isSaving {
-                            ProgressView()
-                        }
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .disabled(isSaving || !isEdited)
-                .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
 
+            Section {
                 Button {
+                    Haptics.selection()
                     Task { await retest() }
                 } label: {
-                    HStack {
-                        Text("重新测试连接")
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsGradientBadge(symbol: "bolt.horizontal.circle.fill", tint: Color(hex: 0x007AFF), size: 30)
+                        Text(isRetesting ? "正在重新测试…" : "重新测试当前连接")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(Palette.ink)
                         Spacer()
                         if isRetesting {
-                            ProgressView()
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("测试")
+                                .font(.body)
+                                .foregroundStyle(Palette.primary)
                         }
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .frame(minHeight: 52)
                 }
                 .disabled(isRetesting)
-                .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
             } footer: {
                 if let retestResult {
                     Text(retestResult)
@@ -104,19 +115,24 @@ struct ServerDetailView: View {
                         .foregroundStyle(retestFailed ? Palette.danger : Palette.successText)
                 }
             }
-
-
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             ServerVersionSection()
 
             Section {
                 Button(role: .destructive) {
+                    Haptics.selection()
                     showDisconnectConfirm = true
                 } label: {
-                    Text("断开连接")
-                        .font(.rowTitleL.weight(.medium))
-                        .foregroundStyle(Palette.danger)
-                        .frame(maxWidth: .infinity, minHeight: OneDayMetrics.settingsRowHeight, alignment: .center)
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("断开连接")
+                            .font(.rowTitleL.weight(.semibold))
+                    }
+                    .foregroundStyle(Palette.danger)
+                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .center)
                 }
             }
             .listRowBackground(Palette.surface)
@@ -145,7 +161,6 @@ struct ServerDetailView: View {
             }
         }
     }
-
 
     private var isEdited: Bool {
         serverText != (appState.config?.baseString ?? "")

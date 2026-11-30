@@ -32,6 +32,24 @@ struct CrashReportsView: View {
         let _ = refreshTick
         let records = CrashReportStore.shared.all()
         List {
+            SettingsHeroCard(
+                symbol: "exclamationmark.triangle.fill",
+                tint: records.isEmpty ? Color(hex: 0x34C759) : Color(hex: 0xFF9500),
+                title: "崩溃报告",
+                subtitle: "收集本机脱敏崩溃堆栈并支持同步至你的 Hermes 服务器归档排查。",
+                statusText: records.isEmpty ? "运行稳定" : "本机 \(records.count) 条",
+                statusTone: records.isEmpty ? .healthy : .warning
+            )
+
+            Section {
+                SettingsKPIRow(items: [
+                    .init(title: "本机记录", value: "\(records.count)", valueColor: records.isEmpty ? Palette.successText : Palette.warningText),
+                    .init(title: "服务端已上报", value: "\(serverItems.count)"),
+                ])
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
             Section {
                 Picker("来源", selection: $selectedTab) {
                     ForEach(Tab.allCases, id: \.self) { tab in
@@ -46,12 +64,13 @@ struct CrashReportsView: View {
             if selectedTab == .local {
                 if records.isEmpty {
                     Section {
-                        Text("暂无本机崩溃报告")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                        SettingsEmptyStateCard(
+                            symbol: "checkmark.shield",
+                            title: "暂无本机崩溃报告",
+                            message: "当前应用运行稳定，尚未捕获到异常崩溃记录。"
+                        )
                     }
                     .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
                 } else {
                     ForEach(records) { record in
                         Section {
@@ -73,12 +92,13 @@ struct CrashReportsView: View {
                     .listRowBackground(Color.clear)
                 } else if serverItems.isEmpty {
                     Section {
-                        Text("服务端暂无已上报的崩溃报告")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                        SettingsEmptyStateCard(
+                            symbol: "icloud",
+                            title: "服务端暂无已上报记录",
+                            message: "若本机有捕获到崩溃报告，可点击右上角云上传按钮同步至服务器。"
+                        )
                     }
                     .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
                 } else {
                     ForEach(serverItems) { item in
                         Section {

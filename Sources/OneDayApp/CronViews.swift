@@ -22,38 +22,60 @@ struct CronJobsView: View {
     private var store: CronStore { appState.sharedCronStore() }
     private var jobs: [CronJob] { store.jobs }
 
-    /// 接入组行（与技能页商店行同形：标题＋说明＋箭头）
-    private func accessRow(title: String, detail: String) -> some View {
+    private func accessRow(symbol: String, color: Color, title: String, detail: String) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+            SettingsGradientBadge(symbol: symbol, tint: color, size: 30)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Text(detail)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
         }
         .contentShape(Rectangle())
-        .padding(.vertical, OneDayMetrics.spacingS)
-        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        .padding(.vertical, 4)
+        .frame(minHeight: 54)
     }
+
+    private var enabledJobCount: Int { jobs.filter(\.enabled).count }
+    private var pausedJobCount: Int { jobs.filter { !$0.enabled }.count }
 
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "clock.arrow.2.circlepath",
+                tint: Color(hex: 0xFF9500),
+                title: "定时任务",
+                subtitle: "由 Hermes 宿主机按计划自动执行的例行任务、巡检与外部事件触发器。",
+                statusText: jobs.isEmpty ? nil : "启用 \(enabledJobCount) 个",
+                statusTone: enabledJobCount > 0 ? .healthy : .neutral
+            )
+
             if !jobs.isEmpty {
-                // 0.3.7 卡 15：摘要卡＋按状态两组
+                Section {
+                    SettingsKPIRow(items: [
+                        .init(title: "全部任务", value: "\(jobs.count)"),
+                        .init(title: "运行中", value: "\(enabledJobCount)", valueColor: Palette.successText),
+                        .init(title: "已暂停", value: "\(pausedJobCount)"),
+                    ])
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
                 summaryCard
-                jobGroup(title: "开着的", jobs: jobs.filter(\.enabled))
-                jobGroup(title: "停着的", jobs: jobs.filter { !$0.enabled })
+                jobGroup(title: "运行中", jobs: jobs.filter(\.enabled))
+                jobGroup(title: "已暂停", jobs: jobs.filter { !$0.enabled })
             } else if !store.hasLoaded, let errorMessage = store.errorMessage {
                 Section {
                     InlineError(errorMessage)
-                    Button("重试") { Task { await store.refresh() } }
-                        .buttonStyle(.odSecondary)
+                    Button("重新加载") { Task { await store.refresh() } }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Palette.surface)
             } else if !store.hasLoaded {
                 Section {
                     ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
@@ -61,20 +83,25 @@ struct CronJobsView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
-                    ODEmptyState(
-                        "还没有定时任务",
-                        systemImage: "clock.arrow.2.circlepath"
-                    )
+                    SettingsEmptyStateCard(
+                        symbol: "clock.arrow.2.circlepath",
+                        title: "还没有定时任务",
+                        message: "点击右上角 + 新建定时任务或从模板快速创建。",
+                        actionTitle: "新建任务"
+                    ) {
+                        showCreate = true
+                    }
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Palette.surface)
             }
-            // 接入组（H11/H13，DESIGN §390）：外部事件
-            // 与钩子只读——与定时任务同属自动化面
+
             Section {
                 NavigationLink {
                     WebhooksView()
                 } label: {
                     accessRow(
+                        symbol: "bolt.horizontal.fill",
+                        color: Color(hex: 0x007AFF),
                         title: "外部事件",
                         detail: "GitHub、监控、表单的事件直达触发 Hermes"
                     )
@@ -83,6 +110,8 @@ struct CronJobsView: View {
                     OpsHooksView()
                 } label: {
                     accessRow(
+                        symbol: "link.badge.plus",
+                        color: Color(hex: 0x5856D6),
                         title: "钩子",
                         detail: "服务器上已配的自动命令，只看不改"
                     )

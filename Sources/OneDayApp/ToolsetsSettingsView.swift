@@ -23,8 +23,36 @@ struct ToolsetsSettingsView: View {
     @State private var toolSearchLazyThreshold = 25
     @State private var pinCoreTools = true
 
+    private var enabledToolsetCount: Int {
+        guard let rows = store.list?.data else { return 0 }
+        return rows.filter {
+            ToolsetStateResolution.effectiveEnabled($0, configEnabled: store.configEnabled)
+        }.count
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "wrench.and.screwdriver.fill",
+                tint: Color(hex: 0x007AFF),
+                title: "工具集与终端后端",
+                subtitle: "管理会话可用的工具集开关、按需加载阈值与命令执行终端后端。",
+                statusText: store.list.map { "已开 \(enabledToolsetCount)/\($0.data.count)" },
+                statusTone: enabledToolsetCount > 0 ? .healthy : .neutral
+            )
+
+            if let list = store.list {
+                Section {
+                    SettingsKPIRow(items: [
+                        .init(title: "工具集", value: "\(list.data.count)"),
+                        .init(title: "已启用", value: "\(enabledToolsetCount)", valueColor: Palette.successText),
+                        .init(title: "终端后端", value: "\(store.backends?.backends.count ?? 0)"),
+                    ])
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            }
+
             content
         }
         .listStyle(.insetGrouped)
@@ -65,25 +93,20 @@ struct ToolsetsSettingsView: View {
         switch store.state {
         case .idle, .loading:
             Section {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    ProgressView()
-                    Text("正在读取工具集…")
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
+                SettingsInlineLoadingRow(message: "正在读取工具集…")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         case .unavailable(let message), .failed(let message):
             Section {
-                Text(message)
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                Button("重试") {
+                SettingsEmptyStateCard(
+                    symbol: "exclamationmark.triangle",
+                    title: "工具集读取失败",
+                    message: message,
+                    actionTitle: "重新加载"
+                ) {
                     Task { await store.load(appState: appState) }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)

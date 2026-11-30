@@ -109,13 +109,26 @@ private func supportHeader(_ title: String) -> some View {
 struct HelpView: View {
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "questionmark.circle.fill",
+                tint: Color(hex: 0x30B0C7),
+                title: "帮助与反馈",
+                subtitle: "查看服务器连接说明、提交问题反馈与近期版本更新日志。",
+                statusText: OneDayVersionLabel.hero,
+                statusTone: .healthy
+            )
+
             Section {
                 helpRow(
-                    icon: "server.rack", title: "服务器地址",
+                    icon: "server.rack",
+                    color: Color(hex: 0x3A3A3C),
+                    title: "服务器地址",
                     text: "填写你的 Hermes 服务地址（如 https://hermes.example.com），不要带结尾斜杠，手机需可直接访问。"
                 )
                 helpRow(
-                    icon: "key", title: "登录方式",
+                    icon: "key.fill",
+                    color: Color(hex: 0xFF9F0A),
+                    title: "登录方式",
                     text: "支持官方 Hermes 面板账号密码登录，或直接填写 API_SERVER_KEY。连接异常可在「当前服务器」中重新测试。"
                 )
             } header: {
@@ -126,12 +139,16 @@ struct HelpView: View {
 
             Section {
                 linkRow(
-                    icon: "text.bubble", title: "提交问题与建议",
+                    icon: "text.bubble.fill",
+                    color: Color(hex: 0x007AFF),
+                    title: "提交问题与建议",
                     subtitle: "GitHub Issues",
                     url: "https://github.com/yyyyymmmmm/oneday-app/issues"
                 )
                 linkRow(
-                    icon: "doc.text", title: "Hermes 官方文档",
+                    icon: "book.closed.fill",
+                    color: Color(hex: 0x5856D6),
+                    title: "Hermes 官方文档",
                     subtitle: "NousResearch / hermes-agent",
                     url: "https://github.com/NousResearch/hermes-agent"
                 )
@@ -139,7 +156,7 @@ struct HelpView: View {
                 supportHeader("反馈")
             } footer: {
                 Text("请勿在公开议题中粘贴密钥、服务器地址或个人数据。")
-                    .font(.rowSubtitle)
+                    .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }
             .listRowBackground(Palette.surface)
@@ -156,66 +173,60 @@ struct HelpView: View {
     }
 
     private func helpRow(
-        icon: String, title: String, text: String
+        icon: String, color: Color, title: String, text: String
     ) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: icon)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+            SettingsGradientBadge(symbol: icon, tint: color, size: 30)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(L10n.string(title))
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Text(L10n.string(text))
-                    .font(.rowSubtitle)
+                    .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, OneDayMetrics.spacingS)
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
     }
 
     private func linkRow(
-        icon: String, title: String, subtitle: String?, url: String
+        icon: String, color: Color, title: String, subtitle: String?, url: String
     ) -> some View {
         Link(destination: URL(string: url)!) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: icon)
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.string(title))
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     if let subtitle {
                         Text(L10n.string(subtitle))
-                            .font(.rowSubtitle)
+                            .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(1)
                     }
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: FrameworkIcon.composerGlyphSize))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkMuted)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
     }
 
-    /// 当前安装版本（更新说明段的对账锚：只认包内真值）
     private static var appVersion: String {
         Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String ?? ""
     }
 
-    /// 更新说明段（台账 175，OB-U3 App 侧；§391；
-    /// §493 自关于页迁入）：当前版本在首（带「当前
-    /// 版本」标）、此前版本随后；内容走 Core
-    /// ReleaseNotes 随包表（只记已发货版本），当前
-    /// 版本不在表中时整表呈现、不冒充
     private var releaseNotesSection: some View {
         Section {
             ForEach(
@@ -227,7 +238,7 @@ struct HelpView: View {
                 ) {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Text("v\(entry.version)")
-                            .font(.rowTitleL.weight(.medium))
+                            .font(.rowTitleL.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                         if entry.version == Self.appVersion {
                             SettingsStatusPill(text: "当前版本", tone: .healthy)
@@ -236,16 +247,16 @@ struct HelpView: View {
                     ForEach(entry.highlights, id: \.self) { line in
                         HStack(alignment: .top, spacing: 6) {
                             Text("·")
-                                .font(.rowSubtitle.weight(.semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.inkMuted)
                             Text(line)
-                                .font(.rowSubtitle)
+                                .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-                .padding(.vertical, OneDayMetrics.spacingS)
+                .padding(.vertical, 8)
             }
         } header: {
             supportHeader("更新说明")
@@ -280,20 +291,22 @@ struct AboutView: View {
     private var heroSection: some View {
         Section {
             VStack(spacing: OneDayMetrics.spacingXS) {
-                // §188：原型 hero 顶部 68×68 圆角图标
-                // 居中（角 17），图标与名行距 16＝
-                // SM(12)＋XS(4) 梯队合成
-                AppIconView(size: 68, cornerRadius: 17)
+                AppIconView(size: 72, cornerRadius: 18)
+                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
                     .padding(.bottom, OneDayMetrics.spacingSM)
                 Text("OneDay")
-                    .font(.screenName)
+                    .font(.title2.weight(.bold))
                     .foregroundStyle(Palette.ink)
                 Text(OneDayVersionLabel.hero)
-                    .font(.rowSubtitle)
+                    .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(Palette.inkSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Palette.fillTertiary, in: Capsule())
+                    .padding(.top, 2)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, OneDayMetrics.spacingSM)
+            .padding(.vertical, 14)
             .accessibilityElement(children: .combine)
         }
         .listRowBackground(Palette.surface)
@@ -302,8 +315,8 @@ struct AboutView: View {
 
     private var legalSection: some View {
         Section {
-            legalRow(icon: "lock.shield", title: "隐私政策", route: .privacy)
-            legalRow(icon: "doc.text", title: "用户协议", route: .terms)
+            legalRow(icon: "lock.shield.fill", color: Color(hex: 0x34C759), title: "隐私政策", route: .privacy)
+            legalRow(icon: "doc.text.fill", color: Color(hex: 0x007AFF), title: "用户协议", route: .terms)
         } header: {
             supportHeader("法律与隐私")
         }
@@ -312,24 +325,17 @@ struct AboutView: View {
     }
 
     private func legalRow(
-        icon: String, title: String, route: SettingsRoute
+        icon: String, color: Color, title: String, route: SettingsRoute
     ) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                Image(systemName: icon)
-                    .font(.system(
-                        size: FrameworkIcon.settingsGlyphSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: OneDayMetrics.iconSlot, alignment: .center)
-                    .accessibilityHidden(true)
+                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
     }
@@ -338,11 +344,13 @@ struct AboutView: View {
         Section {
             linkRow(
                 icon: "chevron.left.forwardslash.chevron.right",
+                color: Color(hex: 0x2F3640),
                 title: "OneDay 开源项目",
                 url: "https://github.com/yyyyymmmmm/oneday-app"
             )
             linkRow(
-                icon: "cpu",
+                icon: "cpu.fill",
+                color: Color(hex: 0x5856D6),
                 title: "Hermes 开源项目",
                 url: "https://github.com/NousResearch/hermes-agent"
             )
@@ -353,20 +361,20 @@ struct AboutView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    private func linkRow(icon: String, title: String, url: String) -> some View {
+    private func linkRow(icon: String, color: Color, title: String, url: String) -> some View {
         Link(destination: URL(string: url)!) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: icon)
+                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Spacer()
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: FrameworkIcon.composerGlyphSize))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkMuted)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
     }

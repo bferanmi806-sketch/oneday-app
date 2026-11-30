@@ -2,7 +2,7 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 语音与 TTS 引擎设置（Hermes v0.23.0 10 引擎音色 + Client-Direct 全双工语音配置）
+/// 语音与 TTS 引擎设置（大厂级 iOS 26 标准：顶部 Hero 状态卡 + 渐变徽标行 + 语速滑块 + 蓝渐变保存主按钮）
 struct VoiceSettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,39 +39,64 @@ struct VoiceSettingsView: View {
     @State private var saveNotice: String?
     @State private var isError = false
 
+    private var selectedEngineName: String {
+        Self.ttsEngines.first(where: { $0.id == selectedEngine })?.name ?? selectedEngine
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "speaker.wave.2.fill",
+                tint: Color(hex: 0x5856D6),
+                title: "语音播报与通话",
+                subtitle: "配置 10 大 TTS 合成引擎、音色语速与全双工实时语音通话。",
+                statusText: speechPlayer.availability == .unknown ? "待检测" : speechPlayer.availability.word,
+                statusTone: availabilityTone
+            )
+
             Section {
                 Toggle(isOn: $autoRead) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "waveform")
-                        Text("自动朗读新回复")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                        SettingsGradientBadge(symbol: "waveform", tint: Color(hex: 0x007AFF), size: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("自动朗读新回复")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Text("回复生成完成后自动语音播报")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
                     }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .padding(.vertical, 3)
+                .frame(minHeight: 54)
 
                 Toggle(isOn: $fullDuplexEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "phone.wave.2")
-                        Text("全双工语音通话")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                        SettingsGradientBadge(symbol: "phone.wave.2.fill", tint: Color(hex: 0x34C759), size: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("全双工语音通话")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Text("支持边听边说与实时打断")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
                     }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .padding(.vertical, 3)
+                .frame(minHeight: 54)
 
                 if fullDuplexEnabled {
                     Toggle(isOn: $vadEnabled) {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "ear.badge.waveform")
+                            SettingsGradientBadge(symbol: "ear.badge.waveform", tint: Color(hex: 0x30B0C7), size: 30)
                             Text("语音活动检测（VAD）")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                         }
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .frame(minHeight: 52)
 
                     Picker(selection: $sttEngine) {
                         Text("Whisper（服务端）").tag("whisper")
@@ -79,19 +104,19 @@ struct VoiceSettingsView: View {
                         Text("Deepgram 实时流").tag("deepgram")
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "mic")
+                            SettingsGradientBadge(symbol: "mic.fill", tint: Color(hex: 0xFF9500), size: 30)
                             Text("语音识别")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                         }
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .frame(minHeight: 52)
                 }
             } header: {
                 SettingsSectionHeader("播报与通话")
             } footer: {
                 Text(availabilityFooter)
-                    .font(.rowSubtitle)
+                    .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }
             .listRowBackground(Palette.surface)
@@ -104,13 +129,13 @@ struct VoiceSettingsView: View {
                     }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "person.wave.2.fill", color: Palette.tintLavenderInk)
+                        SettingsGradientBadge(symbol: "person.wave.2.fill", tint: Color(hex: 0xAF52DE), size: 30)
                         Text("TTS 合成引擎")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                     }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 52)
                 .onChange(of: selectedEngine) { _, newID in
                     if let matched = Self.ttsEngines.first(where: { $0.id == newID }),
                        voiceName.isEmpty || Self.ttsEngines.contains(where: { $0.defaultVoice == voiceName }) {
@@ -125,38 +150,25 @@ struct VoiceSettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 50)
 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("语速倍率")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                         Spacer()
                         Text(String(format: "%.2fx", speechRate))
-                            .font(.metaMonospaced)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Palette.primary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Palette.primary.opacity(0.10), in: Capsule())
                     }
                     Slider(value: $speechRate, in: 0.75...1.5, step: 0.05)
                         .tint(Palette.primary)
                 }
-                .padding(.vertical, 4)
-
-                Button {
-                    Task { await saveVoiceConfig() }
-                } label: {
-                    HStack {
-                        Text(isSaving ? "正在保存…" : "保存配置")
-                            .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(Palette.primary)
-                        Spacer()
-                        if isSaving {
-                            ProgressView().controlSize(.small)
-                        }
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-                .disabled(isSaving)
+                .padding(.vertical, 6)
 
                 Button {
                     persistLocalVoicePrefs()
@@ -168,13 +180,17 @@ struct VoiceSettingsView: View {
                     )
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "play.circle")
+                        SettingsGradientBadge(symbol: "play.fill", tint: Color(hex: 0x007AFF), size: 30)
                         Text("试听当前音色")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                         Spacer()
+                        Text(selectedEngineName)
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .frame(minHeight: 52)
                 }
             } header: {
                 SettingsSectionHeader("语音合成")
@@ -185,12 +201,25 @@ struct VoiceSettingsView: View {
                         .foregroundStyle(isError ? Palette.danger : Palette.successText)
                 } else {
                     Text("当前已探测服务商：\(providerText)。保存后将写入 Hermes config.yaml 的 tts / voice 配置段。")
-                        .font(.rowSubtitle)
+                        .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
+                SettingsPrimaryCapsuleButton(
+                    title: isSaving ? "正在保存…" : "保存语音配置",
+                    symbol: "checkmark.circle.fill",
+                    isLoading: isSaving,
+                    isDisabled: appState.config == nil
+                ) {
+                    Task { await saveVoiceConfig() }
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
@@ -293,7 +322,7 @@ struct VoiceSettingsView: View {
             if !actual.isEmpty && actual.lowercased() != selectedEngine.lowercased() {
                 saveNotice = "配置已保存，但服务端当前实际生效引擎为 \(providerText)（如未生效，请检查环境变量中是否已配置 \(selectedEngine) 的 API Key）。"
             } else {
-                saveNotice = "语音与全双工配置已同步，点上方「立即试听当前音色」即可验证效果。"
+                saveNotice = "语音与全双工配置已同步，点上方「试听当前音色」即可验证效果。"
             }
             isError = false
             Haptics.success()

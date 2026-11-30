@@ -474,8 +474,21 @@ struct ProactiveSettingsView: View {
     @State private var ideasTime = Date()
     @State private var toast: AppToast?
 
+    private var activeAutomationCount: Int {
+        (store.feedEnabled ? 1 : 0) + (store.ideasEnabled ? 1 : 0)
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "sparkles",
+                tint: Color(hex: 0xFF9F0A),
+                title: "定时与主动提醒",
+                subtitle: "由你的 Hermes 本体在后台定时调研动态与提炼灵感，全程走官方定时任务。",
+                statusText: activeAutomationCount > 0 ? "运行中 \(activeAutomationCount)/2" : "未开启",
+                statusTone: activeAutomationCount > 0 ? .healthy : .neutral
+            )
+
             if let error = store.errorText {
                 Section {
                     InlineError(error)
@@ -485,16 +498,16 @@ struct ProactiveSettingsView: View {
 
             featureSection(
                 kind: .feed,
-                icon: "newspaper",
-                tint: Palette.inkSecondary,
+                icon: "newspaper.fill",
+                tint: Color(hex: 0x007AFF),
                 subtitle: "定时联网调研你关心的主题，并在「动态」页更新每日简报。",
                 timeBinding: $feedTime
             )
 
             featureSection(
                 kind: .ideas,
-                icon: "lightbulb",
-                tint: Palette.inkSecondary,
+                icon: "lightbulb.fill",
+                tint: Color(hex: 0xFF9500),
                 subtitle: "结合你的目标与近期对话，每天提炼可执行灵感写入「点子」。",
                 timeBinding: $ideasTime
             )
@@ -504,14 +517,19 @@ struct ProactiveSettingsView: View {
                     askHermesToCustomize()
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "bubble.left.and.sparkles")
-                        Text("告诉 Hermes 调整节奏与主题")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                        SettingsGradientBadge(symbol: "bubble.left.and.sparkles", tint: Color(hex: 0xAF52DE), size: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("告诉 Hermes 调整节奏与主题")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Text("通过对话定制工作日推送与关注领域")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
                         Spacer(minLength: OneDayMetrics.spacingS)
                         DisclosureChevron(font: .caption2.weight(.semibold))
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .frame(minHeight: 54)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -587,19 +605,26 @@ struct ProactiveSettingsView: View {
                 }
             )) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: icon, color: tint)
+                    SettingsGradientBadge(symbol: icon, tint: tint, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(kind.title)
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text(store.scheduleSummary(for: kind))
-                            .font(.rowSubtitle)
+                        HStack(spacing: 6) {
+                            Text(kind.title)
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            SettingsStatusPill(
+                                text: store.scheduleSummary(for: kind),
+                                tone: enabled ? .healthy : .neutral
+                            )
+                        }
+                        Text(enabled ? "后台按计划自动执行" : "开启后自动配置技能与定时任务")
+                            .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                     }
                 }
             }
             .disabled(store.isMutating)
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .padding(.vertical, 3)
+            .frame(minHeight: 56)
 
             if enabled {
                 DatePicker(

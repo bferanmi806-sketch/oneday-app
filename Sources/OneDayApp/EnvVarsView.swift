@@ -2,6 +2,7 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
+/// 安全凭证库（大厂级 iOS 26 标准：顶部 Hero 卡 + 3 列凭证 KPI 统计 + 语义状态胶囊 + 标准空态与加载行）
 struct EnvVarsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.colorScheme) private var colorScheme
@@ -12,14 +13,46 @@ struct EnvVarsView: View {
     @State private var showAdd = false
     @State private var searchText = ""
 
+    private var setCount: Int {
+        entries.filter(\.isSet).count
+    }
+
+    private var unsetCount: Int {
+        max(entries.count - setCount, 0)
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "key.fill",
+                tint: Color(hex: 0xFF9F0A),
+                title: "安全凭证库",
+                subtitle: "统一保管模型 API Key、工具密钥与环境变量，所有明文仅存储在你的 Hermes 宿主机。",
+                statusText: entries.isEmpty ? nil : "已配置 \(setCount) 项",
+                statusTone: setCount > 0 ? .healthy : .neutral
+            )
+
             if !entries.isEmpty {
+                Section {
+                    SettingsKPIRow(items: [
+                        .init(title: "全部凭证", value: "\(entries.count)"),
+                        .init(title: "已配置", value: "\(setCount)", valueColor: Palette.successText),
+                        .init(title: "待补充", value: "\(unsetCount)", valueColor: unsetCount > 0 ? Palette.inkSecondary : Palette.inkMuted),
+                    ])
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
                 if entryGroups.isEmpty {
                     Section {
-                        Text("没有找到匹配「\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))」的凭证")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                        SettingsEmptyStateCard(
+                            symbol: "magnifyingglass",
+                            title: "没有找到匹配的凭证",
+                            message: "未检索到与「\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))」相关的密钥，可尝试更短的关键词或点右上角 + 新增。",
+                            actionTitle: "清除搜索"
+                        ) {
+                            searchText = ""
+                        }
                     }
                     .listRowBackground(Palette.surface)
                 } else {
@@ -37,7 +70,7 @@ struct EnvVarsView: View {
                                 }
                             }
                         } header: {
-                            SettingsSectionHeader(group.label)
+                            SettingsSectionHeader("\(group.label)（\(group.items.count)）")
                         }
                         .listRowBackground(Palette.surface)
                         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -46,18 +79,15 @@ struct EnvVarsView: View {
             } else if let errorMessage {
                 Section {
                     InlineError(errorMessage)
-                    Button("重试") { Task { await load() } }
-                        .buttonStyle(.odSecondary)
+                    Button("重新加载") { Task { await load() } }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
                 }
                 .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取安全凭证…")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    SettingsInlineLoadingRow(message: "正在读取安全凭证…")
                 }
                 .listRowBackground(Palette.surface)
             }
@@ -72,6 +102,7 @@ struct EnvVarsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    Haptics.selection()
                     showAdd = true
                 } label: {
                     Image(systemName: "plus")
@@ -88,7 +119,6 @@ struct EnvVarsView: View {
         .task { await load() }
     }
 
-    /// 类别分组（支持关键词搜索，组内已设定在前的排序先行，再按类别归组）
     private var entryGroups: [(label: String, items: [EnvVarEntry])] {
         let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = needle.isEmpty ? entries : entries.filter { entry in
@@ -102,31 +132,37 @@ struct EnvVarsView: View {
 
     private func entryRow(_ entry: EnvVarEntry) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+            SettingsGradientBadge(
+                symbol: entry.isSet ? "key.fill" : "key",
+                tint: entry.isSet ? Color(hex: 0x34C759) : Color(hex: 0x8E8E93),
+                size: 30
+            )
+            VStack(alignment: .leading, spacing: 2) {
                 Text(entry.key)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(.system(.callout, design: .monospaced).weight(.medium))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
-                // 卡 9 点名：服务端 description 无中文不上屏
                 if let description = entry.description,
                    !description.isEmpty,
                    ServerLabels.isChineseText(description) {
                     Text(description)
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
-            Text(entry.isSet ? (entry.redactedValue ?? "已设置") : "未设置")
-                .font(.system(.caption, design: .monospaced))
-                // 0.23.0（审计 G1）：未设置也是要读的字，
-                // inkMuted（2.75:1）退出文字位，两态同归
-                // inkSecondary
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
+            if entry.isSet {
+                SettingsStatusPill(text: entry.redactedValue ?? "已设置", tone: .healthy)
+            } else {
+                Text("未设置")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
         }
-        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        .padding(.vertical, 3)
+        .frame(minHeight: 54)
         .contentShape(Rectangle())
     }
 

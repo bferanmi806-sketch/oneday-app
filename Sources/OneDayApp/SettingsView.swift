@@ -333,56 +333,58 @@ struct SettingsView: View {
     /// （一个管本机显示、一个管连接），不构成双箭头
     /// 指同一页（旧静态卡「避免双箭头」的顾虑随去向
     /// 分化销账）
-    /// 身份卡（对标大厂身份面）：名字 → 连接状态 →
-    /// 风格胶囊（当前模型）→ 正文简介；整卡进形象与
-    /// 名称详情。不再用单行头像＋host 的薄条。
+    /// 身份卡（大厂级旗舰设置头卡）：
+    /// 52pt 呼吸头像 + 名字与实时连接状态胶囊 + 当前模型胶囊 + 人设简介
     private var identitySection: some View {
         Section {
             NavigationLink(value: SettingsRoute.identity) {
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                    HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-                        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-                            Text(appState.agentDisplayName)
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            Text(identityServerStatusText)
-                                .font(.body)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: OneDayMetrics.spacingS)
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                    HStack(alignment: .center, spacing: 14) {
                         AgentPresenceAvatar(
-                            diameter: 44,
+                            diameter: 52,
                             motion: .idle
                         )
                         .overlay {
-                            Circle().stroke(Palette.hairline, lineWidth: 0.5)
+                            Circle().stroke(Palette.hairline, lineWidth: 0.75)
                         }
+                        .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
                         .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .center, spacing: 8) {
+                                Text(appState.agentDisplayName)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                SettingsStatusPill(
+                                    text: identityServerStatusText,
+                                    tone: identityServerStatusTone
+                                )
+                            }
+                            Text(identityBodyLine)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
                     }
 
-                    // 风格：当前模型短名（与枢纽模型胶囊同形）
-                    HStack(spacing: OneDayMetrics.spacingXS) {
+                    // 当前默认模型胶囊（对齐枢纽胶囊视觉）
+                    HStack(spacing: 6) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Palette.primary)
                         Text(identityStyleLabel)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.primary)
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, OneDayMetrics.spacingSM)
-                    .frame(height: 34)
-                    .background(Palette.fillTertiary, in: Capsule())
-
-                    Text(identityBodyLine)
-                        .font(.meta)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(Palette.primary.opacity(0.10), in: Capsule())
                 }
-                .padding(.vertical, OneDayMetrics.spacingS)
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -390,6 +392,12 @@ struct SettingsView: View {
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(identityRowInsets)
+    }
+
+    private var identityServerStatusTone: SettingsStatusTone {
+        if appState.config == nil { return .neutral }
+        guard status != nil else { return .neutral }
+        return gatewayStateWord == L10n.string("异常") ? .error : .healthy
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -421,9 +429,6 @@ struct SettingsView: View {
 
     /// 身份详情页「服务器状态」值位：未配置显未连接、
     /// 状态未读到显 —、网关异常如实显异常、其余已连接
-    /// （异常判定与状态词同源取词比较——委托 Core 后
-    /// 状态词随语言走，比较也须走 L10n 同词，不再拿
-    /// 中文字面量比本地化结果）
     private var identityServerStatusText: String {
         if appState.config == nil { return L10n.string("未连接") }
         guard status != nil else { return "—" }
@@ -433,9 +438,6 @@ struct SettingsView: View {
     }
 
     /// 网关状态词：委托 Core ServerLabels 单源派生
-    /// （台账 198 收敛 S10——本页旧私有实现与已退役
-    /// RestartGatewayView 的同名副本一并收口，词表
-    /// 只此一处）
     private var gatewayStateWord: String {
         ServerLabels.gatewayStateWord(for: status)
     }
@@ -444,11 +446,11 @@ struct SettingsView: View {
 
     private var agentCapabilitiesSection: some View {
         Section {
-            navRow(icon: "brain.head.profile", title: L10n.string("记忆"), route: .agent(.memory))
-            navRow(icon: "person.crop.circle", title: L10n.string("人设与档案"), route: .profiles)
-            navRow(icon: "sparkles", title: L10n.string("定时与主动提醒"), route: .proactiveAutomation)
-            navRow(icon: "cpu", title: L10n.string("模型"), route: .models)
-            navRow(icon: "shippingbox", title: L10n.string("快速部署配置包"), route: .quickDeploy)
+            navRow(icon: "brain.head.profile", color: Color(hex: 0x7C5CFF), title: L10n.string("记忆"), route: .agent(.memory))
+            navRow(icon: "person.crop.circle", color: Color(hex: 0x007AFF), title: L10n.string("人设与档案"), route: .profiles)
+            navRow(icon: "sparkles", color: Color(hex: 0xFF9F0A), title: L10n.string("定时与主动提醒"), route: .proactiveAutomation)
+            navRow(icon: "cpu", color: Color(hex: 0x5856D6), title: L10n.string("模型"), route: .models)
+            navRow(icon: "shippingbox.fill", color: Color(hex: 0x34C759), title: L10n.string("快速部署配置包"), route: .quickDeploy)
         } header: {
             sectionHeader("个性化")
         }
@@ -456,18 +458,19 @@ struct SettingsView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 2. 扩展（面向用户的三大直观能力：云电脑 + 连接器 + 技能）
+    // MARK: - 2. 扩展（面向用户的四大直观能力：云电脑 + 连接器 + 消息渠道 + 技能）
 
     private var serverAndSecuritySection: some View {
         Section {
-            navRow(icon: "desktopcomputer", title: L10n.string("云电脑"), route: .cloudComputers)
-            navRow(icon: "cable.connector", title: L10n.string("连接器"), route: .agent(.mcp))
+            navRow(icon: "desktopcomputer", color: Color(hex: 0x007AFF), title: L10n.string("云电脑"), route: .cloudComputers)
+            navRow(icon: "cable.connector", color: Color(hex: 0x30B0C7), title: L10n.string("连接器"), route: .agent(.mcp))
             navRow(
-                icon: "bubble.left.and.bubble.right",
+                icon: "bubble.left.and.bubble.right.fill",
+                color: Color(hex: 0x34C759),
                 title: L10n.string("消息渠道"),
                 route: .messagingChannels
             )
-            navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
+            navRow(icon: "puzzlepiece.extension.fill", color: Color(hex: 0xAF52DE), title: L10n.string("技能"), route: .agent(.skills))
         } header: {
             sectionHeader("扩展")
         }
@@ -479,20 +482,21 @@ struct SettingsView: View {
 
     private var preferencesSection: some View {
         Section {
-            navRow(icon: "sun.max", title: L10n.string("外观"), route: .appearance)
-            navRow(icon: "globe", title: L10n.string("语言"), route: .language)
+            navRow(icon: "sun.max.fill", color: Color(hex: 0xFF9500), title: L10n.string("外观"), route: .appearance)
+            navRow(icon: "globe", color: Color(hex: 0x007AFF), title: L10n.string("语言"), route: .language)
             if let voiceAvailabilityWord {
                 statusNavRow(
-                    icon: "speaker.wave.2",
+                    icon: "speaker.wave.2.fill",
+                    color: Color(hex: 0x5856D6),
                     title: L10n.string("语音"),
                     status: voiceAvailabilityWord,
                     route: .voice
                 )
             } else {
-                navRow(icon: "speaker.wave.2", title: L10n.string("语音"), route: .voice)
+                navRow(icon: "speaker.wave.2.fill", color: Color(hex: 0x5856D6), title: L10n.string("语音"), route: .voice)
             }
-            navRow(icon: "bell", title: L10n.string("通知"), route: .notifications)
-            navRow(icon: "face.smiling", title: L10n.string("互动"), route: .interaction)
+            navRow(icon: "bell.badge.fill", color: Color(hex: 0xFF3B30), title: L10n.string("通知"), route: .notifications)
+            navRow(icon: "face.smiling.inverse", color: Color(hex: 0xFF2D55), title: L10n.string("互动"), route: .interaction)
             Toggle(isOn: Binding(
                 get: { Haptics.isEnabled },
                 set: {
@@ -501,7 +505,7 @@ struct SettingsView: View {
                 }
             )) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    rowIcon("iphone.radiowaves.left.and.right")
+                    SettingsGradientBadge(symbol: "iphone.radiowaves.left.and.right", tint: Color(hex: 0x30B0C7), size: 30)
                     Text("触感反馈")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -521,10 +525,10 @@ struct SettingsView: View {
     private var advancedAndSupportSection: some View {
         Group {
             Section {
-                navRow(icon: "server.rack", title: L10n.string("当前服务器"), route: .serverDetail)
-                navRow(icon: "key", title: L10n.string("安全凭证库"), route: .vault)
-                navRow(icon: "iphone.badge.checkmark", title: L10n.string("登录设备与会话"), route: .authSessions)
-                navRow(icon: "chart.bar", title: L10n.string("用量"), route: .usage)
+                navRow(icon: "server.rack", color: Color(hex: 0x3A3A3C), title: L10n.string("当前服务器"), route: .serverDetail)
+                navRow(icon: "key.fill", color: Color(hex: 0xFF9F0A), title: L10n.string("安全凭证库"), route: .vault)
+                navRow(icon: "iphone.badge.checkmark", color: Color(hex: 0x34C759), title: L10n.string("登录设备与会话"), route: .authSessions)
+                navRow(icon: "chart.bar.fill", color: Color(hex: 0x007AFF), title: L10n.string("用量"), route: .usage)
             } header: {
                 sectionHeader("账户与服务")
             }
@@ -532,9 +536,9 @@ struct SettingsView: View {
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                navRow(icon: "chevron.left.forwardslash.chevron.right", title: L10n.string("开发者选项"), route: .agentWorkspace)
-                navRow(icon: "questionmark.circle", title: L10n.string("帮助与反馈"), route: .help)
-                navRow(icon: "info.circle", title: L10n.string("关于 OneDay"), route: .about)
+                navRow(icon: "chevron.left.forwardslash.chevron.right", color: Color(hex: 0x2F3640), title: L10n.string("开发者选项"), route: .agentWorkspace)
+                navRow(icon: "questionmark.circle.fill", color: Color(hex: 0x30B0C7), title: L10n.string("帮助与反馈"), route: .help)
+                navRow(icon: "info.circle.fill", color: Color(hex: 0x007AFF), title: L10n.string("关于 OneDay"), route: .about)
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -544,11 +548,19 @@ struct SettingsView: View {
     /// 二级收口页：开发者选项（收纳全部极客、运行时、宿主机与运维诊断能力，不污染普通用户主设置流）
     private var agentWorkspaceView: some View {
         List {
+            SettingsHeroCard(
+                symbol: "chevron.left.forwardslash.chevron.right",
+                tint: Color(hex: 0x2F3640),
+                title: "开发者选项",
+                subtitle: "集中管理 Hermes 运行时工具、网关诊断、终端与多智能体高阶能力。",
+                statusText: identityServerStatusText,
+                statusTone: identityServerStatusTone
+            )
+
             Section {
-                navRow(icon: "wrench.and.screwdriver", title: L10n.string("工具集与终端后端"), route: .agent(.toolsets))
-                navRow(icon: "clock.arrow.2.circlepath", title: L10n.string("定时任务管理"), route: .agent(.cron))
-                navRow(icon: "shippingbox", title: L10n.string("插件市场"), route: .agent(.plugins))
-                // 「环境变量与密钥」与主设置「安全凭证库」同页，此处不再挂重复入口
+                navRow(icon: "wrench.and.screwdriver.fill", color: Color(hex: 0x007AFF), title: L10n.string("工具集与终端后端"), route: .agent(.toolsets))
+                navRow(icon: "clock.arrow.2.circlepath", color: Color(hex: 0xFF9500), title: L10n.string("定时任务管理"), route: .agent(.cron))
+                navRow(icon: "shippingbox.fill", color: Color(hex: 0xAF52DE), title: L10n.string("插件市场"), route: .agent(.plugins))
             } header: {
                 sectionHeader("运行时与配置")
             }
@@ -558,38 +570,38 @@ struct SettingsView: View {
             Section {
                 statusNavRow(
                     icon: "network",
-                    color: gatewayStateWord == L10n.string("异常") ? .red : nil,
+                    color: gatewayStateWord == L10n.string("异常") ? Palette.danger : Color(hex: 0x34C759),
                     title: L10n.string("网关状态"),
                     status: gatewayStateWord,
                     route: .gateway
                 )
-                navRow(icon: "link", title: L10n.string("主会话"), route: .mainSession)
-                navRow(icon: "person.badge.key", title: L10n.string("平台用户配对"), route: .pairingManagement)
-                navRow(icon: "square.and.arrow.down.on.square", title: L10n.string("外部会话导入"), route: .externalSessionImport)
+                navRow(icon: "link", color: Color(hex: 0x007AFF), title: L10n.string("主会话"), route: .mainSession)
+                navRow(icon: "person.badge.key.fill", color: Color(hex: 0x5856D6), title: L10n.string("平台用户配对"), route: .pairingManagement)
+                navRow(icon: "square.and.arrow.down.on.square.fill", color: Color(hex: 0x30B0C7), title: L10n.string("外部会话导入"), route: .externalSessionImport)
                 if let lastSelfCheckWord {
                     statusNavRow(
                         icon: "antenna.radiowaves.left.and.right",
-                        color: lastSelfCheckWord == L10n.string("异常") ? .red : nil,
+                        color: lastSelfCheckWord == L10n.string("异常") ? Palette.danger : Color(hex: 0x34C759),
                         title: L10n.string("连接自检"),
                         status: lastSelfCheckWord,
                         route: .connectionSelfCheck
                     )
                 } else {
-                    navRow(icon: "antenna.radiowaves.left.and.right", title: L10n.string("连接自检"), route: .connectionSelfCheck)
+                    navRow(icon: "antenna.radiowaves.left.and.right", color: Color(hex: 0x34C759), title: L10n.string("连接自检"), route: .connectionSelfCheck)
                 }
                 if let lastHealthWord {
                     statusNavRow(
                         icon: "stethoscope",
-                        color: lastHealthWord == L10n.string("异常") ? .red : nil,
+                        color: lastHealthWord == L10n.string("异常") ? Palette.danger : Color(hex: 0xFF2D55),
                         title: L10n.string("体检与存档"),
                         status: lastHealthWord,
                         route: .healthCheck
                     )
                 } else {
-                    navRow(icon: "stethoscope", title: L10n.string("体检与存档"), route: .healthCheck)
+                    navRow(icon: "stethoscope", color: Color(hex: 0xFF2D55), title: L10n.string("体检与存档"), route: .healthCheck)
                 }
-                navRow(icon: "doc.text", title: L10n.string("系统日志"), route: .logs)
-                navRow(icon: "doc.text.magnifyingglass", title: L10n.string("聊天诊断"), route: .chatDiagnostics)
+                navRow(icon: "doc.text.fill", color: Color(hex: 0x636366), title: L10n.string("系统日志"), route: .logs)
+                navRow(icon: "doc.text.magnifyingglass", color: Color(hex: 0x007AFF), title: L10n.string("聊天诊断"), route: .chatDiagnostics)
             } header: {
                 sectionHeader("运维与诊断")
             }
@@ -597,15 +609,15 @@ struct SettingsView: View {
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                navRow(icon: "shield.lefthalf.filled", title: L10n.string("安全护栏"), route: .securityGuardrails)
-                navRow(icon: "checklist.checked", title: L10n.string("AI 设置审计"), route: .aiSettingsAudit)
-                navRow(icon: "macwindow.badge.plus", title: L10n.string("ACP 编辑器审批"), route: .acpEditorBridge)
-                navRow(icon: "terminal", title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
-                navRow(icon: "person.3.sequence", title: L10n.string("多智能体协同"), route: .agent(.botRoster))
-                navRow(icon: "arrow.triangle.branch", title: L10n.string("委派路由"), route: .agent(.delegation))
-                navRow(icon: "point.3.connected.trianglepath.dotted", title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
-                navRow(icon: "cpu", title: L10n.string("本地模型管理"), route: .agent(.localModels))
-                navRow(icon: "arrow.triangle.pull", title: L10n.string("Git 与 Worktree"), route: .agent(.gitWorkbench))
+                navRow(icon: "shield.lefthalf.filled", color: Color(hex: 0xFF9500), title: L10n.string("安全护栏"), route: .securityGuardrails)
+                navRow(icon: "checklist.checked", color: Color(hex: 0x34C759), title: L10n.string("AI 设置审计"), route: .aiSettingsAudit)
+                navRow(icon: "macwindow.badge.plus", color: Color(hex: 0x5856D6), title: L10n.string("ACP 编辑器审批"), route: .acpEditorBridge)
+                navRow(icon: "terminal.fill", color: Color(hex: 0x1C1C1E), title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
+                navRow(icon: "person.3.sequence.fill", color: Color(hex: 0xAF52DE), title: L10n.string("多智能体协同"), route: .agent(.botRoster))
+                navRow(icon: "arrow.triangle.branch", color: Color(hex: 0x007AFF), title: L10n.string("委派路由"), route: .agent(.delegation))
+                navRow(icon: "point.3.connected.trianglepath.dotted", color: Color(hex: 0x30B0C7), title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
+                navRow(icon: "cpu.fill", color: Color(hex: 0x5856D6), title: L10n.string("本地模型管理"), route: .agent(.localModels))
+                navRow(icon: "arrow.triangle.pull", color: Color(hex: 0xFF6B00), title: L10n.string("Git 与 Worktree"), route: .agent(.gitWorkbench))
             } header: {
                 sectionHeader("高阶能力")
             }
@@ -888,8 +900,13 @@ struct SettingsView: View {
 
     // MARK: - 共用行组件
 
+    @ViewBuilder
     private func rowIcon(_ name: String, color: Color? = nil) -> some View {
-        SettingsRowIcon(symbol: name, color: color)
+        if let color {
+            SettingsGradientBadge(symbol: name, tint: color, size: 30)
+        } else {
+            SettingsRowIcon(symbol: name)
+        }
     }
 
     /// 导航行（共用行组件）：图标＋题（0.24.0 起
@@ -1045,8 +1062,8 @@ enum SettingsStatusTone {
     }
 }
 
-/// 设置子页顶部轻导语（纸墨克制风格：无渐变大图标方块、无厚重卡片框，
-/// 仅在导航栏下方以紧凑单列说明 + 可选状态胶囊领读，把首屏空间留给真实操作）
+/// 设置子页顶部大厂级 Hero 摘要卡（对标「外观 / 连接器 / 技能 / 用量」视觉水准：
+/// 白底大圆角卡片 + 44pt 苹果风圆角渐变徽标 + 清晰标题/副标题层级 + 可选语义状态胶囊）
 struct SettingsHeroCard: View {
     let symbol: String
     let tint: Color
@@ -1057,22 +1074,31 @@ struct SettingsHeroCard: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
-                if let statusText {
-                    SettingsStatusPill(text: statusText, tone: statusTone)
+            HStack(alignment: .center, spacing: 14) {
+                SettingsGradientBadge(symbol: symbol, tint: tint, size: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(title)
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        if let statusText, !statusText.isEmpty {
+                            SettingsStatusPill(text: statusText, tone: statusTone)
+                        }
+                    }
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 2)
-            .padding(.bottom, 2)
             .listRowSeparator(.hidden)
         }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        .listRowBackground(Palette.surface)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 }
 
@@ -1097,15 +1123,17 @@ struct SettingsStatusPill: View {
     }
 }
 
-/// 设置行图标（还原 0.24.0 定版大厂规格：21pt 线性单色、无底框；
-/// 仅在异常/警示语义时走危险色，视觉安静通透）
+/// 设置行图标（保留清晰视觉节奏，支持语义色点缀或克制单色）
 struct SettingsRowIcon: View {
     let symbol: String
     var color: Color? = nil
 
     private var resolvedColor: Color {
-        if let color, color == .red || color == Palette.danger {
-            return Palette.danger
+        if let color {
+            if color == .red || color == Palette.danger {
+                return Palette.danger
+            }
+            return color
         }
         return Palette.inkSecondary
     }
@@ -1170,5 +1198,283 @@ struct SettingsValueRow: View {
             }
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
+    }
+}
+
+// MARK: - 大厂级设置页统一设计组件库
+
+/// 大厂级 iOS 26 设置页统一视觉组件库（对标「外观 / 连接器 / 技能 / 用量」4 个标杆页，
+/// 遵循 Apple HIG + UI/UX Pro Max 移动端规范）：
+/// - `#F6F6F7` 浅灰底 + `#FFFFFF` 20pt 连续圆角卡片
+/// - 32pt / 44pt / 52pt 苹果风圆角渐变徽标（匹配 SkillCategoryBadge）
+/// - 44pt 白色胶囊搜索栏与弹簧胶囊分段切换（匹配 ConnectorsView / SkillsView）
+/// - 3 列等宽数字 KPI 摘要条（匹配 UsageDetailView）
+/// - 50pt 蓝渐变胶囊主按钮与标准空态卡（≥44pt 触控热区、严格浅深色语义色）
+
+// MARK: - 1. 苹果风圆角渐变徽标
+
+struct SettingsGradientBadge: View {
+    let symbol: String
+    let topColor: Color
+    let bottomColor: Color
+    var size: CGFloat = 32
+
+    init(symbol: String, tint: Color, size: CGFloat = 32) {
+        self.symbol = symbol
+        self.topColor = tint.opacity(0.88)
+        self.bottomColor = tint
+        self.size = size
+    }
+
+    init(symbol: String, topColor: Color, bottomColor: Color, size: CGFloat = 32) {
+        self.symbol = symbol
+        self.topColor = topColor
+        self.bottomColor = bottomColor
+        self.size = size
+    }
+
+    private var cornerRadius: CGFloat {
+        if size >= 48 { return 13 }
+        if size >= 40 { return 11 }
+        return 8
+    }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [topColor, bottomColor],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.46, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.05), radius: size >= 44 ? 4 : 2, y: 1)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 2. 顶部 3 列 KPI 指标条（对齐 UsageDetailView）
+
+struct SettingsKPIItem: Identifiable {
+    let id: String
+    let title: String
+    let value: String
+    var valueColor: Color? = nil
+
+    init(id: String? = nil, title: String, value: String, valueColor: Color? = nil) {
+        self.id = id ?? title
+        self.title = title
+        self.value = value
+        self.valueColor = valueColor
+    }
+}
+
+struct SettingsKPIRow: View {
+    let items: [SettingsKPIItem]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                VStack(spacing: OneDayMetrics.spacingMicro) {
+                    Text(item.value)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(item.valueColor ?? Palette.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text(item.title)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+
+                if index < items.count - 1 {
+                    Divider().frame(height: 32)
+                }
+            }
+        }
+        .padding(.vertical, OneDayMetrics.spacingS)
+    }
+}
+
+// MARK: - 3. 白色胶囊搜索栏（对齐 ConnectorsView / SkillsView）
+
+struct SettingsCapsuleSearchBar: View {
+    let placeholder: String
+    @Binding var text: String
+    var isLoading: Bool = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(Palette.inkMuted)
+                .accessibilityHidden(true)
+            TextField(placeholder, text: $text)
+                .font(.body)
+                .foregroundStyle(Palette.ink)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if isLoading {
+                ProgressView().controlSize(.small)
+            } else if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                .buttonStyle(.plain)
+                .frame(minWidth: 32, minHeight: 32)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Palette.surface, in: Capsule())
+    }
+}
+
+// MARK: - 4. 大厂标准空态卡（对齐 ConnectorsView / SkillsView）
+
+struct SettingsEmptyStateCard: View {
+    let symbol: String
+    let title: String
+    let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(Palette.inkMuted)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.center)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                Button {
+                    Haptics.selection()
+                    action()
+                } label: {
+                    Text(actionTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 36)
+                        .background(Palette.primary.opacity(0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 20)
+    }
+}
+
+// MARK: - 5. 大厂蓝渐变胶囊主按钮（对齐 ConnectorsView / SkillsView）
+
+struct SettingsPrimaryCapsuleButton: View {
+    let title: String
+    var symbol: String? = nil
+    var isLoading: Bool = false
+    var isDisabled: Bool = false
+    let action: () -> Void
+
+    private var effectiveDisabled: Bool { isLoading || isDisabled }
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 8) {
+                if isLoading {
+                    ProgressView()
+                        .tint(.white)
+                        .controlSize(.small)
+                } else if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                Text(title)
+                    .font(.body.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(
+                LinearGradient(
+                    colors: effectiveDisabled
+                        ? [Palette.inkMuted.opacity(0.65), Palette.inkMuted.opacity(0.65)]
+                        : [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ),
+                in: Capsule()
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(effectiveDisabled)
+    }
+}
+
+// MARK: - 6. 列表内联加载行（避免全屏阻塞菊花）
+
+struct SettingsInlineLoadingRow: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            ProgressView()
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, OneDayMetrics.spacingM)
+    }
+}
+
+// MARK: - 7. 语义徽标状态条（图标 + 文案，绝不单靠颜色传达状态）
+
+struct SettingsInlineBanner: View {
+    let symbol: String
+    let message: String
+    let tone: SettingsStatusTone
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tone.dotColor)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(tone.pillBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
