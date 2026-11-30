@@ -26,6 +26,11 @@ protocol OneDayBridgeClientProtocol: Sendable {
     func setFeedPostLiked(
         config: ServerConfig, id: String, liked: Bool
     ) async throws -> BridgeFeedPost
+    /// 讨论信号（C4）：老桥走 POST /feed/{id}/signal；
+    /// 纯原生客户端改落工作区口味账 taste/signals.md
+    func sendFeedDiscussSignal(
+        config: ServerConfig, id: String, note: String?
+    ) async throws
 
     // MARK: - 点子
 
@@ -99,3 +104,11 @@ protocol OneDayBridgeClientProtocol: Sendable {
 }
 
 extension OneDayBridgeClient: OneDayBridgeClientProtocol {}
+
+/// 默认实现：未接讨论信号的客户端（如测试假客户端）静默不记，
+/// 真客户端各自覆写（老桥走接口、原生桥落口味账）
+extension OneDayBridgeClientProtocol {
+    func sendFeedDiscussSignal(
+        config: ServerConfig, id: String, note: String?
+    ) async throws {}
+}
