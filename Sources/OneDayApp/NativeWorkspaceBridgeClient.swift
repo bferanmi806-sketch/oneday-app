@@ -1044,10 +1044,10 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 status: currentStatus,
                 emoji: cardEmoji,
                 category: category,
+                deliverables: deliverables,
                 domain: nil,
                 categoryLabel: labelOverride
                     ?? IdeaCategory.resolve(category)?.title ?? category,
-                deliverables: deliverables,
                 kind: kind
             ))
         }
