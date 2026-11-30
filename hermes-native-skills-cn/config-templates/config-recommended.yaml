@@ -1,0 +1,16 @@
+# Hermes 推荐基础配置片段（新人包 v3.5 默认加固口径）
+# 使用方式：将下方关键项合并到你的 ~/.hermes/config.yaml（保留你原有的模型与密钥配置）。
+
+# 1. 默认开启 tool_search（强烈建议保持 true）
+# 为什么必须开：
+# 接入 Cloudflare、GitHub、Atlassian、Notion 等大型 MCP 连接器后，
+# 单个服务就可能暴露 50–100+ 个工具定义。若关闭 tool_search，所有工具 schema
+# 会在第一轮聊天全部塞进上下文，轻则白烧大量 Token，重则直接触发上下文超限「生成失败」。
+# 开启后 Hermes 会按需检索并只加载当前任务真正需要的工具，既省 Token 又稳定。
+tool_search:
+  enabled: true
+
+# 2. 语音通话（Chained 官方流式语音口径）
+# 客户端现已原生对接 WS /api/audio/speak-stream 实时流式 PCM 播放与 /api/audio/transcribe 转写。
+voice:
+  client_direct: false

@@ -122,6 +122,11 @@ if [ "$SKILLS_ONLY" = false ]; then
   copy_if_missing "$SRC_STANDING/deliverables/README.md" "$TARGET_WORKSPACE/deliverables/README.md"
   copy_if_missing "$SRC_TEMPLATES/PROACTIVE_PREFERENCES.md" "$TARGET_WORKSPACE/PROACTIVE_PREFERENCES.md"
   copy_if_missing "$SRC_TEMPLATES/profiles-presets.json" "$TARGET_WORKSPACE/profiles-presets.json"
+  copy_if_missing "$SRC_TEMPLATES/config-recommended.yaml" "$TARGET_WORKSPACE/config-templates/config-recommended.yaml"
+  copy_if_missing "$SCRIPT_DIR/reset-gateway-queue.sh" "$TARGET_WORKSPACE/scripts/reset-gateway-queue.sh"
+  if [ "$DRY_RUN" = false ] && [ -f "$TARGET_WORKSPACE/scripts/reset-gateway-queue.sh" ]; then
+    chmod +x "$TARGET_WORKSPACE/scripts/reset-gateway-queue.sh"
+  fi
 fi
 
 echo ""
@@ -131,7 +136,9 @@ if [ "$DRY_RUN" = true ]; then
 else
   echo "🎉 文件初始化完成！接下来你可以："
   echo ""
-  echo "  1. 打开 OneDay →「定时」，按 config-templates/cron-presets.json 启用 5 个中文定时任务（或直接把配置包发给 Hermes 让它帮你建好）。"
+  echo "  1. 确认 ~/.hermes/config.yaml 已开启 tool_search（见 config-templates/config-recommended.yaml），避免接入大型连接器时撑爆上下文。
+  2. 打开 OneDay →「定时」，按 config-templates/cron-presets.json 启用 5 个中文定时任务（或直接把配置包发给 Hermes 让它帮你建好）。
+  3. 若网关重启后出现「排队已满」，执行：$TARGET_WORKSPACE/scripts/reset-gateway-queue.sh"
   echo "  2. 打开 OneDay →「分身 → 技能库」下拉刷新，确认 9 个中文技能已出现。"
   echo "  3. 打开 OneDay →「对话」，直接发送："
   echo "     『刚部署好，帮我初始化一下个人偏好和记忆吧，按流程问我几个简单问题就行。』"

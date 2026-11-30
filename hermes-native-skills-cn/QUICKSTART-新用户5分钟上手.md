@@ -50,3 +50,34 @@ chmod +x install-to-hermes.sh
 | **规划一趟旅行** | “帮我规划下个月去京都 4 天路线，先给每天动线和交通建议，别编造机票价格。” |
 | **检查刚生成的文件** | “把刚才生成的方案自己复查一遍，确认没有占位符、链接都能点开再交给我。” |
 | **核对它最近猜了啥** | “看看待确认收件箱里有哪些你记下来等我拍板的事项？” |
+
+## 推荐基础配置（强烈建议首次部署即确认）
+
+### 默认开启 `tool_search`（防大型连接器撑爆上下文）
+
+在 `~/.hermes/config.yaml` 中加入（完整模板见 `config-templates/config-recommended.yaml`）：
+
+```yaml
+tool_search:
+  enabled: true
+```
+
+* **为什么要开**：像 Cloudflare、GitHub、Atlassian、Notion 这类大型 MCP 连接器单个就带 50–100+ 个工具定义。不开 `tool_search` 时，所有工具定义会在第一轮聊天全部塞进上下文，轻则白烧大量 Token，重则第一天就把上下文撑爆报「生成失败」。开启后 Hermes 会按需检索工具，稳定又省钱。
+
+## 常见故障自查
+
+### 1. 发消息立刻提示「生成失败」（尤其是刚接完 Cloudflare / GitHub 等连接器后）
+* **常见原因**：连接器暴露的工具数量太多，叠加到系统上下文超过模型上限。
+* **排查与解决**：
+  1. 检查 `~/.hermes/config.yaml` 是否已开启 `tool_search: { enabled: true }`（若未开启，加上后重启 Hermes 网关）。
+  2. 在 OneDay「连接器 → 已连接」中暂时停用不常用的大型 MCP 服务，再次发消息验证。
+
+### 2. 发消息一直提示「排队已满」或「会话正忙」（尤其是刚重启过网关后）
+* **常见原因**：网关异常重启或强杀时，旧的在飞任务（in-flight run）锁未正常释放，残留账本挡住了新请求。
+* **排查与解决**：
+  1. 在服务器终端运行随包自带的一键清账脚本（仅清理临时运行锁，**绝不删聊天记录与记忆**）：
+     ```bash
+     chmod +x ~/.hermes/workspace/scripts/reset-gateway-queue.sh
+     ~/.hermes/workspace/scripts/reset-gateway-queue.sh
+     ```
+  2. 也可先加 `--dry-run` 预览清理项，再正式执行；完成后回到 OneDay 下拉刷新对话即可恢复。

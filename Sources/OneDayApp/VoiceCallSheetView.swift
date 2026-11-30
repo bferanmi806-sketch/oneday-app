@@ -70,8 +70,13 @@ private struct VoiceCallTranscriptLine: Identifiable, Equatable {
     var text: String
 }
 
-// MARK: - 100% 有声保底：服务端 TTS + iOS 中文系统语音串行队列
+// MARK: - 官方流式语音播报引擎（WS /api/audio/speak-stream 实时 PCM + 系统语音兜底）
 
+/// 对接 Hermes 官方 `WS /api/audio/speak-stream`（`hermes_cli/web_routers/audio.py`）：
+/// 1. 每轮 AI 回复仅建立 1 条 WebSocket 连接，随 LLM 流式增量推送 `{"text": delta}`；
+/// 2. 服务端内置 `SentenceChunker` 自动切句并持续下发 int16 mono PCM 二进制帧；
+/// 3. 客户端用 `AVAudioEngine` + `AVAudioPlayerNode` 实时无逢播放 PCM，彻底取代旧版逐句发上百次 HTTP `/api/audio/speak` 的拼装方案；
+/// 4. 若服务端返回 `{"type":"fallback"}` 或 WebSocket 握手不可达，自动降级本机 `AVSpeechSynthesizer` 保底有声。
 @MainActor
 private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var isSpeaking = false
@@ -79,13 +84,23 @@ private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSy
     @Published private(set) var lastAudioNotice: String?
 
     private let synthesizer = AVSpeechSynthesizer()
-    private var pendingSentences: [String] = []
-    private var isProcessing = false
-    private var serverTTSFailedCount = 0
-    private var activeServerPlayTask: Task<Void, Never>?
-    private var activeAudioPlayer: AVAudioPlayer?
-    private var audioPlayerDelegate: LocalAVPlayerDelegate?
+    private var pendingLocalSentences: [String] = []
+    private var isLocalProcessing = false
     private weak var pendingAppState: AppState?
+
+    // 官方 WS /api/audio/speak-stream + AVAudioEngine PCM 流式播放管线
+    private var wsTask: URLSessionWebSocketTask?
+    private var wsListenTask: Task<Void, Never>?
+    private var audioEngine: AVAudioEngine?
+    private var playerNode: AVAudioPlayerNode?
+    private var pcmFloatFormat: AVAudioFormat?
+    private var streamGeneration = 0
+    private var streamServerEnded = false
+    private var scheduledBuffers = 0
+    private var completedBuffers = 0
+    private var receivedAnyPCM = false
+    private var accumulatedTurnText = ""
+    private var turnFinished = false
 
     var onWillStartSpeaking: (() -> Void)?
     var onAllFinished: (() -> Void)?
@@ -93,152 +108,351 @@ private final class VoiceCallSpeechQueue: NSObject, ObservableObject, AVSpeechSy
     override init() {
         super.init()
         synthesizer.delegate = self
-        // 走 App 自己的 AVAudioSession，否则系统会
-        // 另开会话，playAndRecord 下常出现「无声」
         synthesizer.usesApplicationAudioSession = true
     }
 
+    /// 开始新一轮官方流式朗读会话（每轮 AI 回复调用一次）
+    func beginReplyStream(appState: AppState) {
+        stopAll()
+        pendingAppState = appState
+        accumulatedTurnText = ""
+        turnFinished = false
+        streamServerEnded = false
+        scheduledBuffers = 0
+        completedBuffers = 0
+        receivedAnyPCM = false
+        lastAudioNotice = nil
+        streamGeneration += 1
+        let gen = streamGeneration
+
+        guard let config = appState.config,
+              let wsURL = buildSpeakStreamURL(config: config) else {
+            return
+        }
+
+        wsListenTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            // 预热 Dashboard Cookie 会话（与 HostPTYTerminalView 同口径）
+            _ = try? await appState.performAdmin { client, cfg in
+                try await client.status(config: cfg)
+            }
+            guard !Task.isCancelled, self.streamGeneration == gen else { return }
+
+            var request = URLRequest(url: wsURL)
+            request.timeoutInterval = 30
+            if let apiKey = appState.apiKey, !apiKey.isEmpty {
+                request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+            }
+            let httpBase = config.endpoint("/api/audio/speak-stream")
+            if let cookies = OneDayNetworkTransport.shared.standardSession.configuration.httpCookieStorage?.cookies(for: httpBase),
+               !cookies.isEmpty {
+                for (k, v) in HTTPCookie.requestHeaderFields(with: cookies) {
+                    request.setValue(v, forHTTPHeaderField: k)
+                }
+            } else if let sharedCookies = HTTPCookieStorage.shared.cookies(for: httpBase),
+                      !sharedCookies.isEmpty {
+                for (k, v) in HTTPCookie.requestHeaderFields(with: sharedCookies) {
+                    request.setValue(v, forHTTPHeaderField: k)
+                }
+            }
+
+            let task = OneDayNetworkTransport.shared.standardSession.webSocketTask(with: request)
+            self.wsTask = task
+            task.resume()
+
+            // 若在连接建好前已经攒了增量文本，立即补发
+            if !self.accumulatedTurnText.isEmpty {
+                self.sendJSONFrame(["text": self.accumulatedTurnText], on: task)
+            }
+            if self.turnFinished {
+                self.sendJSONFrame(["done": true], on: task)
+            }
+
+            await self.listenSpeakStream(task: task, generation: gen, appState: appState)
+        }
+    }
+
+    /// 推送 LLM 流式文本增量给服务端 `SentenceChunker`
+    func feedStreamDelta(_ delta: String) {
+        guard !delta.isEmpty else { return }
+        accumulatedTurnText.append(delta)
+        if let wsTask {
+            sendJSONFrame(["text": delta], on: wsTask)
+        }
+    }
+
+    /// 通知服务端本轮文本已全部输出完毕
+    func finishReplyStream(fullFallbackText: String, appState: AppState) {
+        turnFinished = true
+        pendingAppState = appState
+        if accumulatedTurnText.isEmpty && !fullFallbackText.isEmpty {
+            accumulatedTurnText = fullFallbackText
+            if let wsTask {
+                sendJSONFrame(["text": fullFallbackText], on: wsTask)
+            }
+        }
+        if let wsTask {
+            sendJSONFrame(["done": true], on: wsTask)
+        } else if !fullFallbackText.isEmpty && !isSpeaking {
+            // 无服务器连接时直接本地朗读保底
+            enqueueLocalFallback(fullFallbackText, appState: appState)
+        }
+    }
+
+    /// 短句直接本地系统语音播报（用于接通问候语等即时反馈）
     func enqueue(_ sentence: String, appState: AppState, forceLocal: Bool = false) {
         let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         pendingAppState = appState
-        pendingSentences.append(trimmed)
-        if !isProcessing {
-            playNext(appState: appState, forceLocal: forceLocal)
+        if forceLocal || appState.config == nil {
+            enqueueLocalFallback(trimmed, appState: appState)
+            return
         }
+        beginReplyStream(appState: appState)
+        feedStreamDelta(trimmed)
+        finishReplyStream(fullFallbackText: trimmed, appState: appState)
     }
 
     func stopAll() {
-        pendingSentences.removeAll()
-        activeServerPlayTask?.cancel()
-        activeServerPlayTask = nil
-        activeAudioPlayer?.stop()
-        activeAudioPlayer = nil
-        audioPlayerDelegate = nil
+        streamGeneration += 1
+        wsListenTask?.cancel()
+        wsListenTask = nil
+        if let wsTask {
+            sendJSONFrame(["stop": true], on: wsTask)
+            wsTask.cancel(with: .normalClosure, reason: nil)
+            self.wsTask = nil
+        }
+        teardownPCMPlayer()
+        pendingLocalSentences.removeAll()
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
-        isProcessing = false
+        isLocalProcessing = false
         isSpeaking = false
         currentSpokenSentence = ""
         VoiceCallAudioSessionManager.shared.clearAISpeechContext()
     }
 
-    private func playNext(appState: AppState, forceLocal: Bool = false) {
-        guard !pendingSentences.isEmpty else {
-            isProcessing = false
+    // MARK: - WS /api/audio/speak-stream 接收与 PCM 调度
+
+    private func buildSpeakStreamURL(config: ServerConfig) -> URL? {
+        let httpURL = config.endpoint("/api/audio/speak-stream")
+        guard var comps = URLComponents(url: httpURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        comps.scheme = (comps.scheme == "https") ? "wss" : "ws"
+        return comps.url
+    }
+
+    private func sendJSONFrame(_ dict: [String: Any], on task: URLSessionWebSocketTask) {
+        guard let data = try? JSONSerialization.data(withJSONObject: dict),
+              let text = String(data: data, encoding: .utf8) else { return }
+        task.send(.string(text)) { _ in }
+    }
+
+    private func listenSpeakStream(
+        task: URLSessionWebSocketTask,
+        generation gen: Int,
+        appState: AppState
+    ) async {
+        while !Task.isCancelled && streamGeneration == gen {
+            do {
+                let message = try await task.receive()
+                guard streamGeneration == gen else { return }
+                switch message {
+                case .string(let text):
+                    handleControlMessage(text, generation: gen, appState: appState)
+                case .data(let data):
+                    handlePCMChunk(data, generation: gen)
+                @unknown default:
+                    break
+                }
+            } catch {
+                guard streamGeneration == gen else { return }
+                wsTask = nil
+                if !receivedAnyPCM && !accumulatedTurnText.isEmpty {
+                    lastAudioNotice = "已自动切换系统语音播报"
+                    enqueueLocalFallback(accumulatedTurnText, appState: appState)
+                } else {
+                    streamServerEnded = true
+                    checkStreamPlaybackCompletion(generation: gen)
+                }
+                return
+            }
+        }
+    }
+
+    private func handleControlMessage(_ text: String, generation gen: Int, appState: AppState) {
+        guard let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = json["type"] as? String else { return }
+
+        switch type {
+        case "start":
+            let sampleRate = (json["sample_rate"] as? Double)
+                ?? Double(json["sample_rate"] as? Int ?? 24000)
+            let channels = AVAudioChannelCount(max(1, json["channels"] as? Int ?? 1))
+            preparePCMPlayerIfNeeded(sampleRate: sampleRate, channels: channels)
+        case "end":
+            streamServerEnded = true
+            wsTask?.cancel(with: .normalClosure, reason: nil)
+            wsTask = nil
+            checkStreamPlaybackCompletion(generation: gen)
+        case "fallback":
+            wsTask?.cancel(with: .normalClosure, reason: nil)
+            wsTask = nil
+            if !receivedAnyPCM && !accumulatedTurnText.isEmpty {
+                lastAudioNotice = "已自动切换系统语音播报"
+                enqueueLocalFallback(accumulatedTurnText, appState: appState)
+            } else {
+                streamServerEnded = true
+                checkStreamPlaybackCompletion(generation: gen)
+            }
+        default:
+            break
+        }
+    }
+
+    private func preparePCMPlayerIfNeeded(sampleRate: Double, channels: AVAudioChannelCount) {
+        if audioEngine != nil && playerNode != nil { return }
+        onWillStartSpeaking?()
+        VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
+
+        let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: sampleRate > 0 ? sampleRate : 24000,
+            channels: channels,
+            interleaved: false
+        )
+        guard let format else { return }
+        let engine = AVAudioEngine()
+        let node = AVAudioPlayerNode()
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        engine.prepare()
+        do {
+            try engine.start()
+            node.play()
+            self.audioEngine = engine
+            self.playerNode = node
+            self.pcmFloatFormat = format
+            self.isSpeaking = true
+            VoiceCallAudioSessionManager.shared.markAISpeechStarted(text: accumulatedTurnText)
+        } catch {
+            teardownPCMPlayer()
+        }
+    }
+
+    private func handlePCMChunk(_ data: Data, generation gen: Int) {
+        guard data.count >= 2 else { return }
+        if audioEngine == nil {
+            preparePCMPlayerIfNeeded(sampleRate: 24000, channels: 1)
+        }
+        guard let node = playerNode, let format = pcmFloatFormat else { return }
+        let sampleCount = data.count / 2
+        guard sampleCount > 0,
+              let buffer = AVAudioPCMBuffer(
+                  pcmFormat: format,
+                  frameCapacity: AVAudioFrameCount(sampleCount)
+              ) else { return }
+        buffer.frameLength = AVAudioFrameCount(sampleCount)
+        if let floatChannel = buffer.floatChannelData?[0] {
+            data.withUnsafeBytes { rawBuf in
+                let int16Ptr = rawBuf.bindMemory(to: Int16.self)
+                let scale: Float = 1.0 / 32768.0
+                for i in 0..<sampleCount {
+                    floatChannel[i] = Float(Int16(littleEndian: int16Ptr[i])) * scale
+                }
+            }
+        }
+        receivedAnyPCM = true
+        isSpeaking = true
+        scheduledBuffers += 1
+        node.scheduleBuffer(buffer) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.streamGeneration == gen else { return }
+                self.completedBuffers += 1
+                self.checkStreamPlaybackCompletion(generation: gen)
+            }
+        }
+    }
+
+    private func checkStreamPlaybackCompletion(generation gen: Int) {
+        guard streamGeneration == gen, streamServerEnded else { return }
+        guard completedBuffers >= scheduledBuffers else { return }
+        teardownPCMPlayer()
+        isSpeaking = false
+        currentSpokenSentence = ""
+        VoiceCallAudioSessionManager.shared.clearAISpeechContext()
+        onAllFinished?()
+    }
+
+    private func teardownPCMPlayer() {
+        playerNode?.stop()
+        audioEngine?.stop()
+        playerNode = nil
+        audioEngine = nil
+        pcmFloatFormat = nil
+        scheduledBuffers = 0
+        completedBuffers = 0
+    }
+
+    // MARK: - 本机系统语音兜底队列
+
+    private func enqueueLocalFallback(_ text: String, appState: AppState) {
+        var cursor = 0
+        let parts = VoiceSentenceSplitter.extractCompleteSentences(from: text, cursor: &cursor)
+        for p in parts { pendingLocalSentences.append(p) }
+        if let rem = VoiceSentenceSplitter.flushRemainder(from: text, cursor: &cursor) {
+            pendingLocalSentences.append(rem)
+        }
+        guard !pendingLocalSentences.isEmpty else { return }
+        pendingAppState = appState
+        if !isLocalProcessing {
+            playNextLocalSentence()
+        }
+    }
+
+    private func playNextLocalSentence() {
+        guard !pendingLocalSentences.isEmpty else {
+            isLocalProcessing = false
             isSpeaking = false
             currentSpokenSentence = ""
             VoiceCallAudioSessionManager.shared.clearAISpeechContext()
             onAllFinished?()
             return
         }
-
-        // 播报前必须先停掉外放录音引擎——AVAudioEngine
-        // 抢会话会导致 AVSpeechSynthesizer / AVAudioPlayer
-        // 无声；再加固扬声器路由
         onWillStartSpeaking?()
         VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
-
-        isProcessing = true
+        isLocalProcessing = true
         isSpeaking = true
-        let next = pendingSentences.removeFirst()
+        let next = pendingLocalSentences.removeFirst()
         currentSpokenSentence = next
         VoiceCallAudioSessionManager.shared.markAISpeechStarted(text: next)
 
-        if forceLocal || serverTTSFailedCount >= 1 || appState.config == nil {
-            // 给录音引擎一帧释放时间，避免仍静音
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(40))
-                self?.speakLocally(next, appState: appState)
-            }
-            return
-        }
-
-        activeServerPlayTask?.cancel()
-        activeServerPlayTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let response = try await appState.performAdmin { client, config in
-                    try await client.speak(config: config, text: next)
-                }
-                guard !Task.isCancelled else { return }
-                // speak 出参是 SpeakResponse（data_url 内嵌
-                // base64），播放字节走 Core 既有 audioData
-                // 解码（与 SpeechPlayer 同源）；解不出按失
-                // 败抛入 catch 的系统语音兜底链
-                guard let data = response.audioData else {
-                    throw NSError(domain: "VoiceCall", code: -2)
-                }
-                // 等录音引擎释放后再加固路由并开播
-                try? await Task.sleep(for: .milliseconds(40))
-                guard !Task.isCancelled else { return }
-                VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
-                let player = try AVAudioPlayer(data: data)
-                player.volume = 1.0
-                player.prepareToPlay()
-                let delegate = LocalAVPlayerDelegate { [weak self] in
-                    Task { @MainActor in
-                        self?.activeAudioPlayer = nil
-                        self?.audioPlayerDelegate = nil
-                        self?.playNext(appState: appState)
-                    }
-                }
-                player.delegate = delegate
-                self.activeAudioPlayer = player
-                self.audioPlayerDelegate = delegate
-                self.lastAudioNotice = nil
-                if !player.play() {
-                    throw NSError(domain: "VoiceCall", code: -1)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.serverTTSFailedCount += 1
-                self.lastAudioNotice = "已自动切换系统语音播报"
-                self.speakLocally(next, appState: appState)
-            }
-        }
-    }
-
-    private func speakLocally(_ text: String, appState: AppState) {
-        VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
-        let utterance = AVSpeechUtterance(string: text)
+        let utterance = AVSpeechUtterance(string: next)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
             ?? AVSpeechSynthesisVoice(language: Locale.current.identifier)
         utterance.volume = 1.0
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.04
         utterance.pitchMultiplier = 1.0
-        utterance.postUtteranceDelay = 0.06
-        pendingAppState = appState
+        utterance.postUtteranceDelay = 0.05
         synthesizer.speak(utterance)
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
-            guard self.isProcessing else { return }
-            if let appState = self.pendingAppState {
-                self.playNext(appState: appState)
-            } else {
-                self.isProcessing = false
-                self.isSpeaking = false
-                self.onAllFinished?()
-            }
+            guard self.isLocalProcessing else { return }
+            self.playNextLocalSentence()
         }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor in
-            self.isProcessing = false
+            self.isLocalProcessing = false
             self.isSpeaking = false
         }
     }
-}
-
-private final class LocalAVPlayerDelegate: NSObject, AVAudioPlayerDelegate {
-    private let onFinish: () -> Void
-    init(onFinish: @escaping () -> Void) { self.onFinish = onFinish }
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { onFinish() }
-    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) { onFinish() }
 }
 
 // MARK: - 豆包 / ChatGPT 级实时语音电话（带实时滚动文字 + 音效 + 权限明确诊断 + 100% 有声保底）
@@ -387,29 +601,31 @@ struct VoiceCallSheetView: View {
         }
         .onChange(of: streamingAssistantText) { _, newText in
             guard isAssistantStreaming, !newText.isEmpty else { return }
-            let sentences = VoiceSentenceSplitter.extractCompleteSentences(from: newText, cursor: &spokenCursor)
-            for s in sentences {
-                speechQueue.enqueue(s, appState: appState)
+            if newText.count > spokenCursor {
+                let startIdx = newText.index(newText.startIndex, offsetBy: spokenCursor)
+                let delta = String(newText[startIdx...])
+                spokenCursor = newText.count
+                speechQueue.feedStreamDelta(delta)
             }
         }
         .onChange(of: isAssistantStreaming) { wasStreaming, nowStreaming in
             if !wasStreaming && nowStreaming {
                 spokenCursor = 0
+                speechQueue.beginReplyStream(appState: appState)
             } else if wasStreaming && !nowStreaming {
                 let source = !streamingAssistantText.isEmpty ? streamingAssistantText : latestAssistantReply
                 if !source.isEmpty && source != lastSettledReply {
                     callTranscriptLines.append(VoiceCallTranscriptLine(isUser: false, text: source))
-                    if spokenCursor == 0 {
-                        var c = 0
-                        let parts = VoiceSentenceSplitter.extractCompleteSentences(from: source, cursor: &c)
-                        for s in parts { speechQueue.enqueue(s, appState: appState) }
-                        if let tail = VoiceSentenceSplitter.flushRemainder(from: source, cursor: &c) {
-                            speechQueue.enqueue(tail, appState: appState)
-                        }
-                    } else if let rem = VoiceSentenceSplitter.flushRemainder(from: source, cursor: &spokenCursor) {
-                        speechQueue.enqueue(rem, appState: appState)
+                    if source.count > spokenCursor {
+                        let startIdx = source.index(source.startIndex, offsetBy: spokenCursor)
+                        let tail = String(source[startIdx...])
+                        spokenCursor = source.count
+                        speechQueue.feedStreamDelta(tail)
                     }
+                    speechQueue.finishReplyStream(fullFallbackText: source, appState: appState)
                     lastSettledReply = source
+                } else {
+                    speechQueue.finishReplyStream(fullFallbackText: "", appState: appState)
                 }
             }
         }
