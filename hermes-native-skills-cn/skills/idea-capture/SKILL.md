@@ -40,7 +40,7 @@ description: 把灵感按 OneDay 点子页的 v2 结构化行式沉淀到 ideas/
 ## 场景二：每晚自动提炼（被「每日点子生成」定时任务调用时）
 
 0. 先读工作区 `taste/signals.md` 口味账（不存在跳过）：点赞主题方向抬权、讨论说不要的避开；点赞帖主题对应 INBOX 里某个点子的，同类点子优先（已验证受欢迎）。
-1. 读工作区 `goals/INDEX.md`、`PROACTIVE_PREFERENCES.md`、最近对话与 `ideas/INBOX.md`（避免重复）。
+1. 读 Hermes 原生看板（kanban 插件）里的目标、`PROACTIVE_PREFERENCES.md`、最近对话与 `ideas/INBOX.md`（避免重复）。
 
 ### 素材门（硬规矩）
 
