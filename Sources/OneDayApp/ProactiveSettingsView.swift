@@ -53,9 +53,9 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
     var cronPrompt: String {
         switch self {
         case .feed:
-            return "请阅读工作区根目录的 PROACTIVE_PREFERENCES.md（如不存在则围绕 AI、科技产品与个人效率），联网调研近 24 小时值得关注的 3-5 条信息，按 Markdown 格式写入 briefings/YYYY-MM-DD-morning.md（含 # 标题、来源链接与简明要点），供 OneDay「动态」页展示。"
+            return "先读工作区 taste/signals.md 口味账（点赞主题抬权、取消点赞/讨论说不要的降权）与根目录 PROACTIVE_PREFERENCES.md，再联网检索近 24 小时真实动态，写入 briefings/YYYY-MM-DD-morning.md：一帖一条、每条一个 ## 小节，标题≤30 字、正文 80–180 字且≤3 句、「为什么值得看：」≤60 字、链接逐字抄本轮检索结果、配图 0–2 张只许检索页里的图；事实只许来自本轮检索，材料里没有的一个字不许编，正文或链接出现检索结果之外的地址整条作废重写；读不到偏好或检索无结果宁可不写文件，禁止把说明文字写成简报条目；生成时间/数据源/检索窗口只写文件头 frontmatter、不进正文。"
         case .ideas:
-            return "请回顾最近对话与工作区 goals/INDEX.md、PROACTIVE_PREFERENCES.md，提炼 2-3 个具体可执行的点子，按 `- [YYYY-MM-DD] #分类 标题 ｜ 一句话说明` 的格式追加到 ideas/INBOX.md 的「## 待评估灵感」小节下，供 OneDay「点子」页展示。"
+            return "先读工作区 taste/signals.md 口味账（点赞主题抬权、讨论说不要的避开），再读 goals/INDEX.md、PROACTIVE_PREFERENCES.md、最近对话与 ideas/INBOX.md（避重复），提炼 2-3 个点子追加到 ideas/INBOX.md 的「## 待评估灵感」下：每卡必须指得出依据（哪条目标/哪段对话），指不出不产出、素材不足宁可少产；标题用第一人称承揽句式「我可以…」、扎在主人真实事务上；分类限七类（健康/人际关系/财务/事业/兴趣/效率提升/其他）、标签短语≤12 字、形态 chat/routine/goal 三选一、emoji 按每卡内容逐卡选；行格式：- [YYYY-MM-DD] #分类键 emoji 标题 ｜ 说明 ｜ 标签：短语 ｜ 依据：一句话 ｜ 交付物：名（说明）、名2 ｜ 形态：kind。"
         }
     }
 
@@ -65,26 +65,52 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
             return """
             ---
             name: oneday-daily-briefing
-            description: 读取 PROACTIVE_PREFERENCES.md 并生成每日 Markdown 简报写入 briefings/ 目录，供 OneDay 动态页展示。
+            description: 读取口味账与关注偏好，联网检索后按一帖一条硬规格生成每日简报写入 briefings/ 目录，供 OneDay 动态页展示。
             ---
             # OneDay 每日动态简报技能
 
-            1. 读取工作区 `PROACTIVE_PREFERENCES.md` 了解用户关注主题与排除项。
-            2. 联网检索近 24 小时高价值动态，筛选 3-5 条核心内容并附上真实来源链接。
-            3. 使用标准 Markdown 写入 `briefings/YYYY-MM-DD-morning.md`，首行为 `# YYYY-MM-DD 每日动态`。
+            ## 步骤
+            0. 先读工作区 `taste/signals.md` 口味账（不存在跳过）：点赞过的主题本轮抬权；取消点赞、讨论里说不要的主题降权避开；点赞帖若源自某个点子主题，围绕该主题深挖。
+            1. 读工作区 `PROACTIVE_PREFERENCES.md` 了解关注主题、排除项与噪音预算。
+            2. 联网检索近 24 小时动态，筛选 3-5 条。**事实只许来自本轮真实检索结果，材料里没有的一个字不许编。**
+
+            ## 硬规格（一帖一条）
+            - 文件头先写 YAML frontmatter（`---` 包裹），只放账目：生成时间、数据源、检索窗口；其后正文首行 `# YYYY-MM-DD 每日动态`。
+            - 每条新闻独立成帖：一个 `## 标题` 小节，标题 ≤30 字；正文 80–180 字、≤3 句；其后一行「为什么值得看：…」≤60 字。
+            - 链接逐字抄本轮检索结果；配图 0–2 张，只许用检索页里出现的图、写成 `![](图片地址)`。
+            - 审计口径：正文或链接出现本轮检索结果之外的地址，整条作废重写；写完逐条自查字数与句数。
+            - 元信息（生成时间/数据源/检索窗口）只许进 frontmatter，禁止写成正文小节。
+
+            ## 空转禁令
+            读不到偏好/记忆、或检索无结果时，宁可不写文件；禁止把「记忆尚未加载完成」这类说明文字写成简报条目。
             """
         case .ideas:
             return """
             ---
             name: oneday-idea-harvester
-            description: 结合用户目标与近期对话提炼可执行点子，按标准清单格式写入 ideas/INBOX.md，供 OneDay 点子页展示。
+            description: 结合口味账、用户目标与近期对话提炼扎在真实事务上的点子，按结构化行格式写入 ideas/INBOX.md，供 OneDay 点子页展示。
             ---
             # OneDay 每日点子提炼技能
 
-            1. 阅读工作区 `goals/INDEX.md`、`PROACTIVE_PREFERENCES.md` 与 `ideas/INBOX.md`（避免重复）。
-            2. 提炼 2-3 条具体、可落地的行动灵感。
-            3. 追加到 `ideas/INBOX.md` 的 `## 待评估灵感` 小节下，每行格式：
-               `- [YYYY-MM-DD] #效率提升 标题 ｜ 简短说明与行动建议`
+            ## 步骤
+            0. 先读工作区 `taste/signals.md` 口味账（不存在跳过）：点赞主题方向抬权、讨论说不要的避开；点赞帖主题对应 INBOX 里某个点子的，同类点子优先（已验证受欢迎）。
+            1. 读工作区 `goals/INDEX.md`、`PROACTIVE_PREFERENCES.md`、最近对话与 `ideas/INBOX.md`（避免重复）。
+
+            ## 素材门（硬规矩）
+            - 每卡必须指得出依据：来自哪条目标、哪段对话，写进「依据：」段；指不出依据就不产出。
+            - 内容必须扎在主人真实事务上（真实项目、真实数字、真实进展）；素材不足宁可少产或不产，禁止放之四海的空泛卡。
+
+            ## 文案与字段规格
+            - 标题用第一人称承揽句式「我可以…」（如「我可以查清首页下滑和 504 原因并修复」），不用话题短语。
+            - 分类限七类，行内写键：health 健康 / relationships 人际关系 / finance 财务 / career 事业 / interest 兴趣 / efficiency 效率提升 / other 其他。
+            - 标签：分类下的自由短语 ≤12 字（如「服务器运维」）。
+            - 形态：chat 对话 / routine 例行 / goal 目标，三选一。
+            - emoji 按每卡内容逐卡选、与主题对应（数据📊／商城🏪／文档📄／计划📅／住户🏠／清单📋），不许整批同图。
+            - 交付物：这张卡做成后包含哪些东西，以「名（说明）」式列出。
+
+            ## 产出格式（v2 行，追加到 `## 待评估灵感` 下）
+            `- [YYYY-MM-DD] #<分类键> <emoji> <标题> ｜ <说明> ｜ 标签：<短语> ｜ 依据：<一句话> ｜ 交付物：<名（说明）、名2> ｜ 形态：<chat|routine|goal>`
+            说明之后各段按有无省略（形态为 chat 时可省）；旧一行式 `- [日期] #分类 标题 ｜ 说明` 仍兼容，不要改写存量行。
             """
         }
     }
