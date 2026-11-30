@@ -130,7 +130,7 @@ final class ConnectionSelfCheckStoreTests: XCTestCase {
         let credential = row(report, "credential")
         XCTAssertEqual(credential.status, .unprobed)
         XCTAssertEqual(
-            credential.reason, "未配置密钥，这一面没探"
+            credential.reason, "还没登录，这一面没探"
         )
         // 清扫改钉（2026-11-30 归因亲验）：待批/授权两面
         // 的私有路由（/v1/approvals、/v1/grants）已随纯原

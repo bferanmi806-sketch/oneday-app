@@ -503,6 +503,13 @@ final class SessionLedger {
 
     /// 清掉泄漏的测试假会话绑定，下次发送走认领/建链
     func clearContaminatedMainServerSessionID() {
+        clearDeadMainBinding(
+            userVisibleReason: "主线绑定曾指向无效会话，已清掉，正在重新认领"
+        )
+    }
+
+    /// 服务端真源对账：主线会话 id 已不在 `/api/sessions` → 清绑定，交给恢复链重认领
+    func clearDeadMainBinding(userVisibleReason: String? = nil) {
         mainServerSessionID = nil
         mainServerConfirmed = false
         mainServerSeeded = false
@@ -518,9 +525,20 @@ final class SessionLedger {
         defaults?.removeObject(forKey: Key.mainServerSessionID)
         defaults?.set(false, forKey: Key.mainServerConfirmed)
         defaults?.set(false, forKey: Key.mainServerSeeded)
-        noteMainLinkError(
-            "主线绑定曾指向无效会话，已清掉，正在重新认领"
-        )
+        if let userVisibleReason {
+            noteMainLinkError(userVisibleReason)
+        } else {
+            noteMainLinkError(
+                "服务端已无此主线会话，正在按服务器数据重新认领"
+            )
+        }
+    }
+
+    /// 主线本地线程被对账物理删除时清掉钦定 thread id
+    func clearMainThreadID() {
+        mainThreadID = nil
+        identityStore.set(nil, forKey: IdentityKey.mainThreadID)
+        defaults?.removeObject(forKey: Key.mainThreadID)
     }
 
     func confirmMainServer() {
@@ -1040,6 +1058,41 @@ final class SessionLedger {
 
     // MARK: - 同步（唯一拉取者）
 
+    /// 登录 / 冷启后对账入口（大厂：服务端是唯一真源）：
+    /// 拉齐 `/api/sessions` → 清本机一切对不上的会话缓存，
+    /// 并在确有幽灵时作废依赖服务端的内存店（目标/定时/中枢等）。
+    func reconcileAfterConnect(
+        appState: AppState,
+        modelContext: ModelContext
+    ) async {
+        guard !appState.isDemo, appState.phase == .connected else { return }
+        let threadsBefore = (try? modelContext.fetch(
+            FetchDescriptor<ChatThread>()
+        )) ?? []
+        do {
+            let purged = try await refresh(
+                appState: appState,
+                localThreads: threadsBefore,
+                modelContext: modelContext
+            )
+            if case .complete = liveCompleteness {
+                appState.invalidateCachesAfterServerTruthReconcile(
+                    didPurgeLocalSessions: !purged.isEmpty
+                )
+            }
+            let threadsAfter = (try? modelContext.fetch(
+                FetchDescriptor<ChatThread>()
+            )) ?? []
+            ChatDiagTrace.record(
+                "登录后全量对账完成 before=\(threadsBefore.count) after=\(threadsAfter.count) purged=\(purged.count) live=\(liveSessionIDs.count)"
+            )
+        } catch {
+            let detail = (error as? HermesError)?.diagnosticDetail
+                ?? error.localizedDescription
+            ChatDiagTrace.record("登录后全量对账失败：\(detail)")
+        }
+    }
+
     /// 全量刷新（管理页 load 的收编）：两段拉全→合
     /// 并落位→完整时对账回收（B-1 闸：任一段不完整
     /// 跳过对账并留痕，宁可不清、不可误清）→主线兜
@@ -1049,11 +1102,13 @@ final class SessionLedger {
     /// archiveSource 如实分列），不再把服务端态反
     /// 向改写本地键。时序与旧 AllConversationsStore
     /// .load 逐拍一致：可见段拉成即落位（不被归档
-    /// 段失败连坐）；任一段 throw 由调用方转人话错误
+    /// 段失败连坐）；任一段 throw 由调用方转人话错误。
+    /// 返回本轮对账清掉的会话 id（名单不完整时为空）。
+    @discardableResult
     func refresh(
         appState: AppState, localThreads: [ChatThread],
         modelContext: ModelContext
-    ) async throws {
+    ) async throws -> [String] {
         let epochAtStart = listFreshnessEpoch
         let visibleFetch = try await Self
             .fetchAll(appState: appState, archived: "exclude")
@@ -1083,12 +1138,13 @@ final class SessionLedger {
         archivedSessions = archived.filter {
             !pendingDeletions.contains($0.id)
         }
+        var purged: [String] = []
         // §223 名单对账＋B-1 防护闸（2026-11-14）
         if visibleFetch.isComplete && archivedFetch.isComplete {
             liveSessionIDs = Set(visible.map(\.id))
                 .union(archived.map(\.id))
             liveCompleteness = .complete
-            DeletedSessionCloseout.reconcileLocalThreads(
+            purged = DeletedSessionCloseout.reconcileLocalThreads(
                 threads: localThreads,
                 liveSessionIDs: liveSessionIDs,
                 appState: appState, modelContext: modelContext
@@ -1140,6 +1196,7 @@ final class SessionLedger {
             appState: appState, localThreads: localThreads,
             modelContext: modelContext
         )
+        return purged
     }
 
     /// 可见段刷新（抽屉/频道页触发点的收编）：旧抽

@@ -2,8 +2,10 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 当前服务器详情页（大厂级单密码标准：主表单只认「服务器地址 + 登录密码」，
-/// 内部自动换取并轮换对话网关 API_SERVER_KEY；「仅使用 API 密钥」折叠进高级开发者选项）
+/// 当前服务器页——密码权威（大厂标准）：
+/// 1) 已用密码登录：只显示状态 +「测试」，绝不问密钥、不强迫重输密码
+/// 2) 异常：一键用已存密码自动修复；仍失败才展开账号密码
+/// 3) 仅「无密码」用户才看到高级密钥覆盖（开发者后门）
 struct ServerDetailView: View {
     @Environment(AppState.self) private var appState
 
@@ -11,6 +13,7 @@ struct ServerDetailView: View {
     @State private var usernameText = ""
     @State private var passwordText = ""
     @State private var apiKeyText = ""
+    @State private var showPasswordReauth = false
     @State private var showAdvancedKeySection = false
     @State private var isSaving = false
     @State private var saveResult: String?
@@ -24,22 +27,38 @@ struct ServerDetailView: View {
     @State private var retestFailed = false
     @State private var showDisconnectConfirm = false
 
+    private var hasGatewayKey: Bool {
+        !((appState.apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private var isHealthy: Bool {
+        appState.gatewayAuthIssueMessage == nil && hasGatewayKey && !retestFailed
+    }
+
     private var heroTone: SettingsStatusTone {
-        if appState.gatewayAuthIssueMessage != nil || retestFailed { return .error }
+        if !isHealthy { return .error }
         if hasRetested { return .healthy }
         return appState.config != nil ? .healthy : .warning
     }
 
     private var heroStatusText: String {
-        if appState.gatewayAuthIssueMessage != nil { return "对话通道异常" }
-        if retestFailed { return "连接异常" }
-        if hasRetested { return "连接正常" }
-        return appState.config != nil ? "已连接" : "未连接"
+        PasswordAuthority.statusLabel(
+            hasSavedPassword: appState.hasSavedPassword,
+            hasGatewayTicket: hasGatewayKey,
+            hasIssue: appState.gatewayAuthIssueMessage != nil,
+            retestFailed: retestFailed,
+            hasRetested: hasRetested,
+            isConfigured: appState.config != nil
+        )
     }
 
-    private var currentHostSummary: String {
-        let raw = appState.config?.baseString ?? ""
-        return raw.isEmpty ? "尚未配置 Hermes 服务器地址" : raw
+    private var sessionAccountLabel: String {
+        PasswordAuthority.sessionAccountLabel(
+            hasSavedPassword: appState.hasSavedPassword,
+            username: appState.resolvedDashboardUsername(),
+            healthy: isHealthy,
+            hasGatewayTicket: hasGatewayKey
+        )
     }
 
     var body: some View {
@@ -48,7 +67,8 @@ struct ServerDetailView: View {
                 symbol: "server.rack",
                 tint: Color(hex: 0x3A3A3C),
                 title: "Hermes 服务器",
-                subtitle: appState.gatewayAuthIssueMessage ?? currentHostSummary,
+                subtitle: appState.gatewayAuthIssueMessage
+                    ?? (appState.config?.baseString ?? "尚未配置"),
                 statusText: heroStatusText,
                 statusTone: heroTone
             )
@@ -58,57 +78,46 @@ struct ServerDetailView: View {
                 apiKeyText = newKey
                 hasRetested = true
                 retestFailed = false
-                saveFailed = false
                 saveResult = "已热切换至 \(newAddress)"
+                saveFailed = false
             }
 
+            // —— 大厂主路径：已连接摘要 + 一键测试 ——
             Section {
-                ServerAddressFieldRow(text: $serverText)
-                ServerSecretFieldRow(
-                    label: "登录密码",
-                    text: $passwordText,
-                    placeholder: appState.hasSavedPassword
-                        ? "已保存（如需修改或换服请重输）"
-                        : "输入 Hermes 面板密码"
-                )
-            } header: {
-                SettingsSectionHeader("服务器与登录密码")
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("只需要一个面板密码即可完成连接，App 会自动向服务器同步并维护内部对话密钥，无需手动复制粘贴。")
-                        .font(.footnote)
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(
+                        symbol: isHealthy
+                            ? "checkmark.seal.fill"
+                            : "exclamationmark.triangle.fill"
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sessionAccountLabel)
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Text(
+                            PasswordAuthority.connectedSubtitle(
+                                hasSavedPassword: appState.hasSavedPassword,
+                                healthy: isHealthy
+                            )
+                        )
+                        .font(.rowSubtitle)
                         .foregroundStyle(Palette.inkSecondary)
-                    if let saveResult {
-                        Text(saveResult)
-                            .font(.footnote)
-                            .foregroundStyle(saveFailed ? Palette.danger : Palette.successText)
                     }
+                    Spacer(minLength: 0)
                 }
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
-            Section {
-                SettingsPrimaryCapsuleButton(
-                    title: isSaving ? "正在验证并同步凭据…" : "验证密码并同步连接",
-                    symbol: "checkmark.shield.fill",
-                    isLoading: isSaving,
-                    isDisabled: !canSaveWithPassword
-                ) {
-                    Task { await saveWithPassword() }
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            }
-
-            Section {
                 Button {
                     Haptics.selection()
                     Task { await retest() }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(symbol: "bolt.horizontal.circle.fill", tint: Color(hex: 0x007AFF), size: 30)
-                        Text(isRetesting ? "正在校验控制面与对话面…" : "重新测试并自动同步")
+                        SettingsGradientBadge(
+                            symbol: "bolt.horizontal.circle.fill",
+                            tint: Color(hex: 0x007AFF),
+                            size: 30
+                        )
+                        Text(isRetesting ? "正在测试并自动同步…" : "测试连接")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                         Spacer()
@@ -123,6 +132,8 @@ struct ServerDetailView: View {
                     .frame(minHeight: 52)
                 }
                 .disabled(isRetesting)
+            } header: {
+                SettingsSectionHeader("连接状态")
             } footer: {
                 if let retestResult {
                     Text(retestResult)
@@ -133,52 +144,147 @@ struct ServerDetailView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            Section {
-                DisclosureGroup(isExpanded: $showAdvancedKeySection) {
-                    ServerSecretFieldRow(
-                        label: "API 密钥",
-                        text: $apiKeyText,
-                        placeholder: "仅开发者 / 无面板密码场景使用"
-                    )
+            // —— 仅异常或用户主动点开时才要密码 ——
+            if !isHealthy || showPasswordReauth || !appState.hasSavedPassword {
+                Section {
+                    if !showPasswordReauth, appState.hasSavedPassword, !isHealthy {
+                        Button {
+                            Haptics.selection()
+                            Task { await retest() }
+                        } label: {
+                            HStack {
+                                Text("用已存密码自动修复")
+                                    .font(.rowTitleL)
+                                    .foregroundStyle(Palette.primary)
+                                Spacer()
+                            }
+                            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            Haptics.selection()
+                            withAnimation(.snappy(duration: 0.25)) {
+                                showPasswordReauth = true
+                            }
+                        } label: {
+                            HStack {
+                                Text("密码已变更？重新输入")
+                                    .font(.rowTitleL)
+                                    .foregroundStyle(Palette.ink)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Palette.inkMuted)
+                            }
+                            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        ServerAddressFieldRow(text: $serverText)
+                        ServerUsernameFieldRow(
+                            text: $usernameText,
+                            placeholder: "面板登录账号"
+                        )
+                        ServerSecretFieldRow(
+                            label: "登录密码",
+                            text: $passwordText,
+                            placeholder: "输入面板密码"
+                        )
+                        SettingsPrimaryCapsuleButton(
+                            title: isSaving ? "正在验证…" : "验证并同步",
+                            symbol: "checkmark.shield.fill",
+                            isLoading: isSaving,
+                            isDisabled: !canSaveWithPassword
+                        ) {
+                            Task { await saveWithPassword() }
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    }
+                } header: {
+                    SettingsSectionHeader(isHealthy ? "更换凭据" : "修复连接")
+                } footer: {
+                    if let saveResult {
+                        Text(saveResult)
+                            .font(.footnote)
+                            .foregroundStyle(saveFailed ? Palette.danger : Palette.successText)
+                    }
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            } else {
+                Section {
                     Button {
                         Haptics.selection()
-                        Task { await saveDirectKey() }
-                    } label: {
-                        HStack {
-                            Text(isSavingKey ? "正在验证密钥…" : "仅使用此密钥保存")
-                                .font(.callout.weight(.medium))
-                                .foregroundStyle(canSaveDirectKey ? Palette.primary : Palette.inkMuted)
-                            Spacer()
-                            if isSavingKey {
-                                ProgressView().controlSize(.small)
-                            }
+                        withAnimation(.snappy(duration: 0.25)) {
+                            showPasswordReauth = true
                         }
-                        .frame(minHeight: 44)
-                    }
-                    .disabled(!canSaveDirectKey || isSavingKey)
-                } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "key.horizontal")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("高级：手动覆盖 API 密钥")
+                    } label: {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsRowIcon(symbol: "key.fill")
+                            Text("更换密码")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
-                            Text("仅当服务器未在 .env 暴露密钥或无面板密码时使用")
-                                .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Palette.inkMuted)
                         }
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .buttonStyle(.plain)
                 }
-            } footer: {
-                if let keySaveResult {
-                    Text(keySaveResult)
-                        .font(.footnote)
-                        .foregroundStyle(keySaveFailed ? Palette.danger : Palette.successText)
-                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            // 密码权威用户永不看见密钥入口；仅无密码的直连用户保留开发者后门
+            if !appState.hasSavedPassword {
+                Section {
+                    DisclosureGroup(isExpanded: $showAdvancedKeySection) {
+                        ServerSecretFieldRow(
+                            label: "API 密钥",
+                            text: $apiKeyText,
+                            placeholder: "仅开发者场景"
+                        )
+                        Button {
+                            Haptics.selection()
+                            Task { await saveDirectKey() }
+                        } label: {
+                            HStack {
+                                Text(isSavingKey ? "正在验证…" : "仅使用此密钥保存")
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(canSaveDirectKey ? Palette.primary : Palette.inkMuted)
+                                Spacer()
+                                if isSavingKey { ProgressView().controlSize(.small) }
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .disabled(!canSaveDirectKey || isSavingKey)
+                    } label: {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsRowIcon(symbol: "key.horizontal")
+                            Text("高级：开发者直连")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                        }
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    }
+                } footer: {
+                    if let keySaveResult {
+                        Text(keySaveResult)
+                            .font(.footnote)
+                            .foregroundStyle(keySaveFailed ? Palette.danger : Palette.successText)
+                    } else {
+                        Text("日常请用上方「验证并同步」输入面板密码；此处仅供无面板账号的自动化场景。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            }
 
             ServerVersionSection()
 
@@ -207,7 +313,7 @@ struct ServerDetailView: View {
         .confirmAlert(
             isPresented: $showDisconnectConfirm,
             title: "断开连接？",
-            message: "将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。",
+            message: "将清除本机服务器凭据与登录会话。本地聊天记录保留。",
             actionTitle: "断开"
         ) {
             appState.disconnect()
@@ -215,64 +321,103 @@ struct ServerDetailView: View {
         .navigationTitle("当前服务器")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if serverText.isEmpty {
-                serverText = appState.config?.baseString ?? ""
-            }
-            if usernameText.isEmpty {
-                usernameText = appState.config?.username ?? ""
-            }
-            if apiKeyText.isEmpty {
-                apiKeyText = appState.apiKey ?? ""
+            hydrateFields()
+            // 进页即尝试 cookie 换钥：已登录就不应再逼输密码
+            if !hasGatewayKey {
+                Task { await autoRepairIfPossible() }
             }
         }
     }
 
+    /// 有 Dashboard cookie 或已存密码时静默修好，成功则收起表单。
+    private func autoRepairIfPossible() async {
+        if await appState.refreshGatewayAPIKeySilentlyIfPossible() != nil {
+            hasRetested = true
+            retestFailed = false
+            showPasswordReauth = false
+            retestResult = "登录已自动恢复。"
+            return
+        }
+        // cookie 冷了且没存密码，才需要用户输入
+        if !appState.hasSavedPassword {
+            showPasswordReauth = true
+        }
+    }
+
+    private func hydrateFields() {
+        if serverText.isEmpty {
+            serverText = appState.config?.baseString
+                ?? KeychainStore.read(account: CredentialKey.baseURL)
+                ?? ""
+        }
+        if usernameText.isEmpty {
+            usernameText = appState.resolvedDashboardUsername()
+        }
+        if apiKeyText.isEmpty {
+            apiKeyText = appState.apiKey ?? ""
+        }
+    }
+
     private var canSaveWithPassword: Bool {
-        let trimmedServer = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedPassword = passwordText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmedServer.isEmpty && !trimmedPassword.isEmpty && !isSaving
+        let s = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let u = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let p = passwordText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !s.isEmpty && !u.isEmpty && !p.isEmpty && !isSaving
     }
 
     private var canSaveDirectKey: Bool {
-        let trimmedServer = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedKey = apiKeyText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedServer.isEmpty, !trimmedKey.isEmpty else { return false }
-        return trimmedServer != (appState.config?.baseString ?? "")
-            || trimmedKey != (appState.apiKey ?? "")
+        let s = serverText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = apiKeyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !k.isEmpty else { return false }
+        return s != (appState.config?.baseString ?? "")
+            || k != (appState.apiKey ?? "")
     }
 
     private func saveWithPassword() async {
         saveResult = nil
-        guard let config = ServerConfig(rawInput: serverText) else {
+        guard var config = ServerConfig(rawInput: serverText) else {
             saveFailed = true
             saveResult = HermesError.invalidServerAddress.userMessage
             Haptics.error()
             return
         }
+        let user = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
         let pwd = passwordText.trimmingCharacters(in: .whitespacesAndNewlines)
+        config.username = user
         isSaving = true
         defer { isSaving = false }
         do {
             _ = try await appState.connectWithPassword(
-                config: config,
-                username: usernameText.trimmingCharacters(in: .whitespacesAndNewlines),
-                password: pwd
+                config: config, username: user, password: pwd
             )
             appState.activatePreparedConnection()
             serverText = config.baseString
+            usernameText = user
             passwordText = ""
             apiKeyText = appState.apiKey ?? apiKeyText
+            // 验证成功后立刻本地复检：登录对接必须完成，否则不算成功
+            guard let synced = appState.apiKey, !synced.isEmpty else {
+                saveFailed = true
+                showPasswordReauth = true
+                saveResult = "验证过程异常：登录未完成，请再试一次。"
+                Haptics.error()
+                return
+            }
             saveFailed = false
             hasRetested = true
             retestFailed = false
-            saveResult = "已通过密码验证并自动同步最新服务器对话密钥。"
+            retestResult = "已登录，一切可用。"
+            showPasswordReauth = false
+            saveResult = "密码正确，已登录。"
             Haptics.success()
         } catch {
             saveFailed = true
+            showPasswordReauth = true
             if let failure = error as? OnboardingFailure {
-                saveResult = failure.message
+                saveResult = failure.advice()
             } else {
-                saveResult = (error as? HermesError)?.userMessage ?? "验证失败，请确认服务器地址与密码是否正确。"
+                saveResult = (error as? HermesError)?.userMessage
+                    ?? "验证失败，请确认账号密码。"
             }
             Haptics.error()
         }
@@ -291,16 +436,15 @@ struct ServerDetailView: View {
         defer { isSavingKey = false }
         do {
             try await appState.connectDirect(config: config, apiKey: key)
-            serverText = config.baseString
             apiKeyText = appState.apiKey ?? key
             keySaveFailed = false
             hasRetested = true
             retestFailed = false
-            keySaveResult = "已保存并校验通过，待发消息将自动重发。"
+            keySaveResult = "密钥已保存并校验通过。"
             Haptics.success()
         } catch {
             keySaveFailed = true
-            keySaveResult = (error as? HermesError)?.userMessage ?? "保存失败，请确认密钥有效。"
+            keySaveResult = (error as? HermesError)?.userMessage ?? "保存失败。"
             Haptics.error()
         }
     }
@@ -309,26 +453,24 @@ struct ServerDetailView: View {
         isRetesting = true
         retestResult = nil
         defer { isRetesting = false }
-        let ready = await appState.verifyGatewayReadinessIfNeeded(force: true)
-        if ready {
-            do {
-                try await appState.retestConnection()
-                retestFailed = false
-                hasRetested = true
-                retestResult = "控制面与对话通道全部正常。"
-                Haptics.success()
-                return
-            } catch {
-                retestFailed = true
-                hasRetested = true
-                retestResult = (error as? HermesError)?.userMessage ?? "连接校验失败。"
-                Haptics.error()
-                return
+        do {
+            // 先认现有钥（刚验证成功的），通了就成功；不要先 reveal 把自己搞失败
+            try await appState.retestConnection()
+            retestFailed = false
+            hasRetested = true
+            showPasswordReauth = false
+            retestResult = "已登录，一切可用。"
+            Haptics.success()
+        } catch {
+            retestFailed = true
+            hasRetested = true
+            if appState.hasSavedPassword || !(appState.apiKey ?? "").isEmpty {
+                retestResult = "自动修复未成功。请再点一次测试，或重新输入密码。"
+            } else {
+                showPasswordReauth = true
+                retestResult = "还没登录。请输入面板账号与密码。"
             }
+            Haptics.error()
         }
-        retestFailed = true
-        hasRetested = true
-        retestResult = appState.gatewayAuthIssueMessage ?? "对话通道校验失败，请重新验证密码或展开下方高级选项更新密钥。"
-        Haptics.error()
     }
 }

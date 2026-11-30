@@ -43,8 +43,7 @@ final class GrantsLedgerStore {
     /// HermesError 人话。已有清单时刷新不闪空（保留旧
     /// 清单直到新回包落地）
     func load(appState: AppState) async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else {
+        guard appState.config != nil else {
             state = .unavailable(
                 "还没连上服务器，连上后这里会显示已留下的命令授权。"
             )
@@ -56,9 +55,9 @@ final class GrantsLedgerStore {
             state = .loading
         }
         do {
-            let response = try await appState.client.listGrants(
-                config: config, apiKey: apiKey
-            )
+            let response = try await appState.performGateway { client, config, apiKey in
+                try await client.listGrants(config: config, apiKey: apiKey)
+            }
             state = .ready(response)
         } catch let error as HermesError {
             if case .serverError(_, _, let code) = error,
@@ -82,8 +81,7 @@ final class GrantsLedgerStore {
         guard entry.canRevokeHere,
               let patternKey = entry.patternKey else { return }
         guard !revokingKeys.contains(entry.grantKey) else { return }
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else {
+        guard appState.config != nil else {
             note = "还没连上服务器，暂时撤不了。"
             noteIsProblem = true
             return
@@ -92,9 +90,11 @@ final class GrantsLedgerStore {
         defer { revokingKeys.remove(entry.grantKey) }
         note = nil
         do {
-            _ = try await appState.client.revokeGrant(
-                config: config, apiKey: apiKey, patternKey: patternKey
-            )
+            _ = try await appState.performGateway { client, config, apiKey in
+                try await client.revokeGrant(
+                    config: config, apiKey: apiKey, patternKey: patternKey
+                )
+            }
         } catch let error as HermesError {
             await handleRevokeError(error, appState: appState)
             return

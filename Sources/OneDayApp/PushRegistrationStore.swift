@@ -213,13 +213,15 @@ final class PushRegistrationStore {
     func synchronize(appState: AppState) async {
         self.appState = appState
         guard !appState.isDemo else { return }
-        if appState.phase == .connected,
-           let config = appState.config,
-           let apiKey = appState.apiKey {
-            adoptConnection(
-                client: appState.client, config: config,
-                apiKey: apiKey
-            )
+        if appState.phase == .connected, appState.config != nil {
+            // 先确保网关票就绪（密码权威静默换票），再收连接三件套
+            if let key = await appState.ensureGatewayKeyReadyForSend(),
+               let config = appState.config {
+                adoptConnection(
+                    client: appState.client, config: config,
+                    apiKey: key
+                )
+            }
         }
         await proceed(
             permission: await NotificationEngine.readSystemState()
@@ -338,16 +340,23 @@ final class PushRegistrationStore {
         uploadInFlight = true
         defer { uploadInFlight = false }
         do {
-            let response = try await upload(
-                connection.client, connection.config,
-                connection.apiKey,
-                PushTokenRegistrationBody(
-                    deviceToken: snap.tokenHex,
-                    environment: snap.environment,
-                    bundleID: Self.bundleID,
-                    appVersion: snap.appVersion
-                )
+            let body = PushTokenRegistrationBody(
+                deviceToken: snap.tokenHex,
+                environment: snap.environment,
+                bundleID: Self.bundleID,
+                appVersion: snap.appVersion
             )
+            let response: PushTokenRegisteredResponse
+            if let appState {
+                response = try await appState.performGateway { client, config, apiKey in
+                    try await upload(client, config, apiKey, body)
+                }
+            } else {
+                response = try await upload(
+                    connection.client, connection.config,
+                    connection.apiKey, body
+                )
+            }
             phase = response.registered
                 ? .registered : .failed(.serverRejected)
         } catch let error as HermesError {

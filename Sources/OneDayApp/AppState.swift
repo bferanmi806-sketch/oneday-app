@@ -12,7 +12,8 @@ enum ProbeStep: Int, CaseIterable {
         switch self {
         case .health: return L10n.string("健康检查")
         case .login: return L10n.string("登录面板")
-        case .apiKey: return L10n.string("验证 API 密钥")
+        // 实现上验 Bearer；对用户统一叫「验证登录」——密码权威下不说密钥
+        case .apiKey: return L10n.string("验证登录")
         }
     }
 }
@@ -53,6 +54,13 @@ final class AppState {
     /// 对话网关鉴权异常常驻提示（控制面通、但对话面 401 且自动换票失败时置位，
     /// 由 ChatView 顶部常驻修复条呈现，绝不 5 秒自消掩盖故障）
     var gatewayAuthIssueMessage: String?
+    /// 会话期对话密钥（Observable 真源）。Keychain 变更不会触发 SwiftUI 刷新，
+    /// 只读钥匙串会导致「刚验证成功、点测试又显示缺钥」的假状态。
+    private(set) var sessionAPIKey: String?
+    /// 会话期面板密码（与 sessionAPIKey 同口径，供静默换票；不进日志）
+    private(set) var sessionPassword: String?
+    /// 刚验证成功后的宽限期：禁止后台 401 误触发软登出清空刚写入的凭据
+    private var credentialsGraceUntil: Date?
     /// 凭据恢复代次（登录成功 / 更新密钥 / 401 自动换票成功时递增，
     /// ChatView 监听后自动排空发件箱，让之前卡在灰色时钟的消息立即发出）
     private(set) var credentialsRecoveredEpoch = 0
@@ -793,13 +801,24 @@ final class AppState {
 
     private func restore() {
         guard let base = KeychainStore.read(account: CredentialKey.baseURL),
-              var config = ServerConfig(rawInput: base),
-              KeychainStore.read(account: CredentialKey.apiKey) != nil else {
+              var config = ServerConfig(rawInput: base) else {
+            phase = .needsConnection
+            return
+        }
+        let storedKey = KeychainStore.read(account: CredentialKey.apiKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let storedPassword = KeychainStore.read(account: CredentialKey.password)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // 大厂口径：有地址 +（对话钥 或 面板密码）即可进主界面；
+        // 缺钥时由 bootstrap 用 cookie / 密码自动补齐，绝不为缺钥踢回欢迎页。
+        guard !storedKey.isEmpty || !storedPassword.isEmpty else {
             phase = .needsConnection
             return
         }
         config.username = KeychainStore.read(account: CredentialKey.username)
         self.config = config
+        if !storedKey.isEmpty { sessionAPIKey = storedKey }
+        if !storedPassword.isEmpty { sessionPassword = storedPassword }
         ServerStorageScope.shared.activate(baseURL: config.baseString)
         if lastConnectedBaseURL == nil {
             lastConnectedBaseURL = config.baseString
@@ -810,12 +829,78 @@ final class AppState {
         }
         self.shortLivedTokenPair = KeychainStore.readShortLivedTokenPair()
         phase = .connected
+        // 冷启大厂标准：cookie 优先 reveal；不行再静默重登面板同步 API_SERVER_KEY。
+        Task { await bootstrapSessionCredentialsIfNeeded() }
+    }
+
+    /// 冷启 / 回前台会话自愈：cookie reveal → 密码重登 → 落盘验钥。
+    /// 失败只挂修复条，绝不清钥匙串把用户踢回欢迎页。
+    @discardableResult
+    func bootstrapSessionCredentialsIfNeeded() async -> Bool {
+        guard !isDemo, phase == .connected else { return false }
+        if await refreshGatewayAPIKeySilentlyIfPossible() != nil {
+            return true
+        }
+        let hasKey = !(apiKey ?? "").isEmpty
+        if hasKey {
+            return await verifyGatewayReadinessIfNeeded(force: true)
+        }
+        // 无票且换票失败：保留主界面，挂明确修复条（勿踢回引导）
+        if gatewayAuthIssueMessage == nil {
+            gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                hasSavedPassword: hasSavedPassword,
+                kind: .missingTicket
+            )
+        }
+        return false
     }
 
     var apiKey: String? {
         // 演示假值：只会被递给 DemoHermesClient，不出设备
         if isDemo { return "demo-api-key" }
-        return KeychainStore.read(account: CredentialKey.apiKey)
+        if let sessionAPIKey, !sessionAPIKey.isEmpty { return sessionAPIKey }
+        if let stored = KeychainStore.read(account: CredentialKey.apiKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !stored.isEmpty {
+            sessionAPIKey = stored
+            return stored
+        }
+        return nil
+    }
+
+    /// 密码登录 / 换票成功后的统一落盘：内存 + Keychain 双写，并打开误清宽限期。
+    func persistGatewayCredentials(
+        apiKey key: String,
+        password: String? = nil,
+        username: String? = nil,
+        baseURL: String? = nil
+    ) {
+        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else { return }
+        sessionAPIKey = trimmedKey
+        if let password {
+            let trimmedPassword = password.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedPassword.isEmpty {
+                sessionPassword = trimmedPassword
+            }
+        }
+        credentialsGraceUntil = Date().addingTimeInterval(180)
+        if !isDemo {
+            if let baseURL, !baseURL.isEmpty {
+                KeychainStore.save(baseURL, account: CredentialKey.baseURL)
+            }
+            if let username {
+                let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedUser.isEmpty {
+                    KeychainStore.save(trimmedUser, account: CredentialKey.username)
+                }
+            }
+            if let sessionPassword, !sessionPassword.isEmpty {
+                KeychainStore.save(sessionPassword, account: CredentialKey.password)
+            }
+            KeychainStore.save(trimmedKey, account: CredentialKey.apiKey)
+        }
+        MultiGatewayStore.shared.ensureCurrentRecorded(config: config, apiKey: trimmedKey)
     }
 
     /// #1 短时票据自动换票入口：优先返回有效的 odt1.* 短时票据；
@@ -911,7 +996,14 @@ final class AppState {
 
     private var password: String? {
         if isDemo { return "demo-password" }
-        return KeychainStore.read(account: CredentialKey.password)
+        if let sessionPassword, !sessionPassword.isEmpty { return sessionPassword }
+        if let stored = KeychainStore.read(account: CredentialKey.password)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !stored.isEmpty {
+            sessionPassword = stored
+            return stored
+        }
+        return nil
     }
 
     /// 当前是否已保存面板密码（用于判断是否可走单密码自动换票自愈）
@@ -919,6 +1011,21 @@ final class AppState {
         guard !isDemo else { return false }
         if let pwd = password, !pwd.isEmpty { return true }
         return false
+    }
+
+    /// 多网关切换：用已存面板密码登录新地址（密码权威，无预存钥时走此路径）。
+    func connectSavedPasswordToGateway(_ config: ServerConfig) async throws {
+        guard let password, !password.isEmpty else {
+            throw HermesError.sessionExpired
+        }
+        let user = resolvedDashboardUsername()
+        guard !user.isEmpty else {
+            throw HermesError.sessionExpired
+        }
+        _ = try await connectWithPassword(
+            config: config, username: user, password: password
+        )
+        activatePreparedConnection()
     }
 
     private var username: String? {
@@ -954,8 +1061,11 @@ final class AppState {
             KeychainStore.save(config.baseString, account: CredentialKey.baseURL)
             KeychainStore.save(password, account: CredentialKey.password)
             KeychainStore.save(apiKey, account: CredentialKey.apiKey)
-            // §244：账号键退役（面板密码无账号概念），存量值清掉
-            KeychainStore.delete(account: CredentialKey.username)
+            // Hermes basic 认证需要 username；保留已有账号，勿清掉
+            if let user = config.username?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !user.isEmpty {
+                KeychainStore.save(user, account: CredentialKey.username)
+            }
         }
         prepareForConnectedServer(config)
         self.config = config
@@ -987,16 +1097,16 @@ final class AppState {
         let isSameServer = lastConnectedBaseURL.map {
             Self.normalizedServerKey($0) == Self.normalizedServerKey(config.baseString)
         } ?? false
-        if !isDemo {
-            KeychainStore.save(config.baseString, account: CredentialKey.baseURL)
-            KeychainStore.save(apiKey, account: CredentialKey.apiKey)
-            if !isSameServer {
+        if !isSameServer {
+            sessionPassword = nil
+            if !isDemo {
                 KeychainStore.delete(account: CredentialKey.username)
                 KeychainStore.delete(account: CredentialKey.password)
             }
         }
         prepareForConnectedServer(config)
         self.config = config
+        persistGatewayCredentials(apiKey: apiKey, baseURL: config.baseString)
         phase = .connected
         noteCredentialsRecovered()
     }
@@ -1063,19 +1173,23 @@ final class AppState {
             }
             let status = try? await client.status(config: config)
             let options = try? await client.modelOptions(config: config)
+            var connectedConfig = config
+            connectedConfig.username = username
+            prepareForConnectedServer(connectedConfig)
+            self.config = connectedConfig
+            // 先落内存+钥匙串（可观察），再二次 reveal；失败不阻断已验证钥
+            persistGatewayCredentials(
+                apiKey: fetchedKey,
+                password: password,
+                username: username,
+                baseURL: connectedConfig.baseString
+            )
             if !isDemo {
-                KeychainStore.save(
-                    config.baseString, account: CredentialKey.baseURL
-                )
-                KeychainStore.save(username, account: CredentialKey.username)
-                KeychainStore.save(password, account: CredentialKey.password)
-                KeychainStore.save(fetchedKey, account: CredentialKey.apiKey)
+                _ = await syncAPIKeyFromDashboardSessionIfPossible()
             }
-            prepareForConnectedServer(config)
-            self.config = config
             noteCredentialsRecovered()
             return ConnectionServiceInfo(
-                host: config.host,
+                host: connectedConfig.host,
                 hermesVersion: status?.version ?? health.version,
                 modelCount: options?.count,
                 latencyMs: latencyMs
@@ -1116,16 +1230,17 @@ final class AppState {
             step = .serviceInfo
             onStep(step)
             let status = try? await client.status(config: config)
+            prepareForConnectedServer(config)
+            self.config = config
+            sessionPassword = nil
             if !isDemo {
-                KeychainStore.save(
-                    config.baseString, account: CredentialKey.baseURL
-                )
-                KeychainStore.save(apiKey, account: CredentialKey.apiKey)
                 KeychainStore.delete(account: CredentialKey.username)
                 KeychainStore.delete(account: CredentialKey.password)
             }
-            prepareForConnectedServer(config)
-            self.config = config
+            persistGatewayCredentials(
+                apiKey: apiKey,
+                baseURL: config.baseString
+            )
             noteCredentialsRecovered()
             return ConnectionServiceInfo(
                 host: config.host,
@@ -1139,33 +1254,66 @@ final class AppState {
     }
 
     /// 引导成功面「开始聊天」：凭据已落盘、config 已备，
-    /// 此处只翻连接态进主界面。
+    /// 翻连接态进主界面，并广播凭据恢复让发件箱立刻排空。
     func activatePreparedConnection() {
         guard config != nil else { return }
         phase = .connected
+        noteCredentialsRecovered()
+        Task { await bootstrapSessionCredentialsIfNeeded() }
     }
 
-    /// 设置页「重新测试连接」：存量三件套走三步探活；
-    /// 直登连接（无面板密码）走两步（健康＋密钥），不改状态。
+    /// 设置页「重新测试连接」：先认现有对话钥，通了就是成功；
+    /// 不通再换票。绝不能「钥明明能用却因 cookie reveal 失败」报缺钥。
     func retestConnection(onStep: @escaping (ProbeStep) -> Void = { _ in }) async throws {
-        guard let config, let apiKey else {
+        guard let config else {
             throw HermesError.sessionExpired
         }
-        if let password {
-            try await connect(
-                config: config, password: password,
-                apiKey: apiKey, onStep: onStep
-            )
-        } else {
-            onStep(.health)
-            let health = try await client.health(config: config)
-            guard ServiceHealth.from(health: health) == .up else {
-                throw HermesError.healthCheckFailed(status: 200)
-            }
-            onStep(.apiKey)
-            _ = try await client.models(config: config, apiKey: apiKey)
-            noteCredentialsRecovered()
+        onStep(.health)
+        let health = try await client.health(config: config)
+        guard ServiceHealth.from(health: health) == .up else {
+            throw HermesError.healthCheckFailed(status: 200)
         }
+
+        onStep(.apiKey)
+        let existing = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !existing.isEmpty,
+           (try? await client.models(config: config, apiKey: existing)) != nil {
+            // 现有钥可用：测试通过。顺带尽力刷新 cookie，失败不影响结论
+            if let password, !password.isEmpty {
+                onStep(.login)
+                let user = resolvedDashboardUsername()
+                if !user.isEmpty {
+                    _ = try? await client.login(
+                        config: config, username: user, password: password
+                    )
+                    _ = await syncAPIKeyFromDashboardSessionIfPossible()
+                }
+            }
+            noteCredentialsRecovered()
+            return
+        }
+
+        // 无钥或钥失效：cookie → 密码 → reveal
+        guard let refreshed = await refreshGatewayAPIKeySilentlyIfPossible(),
+              (try? await client.models(config: config, apiKey: refreshed)) != nil
+        else {
+            gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                hasSavedPassword: hasSavedPassword,
+                kind: .syncFailed
+            )
+            throw HermesError.apiKeyRejected
+        }
+        noteCredentialsRecovered()
+    }
+
+    /// 面板账号解析：config → 钥匙串；供静默重登与服务器页共用。
+    func resolvedDashboardUsername() -> String {
+        let fromConfig = config?.username?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !fromConfig.isEmpty { return fromConfig }
+        let fromKeychain = KeychainStore.read(account: CredentialKey.username)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return fromKeychain
     }
 
     func readDashboardConfig() async throws -> [String: JSONValue] {
@@ -1252,14 +1400,57 @@ final class AppState {
         pendingServerSwitchPurgeToken += 1
     }
 
-    /// 认证失效全局熔断（大厂单点登出标准）：
-    /// 服务端密码已变更、会话被吊销或静默重登被拒时，立即退出登录态回到登录页。
-    /// 保留服务器地址与用户名，仅清失效的密码/密钥/Cookie，用户只需输入新密码即可重连，
-    /// 且不删除同一服务器的本地聊天记录。
+    /// 同服登录后服务端真源对账：若确有幽灵会话被清，
+    /// 作废依赖会话名单的内存店（目标/定时/中枢）与
+    /// 在途 run / 发件箱；死会话的模型选型键一并摘掉。
+    /// 无幽灵时不动，避免无意义闪断。
+    func invalidateCachesAfterServerTruthReconcile(
+        didPurgeLocalSessions: Bool
+    ) {
+        guard didPurgeLocalSessions else { return }
+        resetSessionScope()
+        runLedger.resetForServerSwitch()
+        outboxRetry.resetForServerSwitch()
+        let live = sessionLedger.liveSessionIDs
+        if !live.isEmpty {
+            let before = sessionModelChoices.count
+            sessionModelChoices = sessionModelChoices.filter {
+                live.contains($0.key)
+            }
+            if sessionModelChoices.count != before {
+                persistSessionModelChoices()
+            }
+        }
+        ChatDiagTrace.record(
+            "服务端真源对账后已作废会话依赖缓存 live=\(live.count)"
+        )
+    }
+
+    /// 认证失效全局熔断（大厂软登出）：
+    /// 仅在「密码已被服务器明确拒绝」时清密码/密钥并回登录页；
+    /// 保留地址与用户名便于重填。瞬时 401 / cookie 过期走静默换票，
+    /// 不应调用本方法——否则会把用户误踢回欢迎引导。
     func handleAuthenticationExpired(
         reason: String = "服务器密码或登录状态已失效，请重新登录"
     ) {
         guard !isDemo, phase == .connected else { return }
+        // 刚验证成功的宽限期 / 会话仍持有对话钥：
+        // 后台并发 401 不得清空刚写入的密码/密钥
+        // （否则「图二验证成功 → 点测试又变图一缺钥」）
+        if let grace = credentialsGraceUntil, Date() < grace {
+            gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                hasSavedPassword: hasSavedPassword,
+                kind: .adminTransient
+            )
+            return
+        }
+        if let key = sessionAPIKey, !key.isEmpty {
+            gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                hasSavedPassword: hasSavedPassword,
+                kind: .adminTransient
+            )
+            return
+        }
         if let currentConfig = config {
             lastConnectedBaseURL = currentConfig.baseString
             UserDefaults.standard.set(
@@ -1270,6 +1461,9 @@ final class AppState {
         }
         authExpiredNotice = reason
         shortLivedTokenPair = nil
+        sessionAPIKey = nil
+        sessionPassword = nil
+        credentialsGraceUntil = nil
         KeychainStore.delete(account: CredentialKey.password)
         KeychainStore.delete(account: CredentialKey.apiKey)
         KeychainStore.deleteShortLivedTokenPair()
@@ -1289,7 +1483,7 @@ final class AppState {
             do {
                 try await self.client.login(
                     config: config,
-                    username: config.username ?? "",
+                    username: self.resolvedDashboardUsername(),
                     password: password
                 )
                 return .succeeded
@@ -1328,8 +1522,10 @@ final class AppState {
             return try await operation(client, config)
         } catch let error as HermesError where error.isHTTPUnauthorized {
             guard let password else {
-                handleAuthenticationExpired(
-                    reason: "登录状态已失效，请重新验证凭据"
+                // 无密码的直登用户：管理面 401 不整号踢下线，挂修复提示
+                gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                    hasSavedPassword: false,
+                    kind: .adminSessionExpired
                 )
                 throw HermesError.sessionExpired
             }
@@ -1337,13 +1533,17 @@ final class AppState {
                 config: config, password: password
             ) {
             case .succeeded:
+                // 密码重登成功 → 立刻静默换票（实现：reveal API_SERVER_KEY）
+                _ = await syncAPIKeyFromDashboardSessionIfPossible()
                 do {
                     return try await operation(client, config)
                 } catch let retryError as HermesError where retryError.isHTTPUnauthorized {
-                    handleAuthenticationExpired(
-                        reason: "服务器会话已失效，请重新登录"
+                    // 已证明密码有效；二次 401 多半是端点权限/瞬时问题，禁止清钥匙串踢回引导
+                    gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                        hasSavedPassword: true,
+                        kind: .adminTransient
                     )
-                    throw HermesError.sessionExpired
+                    throw retryError
                 }
             case .authRejected:
                 handleAuthenticationExpired(
@@ -1370,19 +1570,84 @@ final class AppState {
         credentialsRecoveredEpoch += 1
     }
 
-    /// 单飞静默换取最新网关 API_SERVER_KEY：
-    /// 当 /v1/* 返回 401（如容器重建、密钥轮换、旧钥匙残留）且钥匙串中存有面板密码时，
-    /// 自动静默重登面板 → 调 /api/env/reveal 拉取最新 API_SERVER_KEY → 验 /v1/models →
-    /// 覆盖钥匙串并广播凭据恢复事件。全程对用户无感。
+    /// Dashboard 会话已有效时：reveal → 验钥 → 覆盖钥匙串。
+    /// 供「刚密码登录成功」与「静默重登成功」共用，避免漏同步 API_SERVER_KEY。
     @discardableResult
-    func refreshGatewayAPIKeySilentlyIfPossible() async -> String? {
-        guard !isDemo, let config, let password, !password.isEmpty else {
+    func syncAPIKeyFromDashboardSessionIfPossible() async -> String? {
+        guard !isDemo, let config else { return nil }
+        guard let fetchedRaw = try? await client.revealEnvVar(
+            config: config, key: "API_SERVER_KEY"
+        ) else {
             return nil
         }
+        let fetchedKey = fetchedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !fetchedKey.isEmpty else { return nil }
+        guard (try? await client.models(config: config, apiKey: fetchedKey)) != nil else {
+            return nil
+        }
+        let previous = apiKey
+        persistGatewayCredentials(apiKey: fetchedKey)
+        if previous != fetchedKey {
+            noteCredentialsRecovered()
+        } else {
+            gatewayAuthIssueMessage = nil
+        }
+        return fetchedKey
+    }
+
+    /// 现有对话钥是否仍被网关接受（只探 /v1/models，不打 reveal）。
+    func gatewayKeyStillValid(_ key: String? = nil) async -> Bool {
+        guard !isDemo, let config else { return false }
+        let candidate = (key ?? apiKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !candidate.isEmpty else { return false }
+        return (try? await client.models(config: config, apiKey: candidate)) != nil
+    }
+
+    /// 发送前就绪：有可用钥就过；否则换票。避免「服务器页已通、发送却报缺钥」。
+    @discardableResult
+    func ensureGatewayKeyReadyForSend() async -> String? {
+        if let key = apiKey, !key.isEmpty, await gatewayKeyStillValid(key) {
+            gatewayAuthIssueMessage = nil
+            return key
+        }
+        if let refreshed = await refreshGatewayAPIKeySilentlyIfPossible() {
+            gatewayAuthIssueMessage = nil
+            return refreshed
+        }
+        gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+            hasSavedPassword: hasSavedPassword,
+            kind: .syncFailed
+        )
+        return nil
+    }
+
+    /// 单飞静默换取最新网关 API_SERVER_KEY：
+    /// 0) 现有钥仍能过 /v1/models → 直接复用（避免 reveal 限流把好钥判死）
+    /// 1) cookie reveal
+    /// 2) 密码重登再 reveal
+    @discardableResult
+    func refreshGatewayAPIKeySilentlyIfPossible() async -> String? {
+        guard !isDemo, config != nil else { return nil }
         if let existing = silentGatewayKeyRefreshTask {
             return await existing.value
         }
         let task = Task<String?, Never> { @MainActor in
+            // ⓪ 现有钥仍有效：绝不打 reveal（防 30s 内 5 次限流）
+            if let current = self.apiKey, !current.isEmpty,
+               await self.gatewayKeyStillValid(current) {
+                self.gatewayAuthIssueMessage = nil
+                return current
+            }
+            // ① cookie 仍有效：直接 reveal
+            if let key = await self.syncAPIKeyFromDashboardSessionIfPossible() {
+                return key
+            }
+            // ② cookie 冷了：有密码才静默重登再 reveal
+            guard let config = self.config,
+                  let password = self.password, !password.isEmpty else {
+                return nil
+            }
             let loginOutcome = await self.performSilentReloginSingleFlight(
                 config: config,
                 password: password
@@ -1390,20 +1655,7 @@ final class AppState {
             guard case .succeeded = loginOutcome else {
                 return nil
             }
-            guard let fetchedRaw = try? await self.client.revealEnvVar(
-                config: config, key: "API_SERVER_KEY"
-            ) else {
-                return nil
-            }
-            let fetchedKey = fetchedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !fetchedKey.isEmpty else { return nil }
-            // 换来的钥匙必须通过 /v1/models 实测有效才落盘，绝不写坏钥匙
-            guard (try? await self.client.models(config: config, apiKey: fetchedKey)) != nil else {
-                return nil
-            }
-            KeychainStore.save(fetchedKey, account: CredentialKey.apiKey)
-            self.noteCredentialsRecovered()
-            return fetchedKey
+            return await self.syncAPIKeyFromDashboardSessionIfPossible()
         }
         silentGatewayKeyRefreshTask = task
         let result = await task.value
@@ -1412,8 +1664,8 @@ final class AppState {
     }
 
     /// 对话网关统一通道（与 performAdmin 对称）：
-    /// 遇 401 / apiKeyRejected 时优先用已存密码单飞静默换取新 API_SERVER_KEY 并自动重试一次；
-    /// 换票失败才置位顶部常驻修复条并抛出 apiKeyRejected，绝不静默卡死。
+    /// 遇 401 先分辨「钥真坏了」还是「本接口瞬时拒绝」——
+    /// /v1/models 仍通则不误报密钥不一致、不强制 reveal。
     func performGateway<T>(
         _ operation: (HermesClientProtocol, ServerConfig, String) async throws -> T
     ) async throws -> T {
@@ -1421,12 +1673,9 @@ final class AppState {
             throw HermesError.sessionExpired
         }
         let initialKey: String
-        if let existing = apiKey, !existing.isEmpty {
-            initialKey = existing
-        } else if let refreshed = await refreshGatewayAPIKeySilentlyIfPossible() {
-            initialKey = refreshed
+        if let ready = await ensureGatewayKeyReadyForSend() {
+            initialKey = ready
         } else {
-            gatewayAuthIssueMessage = "对话通道密钥缺失，请重新登录或更新服务器凭据。"
             throw HermesError.apiKeyRejected
         }
         do {
@@ -1435,29 +1684,68 @@ final class AppState {
                 gatewayAuthIssueMessage = nil
             }
             return result
-        } catch let error as HermesError where error == .apiKeyRejected || error.isHTTPUnauthorized {
+        } catch let error as HermesError where {
+            if case .apiKeyRejected = error { return true }
+            return error.isHTTPUnauthorized
+        }() {
+            let detail = error.diagnosticDetail ?? String(describing: error)
+            ChatDiagTrace.record("gateway 鉴权拒绝 \(detail)")
+            // 先换票再试：/v1/models 可能被缓存/CDN 误报仍有效，不能据此
+            // 把 /v1/runs 的真 401 改写成假 502 gateway_route_rejected。
             if let refreshedKey = await refreshGatewayAPIKeySilentlyIfPossible() {
-                let retried = try await operation(client, config, refreshedKey)
-                gatewayAuthIssueMessage = nil
-                return retried
+                let changed = refreshedKey != initialKey
+                let refreshedStillValid: Bool
+                if changed {
+                    refreshedStillValid = true
+                } else {
+                    refreshedStillValid = await gatewayKeyStillValid(refreshedKey)
+                }
+                if refreshedStillValid {
+                    do {
+                        let retried = try await operation(client, config, refreshedKey)
+                        gatewayAuthIssueMessage = nil
+                        ChatDiagTrace.record(
+                            "gateway 换票后重试成功 keyChanged=\(changed)"
+                        )
+                        return retried
+                    } catch {
+                        let failDetail = (error as? HermesError)?.diagnosticDetail
+                            ?? error.localizedDescription
+                        ChatDiagTrace.record("gateway 换票后仍失败 \(failDetail)")
+                    }
+                }
             }
-            gatewayAuthIssueMessage = hasSavedPassword
-                ? "当前服务器对话密钥与本机不一致，且未能自动同步。请检查服务器 .env 中的 API_SERVER_KEY 或在设置中更新凭据。"
-                : "当前服务器对话密钥已失效，消息暂时无法发出，请前往服务器设置更新凭据。"
+            // 无缓存再探 models：仍通则保留原始错误（别再伪造 502）；
+            // 不通才按密钥失效收口。
+            if await gatewayKeyStillValid(initialKey) {
+                ChatDiagTrace.record(
+                    "gateway /v1/models 仍通但本接口拒绝，保留原错误 \(detail)"
+                )
+                gatewayAuthIssueMessage = nil
+                throw error
+            }
+            gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                hasSavedPassword: hasSavedPassword,
+                kind: .ticketRejected
+            )
             throw HermesError.apiKeyRejected
         }
     }
 
-    /// 网关 401 全局拦截回调处理：
-    /// 优先静默换票自愈；仅当无法自愈时挂出常驻修复条（不粗暴丢弃当前页面，给用户明确的一键修复入口）。
+    /// 网关 401 全局拦截：先确认票是否真坏，再决定是否换票/挂条。
     func handleGatewayAuthRejected(endpoint _: String) async {
         guard !isDemo, phase == .connected else { return }
+        if await gatewayKeyStillValid() {
+            gatewayAuthIssueMessage = nil
+            return
+        }
         if await refreshGatewayAPIKeySilentlyIfPossible() != nil {
             return
         }
-        gatewayAuthIssueMessage = hasSavedPassword
-            ? "当前服务器对话密钥与本机不一致，且未能自动同步。请检查服务器 .env 中的 API_SERVER_KEY 或在设置中更新凭据。"
-            : "当前服务器对话密钥已失效，消息暂时无法发出，请前往服务器设置更新凭据。"
+        gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+            hasSavedPassword: hasSavedPassword,
+            kind: .ticketRejected
+        )
     }
 
     /// 控制面 + 对话面联合就绪轻探（Compound Readiness）：
@@ -1478,13 +1766,17 @@ final class AppState {
                 _ = try await client.models(config: config, apiKey: currentKey)
                 gatewayAuthIssueMessage = nil
                 return true
-            } catch let error as HermesError where error == .apiKeyRejected || error.isHTTPUnauthorized {
+            } catch let error as HermesError where {
+                if case .apiKeyRejected = error { return true }
+                return error.isHTTPUnauthorized
+            }() {
                 if await refreshGatewayAPIKeySilentlyIfPossible() != nil {
                     return true
                 }
-                gatewayAuthIssueMessage = hasSavedPassword
-                    ? "当前服务器对话密钥与本机不一致，且未能自动同步。请检查服务器 .env 中的 API_SERVER_KEY 或在设置中更新凭据。"
-                    : "当前服务器对话密钥已失效，消息暂时无法发出，请前往服务器设置更新凭据。"
+                gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                    hasSavedPassword: hasSavedPassword,
+                    kind: .ticketRejected
+                )
                 return false
             } catch {
                 // 网络抖动等瞬态问题不误报鉴权故障
@@ -1494,7 +1786,10 @@ final class AppState {
             if await refreshGatewayAPIKeySilentlyIfPossible() != nil {
                 return true
             }
-            gatewayAuthIssueMessage = "对话通道密钥缺失，请重新登录或更新服务器凭据。"
+            gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
+                hasSavedPassword: hasSavedPassword,
+                kind: .missingTicket
+            )
             return false
         }
     }
@@ -1522,6 +1817,9 @@ final class AppState {
         if isDemo {
             // 演示模式只复位状态：不动 Keychain、不清 cookie
             resetSessionScope()
+            sessionAPIKey = nil
+            sessionPassword = nil
+            credentialsGraceUntil = nil
             config = nil
             phase = .needsConnection
             return
@@ -1531,6 +1829,9 @@ final class AppState {
         }
         resetSessionScope()
         shortLivedTokenPair = nil
+        sessionAPIKey = nil
+        sessionPassword = nil
+        credentialsGraceUntil = nil
         KeychainStore.clearAll()
         config = nil
         phase = .needsConnection

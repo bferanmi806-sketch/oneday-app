@@ -172,8 +172,14 @@ struct ConnectView: View {
                    !stored.isEmpty {
                     username = stored
                 }
-                // 被密码修改 / 登录失效踢回登录页时，直接跳到登录表单，免重看欢迎故事
-                if appState.authExpiredNotice != nil {
+                // 回访用户（有历史服务器 / 被踢回登录 / 钥匙串仍有地址）直接进登录表，
+                // 不再每次冷启重看欢迎三幕——对齐 Slack / Notion 回访登录页标准。
+                let hasReturningServer = !(
+                    appState.lastConnectedBaseURL
+                        ?? KeychainStore.read(account: CredentialKey.baseURL)
+                        ?? ""
+                ).isEmpty
+                if appState.authExpiredNotice != nil || hasReturningServer {
                     page = .login
                 }
             }
@@ -798,8 +804,8 @@ struct ConnectView: View {
 
             noticeRow(
                 mode == .password
-                    ? "使用 Hermes Web 面板的账号与密码。验证通过后，App 会自动换取 API 密钥，存入本机钥匙串。"
-                    : "使用 Hermes 网关的 API_SERVER_KEY 直接连接，适合仅开启 API 网关或自动化部署。"
+                    ? "使用 Hermes Web 面板的账号与密码。密码正确即完成登录，之后一切以密码为准，无需再填其它凭据。"
+                    : "开发者直连：使用网关 API 密钥。日常请用「密码登录」。"
             )
             .padding(.top, OneDayMetrics.spacingM)
 
@@ -929,9 +935,10 @@ struct ConnectView: View {
     }
 
     private var loginModeChips: some View {
+        // 密码权威：主路径只有「密码登录」；密钥登录收进次要样式，避免用户以为还要密钥
         HStack(spacing: 4) {
             loginModeChip(.password, title: "密码登录")
-            loginModeChip(.key, title: "密钥登录")
+            loginModeChip(.key, title: "高级")
         }
         .padding(4)
         .background(
@@ -1017,8 +1024,8 @@ struct ConnectView: View {
             ServerAddressFieldRow(text: $serverText)
             GroupDivider()
             ServerSecretFieldRow(
-                label: "密钥", text: $apiKey,
-                placeholder: "输入 API_SERVER_KEY",
+                label: "API 密钥", text: $apiKey,
+                placeholder: "仅开发者直连",
                 demoObscured: DemoMode.current == .connectPage
             )
         }
@@ -1203,7 +1210,7 @@ struct ConnectView: View {
                             .foregroundStyle(Palette.danger)
                     case .active:
                         Text(mode == .password && step == .serviceInfo
-                            ? "换取 API 密钥"
+                            ? "完成登录"
                             : "检查中")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
@@ -1652,12 +1659,12 @@ struct ConnectView: View {
                 GroupDivider()
                 helpRow(
                     systemImage: "person.crop.circle", title: "密码登录（推荐）",
-                    detail: "用官方 Dashboard 账号密码。通过后 App 会自动换取 API 密钥，只存本机钥匙串。"
+                    detail: "用官方 Dashboard 账号密码。密码正确即登录完成，对话与管理自动可用，无需再填其它凭据。"
                 )
                 GroupDivider()
                 helpRow(
-                    systemImage: "key", title: "密钥登录",
-                    detail: "直接填 ~/.hermes/.env 里的 API_SERVER_KEY。适合只开网关或自动化部署。"
+                    systemImage: "key", title: "高级直连",
+                    detail: "仅开发者/自动化：直接填网关密钥。日常请用密码登录。"
                 )
             }
             .helpBrandCard()

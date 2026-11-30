@@ -311,7 +311,7 @@ struct GatewayView: View {
         case "restart":
             return "重启期间对话会短暂中断，进行中的任务会被打断。"
         case "clearAuth":
-            return "将移除本地存储的 API 密钥和服务器地址，清除后需要重新连接网关。"
+            return "将移除本地登录凭据与服务器地址，清除后需要重新登录。"
         default:
             return "启动后 Agent 恢复收发消息。"
         }

@@ -177,18 +177,17 @@ struct CrashReportsView: View {
     }
 
     private func uploadNow() async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey,
-              !appState.isDemo
-        else { return }
+        guard appState.config != nil, !appState.isDemo else { return }
         let records = CrashReportStore.shared.all()
         guard !records.isEmpty else { return }
         isUploading = true
         defer { isUploading = false }
         do {
-            let receipt = try await appState.client.uploadCrashReports(
-                config: config, apiKey: apiKey, reports: records
-            )
+            let receipt = try await appState.performGateway { client, config, apiKey in
+                try await client.uploadCrashReports(
+                    config: config, apiKey: apiKey, reports: records
+                )
+            }
             toast = .info("已上报 \(receipt.accepted) 条记录至服务器。")
             await loadServerReports()
         } catch {
@@ -200,15 +199,14 @@ struct CrashReportsView: View {
     }
 
     private func loadServerReports() async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey,
-              !appState.isDemo
-        else { return }
+        guard appState.config != nil, !appState.isDemo else { return }
         isLoadingServer = true
         defer { isLoadingServer = false }
-        if let list = try? await appState.client.listServerCrashReports(
-            config: config, apiKey: apiKey, limit: 50
-        ) {
+        if let list = try? await appState.performGateway({ client, config, apiKey in
+            try await client.listServerCrashReports(
+                config: config, apiKey: apiKey, limit: 50
+            )
+        }) {
             serverItems = list
         }
     }

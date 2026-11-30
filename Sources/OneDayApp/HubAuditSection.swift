@@ -401,13 +401,12 @@ struct HubAuditSection: View {
     private func loadApprovals() async {
         guard appState.phase == .connected,
               !appState.isDemo,
-              let config = appState.config,
-              let apiKey = appState.apiKey
+              appState.config != nil
         else { return }
         do {
-            remoteApprovals = try await appState.client.listApprovals(
-                config: config, apiKey: apiKey
-            )
+            remoteApprovals = try await appState.performGateway { client, config, apiKey in
+                try await client.listApprovals(config: config, apiKey: apiKey)
+            }
             approvalsAvailable = true
         } catch {
             // 官方原生可能无此投影面——静默降级，本机
@@ -420,18 +419,19 @@ struct HubAuditSection: View {
     private func decideRemote(
         _ record: ExecApprovalRecord, choice: String
     ) async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else { return }
+        guard appState.config != nil else { return }
         actingIDs.insert(record.requestID)
         notice = nil
         errorText = nil
         defer { actingIDs.remove(record.requestID) }
         do {
-            try await appState.client.resolveApproval(
-                config: config, apiKey: apiKey,
-                requestID: record.requestID,
-                choice: choice, reason: nil
-            )
+            try await appState.performGateway { client, config, apiKey in
+                try await client.resolveApproval(
+                    config: config, apiKey: apiKey,
+                    requestID: record.requestID,
+                    choice: choice, reason: nil
+                )
+            }
             appState.clearHubLiveToolApproval(
                 requestID: record.requestID, decidedChoice: choice
             )

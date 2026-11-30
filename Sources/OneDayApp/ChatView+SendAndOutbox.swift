@@ -62,41 +62,60 @@ extension ChatView {
     /// Pending 的入场资格）再走 resendPending。不
     /// 新建发送链、与手点同一条路
     func resumeOutboxEntry(_ entry: ChatEntry) {
-        // §451：在飞守卫退役——重发只登记工单入
-        // 泵、与任何在飞轮次共存（泵按序位提交）；
-        // 旧守卫防的是 launchTurn 直驱叠发，入泵后
-        // 无此患
-        guard isOutboxEntry(entry) else { return }
-        if entry.sendFailed {
-            resendFailedEntry(entry)
-            return
-        }
-        if !entry.isPendingSend {
-            entry.markPendingSend(in: modelContext)
-        }
-        resendPending(entry)
+        // 大厂：点「重试」必须有可见结果，禁止静默 return
+        forceRetryOutboxEntry(entry)
     }
 
-    /// 撤回未发送条目（台账 154）：本条从未在服务
-    /// 端落定（失败/待发/中断态），撤回是纯本地动
-    /// 作——删条目、清暂存载荷（内存格＋磁盘暂
-    /// 存）、清自动重试记账、清指向本条的失败横幅
-    /// 账。服务端无此条、不发任何请求
-    func withdrawUnsentEntry(_ entry: ChatEntry) {
-        // 在飞守卫（与 editUnsentEntry 同口径）：正
-        // 被 launchTurn/driveRun 驱动的条目（发送在
-        // 飞的 queued/uploading 本体）不许删——驱动
-        // 链持其引用继续走，删之即与落定写口相撞。
-        // 孤儿态条目无流在跑、恒可撤
-        guard isOutboxEntry(entry),
-              appState.runLedger.entry(
-                  forUserEntryID: entry.id
-              ) == nil,
-              !pumpInFlightEntryIDs.contains(entry.id)
-        else { return }
+    /// 用户点「重试」：清阻塞 → 必要时换钥 → 立刻入泵。
+    func forceRetryOutboxEntry(_ entry: ChatEntry) {
+        Haptics.selection()
         let entryID = entry.id
-        // §414：撤回的若是原位编辑的武装目标，武装
-        // 同点作废（条目已删、写回无从谈起）
+        appState.runLedger.remove(userEntryID: entryID)
+        pumpInFlightEntryIDs.remove(entryID)
+        submitJobs[entryID] = nil
+        appState.outboxRetry.clear(entryID: entryID)
+        entry.sendFailed = false
+        entry.markPendingSend(in: modelContext)
+        try? modelContext.save()
+
+        Task { @MainActor in
+            guard await appState.ensureGatewayKeyReadyForSend() != nil else {
+                showNotice(PasswordAuthority.sendBlockedNotice(
+                    hasSavedPassword: appState.hasSavedPassword
+                ))
+                appState.router.pendingSettingsRoute = .serverDetail
+                appState.router.settingsSheetRequested = true
+                return
+            }
+            guard let thread = entry.thread ?? currentThread else {
+                showNotice("找不到会话，无法重发。")
+                return
+            }
+            let parts = resendJobParts(thread: thread, entry: entry)
+            launchTurn(
+                thread: thread, userEntry: entry,
+                text: entry.content,
+                filePayloads: resendFilePayloads(entryID: entryID),
+                presetFilePaths: entry.remoteFilePaths,
+                seedSnapshot: parts.seedSnapshot,
+                context: [parts.outgoing]
+            )
+            kickSubmitPump(thread: thread)
+        }
+    }
+
+    /// 撤回未发送条目：纯本地删除。大厂口径——点「取消」必须删掉。
+    func withdrawUnsentEntry(_ entry: ChatEntry) {
+        forceCancelOutboxEntry(entry)
+    }
+
+    /// 用户点「取消」：强制清账本/泵态并删除本地条目，禁止静默失败。
+    func forceCancelOutboxEntry(_ entry: ChatEntry) {
+        Haptics.selection()
+        let entryID = entry.id
+        appState.runLedger.remove(userEntryID: entryID)
+        pumpInFlightEntryIDs.remove(entryID)
+        submitJobs[entryID] = nil
         if unsentEditTargetID == entryID {
             unsentEditTargetID = nil
             unsentEditFilesRepresented = false
@@ -105,8 +124,13 @@ extension ChatView {
         pendingResendAttachments[entryID] = nil
         try? stagedSendStore.remove(entryID: entryID)
         appState.outboxRetry.clear(entryID: entryID)
+        let thread = entry.thread ?? currentThread
         modelContext.delete(entry)
         try? modelContext.save()
+        if let thread {
+            kickSubmitPump(thread: thread)
+        }
+        showNotice("已取消发送")
     }
 
     /// 编辑未发送条目（台账 154；§414 改判原位）：
@@ -314,8 +338,14 @@ extension ChatView {
     /// 或用户手点重发解堵；离线折回待发巷同停泵
     /// （网络恢复等触发再跑）
     func runSubmitPump(thread: ChatThread) async {
-        guard appState.config != nil, appState.apiKey != nil
-        else { return }
+        guard appState.config != nil else { return }
+        // 缺钥先换票；仍无钥才退出——禁止「本地时钟永久卡住、服务器零发送」
+        var key = (appState.apiKey ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if key.isEmpty {
+            key = await appState.refreshGatewayAPIKeySilentlyIfPossible() ?? ""
+        }
+        guard !key.isEmpty else { return }
         while !Task.isCancelled {
             surfaceSendingOrphans(in: thread)
             let ledgerIDs = Set(
@@ -696,11 +726,29 @@ extension ChatView {
             presentSendFailure(kind: .authRejected)
             return .rejected
         }
+        // 发送前再确认对话钥（与服务器页同一把）；失败立刻明示，不装成「登录失效」
+        guard await appState.ensureGatewayKeyReadyForSend() != nil else {
+            markTurnFailed(
+                entry: userEntry, failureKind: .authRejected
+            )
+            presentSendFailure(kind: .authRejected)
+            return .rejected
+        }
         let input: RunInput = tail.parts == nil
             ? .text(tail.content) : .message(tail)
         let choice = appState.sessionModelChoice(
             serverSessionID: sessionID, threadID: thread.id
         )
+        // 模型名为空时服务端常直接 500，先挡住
+        let modelName = choice.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if modelName.isEmpty {
+            markTurnFailed(entry: userEntry, failureKind: .prepareFailed)
+            presentSendFailure(
+                kind: .prepareFailed,
+                message: "还没选好模型，这条没发出去。请在顶部选一个模型后再发。"
+            )
+            return .prepareFailed
+        }
         let idempotencyKey = ensureIdempotencyKey(
             for: userEntry
         )
@@ -723,7 +771,7 @@ extension ChatView {
                     try await client.submitRun(
                         config: config, apiKey: apiKey,
                         sessionID: sessionID ?? "",
-                        input: input, model: choice.model,
+                        input: input, model: modelName,
                         provider: choice.providerField,
                         idempotencyKey: idempotencyKey
                     )
@@ -1207,16 +1255,51 @@ extension ChatView {
     /// 退役投递职责（旧 drainOutboxLoop 的串行派发
     /// 整条删除）——本口只剩记账卫生＋踢提交泵/消
     /// 费环：投递归泵（落盘即提交、严格保序）、已
-    /// 受理轮次的驱动归消费环；连接配置缺失时不踢
-    /// （没连上时尝试只会白烧重试次数）
+    /// 受理轮次的驱动归消费环。
+    ///
+    /// 关键：缺对话钥时绝不静默放弃——先静默换票再踢泵。
+    /// 否则会出现「管理面读取全绿、消息永远不发到服务器」
+    /// （泵 guard 直接 return，本地只剩灰色时钟）。
     func drainOutboxIfNeeded() {
-        guard !appState.isDemo,
-              appState.config != nil, appState.apiKey != nil,
+        guard !appState.isDemo, appState.config != nil,
               let thread = currentThread
         else { return }
-        outboxHousekeeping(in: thread)
-        kickSubmitPump(thread: thread)
-        kickConsumer()
+        Task { @MainActor in
+            let key = (appState.apiKey ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if key.isEmpty {
+                _ = await appState.refreshGatewayAPIKeySilentlyIfPossible()
+            }
+            let ready = !((appState.apiKey ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            guard ready else { return }
+            // 鉴权钉死的失败条：清账并折回待发，允许立即再投
+            reviveAuthBlockedOutboxEntries(in: thread)
+            outboxHousekeeping(in: thread)
+            kickSubmitPump(thread: thread)
+            kickConsumer()
+        }
+    }
+
+    /// 凭据恢复后：把因鉴权失败钉死/卡在待发的条目折回可投递态。
+    func reviveAuthBlockedOutboxEntries(in thread: ChatThread) {
+        appState.outboxRetry.clearAuthRejectedRecords()
+        for entry in thread.sortedEntries where isOutboxEntry(entry) {
+            let kind = appState.outboxRetry.record(for: entry.id)?.lastFailureKind
+            if entry.sendFailed, kind == nil || kind == .authRejected {
+                entry.markPendingSend(in: modelContext)
+                appState.outboxRetry.clear(entryID: entry.id)
+            } else if entry.sendState == .queued
+                        || entry.sendState == .uploading
+                        || entry.sendState == .linking {
+                // 准备段卡住的条目：清退避账，允许 autoNow
+                if let record = appState.outboxRetry.record(for: entry.id),
+                   record.lastFailureKind == .authRejected || record.attempts > 0 {
+                    appState.outboxRetry.clear(entryID: entry.id)
+                }
+            }
+        }
+        try? modelContext.save()
     }
 
     /// 记账卫生（原 drain 趟首两件）：只清条目已不
@@ -1442,19 +1525,11 @@ extension ChatView {
                     threadID: thread.id
                 )
                 var pushed = false
-                do {
-                    try await appState
-                        .performAdmin { client, config in
-                            try await client
-                                .updateServerSessionModel(
-                                    config: config, id: sessionID,
-                                    model: capsule
-                                )
-                        }
-                    pushed = true
-                } catch {
-                    pushed = false
-                }
+                pushed = await HermesSessionProvisioner.tryRelockModel(
+                    appState: appState,
+                    sessionID: sessionID,
+                    model: capsule
+                )
                 if pushed {
                     thread.linkedModel = capsule
                     try? modelContext.save()
@@ -3850,23 +3925,28 @@ extension ChatView {
         }
     }
 
-    /// 在服务端无损克隆当前会话为新分支（POST /api/sessions/{id}/fork）
+    /// 分支克隆：Dashboard cookie import（不走网关 POST …/fork）
     func forkCurrentSession() {
         guard !appState.isDemo,
               let sessionID = currentThread?.serverSessionID,
-              let config = appState.config,
-              let apiKey = appState.apiKey else { return }
+              appState.config != nil else { return }
         Haptics.selection()
         Task {
             do {
-                let forked = try await appState.client.forkServerSession(
-                    config: config, apiKey: apiKey, id: sessionID, title: nil
+                let forked = try await HermesSessionProvisioner.forkSession(
+                    appState: appState,
+                    sourceID: sessionID,
+                    title: nil
                 )
                 appState.router.pendingChatSessionID = forked.id
                 showNotice(L10n.string("已创建分支会话"), tier: .brief)
             } catch {
                 ChatDiagTrace.record("fork_session_failed: \(error.localizedDescription)")
-                showNotice(L10n.string("分支会话创建失败"), tier: .brief)
+                showNotice(
+                    (error as? HermesError)?.userMessage
+                        ?? L10n.string("分支会话创建失败"),
+                    tier: .brief
+                )
             }
         }
     }

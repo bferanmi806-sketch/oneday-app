@@ -30,7 +30,7 @@ struct AddDeviceView: View {
                 symbol: "qrcode",
                 tint: Color(hex: 0x007AFF),
                 title: "扫码添加新设备",
-                subtitle: "在新设备上打开 OneDay 连接页选择「扫码」，对准下方一次性认领码即可免手填地址与密钥直连。",
+                subtitle: "在新设备上打开 OneDay 连接页选择「扫码」，对准下方一次性认领码即可免手填地址与密码直连。",
                 statusText: phaseStatusText,
                 statusTone: phaseStatusTone
             )
@@ -129,16 +129,18 @@ struct AddDeviceView: View {
     /// 领码：凭据只读既有真源（当前连接配置＋
     /// Keychain 里的登录密钥），不落任何新账
     private func issue() {
-        guard let config = appState.config,
-              let key = appState.apiKey else {
+        guard appState.config != nil else {
             phase = .failed("这台手机还没连上服务器，先完成连接再添加设备。")
             return
         }
         phase = .issuing
         Task {
             do {
-                let issued = try await appState.client
-                    .issueEnrollmentCode(config: config, apiKey: key)
+                let issued = try await appState.performGateway { client, config, apiKey in
+                    try await client.issueEnrollmentCode(
+                        config: config, apiKey: apiKey
+                    )
+                }
                 phase = .issued(issued)
             } catch let error as HermesError {
                 phase = .failed(error.userMessage)
@@ -272,8 +274,8 @@ struct AuthSessionsView: View {
                 symbol: "key.radiowaves.forward",
                 tint: .indigo,
                 title: "登录会话与短时票据",
-                subtitle: "用 24 小时短时票据替代长期密钥直传，支持多设备独立撤销与重放自动吊销。",
-                statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "仅长期密钥",
+                subtitle: "用 24 小时短时票据替代长期凭据直传，支持多设备独立撤销与重放自动吊销。",
+                statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "使用登录会话",
                 statusTone: appState.shortLivedTokenActive ? .healthy : .neutral
             )
 

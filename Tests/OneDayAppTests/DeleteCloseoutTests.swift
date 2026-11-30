@@ -9,9 +9,9 @@ import XCTest
 /// ①共享收口 apply——删除落定后绑定本地线程、共享
 ///   目录行、侧账同拍消失；主线整件保护；删的若是
 ///   当前线程经 drawerDeletedThreadID 通知 ChatView；
-/// ②名单对账 reconcile——存活集之外的自有旁聊绑定
-///   清除（prune/他端删除的残留回收），存活集内、
-///   导入会话绑定、主线绑定一律保留；
+/// ②名单对账 reconcile——服务端是唯一真源：存活集
+///   外一切本地绑定（旁聊/导入/主线）与无绑定幽灵
+///   一律物理清除；合并桶除外；
 /// ③点开 404 防御收口 handleOpenedSessionMissing
 ///   ——目录行与侧账就地清掉。
 /// 「未落定本地不动」由各调用点的 .verified 闸保
@@ -39,6 +39,11 @@ final class DeleteCloseoutTests: XCTestCase {
         try await super.setUp()
         priorMainSessionID = UserDefaults.standard.string(forKey: mainKey)
         appState = AppState()
+        // 服务端真源对账会清死主线绑定：用例间不许串上一条的钦定 id
+        appState.sessionLedger.clearDeadMainBinding(
+            userVisibleReason: "closeout-test-setup"
+        )
+        appState.sessionLedger.clearMainThreadID()
         let schema = Schema([ChatThread.self, ChatEntry.self])
         container = try ModelContainer(
             for: schema,
@@ -198,10 +203,9 @@ final class DeleteCloseoutTests: XCTestCase {
 
     // MARK: - ② 名单对账
 
-    /// 存活集外的自有旁聊绑定被清（他端删/prune 的
-    /// 残留）；存活集内（含已归档段救回的）、导入
-    /// 会话绑定、主线绑定全部保留
-    func testReconcilePurgesOnlyDeadOwnSideChats() throws {
+    /// 服务端真源：存活集外的旁聊 / 导入 / 主线绑定
+    /// 一律物理清除；存活集内（含归档段）保留
+    func testReconcilePurgesEverythingNotOnServer() throws {
         let mainSID = "oneday-main-closeout-reconcile"
         appState.sessionLedger.setMainServerSessionID(mainSID)
         let dead = try makeThread(
@@ -217,6 +221,7 @@ final class DeleteCloseoutTests: XCTestCase {
             sessionID: "tg-imported-session-1"
         )
         let mainThread = try makeThread(sessionID: mainSID)
+        appState.sessionLedger.designateMainThread(mainThread.id)
 
         let purged = DeletedSessionCloseout.reconcileLocalThreads(
             threads: try fetchThreads(),
@@ -228,12 +233,42 @@ final class DeleteCloseoutTests: XCTestCase {
             modelContext: context
         )
 
-        XCTAssertEqual(purged, ["oneday-side-closeout-dead"])
+        XCTAssertEqual(
+            Set(purged),
+            Set([
+                "oneday-side-closeout-dead",
+                "tg-imported-session-1",
+                mainSID,
+            ])
+        )
         XCTAssertFalse(try threadExists(dead.id))
         XCTAssertTrue(try threadExists(live.id))
         XCTAssertTrue(try threadExists(archivedLive.id))
-        XCTAssertTrue(try threadExists(imported.id))
-        XCTAssertTrue(try threadExists(mainThread.id))
+        XCTAssertFalse(try threadExists(imported.id))
+        XCTAssertFalse(try threadExists(mainThread.id))
+        XCTAssertNil(appState.sessionLedger.mainServerSessionID)
+        XCTAssertNil(appState.sessionLedger.mainThreadID)
+    }
+
+    /// 无服务端绑定的幽灵旁聊也清；主线空壳保留
+    func testReconcilePurgesUnboundGhostsKeepsMainShell() throws {
+        let ghost = try makeThread(sessionID: nil)
+        let mainShell = try makeThread(sessionID: nil)
+        appState.sessionLedger.designateMainThread(mainShell.id)
+
+        let purged = DeletedSessionCloseout.reconcileLocalThreads(
+            threads: try fetchThreads(),
+            liveSessionIDs: [],
+            appState: appState,
+            modelContext: context
+        )
+
+        XCTAssertEqual(purged, ["local:\(ghost.id.uuidString)"])
+        XCTAssertFalse(try threadExists(ghost.id))
+        XCTAssertTrue(try threadExists(mainShell.id))
+        XCTAssertEqual(
+            appState.sessionLedger.mainThreadID, mainShell.id
+        )
     }
 
     /// 存活集覆盖全部绑定时对账零动作（名单齐全不

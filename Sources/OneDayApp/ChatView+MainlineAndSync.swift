@@ -151,36 +151,19 @@ extension ChatView {
             )
         }
         do {
-            if seed.isEmpty {
-                if let model {
-                    let created = try await appState.performGateway { client, config, apiKey in
-                        try await client.createLinkedServerSession(
-                            config: config, apiKey: apiKey,
-                            id: desiredID, model: model
-                        )
-                    }
-                    return LinkOutcome(
-                        sessionID: created.id, seedLanded: false,
-                        serverHeldHistory: false
-                    )
-                }
-                let created = try await appState.performGateway { client, config, apiKey in
-                    try await client.createServerSession(
-                        config: config, apiKey: apiKey,
-                        id: desiredID, title: title
-                    )
-                }
-                return LinkOutcome(
-                    sessionID: created.id, seedLanded: false,
-                    serverHeldHistory: false
-                )
-            }
-            try await importSeed(
-                id: desiredID, title: title, model: model,
-                seed: seed, expectedRevision: 0
+            // 统一供给：空/有种子都走 Dashboard import 落行
+            // （HermesSessionProvisioner；不再分叉网关 POST /api/sessions）。
+            try await HermesSessionProvisioner.ensureSessionRow(
+                appState: appState,
+                id: desiredID,
+                title: title,
+                model: model,
+                seed: seed,
+                expectedRevision: 0
             )
             return LinkOutcome(
-                sessionID: desiredID, seedLanded: true,
+                sessionID: desiredID,
+                seedLanded: !seed.isEmpty,
                 serverHeldHistory: false
             )
         } catch {
@@ -278,19 +261,14 @@ extension ChatView {
         id: String, title: String?, model: String?,
         seed: [SeedEntry], expectedRevision: Int
     ) async throws {
-        let body = SideChatLink.importSessionBody(
-            id: id, title: title, model: model, messages: seed,
-            lockUpdatedAt: Date().timeIntervalSince1970
+        try await HermesSessionProvisioner.ensureSessionRow(
+            appState: appState,
+            id: id,
+            title: title,
+            model: model,
+            seed: seed,
+            expectedRevision: expectedRevision
         )
-        try await appState.performAdmin { client, config in
-            try await client.importServerSession(
-                config: config,
-                requestID: SideChatLink.seedRequestID(
-                    sessionID: id, messages: seed
-                ),
-                expectedRevision: expectedRevision, sessionBody: body
-            )
-        }
     }
 
     /// 当前连接配置（链接动作的网关面直发用；未连接
@@ -498,22 +476,15 @@ extension ChatView {
         }
         if existing != nil { return desiredID }
         do {
-            if let model {
-                let created = try await appState.performGateway { client, config, apiKey in
-                    try await client.createLinkedServerSession(
-                        config: config, apiKey: apiKey,
-                        id: desiredID, model: model
-                    )
-                }
-                return created.id
-            }
-            let created = try await appState.performGateway { client, config, apiKey in
-                try await client.createServerSession(
-                    config: config, apiKey: apiKey,
-                    id: desiredID, title: title
-                )
-            }
-            return created.id
+            try await HermesSessionProvisioner.ensureSessionRow(
+                appState: appState,
+                id: desiredID,
+                title: title,
+                model: model,
+                seed: [],
+                expectedRevision: 0
+            )
+            return desiredID
         } catch {
             return nil
         }

@@ -120,7 +120,8 @@ protocol HermesClientProtocol: Sendable {
         config: ServerConfig, apiKey: String, runID: String,
         requestID: String, answer: String, executionGeneration: Int?
     ) async throws
-    /// POST /api/sessions/{id}/fork：在服务端无损克隆分支会话
+    /// 分支克隆：Dashboard 读消息 + import 新会话（cookie）。
+    /// 不走网关 `POST …/fork`（公网常 404）。
     func forkServerSession(
         config: ServerConfig, apiKey: String, id: String, title: String?
     ) async throws -> ServerSession
@@ -250,20 +251,13 @@ protocol HermesClientProtocol: Sendable {
     func serverSessions(config: ServerConfig, limit: Int) async throws -> SessionsPage
     /// GET /api/sessions/{id}
     func serverSession(config: ServerConfig, id: String) async throws -> ServerSession
-    /// 建会话（0.7.0 主线钦定）：id/title 由 App 指定，
-    /// 服务端回执的 id 为准（服务端改派时以回执改存）。
-    /// 0.27.0 送达改路：POST /api/sessions 只存在于
-    /// 网关面（8642），nginx 已为该方法该路径加精确
-    /// 路由——请求必须带 App 既有的 /v1 Bearer 密钥
-    /// （网关面鉴权），不再走 Dashboard cookie 通道
-    /// （旧通道必 405 且曾被静默吞，见串话诊断档）
+    /// 建会话：公网统一 Dashboard `POST /api/sessions/import`
+    /// （cookie）落行；不再打网关 `POST /api/sessions`（Bearer），
+    /// 避免 nginx 把 /api/* 打到面板导致 401/405。
+    /// apiKey 保留协议签名，实现可忽略。
     func createServerSession(config: ServerConfig, apiKey: String, id: String?, title: String?) async throws -> ServerSession
-    /// 建旁聊真会话（0.21.0）：POST /api/sessions 带
-    /// model＋require_model_lock（模型锁＝建时胶囊所
-    /// 选、锁后不许回退）；**不带 title**——服务端两
-    /// 段式标题（derived→llm）须由首轮内容自生，App
-    /// 指定标题会占住标题位、AI 标题回不了流。
-    /// 0.27.0：送达改路同 createServerSession（Bearer）
+    /// 建旁聊真会话：同上，import 落行并可带 model 锁。
+    /// **不带 title**——服务端两段式标题须由首轮内容自生。
     func createLinkedServerSession(config: ServerConfig, apiKey: String, id: String, model: String) async throws -> ServerSession
     /// 种子导入（0.27.0）：POST /api/sessions/import
     /// （Dashboard 面 cookie 通道）一次落会话行＋全
@@ -285,6 +279,10 @@ protocol HermesClientProtocol: Sendable {
     /// 接线程胶囊改选时推一次（口径见 SideChatLink
     /// .needsModelRelock）
     func updateServerSessionModel(config: ServerConfig, id: String, model: String) async throws
+    /// 网关面重锁（Bearer）；公网 nginx 未转时会失败。
+    func updateServerSessionModel(
+        config: ServerConfig, apiKey: String?, id: String, model: String
+    ) async throws
     /// GET /api/sessions/{id}/messages
     func sessionMessages(config: ServerConfig, id: String) async throws -> [SessionMessage]
     /// §237（P6）：GET /api/sessions/{id}/messages
@@ -1625,12 +1623,17 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     func sendJSON(
         config: ServerConfig, path: String, method: String, endpoint: String,
         body: [String: JSONValue]? = nil, timeout: TimeInterval? = nil,
-        query: [URLQueryItem] = []
+        query: [URLQueryItem] = [], bearer: String? = nil
     ) async throws {
         var request = URLRequest(url: url(config: config, path: path, query: query))
         request.httpMethod = method
         if let timeout {
             request.timeoutInterval = timeout
+        }
+        if let bearer, !bearer.isEmpty {
+            request.setValue(
+                "Bearer \(bearer)", forHTTPHeaderField: "Authorization"
+            )
         }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1792,6 +1795,11 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
 
     func models(config: ServerConfig, apiKey: String) async throws -> [String] {
         var request = URLRequest(url: config.endpoint("/v1/models"))
+        // 鉴权探活禁止吃缓存：否则旧 200 会把坏钥判成仍有效，
+        // 进而把 /v1/runs 真 401 误映射成 gateway_route_rejected。
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         let (data, http) = try await dataRequest(request)
         switch http.statusCode {
@@ -2018,16 +2026,50 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             // 变，无能力探测开关
             "client_message_id": idempotencyKey,
         ]
-        // 逐请求切上游与 chat 通道同口径（§15）：清单
-        // 内模型带 provider=custom 才按名落上游渠道
-        if let provider {
-            payload["provider"] = provider
+        // Hermes `_request_agent_overrides`：显式 provider 会当真上游渠道解析。
+        // OneDay UI 的 "custom" 只表示「经网关」，不是真实 provider——带上去会在
+        // /v1/runs 准入里炸掉（常见表现：HTTP 500 / storage 类错误）。
+        // 仅透传真实渠道（如 custom:xxx / moa / deepseek 等）。
+        let wireProvider: String? = {
+            guard let provider else { return nil }
+            let trimmed = provider.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Hermes 的 "custom" = OpenAI 兼容自定义端点渠道；
+            // OneDay 网关组的 "custom" = UI「经网关」、应按 model 走网关默认路由。
+            // 裸 custom 必须剥离，否则 `_request_agent_overrides` 会当真 provider 解析。
+            if trimmed.isEmpty || trimmed == "custom" {
+                return nil
+            }
+            return trimmed
+        }()
+        if let wireProvider {
+            payload["provider"] = wireProvider
         }
         request.httpBody = try JSONSerialization.data(
             withJSONObject: payload
         )
+        let keyHint = apiKey.count <= 8
+            ? apiKey
+            : "\(apiKey.prefix(4))…\(apiKey.suffix(4))"
+        let inputHint: String = {
+            switch input {
+            case .text(let text):
+                return "text[\(min(text.count, 80))]"
+            case .message:
+                return "message"
+            }
+        }()
+        ChatDiagTrace.record(
+            "POST /v1/runs session=\(sessionID) model=\(model) "
+                + "provider=\(wireProvider ?? "nil") input=\(inputHint) key=\(keyHint)"
+        )
         let (data, http) = try await dataRequest(request)
+        let bodyText = String(data: data, encoding: .utf8) ?? ""
         guard (200...299).contains(http.statusCode) else {
+            let snippet = String(bodyText.prefix(600))
+            ChatDiagTrace.record(
+                "发送失败 HTTP \(http.statusCode) model=\(model) "
+                    + "provider=\(wireProvider ?? "nil") session=\(sessionID) \(snippet)"
+            )
             let mapped = HermesError.fromChatHTTPResponse(
                 endpoint: L10n.string("发送接口"),
                 status: http.statusCode,
@@ -2037,13 +2079,33 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             if case .apiKeyRejected = mapped {
                 OneDayNetworkTransport.shared.notifyGatewayAuthRejected(endpoint: "/v1/runs")
             }
+            // 5xx 且无结构化码时，把响应体摘要塞进 serverError.code，
+            // 让横幅「详情」能直接看到 Hermes 原文（用户主文案仍是人话）。
+            if case .unexpectedStatus(let endpoint, let status) = mapped,
+               (500...599).contains(status) {
+                let bodyHint = HermesErrorCodeCatalog.extractMessage(from: data)
+                    ?? String(snippet.prefix(160))
+                let code = bodyHint.isEmpty
+                    ? "http_\(status)"
+                    : String(bodyHint.prefix(160))
+                throw HermesError.serverError(
+                    endpoint: endpoint, status: status, code: code
+                )
+            }
             throw mapped
         }
         do {
-            return try decoder.decode(
+            let decoded = try decoder.decode(
                 RunSubmitResponse.self, from: data
             )
+            ChatDiagTrace.record(
+                "发送成功 HTTP \(http.statusCode) run_id=\(decoded.runID) "
+                    + "status=\(decoded.statusRaw)"
+            )
+            return decoded
         } catch {
+            let snippet = String(bodyText.prefix(400))
+            ChatDiagTrace.record("发送响应解码失败 HTTP \(http.statusCode) \(snippet)")
             throw HermesError.decodingFailed(endpoint: L10n.string("发送接口"))
         }
     }
@@ -2416,20 +2478,39 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     func forkServerSession(
         config: ServerConfig, apiKey: String, id: String, title: String?
     ) async throws -> ServerSession {
-        var body: [String: JSONValue] = [:]
-        if let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !trimmed.isEmpty {
-            body["title"] = .string(trimmed)
-        }
-        let created: CreatedSession = try await sendJSONDecoding(
-            config: config,
-            path: "/api/sessions/\(id)/fork",
-            method: "POST",
-            endpoint: L10n.string("会话分支接口"),
-            body: body,
-            bearer: apiKey
+        // 网关 `POST …/fork`（Bearer）在公网 nginx 常 404。
+        // 统一：Dashboard GET 消息 → import 新会话（cookie）。
+        _ = apiKey
+        let messages = try await sessionMessages(config: config, id: id)
+        let source = try? await serverSession(config: config, id: id)
+        let seeds = SideChatLink.seedTranscript(
+            from: messages.map {
+                SeedEntry(
+                    role: $0.role,
+                    content: $0.content,
+                    timestamp: $0.timestamp
+                )
+            }
         )
-        return created.session
+        let newID = "oneday-fork-\(UUID().uuidString.lowercased())"
+        let forkTitle = title
+            ?? source?.serverTitle.map { "\($0)（分支）" }
+        let body = SideChatLink.importSessionBody(
+            id: newID,
+            title: forkTitle,
+            model: source?.model,
+            messages: seeds,
+            lockUpdatedAt: Date().timeIntervalSince1970
+        )
+        try await importServerSession(
+            config: config,
+            requestID: SideChatLink.seedRequestID(
+                sessionID: newID, messages: seeds
+            ),
+            expectedRevision: 0,
+            sessionBody: body
+        )
+        return try await serverSession(config: config, id: newID)
     }
 
     func uploadCrashReports(

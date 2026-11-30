@@ -478,11 +478,11 @@ public enum SelfCheckFailure: Equatable, Sendable {
     /// 本机未配置密钥、带鉴权的探针无从发
     case missingCredentials
 
-    /// 人话原因（行内呈现）
+    /// 人话原因（行内呈现）——密码权威：不对用户说「密钥」
     public var reasonText: String {
         switch self {
         case .unauthorized:
-            return "密钥被服务器拒绝"
+            return "登录凭证被服务器拒绝"
         case .httpStatus(let status):
             return "服务器回码 \(status)"
         case .serverCode(let code):
@@ -492,7 +492,7 @@ public enum SelfCheckFailure: Equatable, Sendable {
         case .decoding:
             return "服务器回文读不懂"
         case .missingCredentials:
-            return "未配置密钥"
+            return "还没登录"
         }
     }
 }
@@ -672,22 +672,22 @@ public enum SelfCheckReportBuilder {
         switch capabilities {
         case .success:
             rows.append(SelfCheckRow(
-                id: "credential", title: "密钥", status: .ok,
+                id: "credential", title: "登录", status: .ok,
                 value: "有效"
             ))
         case .failure(.missingCredentials):
             rows.append(SelfCheckRow(
-                id: "credential", title: "密钥", status: .unprobed,
-                reason: "未配置密钥，这一面没探"
+                id: "credential", title: "登录", status: .unprobed,
+                reason: "还没登录，这一面没探"
             ))
         case .failure(let failure):
             rows.append(SelfCheckRow(
-                id: "credential", title: "密钥", status: .warn,
+                id: "credential", title: "登录", status: .warn,
                 reason: failure.reasonText
             ))
         case .notAttempted:
             rows.append(SelfCheckRow(
-                id: "credential", title: "密钥", status: .unprobed
+                id: "credential", title: "登录", status: .unprobed
             ))
         }
 
@@ -1020,7 +1020,7 @@ public enum SelfCheckReportBuilder {
         case .failure(.missingCredentials):
             rows.append(SelfCheckRow(
                 id: "extApprovals", title: "待批查询", status: .unprobed,
-                reason: "未配置密钥，这一面没探"
+                reason: "还没登录，这一面没探"
             ))
         case .failure(let failure):
             rows.append(SelfCheckRow(
@@ -1060,7 +1060,7 @@ public enum SelfCheckReportBuilder {
         case .failure(.missingCredentials):
             rows.append(SelfCheckRow(
                 id: "extGrants", title: "命令授权账本", status: .unprobed,
-                reason: "未配置密钥，这一面没探"
+                reason: "还没登录，这一面没探"
             ))
         case .failure(let failure):
             rows.append(SelfCheckRow(

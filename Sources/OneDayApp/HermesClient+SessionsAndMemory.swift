@@ -362,29 +362,44 @@ extension HermesClient {
     }
 
     func createServerSession(config: ServerConfig, apiKey: String, id: String?, title: String?) async throws -> ServerSession {
-        // 0.27.0：网关面 Bearer 送达（见协议注）；请求
-        // 体组装走 Core 纯函数（单测把守形态）
-        let created: CreatedSession = try await sendJSONDecoding(
-            config: config, path: "/api/sessions", method: "POST",
-            endpoint: L10n.string("服务端会话创建"),
-            body: SideChatLink.createSessionBody(id: id, title: title),
-            bearer: apiKey
+        // 公网 nginx 下 Gateway `POST /api/sessions`（Bearer）常不可达
+        // （打到 Dashboard → 405/401）。统一走 Dashboard import（cookie）。
+        // apiKey 保留协议签名，落行不再依赖 Bearer。
+        _ = apiKey
+        let sessionID = (id?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : $0 }
+            ?? "oneday-main-\(UUID().uuidString.lowercased())"
+        let body = SideChatLink.importSessionBody(
+            id: sessionID, title: title, model: nil, messages: [],
+            lockUpdatedAt: Date().timeIntervalSince1970
         )
-        return created.session
+        try await importServerSession(
+            config: config,
+            requestID: SideChatLink.seedRequestID(
+                sessionID: sessionID, messages: []
+            ),
+            expectedRevision: 0,
+            sessionBody: body
+        )
+        return try await serverSession(config: config, id: sessionID)
     }
 
     func createLinkedServerSession(config: ServerConfig, apiKey: String, id: String, model: String) async throws -> ServerSession {
-        // 0.21.0：研究档实测链口径——建会话带 model＋
-        // require_model_lock:true 得确认锁（route 无法
-        // 落锁时服务端 409 拒、不会静默兜底）；title
-        // 不带（见协议注）。0.27.0：网关面 Bearer 送达
-        let created: CreatedSession = try await sendJSONDecoding(
-            config: config, path: "/api/sessions", method: "POST",
-            endpoint: L10n.string("旁聊会话创建"),
-            body: SideChatLink.linkedCreateSessionBody(id: id, model: model),
-            bearer: apiKey
+        // 旁聊：同上，Dashboard import 落行＋model 锁；不打网关 POST。
+        _ = apiKey
+        let body = SideChatLink.importSessionBody(
+            id: id, title: nil, model: model, messages: [],
+            lockUpdatedAt: Date().timeIntervalSince1970
         )
-        return created.session
+        try await importServerSession(
+            config: config,
+            requestID: SideChatLink.seedRequestID(
+                sessionID: id, messages: []
+            ),
+            expectedRevision: 0,
+            sessionBody: body
+        )
+        return try await serverSession(config: config, id: id)
     }
 
     func importServerSession(
@@ -407,9 +422,23 @@ extension HermesClient {
     }
 
     func updateServerSessionModel(config: ServerConfig, id: String, model: String) async throws {
+        try await updateServerSessionModel(
+            config: config, apiKey: nil, id: id, model: model
+        )
+    }
+
+    func updateServerSessionModel(
+        config: ServerConfig, apiKey: String?, id: String, model: String
+    ) async throws {
+        // Hermes：POST /api/sessions/{id}/model 在网关面（Bearer）；
+        // 公网 nginx 未转时会失败——调用方（Provisioner）已软失败。
         try await sendJSON(
-            config: config, path: "/api/sessions/\(id)/model", method: "POST",
-            endpoint: L10n.string("会话模型切换"), body: ["model": .string(model)]
+            config: config,
+            path: "/api/sessions/\(id)/model",
+            method: "POST",
+            endpoint: L10n.string("会话模型切换"),
+            body: ["model": .string(model)],
+            bearer: apiKey
         )
     }
 

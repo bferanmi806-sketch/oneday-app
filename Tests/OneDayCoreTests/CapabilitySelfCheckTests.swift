@@ -351,7 +351,7 @@ final class CapabilitySelfCheckTests: XCTestCase {
         )
         let credential = row(report, "credential")
         XCTAssertEqual(credential.status, .warn)
-        XCTAssertEqual(credential.reason, "密钥被服务器拒绝")
+        XCTAssertEqual(credential.reason, "登录凭证被服务器拒绝")
         // 能力面没拿到：整组未探，不许推成正常/未开放
         XCTAssertEqual(row(report, "feature-skills_api").status, .unprobed)
         XCTAssertEqual(row(report, "endpointIntegrity").status, .unprobed)

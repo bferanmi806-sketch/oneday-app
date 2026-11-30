@@ -1599,20 +1599,23 @@ struct ChatView: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if appState.hasSavedPassword {
-                        Button("自动同步") {
-                            Haptics.selection()
-                            Task {
-                                let ok = await appState.verifyGatewayReadinessIfNeeded(force: true)
-                                if ok {
-                                    showNotice("已自动同步最新服务器密钥，正在重发消息")
-                                    drainOutboxIfNeeded()
-                                }
+                    Button(appState.hasSavedPassword ? "重新登录" : "输入密码") {
+                        Haptics.selection()
+                        Task {
+                            if await appState.ensureGatewayKeyReadyForSend() != nil {
+                                showNotice(PasswordAuthority.autoRecoveredNotice(
+                                    hasSavedPassword: appState.hasSavedPassword
+                                ))
+                                drainOutboxIfNeeded()
+                                return
                             }
+                            // 密码模式也要能进服务器页重输密码；无密码同理
+                            appState.router.pendingSettingsRoute = .serverDetail
+                            appState.router.settingsSheetRequested = true
                         }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.primary)
                     Button("去修复") {
                         Haptics.selection()
                         appState.router.pendingSettingsRoute = .serverDetail
@@ -1648,6 +1651,16 @@ struct ChatView: View {
             }
         }
         .padding(.top, nativeFedTopInset + 6)
+        // 横幅一出现立刻静默自愈一次（cookie reveal → 密码重登），成功则自动消条并重发
+        .task(id: appState.gatewayAuthIssueMessage) {
+            guard appState.gatewayAuthIssueMessage != nil else { return }
+            if await appState.refreshGatewayAPIKeySilentlyIfPossible() != nil {
+                showNotice(PasswordAuthority.autoRecoveredNotice(
+                    hasSavedPassword: appState.hasSavedPassword
+                ))
+                drainOutboxIfNeeded()
+            }
+        }
         .task(id: errorMessage) {
             guard let currentError = errorMessage else { return }
             try? await Task.sleep(for: .seconds(5))
@@ -2064,7 +2077,16 @@ struct ChatView: View {
         // 立即解锁本线程排空配额并自动踢动提交泵，把之前卡在灰色时钟的消息自动发出去
         .onChange(of: appState.credentialsRecoveredEpoch) {
             launchDrainedThreadIDs.removeAll()
-            Task { drainOutboxIfNeeded() }
+            drainOutboxIfNeeded()
+        }
+        // 对话钥从无到有：即使没走到 noteCredentialsRecovered，也必须重排发件箱
+        // （修：进页时钥为空会把线程记入 launchDrained，之后钥补上却再不 drain）
+        .onChange(of: appState.apiKey ?? "") { oldKey, newKey in
+            let wasEmpty = oldKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let nowReady = !newKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard wasEmpty, nowReady else { return }
+            launchDrainedThreadIDs.removeAll()
+            drainOutboxIfNeeded()
         }
         // 0.36.21：生成结束（流式下降沿）刷新待批——
         // 写入恰在这轮生成里被暂存的概率最高，静默刷
@@ -2173,10 +2195,20 @@ struct ChatView: View {
             // 一次 .task，无线程的空触发不许把额度耗
             // 掉（钉测实证：额度被空触发吃掉后线程打
             // 开再不 drain、泵永不启动）
-            if let thread = currentThread,
-               !launchDrainedThreadIDs.contains(thread.id) {
-                launchDrainedThreadIDs.insert(thread.id)
-                drainOutboxIfNeeded()
+            // 有待发就排；钥从无到有时 onChange(apiKey) 会再排。
+            // 不再「空 drain 也占额度」——缺钥时不记 launchDrained。
+            if let thread = currentThread {
+                let keyReady = !((appState.apiKey ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if keyReady {
+                    if !launchDrainedThreadIDs.contains(thread.id) {
+                        launchDrainedThreadIDs.insert(thread.id)
+                        drainOutboxIfNeeded()
+                    }
+                } else {
+                    // 缺钥：尝试换票后排空（不记额度，避免钥补上后永不 drain）
+                    drainOutboxIfNeeded()
+                }
             }
             // 0.36.21：进/切对话刷新待批（就地卡数据源，
             // 与枢纽共享同一 store）
@@ -4139,6 +4171,11 @@ struct ChatView: View {
             }
         }
         if let hermesError = error as? HermesError {
+            if case .unexpectedStatus(_, let status) = hermesError, status == 404 {
+                return L10n.string(
+                    "当前服务器还不支持回退编辑，对话未改动。请升级 Hermes 后再试。"
+                )
+            }
             return hermesError.userMessage
         }
         return fallback
@@ -4171,8 +4208,7 @@ struct ChatView: View {
               let rowID = entry.serverRowID,
               let sessionID = entry.thread?.serverSessionID
                 ?? currentThread?.serverSessionID,
-              let config = appState.config,
-              let apiKey = appState.apiKey
+              appState.config != nil
         else { return }
         let previous = entry.reactions
         entry.applyReactions(
@@ -4182,25 +4218,23 @@ struct ChatView: View {
             )
         )
         try? modelContext.save()
-        let client = appState.client
         Task { @MainActor in
             do {
-                let update: ReactionUpdate
-                if let emoji {
-                    update = try await client.setReaction(
-                        config: config, apiKey: apiKey,
-                        sessionID: sessionID, rowID: rowID,
-                        emoji: emoji
-                    )
-                } else {
-                    update = try await client.clearReaction(
+                // /v1/reactions 是网关 Bearer 面——走 performGateway 自动换票
+                let update: ReactionUpdate = try await appState.performGateway {
+                    client, config, apiKey in
+                    if let emoji {
+                        return try await client.setReaction(
+                            config: config, apiKey: apiKey,
+                            sessionID: sessionID, rowID: rowID,
+                            emoji: emoji
+                        )
+                    }
+                    return try await client.clearReaction(
                         config: config, apiKey: apiKey,
                         sessionID: sessionID, rowID: rowID
                     )
                 }
-                // 回执覆写自愈：服务端全集为准（乐观
-                // 组装与服务端 Tapback 结果同构、此覆
-                // 写通常同值不落写）
                 entry.applyReactions(update.reactions)
                 try? modelContext.save()
             } catch let error as HermesError {
@@ -6091,17 +6125,72 @@ struct ChatView: View {
                 .foregroundStyle(Palette.inkSecondary)
                 .multilineTextAlignment(.trailing)
             Button {
-                resendFailedEntry(entry)
+                forceRetryOutboxEntry(entry)
             } label: {
                 Text("重新发送")
-                    .font(.caption.weight(.medium))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
+            .buttonStyle(.borderless)
+            Button {
+                forceCancelOutboxEntry(entry)
+            } label: {
+                Text("取消")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.danger)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
         }
         .padding(.top, OneDayMetrics.spacingMicro)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(copy)，点按重新发送")
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(copy)，可重新发送或取消")
+    }
+
+    /// 待发/在途未确认：明示「还没发出去」，提供重试与取消（对齐 iMessage / Slack）
+    @ViewBuilder
+    func pendingStatusRow(
+        for entry: ChatEntry
+    ) -> some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            Text("未发送到服务器")
+                .font(.caption)
+                .foregroundStyle(Palette.inkSecondary)
+            Spacer(minLength: 0)
+            Button {
+                forceRetryOutboxEntry(entry)
+            } label: {
+                Text("重试")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            Button {
+                forceCancelOutboxEntry(entry)
+            } label: {
+                Text("取消")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.danger)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.top, OneDayMetrics.spacingMicro)
+        // 原生列表里要能点到：提高触摸优先级，不被 cell 手势吃掉
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("未发送到服务器，可重试或取消")
     }
 
     @ViewBuilder
@@ -6378,7 +6467,9 @@ struct ChatView: View {
                     }
                     if entry.sendFailed {
                         failedStatusRow(for: entry)
-                            .modifier(messageMenu(for: entry))
+                    } else if entry.isUnconfirmedSend {
+                        // 状态操作条不挂菜单修饰，避免抢点击
+                        pendingStatusRow(for: entry)
                     }
                 }
                 // §265（S3）：整行菜单自此不在行根挂载

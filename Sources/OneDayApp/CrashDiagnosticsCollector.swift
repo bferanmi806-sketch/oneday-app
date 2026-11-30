@@ -36,17 +36,18 @@ final class CrashDiagnosticsCollector: NSObject, MXMetricManagerSubscriber,
     func uploadPendingIfNeeded(appState: AppState) async -> Int {
         guard CrashCollectionFeature.isEnabled(),
               !appState.isDemo,
-              let config = appState.config,
-              let apiKey = appState.apiKey
+              appState.config != nil
         else { return 0 }
         let uploadedKey = "oneday.crash.uploadedRecordIDs"
         var uploaded = Set(UserDefaults.standard.stringArray(forKey: uploadedKey) ?? [])
         let pending = CrashReportStore.shared.all().filter { !uploaded.contains($0.id.uuidString) }
         guard !pending.isEmpty else { return 0 }
         do {
-            let receipt = try await appState.client.uploadCrashReports(
-                config: config, apiKey: apiKey, reports: pending
-            )
+            let receipt = try await appState.performGateway { client, config, apiKey in
+                try await client.uploadCrashReports(
+                    config: config, apiKey: apiKey, reports: pending
+                )
+            }
             for item in pending {
                 uploaded.insert(item.id.uuidString)
             }

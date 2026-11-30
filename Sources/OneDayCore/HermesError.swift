@@ -162,7 +162,7 @@ public enum HermesError: Error, Sendable {
             )
         case .apiKeyRejected:
             return L10n.string(
-                "API 密钥被拒：检查密钥是否填对、是否已被撤销。", locale: locale
+                "登录凭证无效。请到服务器页用面板密码重新登录。", locale: locale
             )
         case .unexpectedStatus:
             // 发送失败机制包（横扫 P5-1 关账）：与
