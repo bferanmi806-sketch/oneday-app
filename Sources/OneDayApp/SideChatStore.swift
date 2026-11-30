@@ -177,8 +177,11 @@ final class SideChatStore {
         posts: [BridgeFeedPost], links: [String: String]
     ) -> Int {
         guard !posts.isEmpty else { return 0 }
+        // id 由数据侧决定：重复 id 保首合并、不许陷阱断言
+        // （点子侧同病已在真机以 EXC_BREAKPOINT 爆过，此处同式）
         let byID = Dictionary(
-            uniqueKeysWithValues: posts.map { ($0.id, $0) }
+            posts.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         var cleared = 0
         for (threadKey, postID) in links {
@@ -223,8 +226,11 @@ final class SideChatStore {
         ideas: [BridgeIdea], links: [String: String]
     ) -> Int {
         guard !ideas.isEmpty else { return 0 }
+        // id 由数据侧决定：INBOX 里显式 id 与行号回退 id 相撞时
+        // 保首合并、不许陷阱断言（285 真机闪退根因，.ips 104347）
         let byID = Dictionary(
-            uniqueKeysWithValues: ideas.map { ($0.id, $0) }
+            ideas.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         var cleared = 0
         for (ideaID, threadKey) in links {

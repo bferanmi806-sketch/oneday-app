@@ -825,6 +825,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                     if title.count > 42 {
                         title = String(title.prefix(40)) + "…"
                     }
+                    title = FeedBriefBoard.displayText(title)
                     body = ([title] + lines.dropFirst())
                         .joined(separator: "\n")
                         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -840,6 +841,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                     body = rest
                 }
             }
+            // 标题与胶囊同口径剥标记（** 等装饰符号不许上屏）
+            title = FeedBriefBoard.displayText(title)
             if title.isEmpty { title = fallbackTitle }
             // 归档/元信息段兜底拦截：标题命中账目关键词的段不成帖
             if Self.briefingMetaKeywords.contains(where: { title.contains($0) }) {
@@ -916,6 +919,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     private static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {
         var result: [BridgeIdea] = []
+        var seenIDs: Set<String> = []
         var currentStatus: IdeaStatus = .pending
         let now = Date().timeIntervalSince1970
         let lines = content.components(separatedBy: .newlines)
@@ -1034,6 +1038,21 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 }
             }
             let detail = detailParts.joined(separator: "｜")
+
+            // id 唯一性兜底：显式 id 与行号回退 id 会相撞（真实数据：
+            // 存量显式 idea-line-7 与新行回退 idea-line-7），撞车时
+            // 后来者按行号加后缀定版、首 occurrence 保原 id，与清扫侧
+            // 保首口径一致；id 重复会让下游 uniqueKeysWithValues 断言闪退
+            if seenIDs.contains(itemID) {
+                var candidate = "\(itemID)-\(index)"
+                var suffix = 2
+                while seenIDs.contains(candidate) {
+                    candidate = "\(itemID)-\(index)-\(suffix)"
+                    suffix += 1
+                }
+                itemID = candidate
+            }
+            seenIDs.insert(itemID)
 
             result.append(BridgeIdea(
                 id: itemID,
