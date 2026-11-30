@@ -74,7 +74,12 @@ final class StreamingPublishGateTests: XCTestCase {
         var lastCount = gate.publishedText.count
         var steps = 0
         while gate.hasUnpublished, steps < 120 {
-            now += 0.032
+            // 心跳按生产步长 50ms 驱动（ChatView 心跳
+            // 拍实测口径，门槛 32ms 错开一档）：等门槛
+            // 步长是合成时间刀锋——浮点累加可略低于门
+            // 槛回 nil，nil 只是未到拍、积压不丢（分
+            // 诊 G4 改判，2026-11-30）
+            now += 0.05
             let snapshot = gate.tick(now: now)
             XCTAssertNotNil(snapshot)
             let advanced = (snapshot?.count ?? 0) - lastCount
