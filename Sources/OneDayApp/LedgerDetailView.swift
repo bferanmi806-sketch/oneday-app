@@ -109,7 +109,6 @@ struct LedgerDetailView: View {
                             .frame(width: 36, height: 36)
                     }
                     .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
                     .accessibilityLabel("关闭")
                 }
             }
