@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hermes 原生中文技能与全套配置包 v3.7 一键安装脚本
+# Hermes 原生中文技能与全套配置包 v3.8 一键安装脚本
 # 特点：安全幂等，绝不覆盖用户已有的记忆、目标、灵感与偏好文件！
 # 例外：身份/规矩三件（SOUL.md、AGENTS.md、IDENTITY.md）部署时先把已有文件
 # 备份为 <名>.stock-YYYYMMDD 再覆盖——Hermes 首启自带原装 SOUL，只补缺失
@@ -53,7 +53,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "=================================================="
-echo "  Hermes 原生中文技能与常驻配置包 v3.7 安装器"
+echo "  Hermes 原生中文技能与常驻配置包 v3.8 安装器"
 echo "=================================================="
 echo "技能目标目录  ：$TARGET_SKILLS"
 if [ "$SKILLS_ONLY" = false ]; then
