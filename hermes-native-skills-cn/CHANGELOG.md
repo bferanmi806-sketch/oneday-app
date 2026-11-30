@@ -10,6 +10,8 @@
 - **身份/规矩三件改「先备份再覆盖」**：install-to-hermes.sh 对 SOUL.md、AGENTS.md、IDENTITY.md 先把已有文件备份为 `<名>.stock-YYYYMMDD` 再覆盖（Hermes 首启自带原装 SOUL，只补缺失永远装不上本包人格）；其余记忆类模板仍只补缺失。
 - **安装收尾步**：确保数据目录 `.env` 有 `API_SERVER_KEY`（缺失时生成 28 位并提示保存——App 密码登录换钥只认这行）；数据目录 `chmod 0700` 并回读校验（权限过松时 Hermes 以 unsafe_control_permissions 拒绝全部定时任务）；开门所需环境变量（API_SERVER_HOST、面板 basic auth）判定缺失时在结尾打印「开门清单」，不再静默跳过。
 - **目标体系下线**：删除 `skills/goals-tracker` 技能、`standing-context/goals/` 种子与「每周目标与灵感复盘」定时预设；目标统一走 Hermes 原生看板（kanban 插件），包里不再留第二套文件目标账（单一数据源）。定时预设 6 条 → 5 条，技能 9 个 → 8 个。
+- **看板补写操作口径**：AGENTS.md 新增 §6.1——定下长期目标或复杂项目时用看板工具（kanban 系列）建卡（一卡一目标、标题大白话），聊到进展、完成或放弃顺手更新对应卡片；此前包里只有各技能读看板的口径，缺写口径。
+- **交付物落位规矩进常驻本**：AGENTS.md §9.5 补「成品落位」一行——成品文件统一放工作区 `deliverables/` 目录、回复里报清文件名，过程草稿与中间文件不入内。
 - **PROACTIVE_PREFERENCES 模板**：免打扰时段明写「22:30–08:00（默认值，可改）」，不再留空让模型现编。
 - **打包编码修复**：zip 内中文文件名改用 UTF-8 正确写入，QUICKSTART 文件名不再乱码。
 
