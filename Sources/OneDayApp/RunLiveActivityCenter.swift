@@ -145,7 +145,7 @@ final class RunLiveActivityCenter {
         }
     }
 
-    private static func clippedTaskName(_ raw: String) -> String {
+    static func clippedTaskName(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
