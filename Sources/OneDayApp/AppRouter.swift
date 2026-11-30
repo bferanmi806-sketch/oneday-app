@@ -141,6 +141,8 @@ enum SettingsRoute: Hashable {
     case messagingChannels
     /// 快速部署配置包（一键写入中文技能、人格模板与定时任务）
     case quickDeploy
+    /// 原生应用内意见反馈（支持携带预设分类直达）
+    case feedback(FeedbackCategory)
 }
 
 /// 目的地 → 设置路由映射（原 SettingsView 内私有，
@@ -457,4 +459,10 @@ final class AppRouter {
     /// 抽屉刚删掉的线程 id（DrawerView 写，ChatView 若
     /// 正显示该线程则置空 currentThreadID 并清零）
     var drawerDeletedThreadID: UUID?
+    /// 首次登录引导完成后的「初次见面」首聊惊艳请求：
+    /// ConnectView 完成模型配置实测与权限预热后置位，
+    /// ChatView 消费后自动新建独立旁聊并直接呈现预热好的首轮问候（或无缝接管流式生成），随即清零。
+    var pendingFirstWowOnboarding = false
+    /// 首次引导收尾阶段后台预热生成的「初次见面」开场白（有值则进页 0ms 秒出，无值则回落实时流式生成）
+    var pendingFirstWowPrefetchedReply: String?
 }

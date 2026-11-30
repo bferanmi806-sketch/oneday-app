@@ -89,6 +89,21 @@ final class OutboxRetryStore {
         persist()
     }
 
+    /// 凭据恢复后清除所有因鉴权失效（authRejected）被钉死的重试记录，
+    /// 让提交泵可以立即自动重发之前因 401 卡住的消息（大厂事件驱动发件箱口径）。
+    @discardableResult
+    func clearAuthRejectedRecords() -> Int {
+        let keys = records.compactMap { key, record in
+            record.lastFailureKind == .authRejected ? key : nil
+        }
+        guard !keys.isEmpty else { return 0 }
+        for key in keys {
+            records.removeValue(forKey: key)
+        }
+        persist()
+        return keys.count
+    }
+
     /// 清残账：id 不在现存条目集里的记录整批删除
     func prune(validEntryIDs: Set<String>) {
         let stale = records.keys.filter {
@@ -99,6 +114,12 @@ final class OutboxRetryStore {
             records.removeValue(forKey: key)
         }
         persist()
+    }
+
+    /// 切换服务器时清空上一台服务器的发件箱重试记账（同服重登不调用）
+    func resetForServerSwitch() {
+        records = [:]
+        defaults?.removeObject(forKey: Key.records)
     }
 
     private func persist() {

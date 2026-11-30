@@ -56,8 +56,25 @@ struct PairingManagementView: View {
 
     private var serverBase: String? { appState.config?.baseString }
 
+    private var pairingStatusSummary: (text: String, tone: SettingsStatusTone)? {
+        guard case .ready(let resp) = store.state else { return nil }
+        if !resp.pending.isEmpty {
+            return ("待批 \(resp.pending.count)", .warning)
+        }
+        return ("已批 \(resp.approved.count)", resp.approved.isEmpty ? .neutral : .healthy)
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "person.badge.key.fill",
+                tint: Color(hex: 0x5856D6),
+                title: "平台用户配对",
+                subtitle: "审批来自 Telegram、WhatsApp、飞书等外部消息平台的用户访问申请与白名单。",
+                statusText: pairingStatusSummary?.text,
+                statusTone: pairingStatusSummary?.tone ?? .neutral
+            )
+
             if let note = store.note {
                 Section {
                     Text(note)
@@ -77,7 +94,7 @@ struct PairingManagementView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("设备配对")
+        .navigationTitle("平台用户配对")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await store.load(
@@ -131,30 +148,33 @@ struct PairingManagementView: View {
         switch store.state {
         case .idle, .loading:
             Section {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    ProgressView()
-                    Text("正在读取配对清单…")
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
+                SettingsInlineLoadingRow(message: "正在读取配对清单…")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(settingsRowInsets)
         case .notLoggedIn:
             Section {
-                Text("登录已过期。回到连接页重新登录后，再回来管理配对。")
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                retryRow
+                SettingsEmptyStateCard(
+                    symbol: "person.crop.circle.badge.exclamationmark",
+                    title: "登录已过期",
+                    message: "回到连接页重新登录后，再回来管理配对。",
+                    actionTitle: "重试"
+                ) {
+                    Task { await store.load(operations: operations, serverBase: serverBase) }
+                }
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(settingsRowInsets)
         case .failed(let message):
             Section {
-                Text(message)
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                retryRow
+                SettingsEmptyStateCard(
+                    symbol: "exclamationmark.triangle",
+                    title: "读取失败",
+                    message: message,
+                    actionTitle: "重新加载"
+                ) {
+                    Task { await store.load(operations: operations, serverBase: serverBase) }
+                }
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(settingsRowInsets)
@@ -177,11 +197,22 @@ struct PairingManagementView: View {
 
     @ViewBuilder
     private func readyContent(_ response: PairingListResponse) -> some View {
+        Section {
+            SettingsKPIRow(items: [
+                .init(title: "待批准", value: "\(response.pending.count)", valueColor: response.pending.isEmpty ? Palette.ink : Palette.warningText),
+                .init(title: "已批准", value: "\(response.approved.count)", valueColor: Palette.successText),
+            ])
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(settingsRowInsets)
+
         if response.pending.isEmpty && response.approved.isEmpty {
             Section {
-                Text("还没有消息平台接入；接入 Telegram／WhatsApp 等平台后，在这里批准新用户。")
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                SettingsEmptyStateCard(
+                    symbol: "person.badge.key",
+                    title: "暂无消息平台配对记录",
+                    message: "在「消息渠道」接入 Telegram、WhatsApp 或飞书后，陌生用户首次私聊的申请会出现在这里。"
+                )
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(settingsRowInsets)

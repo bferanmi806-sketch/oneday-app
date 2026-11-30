@@ -224,14 +224,14 @@ final class AgentHubStore {
             return
         }
         grantsState = .loading
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else {
+        guard appState.config != nil else {
             grantsState = .unavailable
             return
         }
         do {
-            let response = try await appState.client
-                .listGrants(config: config, apiKey: apiKey)
+            let response = try await appState.performGateway { client, config, apiKey in
+                try await client.listGrants(config: config, apiKey: apiKey)
+            }
             grantsState = .ready(response)
         } catch {
             grantsState = .unavailable
@@ -244,15 +244,16 @@ final class AgentHubStore {
     func revokeGrant(_ entry: GrantEntry) async {
         guard entry.source == .exec,
               let patternKey = entry.patternKey,
-              let config = appState.config,
-              let apiKey = appState.apiKey else { return }
+              appState.config != nil else { return }
         revokingGrantKeys.insert(entry.grantKey)
         defer { revokingGrantKeys.remove(entry.grantKey) }
         do {
-            _ = try await appState.client.revokeGrant(
-                config: config, apiKey: apiKey,
-                patternKey: patternKey
-            )
+            _ = try await appState.performGateway { client, config, apiKey in
+                try await client.revokeGrant(
+                    config: config, apiKey: apiKey,
+                    patternKey: patternKey
+                )
+            }
             grantsNote = nil
             await loadGrants(force: true)
         } catch {

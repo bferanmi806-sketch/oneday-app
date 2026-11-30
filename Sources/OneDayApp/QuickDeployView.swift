@@ -781,11 +781,11 @@ struct QuickDeployView: View {
     private var heroSubtitle: String {
         switch store.capability {
         case .workspaceOnlyDirectWrite:
-            return "工作区模板与定时任务可一键直写，技能目录因服务器隔离将在上传后引导你由软圆或终端一键收尾。"
+            return "模板与定时可直写；技能目录隔离时会引导收尾。"
         case .disconnected:
-            return "请先连接你的 Hermes 服务器，连接后可一键部署中文技能、人格规矩与定时任务。"
+            return "先连接 Hermes，再一键部署技能、模板与定时任务。"
         default:
-            return "一键将软圆中文技能、人格规矩模板与定时任务部署到当前 Hermes 服务器；已有记忆、目标与点子文件绝不覆盖。"
+            return "一键部署技能、人格模板与定时任务；已有记忆绝不覆盖。"
         }
     }
 
@@ -796,29 +796,36 @@ struct QuickDeployView: View {
             if let error = store.loadError {
                 InlineError(error)
             } else if let pkg = store.package {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "shippingbox.fill")
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                    HStack(spacing: 8) {
+                        SettingsGradientBadge(symbol: "shippingbox.fill", tint: Palette.primary, size: 36)
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(pkg.sourceName)
-                                .font(.rowTitleL)
+                                .font(.rowTitleL.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
-                            Text(pkg.versionLabel)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Palette.primary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Palette.primary.opacity(0.12), in: Capsule())
+                            Text(pkg.formattedSize)
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
-                        Text("\(pkg.skills.count) 本技能 · \(pkg.templateFiles.count) 份模板 · \(pkg.cronPresets.count) 条定时 · \(pkg.formattedSize)")
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(pkg.versionLabel)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.primary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Palette.primary.opacity(0.12), in: Capsule())
                     }
-                    Spacer(minLength: OneDayMetrics.spacingS)
+
+                    HStack(spacing: 0) {
+                        packageKPI(title: "技能", value: "\(pkg.skills.count)")
+                        Divider().frame(height: 28)
+                        packageKPI(title: "模板", value: "\(pkg.templateFiles.count)")
+                        Divider().frame(height: 28)
+                        packageKPI(title: "定时", value: "\(pkg.cronPresets.count)")
+                    }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .padding(.vertical, 8)
             }
 
             Button {
@@ -827,7 +834,7 @@ struct QuickDeployView: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "folder.badge.plus")
-                    Text(store.isCustomPackage ? "更换自定义 ZIP 配置包" : "导入本地自定义 ZIP 配置包")
+                    Text(store.isCustomPackage ? "更换自定义 ZIP" : "导入本地 ZIP")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
@@ -858,8 +865,7 @@ struct QuickDeployView: View {
                 .disabled(store.isDeploying)
             }
 
-            // 档位切换胶囊（与 ConnectorsView / SkillsViews 统一 matchedGeometryEffect 手感）
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
                     ForEach(QuickDeployInstallMode.allCases) { mode in
                         let selected = store.installMode == mode
@@ -895,15 +901,28 @@ struct QuickDeployView: View {
                 Text(store.installMode.tokenHint)
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
                     .contentTransition(.numericText())
                     .animation(.snappy(duration: 0.22), value: store.installMode)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 4)
         } header: {
             SettingsSectionHeader("配置包与安装档位")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private func packageKPI(title: String, value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.title3.weight(.bold).monospacedDigit())
+                .foregroundStyle(Palette.ink)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - 2. 部署内容勾选（透明知情 + 实测差异）
@@ -960,7 +979,7 @@ struct QuickDeployView: View {
         } header: {
             SettingsSectionHeader("部署内容")
         } footer: {
-            Text("安全幂等承诺：SOUL.md、MEMORY.md、goals/INDEX.md、ideas/INBOX.md 等已有文件一律跳过保留；同类定时任务自动去重不重复建。")
+            Text("已有 MEMORY / 目标 / 点子等文件一律跳过；同类定时任务自动去重。")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -999,7 +1018,7 @@ struct QuickDeployView: View {
     private var actionAndProgressSection: some View {
         Section {
             if store.isDeploying || !store.stepStates.isEmpty {
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                VStack(alignment: .leading, spacing: 0) {
                     if store.isDeploying {
                         VStack(alignment: .leading, spacing: 6) {
                             ProgressView(value: store.progressFraction)
@@ -1010,16 +1029,27 @@ struct QuickDeployView: View {
                                 .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
                         }
+                        .padding(.bottom, OneDayMetrics.spacingSM)
                     }
 
-                    ForEach(QuickDeployStepID.allCases) { step in
+                    ForEach(Array(QuickDeployStepID.allCases.enumerated()), id: \.element.id) { index, step in
                         let state = store.stepStates[step] ?? .idle
-                        HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
-                            stepIcon(for: state)
-                                .frame(width: 22, height: 22)
+                        let isLast = index == QuickDeployStepID.allCases.count - 1
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(spacing: 0) {
+                                timelineDot(for: state)
+                                if !isLast {
+                                    Rectangle()
+                                        .fill(Palette.fillTertiary)
+                                        .frame(width: 2)
+                                        .frame(maxHeight: .infinity)
+                                }
+                            }
+                            .frame(width: 18)
+
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(step.title)
-                                    .font(.callout.weight(.medium))
+                                    .font(.callout.weight(.semibold))
                                     .foregroundStyle(Palette.ink)
                                 if let detail = stepDetailText(for: state) {
                                     Text(detail)
@@ -1028,12 +1058,12 @@ struct QuickDeployView: View {
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
-                            Spacer(minLength: 4)
+                            .padding(.bottom, isLast ? 0 : 14)
+                            Spacer(minLength: 0)
                         }
-                        .padding(.vertical, 2)
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
             }
 
             Button {
@@ -1049,15 +1079,47 @@ struct QuickDeployView: View {
                         .font(.body.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
+                .frame(minHeight: 28)
             }
             .buttonStyle(.odPrimary)
             .disabled(!store.canDeploy)
-            .padding(.vertical, 6)
+            .padding(.vertical, 10)
         } header: {
             SettingsSectionHeader("执行与状态")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    @ViewBuilder
+    private func timelineDot(for state: QuickDeployStepState) -> some View {
+        switch state {
+        case .running:
+            ProgressView()
+                .controlSize(.mini)
+                .frame(width: 18, height: 18)
+        case .succeeded:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color(hex: 0x34C759))
+        case .failed:
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.danger)
+        case .warning:
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.warning)
+        case .skipped:
+            Image(systemName: "minus.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.inkMuted)
+        case .idle:
+            Circle()
+                .stroke(Palette.inkMuted.opacity(0.45), lineWidth: 1.5)
+                .frame(width: 14, height: 14)
+                .padding(2)
+        }
     }
 
     private var primaryButtonTitle: String {
@@ -1147,9 +1209,9 @@ struct QuickDeployView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         } header: {
-            SettingsSectionHeader("完成最后一步（技能目录隔离兜底）")
+            SettingsSectionHeader("完成最后一步")
         } footer: {
-            Text("当前服务器的文件接口未开放 skills 目录直写权限，配置包已上传至工作区，可通过以上任一方式完成技能解压。")
+            Text("技能目录不可直写；包已上传，任选一种方式解压安装。")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -1168,7 +1230,7 @@ struct QuickDeployView: View {
                         Text("新开对话，初始化个人偏好")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
-                        Text("技能与规矩在新会话中生效，让软圆问你 3 个轻问题即可完成破冰")
+                        Text("新会话生效；问 3 个轻问题即可破冰")
                             .font(.rowSubtitle)
                             .foregroundStyle(Palette.inkSecondary)
                     }

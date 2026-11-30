@@ -2,22 +2,12 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 形象与名称（设置页重塑，DESIGN §164；蓝本＝用户亲
-/// 递原型 identity 页）：身份卡的详情页——大头像 hero
-/// ＋本机资料两入口（更换形象／编辑名称，编辑面本体
-/// 复用 AgentAvatarEditorView／AgentNameEditorView，
-/// 与枢纽头像菜单、设置身份卡共用同一本机档案，不另
-/// 做一套）＋活动两行（最近活动点达聊天、服务器状态
-/// 进当前服务器页）。
-/// 分工：这里管的是只存本机的显示名与形象；决定人设
-/// 的配置档案在「智能体」组，两者互不回写（页脚明示）。
+/// 形象与名称（大厂级 iOS 26 身份详情页）：
+/// 顶部精致身份 Hero 卡（56pt 呼吸头像 + 连接状态胶囊 + 模型风格胶囊 + 服务器身份说明）
+/// + 本机资料管理（30pt 渐变徽标）+ 连接状态与快捷对话入口。
 struct IdentityDetailView: View {
     @Environment(AppState.self) private var appState
-    /// 服务器状态值位（设置页已加载的 status 派生，
-    /// 由 SettingsView 注入；本页不另发请求）
     let serverStatusText: String
-    /// 「最近活动」点达：关设置并切聊天（SettingsView
-    /// 经 onClose＋onRequestChat 组合注入）
     var onOpenChat: (() -> Void)? = nil
 
     @State private var editorSheet: EditorSheet?
@@ -25,6 +15,13 @@ struct IdentityDetailView: View {
     private enum EditorSheet: String, Identifiable {
         case avatar, name
         var id: String { rawValue }
+    }
+
+    private var statusTone: SettingsStatusTone {
+        if appState.config == nil { return .neutral }
+        if serverStatusText == L10n.string("异常") { return .error }
+        if serverStatusText == L10n.string("已连接") { return .healthy }
+        return .neutral
     }
 
     var body: some View {
@@ -51,63 +48,64 @@ struct IdentityDetailView: View {
         }
     }
 
-    // MARK: - Hero
+    // MARK: - 身份头卡
 
-    /// 大头像＋显示名＋身份分工副行：主名走全 App 单
-    /// 一出口（本机覆盖→服务器人设名→回落）；副行明
-    /// 示服务器身份名（无本机覆盖时与主名同值、照显）
-    /// §名下状态行改造（2026-11-27）：名下增连接状态一行
-    /// 身份头（对标大厂）：名字左上、头像右上、状态、
-    /// 风格胶囊、正文提示——与设置根身份卡同叙事
     private var heroSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-                        Text(appState.agentDisplayName)
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
-                        Text(appState.connectionStatus.phaseWord)
-                            .font(.body)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: OneDayMetrics.spacingS)
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                HStack(alignment: .center, spacing: 14) {
                     AgentPresenceAvatar(
                         diameter: 56,
                         motion: .idle
                     )
                     .overlay {
-                        Circle().stroke(Palette.hairline, lineWidth: 0.5)
+                        Circle().stroke(Palette.hairline, lineWidth: 0.75)
                     }
+                    .shadow(color: .black.opacity(0.06), radius: 5, y: 2)
                     .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Text(appState.agentDisplayName)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            SettingsStatusPill(
+                                text: appState.connectionStatus.phaseWord,
+                                tone: statusTone
+                            )
+                        }
+                        Text("服务器身份 · \(appState.identityName ?? AgentName.fallback)")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                 }
 
-                HStack(spacing: OneDayMetrics.spacingXS) {
+                HStack(spacing: 6) {
                     Image(systemName: "sparkles")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.primary)
                     Text(detailStyleLabel)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, OneDayMetrics.spacingSM)
-                .frame(height: 34)
-                .background(Palette.fillTertiary, in: Capsule())
-
-                Text("本机显示名 · 服务器身份 \(appState.identityName ?? AgentName.fallback)")
-                    .font(.meta)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(Palette.primary.opacity(0.10), in: Capsule())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, OneDayMetrics.spacingSM)
+            .padding(.vertical, 10)
             .accessibilityElement(children: .combine)
+        } footer: {
+            Text("这里只修改当前手机上的显示名与头像，不会覆盖服务器人设档案。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     private var detailStyleLabel: String {
@@ -121,92 +119,90 @@ struct IdentityDetailView: View {
     private var localProfileSection: some View {
         Section {
             editorRow(
-                icon: "person.crop.circle", title: "更换形象",
+                icon: "person.crop.circle.fill",
+                color: Color(hex: 0x007AFF),
+                title: "更换形象",
                 subtitle: "预置形象或从相册选择"
             ) { editorSheet = .avatar }
             editorRow(
-                icon: "pencil", title: "编辑名称",
+                icon: "pencil",
+                color: Color(hex: 0x5856D6),
+                title: "编辑名称",
                 subtitle: "最多 20 个字，只影响这台手机"
             ) { editorSheet = .name }
         } header: {
-            sectionHeader("本机资料")
+            SettingsSectionHeader(L10n.string("本机资料"))
         }
         .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     private func editorRow(
-        icon: String, title: String, subtitle: String,
+        icon: String, color: Color, title: String, subtitle: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                rowIcon(icon)
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.string(title))
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Text(L10n.string(subtitle))
-                        .font(.rowSubtitle)
+                        .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.odPressable)
     }
 
-    // MARK: - 连接
+    // MARK: - 连接与对话
 
     private var activitySection: some View {
         Section {
             NavigationLink(value: SettingsRoute.serverDetail) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "server.rack")
+                    SettingsGradientBadge(symbol: "server.rack", tint: Color(hex: 0x3A3A3C), size: 30)
                     Text("服务器状态")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
-                    Text(serverStatusText)
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
+                    SettingsStatusPill(text: serverStatusText, tone: statusTone)
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(minHeight: 54)
                 .contentShape(Rectangle())
+            }
+            if let onOpenChat {
+                Button {
+                    Haptics.selection()
+                    onOpenChat()
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsGradientBadge(symbol: "bubble.left.and.bubble.right.fill", tint: Color(hex: 0x34C759), size: 30)
+                        Text("回到当前对话")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Spacer(minLength: OneDayMetrics.spacingS)
+                        DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
+                    }
+                    .frame(minHeight: 54)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.odPressable)
             }
         } header: {
             SettingsSectionHeader("连接")
         }
         .listRowBackground(Palette.surface)
-        .listRowInsets(rowInsets)
-    }
-
-    // MARK: - 共用件（与设置首页同口径复刻）
-
-    private var rowInsets: EdgeInsets {
-        OneDayMetrics.settingsRowInsets
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(L10n.string(title))
-            .font(.sectionLabel)
-            .foregroundStyle(Palette.inkSecondary)
-            .textCase(nil)
-    }
-
-    private func rowIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(
-                size: FrameworkIcon.settingsGlyphSize,
-                weight: .regular
-            ))
-            .foregroundStyle(Palette.ink)
-            .frame(width: OneDayMetrics.iconSlot, alignment: .center)
-            .accessibilityHidden(true)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 }

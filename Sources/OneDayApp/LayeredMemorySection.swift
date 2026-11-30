@@ -188,12 +188,15 @@ struct LayeredMemorySection: View {
     // MARK: - 数据加载
 
     private func load() async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey,
-              !appState.isDemo
-        else { return }
-        async let fetchedLayers = try? appState.client.memoryLayers(config: config, apiKey: apiKey)
-        async let fetchedInsights = try? appState.client.memoryInsights(config: config, apiKey: apiKey)
+        guard appState.config != nil, !appState.isDemo else { return }
+        async let fetchedLayers: [MemoryLayerSummary]? = try? await appState.performGateway {
+            client, config, apiKey in
+            try await client.memoryLayers(config: config, apiKey: apiKey)
+        }
+        async let fetchedInsights: [MemoryInsightItem]? = try? await appState.performGateway {
+            client, config, apiKey in
+            try await client.memoryInsights(config: config, apiKey: apiKey)
+        }
         let (l, i) = await (fetchedLayers, fetchedInsights)
         if let l { layers = l }
         if let i { insights = i }
@@ -202,23 +205,23 @@ struct LayeredMemorySection: View {
 
     private func performSearch() async {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty,
-              let config = appState.config,
-              let apiKey = appState.apiKey,
-              !appState.isDemo
-        else { return }
+        guard !q.isEmpty, appState.config != nil, !appState.isDemo else { return }
         isSearching = true
         defer {
             isSearching = false
             hasSearched = true
         }
-        if let hits = try? await appState.client.searchLayeredMemory(
-            config: config, apiKey: apiKey, query: q, limit: 20, mode: "hybrid"
-        ) {
+        if let hits = try? await appState.performGateway({ client, config, apiKey in
+            try await client.searchLayeredMemory(
+                config: config, apiKey: apiKey, query: q, limit: 20, mode: "hybrid"
+            )
+        }) {
             searchHits = hits
-        } else if let fallback = try? await appState.client.searchLayeredMemory(
-            config: config, apiKey: apiKey, query: q, limit: 20, mode: "keyword"
-        ) {
+        } else if let fallback = try? await appState.performGateway({ client, config, apiKey in
+            try await client.searchLayeredMemory(
+                config: config, apiKey: apiKey, query: q, limit: 20, mode: "keyword"
+            )
+        }) {
             searchHits = fallback
         }
     }

@@ -345,6 +345,8 @@ struct RootView: View {
     /// 设备会话生命周期驱动（0.34.0）：前台＋已连接
     /// 才注册设备会话，退后台即断开（见 deviceHooks）
     @Environment(\.scenePhase) private var scenePhase
+    /// 登录后会话对账去重键（baseURL#凭据代次），避免回前台重复全量拉
+    @State private var lastSessionReconcileKey: String?
     /// 外观三档（0.4.0，§1.1 AccentTheme 废止后的最小
     /// 改型）：AppearanceView 的 Picker 写同一 AppStorage
     /// 键，根层在此施加 .preferredColorScheme（跟随系统
@@ -403,19 +405,37 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task {
+                    await appState.bootstrapSessionCredentialsIfNeeded()
                     await appState.refreshIdentitySurfaces()
+                    await reconcileSessionsAfterConnectIfNeeded()
                 }
+            } else if newPhase == .background {
+                ChatSaveCoalescer.shared.flushNow(
+                    context: modelContext,
+                    reason: "sceneBackground"
+                )
             }
         }
         .onChange(of: appState.phase == .connected) { _, connected in
             if connected {
+                purgeLocalChatsIfServerSwitched()
                 Task {
                     await appState.refreshIdentitySurfaces()
+                    await reconcileSessionsAfterConnectIfNeeded()
                 }
             }
         }
+        .onChange(of: appState.credentialsRecoveredEpoch) { _, _ in
+            // 密码重登 / 换票成功：服务端可能已重建，立刻对账清幽灵旁聊
+            Task { await reconcileSessionsAfterConnectIfNeeded() }
+        }
+        .onChange(of: appState.pendingServerSwitchPurgeToken) { _, _ in
+            purgeLocalChatsIfServerSwitched()
+        }
         .task {
+            purgeLocalChatsIfServerSwitched()
             await appState.refreshIdentitySurfaces()
+            await reconcileSessionsAfterConnectIfNeeded()
             if DemoMode.current.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }
@@ -428,5 +448,43 @@ struct RootView: View {
         .onOpenURL { url in
             ShortcutCallbackCenter.handle(url: url)
         }
+    }
+
+    /// 切换到不同服务器时在后台 @ModelActor 事务中清空本地 SwiftData 聊天线程与消息，
+    /// 防止跨服务器串数据且不阻塞主线程 UI；同一服务器改密码重登不会触发此清理。
+    private func purgeLocalChatsIfServerSwitched() {
+        guard appState.consumePendingServerSwitchPurge() else { return }
+        lastSessionReconcileKey = nil
+        let container = modelContext.container
+        Task.detached(priority: .userInitiated) {
+            let actor = ChatPersistenceActor(modelContainer: container)
+            do {
+                _ = try await actor.purgeAllThreads()
+            } catch {
+                await MainActor.run {
+                    ChatDiagTrace.record(
+                        "切换服务器后台清理本地会话失败：\(error.localizedDescription)"
+                    )
+                }
+            }
+        }
+    }
+
+    /// 大厂对账：连上同一服务器后，以 `/api/sessions` 名单为准，
+    /// 清掉服务端已不存在的本机幽灵旁聊（数据目录重建后的典型口子）。
+    private func reconcileSessionsAfterConnectIfNeeded() async {
+        guard appState.phase == .connected,
+              !appState.isDemo,
+              let base = appState.config?.baseString
+        else { return }
+        let key = "\(base)#\(appState.credentialsRecoveredEpoch)"
+        guard lastSessionReconcileKey != key else { return }
+        lastSessionReconcileKey = key
+        // 先确保面板 cookie / 网关票可用，再拉名单
+        _ = await appState.bootstrapSessionCredentialsIfNeeded()
+        await appState.sessionLedger.reconcileAfterConnect(
+            appState: appState,
+            modelContext: modelContext
+        )
     }
 }

@@ -162,7 +162,7 @@ public enum HermesError: Error, Sendable {
             )
         case .apiKeyRejected:
             return L10n.string(
-                "API 密钥被拒：检查密钥是否填对、是否已被撤销。", locale: locale
+                "登录凭证无效。请到服务器页用面板密码重新登录。", locale: locale
             )
         case .unexpectedStatus:
             // 发送失败机制包（横扫 P5-1 关账）：与
@@ -325,6 +325,78 @@ public enum HermesError: Error, Sendable {
             return .serverError(endpoint: endpoint, status: status, code: code)
         }
         return .unexpectedStatus(endpoint: endpoint, status: status)
+    }
+
+    /// 聊天/生成接口分层错误分类（严格区分「网关登录失效」与「模型/额度/上游密钥错误」）：
+    /// 先解析响应体中的结构化错误码与上游错误描述，再结合 HTTP 状态码判定：
+    /// 1. 余额/额度不足（402 或 insufficient_quota/billing_exhausted/credit/balance）→ .runBillingExhausted
+    /// 2. 模型不可用或服务商未配置（model_not_found/unknown_model/provider_not_configured）→ 对应结构化 serverError
+    /// 3. 上游模型服务商密钥错误（401/403 且正文指向 provider/upstream）→ upstream_auth_failed（绝不甩锅成登录失效）
+    /// 4. 限流 429 → .rateLimited
+    /// 5. 仅当确属 Hermes 网关自身鉴权拒绝的 401/403 → .apiKeyRejected
+    public static func fromChatHTTPResponse(
+        endpoint: String,
+        status: Int,
+        data: Data,
+        retryAfterSeconds: Double? = nil
+    ) -> HermesError {
+        let code = HermesErrorCodeCatalog.extractCode(from: data)?.lowercased() ?? ""
+        let detailText = HermesErrorCodeCatalog.extractMessage(from: data)?.lowercased() ?? ""
+        let combined = "\(code) \(detailText)"
+
+        // 1. 额度/余额不足优先（覆盖 HTTP 402 以及上游借 400/401/403/429 返回的欠费错误）
+        let billingKeywords = [
+            "insufficient_quota", "quota_exceeded", "billing_exhausted",
+            "insufficient_balance", "payment required", "out of credits",
+            "not enough credits", "credit balance", "exceeded your current quota",
+            "billing_hard_limit", "insufficient funds", "余额不足", "额度不足", "欠费",
+        ]
+        if status == 402 || billingKeywords.contains(where: { combined.contains($0) }) {
+            return .runBillingExhausted
+        }
+
+        // 2. 模型不存在 / 不可用 / 服务商未配置
+        let providerNotConfiguredKeywords = [
+            "provider_not_configured", "no provider configured", "missing provider",
+        ]
+        if providerNotConfiguredKeywords.contains(where: { combined.contains($0) }) {
+            return .serverError(endpoint: endpoint, status: status, code: "provider_not_configured")
+        }
+        let modelNotFoundKeywords = [
+            "model_not_found", "unknown_model", "invalid_model",
+            "model does not exist", "not a valid model", "unsupported model",
+            "no such model", "model is not available", "模型不存在", "模型不可用",
+        ]
+        if modelNotFoundKeywords.contains(where: { combined.contains($0) }) {
+            return .serverError(endpoint: endpoint, status: status, code: "model_not_found")
+        }
+
+        // 3. 429 限流
+        if status == 429 {
+            return .rateLimited(retryAfterSeconds: retryAfterSeconds)
+        }
+
+        // 4. 401 / 403 精细分流：区分上游模型商 API Key 失效 vs Hermes 自身网关登录失效
+        if status == 401 || status == 403 {
+            let upstreamAuthKeywords = [
+                "upstream", "provider", "openai", "anthropic", "openrouter",
+                "deepseek", "gemini", "google", "dashscope", "zhipu", "moonshot",
+                "minimax", "groq", "together", "fireworks", "mistral", "xai",
+                "incorrect api key", "invalid_api_key", "invalid x-api-key",
+                "authentication_error", "account is not active", "permission_error",
+            ]
+            if upstreamAuthKeywords.contains(where: { combined.contains($0) }) {
+                return .serverError(endpoint: endpoint, status: status, code: "upstream_auth_failed")
+            }
+            return .apiKeyRejected
+        }
+
+        return fromHTTPResponse(
+            endpoint: endpoint,
+            status: status,
+            data: data,
+            retryAfterSeconds: retryAfterSeconds
+        )
     }
 
     /// URLError → 失败分型（0.20.0）：分型表收进 Core
@@ -510,6 +582,40 @@ public enum HermesErrorCodeCatalog {
         return nil
     }
 
+    /// 从非 2xx 响应体中提取错误描述文本（供聊天分层错误分类区分欠费/模型/上游密钥错误）
+    public static func extractMessage(from data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        if let object = try? JSONSerialization.jsonObject(with: data),
+           let dict = object as? [String: Any] {
+            var parts: [String] = []
+            if let errorObj = dict["error"] as? [String: Any] {
+                if let msg = errorObj["message"] as? String, !msg.isEmpty {
+                    parts.append(msg)
+                }
+                if let type = errorObj["type"] as? String, !type.isEmpty {
+                    parts.append(type)
+                }
+            } else if let errorStr = dict["error"] as? String, !errorStr.isEmpty {
+                parts.append(errorStr)
+            }
+            if let detail = dict["detail"] as? String, !detail.isEmpty {
+                parts.append(detail)
+            }
+            if let message = dict["message"] as? String, !message.isEmpty {
+                parts.append(message)
+            }
+            if !parts.isEmpty {
+                return parts.joined(separator: " ")
+            }
+        }
+        if let raw = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            return String(raw.prefix(500))
+        }
+        return nil
+    }
+
     private static func isValidCode(_ code: String) -> Bool {
         !code.isEmpty
             && code.count <= 64
@@ -551,6 +657,8 @@ public enum HermesErrorCodeCatalog {
             return L10n.string("所选模型在服务端不可用，请切换其他模型。", locale: locale)
         case "provider_not_configured":
             return L10n.string("对应的模型服务商尚未配置，请先在设置中完成配置。", locale: locale)
+        case "upstream_auth_failed":
+            return L10n.string("模型服务商的 API 密钥无效、已过期或无权限，请前往「设置 → 模型」检查服务商密钥。", locale: locale)
         case "file_too_large", "payload_too_large":
             return L10n.string("文件体积超过服务端限制，请压缩后再试。", locale: locale)
         case "invalid_path":

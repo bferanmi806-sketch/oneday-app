@@ -20,8 +20,29 @@ final class GoalsStore {
         case ready
     }
 
+    /// 数据源双模协商态：优先直连 Hermes 官方看板（`/api/plugins/kanban/*`），
+    /// 服务端未开启看板插件时自动无感回落工作区 `goals/INDEX.md`。
+    enum DataSourceMode: Equatable {
+        case unknown
+        case kanban(board: String)
+        case markdown
+    }
+
     private(set) var loadState: LoadState = .loading
+    private(set) var dataSourceMode: DataSourceMode = .unknown
+    private(set) var availableBoards: [String] = []
+    private(set) var activeBoardSlug: String = KanbanContract.boardSlug
+    private(set) var kanbanTasksByID: [String: KanbanTask] = [:]
     private(set) var goals: [BridgeGoal] = []
+
+    var isKanbanBacked: Bool {
+        if case .kanban = dataSourceMode { return true }
+        return false
+    }
+
+    func kanbanTask(id: String) -> KanbanTask? {
+        kanbanTasksByID[id]
+    }
     /// 正在执行写动作的目标 id（只禁用当前行）
     private(set) var actingIDs: Set<String> = []
     /// 行内提示（未确认/失败的人话，不弹模态）
@@ -70,7 +91,15 @@ final class GoalsStore {
         GoalBoard.children(of: goalID, in: goals)
     }
 
-    // MARK: - 加载
+    // MARK: - 加载（Hermes 官方看板优先 ＋ Markdown 自动兜底）
+
+    /// 切换多看板（服务端存在多个看板时由目标页头极简胶囊触发）
+    func selectBoard(_ slug: String, appState: AppState) async {
+        guard slug != activeBoardSlug else { return }
+        activeBoardSlug = slug
+        dataSourceMode = .kanban(board: slug)
+        await load(appState: appState, now: Date())
+    }
 
     /// 读触发入口（§367 新鲜度门）：TTL 内且配置没变
     /// 直接用已载数据、零请求；首载/过期/换服务器才
@@ -96,10 +125,16 @@ final class GoalsStore {
         }
         loadInFlight = true
         defer { loadInFlight = false }
+
+        if !appState.isDemo, await tryLoadFromKanban(appState: appState, now: now) {
+            return
+        }
+
         do {
-            installLoadedGoals(
-                try await client.goals(config: config)
-            )
+            let loaded = try await client.goals(config: config)
+            dataSourceMode = .markdown
+            kanbanTasksByID = [:]
+            installLoadedGoals(loaded)
             loadState = .ready
             freshness.stamp(configKey: config.baseString, now: now)
             await refreshUngrouped(appState: appState)
@@ -112,13 +147,141 @@ final class GoalsStore {
         }
     }
 
+    /// 尝试从 Hermes 官方看板插件拉取任务并投影为目标列表；未开启看板插件时返回 false 触发无感回落
+    private func tryLoadFromKanban(appState: AppState, now: Date) async -> Bool {
+        guard let config = appState.config else { return false }
+        do {
+            let boards = try await appState.performAdmin { client, cfg in
+                try await client.kanbanBoards(config: cfg)
+            }
+            availableBoards = boards
+            let targetBoard: String
+            if boards.contains(activeBoardSlug) {
+                targetBoard = activeBoardSlug
+            } else if boards.contains(KanbanContract.boardSlug) {
+                targetBoard = KanbanContract.boardSlug
+            } else if let first = boards.first {
+                targetBoard = first
+            } else {
+                targetBoard = KanbanContract.boardSlug
+            }
+            let snapshot = try await appState.performAdmin { client, cfg in
+                try await client.kanbanBoard(config: cfg, board: targetBoard)
+            }
+            activeBoardSlug = targetBoard
+            dataSourceMode = .kanban(board: targetBoard)
+            installKanbanSnapshot(snapshot)
+            loadState = .ready
+            freshness.stamp(configKey: config.baseString, now: now)
+            return true
+        } catch {
+            if case .kanban = dataSourceMode, loadState == .ready {
+                return true
+            }
+            return false
+        }
+    }
+
+    private func installKanbanSnapshot(_ snapshot: KanbanBoardSnapshot) {
+        kanbanTasksByID = Dictionary(
+            uniqueKeysWithValues: snapshot.tasks.map { ($0.id, $0) }
+        )
+        let projected = snapshot.tasks.map(Self.projectKanbanTask)
+        installLoadedGoals(projected)
+    }
+
+    /// 将 Hermes 官方看板任务 1:1 投影为现有极简目标模型（样式零破坏，直接获得真实执行态）
+    private static func projectKanbanTask(_ task: KanbanTask) -> BridgeGoal {
+        let lowerStatus = task.status.lowercased()
+        let isDone = lowerStatus == "done" || lowerStatus == "completed"
+        let created = (task.createdAt ?? Date()).timeIntervalSince1970
+        let updated = (task.completedAt ?? task.startedAt ?? task.createdAt ?? Date()).timeIntervalSince1970
+        let activityState: GoalActivityState
+        let activityLabel: String
+        switch lowerStatus {
+        case "running", "in_progress":
+            activityState = .running
+            activityLabel = "智能体正在执行中"
+        case "blocked":
+            activityState = .blocked
+            activityLabel = task.blockReason?.isEmpty == false
+                ? "卡住了：\(task.blockReason!)"
+                : "卡住了，需要你回复推进"
+        case "review":
+            activityState = .waiting
+            activityLabel = "待你验收确认"
+        case "ready", "scheduled", "todo", "triage":
+            activityState = .waiting
+            activityLabel = "等待智能体认领执行"
+        default:
+            activityState = .idle
+            activityLabel = isDone ? "已完成" : "空闲"
+        }
+        let summaryText = (task.latestSummary ?? task.result ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let latestProgress = summaryText.isEmpty
+            ? nil
+            : BridgeGoalActivity.LatestProgress(text: summaryText, at: updated)
+        let latestEntry = summaryText.isEmpty
+            ? nil
+            : BridgeGoalEntry(
+                id: "kanban-summary-\(task.id)",
+                goalId: task.id,
+                body: summaryText,
+                source: .agent,
+                createdAt: updated
+            )
+        let activity = BridgeGoalActivity(
+            state: activityState,
+            label: activityLabel,
+            since: task.startedAt?.timeIntervalSince1970,
+            focusTask: BridgeGoalActivity.FocusTask(
+                id: task.id,
+                title: task.title,
+                status: task.status
+            ),
+            runningCount: activityState == .running ? 1 : 0,
+            blockedCount: activityState == .blocked ? 1 : 0,
+            failedCount: task.consecutiveFailures > 0 ? 1 : 0,
+            waitingCount: activityState == .waiting ? 1 : 0,
+            doneCount: isDone ? 1 : 0,
+            linkedCount: 1,
+            latestProgress: latestProgress,
+            lastActivityAt: updated,
+            polledAt: Date().timeIntervalSince1970
+        )
+        let fp = "\(task.status)|\(Int(updated))|\(summaryText.hashValue)|\(task.currentRunId ?? 0)"
+        return BridgeGoal(
+            id: task.id,
+            title: task.title,
+            note: task.body,
+            entriesFingerprint: fp,
+            createdAt: created,
+            updatedAt: updated,
+            status: isDone ? .completed : .active,
+            completedAt: isDone ? (task.completedAt?.timeIntervalSince1970 ?? updated) : nil,
+            parentId: nil,
+            source: .manual,
+            category: nil,
+            latestEntry: latestEntry,
+            activity: activity
+        )
+    }
+
     /// 静默回读（写动作确认专用）：失败不翻态、不动旧数
     private func refetch(appState: AppState) async {
         guard let config = appState.config else { return }
+        if case .kanban(let board) = dataSourceMode {
+            if let snapshot = try? await appState.performAdmin({ client, cfg in
+                try await client.kanbanBoard(config: cfg, board: board)
+            }) {
+                installKanbanSnapshot(snapshot)
+                freshness.stamp(configKey: config.baseString, now: Date())
+            }
+            return
+        }
         if let fetched = try? await client.goals(config: config) {
             installLoadedGoals(fetched)
-            // 写后回读即全量现值：落账新鲜度（回读本身
-            // 不经门、不许被门跳过，§367.4）
             freshness.stamp(
                 configKey: config.baseString, now: Date()
             )
@@ -138,16 +301,28 @@ final class GoalsStore {
     /// 上次装载名单的条目指纹集（G-3a 在面重验的比对底）
     private(set) var goalFingerprints: [String: String] = [:]
 
-    /// G-3a（2026-11-24）在面指纹重验：目标面可见期间
-    /// 视图每 30 秒调一次——拉一遍目标列表与指纹集比
-    /// 对，全等则什么都不做（零呈现扰动）；有变才装
-    /// 载新名单，并给「详情已打开过且指纹变了」的目标
-    /// 回拉条目流（智能体新记的进展、看板回声不用退
-    /// 出重进就能看见）。失败静默保持现值（与刷新失
-    /// 败同纪律）
+    /// G-3a（2026-11-24）在面指纹重验：目标面可见期间定期轻拉对账
     func revalidateFingerprints(appState: AppState) async {
         guard loadState == .ready,
               let config = appState.config else { return }
+        if case .kanban(let board) = dataSourceMode {
+            guard let snapshot = try? await appState.performAdmin({ client, cfg in
+                try await client.kanbanBoard(config: cfg, board: board)
+            }) else { return }
+            let fetched = snapshot.tasks.map(Self.projectKanbanTask)
+            let newMap = Dictionary(
+                uniqueKeysWithValues: fetched.map { ($0.id, $0.entriesFingerprint ?? "") }
+            )
+            guard newMap != goalFingerprints else { return }
+            let changedIDs = fetched
+                .filter { goalFingerprints[$0.id] != ($0.entriesFingerprint ?? "") }
+                .map(\.id)
+            installKanbanSnapshot(snapshot)
+            for gid in changedIDs where detailLoadedIDs.contains(gid) {
+                await loadDetail(appState: appState, goalID: gid)
+            }
+            return
+        }
         guard let fetched = try? await client.goals(
             config: config
         ) else { return }
@@ -224,6 +399,37 @@ final class GoalsStore {
         creating = true
         createError = nil
         defer { creating = false }
+        if case .kanban(let board) = dataSourceMode {
+            do {
+                let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedBody = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                let created = try await appState.performAdmin { client, cfg in
+                    try await client.kanbanCreateTask(
+                        config: cfg,
+                        board: board,
+                        title: trimmedTitle,
+                        body: trimmedBody,
+                        idempotencyKey: UUID().uuidString
+                    )
+                }
+                // 建卡后静默催派一次，让 Hermes 调度器立即感知新目标
+                _ = try? await appState.performAdmin { client, cfg in
+                    try await client.kanbanDispatch(config: cfg, board: board)
+                }
+                await refetch(appState: appState)
+                if goals.contains(where: { $0.id == created.id }) {
+                    return true
+                }
+                createError = L10n.string("目标已提交，但还没有在看板里确认出现，请刷新核对。")
+                return false
+            } catch let error as HermesError {
+                createError = error.userMessage
+                return false
+            } catch {
+                createError = L10n.string("目标创建失败，请稍后再试。")
+                return false
+            }
+        }
         let request = BridgeGoalCreateRequest.make(
             title: title, note: note,
             parentId: parentId, category: category
@@ -303,6 +509,23 @@ final class GoalsStore {
         actingIDs.insert(goalID)
         notes.removeValue(forKey: goalID)
         defer { actingIDs.remove(goalID) }
+        if case .kanban(let board) = dataSourceMode {
+            do {
+                try await appState.performAdmin { client, cfg in
+                    try await client.kanbanDeleteTask(
+                        config: cfg, board: board, id: goalID
+                    )
+                }
+                await refetch(appState: appState)
+                return goal(id: goalID) == nil
+            } catch let error as HermesError {
+                notes[goalID] = error.userMessage
+                return false
+            } catch {
+                notes[goalID] = L10n.string("删除失败，请稍后再试。")
+                return false
+            }
+        }
         do {
             try await client.deleteGoal(config: config, id: goalID)
             await refetch(appState: appState)
@@ -350,6 +573,29 @@ final class GoalsStore {
             completedAt: status == .completed
                 ? Date().timeIntervalSince1970 : nil
         ))
+        if case .kanban(let board) = dataSourceMode {
+            do {
+                let targetKanbanStatus = status == .completed ? "done" : "ready"
+                try await appState.performAdmin { client, cfg in
+                    try await client.kanbanPatchTaskStatus(
+                        config: cfg,
+                        board: board,
+                        id: goalID,
+                        status: targetKanbanStatus
+                    )
+                }
+                await refetch(appState: appState)
+                return goal(id: goalID)?.status == status
+            } catch let error as HermesError {
+                applyGoal(original)
+                notes[goalID] = error.userMessage
+                return false
+            } catch {
+                applyGoal(original)
+                notes[goalID] = L10n.string("状态更新失败，请稍后再试。")
+                return false
+            }
+        }
         do {
             _ = try await client.patchGoalStatus(
                 config: config, id: goalID, status: status
@@ -426,6 +672,30 @@ final class GoalsStore {
     /// （与列表同纪律）；目标已不在时如实记 notes
     func loadDetail(appState: AppState, goalID: String) async {
         guard let config = appState.config else { return }
+        if case .kanban(let board) = dataSourceMode {
+            if let detail = try? await appState.performAdmin({ client, cfg in
+                try await client.kanbanTaskDetail(
+                    config: cfg, board: board, id: goalID
+                )
+            }) {
+                kanbanTasksByID[goalID] = detail.task
+                applyGoal(Self.projectKanbanTask(detail.task))
+                let mappedEntries = detail.comments.map { comment in
+                    BridgeGoalEntry(
+                        id: comment.id,
+                        goalId: goalID,
+                        body: comment.body,
+                        source: comment.author.lowercased() == "user" ? .user : .agent,
+                        createdAt: (comment.createdAt ?? Date()).timeIntervalSince1970,
+                        title: comment.author.isEmpty ? nil : comment.author
+                    )
+                }.sorted { $0.createdAt > $1.createdAt }
+                entriesByGoal[goalID] = mappedEntries
+                briefingsByGoal[goalID] = []
+                detailLoadedIDs.insert(goalID)
+            }
+            return
+        }
         async let entriesFetch = client.goalEntries(
             config: config, goalID: goalID
         )
@@ -576,6 +846,25 @@ final class GoalsStore {
         actingIDs.insert(goalID)
         notes.removeValue(forKey: goalID)
         defer { actingIDs.remove(goalID) }
+        if case .kanban(let board) = dataSourceMode {
+            do {
+                let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+                try await appState.performAdmin { client, cfg in
+                    try await client.kanbanComment(
+                        config: cfg, board: board, id: goalID, body: trimmed
+                    )
+                }
+                await loadDetail(appState: appState, goalID: goalID)
+                await refetch(appState: appState)
+                return true
+            } catch let error as HermesError {
+                notes[goalID] = error.userMessage
+                return false
+            } catch {
+                notes[goalID] = L10n.string("回复进展失败，请稍后再试。")
+                return false
+            }
+        }
         do {
             let created = try await client.createGoalEntry(
                 config: config, goalID: goalID,
@@ -683,6 +972,104 @@ final class GoalsStore {
             return false
         } catch {
             notes[goalID] = L10n.string("删除进展失败，请稍后再试。")
+            return false
+        }
+    }
+
+    // MARK: - Hermes 官方看板专属协同动作（催派执行 / AI 一键拆解 / 运行急停 / 释放认领）
+
+    /// 一键催派当前看板（POST /api/plugins/kanban/dispatch）
+    func dispatchBoard(appState: AppState, goalID: String) async -> Bool {
+        guard case .kanban(let board) = dataSourceMode,
+              !actingIDs.contains(goalID) else { return false }
+        actingIDs.insert(goalID)
+        notes.removeValue(forKey: goalID)
+        defer { actingIDs.remove(goalID) }
+        do {
+            _ = try await appState.performAdmin { client, cfg in
+                try await client.kanbanDispatch(config: cfg, board: board)
+            }
+            await refetch(appState: appState)
+            await loadDetail(appState: appState, goalID: goalID)
+            return true
+        } catch let error as HermesError {
+            notes[goalID] = error.userMessage
+            return false
+        } catch {
+            notes[goalID] = L10n.string("派发执行失败，请稍后再试。")
+            return false
+        }
+    }
+
+    /// AI 一键拆解子任务（POST /api/plugins/kanban/tasks/{id}/decompose）
+    func decomposeTask(appState: AppState, goalID: String) async -> Bool {
+        guard case .kanban(let board) = dataSourceMode,
+              !actingIDs.contains(goalID) else { return false }
+        actingIDs.insert(goalID)
+        notes.removeValue(forKey: goalID)
+        defer { actingIDs.remove(goalID) }
+        do {
+            let receipt = try await appState.performAdmin { client, cfg in
+                try await client.kanbanDecompose(config: cfg, board: board, id: goalID)
+            }
+            await refetch(appState: appState)
+            await loadDetail(appState: appState, goalID: goalID)
+            if !receipt.ok, !receipt.reason.isEmpty {
+                notes[goalID] = receipt.reason
+                return false
+            }
+            return true
+        } catch let error as HermesError {
+            notes[goalID] = error.userMessage
+            return false
+        } catch {
+            notes[goalID] = L10n.string("AI 拆解失败，请稍后再试。")
+            return false
+        }
+    }
+
+    /// 运行中急停（POST /api/plugins/kanban/runs/{run_id}/terminate）
+    func terminateTaskRun(appState: AppState, goalID: String, runID: Int) async -> Bool {
+        guard case .kanban(let board) = dataSourceMode,
+              !actingIDs.contains(goalID) else { return false }
+        actingIDs.insert(goalID)
+        notes.removeValue(forKey: goalID)
+        defer { actingIDs.remove(goalID) }
+        do {
+            try await appState.performAdmin { client, cfg in
+                try await client.kanbanTerminateRun(config: cfg, board: board, runID: runID)
+            }
+            await refetch(appState: appState)
+            await loadDetail(appState: appState, goalID: goalID)
+            return true
+        } catch let error as HermesError {
+            notes[goalID] = error.userMessage
+            return false
+        } catch {
+            notes[goalID] = L10n.string("停止运行失败，请稍后再试。")
+            return false
+        }
+    }
+
+    /// 释放卡住认领（POST /api/plugins/kanban/tasks/{id}/reclaim）
+    func reclaimTask(appState: AppState, goalID: String) async -> Bool {
+        guard case .kanban(let board) = dataSourceMode,
+              !actingIDs.contains(goalID) else { return false }
+        actingIDs.insert(goalID)
+        notes.removeValue(forKey: goalID)
+        defer { actingIDs.remove(goalID) }
+        do {
+            try await appState.performAdmin { client, cfg in
+                try await client.kanbanReclaimTask(config: cfg, board: board, id: goalID)
+            }
+            await refetch(appState: appState)
+            await loadDetail(appState: appState, goalID: goalID)
+            return true
+        } catch let error as HermesError {
+            notes[goalID] = error.userMessage
+            return false
+        } catch {
+            notes[goalID] = L10n.string("释放认领失败，请稍后再试。")
             return false
         }
     }

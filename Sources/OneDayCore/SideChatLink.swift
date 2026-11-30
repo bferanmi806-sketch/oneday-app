@@ -254,24 +254,16 @@ public enum SideChatLink {
 
 // MARK: - 种子与请求体（0.27.0，服务端契约实证）
 //
-// 建会话两路（step1-session-probe-20261110 判死＋
-// 本包联调复证）：
-// - 空历史：POST /api/sessions（网关面，nginx 精
-//   确路由＋Bearer）——主线 {id, title}、旁聊
-//   {id, model, require_model_lock:true}，201；
-// - 有历史：POST /api/sessions/import（Dashboard
-//   面 cookie 通道）一次落会话行＋全量消息——带头
-//   发送的历史以 state.db 为准、body 只取尾条，
-//   重放灌不进历史，种子只能走导入。围栏：
-//   expected_revision 取锚点当前 runtime_revision
-//   （新锚为 0），冲突 409 如实上抛、不许静默重
-//   试成无头发送。request_id §331 改稳定派生（见
-//   seedRequestID）：同一种子重试恒同 id，靠围栏
-//   收据重放＋导入前回读双层幂等（旧「每发新铸」
-//   口径作废——新铸 id 让后台重试无从对账）。
-// 锁的落法与网关建会话同构：model 本体＋
-// model_config.browser_model_lock（import 的
-// model/model_config 均为服务端透传列，源码实证）。
+// 会话供给统一（2026-11-30）：空/有历史一律
+// POST /api/sessions/import（Dashboard cookie）。
+// 原因：Hermes 源码 POST /api/sessions 只在网关
+// 8642；Dashboard 同路径仅 GET（cookie POST→405）；
+// 公网 nginx 精确转发常缺失（Bearer→面板 401）。
+// import 是唯一跨部署可靠的「落会话行」写口——
+// messages 可空（只落行＋可选 model 锁）。围栏：
+// expected_revision 取锚点 runtime_revision（新锚
+// 0）；request_id 见 seedRequestID。
+// App 入口：HermesSessionProvisioner.ensureSessionRow。
 
 /// 种子一条（导入前的本地条目快照）
 public struct SeedEntry: Equatable, Sendable {

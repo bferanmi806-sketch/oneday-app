@@ -112,9 +112,9 @@ final class DeliveryStore {
     private static func failureMessage(for error: OneDayBridgeError) -> String {
         switch error {
         case .noKey:
-            return L10n.string("缺少登录密钥")
+            return L10n.string("还没登录，请到服务器页输入密码")
         case .unauthorized:
-            return L10n.string("登录密钥已失效")
+            return L10n.string("登录已失效，请到服务器页重新输入密码")
         case .bridgeMissing:
             return L10n.string("服务端未开通交付接口")
         case .recordGone:

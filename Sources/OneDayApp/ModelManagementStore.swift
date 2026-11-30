@@ -183,28 +183,98 @@ final class ModelManagementStore {
         }
     }
 
-    /// 具名服务商设为全局默认（§141）：走 Dashboard
-    /// /api/model/set 官方端点（scope=main），落盘
-    /// provider: custom:<名>；拍平 config 写回改不了
-    /// provider，不走那条路。写完整页重读——卡面
-    /// 「默认」标记以回读归属为准，不靠本地记账
+    /// 具名服务商设为全局默认（多级兼容 Hermes v0.23.0 官方协议，彻底脱离 auto 默认模型）：
+    /// 1) 优先用 `custom:<slug>` + base_url/api_key 走 `/api/model/set`；
+    /// 2) 若服务端不认具名 slug，自动回退 `provider: "custom"` + base_url/api_key；
+    /// 3) 再回退 `/api/providers/custom-endpoints`（make_default=true）与原始名；
+    /// 成功后同步更新 appState.defaultModel 并强制刷新目录回读。
     func setDefaultModel(
         provider entry: ProviderRegistry.Entry, model: String,
         appState: AppState
     ) async {
-        do {
-            try await appState.performAdmin { client, config in
-                try await client.setMainModel(
-                    config: config, provider: entry.name, model: model
-                )
+        let slug = MainModelAssignment.slug(forProviderName: entry.name)
+        let customSlugProvider = "custom:\(slug)"
+        let revealedKey: String?
+        if let keyEnv = entry.keyEnv, !keyEnv.isEmpty {
+            revealedKey = try? await appState.performAdmin { client, config in
+                try await client.revealEnvVar(config: config, key: keyEnv)
             }
-        } catch {
-            notice = (error as? HermesError)?.userMessage
+        } else {
+            revealedKey = nil
+        }
+
+        var lastError: Error?
+        let attempts: [() async throws -> Void] = [
+            {
+                try await appState.performAdmin { client, config in
+                    try await client.setMainModel(
+                        config: config,
+                        provider: customSlugProvider,
+                        model: model,
+                        baseURL: entry.baseURL,
+                        apiKey: revealedKey
+                    )
+                }
+            },
+            {
+                try await appState.performAdmin { client, config in
+                    try await client.setMainModel(
+                        config: config,
+                        provider: "custom",
+                        model: model,
+                        baseURL: entry.baseURL,
+                        apiKey: revealedKey
+                    )
+                }
+            },
+            {
+                guard let baseURL = entry.baseURL, !baseURL.isEmpty else {
+                    throw HermesError.unexpectedStatus(endpoint: L10n.string("默认模型切换"), status: 400)
+                }
+                try await appState.performAdmin { client, config in
+                    try await client.upsertCustomEndpoint(
+                        config: config,
+                        id: nil,
+                        name: entry.name,
+                        baseURL: baseURL,
+                        apiKey: revealedKey,
+                        model: model,
+                        makeDefault: true
+                    )
+                }
+            },
+            {
+                try await appState.performAdmin { client, config in
+                    try await client.setMainModel(
+                        config: config,
+                        provider: entry.name,
+                        model: model,
+                        baseURL: entry.baseURL,
+                        apiKey: revealedKey
+                    )
+                }
+            },
+        ]
+
+        var succeeded = false
+        for attempt in attempts {
+            do {
+                try await attempt()
+                succeeded = true
+                break
+            } catch {
+                lastError = error
+            }
+        }
+
+        guard succeeded else {
+            notice = (lastError as? HermesError)?.userMessage
                 ?? L10n.string("切换失败，请稍后再试。")
             return
         }
         appState.noteDefaultModel(model)
-        await load(appState: appState)
+        appState.invalidateModelCatalog()
+        await load(appState: appState, forceCatalog: true)
         notice = L10n.format("默认模型已切换为 %@。", model)
     }
 
@@ -265,6 +335,18 @@ final class ModelManagementStore {
                 }
                 providers[name] = ProviderRegistry.configValue(for: entry)
                 config["providers"] = .object(providers)
+            }
+            // 顺带同步登记到 Hermes v0.23.0 官方 custom-endpoints（失败不影响主流程）
+            try? await appState.performAdmin { client, config in
+                try await client.upsertCustomEndpoint(
+                    config: config,
+                    id: nil,
+                    name: name,
+                    baseURL: baseURL,
+                    apiKey: apiKey,
+                    model: models.first,
+                    makeDefault: false
+                )
             }
             notice = L10n.format("服务商 %@ 已添加。", name)
             return true

@@ -169,4 +169,63 @@ final class StarterSuggestionsTests: XCTestCase {
         XCTAssertTrue(result.contains { $0.key.hasPrefix("goalActive/") })
         XCTAssertTrue(result.contains { $0.key.hasPrefix("cronUpcoming") })
     }
+
+    /// 近期对话延续召回＋指数时间衰减：刚聊过的会话优先于隔夜会话，并带「刚刚聊过」标签
+    func testRecentSessionContinuityAndTimeDecay() {
+        let context = StarterContext(
+            recentSessions: [
+                .init(id: "s-old", title: "旧服务器迁移", hoursAgo: 40),
+                .init(id: "s-fresh", title: "iOS 架构优化", hoursAgo: 1.5),
+            ],
+            hour: 14
+        )
+        let result = StarterSuggestionsEngine.suggestions(context: context)
+        XCTAssertEqual(result.first?.key, "recentSession/s-fresh")
+        XCTAssertEqual(result.first?.reasonTag, "刚刚聊过")
+        XCTAssertEqual(result.first?.category, .continuity)
+    }
+
+    /// 偏好学习与曝光疲劳：高频点击的类目排前，反复曝光未点击的条目被降权
+    func testAffinityBoostAndImpressionFatigue() {
+        let context = StarterContext(
+            hour: 10,
+            categoryAffinity: [.technical: 4.0],
+            impressionCounts: ["time/morning": 6]
+        )
+        let result = StarterSuggestionsEngine.suggestions(context: context)
+        XCTAssertTrue(result.contains { $0.category == .technical })
+        // 连续 6 次未点击的早间条不应占首位
+        XCTAssertNotEqual(result.first?.key, "time/morning")
+    }
+
+    /// 类目多样性重排：非紧急场景下 3 张推荐卡类目各不相同
+    func testCategoryDiversityForNonUrgent() {
+        let context = StarterContext(
+            recentSessions: [
+                .init(id: "s1", title: "会话一", hoursAgo: 1),
+                .init(id: "s2", title: "会话二", hoursAgo: 2),
+                .init(id: "s3", title: "会话三", hoursAgo: 3),
+            ],
+            hour: 15
+        )
+        let result = StarterSuggestionsEngine.suggestions(context: context)
+        let categories = Set(result.map(\.category))
+        XCTAssertEqual(categories.count, 3)
+    }
+
+    /// 在线反馈账本：点击加偏好、不感兴趣减偏好、曝光计数可累计并在点击后清零
+    func testMarkBookAffinityAndImpressions() {
+        var book = StarterSuggestionMarkBook()
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        book.recordImpressions(keys: ["explore/debug", "explore/writing"])
+        book.recordImpressions(keys: ["explore/debug"])
+        XCTAssertEqual(book.impressions["explore/debug"], 2)
+
+        book.markUsed(key: "explore/debug", tier: .fallback, category: .technical, at: now)
+        XCTAssertNil(book.impressions["explore/debug"])
+        XCTAssertEqual(book.categoryAffinity[.technical], 1.0)
+
+        book.markDismissed(key: "explore/writing", tier: .fallback, category: .creation, at: now)
+        XCTAssertEqual(book.categoryAffinity[.creation], -0.75)
+    }
 }

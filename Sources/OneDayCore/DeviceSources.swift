@@ -191,7 +191,34 @@ public struct DeviceSourceDescriptor: Identifiable, Equatable, Sendable {
 }
 
 public enum DeviceSourceDirectory {
-    /// 名册全集（当前界面语言版）
+    /// 「连接器 → 你的设备」面向用户展示的过审级个人数据源白名单（6 项）：
+    /// 仅保留高价值、用户一眼可理解的个人数据（日历 / 提醒事项 / 通讯录 / 照片 / 定位 / 媒体库）。
+    /// 相机、剪贴板、通知、文件、面容确认、拨号撰写、闹钟、快捷指令、设备信息等基础系统交互能力
+    /// 改为功能按需触发（Just-in-Time），不再占用连接器列表，既保持界面极简又契合 App Store 审核规范。
+    public static let connectorSourceIDs: [DeviceSourceID] = [
+        .calendar,
+        .reminders,
+        .contacts,
+        .photos,
+        .location,
+        .media,
+    ]
+
+    /// 连接器「你的设备」精简名册（当前界面语言版）
+    public static var connectorRoster: [DeviceSourceDescriptor] {
+        connectorRoster(locale: AppLocale.uiLocale)
+    }
+
+    public static func connectorRoster(
+        locale: Locale
+    ) -> [DeviceSourceDescriptor] {
+        let all = roster(locale: locale)
+        return connectorSourceIDs.compactMap { id in
+            all.first { $0.sourceID == id }
+        }
+    }
+
+    /// 名册全集（当前界面语言版，底层工具分发与权限查询使用）
     public static var roster: [DeviceSourceDescriptor] {
         roster(locale: AppLocale.uiLocale)
     }

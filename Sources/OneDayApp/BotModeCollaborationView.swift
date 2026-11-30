@@ -272,24 +272,26 @@ struct BotModeCollaborationView: View {
     }
 
     private func mintInvitation() async {
-        guard let config = appState.config, let apiKey = appState.apiKey else {
-            showFeedback("请先连接 Hermes 服务器并确保 API 密钥可用。", isError: true)
+        guard appState.config != nil else {
+            showFeedback("请先连接 Hermes 服务器并完成登录。", isError: true)
             return
         }
         busyAction = "mint"
         defer { busyAction = nil }
 
         do {
-            let receipt = try await appState.client.createRoomInvitation(
-                config: config,
-                apiKey: apiKey,
-                roomID: roomID.trimmingCharacters(in: .whitespacesAndNewlines),
-                homeInstallID: homeInstallID.trimmingCharacters(in: .whitespacesAndNewlines),
-                authorityGatewayID: authorityGatewayID.trimmingCharacters(in: .whitespacesAndNewlines),
-                authorityEpoch: authorityEpoch,
-                memberID: memberID.trimmingCharacters(in: .whitespacesAndNewlines),
-                ttlSeconds: ttlMinutes * 60
-            )
+            let receipt = try await appState.performGateway { client, config, apiKey in
+                try await client.createRoomInvitation(
+                    config: config,
+                    apiKey: apiKey,
+                    roomID: roomID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    homeInstallID: homeInstallID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    authorityGatewayID: authorityGatewayID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    authorityEpoch: authorityEpoch,
+                    memberID: memberID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    ttlSeconds: ttlMinutes * 60
+                )
+            }
             activeGrantToken = receipt.grant
             activeProfile = receipt.targetProfile
             expiresAt = receipt.expiresAt

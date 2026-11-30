@@ -2,23 +2,7 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 互动页（§503 新设叶子页）：长按反应浮排与 AI
-/// 反应两个开关的家——原在外观页「回复呈现」节，
-/// 该节随 §503 整节退役（流式/打字渐显定死常开、
-/// 不再有呈现开关），两开关属行为类偏好、迁入本
-/// 页与目录「互动」条目直达（归家依据见 §503：
-/// 现行 IA 一叶子一关切，语音页是朗读语义不收）。
-/// 两键与消费链一字不动：反应浮排键 chat.reac-
-/// tions.floatingBar（Core ChatReactionsFloating-
-/// BarFeature 单源，本页写、聊天页 messageMenu
-/// 读；关＝长按回系统菜单「添加反应」子菜单）；
-/// AI 反应键 chat.reactions.aiSelf（Core Chat-
-/// ReactionsAISelfFeature 单源，本页写、聊天页角
-/// 标判定读；关＝只隐藏本机呈现、数据不删、重开
-/// 全量回来）。AI 反应行显隐由服务端能力位门控
-/// （SelfReactionsSettingsRowPolicy，未探得/未广
-/// 告整行不出——僵尸禁令），进页 .task 刷新能力
-/// 协商结论（随两开关自外观页整段迁入）
+/// 互动页（大厂级 iOS 26 标准：顶部 Hero 摘要卡 + 渐变徽标开关行 + 清晰交互说明）
 struct ReactionSettingsView: View {
     @Environment(AppState.self) private var appState
     @AppStorage(ChatReactionsFloatingBarFeature.defaultsKey)
@@ -26,8 +10,6 @@ struct ReactionSettingsView: View {
     @AppStorage(ChatReactionsAISelfFeature.defaultsKey)
     private var aiSelfReactionsEnabled = true
 
-    /// AI 反应行显隐（§432）：单读 AppState 的能力
-    /// 协商结论，未探得/未广告恒不出
     private var aiSelfRowVisible: Bool {
         SelfReactionsSettingsRowPolicy.isRowVisible(
             availability: appState.selfReactionsAvailability
@@ -36,31 +18,53 @@ struct ReactionSettingsView: View {
 
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "face.smiling.inverse",
+                tint: Color(hex: 0xFF2D55),
+                title: "消息互动与反应",
+                subtitle: "自定义对话中长按快捷表情与智能体情绪回应的呈现方式。",
+                statusText: floatingBarEnabled ? "已开启" : "已关闭",
+                statusTone: floatingBarEnabled ? .healthy : .neutral
+            )
+
             Section {
                 Toggle(isOn: $floatingBarEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "hand.thumbsup")
-                        Text(L10n.string("反应浮排"))
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                        SettingsGradientBadge(symbol: "hand.thumbsup.fill", tint: Color(hex: 0xFF9500), size: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.string("反应浮排"))
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Text("长按消息呼出快捷表情浮排")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
                     }
                 }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .padding(.vertical, 4)
+                .frame(minHeight: 56)
+
                 if aiSelfRowVisible {
                     Toggle(isOn: $aiSelfReactionsEnabled) {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "sparkles")
-                            Text(L10n.string("AI 反应"))
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                            SettingsGradientBadge(symbol: "sparkles", tint: Color(hex: 0xAF52DE), size: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.string("AI 反应"))
+                                    .font(.rowTitleL)
+                                    .foregroundStyle(Palette.ink)
+                                Text("在气泡角落展示智能体的情绪回应")
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkSecondary)
+                            }
                         }
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 56)
                 }
             } header: {
                 SettingsSectionHeader(L10n.string("消息反应"))
             } footer: {
-                Text("长按消息可呼出快捷表情浮排；开启 AI 反应后，气泡角落会显示智能体的情绪回应。")
+                Text("关闭后仅隐藏本机展示，历史反应数据不会被删除，随时可重新开启。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }

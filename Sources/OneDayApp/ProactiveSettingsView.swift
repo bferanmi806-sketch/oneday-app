@@ -474,28 +474,50 @@ struct ProactiveSettingsView: View {
     @State private var ideasTime = Date()
     @State private var toast: AppToast?
 
+    private var activeAutomationCount: Int {
+        (store.feedEnabled ? 1 : 0) + (store.ideasEnabled ? 1 : 0)
+    }
+
     var body: some View {
         List {
+            SettingsHeroCard(
+                symbol: "sparkles",
+                tint: Color(hex: 0xFF9F0A),
+                title: "定时与主动提醒",
+                subtitle: "后台按官方定时任务调研动态并提炼点子。",
+                statusText: activeAutomationCount > 0 ? "运行中 \(activeAutomationCount)/2" : "未开启",
+                statusTone: activeAutomationCount > 0 ? .healthy : .neutral
+            )
+
+            Section {
+                SettingsKPIRow(items: [
+                    .init(title: "已开启", value: "\(activeAutomationCount)"),
+                    .init(title: "动态", value: store.feedEnabled ? "开" : "关", valueColor: store.feedEnabled ? Palette.successText : nil),
+                    .init(title: "点子", value: store.ideasEnabled ? "开" : "关", valueColor: store.ideasEnabled ? Palette.successText : nil),
+                ])
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
             if let error = store.errorText {
                 Section {
                     InlineError(error)
                 }
                 .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
             featureSection(
                 kind: .feed,
                 icon: "newspaper",
-                tint: Palette.inkSecondary,
-                subtitle: "定时联网调研你关心的主题，并在「动态」页更新每日简报。",
+                subtitle: "联网调研关注主题，更新「动态」每日简报。",
                 timeBinding: $feedTime
             )
 
             featureSection(
                 kind: .ideas,
                 icon: "lightbulb",
-                tint: Palette.inkSecondary,
-                subtitle: "结合你的目标与近期对话，每天提炼可执行灵感写入「点子」。",
+                subtitle: "结合目标与近期对话，写入「点子」收集箱。",
                 timeBinding: $ideasTime
             )
 
@@ -504,12 +526,16 @@ struct ProactiveSettingsView: View {
                     askHermesToCustomize()
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "bubble.left.and.sparkles")
-                        Text("告诉 Hermes 调整节奏与主题")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                        SettingsRowIcon(symbol: "bubble.left.and.text.bubble.right")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("告诉 Hermes 调整节奏与主题")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Text("对话定制推送时间与关注领域")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
                         Spacer(minLength: OneDayMetrics.spacingS)
-                        DisclosureChevron(font: .caption2.weight(.semibold))
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     .contentShape(Rectangle())
@@ -518,7 +544,8 @@ struct ProactiveSettingsView: View {
             } header: {
                 SettingsSectionHeader("自然语言定制")
             } footer: {
-                Text("需要更细的规则（如仅工作日推送、增删关注领域），直接发消息给 Hermes 即可自动调整。")
+                Text("更细规则（仅工作日、增删关注领域）可直接发消息给 Hermes。")
+                    .font(.footnote)
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -569,7 +596,6 @@ struct ProactiveSettingsView: View {
     private func featureSection(
         kind: ProactiveFeatureKind,
         icon: String,
-        tint: Color,
         subtitle: String,
         timeBinding: Binding<Date>
     ) -> some View {
@@ -587,13 +613,13 @@ struct ProactiveSettingsView: View {
                 }
             )) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: icon, color: tint)
+                    SettingsRowIcon(symbol: icon)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind.title)
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
-                        Text(store.scheduleSummary(for: kind))
-                            .font(.rowSubtitle)
+                        Text(enabled ? "后台按计划自动执行" : "开启后配置技能与定时任务")
+                            .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
                 }
@@ -602,42 +628,54 @@ struct ProactiveSettingsView: View {
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
             if enabled {
-                DatePicker(
-                    "每日执行时间",
-                    selection: timeBinding,
-                    displayedComponents: .hourAndMinute
-                )
-                .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
-                .disabled(store.isMutating)
-                .onChange(of: timeBinding.wrappedValue) { _, newTime in
-                    Task {
-                        await store.updateTime(kind: kind, to: newTime, appState: appState)
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(symbol: "clock")
+                    Text("每日执行时间")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    DatePicker(
+                        "",
+                        selection: timeBinding,
+                        displayedComponents: .hourAndMinute
+                    )
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .disabled(store.isMutating)
+                    .onChange(of: timeBinding.wrappedValue) { _, newTime in
+                        Task {
+                            await store.updateTime(kind: kind, to: newTime, appState: appState)
+                        }
                     }
                 }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
                 Button {
                     Task {
                         await store.triggerNow(kind: kind, appState: appState)
                     }
                 } label: {
-                    HStack {
-                        Label("立即生成一轮", systemImage: "bolt.fill")
-                            .font(.callout.weight(.medium))
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "bolt")
+                        Text("立即生成一轮")
+                            .font(.rowTitleL)
                             .foregroundStyle(Palette.primary)
                         Spacer()
                         if store.isMutating {
                             ProgressView().controlSize(.small)
                         }
                     }
-                    .frame(minHeight: 40)
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(store.isMutating)
             }
         } header: {
             SettingsSectionHeader(kind.title)
         } footer: {
-            Text(subtitle)
+            Text(enabled ? "\(store.scheduleSummary(for: kind)) · \(subtitle)" : subtitle)
+                .font(.footnote)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -676,24 +714,21 @@ struct ProactiveConsentSheet: View {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingL) {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                         Text("开启「\(kind.title)」")
-                            .font(.title2.bold())
+                            .font(.title2.weight(.bold))
                             .foregroundStyle(Palette.ink)
-                        Text("确认后，OneDay 会通过官方接口在你的 Hermes 服务器上完成以下 3 项配置：")
-                            .font(.subheadline)
+                        Text("确认后将通过官方接口完成以下配置：")
+                            .font(.body)
                             .foregroundStyle(Palette.inkSecondary)
                     }
 
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
                         ForEach(Array(kind.consentItems.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
-                                Image(systemName: item.symbol)
-                                    .font(.system(size: 17, weight: .medium))
-                                    .foregroundStyle(Palette.ink.opacity(0.78))
-                                    .frame(width: 24, height: 24)
+                            HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                                SettingsRowIcon(symbol: item.symbol)
                                     .padding(.top, 2)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.title)
-                                        .font(.callout.weight(.semibold))
+                                        .font(.rowTitleL)
                                         .foregroundStyle(Palette.ink)
                                     Text(item.detail)
                                         .font(.footnote)
@@ -706,23 +741,23 @@ struct ProactiveConsentSheet: View {
                     .padding(OneDayMetrics.spacingM)
                     .background(
                         Palette.surface,
-                        in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
 
                     Toggle(isOn: $triggerImmediately) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("开启后立即生成第一轮")
-                                .font(.callout.weight(.medium))
+                                .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
-                            Text("立刻在后台运行一次，约 1 分钟后下拉即可看到内容")
-                                .font(.caption)
+                            Text("约 1 分钟后下拉即可看到内容")
+                                .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
                     }
                     .padding(OneDayMetrics.spacingM)
                     .background(
                         Palette.surface,
-                        in: RoundedRectangle(cornerRadius: OneDayMetrics.fieldCorner, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
 
                     VStack(spacing: OneDayMetrics.spacingS) {
@@ -742,7 +777,7 @@ struct ProactiveConsentSheet: View {
                         .disabled(isWorking)
 
                         Button("暂不开启", role: .cancel, action: onCancel)
-                            .font(.callout)
+                            .font(.body)
                             .foregroundStyle(Palette.inkSecondary)
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: OneDayMetrics.minTapTarget)

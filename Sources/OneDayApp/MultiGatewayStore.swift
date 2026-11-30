@@ -182,9 +182,12 @@ struct MultiGatewaySection: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                        SecureField("Bearer 密钥", text: $newAPIKey)
+                        SecureField("API 密钥（可选，高级）", text: $newAPIKey)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                        Text("日常请切换后到「当前服务器」用密码登录；此处密钥仅供无面板账号的网关。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         TextField("备注（可选）", text: $newNote)
                     }
                 }
@@ -229,12 +232,27 @@ struct MultiGatewaySection: View {
         switchingID = item.id
         defer { switchingID = nil }
         do {
-            try await appState.connectDirect(config: config, apiKey: item.apiKey)
-            store.ensureCurrentRecorded(config: config, apiKey: item.apiKey)
-            onSwitched(config.baseString, item.apiKey)
+            let trimmedKey = item.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedKey.isEmpty {
+                // 密码权威：无预存钥时用已存面板密码登录该地址
+                guard appState.hasSavedPassword else {
+                    switchError = "请先到「当前服务器」用密码登录该网关。"
+                    Haptics.error()
+                    return
+                }
+                try await appState.connectSavedPasswordToGateway(config)
+                store.ensureCurrentRecorded(config: config, apiKey: appState.apiKey)
+                onSwitched(config.baseString, appState.apiKey ?? "")
+            } else {
+                try await appState.connectDirect(config: config, apiKey: trimmedKey)
+                store.ensureCurrentRecorded(config: config, apiKey: trimmedKey)
+                onSwitched(config.baseString, trimmedKey)
+            }
             Haptics.success()
         } catch {
-            switchError = (error as? HermesError)?.userMessage ?? "切换失败：\(error.localizedDescription)"
+            switchError = (error as? HermesError)?.userMessage
+                ?? (error as? OnboardingFailure)?.advice()
+                ?? "切换失败：\(error.localizedDescription)"
             Haptics.error()
         }
     }

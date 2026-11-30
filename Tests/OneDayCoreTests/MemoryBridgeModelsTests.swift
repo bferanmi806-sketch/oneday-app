@@ -146,6 +146,27 @@ final class MemoryBridgeModelsTests: XCTestCase {
         )
     }
 
+    func testStructuralLinesSkipped() {
+        XCTAssertTrue(MemoryEntryPresentation.isStructuralLine("---"))
+        XCTAssertTrue(MemoryEntryPresentation.isStructuralLine("| :--- | :--- |"))
+        XCTAssertTrue(MemoryEntryPresentation.isStructuralLine(">"))
+        XCTAssertFalse(MemoryEntryPresentation.isStructuralLine("**称呼**: Alex"))
+        XCTAssertFalse(MemoryEntryPresentation.isStructuralLine("> 新用户无需手动编辑"))
+    }
+
+    func testFieldPartsAndCleanedTitle() {
+        let parts = MemoryEntryPresentation.fieldParts(of: "**称呼**: Alex / 小明")
+        XCTAssertEqual(parts.label, "称呼")
+        XCTAssertEqual(parts.value, "Alex / 小明")
+        XCTAssertEqual(
+            MemoryEntryPresentation.displayTitle(of: entry(
+                id: "k", target: "user",
+                title: "**称呼**: Alex", summary: ""
+            )),
+            "Alex"
+        )
+    }
+
     func testGroupsOrderingAndStability() {
         let entries = [
             entry(id: "u1", target: "user", title: "U1", summary: ""),

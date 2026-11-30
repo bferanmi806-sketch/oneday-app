@@ -227,7 +227,7 @@ public enum SendFailureCopy {
             )
         case .authRejected:
             return L10n.string(
-                "登录状态失效了，这条没发出去。重新登录后再试。",
+                "登录已失效，这条没发出去。点「重新发送」，或到服务器页用密码重新登录。",
                 locale: locale
             )
         case .billingRejected:

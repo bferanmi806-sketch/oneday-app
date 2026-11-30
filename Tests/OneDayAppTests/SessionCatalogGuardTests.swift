@@ -735,6 +735,12 @@ struct ScriptedSessionsClient: HermesClientProtocol {
         throw HermesError.unreachable("离线桩")
     }
 
+    func updateServerSessionModel(
+        config: ServerConfig, apiKey: String?, id: String, model: String
+    ) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     func sessionMessages(config: ServerConfig, id: String) async throws -> [SessionMessage] {
         messageFetchRecorder?.recordFull()
         if let messages = scriptedFullMessages[id] { return messages }

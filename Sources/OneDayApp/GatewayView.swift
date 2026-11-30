@@ -21,9 +21,30 @@ struct GatewayView: View {
                 let running = status.gatewayRunning == true
                     || status.gatewayState?.lowercased() == "running"
 
+                SettingsHeroCard(
+                    symbol: "network",
+                    tint: running ? Color(hex: 0x34C759) : Color(hex: 0xFF9500),
+                    title: "Hermes 网关",
+                    subtitle: status.version.map { "服务端 v\($0) · \(status.platforms.count) 个接入平台" } ?? "管理宿主机网关生命周期与系统资源。",
+                    statusText: stateWord(status),
+                    statusTone: running ? .healthy : .warning
+                )
+
+                if let systemStats {
+                    Section {
+                        SettingsKPIRow(items: [
+                            .init(title: "内存", value: systemStats.memory?.percent.map { "\(AdminFormat.count($0))%" } ?? "—"),
+                            .init(title: "磁盘", value: systemStats.disk?.percent.map { "\(AdminFormat.count($0))%" } ?? "—"),
+                            .init(title: "CPU", value: systemStats.cpuPercent.map { "\(AdminFormat.count($0))%" } ?? "—"),
+                        ])
+                    }
+                    .listRowBackground(Palette.surface)
+                    .listRowInsets(OneDayMetrics.settingsRowInsets)
+                }
+
                 Section {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "network")
+                        SettingsGradientBadge(symbol: "network", tint: running ? Color(hex: 0x34C759) : Color(hex: 0xFF9500), size: 30)
                         Text("运行状态")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
@@ -33,7 +54,7 @@ struct GatewayView: View {
                             tone: running ? .healthy : .warning
                         )
                     }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .frame(minHeight: 54)
                     SettingsValueRow(
                         symbol: "tag",
                         tint: .blue,
@@ -57,9 +78,11 @@ struct GatewayView: View {
 
                 Section {
                     if status.platforms.isEmpty {
-                        Text("暂无平台状态")
-                            .font(.callout)
-                            .foregroundStyle(Palette.inkSecondary)
+                        SettingsEmptyStateCard(
+                            symbol: "antenna.radiowaves.left.and.right",
+                            title: "暂无平台连接",
+                            message: "尚未接入外部消息渠道，可在「消息渠道」中配置。"
+                        )
                     } else {
                         ForEach(status.platforms.keys.sorted(), id: \.self) { name in
                             if let platform = status.platforms[name] {
@@ -73,7 +96,7 @@ struct GatewayView: View {
                                         .font(.footnote.weight(.medium))
                                         .foregroundStyle(Palette.stateTextColor(platform.state))
                                 }
-                                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                                .frame(minHeight: 50)
                             }
                         }
                     }
@@ -85,23 +108,23 @@ struct GatewayView: View {
 
                 Section {
                     Button {
+                        Haptics.selection()
                         pendingAction = "restart"
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "arrow.clockwise")
+                            SettingsGradientBadge(symbol: "arrow.clockwise", tint: Color(hex: 0x007AFF), size: 30)
                             Text("重启网关")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                             Spacer()
-                            if isActing { ProgressView() }
+                            if isActing { ProgressView().controlSize(.small) }
                         }
-                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                        .frame(minHeight: 54)
                     }
                     .disabled(isActing)
 
                     Button(role: running ? .destructive : nil) {
-                        // 287 件六：启动是纯开启动作，摘确
-                        // 认直接执行；停止仍走确认框
+                        Haptics.selection()
                         if running {
                             pendingAction = "stop"
                         } else {
@@ -109,17 +132,18 @@ struct GatewayView: View {
                         }
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(
+                            SettingsGradientBadge(
                                 symbol: running ? "stop.fill" : "play.fill",
-                                color: running ? .red : .green
+                                tint: running ? Palette.danger : Color(hex: 0x34C759),
+                                size: 30
                             )
                             Text(running ? "停止网关" : "启动网关")
                                 .font(.rowTitleL)
                                 .foregroundStyle(running ? Palette.danger : Palette.ink)
                             Spacer()
-                            if isActing { ProgressView() }
+                            if isActing { ProgressView().controlSize(.small) }
                         }
-                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                        .frame(minHeight: 54)
                     }
                     .disabled(isActing)
                 } header: {
@@ -138,18 +162,14 @@ struct GatewayView: View {
             } else if let errorMessage {
                 Section {
                     InlineError(errorMessage)
-                    Button("重试") { Task { await load() } }
-                        .buttonStyle(.odSecondary)
+                    Button("重新加载") { Task { await load() } }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
                 }
                 .listRowBackground(Palette.surface)
             } else {
                 Section {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在读取网关状态…")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    SettingsInlineLoadingRow(message: "正在读取网关状态…")
                 }
                 .listRowBackground(Palette.surface)
             }
@@ -291,7 +311,7 @@ struct GatewayView: View {
         case "restart":
             return "重启期间对话会短暂中断，进行中的任务会被打断。"
         case "clearAuth":
-            return "将移除本地存储的 API 密钥和服务器地址，清除后需要重新连接网关。"
+            return "将移除本地登录凭据与服务器地址，清除后需要重新登录。"
         default:
             return "启动后 Agent 恢复收发消息。"
         }

@@ -312,8 +312,8 @@ public enum SettingsCatalog {
         SettingsCatalogEntry(
             id: "server", group: .serverAndWorkspace,
             title: "当前服务器",
-            summary: "地址、密钥与连接状态",
-            keywords: ["服务器地址", "密钥", "连接", "server"],
+            summary: "地址、密码与连接状态",
+            keywords: ["服务器地址", "密码", "登录", "连接", "server"],
             destination: .serverDetail, segment: .server
         ),
         // 官方原生 Hermes 不支持私有扫码认领（/v1/enrollment），已移除 addDevice 搜索项

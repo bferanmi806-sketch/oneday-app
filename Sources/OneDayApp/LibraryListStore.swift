@@ -129,10 +129,13 @@ final class LibraryListStore {
     private let snapshotFileURL: URL
 
     nonisolated static var defaultSnapshotFileURL: URL {
-        let caches = FileManager.default.urls(
-            for: .cachesDirectory, in: .userDomainMask
-        )[0]
-        return caches.appendingPathComponent(
+        let dir = ServerStorageScope.shared.cachesDirectory(
+            subdirectory: "Library"
+        )
+        try? FileManager.default.createDirectory(
+            at: dir, withIntermediateDirectories: true
+        )
+        return dir.appendingPathComponent(
             "LibraryListSnapshot-v1.json"
         )
     }

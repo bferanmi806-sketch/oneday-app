@@ -9,12 +9,21 @@ import SwiftUI
 /// GET …/runs（运行记录与会话同构）。
 struct CronJobsView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.colorScheme) private var colorScheme
 
     @State private var showCreate = false
     @State private var showBlueprints = false
     @State private var toast: AppToast?
     @State private var swipeDeleteJob: CronJob?
+    @State private var searchText = ""
+    @State private var activeTab: CronTab = .all
+    @Namespace private var tabNamespace
+
+    private enum CronTab: String, CaseIterable, Identifiable {
+        case all = "全部"
+        case running = "运行中"
+        case paused = "已暂停"
+        var id: String { rawValue }
+    }
 
     /// 名单走共享 CronStore（台账 198 收敛·普查
     /// R4/D2）：与枢纽定时段、状态页摘录同一份取数
@@ -22,38 +31,75 @@ struct CronJobsView: View {
     private var store: CronStore { appState.sharedCronStore() }
     private var jobs: [CronJob] { store.jobs }
 
-    /// 接入组行（与技能页商店行同形：标题＋说明＋箭头）
-    private func accessRow(title: String, detail: String) -> some View {
+    private var enabledJobCount: Int { jobs.filter(\.enabled).count }
+    private var pausedJobCount: Int { jobs.filter { !$0.enabled }.count }
+
+    private var trimmedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var filteredJobs: [CronJob] {
+        let base: [CronJob]
+        switch activeTab {
+        case .all: base = jobs
+        case .running: base = jobs.filter(\.enabled)
+        case .paused: base = jobs.filter { !$0.enabled }
+        }
+        guard !trimmedQuery.isEmpty else { return base }
+        return base.filter {
+            $0.title.lowercased().contains(trimmedQuery)
+                || $0.scheduleText.lowercased().contains(trimmedQuery)
+        }
+    }
+
+    private var nextRunLabel: String? {
+        let enabled = jobs.filter(\.enabled)
+        guard let next = enabled.compactMap({ AdminFormat.iso($0.nextRunAt) }).min() else {
+            return nil
+        }
+        let calendar = Calendar.current
+        let time = AdminFormat.timeOnly(next)
+        if calendar.isDateInToday(next) { return "今天 \(time)" }
+        if calendar.isDateInTomorrow(next) { return "明天 \(time)" }
+        return AdminFormat.short(next)
+    }
+
+    private func accessRow(symbol: String, title: String, detail: String) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+            SettingsRowIcon(symbol: symbol)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Text(detail)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
         }
         .contentShape(Rectangle())
-        .padding(.vertical, OneDayMetrics.spacingS)
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 
     var body: some View {
         List {
-            if !jobs.isEmpty {
-                // 0.3.7 卡 15：摘要卡＋按状态两组
-                summaryCard
-                jobGroup(title: "开着的", jobs: jobs.filter(\.enabled))
-                jobGroup(title: "停着的", jobs: jobs.filter { !$0.enabled })
-            } else if !store.hasLoaded, let errorMessage = store.errorMessage {
+            SettingsHeroCard(
+                symbol: "clock.arrow.2.circlepath",
+                tint: Color(hex: 0xFF9500),
+                title: "定时任务",
+                subtitle: "宿主机按计划执行例行任务与巡检。",
+                statusText: jobs.isEmpty ? nil : "启用 \(enabledJobCount)",
+                statusTone: enabledJobCount > 0 ? .healthy : .neutral
+            )
+
+            if !store.hasLoaded, let errorMessage = store.errorMessage {
                 Section {
                     InlineError(errorMessage)
-                    Button("重试") { Task { await store.refresh() } }
-                        .buttonStyle(.odSecondary)
+                    Button("重新加载") { Task { await store.refresh() } }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Palette.surface)
             } else if !store.hasLoaded {
                 Section {
                     ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
@@ -61,30 +107,88 @@ struct CronJobsView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
-                    ODEmptyState(
-                        "还没有定时任务",
-                        systemImage: "clock.arrow.2.circlepath"
-                    )
+                    SettingsKPIRow(items: [
+                        .init(title: "全部", value: "\(jobs.count)"),
+                        .init(title: "运行中", value: "\(enabledJobCount)", valueColor: Palette.successText),
+                        .init(title: "已暂停", value: "\(pausedJobCount)"),
+                    ])
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+                if let nextRunLabel {
+                    Section {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsRowIcon(symbol: "calendar")
+                            Text("下次运行")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                            Text(nextRunLabel)
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    }
+                    .listRowBackground(Palette.surface)
+                    .listRowInsets(OneDayMetrics.settingsRowInsets)
+                }
+
+                searchAndTabsSection
+
+                if jobs.isEmpty {
+                    Section {
+                        SettingsEmptyStateCard(
+                            symbol: "clock.arrow.2.circlepath",
+                            title: "还没有定时任务",
+                            message: "点右上角 + 新建，或从模板快速创建。",
+                            actionTitle: "新建任务"
+                        ) {
+                            showCreate = true
+                        }
+                    }
+                    .listRowBackground(Palette.surface)
+                } else if filteredJobs.isEmpty {
+                    Section {
+                        Text(trimmedQuery.isEmpty ? "此分组暂无任务。" : "没有匹配的定时任务。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    }
+                    .listRowBackground(Palette.surface)
+                    .listRowInsets(OneDayMetrics.settingsRowInsets)
+                } else {
+                    Section {
+                        ForEach(filteredJobs) { job in
+                            jobRow(job)
+                        }
+                    } header: {
+                        SettingsSectionHeader(
+                            activeTab == .all ? "任务" : activeTab.rawValue
+                        )
+                    }
+                    .listRowBackground(Palette.surface)
+                    .listRowInsets(OneDayMetrics.settingsRowInsets)
+                }
             }
-            // 接入组（H11/H13，DESIGN §390）：外部事件
-            // 与钩子只读——与定时任务同属自动化面
+
             Section {
                 NavigationLink {
                     WebhooksView()
                 } label: {
                     accessRow(
+                        symbol: "bolt.horizontal",
                         title: "外部事件",
-                        detail: "GitHub、监控、表单的事件直达触发 Hermes"
+                        detail: "GitHub、监控、表单事件触发"
                     )
                 }
                 NavigationLink {
                     OpsHooksView()
                 } label: {
                     accessRow(
+                        symbol: "link.badge.plus",
                         title: "钩子",
-                        detail: "服务器上已配的自动命令，只看不改"
+                        detail: "已配自动命令，只看不改"
                     )
                 }
             } header: {
@@ -105,10 +209,7 @@ struct CronJobsView: View {
                 NavigationLink {
                     CronRelationGraphView()
                 } label: {
-                    Image(
-                        systemName:
-                            "point.3.connected.trianglepath.dotted"
-                    )
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
                 }
                 .accessibilityLabel("关系图")
             }
@@ -146,7 +247,7 @@ struct CronJobsView: View {
                 set: { if !$0 { swipeDeleteJob = nil } }
             ),
             title: "删除这个定时任务？",
-            message: "任务与它的计划将被删除，运行记录保留在服务端会话里。此操作无法撤销。",
+            message: "任务与计划将被删除，运行记录保留在服务端。此操作无法撤销。",
             actionTitle: "删除"
         ) {
             if let job = swipeDeleteJob {
@@ -157,7 +258,6 @@ struct CronJobsView: View {
         .refreshable { await store.refresh() }
         .task { await store.loadIfNeeded() }
         .onAppear {
-            // 总览快捷动作深链：消费「新建」请求
             if appState.router.cronCreateRequested {
                 appState.router.cronCreateRequested = false
                 showCreate = true
@@ -165,50 +265,55 @@ struct CronJobsView: View {
         }
     }
 
-    private var summaryCard: some View {
+    private var searchAndTabsSection: some View {
         Section {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Text(summaryText)
-                    .font(.callout)
-                    .foregroundStyle(Palette.ink)
-                Spacer()
+            VStack(spacing: OneDayMetrics.spacingSM) {
+                SettingsCapsuleSearchBar(placeholder: "搜索定时任务", text: $searchText)
+                cronTabSwitcher
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .padding(.vertical, 6)
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowSeparator(.hidden)
     }
 
-    private var summaryText: String {
-        let enabled = jobs.filter(\.enabled)
-        var text = "启用 \(enabled.count) 个"
-        if let next = enabled.compactMap({ AdminFormat.iso($0.nextRunAt) }).min() {
-            let calendar = Calendar.current
-            let time = AdminFormat.timeOnly(next)
-            if calendar.isDateInToday(next) {
-                text += " · 下次运行 今天 \(time)"
-            } else if calendar.isDateInTomorrow(next) {
-                text += " · 下次运行 明天 \(time)"
-            } else {
-                text += " · 下次运行 \(AdminFormat.short(next))"
-            }
-        }
-        return text
-    }
-
-    @ViewBuilder
-    private func jobGroup(title: String, jobs groupJobs: [CronJob]) -> some View {
-        if !groupJobs.isEmpty {
-            Section {
-                ForEach(Array(groupJobs.enumerated()), id: \.element.id) { _, job in
-                    jobRow(job)
+    private var cronTabSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(CronTab.allCases) { tab in
+                let selected = activeTab == tab
+                let count: Int = {
+                    switch tab {
+                    case .all: return jobs.count
+                    case .running: return enabledJobCount
+                    case .paused: return pausedJobCount
+                    }
+                }()
+                let label = count == 0 ? tab.rawValue : "\(tab.rawValue) (\(count))"
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        activeTab = tab
+                    }
+                } label: {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Palette.fillTertiary)
+                                    .matchedGeometryEffect(id: "cronTabPill", in: tabNamespace)
+                            }
+                        }
                 }
-            } header: {
-                SettingsSectionHeader(title)
+                .buttonStyle(.plain)
             }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
+        .padding(4)
+        .background(Palette.surface, in: Capsule())
     }
 
     private func jobRow(_ job: CronJob) -> some View {
@@ -218,20 +323,22 @@ struct CronJobsView: View {
             }
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                StatusDot(color: job.enabled ? Palette.success : Palette.inkMuted)
+                SettingsRowIcon(
+                    symbol: job.enabled ? "clock" : "pause.circle"
+                )
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                     Text(job.title)
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     Text(job.scheduleText)
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                     if job.enabled, let next = AdminFormat.iso(job.nextRunAt) {
                         Text("下次 \(AdminFormat.short(next))")
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(Palette.inkMuted)
                     }
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
@@ -242,10 +349,10 @@ struct CronJobsView: View {
                         .accessibilityLabel("上次运行有错误")
                 }
                 Text(job.enabled ? "启用" : "已暂停")
-                    .font(.footnote)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(job.enabled ? Palette.successText : Palette.inkSecondary)
             }
-            .padding(.vertical, OneDayMetrics.spacingS)
+            .padding(.vertical, 6)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .contentShape(Rectangle())
         }

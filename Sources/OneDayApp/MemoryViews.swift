@@ -2,7 +2,7 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 记忆页（P1-2 重构：原生 iOS 26 List(.insetGrouped) + SettingsHeroCard + 原生四层记忆/提供方/重置分组）
+/// 记忆页（大厂标准）：KPI 白卡 + 胶囊搜索 +「长期记忆｜经验沉淀」大药丸分段
 struct MemoryView: View {
     @Environment(AppState.self) private var appState
 
@@ -17,15 +17,37 @@ struct MemoryView: View {
     @State private var showCreateMemorySheet = false
     @State private var showMemoryAdvancedSheet = false
     @State private var memorySearchText = ""
+    @State private var activeTab: MemoryTab = .entries
+    @Namespace private var tabNamespace
+
+    private enum MemoryTab: String, CaseIterable, Identifiable {
+        case entries = "长期记忆"
+        case learning = "经验沉淀"
+        var id: String { rawValue }
+    }
+
+    private var pendingCount: Int {
+        memoriesStore.proposals.count + memoriesStore.externalPending.count
+    }
+
+    private var learningCount: Int {
+        learningStore.graph.memoryNodes.count + learningStore.graph.skillNodes.count
+    }
 
     var body: some View {
         List {
-            MemoryEntriesSection(
-                store: memoriesStore,
-                searchText: $memorySearchText
-            )
+            kpiSection
+            searchAndTabsSection
 
-            LearningMemorySection(store: learningStore)
+            switch activeTab {
+            case .entries:
+                MemoryEntriesSection(
+                    store: memoriesStore,
+                    searchText: $memorySearchText
+                )
+            case .learning:
+                LearningMemorySection(store: learningStore)
+            }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
@@ -33,7 +55,6 @@ struct MemoryView: View {
         .background(Palette.settingsBG)
         .navigationTitle("记忆")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $memorySearchText, prompt: "搜索记忆")
         .appToast($toast)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -56,8 +77,7 @@ struct MemoryView: View {
                     } label: {
                         Label(
                             "版本回滚",
-                            systemImage:
-                                "clock.arrow.trianglehead.counterclockwise.rotate.90"
+                            systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
                         )
                     }
                 } label: {
@@ -65,7 +85,9 @@ struct MemoryView: View {
                 }
                 .accessibilityLabel("更多记忆操作")
             }
-            if memoriesStore.loadState == .ready && memoriesStore.memoryGateEnabled != false {
+            if activeTab == .entries,
+               memoriesStore.loadState == .ready,
+               memoriesStore.memoryGateEnabled != false {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Haptics.selection()
@@ -114,6 +136,101 @@ struct MemoryView: View {
                 Task { await load() }
             }
         }
+    }
+
+    // MARK: - KPI
+
+    private var kpiSection: some View {
+        Section {
+            HStack(spacing: 0) {
+                kpiCell(title: "记忆条目", value: "\(memoriesStore.entries.count)")
+                Divider().frame(height: 36)
+                kpiCell(title: "待审批", value: "\(pendingCount)")
+                Divider().frame(height: 36)
+                kpiCell(title: "经验沉淀", value: "\(learningCount)")
+            }
+            .padding(.vertical, OneDayMetrics.spacingS)
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private func kpiCell(title: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.title3.weight(.bold).monospacedDigit())
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - 搜索 + 分段
+
+    private var searchAndTabsSection: some View {
+        Section {
+            VStack(spacing: OneDayMetrics.spacingSM) {
+                memorySearchBar
+                memoryTabSwitcher
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowSeparator(.hidden)
+    }
+
+    private var memorySearchBar: some View {
+        SettingsCapsuleSearchBar(
+            placeholder: activeTab == .entries ? "搜索记忆" : "搜索经验沉淀",
+            text: $memorySearchText
+        )
+    }
+
+    private var memoryTabSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(MemoryTab.allCases) { tab in
+                let selected = activeTab == tab
+                let label: String = {
+                    switch tab {
+                    case .entries:
+                        return memoriesStore.entries.isEmpty
+                            ? tab.rawValue
+                            : "\(tab.rawValue) (\(memoriesStore.entries.count))"
+                    case .learning:
+                        return learningCount == 0
+                            ? tab.rawValue
+                            : "\(tab.rawValue) (\(learningCount))"
+                    }
+                }()
+                Button {
+                    Haptics.selection()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        activeTab = tab
+                    }
+                } label: {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background {
+                            if selected {
+                                Capsule()
+                                    .fill(Palette.fillTertiary)
+                                    .matchedGeometryEffect(id: "memoryTabPill", in: tabNamespace)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(Palette.surface, in: Capsule())
     }
 
     private func load() async {

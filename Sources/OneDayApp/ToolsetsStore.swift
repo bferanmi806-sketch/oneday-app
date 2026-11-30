@@ -71,8 +71,7 @@ final class ToolsetsStore {
     /// 如实呈现；config/后端是附带真源，各自失败只降级
     /// 对应呈现、不拖垮清单。已有清单时刷新不闪空
     func load(appState: AppState) async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else {
+        guard appState.config != nil else {
             state = .unavailable(
                 "还没连上服务器，连上后这里会显示手机会话能用的工具集。"
             )
@@ -84,9 +83,10 @@ final class ToolsetsStore {
             state = .loading
         }
         do {
-            let response = try await appState.client.toolsets(
-                config: config, apiKey: apiKey
-            )
+            // /v1/toolsets 是网关 Bearer——走 performGateway 自动换票
+            let response = try await appState.performGateway { client, config, apiKey in
+                try await client.toolsets(config: config, apiKey: apiKey)
+            }
             list = response
             state = .ready
         } catch let error as HermesError {
@@ -103,12 +103,11 @@ final class ToolsetsStore {
     /// 只重拉清单＋config 真值（写后回读用）：失败不改
     /// state（页面保持 ready＋旧镜像，由调用方留人话）
     private func reloadTruth(appState: AppState) async -> Bool {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else { return false }
+        guard appState.config != nil else { return false }
         do {
-            list = try await appState.client.toolsets(
-                config: config, apiKey: apiKey
-            )
+            list = try await appState.performGateway { client, config, apiKey in
+                try await client.toolsets(config: config, apiKey: apiKey)
+            }
         } catch {
             return false
         }
@@ -153,8 +152,7 @@ final class ToolsetsStore {
         _ row: ToolsetRow, to target: Bool, appState: AppState
     ) async {
         guard !togglingNames.contains(row.name) else { return }
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else {
+        guard appState.config != nil else {
             note = "还没连上服务器，暂时改不了。"
             noteIsProblem = true
             return
@@ -163,10 +161,12 @@ final class ToolsetsStore {
         defer { togglingNames.remove(row.name) }
         note = nil
         do {
-            _ = try await appState.client.setToolsetEnabled(
-                config: config, apiKey: apiKey,
-                name: row.name, enabled: target
-            )
+            _ = try await appState.performGateway { client, config, apiKey in
+                try await client.setToolsetEnabled(
+                    config: config, apiKey: apiKey,
+                    name: row.name, enabled: target
+                )
+            }
         } catch let error as HermesError {
             await handleToggleError(error, appState: appState)
             return

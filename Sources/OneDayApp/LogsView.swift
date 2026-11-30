@@ -2,8 +2,7 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 日志页（设置·网关）：/api/logs 只读查看，级别与关键词
-/// 筛选都走服务端参数；行按最新在前呈现（文件本身正序）。
+/// 系统日志页（大厂级 iOS 26 标准：原生 List(.insetGrouped) + Hero 摘要卡 + 分段级别筛选 + 语义状态日志卡片）
 struct LogsView: View {
     @Environment(AppState.self) private var appState
 
@@ -18,9 +17,22 @@ struct LogsView: View {
         ("info", "信息"), ("debug", "调试"),
     ]
 
+    private var errorCount: Int {
+        lines.filter { $0.contains("ERROR") }.count
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+        List {
+            SettingsHeroCard(
+                symbol: "doc.text.fill",
+                tint: Color(hex: 0x636366),
+                title: "系统日志",
+                subtitle: "实时只读查看 Hermes 服务端运行日志，支持按级别与关键词筛选。",
+                statusText: lines.isEmpty ? nil : "共 \(lines.count) 条",
+                statusTone: errorCount > 0 ? .warning : .healthy
+            )
+
+            Section {
                 Picker("级别", selection: $level) {
                     ForEach(levels, id: \.value) { item in
                         Text(item.label).tag(item.value)
@@ -28,71 +40,87 @@ struct LogsView: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: level) { _, _ in
+                    Haptics.selection()
                     Task { await load() }
                 }
-                // 搜索（2026-11-15 第 88 条收口）：自绘
-                // 内嵌搜索迁系统 .searchable——主线裁决
-                // 「系统 .searchable 为默认形态」；本面纯
-                // 关键词过滤、无形态例外理由。服务端查
-                // 询口径不变：提交才查（onSubmit of
-                // .search）；清空后系统 ✕ 只清字不清结
-                // 果，补 onChange 空值重查与旧清空钮的
-                // 「清字即重查」对齐。审计 §4-2「清空钮
-                // 独缺 .odPressable」随自绘钮退役消解
-
-                if let errorMessage {
-                    InlineError(errorMessage)
-                        .padding(.top, OneDayMetrics.spacingL)
-                } else if lines.isEmpty && !isLoading {
-                    Text("没有匹配的日志行。")
-                        .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .padding(.top, OneDayMetrics.spacingL)
-                } else {
-                    // 0.3.8 基线补遗（哲学条：数据先翻译连审
-                    // 计都不例外）：日志行改人话三行结构——
-                    // 人话动作＋白话说明＋级别·时间·模块脚注
-                    // （LogDisplay 解析）；错误行标题点红（级
-                    // 别在脚注里已明示，颜色只作强调）。原始
-                    // 整行 mono 直出就此退场
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
-                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                            let entry = LogDisplay.parse(line)
-                            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                                Text(entry.headline)
-                                    .font(.callout)
-                                    .foregroundStyle(
-                                        line.contains("ERROR")
-                                            ? Palette.danger : Palette.ink
-                                    )
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if let detail = entry.detail {
-                                    Text(detail)
-                                        .font(.footnote)
-                                        .foregroundStyle(Palette.inkSecondary)
-                                        .lineLimit(3)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                Text(entry.meta)
-                                    .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(Palette.inkSecondary)
-                            }
-                        }
-                    }
-                    .padding(.top, OneDayMetrics.spacingL)
-                }
             }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingM)
-            // 0.4.0（§3.2）：tabBarZone 手算留白删除，底部
-            // 避让回系统安全区；留常规尾距
-            .padding(.bottom, OneDayMetrics.spacingXL)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+            if let errorMessage {
+                Section {
+                    InlineError(errorMessage)
+                    Button("重新加载") { Task { await load() } }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            } else if isLoading && lines.isEmpty {
+                Section {
+                    SettingsInlineLoadingRow(message: "正在读取系统日志…")
+                }
+                .listRowBackground(Palette.surface)
+            } else if lines.isEmpty {
+                Section {
+                    SettingsEmptyStateCard(
+                        symbol: "doc.text.magnifyingglass",
+                        title: "没有匹配的日志行",
+                        message: "可切换上方日志级别或清除搜索关键词后下拉刷新。",
+                        actionTitle: (level.isEmpty && search.isEmpty) ? nil : "重置筛选"
+                    ) {
+                        level = ""
+                        search = ""
+                        Task { await load() }
+                    }
+                }
+                .listRowBackground(Palette.surface)
+            } else {
+                Section {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        let entry = LogDisplay.parse(line)
+                        let isErr = line.contains("ERROR")
+                        let isWarn = !isErr && line.contains("WARN")
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .top, spacing: 8) {
+                                Circle()
+                                    .fill(isErr ? Palette.danger : (isWarn ? Palette.warning : Palette.primary))
+                                    .frame(width: 7, height: 7)
+                                    .padding(.top, 6)
+                                    .accessibilityHidden(true)
+                                Text(entry.headline)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(isErr ? Palette.danger : Palette.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if let detail = entry.detail {
+                                Text(detail)
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                    .lineLimit(3)
+                                    .padding(.leading, 15)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            Text(entry.meta)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(Palette.inkMuted)
+                                .padding(.leading, 15)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                } header: {
+                    SettingsSectionHeader("最新日志（最近 \(lines.count) 条）")
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            }
         }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+        .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("日志")
+        .navigationTitle("系统日志")
         .navigationBarTitleDisplayMode(.inline)
-        // 搜索挂导航栏抽屉常显（第 88 条）：位置自页
-        // 内级别段之下移至标题栏下方，形态差在报告记
         .searchable(
             text: $search,
             placement: .navigationBarDrawer(displayMode: .always),

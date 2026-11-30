@@ -211,7 +211,46 @@ struct GoalsView: View {
                 )
             }
         ) {
-            EmptyView()
+            if store.isKanbanBacked && store.availableBoards.count > 1 {
+                Menu {
+                    ForEach(store.availableBoards, id: \.self) { board in
+                        Button {
+                            Haptics.selection()
+                            Task {
+                                await store.selectBoard(board, appState: appState)
+                            }
+                        } label: {
+                            if board == store.activeBoardSlug {
+                                Label(board, systemImage: "checkmark")
+                            } else {
+                                Text(board)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.3.group")
+                            .font(.system(size: 13, weight: .regular))
+                        Text(store.activeBoardSlug)
+                            .font(.footnote.weight(.medium))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 34)
+                    .background(Palette.surface, in: Capsule())
+                    .overlay {
+                        Capsule().strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    }
+                    .frame(minHeight: OneDayMetrics.minTapTarget)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(L10n.string("切换看板"))
+            } else {
+                EmptyView()
+            }
         }
     }
 

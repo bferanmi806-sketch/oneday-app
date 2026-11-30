@@ -823,11 +823,12 @@ public struct NotifyPostArgs: Equatable, Sendable {
 // MARK: - 批二·拉起白名单（open_target 的封闭目标表）
 
 /// 拉起目标条目：id 是智能体能点的唯一名字，任意
-/// URL 直开在目录层就没有入口；urlString 只许四类
-/// 已审计形态（系统设置根页 App-prefs、OneDay 自家
-/// 设置页哨兵、本机常用应用的公开 scheme），钉测
-/// 逐条守。kind 决定执行层的校验路：设置页恒在、
-/// 直接开；应用先探装没装，没装如实报错。
+/// URL 直开在目录层就没有入口；urlString 只许已审
+/// 计的公开形态（OneDay 自家系统设置页哨兵与本机常
+/// 用应用的公开 scheme，绝不使用非公开 App-prefs），
+/// kind 决定执行层的校验路：设置页走系统公开 API
+/// UIApplication.openSettingsURLString；应用先探装
+/// 没装，没装如实报错。
 public struct OpenTarget: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case settings
@@ -855,47 +856,6 @@ public enum OpenTargetCatalog {
             id: "settings.app", nameSource: "OneDay 设置页",
             urlString: OpenTarget.appSettingsSentinel,
             kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.wifi", nameSource: "Wi-Fi 设置",
-            urlString: "App-prefs:root=WIFI", kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.bluetooth", nameSource: "蓝牙设置",
-            urlString: "App-prefs:root=Bluetooth",
-            kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.cellular", nameSource: "蜂窝网络设置",
-            urlString: "App-prefs:root=MOBILE_DATA_SETTINGS_ID",
-            kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.general", nameSource: "通用设置",
-            urlString: "App-prefs:root=General", kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.display", nameSource: "显示与亮度设置",
-            urlString: "App-prefs:root=DISPLAY", kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.sounds", nameSource: "声音与触感设置",
-            urlString: "App-prefs:root=Sounds", kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.notifications",
-            nameSource: "通知设置",
-            urlString: "App-prefs:root=NOTIFICATIONS_ID",
-            kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.battery", nameSource: "电池设置",
-            urlString: "App-prefs:root=BATTERY_USAGE",
-            kind: .settings
-        ),
-        OpenTarget(
-            id: "settings.privacy", nameSource: "隐私与安全性设置",
-            urlString: "App-prefs:root=Privacy", kind: .settings
         ),
         OpenTarget(
             id: "app.weixin", nameSource: "微信",

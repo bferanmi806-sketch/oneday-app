@@ -252,6 +252,10 @@ struct GoalDetailView: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
+                    if store.isKanbanBacked && goal.status == .active {
+                        kanbanActionStrip(goal)
+                            .padding(.top, 4)
+                    }
                 }
                 .padding(.vertical, 4)
             } header: {
@@ -259,6 +263,97 @@ struct GoalDetailView: View {
             }
             .listRowBackground(Palette.surface)
         }
+    }
+
+    @ViewBuilder
+    private func kanbanActionStrip(_ goal: BridgeGoal) -> some View {
+        let task = store.kanbanTask(id: goal.id)
+        let isRunning = task?.currentRunId != nil
+            || goal.activity?.state == .running
+        let isBlocked = goal.activity?.state == .blocked
+        HStack(spacing: 8) {
+            if isRunning, let runID = task?.currentRunId {
+                kanbanPillButton(
+                    title: "停止运行",
+                    symbol: "stop.circle",
+                    isDestructive: true
+                ) {
+                    Task {
+                        _ = await store.terminateTaskRun(
+                            appState: appState, goalID: goal.id, runID: runID
+                        )
+                    }
+                }
+            } else {
+                kanbanPillButton(
+                    title: "派发执行",
+                    symbol: "play.circle",
+                    isDestructive: false
+                ) {
+                    Task {
+                        _ = await store.dispatchBoard(
+                            appState: appState, goalID: goal.id
+                        )
+                    }
+                }
+                kanbanPillButton(
+                    title: "AI 拆解",
+                    symbol: "sparkles",
+                    isDestructive: false
+                ) {
+                    Task {
+                        _ = await store.decomposeTask(
+                            appState: appState, goalID: goal.id
+                        )
+                    }
+                }
+            }
+            if isBlocked {
+                kanbanPillButton(
+                    title: "释放认领",
+                    symbol: "arrow.uturn.backward.circle",
+                    isDestructive: false
+                ) {
+                    Task {
+                        _ = await store.reclaimTask(
+                            appState: appState, goalID: goal.id
+                        )
+                    }
+                }
+            }
+        }
+        .disabled(acting)
+    }
+
+    private func kanbanPillButton(
+        title: String,
+        symbol: String,
+        isDestructive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .regular))
+                Text(L10n.string(title))
+                    .font(.footnote.weight(.medium))
+            }
+            .foregroundStyle(isDestructive ? Palette.danger : Palette.ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .background(
+                isDestructive
+                    ? Palette.danger.opacity(0.08)
+                    : Palette.ink.opacity(0.05),
+                in: Capsule()
+            )
+            .frame(minHeight: OneDayMetrics.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.odPressable)
     }
 
     // MARK: 简报

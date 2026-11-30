@@ -785,14 +785,31 @@ extension HermesClient {
     func setMainModel(
         config: ServerConfig, provider: String, model: String
     ) async throws {
+        try await setMainModel(
+            config: config, provider: provider, model: model,
+            baseURL: nil, apiKey: nil
+        )
+    }
+
+    func setMainModel(
+        config: ServerConfig, provider: String, model: String,
+        baseURL: String?, apiKey: String?
+    ) async throws {
+        var body: [String: JSONValue] = [
+            "scope": .string("main"),
+            "provider": .string(provider),
+            "model": .string(model),
+        ]
+        if let baseURL, !baseURL.isEmpty {
+            body["base_url"] = .string(baseURL)
+        }
+        if let apiKey, !apiKey.isEmpty {
+            body["api_key"] = .string(apiKey)
+        }
         try await sendJSON(
             config: config, path: "/api/model/set", method: "POST",
             endpoint: L10n.string("默认模型切换"),
-            body: [
-                "scope": .string("main"),
-                "provider": .string(provider),
-                "model": .string(model),
-            ]
+            body: body
         )
     }
 

@@ -3063,19 +3063,19 @@ struct ChatNativeRowHeightComposer {
     }
 
     func emptySuggestionsHeightUncached(texts: [String]) -> CGFloat {
-        var total = OneDayMetrics.spacingL
+        // 顶距 spacingM + 顶栏「为你推荐 / 换一批」44pt + 与首卡间距 10pt
+        var total = OneDayMetrics.spacingM + OneDayMetrics.minTapTarget + 10
+        let cardTextWidth = max(120, contentWidth - 28 - 36 - 12 - 20)
         for text in texts {
-            let textHeight = plainHeight(
-                L10n.string(text), .callout,
-                width: contentWidth
-                    - OneDayMetrics.spacingM * 2
-                    - 15 - OneDayMetrics.spacingSM
+            let subtitleHeight = min(
+                plainHeight(L10n.string(text), .footnote, width: cardTextWidth),
+                36
             )
-            total += max(50, textHeight)
+            // 标题行约 20pt + 间距 3pt + 副标 + 上下内距 24pt，兜底 minHeight 68pt
+            total += max(68, 20 + 3 + subtitleHeight + 24)
         }
         if texts.count > 1 {
-            total += OneDayMetrics.spacingS
-                * CGFloat(texts.count - 1)
+            total += 10 * CGFloat(texts.count - 1)
         }
         return total
     }

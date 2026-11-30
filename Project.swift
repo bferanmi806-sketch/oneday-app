@@ -16,7 +16,7 @@ let project = Project(
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1",
         "MARKETING_VERSION": "1.0.0",
-        "CURRENT_PROJECT_VERSION": "258",
+        "CURRENT_PROJECT_VERSION": "287",
     ]),
     targets: [
         .target(
@@ -55,11 +55,15 @@ let project = Project(
                 // 模板不把工程设置的 MARKETING_VERSION 展开进 plist，
                 // 只写字面量才进包。
                 "CFBundleShortVersionString": "1.0.0",
-                "CFBundleVersion": "258",                "ITSAppUsesNonExemptEncryption": false,
+                "CFBundleVersion": "287",
+                "ITSAppUsesNonExemptEncryption": false,
+                "OneDayFeedbackEndpointURL": "https://oneday-feedback-worker.sdwxgzh.workers.dev",
+                "OneDayFeedbackEmail": "inkroot001@gmail.com",
                 // 实时活动（总表 163，DESIGN §385.3）：
                 // App 内发起的聊天运行进行态上锁屏/灵
                 // 动岛；缺此键 Activity.request 必失败
                 "NSSupportsLiveActivities": true,
+                "UIRequiredDeviceCapabilities": ["arm64"],
                 "UILaunchScreen": ["UIColorName": "LaunchBackground"],
                 // 自托管场景：允许连接局域网内的自建服务器（http）。
                 // 公网服务器仍走 https；上架前如需收紧在此复核
@@ -102,7 +106,7 @@ let project = Project(
                 // 起方与落点——图片只存进 OneDay 自
                 // 己文件夹、不进系统相册；缺此键取景
                 // 界面打不开
-                "NSCameraUsageDescription": "OneDay 需要使用相机：只有智能体在对话里请你拍照、你在相机详情页亲手点拍照、或你在连接页亲手点扫码连接服务器时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不进系统相册，扫码画面不拍照、不保存。",
+                "NSCameraUsageDescription": "OneDay 需要使用相机：只有你在对话中主动拍照或由你确认的拍照请求时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不自动写入系统相册。",
                 // 本人确认（设备扩容批三）：Face ID
                 // 的用途说明——系统在每次验证时把这
                 // 句与发起方给的理由一同显示；缺此键
@@ -134,7 +138,7 @@ let project = Project(
                 // 置页根地址＋四个登记应用的 scheme＋
                 // 快捷指令；系统上限 50 条，本表只用
                 // 6 条）
-                "LSApplicationQueriesSchemes": ["App-prefs", "weixin", "alipay", "iosamap", "maps", "shortcuts"],
+                "LSApplicationQueriesSchemes": ["weixin", "alipay", "iosamap", "maps", "shortcuts"],
             ]),
             sources: ["Sources/OneDayApp/**"],
             resources: ["App/Resources/**"],
@@ -192,6 +196,8 @@ let project = Project(
             bundleId: "site.didichou.oneday.widgets",
             deploymentTargets: iOS26,
             infoPlist: .extendingDefault(with: [
+                "CFBundleShortVersionString": "1.0.0",
+                "CFBundleVersion": "287",
                 "NSExtension": [
                     "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                 ],

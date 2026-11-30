@@ -325,6 +325,23 @@ final class AgentProfileStore {
         cachedAvatarImage != nil
     }
 
+    /// 切换不同服务器时清空旧服务器的名字与头像缓存，避免把旧服身份带入新服
+    func resetForServerSwitch() {
+        let defaults = UserDefaults.standard
+        nameCache = nil
+        avatarCache = nil
+        cachedAvatarImage = nil
+        namePushPending = false
+        avatarPushPending = false
+        defaults.removeObject(forKey: Keys.nameCache)
+        defaults.removeObject(forKey: Keys.avatarCache)
+        defaults.removeObject(forKey: Keys.namePushPending)
+        defaults.removeObject(forKey: Keys.avatarPushPending)
+        try? FileManager.default.removeItem(at: Self.cachedAvatarFileURL)
+        refreshAvatarImage()
+        revision += 1
+    }
+
     private func refreshAvatarImage() {
         avatarUIImage = Self.resolveAvatar(
             cache: avatarCache, cachedImage: cachedAvatarImage

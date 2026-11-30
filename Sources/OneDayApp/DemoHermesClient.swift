@@ -538,6 +538,9 @@ struct DemoHermesClient: HermesClientProtocol {
     ) async throws { throw HermesError.demoLimitReached }
 
     func updateServerSessionModel(config: ServerConfig, id: String, model: String) async throws { throw HermesError.demoLimitReached }
+    func updateServerSessionModel(
+        config: ServerConfig, apiKey: String?, id: String, model: String
+    ) async throws { throw HermesError.demoLimitReached }
 
     func sessionMessages(config: ServerConfig, id: String) async throws -> [SessionMessage] {
         let now = Date().timeIntervalSince1970

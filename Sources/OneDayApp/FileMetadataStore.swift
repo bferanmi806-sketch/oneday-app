@@ -50,6 +50,14 @@ final class FileMetadataStore {
     @ObservationIgnored private var listingInFlight: Set<String> = []
     @ObservationIgnored private var verifyInFlight: Set<String> = []
 
+    /// 切换服务器时清空上一台服务器的文件元数据与存在性缓存
+    func resetForServerSwitch() {
+        byPath = [:]
+        existenceByPath = [:]
+        listingInFlight = []
+        verifyInFlight = []
+    }
+
     func metadata(for path: String) -> Metadata? {
         byPath[Self.normalized(path)]
     }

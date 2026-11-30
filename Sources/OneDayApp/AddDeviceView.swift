@@ -26,14 +26,13 @@ struct AddDeviceView: View {
 
     var body: some View {
         List {
-            Section {
-                Text("在新设备上装好 OneDay、打开连接页选「扫码」，对准这里的二维码就能连上这台服务器，不用手填地址和密钥。")
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(
-                EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20)
+            SettingsHeroCard(
+                symbol: "qrcode",
+                tint: Color(hex: 0x007AFF),
+                title: "扫码添加新设备",
+                subtitle: "在新设备上打开 OneDay 连接页选择「扫码」，对准下方一次性认领码即可免手填地址与密码直连。",
+                statusText: phaseStatusText,
+                statusTone: phaseStatusTone
             )
 
             Section {
@@ -49,31 +48,47 @@ struct AddDeviceView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
         .navigationTitle("添加设备")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var phaseStatusText: String {
+        switch phase {
+        case .idle: return "待生成"
+        case .issuing: return "领码中"
+        case .issued: return "5 分钟有效"
+        case .failed: return "领码失败"
+        }
+    }
+
+    private var phaseStatusTone: SettingsStatusTone {
+        switch phase {
+        case .idle: return .neutral
+        case .issuing: return .warning
+        case .issued: return .healthy
+        case .failed: return .error
+        }
     }
 
     @ViewBuilder
     private var content: some View {
         switch phase {
         case .idle:
-            Button {
-                issue()
-            } label: {
-                Text("生成认领二维码")
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.primary)
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                    .contentShape(Rectangle())
+            VStack(spacing: 14) {
+                SettingsEmptyStateCard(
+                    symbol: "qrcode.viewfinder",
+                    title: "准备生成一次性认领码",
+                    message: "认领码有效期 5 分钟且仅能使用一次，不会在新设备外落盘任何额外凭据。"
+                )
+                SettingsPrimaryCapsuleButton(
+                    title: "生成认领二维码",
+                    symbol: "qrcode"
+                ) {
+                    issue()
+                }
             }
-            .buttonStyle(.odPressable)
+            .padding(.vertical, 8)
         case .issuing:
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                ProgressView()
-                Text("正在向服务器领码…")
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.inkSecondary)
-            }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            SettingsInlineLoadingRow(message: "正在向服务器领码…")
         case .issued(let issued):
             if let config = appState.config {
                 IssuedCodeView(
@@ -114,16 +129,18 @@ struct AddDeviceView: View {
     /// 领码：凭据只读既有真源（当前连接配置＋
     /// Keychain 里的登录密钥），不落任何新账
     private func issue() {
-        guard let config = appState.config,
-              let key = appState.apiKey else {
+        guard appState.config != nil else {
             phase = .failed("这台手机还没连上服务器，先完成连接再添加设备。")
             return
         }
         phase = .issuing
         Task {
             do {
-                let issued = try await appState.client
-                    .issueEnrollmentCode(config: config, apiKey: key)
+                let issued = try await appState.performGateway { client, config, apiKey in
+                    try await client.issueEnrollmentCode(
+                        config: config, apiKey: apiKey
+                    )
+                }
                 phase = .issued(issued)
             } catch let error as HermesError {
                 phase = .failed(error.userMessage)
@@ -257,8 +274,8 @@ struct AuthSessionsView: View {
                 symbol: "key.radiowaves.forward",
                 tint: .indigo,
                 title: "登录会话与短时票据",
-                subtitle: "用 24 小时短时票据替代长期密钥直传，支持多设备独立撤销与重放自动吊销。",
-                statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "仅长期密钥",
+                subtitle: "用 24 小时短时票据替代长期凭据直传，支持多设备独立撤销与重放自动吊销。",
+                statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "使用登录会话",
                 statusTone: appState.shortLivedTokenActive ? .healthy : .neutral
             )
 

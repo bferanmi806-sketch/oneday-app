@@ -31,9 +31,10 @@ public enum OnboardingFailureKind: String, Sendable, Equatable {
     case unreachable
     /// 凭据被拒：账号密码不对，或密钥无效
     case credentialRejected
-    /// 密码验证已过，但服务器没能交出登录密钥
-    /// （/api/env/reveal 取不到 API_SERVER_KEY）——
-    /// 密码一步制整链的诚实降级点，不许假装连上
+    /// 密码验证已过，但服务器未能完成登录对接
+    /// （实现上 /api/env/reveal 取不到 API_SERVER_KEY）——
+    /// 密码一步制整链的诚实降级点，不许假装连上；
+    /// 对用户只说「登录未完成」，不提密钥。
     case keyUnavailable
     /// 其余失败（如实呈现，不编造原因）
     case other
@@ -97,7 +98,7 @@ public struct OnboardingFailure: Error, Sendable, Equatable {
         case .credentialRejected:
             return L10n.string("凭据未通过验证", locale: locale)
         case .keyUnavailable:
-            return L10n.string("服务器没有交出登录密钥", locale: locale)
+            return L10n.string("登录未完成", locale: locale)
         case .other:
             return L10n.string("连接没成功", locale: locale)
         }
@@ -123,7 +124,7 @@ public struct OnboardingFailure: Error, Sendable, Equatable {
             )
         case .keyUnavailable:
             return L10n.string(
-                "你的账号密码是对的，但这台服务器没有返回登录密钥（API_SERVER_KEY）。请检查服务器配置，或改用密钥登录。",
+                "密码已通过，但服务器未能完成登录对接。请重试；仍不行请检查服务器是否已正确配置，或联系管理员。",
                 locale: locale
             )
         case .other:

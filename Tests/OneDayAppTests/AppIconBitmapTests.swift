@@ -27,8 +27,17 @@ final class AppIconBitmapTests: XCTestCase {
     }
 
     func testAppIconViewBuilds() {
-        // 两处消费点尺寸（页脚 19/关于 68）均可构造
+        // 三处消费点尺寸（页脚 19／关于 hero 76／关于入口 29）均可构造
         _ = AppIconView(size: 19, cornerRadius: 5)
-        _ = AppIconView(size: 68, cornerRadius: 17)
+        _ = AppIconView(size: 76, cornerRadius: 19)
+        _ = AppIconView(size: 29, cornerRadius: 7)
+    }
+
+    func testBrandOneDayAssetResolves() throws {
+        let image = try XCTUnwrap(
+            UIImage(named: AppIconBitmap.brandAssetName),
+            "BrandOneDay 品牌图集缺失——AppIcon loose 通道失效时关于页会无图标"
+        )
+        XCTAssertGreaterThan(image.size.width, 0)
     }
 }

@@ -35,9 +35,13 @@ public struct MessagingPlatformsResponse: Decodable, Sendable {
 }
 
 /// 单个平台的 Dashboard 状态载荷（字段名以 0.23.0 源码
-/// _messaging_platform_payload 的输出键为准）
-public struct MessagingPlatformEntry: Decodable, Sendable {
+/// _messaging_platform_payload 的输出键为准；保留 name /
+/// description / docs_url 供客户端动态遍历与统一模板呈现）
+public struct MessagingPlatformEntry: Decodable, Sendable, Identifiable, Equatable {
     public let id: String
+    public let name: String?
+    public let description: String?
+    public let docsURL: String?
     public let enabled: Bool
     public let configured: Bool
     public let gatewayRunning: Bool
@@ -49,11 +53,21 @@ public struct MessagingPlatformEntry: Decodable, Sendable {
     public let envVars: [MessagingEnvVar]
 
     public init(
-        id: String, enabled: Bool, configured: Bool,
-        gatewayRunning: Bool, state: String,
-        errorMessage: String?, envVars: [MessagingEnvVar]
+        id: String,
+        name: String? = nil,
+        description: String? = nil,
+        docsURL: String? = nil,
+        enabled: Bool,
+        configured: Bool,
+        gatewayRunning: Bool,
+        state: String,
+        errorMessage: String?,
+        envVars: [MessagingEnvVar]
     ) {
         self.id = id
+        self.name = name
+        self.description = description
+        self.docsURL = docsURL
         self.enabled = enabled
         self.configured = configured
         self.gatewayRunning = gatewayRunning
@@ -63,7 +77,8 @@ public struct MessagingPlatformEntry: Decodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, enabled, configured, state
+        case id, name, description, enabled, configured, state
+        case docsURL = "docs_url"
         case gatewayRunning = "gateway_running"
         case errorMessage = "error_message"
         case envVars = "env_vars"
@@ -71,20 +86,35 @@ public struct MessagingPlatformEntry: Decodable, Sendable {
 }
 
 /// env 键的存在性行（值永不下发：非列表型键 value 恒 null，
-/// redacted_value 只是掩码预览，本层不解）
-public struct MessagingEnvVar: Decodable, Sendable {
+/// redacted_value 只是掩码预览）
+public struct MessagingEnvVar: Decodable, Sendable, Identifiable, Equatable {
     public let key: String
+    public let label: String?
+    public let description: String?
     public let required: Bool
     public let isSet: Bool
+    public let secret: Bool?
 
-    public init(key: String, required: Bool, isSet: Bool) {
+    public var id: String { key }
+
+    public init(
+        key: String,
+        label: String? = nil,
+        description: String? = nil,
+        required: Bool,
+        isSet: Bool,
+        secret: Bool? = nil
+    ) {
         self.key = key
+        self.label = label
+        self.description = description
         self.required = required
         self.isSet = isSet
+        self.secret = secret
     }
 
     private enum CodingKeys: String, CodingKey {
-        case key, required
+        case key, label, description, required, secret
         case isSet = "is_set"
     }
 }
