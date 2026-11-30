@@ -689,9 +689,7 @@ extension ChatView {
         thread: ChatThread, tail: ChatMessage,
         sessionID: String?, userEntry: ChatEntry
     ) async -> SubmissionOutcome {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey, !apiKey.isEmpty
-        else {
+        guard appState.config != nil else {
             markTurnFailed(
                 entry: userEntry, failureKind: .authRejected
             )
@@ -721,14 +719,15 @@ extension ChatView {
         while true {
             attempt += 1
             do {
-                let response = try await appState.client
-                    .submitRun(
+                let response = try await appState.performGateway { client, config, apiKey in
+                    try await client.submitRun(
                         config: config, apiKey: apiKey,
                         sessionID: sessionID ?? "",
                         input: input, model: choice.model,
                         provider: choice.providerField,
                         idempotencyKey: idempotencyKey
                     )
+                }
                 appState.runLedger.upsert(RunLedgerEntry(
                     threadID: thread.id.uuidString,
                     sessionID: sessionID ?? "",
@@ -1718,13 +1717,15 @@ extension ChatView {
         var gateWaits = 0
         while true {
             do {
-                let response = try await appState.client.submitRun(
-                    config: config, apiKey: apiKey,
-                    sessionID: sessionID ?? "",
-                    input: input, model: choice.model,
-                    provider: provider,
-                    idempotencyKey: ledgerEntry.idempotencyKey
-                )
+                let response = try await appState.performGateway { client, cfg, key in
+                    try await client.submitRun(
+                        config: cfg, apiKey: key,
+                        sessionID: sessionID ?? "",
+                        input: input, model: choice.model,
+                        provider: provider,
+                        idempotencyKey: ledgerEntry.idempotencyKey
+                    )
+                }
                 ledgerEntry.runID = response.runID
                 if !demoMode {
                     appState.runLedger.upsert(ledgerEntry)
@@ -2476,15 +2477,16 @@ extension ChatView {
                     return
                 }
                 do {
-                    let response = try await appState.client
-                        .submitRun(
-                            config: config, apiKey: apiKey,
+                    let response = try await appState.performGateway { client, cfg, key in
+                        try await client.submitRun(
+                            config: cfg, apiKey: key,
                             sessionID: entry.sessionID,
                             input: replayInput,
                             model: replayChoice.model,
                             provider: replayChoice.providerField,
                             idempotencyKey: entry.idempotencyKey
                         )
+                    }
                     entry.runID = response.runID
                     if !demoMode {
                         appState.runLedger.upsert(entry)

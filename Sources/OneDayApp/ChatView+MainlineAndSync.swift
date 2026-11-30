@@ -119,9 +119,6 @@ extension ChatView {
         desiredID: String, title: String?, model: String?,
         seedEntries: [SeedEntry], adoptsOnTitleConflict: Bool = false
     ) async throws -> LinkOutcome {
-        guard let apiKey = appState.apiKey else {
-            throw HermesError.sessionExpired
-        }
         let seed = SideChatLink.seedTranscript(from: seedEntries)
         let existing: ServerSession?
         do {
@@ -156,20 +153,23 @@ extension ChatView {
         do {
             if seed.isEmpty {
                 if let model {
-                    let created = try await appState.client
-                        .createLinkedServerSession(
-                            config: requireConfig(), apiKey: apiKey,
+                    let created = try await appState.performGateway { client, config, apiKey in
+                        try await client.createLinkedServerSession(
+                            config: config, apiKey: apiKey,
                             id: desiredID, model: model
                         )
+                    }
                     return LinkOutcome(
                         sessionID: created.id, seedLanded: false,
                         serverHeldHistory: false
                     )
                 }
-                let created = try await appState.client.createServerSession(
-                    config: requireConfig(), apiKey: apiKey,
-                    id: desiredID, title: title
-                )
+                let created = try await appState.performGateway { client, config, apiKey in
+                    try await client.createServerSession(
+                        config: config, apiKey: apiKey,
+                        id: desiredID, title: title
+                    )
+                }
                 return LinkOutcome(
                     sessionID: created.id, seedLanded: false,
                     serverHeldHistory: false
@@ -497,21 +497,22 @@ extension ChatView {
             return nil
         }
         if existing != nil { return desiredID }
-        guard let apiKey = appState.apiKey,
-              let config = appState.config else { return nil }
         do {
             if let model {
-                let created = try await appState.client
-                    .createLinkedServerSession(
+                let created = try await appState.performGateway { client, config, apiKey in
+                    try await client.createLinkedServerSession(
                         config: config, apiKey: apiKey,
                         id: desiredID, model: model
                     )
+                }
                 return created.id
             }
-            let created = try await appState.client.createServerSession(
-                config: config, apiKey: apiKey,
-                id: desiredID, title: title
-            )
+            let created = try await appState.performGateway { client, config, apiKey in
+                try await client.createServerSession(
+                    config: config, apiKey: apiKey,
+                    id: desiredID, title: title
+                )
+            }
             return created.id
         } catch {
             return nil

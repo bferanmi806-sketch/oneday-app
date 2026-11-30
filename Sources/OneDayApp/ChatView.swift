@@ -1585,10 +1585,52 @@ struct ChatView: View {
         }
     }
 
-    /// 顶部悬浮液态玻璃胶囊 Toast（大厂成熟形态，取代底部全宽丑横幅；不占输入栏布局流）
+    /// 顶部悬浮液态玻璃胶囊 Toast + 常驻网关鉴权修复条（阻断级鉴权异常绝不 5 秒自消）
     @ViewBuilder
     var floatingToastOverlay: some View {
-        Group {
+        VStack(spacing: OneDayMetrics.spacingXS) {
+            if let gatewayIssue = appState.gatewayAuthIssueMessage {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.danger)
+                    Text(gatewayIssue)
+                        .font(.caption)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if appState.hasSavedPassword {
+                        Button("自动同步") {
+                            Haptics.selection()
+                            Task {
+                                let ok = await appState.verifyGatewayReadinessIfNeeded(force: true)
+                                if ok {
+                                    showNotice("已自动同步最新服务器密钥，正在重发消息")
+                                    drainOutboxIfNeeded()
+                                }
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                    }
+                    Button("去修复") {
+                        Haptics.selection()
+                        appState.router.pendingSettingsRoute = .serverDetail
+                        appState.router.settingsSheetRequested = true
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.danger)
+                }
+                .padding(.horizontal, OneDayMetrics.spacingM)
+                .padding(.vertical, OneDayMetrics.spacingS)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
+                        .strokeBorder(Palette.danger.opacity(0.35), lineWidth: 1)
+                }
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let errorMessage {
                 FloatingToastView(
                     message: errorMessage,
@@ -1614,7 +1656,7 @@ struct ChatView: View {
         }
         .animation(
             reduceMotion ? .default : .snappy(duration: 0.25),
-            value: errorMessage ?? noticePresentation.current?.text
+            value: appState.gatewayAuthIssueMessage ?? errorMessage ?? noticePresentation.current?.text
         )
     }
 
@@ -1983,6 +2025,8 @@ struct ChatView: View {
                 // 0.36.15：回前台重备语音分析器（退后
                 // 台时已弃置产物，见下方 background 分支）
                 dictation.armPreheat()
+                // 双面联合探活：回前台先轻验对话网关（401 自动用密码静默换票）
+                Task { await appState.verifyGatewayReadinessIfNeeded() }
                 Task { await resumeRunIfNeeded() }
                 syncTailIfIdle()
                 // 台账 154（DESIGN §336）：回前台同拍
@@ -2005,6 +2049,7 @@ struct ChatView: View {
         // 账——与回前台同一入口（resumeRunIfNeeded），
         // 路径信号只做触发器、不预判成败
         .onChange(of: appState.networkPathEpoch) {
+            Task { await appState.verifyGatewayReadinessIfNeeded() }
             Task { await resumeRunIfNeeded() }
             syncTailIfIdle(force: true)
             // 台账 154（DESIGN §336）：网络恢复同拍
@@ -2014,6 +2059,12 @@ struct ChatView: View {
             Task {
                 await appState.sharedHubStore().refreshApprovalForChat()
             }
+        }
+        // 凭据恢复事件总线：重登 / 设置页更新密钥 / 401 自动换票成功后，
+        // 立即解锁本线程排空配额并自动踢动提交泵，把之前卡在灰色时钟的消息自动发出去
+        .onChange(of: appState.credentialsRecoveredEpoch) {
+            launchDrainedThreadIDs.removeAll()
+            Task { drainOutboxIfNeeded() }
         }
         // 0.36.21：生成结束（流式下降沿）刷新待批——
         // 写入恰在这轮生成里被暂存的概率最高，静默刷
@@ -2588,6 +2639,8 @@ struct ChatView: View {
         if appState.router.pendingFirstWowOnboarding {
             Task { await consumePendingFirstWowOnboarding() }
         }
+        // 双面联合探活：进聊天页先轻验对话网关（若旧钥匙 401 且有密码会自动静默换票）
+        Task { await appState.verifyGatewayReadinessIfNeeded() }
         // 0.27.0：主线链接预热（未链才走；失败原因
         // 落 SideChatStore 设置页可见、发送前还会
         // 再试——旧「失败静默」口径已作废）
@@ -6006,7 +6059,7 @@ struct ChatView: View {
         )
         if markKind == .clock {
             Button {
-                resendPending(entry)
+                resumeOutboxEntry(entry)
             } label: {
                 Image(systemName: "clock")
                     .font(.system(size: FrameworkIcon.rowGlyphSize))
