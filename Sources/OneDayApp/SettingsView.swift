@@ -264,6 +264,8 @@ struct SettingsView: View {
                     MessagingChannelsSettingsView()
                 case .quickDeploy:
                     QuickDeployView()
+                case .feedback(let initialCategory):
+                    FeedbackView(initialCategory: initialCategory)
                 }
             }
             // §496：断开行已迁当前服务器页，本确认框
@@ -861,19 +863,41 @@ struct SettingsView: View {
     /// 无卡底；字面仍走 OneDayVersionLabel 单源——名
     /// 为字面、版本取 hero 面（full 整串保留为同文件
     /// 字面锚）；墨色沿 0.22.0 审计口径 inkSecondary
+    @State private var footerVersionCopied = false
+
+    /// 页脚签名行（大厂克制品牌收尾：19pt 微型图标＋版本号，点按可轻触复制完整版本）
     private var versionFooter: some View {
         Section {
-            HStack(spacing: OneDayMetrics.iconTextGap) {
-                AppIconView(size: 19, cornerRadius: 5)
-                (
-                    Text("OneDay ")
-                        .font(.meta)
-                    + Text(OneDayVersionLabel.hero)
-                        .font(.badgeOnly)
-                )
-                .foregroundStyle(Palette.inkSecondary)
+            Button {
+                UIPasteboard.general.string = OneDayVersionLabel.full
+                Haptics.success()
+                footerVersionCopied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    footerVersionCopied = false
+                }
+            } label: {
+                HStack(spacing: OneDayMetrics.iconTextGap) {
+                    AppIconView(size: 19, cornerRadius: 5)
+                    if footerVersionCopied {
+                        Label("已复制版本信息", systemImage: "checkmark")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Palette.successText)
+                    } else {
+                        (
+                            Text("OneDay ")
+                                .font(.meta)
+                            + Text(OneDayVersionLabel.hero)
+                                .font(.badgeOnly)
+                        )
+                        .foregroundStyle(Palette.inkSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .center)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .center)
+            .buttonStyle(.plain)
+            .animation(.snappy(duration: 0.2), value: footerVersionCopied)
             .listRowBackground(Color.clear)
         }
     }

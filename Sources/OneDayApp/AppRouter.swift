@@ -141,6 +141,8 @@ enum SettingsRoute: Hashable {
     case messagingChannels
     /// 快速部署配置包（一键写入中文技能、人格模板与定时任务）
     case quickDeploy
+    /// 原生应用内意见反馈（支持携带预设分类直达）
+    case feedback(FeedbackCategory)
 }
 
 /// 目的地 → 设置路由映射（原 SettingsView 内私有，

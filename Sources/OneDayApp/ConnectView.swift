@@ -55,6 +55,8 @@ struct ConnectView: View {
     @State private var successHeroReady = false
     /// 连接页协议全文（与设置同源 LegalDocumentView）
     @State private var legalSheet: LegalDocumentView.Kind?
+    /// 帮助页直达原生应用内反馈表单
+    @State private var showFeedbackSheet = false
 
     private var canSubmit: Bool {
         guard !isConnecting,
@@ -207,6 +209,12 @@ struct ConnectView: View {
                             Button("完成") { legalSheet = nil }
                         }
                     }
+            }
+            .fullscreenPopBridge()
+        }
+        .sheet(isPresented: $showFeedbackSheet) {
+            NavigationStack {
+                FeedbackView(initialCategory: .connection, isPresentedModally: true)
             }
             .fullscreenPopBridge()
         }
@@ -1675,16 +1683,45 @@ struct ConnectView: View {
 
             helpGroupTitle("反馈")
             VStack(spacing: 0) {
+                Button {
+                    Haptics.selection()
+                    showFeedbackSheet = true
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingM) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: FrameworkIcon.fileGlyphSize))
+                            .foregroundStyle(WelcomeStory.sunDisk)
+                        VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
+                            Text("应用内提交反馈")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text("免登录直达，自动附带脱敏设备与版本信息")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(WelcomeStory.sunDisk.opacity(0.75))
+                    }
+                    .padding(.horizontal, OneDayMetrics.spacingM)
+                    .frame(minHeight: 54)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                GroupDivider()
+
                 Link(destination: URL(string: "https://github.com/yyyyymmmmm/oneday-app/issues")!) {
                     HStack(spacing: OneDayMetrics.spacingM) {
                         Image(systemName: "text.bubble")
                             .font(.system(size: FrameworkIcon.fileGlyphSize))
                             .foregroundStyle(WelcomeStory.sunDisk)
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                            Text("在 GitHub 提交问题")
+                            Text("在 GitHub 提交公开议题")
                                 .font(.callout.weight(.medium))
                                 .foregroundStyle(Palette.ink)
-                            Text("附上复现步骤与系统版本")
+                            Text("适合开发者追踪开源进展")
                                 .font(.caption)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
@@ -1694,7 +1731,7 @@ struct ConnectView: View {
                             .foregroundStyle(WelcomeStory.sunDisk.opacity(0.7))
                     }
                     .padding(.horizontal, OneDayMetrics.spacingM)
-                    .frame(minHeight: OneDayMetrics.minTapTarget)
+                    .frame(minHeight: 54)
                 }
             }
             .helpBrandCard()

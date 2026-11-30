@@ -100,68 +100,66 @@ private func supportHeader(_ title: String) -> some View {
 
 // MARK: - 帮助与反馈
 
-/// 帮助与反馈（设置页重塑 §164；蓝本＝用户亲递原型
-/// help 页）：连接帮助两条如实口径（地址形态、双方式
-/// 登录凭据）＋反馈外链两条（OneDay 议题、Hermes 项
-/// 目）。全部是静态真内容，不接任何假表单
-/// §493（D5）：关于页的「更新说明」全表迁入本页末
-/// 节——更新日志归帮助、不归关于
+/// 大厂级「帮助与反馈」页：顶部原生反馈主入口 + 我的反馈记录回执 +
+/// 可折叠常见问题手风琴 + 一键自助诊断入口 + 社区与版本更新说明
 struct HelpView: View {
+    @State private var expandedFAQIDs: Set<String> = []
+    @State private var feedbackHistory: [FeedbackHistoryEntry] = []
+
+    private struct FAQItem: Identifiable {
+        let id: String
+        let icon: String
+        let question: String
+        let answer: String
+    }
+
+    private static let faqItems: [FAQItem] = [
+        FAQItem(
+            id: "server-url",
+            icon: "server.rack",
+            question: "服务器地址应该怎么填？",
+            answer: "请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。"
+        ),
+        FAQItem(
+            id: "auth-mode",
+            icon: "key",
+            question: "密码登录和密钥登录有什么区别？",
+            answer: "密码登录使用官方 Hermes Web 面板的账号与密码，验证通过后 App 会自动换取 API 密钥并安全存入本机钥匙串；密钥登录则直接填写 API_SERVER_KEY，适合仅开启网关的场景。"
+        ),
+        FAQItem(
+            id: "no-reply",
+            icon: "sparkles",
+            question: "连接成功了，但发消息没有回复怎么办？",
+            answer: "通常是默认模型或服务商密钥尚未配通。前往「设置 → 个性化 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。"
+        ),
+        FAQItem(
+            id: "privacy-safe",
+            icon: "lock.shield",
+            question: "我的聊天记录和本机权限数据会被上传吗？",
+            answer: "不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。"
+        ),
+    ]
+
     var body: some View {
         List {
             SettingsHeroCard(
                 symbol: "questionmark.circle.fill",
                 tint: Color(hex: 0x30B0C7),
                 title: "帮助与反馈",
-                subtitle: "查看服务器连接说明、提交问题反馈与近期版本更新日志。",
+                subtitle: "应用内直接反馈问题与建议，或通过常见问题与自助诊断快速排查。",
                 statusText: OneDayVersionLabel.hero,
                 statusTone: .healthy
             )
 
-            Section {
-                helpRow(
-                    icon: "server.rack",
-                    color: Color(hex: 0x3A3A3C),
-                    title: "服务器地址",
-                    text: "填写你的 Hermes 服务地址（如 https://hermes.example.com），不要带结尾斜杠，手机需可直接访问。"
-                )
-                helpRow(
-                    icon: "key.fill",
-                    color: Color(hex: 0xFF9F0A),
-                    title: "登录方式",
-                    text: "支持官方 Hermes 面板账号密码登录，或直接填写 API_SERVER_KEY。连接异常可在「当前服务器」中重新测试。"
-                )
-            } header: {
-                supportHeader("连接帮助")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+            feedbackPrimarySection
 
-            Section {
-                linkRow(
-                    icon: "text.bubble.fill",
-                    color: Color(hex: 0x007AFF),
-                    title: "提交问题与建议",
-                    subtitle: "GitHub Issues",
-                    url: "https://github.com/yyyyymmmmm/oneday-app/issues"
-                )
-                linkRow(
-                    icon: "book.closed.fill",
-                    color: Color(hex: 0x5856D6),
-                    title: "Hermes 官方文档",
-                    subtitle: "NousResearch / hermes-agent",
-                    url: "https://github.com/NousResearch/hermes-agent"
-                )
-            } header: {
-                supportHeader("反馈")
-            } footer: {
-                Text("请勿在公开议题中粘贴密钥、服务器地址或个人数据。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+            if !feedbackHistory.isEmpty {
+                feedbackHistorySection
             }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
 
+            faqSection
+            selfServiceSection
+            communitySection
             releaseNotesSection
         }
         .listStyle(.insetGrouped)
@@ -170,6 +168,222 @@ struct HelpView: View {
         .background(Palette.settingsBG)
         .navigationTitle("帮助与反馈")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            feedbackHistory = FeedbackHistoryStore.load()
+        }
+    }
+
+    private var feedbackPrimarySection: some View {
+        Section {
+            NavigationLink(value: SettingsRoute.feedback(.bug)) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Palette.primary.opacity(0.12))
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.primary)
+                    }
+                    .frame(width: 36, height: 36)
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("提交意见反馈")
+                            .font(.rowTitleL.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text("支持问题回报、功能建议、附带截图与自动脱敏诊断")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+
+            NavigationLink(value: SettingsRoute.feedback(.feature)) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: "lightbulb", tint: Color(hex: 0xFF9F0A), size: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("提一个功能想法")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Text("告诉我们你希望 OneDay 下一步进化什么能力")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+        } header: {
+            supportHeader("意见反馈")
+        } footer: {
+            Text("应用内提交免登录、免配置邮箱；附带的诊断信息会自动脱敏，不含服务器地址、密钥或聊天记录。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var feedbackHistorySection: some View {
+        Section {
+            ForEach(feedbackHistory.prefix(5)) { item in
+                HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: item.category.symbol, tint: Palette.primary, size: 30)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(item.category.title)
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text(item.ticketID)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(Palette.inkSecondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Palette.fillTertiary, in: Capsule())
+                            Spacer(minLength: 0)
+                            Text(item.submittedAt, style: .relative)
+                                .font(.caption2)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        Text(item.excerpt)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(2)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+        } header: {
+            supportHeader("最近提交记录")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var faqSection: some View {
+        Section {
+            ForEach(Self.faqItems) { item in
+                let isExpanded = expandedFAQIDs.contains(item.id)
+                Button {
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.24)) {
+                        if isExpanded {
+                            expandedFAQIDs.remove(item.id)
+                        } else {
+                            expandedFAQIDs.insert(item.id)
+                        }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsGradientBadge(symbol: item.icon, tint: Palette.ink, size: 30)
+                            Text(item.question)
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.inkMuted)
+                                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        }
+                        .frame(minHeight: 46)
+
+                        if isExpanded {
+                            Text(item.answer)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineSpacing(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.leading, 42)
+                                .padding(.bottom, 6)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            supportHeader("常见问题")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var selfServiceSection: some View {
+        Section {
+            NavigationLink(value: SettingsRoute.connectionSelfCheck) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: "antenna.radiowaves.left.and.right", tint: Color(hex: 0x34C759), size: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("连接自检")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Text("逐项检测域名解析、TLS 证书与网关连通性")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+            NavigationLink(value: SettingsRoute.healthCheck) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: "stethoscope", tint: Color(hex: 0xFF2D55), size: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("体检与存档")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Text("全面检查 Hermes 服务运行状态并导出诊断报告")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+        } header: {
+            supportHeader("自助排查")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var communitySection: some View {
+        Section {
+            linkRow(
+                icon: "text.bubble.fill",
+                color: Color(hex: 0x007AFF),
+                title: "GitHub 公开议题",
+                subtitle: "yyyyymmmmm / oneday-app",
+                url: "https://github.com/yyyyymmmmm/oneday-app/issues"
+            )
+            linkRow(
+                icon: "book.closed.fill",
+                color: Color(hex: 0x5856D6),
+                title: "Hermes 官方文档",
+                subtitle: "NousResearch / hermes-agent",
+                url: "https://github.com/NousResearch/hermes-agent"
+            )
+        } header: {
+            supportHeader("开发者与社区")
+        } footer: {
+            Text("请勿在公开议题中粘贴密钥、服务器地址或个人数据。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     private func helpRow(
@@ -268,17 +482,23 @@ struct HelpView: View {
 
 // MARK: - 关于
 
-/// 关于 OneDay（设置页重塑 §164；§493 瘦身，D5）：
-/// 只留版本 hero＋法律与隐私＋开源与署名——原服务
-/// 组（Hermes/伴生，与网关页状态、根页 notice 三处
-/// 重复）删、更新说明全表迁帮助与反馈页、内部实验
-/// 整节迁聊天诊断页末节；本页自此无注入参数
+/// 大厂级「关于 OneDay」页：旗舰品牌 Hero（点按复制完整版本与系统信息）+
+/// 快捷反馈与分享 + 法律与隐私承诺 + 开源署名与致谢
 struct AboutView: View {
+    @State private var versionCopied = false
+
+    private var copyableVersionSummary: String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(OneDayVersionLabel.full) · iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+    }
+
     var body: some View {
         List {
             heroSection
+            quickActionsSection
             legalSection
             openSourceSection
+            creditsFooter
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
@@ -291,23 +511,103 @@ struct AboutView: View {
     private var heroSection: some View {
         Section {
             VStack(spacing: OneDayMetrics.spacingXS) {
-                AppIconView(size: 72, cornerRadius: 18)
-                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-                    .padding(.bottom, OneDayMetrics.spacingSM)
+                ZStack {
+                    Circle()
+                        .fill(Palette.primary.opacity(0.08))
+                        .frame(width: 96, height: 96)
+                        .blur(radius: 10)
+                    AppIconView(size: 76, cornerRadius: 19)
+                        .shadow(color: .black.opacity(0.10), radius: 10, y: 4)
+                }
+                .padding(.bottom, 6)
+
                 Text("OneDay")
                     .font(.title2.weight(.bold))
+                    .tracking(-0.3)
                     .foregroundStyle(Palette.ink)
-                Text(OneDayVersionLabel.hero)
-                    .font(.caption.weight(.semibold).monospacedDigit())
+
+                Text("把「总有一天」拉回今天")
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
+
+                Button {
+                    UIPasteboard.general.string = copyableVersionSummary
+                    Haptics.success()
+                    versionCopied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.6))
+                        versionCopied = false
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(versionCopied ? "已复制版本与系统信息" : OneDayVersionLabel.hero)
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(versionCopied ? Palette.successText : Palette.inkSecondary)
+                        Image(systemName: versionCopied ? "checkmark" : "doc.on.doc")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(versionCopied ? Palette.successText : Palette.inkMuted)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 28)
                     .background(Palette.fillTertiary, in: Capsule())
-                    .padding(.top, 2)
+                }
+                .buttonStyle(.plain)
+                .animation(.snappy(duration: 0.2), value: versionCopied)
+                .padding(.top, 6)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .accessibilityElement(children: .combine)
+            .padding(.vertical, 16)
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var quickActionsSection: some View {
+        Section {
+            NavigationLink(value: SettingsRoute.feedback(.other)) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: "paperplane", tint: Palette.primary, size: 30)
+                    Text("意见反馈")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+            NavigationLink(value: SettingsRoute.help) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: "sparkles", tint: Color(hex: 0xFF9F0A), size: 30)
+                    Text("更新说明与帮助")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+            ShareLink(
+                item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!,
+                subject: Text("OneDay — 连接你的个人 Hermes 智能体"),
+                message: Text("推荐一款把「总有一天」拉回今天的原生 iOS 个人智能体客户端 OneDay：")
+            ) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsGradientBadge(symbol: "square.and.arrow.up", tint: Palette.primary, size: 30)
+                    Text("分享 OneDay 给朋友")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 54)
+                .contentShape(Rectangle())
+            }
+        } header: {
+            supportHeader("互动与支持")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -319,6 +619,10 @@ struct AboutView: View {
             legalRow(icon: "doc.text.fill", color: Color(hex: 0x007AFF), title: "用户协议", route: .terms)
         } header: {
             supportHeader("法律与隐私")
+        } footer: {
+            Text("无账号追踪、无广告 SDK，凭据仅存本机钥匙串，对话只在你与自有服务器间流转。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -359,6 +663,22 @@ struct AboutView: View {
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var creditsFooter: some View {
+        Section {
+            VStack(spacing: 4) {
+                Text("由知和数智设计并维护")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.inkSecondary)
+                Text("© 2026 OneDay · Built for your own Hermes")
+                    .font(.caption2)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.vertical, 6)
+            .listRowBackground(Color.clear)
+        }
     }
 
     private func linkRow(icon: String, color: Color, title: String, url: String) -> some View {
@@ -417,11 +737,15 @@ struct LegalDocumentView: View {
         private static let privacySections: [(heading: String, body: String)] = [
             (
                 "运营方与联系方式",
-                "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理信息。如有疑问或反馈，可通过项目 GitHub 仓库的 Issues 页面联系我们。"
+                "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」或项目 GitHub 仓库的 Issues 页面联系我们。"
             ),
             (
-                "没有账号，也不收集使用数据",
-                "OneDay 没有账号体系，不要求注册，我们也没有承接用户数据的服务器。App 不向我们回传你的对话、文件、设备数据或使用行为；App 内不集成广告 SDK，也不集成统计、崩溃上报等第三方数据收集 SDK。"
+                "没有账号，也不静默收集使用数据",
+                "OneDay 没有账号体系，不要求注册，也不在后台静默回传你的对话、文件、设备数据或使用行为；App 内不集成广告 SDK，也不集成第三方统计追踪 SDK。"
+            ),
+            (
+                "意见反馈（仅在你主动提交时发送）",
+                "当你主动在 App 内使用「意见反馈」提交问题或建议时，你填写的描述、可选截图与联系方式，以及你主动勾选附带的脱敏诊断摘要（仅含 App 版本、系统版本、设备型号与脱敏留痕，不含服务器地址、密钥或聊天正文）会发送至我们的反馈接收服务，仅用于定位问题与改进产品。"
             ),
             (
                 "服务器地址与凭据只存本机",
