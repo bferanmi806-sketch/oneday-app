@@ -1205,6 +1205,7 @@ final class AppState {
         FileThumbnailStore.shared.resetForServerSwitch()
         FileMetadataStore.shared.resetForServerSwitch()
         AgentAvatarSync.resetForServerSwitch()
+        StarterSuggestionsAssembly.resetForServerSwitch()
 
         identityNameResolved = false
         lastIdentityRefreshAt = nil

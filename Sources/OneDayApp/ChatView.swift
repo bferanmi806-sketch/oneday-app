@@ -276,6 +276,8 @@ struct ChatView: View {
     /// 显示（判定本体在 Core ModelSetupGuidance，有
     /// 任何可用模型时永不出现、生产恒不误报）
     @State var modelSetupCardDismissed = false
+    /// 空态个性化推荐「换一批」探索种子（递增即原地重排推荐卡片）
+    @State var starterExplorationSeed = 0
 
     var showsModelSetupCard: Bool {
         currentThread == nil
@@ -3110,14 +3112,20 @@ struct ChatView: View {
             entryCount: currentThread?.sortedEntries.count ?? 0,
             isStreaming: isStreaming
         ) {
+            let currentStarters = StarterSuggestionsAssembly.currentSuggestions(
+                appState: appState,
+                explorationSeed: starterExplorationSeed
+            )
             var emptyRevision = ChatNativeRowRevision()
             emptyRevision.addText(styleKey)
+            emptyRevision.addCount(starterExplorationSeed)
+            emptyRevision.addText(currentStarters.map(\.key).joined(separator: "|"))
             rows.append(
                 ChatNativeRow(
                     key: "empty-suggestions",
                     entryID: nil,
                     revision: emptyRevision,
-                    height: composer.emptySuggestionsHeight(texts: StarterSuggestionsAssembly.currentSuggestions(appState: appState).map(\.text)),
+                    height: composer.emptySuggestionsHeight(texts: currentStarters.map(\.subtitle)),
                     makeView: { AnyView(emptyStateSuggestions) }
                 )
             )
@@ -5711,39 +5719,143 @@ struct ChatView: View {
     /// 送路），点过即记账、短期内不重复出
     @ViewBuilder
     var emptyStateSuggestions: some View {
-        let suggestions = StarterSuggestionsAssembly
-            .currentSuggestions(appState: appState)
-        VStack(spacing: OneDayMetrics.spacingS) {
+        let suggestions = StarterSuggestionsAssembly.currentSuggestions(
+            appState: appState,
+            explorationSeed: starterExplorationSeed
+        )
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: OneDayMetrics.spacingS) {
+                Text("为你推荐")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.inkSecondary)
+                Spacer(minLength: 0)
+                Button {
+                    Haptics.selection()
+                    withAnimation(reduceMotion ? .none : .snappy(duration: 0.24)) {
+                        starterExplorationSeed += 1
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .regular))
+                        Text("换一批")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(minHeight: OneDayMetrics.minTapTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.odPressable)
+                .accessibilityLabel(L10n.string("换一批推荐任务"))
+            }
+            .padding(.horizontal, 4)
+
             ForEach(suggestions) { suggestion in
                 Button {
+                    Haptics.selection()
                     StarterSuggestionsAssembly.markUsed(suggestion)
                     input = suggestion.text
                     send()
                 } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
+                    HStack(alignment: .center, spacing: 12) {
                         Image(systemName: suggestion.symbol)
-                            .font(.system(size: FrameworkIcon.actionGlyphSize))
-                            .foregroundStyle(Palette.inkSecondary)
-                        Text(L10n.string(suggestion.text))
-                            .font(.callout)
-                            .foregroundStyle(Palette.ink)
-                        Spacer()
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(
+                                suggestion.tier == .actionNeeded
+                                    ? Palette.danger
+                                    : Palette.ink
+                            )
+                            .frame(width: 36, height: 36)
+                            .background(
+                                suggestion.tier == .actionNeeded
+                                    ? Palette.danger.opacity(0.10)
+                                    : Palette.ink.opacity(0.05),
+                                in: Circle()
+                            )
+                            .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(L10n.string(suggestion.title))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                if let reasonTag = suggestion.reasonTag,
+                                   !reasonTag.isEmpty {
+                                    Text(L10n.string(reasonTag))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(
+                                            suggestion.tier == .actionNeeded
+                                                ? Palette.danger
+                                                : Palette.inkSecondary
+                                        )
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(
+                                            suggestion.tier == .actionNeeded
+                                                ? Palette.danger.opacity(0.10)
+                                                : Palette.ink.opacity(0.06),
+                                            in: Capsule()
+                                        )
+                                }
+                            }
+                            Text(L10n.string(suggestion.subtitle))
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(Palette.inkMuted)
+                            .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, OneDayMetrics.spacingM)
-                    .frame(minHeight: 50)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
                     .background(
                         Palette.surface,
                         in: RoundedRectangle(
-                            cornerRadius: OneDayMetrics.fieldCorner,
+                            cornerRadius: 16,
                             style: .continuous
                         )
                     )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.odPressable)
+                .contextMenu {
+                    Button {
+                        input = suggestion.text
+                        composerFocusHandle.focusAtEnd()
+                    } label: {
+                        Label("填入输入框编辑", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        Haptics.light()
+                        StarterSuggestionsAssembly.markDismissed(suggestion)
+                        starterExplorationSeed += 1
+                    } label: {
+                        Label("不感兴趣", systemImage: "hand.thumbsdown")
+                    }
+                }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, OneDayMetrics.spacingL)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, OneDayMetrics.spacingM)
+        .onAppear {
+            StarterSuggestionsAssembly.recordImpressions(suggestions)
+        }
+        .onChange(of: starterExplorationSeed) { _, _ in
+            let refreshed = StarterSuggestionsAssembly.currentSuggestions(
+                appState: appState,
+                explorationSeed: starterExplorationSeed
+            )
+            StarterSuggestionsAssembly.recordImpressions(refreshed)
+        }
         .task {
             await StarterSuggestionsAssembly
                 .loadContextIfNeeded(appState: appState)
