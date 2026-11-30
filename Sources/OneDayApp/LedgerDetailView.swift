@@ -40,6 +40,14 @@ enum LedgerDetailChrome {
     case bottomSheet
 }
 
+/// 会话问答原文一条（287 件二：零工具会话的步骤
+/// 区如实呈现问答，不再误报「记录已不在」）
+private struct SessionQAEntry: Identifiable {
+    let id: Double
+    let role: String
+    let text: String
+}
+
 struct LedgerDetailView: View {
     var store: LedgerStore
     /// 列表快照行（详情回执到达前先以它渲染）
@@ -62,6 +70,11 @@ struct LedgerDetailView: View {
     /// 台账真步空时：从会话 transcript 抽工具卡当步骤
     @State private var sessionToolCards: [ToolCard] = []
     @State private var sessionStepsLoading = false
+    /// 会话问答原文（287 件二）与会话本体不在标记：
+    /// 「记录已不在」只许在会话本体也 404 时出现，
+    /// 桥台账 404 对会话条目毫无意义（它从来不在桥里）
+    @State private var sessionQA: [SessionQAEntry] = []
+    @State private var sessionGone = false
 
     /// 详情回执（id 对得上才用）优先，缺失回落列表快照
     private var current: LedgerItem {
@@ -331,19 +344,54 @@ struct LedgerDetailView: View {
         }
         guard let sessionID = sessionTarget
                 ?? current.sessionId,
-              !sessionID.isEmpty,
-              !sessionID.hasPrefix("run_")
+              !sessionID.isEmpty
         else { return }
         guard !appState.isDemo else { return }
         if !force, sessionStepsLoading { return }
         sessionStepsLoading = true
         defer { sessionStepsLoading = false }
-        guard let messages = try? await appState.performAdmin({
-            client, cfg in
-            try await client.sessionMessages(
-                config: cfg, id: sessionID
-            )
-        }) else { return }
+        // 详情改读会话本体（287 件二）：旧口径在此对
+        // run_ 会话直接 bail、又拿桥 404 当「记录不
+        // 在」——run 会话的真身就在 transcript 里。
+        // 本体 404 才置 sessionGone，其余失败静默走
+        // 空态重试口，不许把网络抖动说成记录不在
+        let messages: [SessionMessage]
+        do {
+            messages = try await appState.performAdmin({
+                client, cfg in
+                try await client.sessionMessages(
+                    config: cfg, id: sessionID
+                )
+            })
+        } catch let error as HermesError {
+            if case .unexpectedStatus(_, let status) = error,
+               status == 404 {
+                sessionGone = true
+            } else if case .serverError(_, let status, _) = error,
+                      status == 404 {
+                sessionGone = true
+            }
+            return
+        } catch {
+            return
+        }
+        sessionGone = false
+        // 问答原文：零工具会话没有工具步可列，如实
+        // 摆最近的问与答（工具行/隐藏行不进，上限 6 条）
+        sessionQA = messages
+            .filter {
+                ($0.role == "user" || $0.role == "assistant")
+                    && $0.displayKind != "hidden"
+                    && !$0.content.trimmingCharacters(
+                        in: .whitespacesAndNewlines
+                    ).isEmpty
+            }
+            .suffix(6)
+            .map {
+                SessionQAEntry(
+                    id: $0.id, role: $0.role, text: $0.content
+                )
+            }
 
         var cards = RunTranscriptSettle.settle(
             messages: messages
@@ -598,6 +646,11 @@ struct LedgerDetailView: View {
                 segmentLabel("MAIN")
                 sessionStepsContent(sessionToolCards)
             }
+        } else if !sessionQA.isEmpty {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                segmentLabel("MAIN")
+                sessionQAContent(sessionQA)
+            }
         } else {
             let historySteps = LedgerBoard.steps(
                 for: current, serverNow: serverNow
@@ -645,6 +698,26 @@ struct LedgerDetailView: View {
                     card,
                     isLast: index == shown.count - 1
                 )
+            }
+        }
+    }
+
+    /// 问答原文呈现（287 件二）：零工具会话的实据
+    /// 就是问与答本身，不编步、不误报记录不在
+    private func sessionQAContent(
+        _ entries: [SessionQAEntry]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+            ForEach(entries) { entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.role == "user" ? "你" : "软圆")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                    Text(entry.text)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -735,14 +808,21 @@ struct LedgerDetailView: View {
     }
 
     private var stepsEmptyMessage: String {
+        // 「记录已不在」的两种合法证据（287 件二）：
+        // 会话条目看会话本体 404；非会话条目看桥台
+        // 账 404。旧口径拿桥 404 判会话条目死刑——
+        // 会话条目从来不在桥里，必然误报
+        if sessionGone {
+            return "这条记录已不在，也没有读到会话步骤。"
+        }
         if sessionTarget == nil && current.sessionId == nil {
+            if store.detailGone {
+                return "这条记录已不在，也没有读到会话步骤。"
+            }
             return "没有关联会话，暂时看不到步骤。"
         }
         if current.status.isActive {
             return "会话里还没有工具步骤，稍后再试或打开会话看现场。"
-        }
-        if store.detailGone {
-            return "这条记录已不在，也没有读到会话步骤。"
         }
         return "暂无流转记录。"
     }

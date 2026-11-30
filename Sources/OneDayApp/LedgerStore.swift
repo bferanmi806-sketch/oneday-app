@@ -471,6 +471,13 @@ final class LedgerStore {
         detailLoading = true
         detailGone = false
         defer { detailLoading = false }
+        // 会话条目不问桥（287 件二）：桥台账里从来没
+        // 有 session: id，问它必然 404 并误置
+        // detailGone——详情面曾据此对好端端的会话误
+        // 报「记录已不在」。会话条目的详情由会话本
+        // 体 transcript 拼（视图的会话步拉取），本
+        // 函数只服务桥条目
+        guard !id.hasPrefix("session:") else { return }
         do {
             detail = try await client.detail(config: config, id: id)
         } catch let error as OneDayBridgeError {
