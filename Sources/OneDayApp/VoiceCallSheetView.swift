@@ -514,6 +514,8 @@ struct VoiceCallSheetView: View {
             switch failure {
             case .permissionDenied:
                 return "麦克风权限未开启"
+            case .nothingHeard:
+                return "没听清 · 轻点光球继续"
             case .assetDownloadFailed:
                 return "端上语音模型未就绪 · 轻点光球重试"
             case .interrupted:
