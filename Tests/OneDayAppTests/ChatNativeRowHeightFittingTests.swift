@@ -1526,6 +1526,22 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
     func testProductionChainContinuousScrollIsStable()
         throws
     {
+        // 组织钉死（清扫 G6 台账卫生，2026-11-30）：
+        // 本例按多 section 组织写成；单 section 旗
+        // 现行缺省开且跨测试进程残留会污染本例——
+        // 显式置 false、收工清键（SingleSection
+        // 变体同式置 true）
+        UserDefaults.standard.set(
+            false,
+            forKey: ChatListSingleSectionFeature
+                .defaultsKey
+        )
+        defer {
+            UserDefaults.standard.removeObject(
+                forKey: ChatListSingleSectionFeature
+                    .defaultsKey
+            )
+        }
         var entryCount = 0
         try assembleSeededPage(entryCount: &entryCount)
         // 行集口径（清扫改钉，2026-11-30）：审批条
