@@ -123,6 +123,14 @@ final class LedgerStore {
                 appState.runLedger.entries.map(\.sessionID)
             )
             let mapped = page.sessions.enumerated().compactMap { idx, session -> LedgerItem? in
+                // 定时任务会话不进活动流水（2026-11-26
+                // 定版回归，287 件三）：按服务端 source
+                // 本体剔除——cron 会话在预定任务节已有
+                // 其位；不许拿 id 前缀当键（本地 CLI 正
+                // 常会话也以 local- 开头）
+                if Self.isCronSession(session) {
+                    return nil
+                }
                 let firstUser = appState.sessionTitles
                     .firstUserMessages[session.id]
                 // 标题员/短语员等辅助会话：消毒后常成
@@ -159,6 +167,29 @@ final class LedgerStore {
         }
     }
 
+    /// 服务端会话是否定时任务本体：source 原文判定
+    /// （与副题来源标签 sessionSourceLabel 同表口径）
+    static func isCronSession(_ session: ServerSession) -> Bool {
+        switch session.source?.lowercased() {
+        case "cron", "cron_job", "scheduler":
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// 会话来源透传（287 件三）：旧映射写死 .app 把
+    /// 服务端 source 整段丢弃，过滤谓词永不成立；现
+    /// 按原文归一，cron 三形同归 .cron
+    private static func ledgerSource(
+        from session: ServerSession
+    ) -> LedgerSource {
+        if isCronSession(session) {
+            return .cron
+        }
+        return LedgerSource(rawValue: session.source)
+    }
+
     /// 将官方 Hermes 会话映射为中枢「工作」活动条
     private static func ledgerItem(
         from session: ServerSession,
@@ -187,7 +218,7 @@ final class LedgerStore {
         return LedgerItem(
             id: "session:\(session.id)",
             kind: .run,
-            source: .app,
+            source: Self.ledgerSource(from: session),
             title: displayTitle,
             titleSource: session.titleSource ?? "session",
             titleHuman: displayTitle,
