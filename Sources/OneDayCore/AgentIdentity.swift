@@ -22,39 +22,142 @@ public enum AgentName {
     /// 一致，抽屉与胶囊的既有字面同此值
     public static let fallback = "Hermes"
 
-    /// 结构词黑名单：soul 的一级标题多为文档名而非
-    /// 身份名（如「# SOUL.md」），命中即不取
+    /// 结构／模板词黑名单：soul 一级标题常是章节名
+    /// 而非身份名（「# SOUL.md」「# 我是谁」模板节），
+    /// 命中即不取——上次误把「我是谁」当显示名的根因
     private static let structuralHeadings: Set<String> = [
         "soul", "soul.md", "灵魂", "人设", "身份",
         "identity", "persona", "about", "profile",
+        "我是谁", "who am i", "whoami", "关于我",
+        "自我介绍", "简介", "introduction", "overview",
+        "核心", "原则", "边界", "values", "boundaries",
     ]
 
-    /// 从 soul 全文提取身份名：只认文档头部（前 3 个
-    /// 非空行内）出现的首个一级标题（`# …`）——允许
-    /// 标题前有一两行引言，但不深扫全文（后面的章节
-    /// 标题不是身份名）；标题须像名字——非空、≤20
-    /// 字、无句读标点、非结构词；其余一律回落，不猜
+    /// 从 soul／IDENTITY 全文提取身份名（优先级）：
+    /// 1) 显式键 `名字: 大宝`（IDENTITY.md，最可信）
+    /// 2) 自称句 `我是大宝` / `我叫大宝`（AI 常改这行）
+    /// 3) 头部一级标题 `# 大宝`（App 改名写穿口径）
+    /// 只扫前 16 个非空行；模板节标题一律跳过
     public static func resolve(soulContent: String?) -> String {
         guard let soulContent else { return fallback }
-        var contentLines = 0
-        for line in soulContent.components(separatedBy: .newlines) {
+        let lines = nonEmptyLines(soulContent, limit: 16)
+        if let labeled = firstLabeledName(in: lines) {
+            return labeled
+        }
+        if let spoken = firstSpokenName(in: lines) {
+            return spoken
+        }
+        if let titled = firstHeadingName(in: lines) {
+            return titled
+        }
+        return fallback
+    }
+
+    /// 是否解析出了真身份名（非回落）
+    public static func hasResolvedName(in content: String?) -> Bool {
+        resolve(soulContent: content) != fallback
+    }
+
+    private static func nonEmptyLines(
+        _ content: String, limit: Int
+    ) -> [String] {
+        var lines: [String] = []
+        for line in content.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty { continue }
-            contentLines += 1
-            if contentLines > 3 { return fallback }
+            lines.append(trimmed)
+            if lines.count >= limit { break }
+        }
+        return lines
+    }
+
+    private static func firstHeadingName(in lines: [String]) -> String? {
+        // 放宽到前 8 个非空行：模板常把「# 我是谁」
+        // 放第一行，真名 `# 大宝` 可能在更下面
+        for (index, trimmed) in lines.enumerated() {
+            if index >= 8 { break }
             guard trimmed.hasPrefix("# ") else { continue }
             let candidate = trimmed.dropFirst(2)
                 .trimmingCharacters(in: .whitespaces)
-            guard !candidate.isEmpty,
-                  candidate.count <= 20,
-                  !candidate.contains(where: {
-                      "。．.：:、，,；;！!？?".contains($0)
-                  }),
-                  !structuralHeadings.contains(candidate.lowercased())
-            else { return fallback }
-            return candidate
+            if let name = acceptableName(candidate) { return name }
         }
-        return fallback
+        return nil
+    }
+
+    private static func firstLabeledName(in lines: [String]) -> String? {
+        let prefixes = ["名字", "名称", "昵称", "name", "display_name", "display name"]
+        for trimmed in lines {
+            let lower = trimmed.lowercased()
+            for prefix in prefixes {
+                let p = prefix.lowercased()
+                guard lower.hasPrefix(p) else { continue }
+                var rest = String(trimmed.dropFirst(prefix.count))
+                    .trimmingCharacters(in: .whitespaces)
+                if rest.hasPrefix(":") || rest.hasPrefix("：") {
+                    rest = String(rest.dropFirst())
+                        .trimmingCharacters(in: .whitespaces)
+                }
+                // `名字: 大宝` / `- 名字：大宝`
+                if rest.hasPrefix("-") {
+                    rest = String(rest.dropFirst())
+                        .trimmingCharacters(in: .whitespaces)
+                }
+                if let name = acceptableName(rest) { return name }
+            }
+            // 列表行：`- 名字: 大宝`
+            if trimmed.hasPrefix("-") || trimmed.hasPrefix("*") {
+                let body = trimmed.dropFirst()
+                    .trimmingCharacters(in: .whitespaces)
+                if let nested = firstLabeledName(in: [body]) {
+                    return nested
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func firstSpokenName(in lines: [String]) -> String? {
+        let starters = ["我是", "我叫", "本名", "称呼我"]
+        for trimmed in lines.prefix(10) {
+            // 整行就是模板问句「我是谁」——不是自称名
+            if structuralHeadings.contains(trimmed.lowercased()) {
+                continue
+            }
+            for starter in starters {
+                guard trimmed.hasPrefix(starter) else { continue }
+                var rest = String(trimmed.dropFirst(starter.count))
+                    .trimmingCharacters(in: .whitespaces)
+                // 截到句读或括号前
+                if let cut = rest.firstIndex(where: {
+                    "。．.：:、，,；;！!？?（）()【】[]".contains($0)
+                }) {
+                    rest = String(rest[..<cut])
+                        .trimmingCharacters(in: .whitespaces)
+                }
+                // 「我是谁」→ rest=谁，疑问代词不当名
+                if interrogativeTokens.contains(rest) { continue }
+                if let name = acceptableName(rest) { return name }
+            }
+        }
+        return nil
+    }
+
+    private static let interrogativeTokens: Set<String> = [
+        "谁", "哪", "哪儿", "哪里", "什么", "啥",
+        "who", "what", "which",
+    ]
+
+    private static func acceptableName(_ raw: String) -> String? {
+        let candidate = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty,
+              candidate.count <= 20,
+              !candidate.contains(where: {
+                  "。．.：:、，,；;！!？?#".contains($0)
+              }),
+              !structuralHeadings.contains(candidate.lowercased()),
+              !interrogativeTokens.contains(candidate)
+        else { return nil }
+        return candidate
     }
 }
 

@@ -178,6 +178,23 @@ public enum SettingsDestination: Equatable, Sendable {
     /// 与聊天诊断同置：入口在关于页内部实验节，
     /// 目录仅搜索可达
     case crashReports
+    /// 消息渠道：原抽屉频道区迁入——平台配对、连接
+    /// 状态、服务器会话浏览；日常续聊仍走全部对话
+    case messagingChannels
+    /// 登录设备与会话（账户安全管理）
+    case authSessions
+    /// 安全护栏策略
+    case securityGuardrails
+    /// AI 设置审计
+    case aiSettingsAudit
+    /// ACP 编辑器桥接审批
+    case acpEditorBridge
+    /// 宿主机 PTY 终端
+    case hostPTY
+    /// 多智能体协同与 Bot 名册
+    case botRoster
+    /// 快速部署配置包（一键安装中文技能、人格模板与定时任务）
+    case quickDeploy
 }
 
 public struct SettingsCatalogEntry: Equatable, Sendable, Identifiable {
@@ -461,6 +478,21 @@ public enum SettingsCatalog {
             keywords: ["外部服务", "设备", "远程电脑", "mcp", "connector"],
             destination: .connectors
         ),
+        // 消息渠道：根页「扩展」组手写行直达；目录只
+        // 服务搜索（浏览态 showsInBrowse false，避免
+        // 偏好组再出第二扇门——与根页扩展组同题）
+        SettingsCatalogEntry(
+            id: "messagingChannels", group: .preferences,
+            title: "消息渠道",
+            summary: "Telegram、飞书等平台配对与状态",
+            keywords: [
+                "消息渠道", "频道", "渠道", "配对", "Telegram",
+                "飞书", "钉钉", "Discord", "Slack", "微信",
+                "服务器会话", "messaging", "channel", "pairing",
+            ],
+            destination: .messagingChannels,
+            showsInBrowse: false
+        ),
         // 支持
         SettingsCatalogEntry(
             id: "help", group: .support,
@@ -496,6 +528,55 @@ public enum SettingsCatalog {
             summary: "卡顿探针、量测积压与诊断留痕",
             keywords: ["诊断", "卡顿", "探针", "量测", "diagnostics", "lag"],
             destination: .chatDiagnostics, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "authSessions", group: .serverAndWorkspace,
+            title: "登录设备与会话",
+            summary: "查看或吊销已签发短时票据的登录设备",
+            keywords: ["登录设备", "会话管理", "票据", "吊销", "auth", "sessions", "token"],
+            destination: .authSessions, showsInBrowse: false, segment: .server
+        ),
+        SettingsCatalogEntry(
+            id: "securityGuardrails", group: .serverAndWorkspace,
+            title: "安全护栏",
+            summary: "工具执行风险分级与命令拦截护栏",
+            keywords: ["安全护栏", "风控", "拦截", "审批", "guardrails", "security"],
+            destination: .securityGuardrails, showsInBrowse: false, segment: .maintenance
+        ),
+        SettingsCatalogEntry(
+            id: "aiSettingsAudit", group: .serverAndWorkspace,
+            title: "AI 设置审计",
+            summary: "核查高风险配置项与安全基线建议",
+            keywords: ["设置审计", "安全基线", "audit", "settings"],
+            destination: .aiSettingsAudit, showsInBrowse: false, segment: .maintenance
+        ),
+        SettingsCatalogEntry(
+            id: "acpEditorBridge", group: .serverAndWorkspace,
+            title: "ACP 编辑器审批",
+            summary: "外部 IDE / 编辑器代理操作授权管理",
+            keywords: ["ACP", "编辑器", "IDE", "审批", "editor", "bridge"],
+            destination: .acpEditorBridge, showsInBrowse: false, segment: .maintenance
+        ),
+        SettingsCatalogEntry(
+            id: "hostPTY", group: .serverAndWorkspace,
+            title: "宿主机终端",
+            summary: "直连 Hermes 宿主机交互式 PTY 终端",
+            keywords: ["终端", "宿主机", "PTY", "Shell", "terminal"],
+            destination: .hostPTY, showsInBrowse: false, segment: .workspace
+        ),
+        SettingsCatalogEntry(
+            id: "botRoster", group: .agent,
+            title: "多智能体协同",
+            summary: "管理协同分身名册与多 Bot 协作模式",
+            keywords: ["多智能体", "Bot", "协同", "名册", "roster", "collaboration"],
+            destination: .botRoster, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "quickDeploy", group: .agent,
+            title: "快速部署配置包",
+            summary: "一键部署中文技能、人格规矩模板与定时任务",
+            keywords: ["快速部署", "部署", "配置包", "软圆", "开箱", "技能包", "hermes-kit", "deploy", "kit"],
+            destination: .quickDeploy, showsInBrowse: false
         ),
     ]
 

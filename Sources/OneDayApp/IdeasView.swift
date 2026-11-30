@@ -303,6 +303,15 @@ struct IdeasView: View {
                         .listRowSeparator(.hidden)
                     ForEach(section.ideas) { idea in
                         ideaRow(idea)
+                            // 图二口径：细分割线分隔，不用大留白硬撑
+                            .listRowSeparator(.visible)
+                            .listRowSeparatorTint(Palette.separator)
+                            .listRowInsets(EdgeInsets(
+                                top: OneDayMetrics.spacingSM,
+                                leading: OneDayMetrics.pageGutter,
+                                bottom: OneDayMetrics.spacingSM,
+                                trailing: OneDayMetrics.pageGutter
+                            ))
                     }
                 }
                 Text(generationFootnote)
@@ -334,7 +343,8 @@ struct IdeasView: View {
             .font(.title3.weight(.bold))
             .foregroundStyle(Palette.ink)
             .textCase(nil)
-            .padding(.top, OneDayMetrics.spacingS)
+            .padding(.top, OneDayMetrics.spacingM)
+            .padding(.bottom, OneDayMetrics.spacingS)
     }
 
     /// §177：左滑与长按共用动作；「忽略」（放下）只给未动手过的
@@ -416,79 +426,50 @@ struct IdeasView: View {
     }
 }
 
-/// 点子行（0.47.0 §117 对标形态）：左侧内容 emoji
-/// 大字（44pt 位、无底色瓷砖；桥按内容选定优先、
-/// 缺失统一 💡 兜底——§177 改判，不再按锚点来源分，
-/// 口径在 Core IdeaEmoji）＋标题（semibold、至多两
-/// 行）＋正文（次色、行距放宽、至多四行）。行面不
-/// 摆元信息：生成时间/到期/目标/任务状态全收进详
-/// 情 sheet。行内不摆按钮：动作在详情与左滑/长按
-/// 里。§486.6：依据行与 category 灰片已撤出卡面
-/// （依据进详情 sheet、分类只剩 domain 分组一处）
+/// 点子行（对标 Muse 图二）：左侧大 emoji（约 52pt、
+/// 无底砖——对齐人家 3D 图标的视觉重量）＋粗标题
+/// ＋灰正文；行间细分割线。元信息仍进详情 sheet。
 struct IdeaRowView: View {
     let idea: BridgeIdea
     let note: String?
 
-    private var kickerSymbol: String {
-        IdeaKicker.symbolName(for: idea.category)
-    }
-
-    private var kickerColor: Color {
-        IdeaKicker.color(for: idea.category)
-    }
-
-    private var kickerForeground: Color {
-        IdeaKicker.foregroundColor(for: idea.category)
+    private var leadEmoji: String {
+        IdeaEmoji.display(
+            emoji: idea.emoji, category: idea.category
+        )
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
-            Image(systemName: kickerSymbol)
-                .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(kickerForeground)
-                .frame(width: 34, height: 34)
-                .background(kickerColor)
-                .clipShape(RoundedRectangle(
-                    cornerRadius: OneDayMetrics.radiusTile,
-                    style: .continuous
-                ))
-                .frame(width: 40, height: 40)
+            Text(leadEmoji)
+                .font(.system(size: 44))
+                .frame(width: 52, height: 52)
                 .accessibilityHidden(true)
             VStack(
-                alignment: .leading, spacing: OneDayMetrics.spacingS
+                alignment: .leading, spacing: 6
             ) {
                 Text(idea.title)
-                    // §364（台账 23）：行题升内容行题
-                    // 例外角色 contentListTitle
-                    // （Title3 semibold）——§117.5 例
-                    // 外升档，用户 2026-11-22 裁定三
-                    // 面同例
                     .font(.contentListTitle)
                     .foregroundStyle(Palette.bodyInk)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !idea.detail.isEmpty {
                     Text(idea.detail)
-                        .font(.body)
+                        .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(4)
+                        .lineLimit(5)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                // §486.6：卡面分类呈现收口——「依据」行
-                // 与 categoryLabel 灰片整行撤出卡面：分
-                // 类在卡面只剩 domain 分组一处（分组与
-                // 卡面同源，不再双源打架——帧实证「个
-                // 人效率」组下卡片自称「服务器运维」）；
-                // 依据收进详情 sheet（见 IdeaDetail-
-                // View），category 数据层口径不变（§459
-                // 生成侧在管，本节只收呈现层）
                 if let note {
                     Text(note)
                         .font(.footnote)
                         .foregroundStyle(Palette.danger)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, OneDayMetrics.spacingM)
+        .padding(.vertical, OneDayMetrics.spacingSM)
     }
 }
 

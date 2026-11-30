@@ -398,24 +398,24 @@ struct RootView: View {
         )
         .tint(Palette.primary)
         .background(Palette.pageBG)
-        // 纯原生 Hermes 生命周期钩子：仅触发官方 API（身份名刷新），
-        // 不再向旧部署端发送伴生探测、设备桥或头像仓请求。
+        // 身份跟随：回前台／连通／冷启拉 SOUL 名＋头像仓
+        // （有 identity-bridge 则跟 Hermes；无桥静默保本地）
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task {
-                    await appState.refreshIdentityName()
+                    await appState.refreshIdentitySurfaces()
                 }
             }
         }
         .onChange(of: appState.phase == .connected) { _, connected in
             if connected {
                 Task {
-                    await appState.refreshIdentityName()
+                    await appState.refreshIdentitySurfaces()
                 }
             }
         }
         .task {
-            await appState.refreshIdentityName()
+            await appState.refreshIdentitySurfaces()
             if DemoMode.current.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }

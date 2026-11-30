@@ -317,6 +317,58 @@ public enum ToolCardClassifier {
             ?? fallbackTitle(forToolName: name, locale: locale)
     }
 
+    /// 胶囊 / 灵动岛短状态词（大厂口径）：2–6 字，
+    /// 绝不带命令、路径或代码预览。
+    public static func capsuleStatusPhrase(
+        forToolName name: String, locale: Locale = AppLocale.uiLocale
+    ) -> String {
+        let short = shortName(forToolName: name)
+        switch short {
+        case "web_search", "tool_search", "contacts_search",
+             "location_search_places", "media_library_search":
+            return L10n.string("搜索中", locale: locale)
+        case "read_file", "files_read", "file_preview",
+             "browser_snapshot", "browser_get_content",
+             "browser_read", "browser_tabs":
+            return L10n.string("读取中", locale: locale)
+        case "write_file", "files_write":
+            return L10n.string("写入中", locale: locale)
+        case "files_list":
+            return L10n.string("浏览文件", locale: locale)
+        case "terminal", "execute_code", "shell":
+            return L10n.string("调用工具", locale: locale)
+        case "browser_navigate", "browser_click", "browser_type",
+             "browser_back", "browser_forward", "browser_reload":
+            return L10n.string("浏览中", locale: locale)
+        case "vision_analyze", "screenshot", "computer_state",
+             "camera_capture":
+            return L10n.string("看图中", locale: locale)
+        case "memory":
+            return L10n.string("整理记忆", locale: locale)
+        case "skill_manage":
+            return L10n.string("调用技能", locale: locale)
+        case "todo", "kanban_complete", "clarify":
+            return L10n.string("整理任务", locale: locale)
+        case "computer_act", "box_view", "box_status", "box_list":
+            return L10n.string("操作电脑", locale: locale)
+        default:
+            switch category(forToolName: name) {
+            case .search: return L10n.string("搜索中", locale: locale)
+            case .file: return L10n.string("处理文件", locale: locale)
+            case .terminal: return L10n.string("调用工具", locale: locale)
+            case .browser: return L10n.string("浏览中", locale: locale)
+            case .vision: return L10n.string("看图中", locale: locale)
+            case .memory: return L10n.string("整理记忆", locale: locale)
+            case .skill: return L10n.string("调用技能", locale: locale)
+            case .desktop: return L10n.string("操作电脑", locale: locale)
+            case .task: return L10n.string("整理任务", locale: locale)
+            case .device: return L10n.string("使用设备", locale: locale)
+            case .connection: return L10n.string("连接中", locale: locale)
+            case .other: return L10n.string("调用工具", locale: locale)
+            }
+        }
+    }
+
     /// 直播期摘要净化（0.36.10）：events 的 preview 原
     /// 文单行化＋90 字截断，与落定摘要同口径
     public static func sanitizedSummary(_ text: String) -> String {

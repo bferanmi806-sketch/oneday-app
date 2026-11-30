@@ -105,7 +105,10 @@ final class ConnectionsStore {
                 config: config, provider: provider, name: name, osType: osType
             )
             if let pairing = result.pairing {
-                latestPairings[result.connection.id] = pairing
+                // 服务端模板常带「\<你的服务器域名\>」——就地换成当前已连根地址
+                latestPairings[result.connection.id] = pairing.resolved(
+                    serverBase: config.baseString
+                )
             }
             await load(appState: appState)
             return connections.first { $0.id == result.connection.id }
@@ -141,7 +144,9 @@ final class ConnectionsStore {
                 config: config, id: id, body: body
             )
             if let pairing = result.pairing {
-                latestPairings[id] = pairing
+                latestPairings[id] = pairing.resolved(
+                    serverBase: config.baseString
+                )
             }
             credentialPhase = CredentialFlowPhase.next(
                 from: credentialPhase,

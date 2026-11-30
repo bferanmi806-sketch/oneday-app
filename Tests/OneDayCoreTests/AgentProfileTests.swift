@@ -116,22 +116,38 @@ final class AgentProfileTests: XCTestCase {
         let ids = AgentAvatarPreset.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "预置 id 不许重复")
         XCTAssertTrue(ids.contains(AgentAvatarPreset.defaultID))
-        let characterIDs: Set<String> = [
-            "blob-blue", "cat-violet", "bear-amber", "bot-cyan",
-            "sprout-green", "star-pink", "blob-coral", "bot-slate",
+        let outfitIDs: Set<String> = [
+            "yiriban", "yiriban-work", "yiriban-focus",
+            "yiriban-travel", "yiriban-sleep",
         ]
-        XCTAssertEqual(Set(AgentAvatarPreset.all.filter(\.isCharacter).map(\.id)), characterIDs)
+        XCTAssertEqual(
+            Set(AgentAvatarPreset.all.filter(\.isYiribanOutfit).map(\.id)),
+            outfitIDs
+        )
+        XCTAssertEqual(AgentAvatarPreset.defaultID, "yiriban")
+        XCTAssertEqual(AgentAvatarPreset.all.first?.id, "yiriban")
+        XCTAssertEqual(
+            AgentAvatarPreset.resolve(id: "blob-blue").id, "yiriban"
+        )
         for preset in AgentAvatarPreset.all {
-            if !characterIDs.contains(preset.id) {
-                XCTAssertNotEqual(preset.assetName == nil, preset.symbolName == nil)
-            }
+            XCTAssertTrue(preset.isYiribanOutfit)
+            XCTAssertNotNil(preset.assetName)
+            XCTAssertNil(preset.symbolName)
+            XCTAssertFalse(preset.wardrobeCategories.isEmpty)
             XCTAssertFalse(preset.displayName.isEmpty)
         }
+        XCTAssertFalse(
+            AgentAvatarPreset.presets(in: .headwear).isEmpty
+        )
+        XCTAssertFalse(
+            AgentAvatarPreset.presets(in: .clothes).isEmpty
+        )
     }
 
     func testPresetResolveFallsBackToDefault() {
         XCTAssertEqual(
-            AgentAvatarPreset.resolve(id: "paw").id, "paw"
+            AgentAvatarPreset.resolve(id: "paw").id,
+            AgentAvatarPreset.defaultID
         )
         XCTAssertEqual(
             AgentAvatarPreset.resolve(id: "不存在的 id").id,

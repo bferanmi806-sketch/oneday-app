@@ -107,6 +107,11 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
     public let output: String?
     public let error: String?
     public let sessionID: String?
+    public let approvalRequestID: String?
+    public let approvalCommand: String?
+    public let approvalDescription: String?
+    public let approvalChoices: [String]?
+    public let approvalExecutionGeneration: Int?
 
     enum CodingKeys: String, CodingKey {
         case runID = "run_id"
@@ -114,6 +119,18 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
         case output
         case error
         case sessionID = "session_id"
+        case requestID = "request_id"
+        case pendingRequestID = "pending_request_id"
+        case approvalRequestID = "approval_request_id"
+        case command
+        case description
+        case reason
+        case choices
+        case executionGeneration = "execution_generation"
+        case generation
+        case approval
+        case approvalRequest = "approval_request"
+        case pendingApproval = "pending_approval"
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,17 +154,96 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
         sessionID = try container.decodeIfPresent(
             String.self, forKey: .sessionID
         )
+        let topRequestID = try container.decodeIfPresent(
+            String.self, forKey: .requestID
+        ) ?? container.decodeIfPresent(
+            String.self, forKey: .pendingRequestID
+        ) ?? container.decodeIfPresent(
+            String.self, forKey: .approvalRequestID
+        )
+        let topCommand = try container.decodeIfPresent(
+            String.self, forKey: .command
+        )
+        let topDescription = try container.decodeIfPresent(
+            String.self, forKey: .description
+        ) ?? container.decodeIfPresent(
+            String.self, forKey: .reason
+        )
+        let topChoices = try container.decodeIfPresent(
+            [String].self, forKey: .choices
+        )
+        let topGeneration = try container.decodeIfPresent(
+            Int.self, forKey: .executionGeneration
+        ) ?? container.decodeIfPresent(
+            Int.self, forKey: .generation
+        )
+        let nested = try container.decodeIfPresent(
+            ApprovalPayload.self, forKey: .approval
+        ) ?? container.decodeIfPresent(
+            ApprovalPayload.self, forKey: .approvalRequest
+        ) ?? container.decodeIfPresent(
+            ApprovalPayload.self, forKey: .pendingApproval
+        )
+        approvalRequestID = topRequestID ?? nested?.requestID
+        approvalCommand = topCommand ?? nested?.command
+        approvalDescription = topDescription ?? nested?.description ?? nested?.reason
+        approvalChoices = topChoices ?? nested?.choices
+        approvalExecutionGeneration = topGeneration
+            ?? nested?.executionGeneration
+            ?? nested?.generation
     }
 
     public init(
         runID: String?, status: RunStatusKind, output: String?,
-        error: String?, sessionID: String?
+        error: String?, sessionID: String?, approvalRequestID: String? = nil,
+        approvalCommand: String? = nil, approvalDescription: String? = nil,
+        approvalChoices: [String]? = nil, approvalExecutionGeneration: Int? = nil
     ) {
         self.runID = runID
         self.status = status
         self.output = output
         self.error = error
         self.sessionID = sessionID
+        self.approvalRequestID = approvalRequestID
+        self.approvalCommand = approvalCommand
+        self.approvalDescription = approvalDescription
+        self.approvalChoices = approvalChoices
+        self.approvalExecutionGeneration = approvalExecutionGeneration
+    }
+
+    private struct ApprovalPayload: Decodable, Sendable, Equatable {
+        let requestID: String?
+        let command: String?
+        let description: String?
+        let reason: String?
+        let choices: [String]?
+        let executionGeneration: Int?
+        let generation: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case requestID = "request_id"
+            case pendingRequestID = "pending_request_id"
+            case approvalRequestID = "approval_request_id"
+            case command
+            case description
+            case reason
+            case choices
+            case executionGeneration = "execution_generation"
+            case generation
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            requestID = try c.decodeIfPresent(String.self, forKey: .requestID)
+                ?? c.decodeIfPresent(String.self, forKey: .pendingRequestID)
+                ?? c.decodeIfPresent(String.self, forKey: .approvalRequestID)
+            command = try c.decodeIfPresent(String.self, forKey: .command)
+            description = try c.decodeIfPresent(String.self, forKey: .description)
+            reason = try c.decodeIfPresent(String.self, forKey: .reason)
+            choices = try c.decodeIfPresent([String].self, forKey: .choices)
+            executionGeneration = try c.decodeIfPresent(Int.self, forKey: .executionGeneration)
+            generation = try c.decodeIfPresent(Int.self, forKey: .generation)
+        }
     }
 }
 
@@ -257,6 +353,14 @@ public struct RunEventEnvelope: Sendable, Equatable {
         self.seq = seq
         self.event = event
     }
+}
+
+/// events 订阅收尾原因（大厂口径）：缓冲没了要走
+/// 状态／transcript 快照续屏，不能当「还在直播」空转。
+public enum RunEventsEndReason: Sendable, Equatable {
+    case liveEnded
+    case bufferUnavailable
+    case disconnected
 }
 
 /// runs events 的逐行解析器（SSE：data: 行承 JSON、
@@ -445,6 +549,11 @@ public struct RunTurnStateMachine: Sendable, Equatable {
         case (.generating, .statusTerminal(let kind)):
             terminalKind = kind
             phase = .reconciling
+        case (.generating, .transcriptSettled):
+            // 部分落定路径未先经 statusTerminal 进
+            // reconciling；直接 settled 以免相位卡在
+            // generating，胶囊长期「正在回复」
+            phase = settledPhase
         case (.generating, .statusRunning):
             break
         // MARK: 未知
@@ -752,6 +861,9 @@ public struct SettledRunTurn: Sendable, Equatable {
     public var toolCards: [ToolCard]
     public var reasoning: String?
     public var finalText: String?
+    /// 按段分条的正文（一条助理泡一段）；空＝无正文。
+    /// finalText 仍为 "\n\n" 拼接，供朗读/旧调用方。
+    public var finalTexts: [String]
     public var failed: Bool
     /// 服务端失败边界行原文（横幅文案兜底）
     public var failureText: String?
@@ -804,12 +916,20 @@ public struct SettledRunTurn: Sendable, Equatable {
         userRowDate: Date? = nil, assistantRowDate: Date? = nil,
         toolCardDates: [Date?] = [],
         vaultRequest: MessageVaultRequest? = nil,
-        vaultRequestRowID: Int? = nil
+        vaultRequestRowID: Int? = nil,
+        finalTexts: [String]? = nil
     ) {
         self.found = found
         self.toolCards = toolCards
         self.reasoning = reasoning
         self.finalText = finalText
+        if let finalTexts {
+            self.finalTexts = finalTexts
+        } else if let finalText, !finalText.isEmpty {
+            self.finalTexts = [finalText]
+        } else {
+            self.finalTexts = []
+        }
         self.failed = failed
         self.failureText = failureText
         self.userRowID = userRowID
@@ -963,8 +1083,8 @@ public enum RunTranscriptSettle {
             }).flatMap { Self.rowID($0) },
             attachments: turnAttachments,
             userRowDate: messages[anchorIndex].date,
-            // 拼接成文的助手条目落在其末行时刻（段
-            // 内最后一条正文行的服务端时刻）
+            // 多段分条时各条时刻用末行兜底＋毫秒偏
+            // 移（见 applySettledTurn）；单段仍钉末行
             assistantRowDate: textRows.last?.row.date,
             toolCardDates: cardPairs.map(\.date),
             vaultRequest: segment.last(where: {
@@ -972,7 +1092,8 @@ public enum RunTranscriptSettle {
             })?.vaultRequest,
             vaultRequestRowID: segment.last(where: {
                 $0.role == "assistant" && $0.vaultRequest != nil
-            }).flatMap { Self.rowID($0) }
+            }).flatMap { Self.rowID($0) },
+            finalTexts: textParts
         )
     }
 

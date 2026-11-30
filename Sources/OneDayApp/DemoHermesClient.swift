@@ -237,7 +237,8 @@ struct DemoHermesClient: HermesClientProtocol {
 
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
-        lastSeq: Int
+        lastSeq: Int,
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)?
     ) -> AsyncStream<RunEventEnvelope> {
         AsyncStream { continuation in
             let task = Task {
@@ -266,6 +267,7 @@ struct DemoHermesClient: HermesClientProtocol {
                         kind: .completed, output: Self.demoReply
                     )
                 ))
+                onEnd?(.liveEnded)
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -804,6 +806,10 @@ struct DemoHermesClient: HermesClientProtocol {
     func registerPushToken(config: ServerConfig, apiKey: String, body: PushTokenRegistrationBody) async throws -> PushTokenRegisteredResponse { throw HermesError.demoLimitReached }
     func listGrants(config: ServerConfig, apiKey: String) async throws -> GrantsListResponse { throw HermesError.demoLimitReached }
     func listApprovals(config: ServerConfig, apiKey: String) async throws -> ApprovalsListResponse { throw HermesError.demoLimitReached }
+    func resolveApproval(
+        config: ServerConfig, apiKey: String,
+        requestID: String, choice: String, reason: String?
+    ) async throws { throw HermesError.demoLimitReached }
     func routeProbe(config: ServerConfig, apiKey: String?, path: String) async -> RouteProbeResult? { nil }
     func revokeGrant(config: ServerConfig, apiKey: String, patternKey: String) async throws -> GrantRevocationReceipt { throw HermesError.demoLimitReached }
     func pairingList(config: ServerConfig) async throws -> PairingListResponse { throw HermesError.demoLimitReached }

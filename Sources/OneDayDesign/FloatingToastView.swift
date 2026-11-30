@@ -4,7 +4,7 @@ import SwiftUI
 /// 悬浮于内容上方、不参与底部输入栏布局流（杜绝输入框跳动）；
 /// 支持信息/错误两种语义色、可选动作按钮与上滑即消。
 public struct FloatingToastView: View {
-    public enum Tone: Equatable {
+    public enum Tone: Equatable, Sendable {
         case info
         case error
     }

@@ -7,7 +7,6 @@ final class DrawerRowContextMenuTests: XCTestCase {
     private let localRowPrefix = "drawer.row.side.local."
     private let serverRowID =
         "drawer.row.side.server.oneday-ai-drawer-longpress"
-    private let channelRowID = "drawer.row.channel.hermes"
     /// 会话行四件的 SF Symbol 标识（改名/置顶/归档/删
     /// 除——与区域无关的动作语义口径；置顶态切换时 pin
     /// 变 pin.slash，演示行恒未置顶、取 pin）
@@ -44,15 +43,6 @@ final class DrawerRowContextMenuTests: XCTestCase {
         let row = app.buttons[serverRowID]
         XCTAssertTrue(row.waitForExistence(timeout: 10), "演示未收养行未出现")
         assertMenu(on: row, items: sessionMenuSymbols, in: app)
-        dismissMenuAndDrawer(in: app)
-    }
-
-    func testHermesChannelRowExposesOpenAction() throws {
-        let app = launchDemoApp()
-        openDrawer(app)
-        let row = app.buttons[channelRowID]
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "Hermes 频道行未出现")
-        assertMenu(on: row, items: ["arrow.up.right"], in: app)
         dismissMenuAndDrawer(in: app)
     }
 
@@ -99,7 +89,7 @@ final class DrawerRowContextMenuTests: XCTestCase {
         if openButton.isHittable {
             openButton.tap()
         }
-        let row = app.buttons[channelRowID]
+        let row = app.buttons["旁聊"]
         XCTAssertTrue(row.waitForExistence(timeout: 10), "生产抽屉未打开")
     }
 

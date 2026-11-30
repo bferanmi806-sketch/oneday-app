@@ -542,9 +542,11 @@ struct ScriptedSessionsClient: HermesClientProtocol {
 
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
-        lastSeq: Int
+        lastSeq: Int,
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)?
     ) -> AsyncStream<RunEventEnvelope> {
         return AsyncStream { continuation in
+            onEnd?(.liveEnded)
             continuation.finish()
         }
     }

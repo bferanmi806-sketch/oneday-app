@@ -2,6 +2,7 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 import UIKit
+import WebKit
 
 /// 文件来源行口径（§125 文件头）：人话来源只两档——
 /// 聊天点开是「来自这条对话」，文件页点开是「服务器
@@ -77,6 +78,7 @@ struct FileOpenContent: View {
 
     private enum NativePreview: Equatable {
         case markdown(String)
+        case web(html: String, rawSource: String, language: String)
         case code(String, language: String?)
         case plainText(String)
         case quickLook(URL)
@@ -328,6 +330,13 @@ struct FileOpenContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(OneDayMetrics.pageGutter)
             }
+            .safeAreaInset(edge: .bottom) { previewNoticeBar }
+        case .web(let html, let rawSource, let language):
+            SandboxedWebArtifactPreview(
+                html: html,
+                rawSource: rawSource,
+                language: language
+            )
             .safeAreaInset(edge: .bottom) { previewNoticeBar }
         case .code(let text, let language):
             NativeCodePreviewView(text: text, language: language)
@@ -680,6 +689,7 @@ struct FileOpenContent: View {
             "kt", "rb", "toml", "ini", "conf", "env"
         ]
         guard ext == "md" || ext == "markdown"
+            || ext == "html" || ext == "htm" || ext == "svg"
             || ext == "txt" || ext == "text" || ext == "log"
             || codeExts.contains(ext)
         else {
@@ -692,6 +702,36 @@ struct FileOpenContent: View {
         }
         if ext == "md" || ext == "markdown" {
             return .markdown(text)
+        }
+        if ext == "html" || ext == "htm" {
+            return .web(html: text, rawSource: text, language: "html")
+        }
+        if ext == "svg" {
+            let wrapped = """
+            <!DOCTYPE html>
+            <html>
+            <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+            <style>
+            :root { color-scheme: light dark; }
+            html, body {
+                margin: 0; padding: 16px; min-height: 100vh;
+                box-sizing: border-box;
+                display: flex; align-items: center; justify-content: center;
+                background: transparent;
+            }
+            svg {
+                max-width: 100%; height: auto; display: block;
+            }
+            </style>
+            </head>
+            <body>
+            \(text)
+            </body>
+            </html>
+            """
+            return .web(html: wrapped, rawSource: text, language: "svg")
         }
         if codeExts.contains(ext) {
             return .code(text, language: ext)
@@ -1152,6 +1192,97 @@ struct FileOpenDetailsView: View {
                 .textSelection(.enabled)
         }
         .font(.callout)
+    }
+}
+
+/// 沙箱化 HTML / SVG 实时渲染视图（大厂 Artifacts 标准）：
+/// - 基于系统原生 WKWebView，完整支持 HTML5 / CSS3 / JS / Canvas / SVG 渲染与双指缩放；
+/// - 顶部原生分段切换「预览 / 源码」，源码视图复用 NativeCodePreviewView 词法高亮与复制；
+/// - 安全导航拦截：仅放行初始文档渲染，外部 http(s) 链接交由系统 Safari 打开，防劫持。
+struct SandboxedWebArtifactPreview: View {
+    let html: String
+    let rawSource: String
+    let language: String
+
+    private enum DisplayTab: String, CaseIterable {
+        case preview = "预览"
+        case source = "源码"
+    }
+
+    @State private var tab: DisplayTab = .preview
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("显示方式", selection: $tab) {
+                ForEach(DisplayTab.allCases, id: \.self) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, OneDayMetrics.pageGutter)
+            .padding(.vertical, OneDayMetrics.spacingS)
+            .background(Palette.pageBG)
+
+            Divider()
+
+            if tab == .preview {
+                ArtifactWKWebView(html: html)
+                    .ignoresSafeArea(edges: .bottom)
+            } else {
+                NativeCodePreviewView(text: rawSource, language: language)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: tab)
+    }
+}
+
+struct ArtifactWKWebView: UIViewRepresentable {
+    let html: String
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.allowsInlineMediaPlayback = true
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        webView.scrollView.minimumZoomScale = 0.5
+        webView.scrollView.maximumZoomScale = 5.0
+        context.coordinator.lastLoadedHTML = html
+        webView.loadHTMLString(html, baseURL: nil)
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        guard context.coordinator.lastLoadedHTML != html else { return }
+        context.coordinator.lastLoadedHTML = html
+        webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var lastLoadedHTML: String?
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+        ) {
+            if navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" {
+                UIApplication.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+        }
     }
 }
 

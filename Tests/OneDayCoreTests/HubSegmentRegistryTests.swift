@@ -9,15 +9,13 @@ final class HubSegmentRegistryTests: XCTestCase {
         connected: Bool = true,
         grants: Bool = false,
         approvals: Bool = false,
-        box: Bool = false,
-        mail: Bool = false
+        box: Bool = false
     ) -> HubSegmentInputs {
         HubSegmentInputs(
             connected: connected,
             grantsReadbackOK: grants,
             approvalsReadbackOK: approvals,
-            boxConfigured: box,
-            mailDataSourceAvailable: mail
+            boxConfigured: box
         )
     }
 
@@ -27,7 +25,7 @@ final class HubSegmentRegistryTests: XCTestCase {
         )
         XCTAssertEqual(
             HubSegmentRegistry.resolve(
-                inputs(connected: false, grants: true, box: true, mail: true)
+                inputs(connected: false, grants: true, box: true)
             ),
             []
         )
@@ -58,30 +56,23 @@ final class HubSegmentRegistryTests: XCTestCase {
         )
     }
 
-    func testMailGrowsOnlyWhenDataSourceIsAvailable() {
-        XCTAssertEqual(
-            HubSegmentRegistry.resolve(inputs(mail: true)),
-            [.work, .identity, .mail]
-        )
-    }
-
     func testFullHouseInReferenceOrder() {
         XCTAssertEqual(
             HubSegmentRegistry.resolve(
-                inputs(grants: true, approvals: true, box: true, mail: true)
+                inputs(grants: true, approvals: true, box: true)
             ),
-            [.work, .audit, .computer, .identity, .mail]
+            [.work, .audit, .computer, .identity]
         )
     }
 
     func testDescriptorMetadata() {
         XCTAssertEqual(
             HubSegmentID.allCases.map(\.title),
-            ["工作", "审核", "电脑", "身份", "邮箱"]
+            ["工作", "审核", "电脑", "身份"]
         )
         XCTAssertEqual(
             HubSegmentID.allCases.map(\.systemImage),
-            ["list.bullet", "shield", "display", "touchid", "envelope"]
+            ["list.bullet", "shield", "display", "touchid"]
         )
     }
 }

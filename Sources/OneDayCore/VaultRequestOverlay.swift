@@ -74,8 +74,8 @@ public final class VaultRequestOverlay {
 }
 
 /// 凭据卡行高输入（App 行高合成器消费的值形）：
-/// 字段数＋状态——卡高只由版式件数定（字段行恒
-/// 高、文案限行），不量文本
+/// 字段数保留兼容旧调用方；pending 已改两段式精
+/// 简卡，估高不再随字段数膨胀（表单在 sheet 里）
 public struct VaultCardHeightInput: Equatable, Sendable {
     public let fieldCount: Int
     public let status: String
@@ -85,24 +85,21 @@ public struct VaultCardHeightInput: Equatable, Sendable {
         self.status = status
     }
 
-    /// 估高（与 VaultRequestCard 版式逐件同账：
-    /// 外 padding 上下 spacingM×2＝32、头行（图
-    /// 标＋标题/服务两行栈）37、段间 spacingM、
-    /// 详情两行（域名/原因恒渲染）44；pending
-    /// 态加每字段「标签＋输入框」51＋字段间
-    /// spacingM、按钮行 38；终态加一行状态注记
-    /// 33；status＝"missing" 是标记兜底的「已处
-    /// 理或已过期」灰行（非卡本体）、只一行 20）
+    /// 估高（与 VaultRequestCardView 版式同账）：
+    /// - loading：读取中矮条 → 44；
+    /// - pending：精简「安全存储」卡 → 130；
+    /// - 终态：状态卡 → 64；
+    /// - missing：查无/失败灰行 → 44（与 gone 卡同量）
     public var estimatedHeight: Double {
-        if status == "missing" {
-            return 20
+        switch status {
+        case "missing", "failed":
+            return 44
+        case "loading":
+            return 44
+        case "pending":
+            return 32 + 40 + 14 + 44
+        default:
+            return 64
         }
-        let base = 32.0 + 37 + 16 + 44 + 16
-        if status != "pending" {
-            return base + 33
-        }
-        let fields = Double(max(fieldCount, 0))
-        return base + 16 + 38 + fields * 51
-            + max(fields - 1, 0) * 16
     }
 }

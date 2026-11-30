@@ -38,6 +38,39 @@ struct ServerAddressFieldRow: View {
     }
 }
 
+/// 服务器账号字段行：普通 TextField（明文），无
+/// SecureField／无显隐钮。账号不是秘密，大厂连接
+/// 表单一律明文；清空钮与地址行同口径。
+struct ServerUsernameFieldRow: View {
+    @Binding var text: String
+    var placeholder: String = "面板登录账号"
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        FieldRow(label: "账号", isActive: isFocused) {
+            HStack(spacing: OneDayMetrics.spacingXS) {
+                TextField(placeholder, text: $text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textContentType(.username)
+                    .focused($isFocused)
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清空账号")
+                }
+            }
+        }
+    }
+}
+
 /// 服务器秘密字段行（台账 198 收敛 S3）：密码/网关
 /// 密钥共用——FieldRow＋SecureField＋行尾显隐切换
 /// （眼睛钮，minTapTarget 热区）。收编前两页各有一

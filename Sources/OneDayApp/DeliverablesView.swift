@@ -1,5 +1,6 @@
 import OneDayCore
 import OneDayDesign
+import SwiftData
 import SwiftUI
 import UIKit
 
@@ -7,17 +8,14 @@ import UIKit
 /// 源库页——顶部身份区（左抽屉钮／中央身份胶囊／右
 /// 钮），其下大分段 [文件｜影音内容]。
 ///
-/// **交付物口径（用户原话：用户让做的东西做好之后
-/// 放里面的，如 PPT——不是服务器全部文件）**：数据
-/// 自 A-06（伴生 1.0.66）起走文件库聚合读面（GET
-/// /api/oneday-bridge/file-library）单流下发——产出
-/// 根走查、准入（0.22.0 去污形态拦截＋根散白名单＋
-/// 敏感名单第二道）、去重、排序全在服务端，单一事
-/// 实源在 oneday_seg_filelibrary.py。P8（0.14.0）起
-/// 的客户端爬 /api/files 目录树聚合（8 根硬编码、
-/// 递归 ≤3 层、600 静默截断、客户端准入）已退役。
-/// 服务端文件全量浏览不在本页（••• 菜单组3「系统
-/// 文件」与设置「管理」共用 FilesBrowserView）。
+/// **交付物口径（ChatGPT / Claude Files 同理）**：
+/// 真源＝聊天里真正发过的文件——用户气泡附件路径、
+/// 助手 `[[deliver:…]]` / MEDIA / 成行路径；不是工作
+/// 区全盘镜像。智能体只写盘未在气泡发出的、以及
+/// SOUL/MEMORY／goals／ideas／定时快报等自有入口，
+/// 都不进本页。完整工作区继续走 ••• →「系统文件」。
+/// 取数：SwiftData 扫 ChatEntry＋DeliveryStore 解析
+/// 登记号；目录 BFS 已退役。
 ///
 /// **0.36.31 文件页 v2（规格 files-page-design-
 /// 20261110 §4＋两附记）**：右上搜索钮撤除、改 •••
@@ -33,12 +31,10 @@ import UIKit
 /// 据，非第二真源——规格 §六切割声明）；条目菜单与
 /// 打开分流按类型走 Core FileActionPolicy（附记硬规
 /// 矩：文本类进文档阅读页并给复制文字/导出 PDF，敏
-/// 感文件在本面已被准入挡下、浏览器面另有锁定）；
-/// 聚合根新增 attachments（聊天发送的文件副本，
-/// 0.36.29 通道落点——服务端无自动过期，本面呈现＋
-/// 删除即其生命周期出口）。
+/// 感文件在本面已被准入挡下、浏览器面另有锁定）。
 struct DeliverablesView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.modelContext) private var modelContext
     // 动效走令牌＋resolved 出口（0.25.0 起本面口径）
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -67,7 +63,6 @@ struct DeliverablesView: View {
     @State private var loadError: String?
     @State private var pendingDelete: Deliverable?
     @State private var shareItem: FileShareItem?
-    @State private var notice: String?
     @State private var query = ""
     @State private var searchVisible = false
     /// 非图条目打开目的地（§125 合并）：旧
@@ -96,6 +91,10 @@ struct DeliverablesView: View {
     /// 定位高亮（§131）：「在文件页中打开」消费后置
     /// 位目标路径，行/卡闪高亮、数秒后自清
     @State private var revealedPath: String?
+    @State private var isSelecting = false
+    @State private var selectedPaths = Set<String>()
+    @State private var showBatchDeleteConfirm = false
+    @State private var toast: AppToast?
 
     /// 系统文件目的地（§131 泛化）：常规入口 dir/
     /// highlight 皆空；定位回指落空（文件不在聚合集
@@ -161,7 +160,6 @@ struct DeliverablesView: View {
         )
         return NavigationStack {
             VStack(spacing: 0) {
-                identityHeader
                 pageTitleRow
                 if searchVisible {
                     searchFieldRow
@@ -172,6 +170,11 @@ struct DeliverablesView: View {
                 } else {
                     libraryContent(snapshot)
                 }
+            }
+            // 与动态／点子／目标同挂顶栏——原先塞进
+            // VStack 会矮一截，且不进安全区顶缘
+            .safeAreaBar(edge: .top, spacing: 0) {
+                identityHeader
             }
             // 0.43.0（A11Y-V7）：「文件」Rotor——条目
             // 与行/卡标记同名对位（见 fileRotorNames-
@@ -259,7 +262,7 @@ struct DeliverablesView: View {
                     targetDirectory: Self.uploadsPath,
                     ensureDirectory: true
                 ) { message, confirmed in
-                    notice = message
+                    presentToast(message)
                     if confirmed {
                         Task { await collect() }
                     }
@@ -290,6 +293,25 @@ struct DeliverablesView: View {
             .sheet(item: $shareItem) { item in
                 FileShareSheet(url: item.url)
             }
+            .appToast($toast)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSelecting, !selectedPaths.isEmpty {
+                    batchDeleteBar
+                }
+            }
+            .confirmationDialog(
+                "删除所选 \(selectedPaths.count) 个文件？",
+                isPresented: $showBatchDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    Haptics.impact(.heavy)
+                    Task { await batchDeleteSelected() }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("删除后无法恢复。")
+            }
         }
         .fullscreenPopBridge()
     }
@@ -303,12 +325,50 @@ struct DeliverablesView: View {
     /// 字阶与兄弟页统一（.largeTitle.weight(.bold)），
     /// 横向边距走 pageGutter 与筛选片/列表同线。
     private var pageTitleRow: some View {
-        Text("资源库")
-            .font(.largeTitle.weight(.bold))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingSM)
-            .padding(.bottom, OneDayMetrics.spacingS)
+        HStack(alignment: .firstTextBaseline) {
+            Text("资源库")
+                .font(.largeTitle.weight(.bold))
+            Spacer(minLength: OneDayMetrics.spacingS)
+            Button(isSelecting ? "取消" : "选择") {
+                withAnimation(
+                    MotionTokens.resolved(
+                        MotionTokens.swap, reduceMotion: reduceMotion
+                    )
+                ) {
+                    if isSelecting {
+                        isSelecting = false
+                        selectedPaths.removeAll()
+                    } else {
+                        isSelecting = true
+                    }
+                }
+            }
+            .font(.body.weight(.medium))
+            .foregroundStyle(Palette.primary)
+            .buttonStyle(.odPressable)
+            .disabled(deliverables?.isEmpty ?? true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .padding(.top, OneDayMetrics.spacingSM)
+        .padding(.bottom, OneDayMetrics.spacingS)
+    }
+
+    private var batchDeleteBar: some View {
+        HStack(spacing: OneDayMetrics.spacingM) {
+            Text("已选 \(selectedPaths.count) 项")
+                .font(.subheadline)
+                .foregroundStyle(Palette.inkSecondary)
+            Spacer()
+            Button("删除", role: .destructive) {
+                showBatchDeleteConfirm = true
+            }
+            .font(.body.weight(.semibold))
+            .buttonStyle(.odPressable)
+        }
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .padding(.vertical, OneDayMetrics.spacingSM)
+        .background(.ultraThinMaterial)
     }
 
     // MARK: - 顶部身份区（§498 共同簇：左抽屉钮／中央身份区／右放大镜＋菜单）
@@ -683,7 +743,7 @@ struct DeliverablesView: View {
                     ? "doc.text.magnifyingglass" : "magnifyingglass",
                 message: query.isEmpty
                     ? (category == .all && sourceFilter.isEmpty
-                        ? "在聊天中智能体发给你的和你发送的文件会出现在这里。"
+                        ? "聊天里发过的文件会出现在这里。"
                         : "换个筛选试试。")
                     : "换个关键词试试。"
             )
@@ -696,8 +756,9 @@ struct DeliverablesView: View {
     }
 
     private var loadingState: some View {
-        ProgressView()
+        ListSkeletonPlaceholder(rows: 5, showsAvatar: true)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, OneDayMetrics.pageGutter)
     }
 
     /// 失败态带显式重试（下拉刷新退役后的补位，见页头注）
@@ -723,15 +784,8 @@ struct DeliverablesView: View {
         )
     }
 
-    @ViewBuilder
-    private var noticeView: some View {
-        if let notice {
-            Text(notice)
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-                .padding(.top, OneDayMetrics.spacingM)
-                .padding(.horizontal, OneDayMetrics.pageGutter)
-        }
+    private func presentToast(_ text: String, isError: Bool = false) {
+        toast = isError ? .error(text) : .info(text)
     }
 
     /// 列表态：平铺不分组（§4.5——分组只在网格态）；
@@ -766,7 +820,6 @@ struct DeliverablesView: View {
                             )
                         }
                     }
-                    noticeView
                 }
                 .padding(.top, OneDayMetrics.spacingXS)
                 .padding(.bottom, OneDayMetrics.spacingXL)
@@ -822,13 +875,37 @@ struct DeliverablesView: View {
         return (entry.name as NSString).pathExtension.lowercased() == "pdf"
     }
 
+    private func toggleSelection(for path: String) {
+        if selectedPaths.contains(path) {
+            selectedPaths.remove(path)
+        } else {
+            selectedPaths.insert(path)
+        }
+    }
+
     private func deliverableRow(
         _ entry: WorkspaceFileEntry,
         snapshot: LibraryListSnapshot
     ) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
+            if isSelecting {
+                Image(
+                    systemName: selectedPaths.contains(entry.path)
+                        ? "checkmark.circle.fill" : "circle"
+                )
+                .font(.title3)
+                .foregroundStyle(
+                    selectedPaths.contains(entry.path)
+                        ? Palette.primary : Palette.inkMuted
+                )
+                .frame(width: 28)
+            }
             Button {
-                openEntry(entry, among: snapshot.sortedItems)
+                if isSelecting {
+                    toggleSelection(for: entry.path)
+                } else {
+                    openEntry(entry, among: snapshot.sortedItems)
+                }
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     if listUsesThumbnail(for: entry) {
@@ -872,39 +949,45 @@ struct DeliverablesView: View {
                 .accessibilityElement(children: .combine)
             }
             .buttonStyle(.odPressable)
-            Spacer(minLength: OneDayMetrics.spacingS)
-            Menu {
-                actionItems(
-                    for: entry, among: snapshot.sortedItems,
-                    deliverable: snapshot.deliverable(for: entry)
-                )
-            } label: {
-                Image(systemName: "ellipsis")
-                    .rotationEffect(.degrees(90))
-                    .font(.system(size: FrameworkIcon.moreGlyphSize, weight: .regular))
-                    .foregroundStyle(Palette.inkSecondary)
-                    // 命中域 44（0.22.0 审计 F4，字形不变）
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            if !isSelecting {
+                Spacer(minLength: OneDayMetrics.spacingS)
+                Menu {
+                    actionItems(
+                        for: entry, among: snapshot.sortedItems,
+                        deliverable: snapshot.deliverable(for: entry)
+                    )
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .rotationEffect(.degrees(90))
+                        .font(.system(size: FrameworkIcon.moreGlyphSize, weight: .regular))
+                        .foregroundStyle(Palette.inkSecondary)
+                        // 命中域 44（0.22.0 审计 F4，字形不变）
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("更多操作")
             }
-            .accessibilityLabel("更多操作")
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
         .frame(minHeight: 64)
         // §131：定位高亮（reveal 消费置位、数秒自清）
         .background(
             revealedPath == entry.path
-                ? Palette.selectionFill : Color.clear
+                ? Palette.selectionFill
+                : (isSelecting && selectedPaths.contains(entry.path)
+                    ? Palette.selectionFill.opacity(0.5) : Color.clear)
         )
         .contentShape(Rectangle())
         .id(entry.path)
         // 0.43.0（A11Y-V7）：Rotor 行标记
         .accessibilityRotorEntry(id: entry.name, in: fileRotorNamespace)
         .contextMenu {
-            actionItems(
-                for: entry, among: snapshot.sortedItems,
-                deliverable: snapshot.deliverable(for: entry)
-            )
+            if !isSelecting {
+                actionItems(
+                    for: entry, among: snapshot.sortedItems,
+                    deliverable: snapshot.deliverable(for: entry)
+                )
+            }
         }
     }
 
@@ -932,7 +1015,6 @@ struct DeliverablesView: View {
                     .padding(
                         .horizontal, OneDayMetrics.pageGutter
                     )
-                    noticeView
                 }
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingXL)
@@ -962,7 +1044,11 @@ struct DeliverablesView: View {
         snapshot: LibraryListSnapshot
     ) -> some View {
         Button {
-            openEntry(entry, among: snapshot.sortedItems)
+            if isSelecting {
+                toggleSelection(for: entry.path)
+            } else {
+                openEntry(entry, among: snapshot.sortedItems)
+            }
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 FileThumbnailView(entry: entry, targetPixelSize: 440)
@@ -1014,8 +1100,12 @@ struct DeliverablesView: View {
                     .strokeBorder(Palette.hairline, lineWidth: 0.5)
             }
             .overlay {
-                // §131：定位高亮（reveal 消费置位、数秒自清）
-                if revealedPath == entry.path {
+                if isSelecting && selectedPaths.contains(entry.path) {
+                    RoundedRectangle(
+                        cornerRadius: OneDayMetrics.radiusPreview
+                    )
+                    .strokeBorder(Palette.primary, lineWidth: 2)
+                } else if revealedPath == entry.path {
                     RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusPreview
                     )
@@ -1031,36 +1121,40 @@ struct DeliverablesView: View {
         }
         .buttonStyle(.odPressable)
         .overlay(alignment: .bottomTrailing) {
-            Menu {
-                actionItems(
-                    for: entry, among: snapshot.sortedItems,
-                    deliverable: snapshot.deliverable(for: entry)
-                )
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 24, height: 20)
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
+            if !isSelecting {
+                Menu {
+                    actionItems(
+                        for: entry, among: snapshot.sortedItems,
+                        deliverable: snapshot.deliverable(for: entry)
                     )
-                    .contentShape(Rectangle())
-                    .padding(.horizontal, -(OneDayMetrics.minTapTarget - 24) / 2)
-                    .padding(.vertical, -(OneDayMetrics.minTapTarget - 20) / 2)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(width: 24, height: 20)
+                        .frame(
+                            width: OneDayMetrics.minTapTarget,
+                            height: OneDayMetrics.minTapTarget
+                        )
+                        .contentShape(Rectangle())
+                        .padding(.horizontal, -(OneDayMetrics.minTapTarget - 24) / 2)
+                        .padding(.vertical, -(OneDayMetrics.minTapTarget - 20) / 2)
+                }
+                .accessibilityLabel("更多操作")
+                .padding(.trailing, OneDayMetrics.spacingSM)
+                .padding(.bottom, 10)
             }
-            .accessibilityLabel("更多操作")
-            .padding(.trailing, OneDayMetrics.spacingSM)
-            .padding(.bottom, 10)
         }
         .id(entry.path)
         // 0.43.0（A11Y-V7）：Rotor 卡标记（网格态）
         .accessibilityRotorEntry(id: entry.name, in: fileRotorNamespace)
         .contextMenu {
-            actionItems(
-                for: entry, among: snapshot.sortedItems,
-                deliverable: snapshot.deliverable(for: entry)
-            )
+            if !isSelecting {
+                actionItems(
+                    for: entry, among: snapshot.sortedItems,
+                    deliverable: snapshot.deliverable(for: entry)
+                )
+            }
         }
     }
 
@@ -1180,17 +1274,18 @@ struct DeliverablesView: View {
         among siblings: [WorkspaceFileEntry]
     ) {
         openHistory.record(path: entry.path)
-        if entry.mediaKind == .image {
+        let isSVG = (entry.name as NSString).pathExtension.lowercased() == "svg"
+        if entry.mediaKind == .image && !isSVG {
             let images = siblings.filter {
                 $0.mediaKind == .image
+                    && ($0.name as NSString).pathExtension.lowercased() != "svg"
             }
             viewerRoute = ImageViewerRoute(
                 entries: images,
                 initialIndex: images.firstIndex(of: entry) ?? 0
             )
         } else {
-            // §125：文本类不再从本面直达阅读页——与
-            // 聊天/文件浏览器同路先进中间页（单源壳）
+            // §125：非光栅图片（含 SVG / HTML / 文本 / Office）一律进统一打开页渲染
             previewEntry = entry
         }
     }
@@ -1240,16 +1335,19 @@ struct DeliverablesView: View {
             guard let text = FileTextExtractor.plainText(
                 from: data, entry: entry
             ) else {
-                notice = "「\(entry.name)」没能读出文字。"
+                presentToast("「\(entry.name)」没能读出文字。", isError: true)
                 Haptics.error()
                 return
             }
             UIPasteboard.general.string = text
-            notice = "已复制「\(entry.name)」的文字。"
+            presentToast("已复制「\(entry.name)」的文字。")
             Haptics.success()
         } catch {
-            notice = (error as? HermesError)?.userMessage
-                ?? "文件没读出来，可能是网络或服务暂时没响应"
+            presentToast(
+                (error as? HermesError)?.userMessage
+                    ?? "文件没读出来，可能是网络或服务暂时没响应",
+                isError: true
+            )
             Haptics.error()
         }
     }
@@ -1260,7 +1358,10 @@ struct DeliverablesView: View {
             guard let text = FileTextExtractor.plainText(
                 from: data, entry: entry
             ) else {
-                notice = "「\(entry.name)」没能读出文字，无法导出 PDF。"
+                presentToast(
+                    "「\(entry.name)」没能读出文字，无法导出 PDF。",
+                    isError: true
+                )
                 Haptics.error()
                 return
             }
@@ -1276,7 +1377,7 @@ struct DeliverablesView: View {
                     for: text, kind: kind
                 )
             ) else {
-                notice = "导出 PDF 失败，请稍后再试。"
+                presentToast("导出 PDF 失败，请稍后再试。", isError: true)
                 Haptics.error()
                 return
             }
@@ -1284,8 +1385,11 @@ struct DeliverablesView: View {
                 data: pdf, name: "\(title).pdf"
             )
         } catch {
-            notice = (error as? HermesError)?.userMessage
-                ?? "导出 PDF 失败，请稍后再试。"
+            presentToast(
+                (error as? HermesError)?.userMessage
+                    ?? "导出 PDF 失败，请稍后再试。",
+                isError: true
+            )
             Haptics.error()
         }
     }
@@ -1307,9 +1411,10 @@ struct DeliverablesView: View {
         }
         switch outcome {
         case .success:
-            notice = "已删除「\(entry.name)」。"
+            // §140：删除成功静默——条目已从列表消失
+            break
         case .failed(let message):
-            notice = message
+            presentToast(message, isError: true)
             Haptics.error()
         }
     }
@@ -1372,10 +1477,10 @@ struct DeliverablesView: View {
     /// §369（缓存 C4）：聚合走名单店对账——店内先以
     /// 落盘快照播种（冷启不等网络先上屏）、再恰一次
     /// 全量拉取差异合并换新；本函数只做接线（桥读面
-    /// 单流）与既有 loadError 口径回填：无数据失败／
-    /// 无配置才给错误态、成功且非空清错误、已有数据
-    /// 刷新失败保留旧集不清屏（店内已保、本处不置错）
-    /// 桥读面单流取数（collect 两口共用闭包本体）
+    /// 聊天交付真源取数（collect 两口共用）：扫
+    /// SwiftData 会话条目抽用户附件与助手交付，再
+    /// 经 DeliveryStore／桥解析登记号；纯路径条目
+    /// 对 /api/files 做父目录轻量确认，404 不收录。
     private func fetchLibraryPage() async throws
         -> [Deliverable] {
         guard let config = appState.config else {
@@ -1386,45 +1491,236 @@ struct DeliverablesView: View {
                 client: appState.client, config: config
             )
         }
-        // 纯原生 Hermes /api/files 聚合（零服务端补丁）：
-        // 先读工作区根目录，再并发扫描常见产出与资料目录。
-        return try await appState.performAdmin { client, cfg in
-            let rootListing = try await client.files(config: cfg, path: nil)
-            let root = (rootListing.lockedRoot ?? rootListing.root ?? rootListing.path)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            let prefix = root.isEmpty ? "" : "/\(root)"
-            let subDirs = [
-                "deliverables",
-                "briefings",
-                "reports",
-                "images",
-                "uploads",
-                "goals",
-                "ideas",
-            ]
-            var seenPaths = Set<String>()
-            var items: [Deliverable] = []
 
-            func collectEntries(_ entries: [WorkspaceFileEntry], source: String) {
-                for entry in entries where !entry.isDirectory {
-                    guard !entry.name.hasPrefix("."),
-                          seenPaths.insert(entry.path).inserted else { continue }
-                    items.append(Deliverable(entry: entry, source: source))
-                }
+        let refs = Self.collectChatLibraryRefs(
+            from: modelContext
+        )
+        let bridge = OneDayBridgeClient()
+        let store = DeliveryStore.shared
+
+        // 登记号 → 元数据（缓存命中直用；否则桥拉）
+        var deliveryMeta: [String: BridgeDelivery] = [:]
+        for id in refs.deliveryIDs {
+            if case .loaded(let meta) = store.metaResult(for: id) {
+                deliveryMeta[id] = meta
+                continue
             }
-
-            collectEntries(rootListing.entries, source: prefix.isEmpty ? "/" : prefix)
-
-            for sub in subDirs {
-                let dirPath = prefix.isEmpty ? sub : "\(prefix)/\(sub)"
-                if let listing = try? await client.files(config: cfg, path: dirPath) {
-                    collectEntries(listing.entries, source: dirPath)
-                }
+            await store.loadMeta(
+                id: id, client: bridge, appState: appState
+            )
+            if case .loaded(let meta) = store.metaResult(for: id) {
+                deliveryMeta[id] = meta
             }
-
-            items.sort { ($0.entry.mtime ?? 0) > ($1.entry.mtime ?? 0) }
-            return items
         }
+
+        struct Builder {
+            var path: String
+            var source: String
+            var name: String?
+            var size: Int64?
+            var mtime: Double?
+            var mimeType: String?
+            var deliveryID: String?
+        }
+        var byPath: [String: Builder] = [:]
+
+        func upsert(_ next: Builder) {
+            guard !next.path.isEmpty else { return }
+            if var existing = byPath[next.path] {
+                if existing.deliveryID == nil {
+                    existing.deliveryID = next.deliveryID
+                }
+                if existing.name == nil { existing.name = next.name }
+                if existing.size == nil { existing.size = next.size }
+                if existing.mtime == nil { existing.mtime = next.mtime }
+                if existing.mimeType == nil {
+                    existing.mimeType = next.mimeType
+                }
+                // 用户发送优先保留（同路径双侧出现）
+                if existing.source != "user", next.source == "user" {
+                    existing.source = "user"
+                }
+                byPath[next.path] = existing
+            } else {
+                byPath[next.path] = next
+            }
+        }
+
+        for ref in refs.pathRefs {
+            upsert(Builder(
+                path: ref.path, source: ref.source
+            ))
+        }
+
+        for id in refs.deliveryIDs {
+            guard let meta = deliveryMeta[id],
+                  meta.status != .gone,
+                  !meta.path.isEmpty else { continue }
+            let mtime = Self.mtime(fromRegisteredAt: meta.registeredAt)
+            upsert(Builder(
+                path: meta.path,
+                source: "agent",
+                name: meta.name.isEmpty ? nil : meta.name,
+                size: meta.size,
+                mtime: mtime,
+                mimeType: meta.mime,
+                deliveryID: meta.id
+            ))
+        }
+
+        // 纯路径条目：按父目录批量 list，缺席不收录
+        let unresolvedPaths = byPath.values
+            .filter { $0.deliveryID == nil }
+            .map(\.path)
+        let confirmed = await Self.confirmExistingPaths(
+            unresolvedPaths, appState: appState
+        )
+        for path in unresolvedPaths where confirmed[path] == nil {
+            byPath.removeValue(forKey: path)
+        }
+        for (path, entry) in confirmed {
+            guard var builder = byPath[path] else { continue }
+            builder.name = entry.name
+            builder.size = entry.size
+            builder.mtime = entry.mtime
+            builder.mimeType = entry.mimeType
+            builder.deliveryID = entry.deliveryID ?? builder.deliveryID
+            byPath[path] = builder
+        }
+
+        var items: [Deliverable] = byPath.values.compactMap { b in
+            let name = b.name
+                ?? (b.path as NSString).lastPathComponent
+            guard !name.isEmpty, !name.hasPrefix(".") else {
+                return nil
+            }
+            let deliverable = Deliverable(
+                entry: WorkspaceFileEntry(
+                    name: name,
+                    path: b.path,
+                    isDirectory: false,
+                    size: b.size,
+                    mtime: b.mtime,
+                    mimeType: b.mimeType,
+                    deliveryID: b.deliveryID
+                ),
+                source: b.source
+            )
+            guard !LibrarySourceFilter
+                .isExcludedBackgroundOutput(deliverable)
+            else { return nil }
+            return deliverable
+        }
+        items.sort { ($0.entry.mtime ?? 0) > ($1.entry.mtime ?? 0) }
+        return items
+    }
+
+    /// 从全部本地会话条目抽出聊天交付引用（用户附件
+    /// 路径 + 助手 deliver / MEDIA / 成行路径）
+    static func collectChatLibraryRefs(
+        from context: ModelContext
+    ) -> ChatLibraryRefs {
+        let threads = (try? context.fetch(FetchDescriptor<ChatThread>()))
+            ?? []
+        var pathRefs: [ChatLibraryPathRef] = []
+        var deliveryIDs: [String] = []
+        var seenPaths = Set<String>()
+        var seenIDs = Set<String>()
+
+        func addPath(_ path: String, source: String) {
+            let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty,
+                  FileRefDetector.isInDownloadRoot(trimmed),
+                  seenPaths.insert(trimmed).inserted else { return }
+            pathRefs.append(
+                ChatLibraryPathRef(path: trimmed, source: source)
+            )
+        }
+
+        for thread in threads where !thread.isPendingDeletion {
+            for entry in thread.entries {
+                if entry.role == "user" {
+                    for path in entry.remoteFilePaths {
+                        addPath(path, source: "user")
+                    }
+                    for path in entry.remoteImagePaths {
+                        addPath(path, source: "user")
+                    }
+                    continue
+                }
+                guard entry.role == "assistant",
+                      entry.toolCardData == nil,
+                      !entry.isSystemAnchored else { continue }
+                let scans = EntryScanMemo.scans(
+                    entryID: entry.id,
+                    content: entry.content,
+                    remoteImagePaths: entry.remoteImagePaths
+                )
+                for id in scans.delivery.deliveryIDs
+                where seenIDs.insert(id).inserted {
+                    deliveryIDs.append(id)
+                }
+                for path in scans.media.imagePaths {
+                    addPath(path, source: "agent")
+                }
+                for path in scans.standalonePaths {
+                    addPath(path, source: "agent")
+                }
+                for ref in scans.inlineCandidates {
+                    addPath(ref.path, source: "agent")
+                }
+                for path in entry.remoteImagePaths {
+                    addPath(path, source: "agent")
+                }
+            }
+        }
+        return ChatLibraryRefs(
+            pathRefs: pathRefs, deliveryIDs: deliveryIDs
+        )
+    }
+
+    /// 父目录一次 list，确认纯路径条目仍在盘上
+    private static func confirmExistingPaths(
+        _ paths: [String],
+        appState: AppState
+    ) async -> [String: WorkspaceFileEntry] {
+        guard !paths.isEmpty else { return [:] }
+        var byParent: [String: [String]] = [:]
+        for path in paths {
+            let parent = (path as NSString).deletingLastPathComponent
+            byParent[parent, default: []].append(path)
+        }
+        return (try? await appState.performAdmin { client, cfg in
+            var found: [String: WorkspaceFileEntry] = [:]
+            for (parent, wanted) in byParent {
+                let wantedSet = Set(wanted)
+                guard let listing = try? await client.files(
+                    config: cfg, path: parent
+                ) else { continue }
+                for entry in listing.entries where !entry.isDirectory {
+                    guard wantedSet.contains(entry.path) else {
+                        continue
+                    }
+                    found[entry.path] = entry
+                }
+            }
+            return found
+        }) ?? [:]
+    }
+
+    private static func mtime(
+        fromRegisteredAt raw: String?
+    ) -> Double? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [
+            .withInternetDateTime, .withFractionalSeconds,
+        ]
+        if let date = iso.date(from: raw) {
+            return date.timeIntervalSince1970
+        }
+        iso.formatOptions = [.withInternetDateTime]
+        return iso.date(from: raw)?.timeIntervalSince1970
     }
 
     /// 对账（强制口）：上传落定/失败重试走本口——
@@ -1548,12 +1844,32 @@ struct DeliverablesView: View {
         }
         switch outcome {
         case .success:
-            notice = "已删除「\(item.entry.name)」。"
-            // 成功无触感：确认时的 heavy 落锤已代表
-            // 本链（规格 §2.3，同一因果链只震一次）
+            // §140：删除成功静默——条目已从列表消失
+            break
         case .failed(let message):
-            notice = message
+            presentToast(message, isError: true)
             // 失败改判 error（0.36.2，表 D 语义归位）
+            Haptics.error()
+        }
+    }
+
+    private func batchDeleteSelected() async {
+        let paths = Array(selectedPaths)
+        guard !paths.isEmpty else { return }
+        let outcome = await listStore.delete(paths: paths) { path in
+            try await appState.performAdmin { client, config in
+                try await client.deleteFile(
+                    config: config, path: path,
+                    recursive: false
+                )
+            }
+        }
+        switch outcome {
+        case .success:
+            selectedPaths.removeAll()
+            isSelecting = false
+        case .failed(let message):
+            toast = .error(message)
             Haptics.error()
         }
     }
@@ -1567,15 +1883,17 @@ struct DeliverablesView: View {
                 data: data, name: entry.name
             )
         } catch {
-            notice = (error as? HermesError)?.userMessage
-                ?? "下载失败，请稍后再试。"
+            presentToast(
+                (error as? HermesError)?.userMessage
+                    ?? "下载失败，请稍后再试。",
+                isError: true
+            )
         }
     }
 }
 
-/// 交付物：工作区文件条目＋来源（产出目录语义名；
-/// 来源只作数据层记录与排查，本页行副题按图只给类
-/// 型词、不上屏来源）
+/// 交付物：工作区文件条目＋来源（`"user"` / `"agent"`；
+/// 来源片呈现走 LibrarySourceFilter）
 struct Deliverable: Identifiable, Equatable {
     let entry: WorkspaceFileEntry
     let source: String
@@ -1592,4 +1910,16 @@ struct Deliverable: Identifiable, Equatable {
         return [source, size, date]
             .compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+/// 聊天交付引用扫描产出（资源库真源）
+struct ChatLibraryRefs: Equatable {
+    var pathRefs: [ChatLibraryPathRef]
+    var deliveryIDs: [String]
+}
+
+struct ChatLibraryPathRef: Equatable {
+    var path: String
+    /// `"user"` / `"agent"`
+    var source: String
 }

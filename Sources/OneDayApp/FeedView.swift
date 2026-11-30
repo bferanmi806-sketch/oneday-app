@@ -496,7 +496,7 @@ struct FeedView: View {
                                 appState.router.pendingSettingsRoute = .proactiveAutomation
                                 appState.router.settingsSheetRequested = true
                             } label: {
-                                Label("开启 / 管理每日主动动态", systemImage: "sparkles")
+                                Label("管理每日主动动态", systemImage: "sparkles")
                                     .font(.callout.weight(.semibold))
                                     .frame(maxWidth: .infinity)
                             }

@@ -2,13 +2,11 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 运行中实时活动、审批、澄清与纠偏舱（对标 Claude Code / Manus / OpenAI Operator）：
-/// - 只要当前对话有在飞任务，就在输入栏上方呈现紧凑浮卡；
-/// - 实时展示 AI 当前动作（开分身 / 跑 CLI / 操作云电脑）与实时工具流数量，点击可展开观看实时原生卡片；
-/// - 当服务端下发 `approval.request` 或 `clarify.request` 时，就地呈现原生审批/澄清交互区，无需弹窗打断；
-/// - 内置「插话纠偏（Steer）」快捷输入栏与「停止」按钮，不中断整轮即可中途纠偏。
+/// 运行中「必须动手」舱：审批 / 澄清 / 分身·待办 / 待发队列。
+/// 「回复中」状态归顶栏胶囊；停止归发送键变形；后台 CLI
+/// 步骤不进本舱——避免与既有功能三处重复。
 struct ChatLiveRunDockView: View {
-    let activityPhrase: String
+    /// 需用户看/点的卡（分身／清单／澄清等）
     let liveToolCards: [ToolCard]
     let canSteer: Bool
     let pendingApproval: RunApprovalPrompt?
@@ -16,7 +14,6 @@ struct ChatLiveRunDockView: View {
     let onSteer: (String) -> Void
     let onRespondApproval: (RunApprovalPrompt, String) -> Void
     let onRespondClarify: (RunClarifyPrompt, String) -> Void
-    let onStop: () -> Void
     var queuedMessages: [String] = []
     var onQueueMessage: ((String) -> Void)? = nil
     var onPromoteQueuedToSteer: ((Int) -> Void)? = nil
@@ -28,11 +25,6 @@ struct ChatLiveRunDockView: View {
     @State private var showQueueList = true
     @State private var steerText = ""
     @State private var clarifyInput = ""
-    @State private var pulse = false
-
-    private var activeToolCount: Int {
-        liveToolCards.filter { $0.result == nil }.count
-    }
 
     private struct SpecialistCapsuleItem: Identifiable {
         let id: String
@@ -69,51 +61,17 @@ struct ChatLiveRunDockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            // 顶行：状态脉动点 + 实时动作短语 + 工具数展开 + 纠偏 + 停止
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Circle()
-                    .fill(pendingApproval != nil || pendingClarify != nil ? Palette.warning : Palette.primary)
-                    .frame(width: 8, height: 8)
-                    .scaleEffect(pulse ? 1.25 : 0.85)
-                    .opacity(pulse ? 1.0 : 0.45)
-                    .animation(
-                        .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                        value: pulse
-                    )
-                    .onAppear { pulse = true }
-
-                Text(statusHeadline)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-
-                if !liveToolCards.isEmpty {
+            // 仅在有待动手内容时给一条轻操作行（纠偏）；
+            // 状态词 / 停止键已在顶栏与发送键，不重复。
+            if canSteer && pendingApproval == nil && pendingClarify == nil {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    Spacer(minLength: 0)
                     Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            showToolStream.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(activeToolCount > 0
-                                 ? "进行中 \(activeToolCount)/\(liveToolCards.count)"
-                                 : "已执行 \(liveToolCards.count)")
-                                .font(.caption2.monospacedDigit().weight(.semibold))
-                            Image(systemName: showToolStream ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .foregroundStyle(Palette.tintSkyInk)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Palette.tintSky, in: Capsule())
-                    }
-                    .buttonStyle(.odPressable)
-                }
-
-                Spacer(minLength: 4)
-
-                if canSteer && pendingApproval == nil && pendingClarify == nil {
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(
+                            MotionTokens.resolved(
+                                MotionTokens.swap, reduceMotion: reduceMotion
+                            )
+                        ) {
                             showSteerInput.toggle()
                         }
                     } label: {
@@ -123,7 +81,7 @@ struct ChatLiveRunDockView: View {
                             Text("纠偏")
                                 .font(.caption.weight(.semibold))
                         }
-                        .foregroundStyle(showSteerInput ? .white : Palette.primary)
+                        .foregroundStyle(showSteerInput ? Palette.onPrimary : Palette.primary)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(
@@ -133,17 +91,9 @@ struct ChatLiveRunDockView: View {
                     }
                     .buttonStyle(.odPressable)
                 }
-
-                Button(action: onStop) {
-                    Image(systemName: "stop.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Palette.danger)
-                }
-                .buttonStyle(.odPressable)
-                .accessibilityLabel("停止当前任务")
             }
 
-            // 并行干活态：紧凑专家分身状态胶囊条 + 进行中 Todo 进度胶囊（P1 #28）
+            // 并行干活态：分身 / 待办胶囊（用户要看进度才留）
             if !parallelSpecialistCapsules.isEmpty || !latestTodoItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -216,13 +166,21 @@ struct ChatLiveRunDockView: View {
             // 运行中实时审批卡片（POST /v1/runs/{id}/approval）
             if let approval = pendingApproval {
                 liveApprovalCard(approval)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .move(edge: .top).combined(with: .opacity)
+                    )
             }
 
             // 运行中多选澄清卡片（POST /v1/runs/{id}/clarify）
             if let clarify = pendingClarify {
                 liveClarifyCard(clarify)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .move(edge: .top).combined(with: .opacity)
+                    )
             }
 
             // 中途插话纠偏 / 排队追加输入栏
@@ -281,7 +239,11 @@ struct ChatLiveRunDockView: View {
                             .foregroundStyle(Palette.inkSecondary)
                         Spacer()
                         Button(showQueueList ? "收起" : "展开") {
-                            withAnimation(.snappy(duration: 0.2)) { showQueueList.toggle() }
+                            withAnimation(
+                                MotionTokens.resolved(
+                                    MotionTokens.swap, reduceMotion: reduceMotion
+                                )
+                            ) { showQueueList.toggle() }
                         }
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Palette.primary)
@@ -343,34 +305,31 @@ struct ChatLiveRunDockView: View {
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
                 .strokeBorder(
                     (pendingApproval != nil || pendingClarify != nil)
-                        ? Palette.warning.opacity(0.45)
-                        : Palette.primary.opacity(0.22),
+                        ? Palette.warning.opacity(0.55)
+                        : Palette.hairline,
                     lineWidth: 1
                 )
         )
-        .shadow(color: Palette.shadowBase.opacity(0.06), radius: 10, y: 3)
         .padding(.horizontal, OneDayMetrics.spacingSM)
-    }
-
-    private var statusHeadline: String {
-        if pendingApproval != nil { return "等待你确认高危操作" }
-        if pendingClarify != nil { return "Hermes 需要你做个选择" }
-        return activityPhrase
     }
 
     @ViewBuilder
     private func liveApprovalCard(_ approval: RunApprovalPrompt) -> some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Divider().overlay(Palette.hairline)
+            Divider().overlay(Palette.warning.opacity(0.35))
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "shield.lefthalf.filled.badge.checkmark")
                     .font(.subheadline)
                     .foregroundStyle(Palette.warning)
                 Text(approval.description)
-                    .font(.footnote.weight(.medium))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             if !approval.command.isEmpty {
                 Text(approval.command)
@@ -422,38 +381,60 @@ struct ChatLiveRunDockView: View {
 
     @ViewBuilder
     private func liveClarifyCard(_ clarify: RunClarifyPrompt) -> some View {
+        // P4：大点击选项 +「其他」；琥珀「你的回合」
+        let primaryOptions = Array(clarify.options.prefix(3))
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Divider().overlay(Palette.hairline)
-            Text(clarify.question)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            Divider().overlay(Palette.warning.opacity(0.35))
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "hand.tap.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.warning)
+                Text(clarify.question)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            if !clarify.options.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ForEach(clarify.options, id: \.self) { option in
-                            Button(option) {
-                                onRespondClarify(clarify, option)
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(Palette.primaryTint, in: Capsule())
-                            .buttonStyle(.odPressable)
+            if !primaryOptions.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(primaryOptions, id: \.self) { option in
+                        Button {
+                            onRespondClarify(clarify, option)
+                        } label: {
+                            Text(option)
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(
+                                    Palette.pageBG,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(Palette.warning.opacity(0.35), lineWidth: 1)
+                                )
                         }
+                        .buttonStyle(.odPressable)
                     }
                 }
             }
 
             HStack(spacing: OneDayMetrics.spacingS) {
-                TextField("或输入自定义答复…", text: $clarifyInput)
+                TextField("其他…", text: $clarifyInput)
                     .font(.footnote)
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.vertical, 8)
+                    .background(
+                        Palette.pageBG,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Palette.hairline, lineWidth: 1)
@@ -461,11 +442,11 @@ struct ChatLiveRunDockView: View {
                     .submitLabel(.send)
                     .onSubmit { submitClarify(clarify) }
 
-                Button("回复") { submitClarify(clarify) }
+                Button("发送") { submitClarify(clarify) }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.onPrimary)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 8)
                     .background(
                         clarifyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? Palette.inkMuted : Palette.primary,

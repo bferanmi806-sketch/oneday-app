@@ -36,25 +36,13 @@ struct ReactionSettingsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "face.smiling.fill",
-                tint: .pink,
-                title: "消息互动",
-                subtitle: "控制长按消息的快捷表情浮排与智能体回应角标。"
-            )
-
             Section {
                 Toggle(isOn: $floatingBarEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "hand.thumbsup")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.string("反应浮排"))
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("长按消息时在气泡上方弹出快捷表情条")
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
+                        Text(L10n.string("反应浮排"))
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                     }
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -62,20 +50,19 @@ struct ReactionSettingsView: View {
                     Toggle(isOn: $aiSelfReactionsEnabled) {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             SettingsRowIcon(symbol: "sparkles")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.string("AI 反应"))
-                                    .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
-                                Text("在气泡角落显示智能体对消息的情绪回应")
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
-                            }
+                            Text(L10n.string("AI 反应"))
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
             } header: {
                 SettingsSectionHeader(L10n.string("消息反应"))
+            } footer: {
+                Text("长按消息可呼出快捷表情浮排；开启 AI 反应后，气泡角落会显示智能体的情绪回应。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -89,5 +76,7 @@ struct ReactionSettingsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("互动")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: floatingBarEnabled)
+        .sensoryFeedback(.selection, trigger: aiSelfReactionsEnabled)
     }
 }

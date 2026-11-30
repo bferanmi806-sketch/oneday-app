@@ -522,7 +522,7 @@ struct DeviceStatusHeader: View {
         if controller.sessionOnline {
             return "设备会话在线：智能体发来调用时，这台手机现读现回。"
         }
-        return "设备会话当前未连接：智能体现在叫不到这台手机；回到 App 前台、会话恢复在线后才可调用。"
+        return "当前为纯原生 Hermes 模式或设备桥离线：本机权限仅用于 App 内本地查看，暂不支持服务端远程主动轮询调用。"
     }
 
     var body: some View {

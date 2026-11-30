@@ -35,18 +35,11 @@ private enum GoalCreateSheet: Identifiable {
     }
 }
 
-/// 目标页页题（§485）：24pt 粗体——24 无文本样式
-/// 档，照 drawerTitle 先例以 Title2 为锚相对缩放
-/// 承载（规格单源 Core TypeRole.pageTitle：title2/
-/// 24/bold）；独立成件供量测测直接渲染对账
-/// （GoalsCopy478MeasureTests）
+/// 目标页页题：与资源库页同档 `.largeTitle.weight(.bold)`。
 struct GoalsPageTitle: View {
-    @ScaledMetric(relativeTo: .title2)
-    private var pointSize: CGFloat = 24
-
     var body: some View {
         Text("目标")
-            .font(.system(size: pointSize, weight: .bold))
+            .font(.largeTitle.weight(.bold))
             .foregroundStyle(Palette.bodyInk)
     }
 }
@@ -88,8 +81,9 @@ struct GoalsView: View {
             Group {
                 switch store.loadState {
                 case .loading:
-                    ProgressView()
+                    ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
                 case .notConnected(let message):
                     ContentUnavailableView {
                         Label("还没连上你的服务", systemImage: "link.badge.plus")

@@ -74,133 +74,70 @@ public struct ChatTheme: Equatable, Identifiable, Sendable {
     }
 }
 
-/// 主题注册表：默认「三狗」居首（defaultTheme 取首元，
+/// 主题注册表：默认「一日伴日轮」居首（defaultTheme 取首元，
 /// 顺序即外观页主题列的呈现顺序）
 public enum ChatThemes {
-    public static let defaultID = "sangou"
+    public static let defaultID = "yiriban"
 
+    /// 6 套整包主题：默认日轮与引导/登录品牌色同相；
+    /// 既有五套色值保持不变，仅新增首元并改 defaultID。
     public static let all: [ChatTheme] = [
+        /// 一日伴日轮：胸口日轮 `#C45C26` 同色相，浅档
+        /// accent 加深至 `0xA84A1A` 以过 WCAG 对比闸（与
+        /// 历史 sangou 加深纪律同式）；暖米毡画布对齐引导洗色。
         ChatTheme(
-            id: "sangou", displayName: "三狗",
-            bubbleLight: 0xC8E7FF, bubbleDark: 0x1473C8,
-            bubbleTextLight: 0x11191C, bubbleTextDark: 0xFFFFFF,
-            // accentLight 沿革：0.26.0 初值 0x1473C8 →
-            // 0.41.0（§66.1 浅档专项）同色相加深一档至
-            // 0x136FC1 → 2026-11-15（第 85 条）再深一
-            // 档至 0x1268B8（压助手泡面差线）
-            accentLight: 0x1268B8, accentDark: 0x5EB1EF,
-            tintLight: 0xEDF7FD, tintDark: 0x16242E,
-            // §503：AI 卡＝Muse 实测浅 #E9EAEC／暗在
-            // 册 #2C2C2E；背景＝页底在册值（浅 #FCFCFC
-            // ／暗 #000000，与 chatSurface 定版同值）
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
+            id: "yiriban", displayName: "一日伴日轮",
+            bubbleLight: 0xF0E6DA, bubbleDark: 0x62584E,
+            bubbleTextLight: 0x1F1812, bubbleTextDark: 0xFFF8F2,
+            accentLight: 0xA84A1A, accentDark: 0xE08A55,
+            tintLight: 0xF9F0E8, tintDark: 0x2A1C14,
+            aiCardLight: 0xF3EBE2, aiCardDark: 0x2A241E,
+            backgroundLight: 0xFAF7F2, backgroundDark: 0x161310
         ),
         ChatTheme(
-            // §503 新增「微信」款：配色逐值取自取样表
-            // （theme-color-samples-20261124.md，腾讯
-            // WeUI 官方变量＋多源实测）——发泡 #95EC69、
-            // 收泡（＝本 App 的 AI 卡面）#FFFFFF、聊天
-            // 背景 #EDEDED（--weui-BG-0 官方变量）。
-            // 无取样半边按在册口径落值：泡字浅档＝在册
-            // 主墨 #11191C（取样表注微信字色近黑、无确
-            // 切 hex）；暗档整组无微信深色取样——泡暗
-            // #3E7D2C＝发泡同色相加深的定死常量（离线
-            // 实算：白字 5.03、对自家暗背景 3.75，全闸
-            // 过线，§66.1 加深先例同式）；卡暗＝在册
-            // #2C2C2E；背景暗＝在册雾灰暗值 #111113；
-            // 强调＝微信绿同色相加深/提亮至过闸（浅
-            // #0B6E35：对页 6.21/对卡 6.37；暗 #3FBF6F：
-            // 对暗卡 5.90）；tint＝同色相弱面（浅
-            // #EAF9E2／暗 #16280F，强调字形其上 ≥3.0、
-            // 浅档强调其上 5.81，逐值实算见 §503）
-            id: "wechat", displayName: "微信",
-            bubbleLight: 0x95EC69, bubbleDark: 0x3E7D2C,
-            bubbleTextLight: 0x11191C, bubbleTextDark: 0xFFFFFF,
-            accentLight: 0x0B6E35, accentDark: 0x3FBF6F,
-            tintLight: 0xEAF9E2, tintDark: 0x16280F,
-            aiCardLight: 0xFFFFFF, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xEDEDED, backgroundDark: 0x111113
+            id: "sangou", displayName: "极简纸墨",
+            bubbleLight: 0xF0F1F4, bubbleDark: 0x2B2D31,
+            bubbleTextLight: 0x11181C, bubbleTextDark: 0xF4F4F5,
+            accentLight: 0x1D4ED8, accentDark: 0x60A5FA,
+            tintLight: 0xEFF4FF, tintDark: 0x172033,
+            aiCardLight: 0xF7F7F8, aiCardDark: 0x1C1C1E,
+            backgroundLight: 0xFFFFFF, backgroundDark: 0x111113
         ),
         ChatTheme(
-            id: "iceBlue", displayName: "冰蓝",
-            bubbleLight: 0xCBE5FE, bubbleDark: 0x2C6FBF,
-            bubbleTextLight: 0x10222E, bubbleTextDark: 0xFFFFFF,
-            // accentLight：2026-11-15（第 85 条）同色相
-            // 深一档 0x2B7CD3→0x1B6AB9（压助手泡面差线）
-            accentLight: 0x1B6AB9, accentDark: 0x7CC0FF,
-            tintLight: 0xEAF3FE, tintDark: 0x101E30,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
+            id: "greige", displayName: "暖纸陶土",
+            bubbleLight: 0xEFECE4, bubbleDark: 0x2D2A26,
+            bubbleTextLight: 0x1F1D1A, bubbleTextDark: 0xF5F3EE,
+            accentLight: 0xB85D3B, accentDark: 0xDE8866,
+            tintLight: 0xF7ECE6, tintDark: 0x2C1E18,
+            aiCardLight: 0xF4F1EA, aiCardDark: 0x22201D,
+            backgroundLight: 0xFAF8F4, backgroundDark: 0x181715
         ),
         ChatTheme(
-            id: "obsidian", displayName: "曜黑",
-            // bubbleDark 沿革：0.26.0 初值 0x2C3138（对暗
-            // 页底仅 1.60）→ 2026-11-21（台账 197／§335
-            // 清账）同色相提亮至 0x585E65 定死（泡/页
-            // 3.12、字/泡 6.72）
-            bubbleLight: 0x000000, bubbleDark: 0x585E65,
+            id: "iceBlue", displayName: "静谧雾蓝",
+            bubbleLight: 0xE6EEF8, bubbleDark: 0x213044,
+            bubbleTextLight: 0x111D2B, bubbleTextDark: 0xF0F6FC,
+            accentLight: 0x2563EB, accentDark: 0x74A9F7,
+            tintLight: 0xEDF4FD, tintDark: 0x152233,
+            aiCardLight: 0xF0F4F9, aiCardDark: 0x19212C,
+            backgroundLight: 0xF7F9FC, backgroundDark: 0x11161F
+        ),
+        ChatTheme(
+            id: "sage", displayName: "森语鼠尾草",
+            bubbleLight: 0xE6EFE8, bubbleDark: 0x223228,
+            bubbleTextLight: 0x132219, bubbleTextDark: 0xEFF6F1,
+            accentLight: 0x2F6F4E, accentDark: 0x6BB58E,
+            tintLight: 0xECF5EE, tintDark: 0x16251D,
+            aiCardLight: 0xEFF4F0, aiCardDark: 0x1A221D,
+            backgroundLight: 0xF6F8F6, backgroundDark: 0x111713
+        ),
+        ChatTheme(
+            id: "obsidian", displayName: "曜石单色",
+            bubbleLight: 0x18181B, bubbleDark: 0x3A3A3F,
             bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFFFFFF,
-            accentLight: 0x1F1F22, accentDark: 0xC9CDD2,
-            tintLight: 0xECEDEF, tintDark: 0x232528,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
-        ),
-        ChatTheme(
-            id: "greige", displayName: "灰米",
-            bubbleLight: 0xE4DAD1, bubbleDark: 0x6E5B49,
-            bubbleTextLight: 0x2C211A, bubbleTextDark: 0xFFFFFF,
-            accentLight: 0x7A5C3E, accentDark: 0xD9B98F,
-            tintLight: 0xF5EFE7, tintDark: 0x241C14,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
-        ),
-        ChatTheme(
-            id: "skyBlue", displayName: "天蓝",
-            bubbleLight: 0xB8DAFD, bubbleDark: 0x1F6FD6,
-            bubbleTextLight: 0x0E2233, bubbleTextDark: 0xFFFFFF,
-            // accentLight：0.41.0（§66.1）同色相加深一
-            // 档 0x1575D1→0x1463B8（对 tintLight 过闸）
-            accentLight: 0x1463B8, accentDark: 0x6FB3FF,
-            tintLight: 0xE7F1FE, tintDark: 0x0F2036,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
-        ),
-        ChatTheme(
-            id: "lavender", displayName: "薰衣草",
-            bubbleLight: 0xDBC6F1, bubbleDark: 0x6A45A8,
-            bubbleTextLight: 0x241338, bubbleTextDark: 0xFFFFFF,
-            accentLight: 0x6440C8, accentDark: 0xB79CFF,
-            tintLight: 0xF0EAFB, tintDark: 0x1D1430,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
-        ),
-        ChatTheme(
-            id: "pink", displayName: "粉",
-            bubbleLight: 0xFDB9DE, bubbleDark: 0xA03A78,
-            bubbleTextLight: 0x40162B, bubbleTextDark: 0xFFFFFF,
-            // accentLight §503：原 0xBC3A78 对旧助手面
-            // #EEEEF0 仅 4.51 压线、对新 AI 卡面
-            // #E9EAEC 实算 4.35 跌破闸⑥——按 §66.1 先
-            // 例同色相加深一档至 0xB03670（对卡面
-            // 4.84、对 tint 5.15，逐面裕量恢复）
-            accentLight: 0xB03670, accentDark: 0xFF9ED2,
-            tintLight: 0xFDEDF4, tintDark: 0x2C1A22,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
-        ),
-        ChatTheme(
-            id: "peach", displayName: "蜜桃",
-            bubbleLight: 0xFFD7B5, bubbleDark: 0x9E5A1C,
-            bubbleTextLight: 0x65350F, bubbleTextDark: 0xFFFFFF,
-            // accentLight 沿革：0.41.0（§66.1）加深至
-            // 0xA55611；§503 对新 AI 卡面 #E9EAEC 实算
-            // 约 4.0 跌破闸⑥，同色相再深一档至
-            // 0xA14F11（对卡面 4.79、对 tint 5.12）
-            accentLight: 0xA14F11, accentDark: 0xF5A95C,
-            tintLight: 0xFDF0DF, tintDark: 0x2B2113,
-            aiCardLight: 0xE9EAEC, aiCardDark: 0x2C2C2E,
-            backgroundLight: 0xFCFCFC, backgroundDark: 0x000000
+            accentLight: 0x18181B, accentDark: 0xD4D4D8,
+            tintLight: 0xF1F1F3, tintDark: 0x242428,
+            aiCardLight: 0xF4F4F5, aiCardDark: 0x1C1C1E,
+            backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
     ]
 
@@ -274,12 +211,9 @@ extension ChatTheme {
 /// 在册值）；深色模式下 TG 对蓝有 #3E88F7 特例，
 /// 本盘按单值呈现、特例不落（差异登记 §503）。
 public enum ChatAccentPresets {
-    /// 预设色（hex）：蓝/青/绿/粉/橙/紫/红/黄/灰/
-    /// 黑/白——TG 出厂盘逐值
+    /// 6 个低饱和大厂级莫兰迪强调色：石墨 / 钴蓝 / 陶土 / 松绿 / 靛紫 / 玫瑰棕
     public static let values: [UInt32] = [
-        0x0088FF, 0x00C2ED, 0x29B327, 0xEB6CA4, 0xF08200,
-        0x9472EE, 0xD33213, 0xEDB400, 0x6D839E, 0x000000,
-        0xFFFFFF,
+        0x18181B, 0x2563EB, 0xB85D3B, 0x2F6F4E, 0x5B4CC4, 0x9F4A65,
     ]
 }
 

@@ -299,8 +299,15 @@ public struct LedgerItem: Equatable, Identifiable, Sendable {
 
     /// 内部系统任务判定（§名下状态行改造 2026-11-26 定规）：
     /// 动态调研/内部系统流程等不进活动流水——按标题特征判别
-    /// （含"动态"/"调研"关键词且来源为 bridge/cron 的条目）
+    /// （含"动态"/"调研"关键词且来源为 bridge/cron 的条目）；
+    /// 另：Hermes 标题员/短语员等辅助会话 prompt 泄漏也不进流水。
     public var isInternalSystemTask: Bool {
+        if SessionTitleSanitizer.looksLikeInternalPrompt(title) {
+            return true
+        }
+        if let titleHuman, SessionTitleSanitizer.looksLikeInternalPrompt(titleHuman) {
+            return true
+        }
         let keywords = ["动态", "调研"]
         let matchesKeyword = keywords.contains { title.contains($0) }
             || (titleHuman.map { humanTitle in

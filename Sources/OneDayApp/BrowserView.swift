@@ -20,8 +20,8 @@ struct BrowserFaceView: View {
     /// 统一呈现（同一 store、同一口径），这里关掉防两套
     private let showsStatusCard: Bool
     @State private var viewerItem: ChatImageViewerItem?
-    @State private var urlText = ""
-    @State private var typeText = ""
+    /// 全屏接管目标（实时流 + 免登直控）；点「接管操作」打开
+    @State private var takeoverTarget: CloudComputerTarget?
 
     init(
         store: BoxBridgeStore? = nil,
@@ -36,9 +36,6 @@ struct BrowserFaceView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: OneDayMetrics.spacingM) {
-                if store.takeover {
-                    takeoverStrip
-                }
                 if showsStatusCard {
                     statusCard
                 }
@@ -54,15 +51,6 @@ struct BrowserFaceView: View {
                 await store.runVisibleLoop(appState: appState)
             }
         }
-        // 接管态回写全局旗（0.10.0）：任务段的派发互斥
-        // 读 AppState.boxTakeoverActive（P3 客户端半边）；
-        // onAppear 只许置真不许清零——另一实例的面出现
-        // 不能把正在接管的态冲掉，清零只走开关变化
-        .onAppear {
-            if store.takeover {
-                appState.boxTakeoverActive = true
-            }
-        }
         .onChange(of: store.takeover) { _, newValue in
             appState.boxTakeoverActive = newValue
         }
@@ -70,30 +58,12 @@ struct BrowserFaceView: View {
             // 0.36.4：截图查看并入统一查看器（单图集合）
             ImageViewerView(items: [item], initialIndex: 0)
         }
-    }
-
-    // MARK: - 接管顶条（设计标准 §7-P2 定式）
-
-    private var takeoverStrip: some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
-            Image(systemName: "hand.tap")
-                .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .semibold))
-            Text("接管中 · 智能体已暂停")
-                .font(.subheadline.weight(.semibold))
-            Spacer()
-            Button("交还") {
-                store.takeover = false
-            }
-            .font(.subheadline.weight(.semibold))
-            .buttonStyle(.bordered)
-            .tint(.white)
+        .fullScreenCover(item: $takeoverTarget) { target in
+            CloudComputerTakeoverSheet(
+                target: target,
+                store: store
+            )
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .padding(.vertical, OneDayMetrics.spacingS)
-        .background(
-            Palette.ink, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
-        )
     }
 
     // MARK: - 状态卡
@@ -282,124 +252,42 @@ struct BrowserFaceView: View {
         .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous))
     }
 
-    /// 画面点按分流：接管态＝按坐标换算发点击动作；
-    /// 只读态＝打开全屏查看（复用 0.8.0 全屏查看件）
+    /// 预览点按＝打开大图；真正操作走全屏接管页
     private func handleScreenTap(at point: CGPoint, in size: CGSize) {
         guard let shot = store.screenshot,
               let data = shot.imageData else { return }
-        if store.takeover {
-            let imageSize = CGSize(
-                width: shot.width, height: shot.height
-            )
-            guard let pixel = BoxCoordinateMapper.imagePoint(
-                viewPoint: point, container: size, image: imageSize
-            ) else { return }
-            Task {
-                await store.perform(
-                    appState: appState, .click(x: pixel.x, y: pixel.y)
-                )
-            }
-        } else {
-            viewerItem = ChatImageViewerItem(source: .data(data))
-        }
+        _ = point
+        _ = size
+        viewerItem = ChatImageViewerItem(source: .data(data))
     }
 
     // MARK: - 控制区
 
-    @ViewBuilder
     private var controlArea: some View {
-        if store.takeover {
-            takeoverControls
-        } else {
-            VStack(spacing: OneDayMetrics.spacingS) {
-                Button {
-                    store.takeover = true
-                } label: {
-                    Label("接管操作", systemImage: "hand.tap")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(store.status == nil || store.acting)
-                if let note = store.actNote {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.danger)
-                }
+        VStack(spacing: OneDayMetrics.spacingS) {
+            Button {
+                openTakeover()
+            } label: {
+                Label("接管操作", systemImage: "hand.tap")
+                    .frame(maxWidth: .infinity)
             }
-        }
-    }
-
-    private var takeoverControls: some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                TextField("输入网址", text: $urlText)
-                    .textFieldStyle(.roundedBorder)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                Button("前往") {
-                    guard let url = BoxAddressText.normalize(urlText)
-                    else { return }
-                    Task {
-                        await store.perform(
-                            appState: appState, .navigate(url)
-                        )
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(store.acting)
-            }
-            HStack(spacing: OneDayMetrics.spacingS) {
-                TextField("输入文字", text: $typeText)
-                    .textFieldStyle(.roundedBorder)
-                Button("输入") {
-                    let text = typeText
-                    guard !text.isEmpty else { return }
-                    typeText = ""
-                    Task {
-                        await store.perform(
-                            appState: appState, .type(text)
-                        )
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(store.acting || typeText.isEmpty)
-            }
-            HStack(spacing: OneDayMetrics.spacingS) {
-                keyButton("回车", key: "Enter")
-                keyButton("退格", key: "Backspace")
-                keyButton("Esc", key: "Escape")
-                Spacer()
-                if store.acting {
-                    ProgressView().controlSize(.small)
-                }
-            }
-            Text("点按画面即点击对应位置。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(store.status == nil || store.acting)
             if let note = store.actNote {
                 Text(note)
                     .font(.footnote)
                     .foregroundStyle(Palette.danger)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(OneDayMetrics.cardPadding)
-        .background(
-            Palette.surface,
-            in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner,
-                        style: .continuous)
-        )
     }
 
-    private func keyButton(_ title: String, key: String) -> some View {
-        Button(title) {
-            Task {
-                await store.perform(appState: appState, .key(key))
-            }
-        }
-        .buttonStyle(.bordered)
-        .disabled(store.acting)
+    private func openTakeover() {
+        let status = store.status
+        takeoverTarget = CloudComputerTarget(
+            id: status?.boxId ?? "live-box",
+            boxID: status?.boxId,
+            liveURL: status?.viewUrl ?? ""
+        )
     }
 }

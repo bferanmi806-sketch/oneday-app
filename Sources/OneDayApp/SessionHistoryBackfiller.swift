@@ -326,6 +326,9 @@ final class SessionHistoryBackfiller {
             // 有的量）；处理量只作下方对齐判据
             thread.historyLoadedCount = thread.entries.count
             try? context.save()
+            if ChatView.richItemsAffectFileLibrary(unseen) {
+                appState.noteFileLibraryChanged()
+            }
         }
         while true {
             let page: [SessionMessage]
@@ -550,6 +553,9 @@ final class SessionHistoryBackfiller {
             thread.historyLoadedCount = thread.entries.count
             thread.updatedAt = Date()
             try? context.save()
+        }
+        if ChatView.richItemsAffectFileLibrary(unseen) {
+            appState.noteFileLibraryChanged()
         }
         finalizeOptionsSeed(thread: thread, candidate: seedCandidate)
         return inserted + healedCount

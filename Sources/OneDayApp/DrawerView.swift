@@ -134,10 +134,6 @@ struct DrawerView: View {
     var onSelectTab: (ContentView.MainTab) -> Void
     /// 关抽屉（壳层执行：弹簧归位＋状态回写）
     var onClose: () -> Void
-    /// 打开频道页（0.36.29，频道规格 §3）：频道行
-    /// 点按先经 onClose 关抽屉，ContentView 注入呈
-    /// 现；入参为频道 id（一期只有 Hermes）
-    var onOpenChannel: (String) -> Void
 
     /// 顶部标题带高（0.36.5 立、2026-11-22 抽屉
     /// 量测对齐包退役）：旧制名单顶部空程（con-
@@ -628,13 +624,8 @@ struct DrawerView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             drawerTabSection
-            // R2 边界线：恒挂频道组头上方，与频道区
-            // 折叠态无关
-            drawerDivider
-                .padding(.top, OneDayMetrics.spacingS)
-            drawerChannelSection
-            // R2 边界线：恒挂旁聊组头上方，与旁聊区
-            // 折叠态无关
+            // 频道区已迁设置「消息通道」——抽屉只留
+            // 会话切换（选项卡 → 旁聊）
             drawerDivider
                 .padding(.top, OneDayMetrics.spacingS)
             drawerSideSection(rows: rows, titles: titles)
@@ -801,189 +792,6 @@ struct DrawerView: View {
     /// Gates 与 SectionVisibilityState 本体随设
     /// 置→侧边栏管理面一并归第一批对接退役，本面
     /// 只断消费、不动 Core
-
-    /// 频道配对状态（频道扩展一期）：行尾状态小字
-    /// 的唯一来源——伴生频道桥回读，本面出现时拉
-    /// 一次；读不到时状态为空、行尾不编词
-    @State private var channelStatusStore = ChannelStatusStore()
-
-    /// 频道区：恒显清单（注册表 drawerList：Hermes
-    /// ＋Telegram＋微信冻结行）
-    @ViewBuilder
-    private var drawerChannelSection: some View {
-        drawerCollapsibleHeader(
-            "频道", key: DrawerSectionKey.channels
-        )
-        drawerCollapsibleContent(
-            collapsed: drawerSectionCollapsed(DrawerSectionKey.channels)
-        ) {
-            ForEach(ChannelRegistry.drawerList) { channel in
-                drawerChannelRow(channel)
-            }
-        }
-        .task {
-            await channelStatusStore.load(appState: appState)
-        }
-    }
-
-    /// 频道行（规格 §3.2＋对 Muse 抽屉对图改平）：
-    /// 与导航行完全同构的平排——图标槽＋标题 Body
-    /// 17＋drawerRowHeight，选中才带与导航行同式
-    /// 的胶囊；无卡片底（Muse 频道行 §157③：行高
-    /// 与标题角色随导航行同批改导航簇档 54＋抽屉局
-    /// 部角色（见 drawerNavRow 注），同构关系不变；
-    /// 本行展示名 2026-11-14 用户拍板改「服务器会
-    /// 话」（§241 大厂九项⑨，内部 id 仍 hermes），
-    /// 宪法 §7）；**不给计数徽标**（抽屉拉取口径与全量
-    /// 不一致，挂数即埋假新鲜，S7 纪律）；图标用注
-    /// 册表资产（品牌频道＝官方原图，宪法 §4；无资
-    /// 产的平台不许拿 SF 符号代用上行——注册表
-    /// drawerList 只收有资产的行），资产本体落字形
-    /// 档 21 居中于 30 槽内、与导航行 SF 字形同尺
-    /// 寸——旧落法资产填满 30 槽，实色方块比线形字
-    /// 形重一圈，是真机截图里本行「卡片感」的主源，
-    /// 本包改平（见 DESIGN §101）；选中态问单一选
-    /// 择政策（.channel 命中才带胶囊）。
-    /// 2026-11-13 频道一期行尾新形态：已配对行与
-    /// Hermes 行同尾（空）；未配对/连接中/连接失败
-    /// 行带状态小字＋chevron（本区唯一带 chevron 的
-    /// 行，进配对引导页）；冻结行（微信）只带「暂
-    /// 不可用」小字、无 chevron（点开是说明页）。
-    /// 状态读不到时小字留空，不编词
-    private func drawerChannelRow(_ channel: ChannelDescriptor) -> some View {
-        let selected = drawerSelection == .channel(channel.id)
-        let accessory = drawerChannelAccessory(channel)
-        return Button {
-            onClose()
-            onOpenChannel(channel.id)
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                Group {
-                    if let asset = channel.iconAssetName {
-                        Image(asset)
-                            .resizable()
-                            .scaledToFit()
-                            // 2026-11-21 样板对齐包：品牌资
-                            // 产 21→28＋圆角 6 裁形——样板
-                            // 彩色缩略图实测约 28×28、圆角
-                            // 约 6（28 的 22%、app-icon 比
-                            // 例）；§101「资产落字形档 21
-                            // 防卡片感」口径就此让位样板原
-                            // 形（用户当日亲令学全），资产
-                            // 在 30 槽内居中、左缘 21 对样
-                            // 板 22（Δ1）
-                            .frame(width: 28, height: 28)
-                            .clipShape(RoundedRectangle(
-                                cornerRadius: 6, style: .continuous
-                            ))
-                    } else {
-                        Image(systemName: "antenna.radiowaves.left.and.right")
-                            .font(.system(
-                                size: FrameworkIcon.drawerGlyphSize,
-                                weight: .regular
-                            ))
-                            .foregroundStyle(Palette.ink)
-                    }
-                }
-                .frame(
-                    width: OneDayMetrics.iconSlot,
-                    height: OneDayMetrics.iconSlot
-                )
-                .accessibilityHidden(true)
-                Text(channel.name)
-                    // §157③：与导航行同一套角色（常态
-                    // medium／选中 semibold＋浅灰底）
-                    .font(
-                        selected
-                            ? .drawerRowTitleCurrent
-                            : .drawerNavTitle
-                    )
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if let word = accessory.word {
-                    Text(word)
-                        .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                if accessory.chevron {
-                    DisclosureChevron(font: .caption2.weight(.semibold))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: OneDayMetrics.drawerNavRowHeight)
-            // OpenBot 样式采纳包（2026-11-20）：选中垫
-            // 改整行贴边填充——去旧外层 spacingS 缩进、
-            // 内边距改 drawerInset 直达（标题/图标起点
-            // 恒 20 线不变），圆角改 drawerSelection-
-            // Corner 16；三行（导航/频道/旁聊）同改同口径
-            .padding(.horizontal, OneDayMetrics.drawerInset)
-            .background {
-                if selected {
-                    // 2026-11-21 样板对齐包：选中垫改全
-                    // 圆角 Capsule——样板实测 stadium（高
-                    // 44、半径 22＝行高之半、圆拟合验
-                    // 证）；旧 fieldCorner 19 圆角矩形仅
-                    // 抽屉三行退场，字段面本体不动
-                    Palette.drawerSelectionFill
-                        .clipShape(Capsule())
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .accessibilityLabel(
-            accessory.word.map { "\(channel.name)，\($0)" }
-                ?? channel.name
-        )
-        // 0.43.0（A11Y-V5）：选中态只靠胶囊底色——
-        // 补已选特征，VO 不靠颜色辨当前频道
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .drawerRowContextMenu {
-            Button {
-                onClose()
-                onOpenChannel(channel.id)
-            } label: {
-                Label("打开", systemImage: "arrow.up.right")
-            }
-        }
-        .accessibilityIdentifier("drawer.row.channel.\(channel.id)")
-    }
-
-    /// 频道行尾件（频道扩展一期，冻结行尾随二期微
-    /// 信行下架退役）：状态小字＋chevron 的唯一裁决
-    /// 处。Hermes 行恒空尾；已配对平台同空尾（与
-    /// Hermes 行同形态）；令牌型未配对/等待生效/
-    /// 失败带小字＋chevron；状态未回（未加载/读取
-    /// 失败）时只有 chevron（目的地是入口页、会在
-    /// 页内把状态说清）
-    private func drawerChannelAccessory(
-        _ channel: ChannelDescriptor
-    ) -> (word: String?, chevron: Bool) {
-        switch ChannelRegistry.pairingKind(for: channel.id) {
-        case .none:
-            return (nil, false)
-        case .qr:
-            return (L10n.string("未配对"), true)
-        case .token:
-            guard let status = channelStatusStore.status(
-                for: channel.id
-            ) else {
-                return (nil, true)
-            }
-            switch status.state {
-            case "connected":
-                return (nil, false)
-            case "pending_restart":
-                return (L10n.string("连接中"), true)
-            case "error":
-                return (L10n.string("连接失败"), true)
-            default:
-                return (L10n.string("未配对"), true)
-            }
-        }
-    }
 
     // MARK: - 旁聊区（0.19.0 返工，22:45 纠正口径）
 

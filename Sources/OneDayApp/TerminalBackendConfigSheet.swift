@@ -35,15 +35,6 @@ struct TerminalBackendConfigSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                SettingsHeroCard(
-                    symbol: backendSymbol,
-                    tint: Palette.tintSkyInk,
-                    title: "\(backend.displayLabel) 参数配置",
-                    subtitle: "配置该终端后端的镜像、连接主机、工作目录与超时策略，保存后写入 Hermes 服务端 config.yaml。",
-                    statusText: backend.status == .ready ? "就绪" : "待配置",
-                    statusTone: backend.status == .ready ? .healthy : .warning
-                )
-
                 if normalizedKind.contains("docker") {
                     Section {
                         LabeledContent("容器镜像") {
@@ -157,7 +148,7 @@ struct TerminalBackendConfigSheet: View {
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
-            .navigationTitle("后端参数")
+            .navigationTitle("\(backend.displayLabel) 参数")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -174,13 +165,6 @@ struct TerminalBackendConfigSheet: View {
                 await loadExistingConfig()
             }
         }
-    }
-
-    private var backendSymbol: String {
-        if normalizedKind.contains("docker") { return "shippingbox.fill" }
-        if normalizedKind.contains("ssh") { return "network" }
-        if normalizedKind.contains("local") { return "terminal.fill" }
-        return "cloud.fill"
     }
 
     private func loadExistingConfig() async {

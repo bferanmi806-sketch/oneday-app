@@ -101,6 +101,8 @@ final class SettingsCatalogTests: XCTestCase {
             .chatDiagnostics,
             // 崩溃报告新增（G-14，DESIGN §384）
             .crashReports,
+            // 消息渠道（抽屉频道区迁设置）
+            .messagingChannels,
         ]
         XCTAssertEqual(covered, Set(all))
         // §450 口径：serverSessions 目的地本体保留
@@ -434,7 +436,9 @@ final class SettingsCatalogTests: XCTestCase {
         // 自外观页拆出独立条目）、偏好组浏览行 5→7、
         // 浏览行合计 16→18；根页渲染行＝浏览行合计
         // （§496 后无手写行、逐字一致口径不变）
-        XCTAssertEqual(SettingsCatalog.entries.count, 32)
+        // 消息渠道：条目 32→33（搜索可达、showsIn-
+        // Browse false，浏览行计数不变）
+        XCTAssertEqual(SettingsCatalog.entries.count, 33)
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .top).count, 0
         )

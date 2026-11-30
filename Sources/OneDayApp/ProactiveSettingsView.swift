@@ -195,11 +195,19 @@ final class ProactiveAutomationStore {
             }
             feedJob = jobs.first {
                 let n = ($0.name ?? "").lowercased()
-                return n.contains("oneday 每日动态") || n.contains("每日早报") || n.contains("daily-briefing")
+                return n.contains("oneday 每日动态")
+                    || n.contains("每日早报")
+                    || n.contains("daily-briefing")
+                    || n.contains("动态调研")
+                    || n.contains("feed")
             }
             ideasJob = jobs.first {
                 let n = ($0.name ?? "").lowercased()
-                return n.contains("oneday 每日点子") || n.contains("灵感") || n.contains("idea-harvester")
+                return n.contains("oneday 每日点子")
+                    || n.contains("灵感")
+                    || n.contains("idea-harvester")
+                    || n.contains("点子")
+                    || n.contains("idea")
             }
             errorText = nil
         } catch {
@@ -222,16 +230,21 @@ final class ProactiveAutomationStore {
                 try await appState.performAdmin { client, config in
                     try await client.resumeCronJob(config: config, id: existing.id)
                 }
-                if triggerImmediately {
-                    _ = try? await appState.performAdmin { client, config in
-                        try await client.triggerCronJob(config: config, id: existing.id)
-                    }
-                }
-                await refresh(appState: appState)
+                // 前台先给即时反馈，触发与回读改后台执行，避免按钮长时间转圈。
                 notice = triggerImmediately
-                    ? "已恢复「\(kind.title)」，Hermes 正在后台为你生成第一批内容，稍后下拉刷新即可查看。"
+                    ? "已恢复「\(kind.title)」，正在后台触发首轮生成。"
                     : "已恢复「\(kind.title)」。"
                 Haptics.success()
+                if triggerImmediately {
+                    Task {
+                        _ = try? await appState.performAdmin { client, config in
+                            try await client.triggerCronJob(config: config, id: existing.id)
+                        }
+                        await refresh(appState: appState)
+                    }
+                } else {
+                    Task { await refresh(appState: appState) }
+                }
                 return
             }
 
@@ -260,14 +273,18 @@ final class ProactiveAutomationStore {
             }
 
             if triggerImmediately {
-                _ = try? await appState.performAdmin { client, config in
-                    try await client.triggerCronJob(config: config, id: created.id)
+                Task {
+                    _ = try? await appState.performAdmin { client, config in
+                        try await client.triggerCronJob(config: config, id: created.id)
+                    }
+                    await refresh(appState: appState)
                 }
+            } else {
+                Task { await refresh(appState: appState) }
             }
 
-            await refresh(appState: appState)
             notice = triggerImmediately
-                ? "「\(kind.title)」已开启，并已触发首轮生成，稍后下拉刷新即可查看。"
+                ? "「\(kind.title)」已开启，正在后台触发首轮生成。"
                 : "「\(kind.title)」已开启（默认 \(scheduleSummary(for: kind))）。"
             Haptics.success()
         } catch {
@@ -361,15 +378,20 @@ final class ProactiveAutomationStore {
             ]
         }
         for item in templates {
+            let absolutePath = (try? await appState.performAdmin { client, config in
+                let root = try await HermesWorkspaceRoot.resolve(using: client, config: config)
+                let clean = item.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                return root.isEmpty ? clean : "\(root)/\(clean)"
+            }) ?? item.path
             let exists = (try? await appState.performAdmin { client, config in
-                try await client.fileData(config: config, path: item.path)
+                try await client.fileData(config: config, path: absolutePath)
             }) != nil
             if !exists {
                 let dataURL = "data:text/markdown;base64," + Data(item.content.utf8).base64EncodedString()
                 _ = try? await appState.performAdmin { client, config in
                     try await client.uploadFile(
                         config: config,
-                        path: item.path,
+                        path: absolutePath,
                         dataURL: dataURL,
                         overwrite: false
                     )
@@ -424,27 +446,10 @@ struct ProactiveSettingsView: View {
     @State private var pendingConsent: ProactiveFeatureKind?
     @State private var feedTime = Date()
     @State private var ideasTime = Date()
+    @State private var toast: AppToast?
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "sparkles",
-                tint: Palette.tintOrangeInk,
-                title: "主动动态与点子",
-                subtitle: "由你自己的官方 Hermes 定时在后台整理简报与灵感。默认关闭，开启前会明确告知将在服务器创建的技能与任务。",
-                statusText: (store.feedEnabled || store.ideasEnabled) ? "自动运行中" : "未开启",
-                statusTone: (store.feedEnabled || store.ideasEnabled) ? .healthy : .neutral
-            )
-
-            if let notice = store.notice {
-                Section {
-                    Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.successText)
-                }
-                .listRowBackground(Palette.surface)
-            }
-
             if let error = store.errorText {
                 Section {
                     InlineError(error)
@@ -454,17 +459,17 @@ struct ProactiveSettingsView: View {
 
             featureSection(
                 kind: .feed,
-                icon: "newspaper.fill",
-                tint: Palette.tintOrangeInk,
-                subtitle: "定时联网调研你关心的主题，写入工作区 briefings/ 并呈现在「动态」页。",
+                icon: "newspaper",
+                tint: Palette.inkSecondary,
+                subtitle: "定时联网调研你关心的主题，并在「动态」页更新每日简报。",
                 timeBinding: $feedTime
             )
 
             featureSection(
                 kind: .ideas,
-                icon: "lightbulb.fill",
-                tint: Palette.tintLavenderInk,
-                subtitle: "结合你的目标与近期对话，每天提炼可执行灵感写入 ideas/INBOX.md。",
+                icon: "lightbulb",
+                tint: Palette.inkSecondary,
+                subtitle: "结合你的目标与近期对话，每天提炼可执行灵感写入「点子」。",
                 timeBinding: $ideasTime
             )
 
@@ -473,16 +478,10 @@ struct ProactiveSettingsView: View {
                     askHermesToCustomize()
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "bubble.left.and.sparkles", color: Palette.primary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("直接告诉 Hermes 调整节奏与主题")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("例如「工作日 7:45 发早报、周末停发，多看 AI 与出海」")
-                                .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(2)
-                        }
+                        SettingsRowIcon(symbol: "bubble.left.and.sparkles")
+                        Text("告诉 Hermes 调整节奏与主题")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                         Spacer(minLength: OneDayMetrics.spacingS)
                         DisclosureChevron(font: .caption2.weight(.semibold))
                     }
@@ -491,9 +490,9 @@ struct ProactiveSettingsView: View {
                 }
                 .buttonStyle(.plain)
             } header: {
-                SettingsSectionHeader("AI 自然语言定制")
+                SettingsSectionHeader("自然语言定制")
             } footer: {
-                Text("想设置更复杂的规则（如仅工作日推送、调整关注板块、过滤特定内容），直接和 Hermes 对话即可，它会自动更新定时任务与偏好文件。")
+                Text("需要更细的规则（如仅工作日推送、增删关注领域），直接发消息给 Hermes 即可自动调整。")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -502,8 +501,13 @@ struct ProactiveSettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("主动动态与点子")
+        .navigationTitle("定时与主动提醒")
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
+        .onChange(of: store.notice) { _, notice in
+            guard let notice else { return }
+            toast = .info(notice)
+        }
         .task {
             await store.refresh(appState: appState)
             feedTime = store.scheduledTime(for: .feed)

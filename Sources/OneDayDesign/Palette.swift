@@ -226,45 +226,28 @@ private func appleColor(
 }
 
 public enum Palette {
-    /// 页面底（OpenMuse canvas #FCFCFC，ui.tsx:19；
-    /// 暗档 0.36.1 改挂 systemBackground＝纯黑 #000——
-    /// 审计 D1：旧派生 #101619 是带蓝灰的「灰雾」基底、
-    /// 与 settingsBG 双基底并存（互比 1.03），自本版
-    /// 基底身份归一为语义 base 锚）
+    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT / Apple 原生层次；暗档挂 systemBackground）
     public static let pageBG = appleColor(
-        light: 0xFCFCFC, dark: .systemBackground
+        light: 0xFFFFFF, dark: .systemBackground
     )
-    /// 卡面（OpenMuse card #FFFFFF，ui.tsx:20；暗档
-    /// secondarySystemBackground #1C1C1E——层级步对齐
-    /// 苹果梯：#000→#1C1C1E 步幅 1.23:1，旧派生
-    /// #1B2226 步幅被压缩且全程带蓝，审计 D2）
+    /// 卡面（纯白 #FFFFFF / 暗档 secondarySystemBackground #1C1C1E）
     public static let surface = appleColor(
         light: 0xFFFFFF, dark: .secondarySystemBackground
     )
-    /// AI 底衬卡面（§503 改判：原「助手泡」#EEEEF0——
-    /// OpenMuse chat.tsx:593 旧值自本版让位给用户
-    /// 18:36 终裁的 Muse 式全宽卡：浅 #E9EAEC＝Muse
-    /// 本 App 逐像素实测、暗 #2C2C2E＝原语义三级面定
-    /// 值）。§503 起本令牌归当前主题整包辖（读主题
-    /// aiCard 行：默认款即上述两值、微信款浅档为收泡
-    /// 取样 #FFFFFF）；消费面＝助手卡本体及一切助手
-    /// 承载面（附件面板/交付卡/图片行衬底同源跟随）
+    /// AI 底衬卡面（由当前整包主题协调输出）
     public static var bubbleFill: Color {
         let theme = currentChatTheme
         return themedColor(
             light: theme.aiCardLight, dark: theme.aiCardDark
         )
     }
-    /// 字段面（OpenMuse input 底 #FFF，ui.tsx:62；暗档
-    /// 同取三级面 #2C2C2E——字段恒落在页底/卡面上、
-    /// 取高一级使输入区在两面都可辨）
+    /// 字段面
     public static let fieldFill = appleColor(
         light: 0xFFFFFF, dark: .tertiarySystemBackground
     )
-    /// 聊天表面（OpenMuse canvas #FCFCFC；暗档随页面
-    /// 底同锚 systemBackground #000）
+    /// 聊天表面（纯净纸白 #FFFFFF / 暗档 systemBackground）
     public static let chatSurface = appleColor(
-        light: 0xFCFCFC, dark: .systemBackground
+        light: 0xFFFFFF, dark: .systemBackground
     )
     /// 聊天页背景（台账 179，OB-I1，DESIGN §391）：只供
     /// 聊天页背景层现读——默认档与 chatSurface 逐值相
@@ -281,10 +264,16 @@ public enum Palette {
             )
         case .standard:
             return chatSurface
+        case .warmPaper:
+            return themedColor(light: 0xFAF8F4, dark: 0x181715)
+        case .mistBlue:
+            return themedColor(light: 0xF4F7FB, dark: 0x11161F)
+        case .sagePaper:
+            return themedColor(light: 0xF4F8F5, dark: 0x111713)
         case .mist:
-            return themedColor(light: 0xF0F0F2, dark: 0x111113)
+            return themedColor(light: 0xF2F3F5, dark: 0x141416)
         case .slate:
-            return themedColor(light: 0xE6E6EA, dark: 0x1A1A1E)
+            return themedColor(light: 0xE8E9EC, dark: 0x1B1C20)
         case .wechatGray:
             // §503 取样值：浅 #EDEDED（WeUI --weui-
             // BG-0）；暗档无取样、沿用雾灰暗值
@@ -309,7 +298,7 @@ public enum Palette {
     /// ——浅色该带即旧容器底色、视觉零变化（浅色
     /// 接缝层次走 §345 柔影、不走本层）
     public static let drawerBackdrop = appleColor(
-        light: 0xFCFCFC, dark: UIColor(white: 25.0 / 255.0, alpha: 1)
+        light: 0xF6F6F7, dark: UIColor(white: 25.0 / 255.0, alpha: 1)
     )
     /// 选中填充（OpenMuse 底栏激活项 #F0F1F2，App.tsx:
     /// 464；暗档 0.36.1 改挂 systemFill (120,120,128，
@@ -368,16 +357,9 @@ public enum Palette {
     public static let drawerHairline = appleColor(
         light: 0xE3E3E3, dark: .opaqueSeparator
     )
-    /// 设置页底（0.20.0，用户给的 Muse 设置页真机图
-    /// 口径：浅灰底托白色分组卡，图中约 #F2F2F4 级）：
-    /// 取 iOS 系统分组底同族 #F2F2F7 落点；暗档 0.36.1
-    /// 改挂 systemGroupedBackground＝#000（grouped 体
-    /// 系 base 与 systemBackground 同锚，双基底消除，
-    /// 审计 D1）；其上分组卡走 surface #1C1C1E——与
-    /// grouped 二级面 secondarySystemGroupedBackground
-    /// 暗值同为 #1C1C1E，层级关系由此定）
+    /// 设置页底（对标大厂/iOS 26 柔和珍珠浅灰 #F6F6F7 托纯白 #FFFFFF 大圆角卡，去冷蓝紫偏色）
     public static let settingsBG = appleColor(
-        light: 0xF2F2F7, dark: .systemGroupedBackground
+        light: 0xF6F6F7, dark: .systemGroupedBackground
     )
     /// 浮层面（OpenMuse 浮件＝白卡，ui.tsx card #FFFFFF；
     /// 暗档 0.36.1 取三级面 #2C2C2E——旧派生与卡面同
@@ -418,15 +400,8 @@ public enum Palette {
     /// 作深档，保其上浅字对比）
     /// 0.26.0 起主题化：值自当前主题表——默认「三狗」
     /// 行与上述旧值逐字相同，切回默认即回原貌。
+    /// 用户泡底：始终由当前大厂整包主题协调输出（不再被强调色暴力染成刺眼高饱和色块）
     public static var userBubbleFill: Color {
-        // 强调色联动（用户 2026-11-25 裁定，TG 口径）：
-        // 外观页选了预设强调色时，用户泡＝该强调色（明暗
-        // 同值），与链接/勾选/选中同源同色；未设/复位＝
-        // 当前主题气泡行（台账 197 定版，处理经 Core 解
-        // 析出口，本层不硬编码色值）
-        if let override = AppearancePreferences.accentOverride() {
-            return omColor(light: omHex(override), dark: softenedDarkAccent(override))
-        }
         let theme = currentChatTheme
         return themedColor(
             light: theme.bubbleFill(dark: false),
@@ -434,19 +409,8 @@ public enum Palette {
         )
     }
 
-    /// 用户泡上的文字（0.26.0 新增）：默认「三狗」浅
-    /// 档＝主墨 #11191C（与此前 bodyInk 呈现一致）；暗
-    /// 档＝纯白——此前泡上字走 bodyInk 暗档反演墨
-    /// #EDF1F3、对暗泡实算对比仅 4.28 压线，本版随主
-    /// 题表修正为 4.87（§53 登记）
+    /// 用户泡上的文字：与 userBubbleFill 成对取自当前整包主题，保证全档舒适可读
     public static var userBubbleText: Color {
-        // 强调色联动（用户 2026-11-25 裁定）：覆盖态下
-        // 泡字按该强调色明度自动取黑/白，保证可读；未
-        // 设/复位＝当前主题泡字行（台账 197 定版成对取
-        // 值，浅深字/暗现泡字）
-        if let override = AppearancePreferences.accentOverride() {
-            return contrastText(forHex: override)
-        }
         let theme = currentChatTheme
         return themedColor(
             light: theme.bubbleText(dark: false),
@@ -497,77 +461,34 @@ public enum Palette {
         #endif
     }
 
-    /// 主墨（OpenMuse text #11191C，ui.tsx:21；暗档
-    /// 0.36.1 改挂 label＝纯白 #FFFFFF，审计 D3）
+    /// 主墨（纯中性深炭黑 #141416，去除冷蓝绿偏色；暗档挂 label）
     public static let ink = appleColor(
-        light: 0x11191C, dark: .label
+        light: 0x141416, dark: .label
     )
-    /// 消息正文墨（OpenMuse 正文与框架同色 text #11191C、
-    /// 16pt/24 行高，chat.tsx:597——0.4.4 的笔芯量测口径
-    /// #262626 自本版让位：它正文不另设弱墨；暗档随
-    /// 主墨同挂 label）
+    /// 消息正文墨（纯中性深炭黑 #141416，暗档挂 label）
     public static let bodyInk = appleColor(
-        light: 0x11191C, dark: .label
+        light: 0x141416, dark: .label
     )
-    /// 次墨（OpenMuse muted #697176，ui.tsx:22）
-    /// 0.36.0（无障碍 A11Y-C1）：浅档同色相加深一档至
-    /// #646B71——原值落设置页底 #F2F2F7 实算 4.46:1
-    /// 压线下，新值三面实算：设置底 4.85／页面底
-    /// 5.27／卡面 5.41，全过 4.5（闸在
-    /// VisualDirectionGateTests）
-    /// 0.36.1：暗档改挂 secondaryLabel (235,235,245,
-    /// α0.60)——合成实算：页底 6.36／卡面 5.94／泡
-    /// 面 5.29，随面自适应（旧实色 #9AA3A8 换面漂移
-    /// 7.11→5.36 靠补丁档逐面救，审计 D3）
-    /// 0.43.0（A11Y-S5）：浅档高对比变体 #43494E
-    /// （同色相加深）——增加对比度开启时三面实算：
-    /// 设置底 8.18／页面底 8.89／卡面 9.12，全过
-    /// 7:1（WCAG 增强级）；默认解析不变（见
-    /// appleColor 注）
+    /// 次墨（Apple 中性次级灰 #6E6E73，在 #F6F6F7 与 #FFFFFF 上对比度均过 WCAG AA；暗档挂 secondaryLabel）
     public static let inkSecondary = appleColor(
-        light: 0x646B71, dark: .secondaryLabel,
-        lightHighContrast: 0x43494E
+        light: 0x6E6E73, dark: .secondaryLabel,
+        lightHighContrast: 0x434347
     )
-    /// 弱墨（OpenMuse 三档弱色无独立令牌，取其输入占位
-    /// 色 #949B9F 为实证弱档，chat.tsx:948）
-    /// 0.23.0（审计 G1）：实算对比 2.75:1 不达文字线，
-    /// 本色自本版起**只许非文字用途**（占位符/禁用态/
-    /// 装饰字形/状态点/纯填充），一切要读的字走 ink 或
-    /// inkSecondary；文字位清零由 §50 的 grep 清单把守
-    /// 0.36.1：暗档改挂 tertiaryLabel (235,235,245,
-    /// α0.30)——旧派生 #6E777D 比浅档更暗（对页底仅
-    /// 4.00:1）、与 α 体系方向相反（审计 D3）；新档
-    /// 合成值随所压面走、身份由 α 定义。角色纪律不
-    /// 变（仍只许非文字用途）
+    /// 弱墨（纯中性浅灰 #9A9AA0，仅用于占位符/图标/禁用态；暗档挂 tertiaryLabel）
     public static let inkMuted = appleColor(
-        light: 0x949B9F, dark: .tertiaryLabel
+        light: 0x9A9AA0, dark: .tertiaryLabel
     )
-    /// 四级墨（0.36.1 新设，审计 D3 标签四级补齐）：
-    /// quaternaryLabel 双档直挂语义色（暗档 α 系统
-    /// 实测 40/255）——时间戳级、占位级的最弱档，此
-    /// 前无处安放只能借 inkMuted 硬凑；本色是新令
-    /// 牌、双档皆语义（无旧浅档可守）
+    /// 四级墨（quaternaryLabel 双档直挂语义色）
     public static let inkQuaternary = Color(
         UIColor.quaternaryLabel
     )
-    /// 填充面次墨（0.23.0，审计 C4）：inkSecondary 落在
-    /// 助手泡 #EEEEF0 上实算 4.29:1 压线下——泡内/填
-    /// 充面上的次级文字专用加深档 #5F666B（在 #EEEEF0
-    /// 上实算 5.04:1，WCAG 公式自证复算 5.035）；暗档
-    /// 0.36.1 随 inkSecondary 同挂 secondaryLabel——泡
-    /// 面语义化后 α 自适应合成实算 5.29:1 达标，补丁
-    /// 档在暗档退化为同源（浅档专用加深值不变）
+    /// 填充面次墨（纯中性深灰 #5E5E63，暗档挂 secondaryLabel）
     public static let inkSecondaryOnFill = appleColor(
-        light: 0x5F666B, dark: .secondaryLabel
+        light: 0x5E5E63, dark: .secondaryLabel
     )
-    /// 发丝线（OpenMuse line #EEEEF0，ui.tsx:23——与助
-    /// 手泡同 hex 是它源码本貌；暗档 0.36.1 改挂
-    /// opaqueSeparator #38383A——旧派生 #262E33 对卡
-    /// 面仅 1.17:1 近乎消失，新档实算 1.45:1，审计
-    /// D4 的 odGroup 描边侧收口；GroupDivider 本体走
-    /// Palette.separator 语义 α，两路同属语义体系）
+    /// 发丝线（极轻中性灰 #EBEBED，暗档挂 opaqueSeparator）
     public static let hairline = appleColor(
-        light: 0xEEEEF0, dark: .opaqueSeparator
+        light: 0xEBEBED, dark: .opaqueSeparator
     )
 
     /// 分隔线色（0.36.0，宪法 §3／审计 C2）：改挂系
@@ -823,12 +744,8 @@ public enum Palette {
         )
     )
 
-    /// 阴影基色：取 OpenMuse 浮动底栏阴影色 #132631
-    /// （App.tsx:443，带蓝黑是它的影语言；阴影色不分
-    /// 模式）
-    public static let shadowBase = Color(
-        red: 0x13 / 255.0, green: 0x26 / 255.0, blue: 0x31 / 255.0
-    )
+    /// 阴影基色：纯中性黑，避免白卡边缘发蓝发脏
+    public static let shadowBase = Color.black
 
     /// 语义分层别名（0.3.2 与礼记对齐的叫法）：底＝页面
     /// 底色、卡＝分组卡面、浮＝浮层/弹层级表面
@@ -932,23 +849,13 @@ public enum OneDayMetrics {
     /// 同距 44.0pt 实测，两档自此同值（量测全表见
     /// 交卷报告）；仍是 minHeight 语义
     public static let drawerNavRowHeight: CGFloat = 44
-    /// 设置页行最小高（0.20.0，Muse 设置图推算行距
-    /// 约 63 含卡内呼吸，行本体取 60）
-    public static let settingsRowHeight: CGFloat = 60
-    /// 设置页组间距（0.20.0 图中组间约 28；0.41.0 收
-    /// 口批 C4 处置：28 不在间距梯队内、收编为梯队值
-    /// spacingL 24——组间 24 对组内行距（8/12）仍达
-    /// 2–3 倍分段比，宪法 §3.2 的分段可读性不减；全
-    /// App 设置型页面的组距随之统一小收 4pt，真机若
-    /// 觉挤可单独回 28 并入宪法修订，本批先入梯队）
-    public static let settingsSectionSpacing: CGFloat = 24
-    /// 设置页统一行盒（台账 198 收敛 B7）：纵向 0
-    /// （行高只由行内容 minHeight 决定）、横向 20 与
-    /// 页 gutter 对齐线一致。此前设置首页/外观页/支
-    /// 持组三页各复刻一份同值 EdgeInsets（审计 B7），
-    /// 自此单源住令牌层，各页不许再自备
+    /// 设置页行最小高（对齐 Apple HIG / ChatGPT iOS 原生分组列表行高 48pt）
+    public static let settingsRowHeight: CGFloat = 48
+    /// 设置页组间距（对齐 Apple iOS 原生 insetGrouped 卡片组距 20pt）
+    public static let settingsSectionSpacing: CGFloat = 20
+    /// 设置页统一行盒（对齐 Apple iOS 原生 insetGrouped 卡片内边距 16pt）
     public static var settingsRowInsets: EdgeInsets {
-        EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+        EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     }
     /// 分区外距（组节奏定版，DESIGN-V2 §3.2「分区标题
     /// 上 28 下 8」）：手搓页 SectionLabel 之上的留白

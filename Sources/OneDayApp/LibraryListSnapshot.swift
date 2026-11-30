@@ -222,7 +222,10 @@ final class LibrarySnapshotCache {
     }
 }
 
-/// 资源库来源三档筛选（大厂口径：只收录聊天页里智能体主动发给用户的与用户发送的，排除定时任务/快报/简报等后台产物）
+/// 资源库来源三档筛选（聊天交付真源：智能体发送 /
+/// 用户发送）。名单已按会话条目抽取，本过滤器只做
+/// 片选与自有入口路径的安全网（goals/ideas 等即便
+/// 误进引用也不上屏）。
 enum LibrarySourceFilter: String, CaseIterable, Equatable, Hashable {
     case all = ""
     case agent = "智能体发送"
@@ -236,28 +239,25 @@ enum LibrarySourceFilter: String, CaseIterable, Equatable, Hashable {
         }
     }
 
-    /// 排除定时任务、快报、简报、动态、监测与内部缓存等非聊天主动发送产物
+    /// 自有 Tab／后台路径安全网（真源是聊天，这里
+    /// 只挡误抽进库的 goals/ideas/cron 等）。
     static func isExcludedBackgroundOutput(_ deliverable: Deliverable) -> Bool {
-        let s = deliverable.source.lowercased()
         let p = deliverable.entry.path.lowercased()
-        let excludedKeywords = [
-            "cron", "定时", "快报", "简报", "brief", "digest",
-            "feed", "动态", "monitor", "监测", "scratch"
+        let excludedPathSegments = [
+            "/cron/", "/goals/", "/ideas/", "/briefings/",
+            "/feed/", "/monitor/",
         ]
-        for kw in excludedKeywords {
-            if s.contains(kw) || p.contains("/\(kw)") || p.contains("\(kw)/") {
-                return true
-            }
+        for seg in excludedPathSegments {
+            if p.contains(seg) { return true }
         }
         return false
     }
 
     static func classify(deliverable: Deliverable) -> LibrarySourceFilter {
         let s = deliverable.source.lowercased()
-        let p = deliverable.entry.path.lowercased()
-        if s.contains("用户") || s.contains("上传") || s.contains("附件")
-            || s.contains("upload") || s.contains("attachment")
-            || p.contains("/uploads/") || p.contains("/attachments/") {
+        if s == "user"
+            || s.contains("用户") || s.contains("上传") || s.contains("附件")
+            || s.contains("upload") {
             return .user
         }
         return .agent

@@ -1,49 +1,26 @@
 import Foundation
 
-/// 流式发布门（§494，2026-11-24）：呈现侧节流的
-/// 单点裁定——装配器（StreamSegmentAssembler）
-/// 只管精确累积，本门把累积全文按拍发布为呈现
-/// 快照。§409 步 A/E 当年把发布语义随呈现一并
-/// 拆掉（装配器自注「纯累积器、无发布语义」），
-/// 正文自此只在落定时整条上屏；本门只补回「发
-/// 布」这一环，数据面（装配器/事件序/落定兜底）
-/// 一字不动。
+/// 流式发布门（§494）：装配器只管精确累积，本门把
+/// 累积全文按拍发布为呈现快照。
 ///
-/// 节流口径（2026-11-25 all-8-issues 波次改判，
-/// 全面对标 OpenBot stream-reveal-pool 词级尾
-/// 窗；原 §494 Telegram 双触发口径 80 字／90ms
-/// ／步进 120 退役，钉测已同日改钉）：
-/// - 时间节拍 32ms：距上拍满一拍才推进
-/// - 词级步进：英文落词边界、CJK 三字一拍，单
-///   拍上限 24 字
-/// - 积压 ≥64 字自动 skip 追平：跳至尾窗（全文
-///   −16 字），长回复不拖尾
-/// - 首拍直发：本轮首个快照不等节流、立即全
-///   量发布（首字延迟 ≤1 拍；与第 104 条「首批
-///   直显」同义）
+/// 节流口径（2026-11-30 学 OpenBot）：
+/// - 本门只做「正文进呈现」的轻节流（护 Markdown
+///   重切成本），慢感主责在视图词级 reveal
+/// - 32ms 一拍（对齐 OpenBot STREAM_WORD_INTERVAL）
+/// - CJK 一字一拍、拉丁遇空格切、单拍 ≤4 字
+/// - 积压 ≥180 才跳尾窗（留 100 字继续滴）——比
+///   旧 96/40 更少整段追上
+/// - 首拍只发首组字，禁止首拍全量甩出
 ///
-/// 不变量（钉测把守）：
-/// - 已发布快照恒为累积全文的前缀（按字符计，
-///   切点恒落字符边界）；快照序列单调生长
-/// - flush 后已发布 == 累积全文逐字相等（落定
-///   对账：呈现快照与装配器兜底全文同文）
-/// - 入参全文若与已发布不构成前缀关系（改写/
-///   回滚等非追加形态），整门自重置后按首拍重
-///   发——呈现宁可重起、不许拼错
-///
-/// 时刻由调用方注入（TimeInterval 单调值即可），
-/// 本门不读时钟——节流判定纯函数化、可钉测
+/// 不变量：已发布恒为全文前缀；flush 后与全文逐字
+/// 相等；非追加形态整门重置后按首拍重发。
 public struct StreamingPublishGate: Equatable {
-    /// 词级尾窗节流口径（参考 mobile 项目的成熟方案）：
-    /// - 时间节拍 32ms，与 mobile 保持一致
-    /// - 积压阈值 60 字符（约 10 个中文词），超过自动跳到尾窗
-    /// - 每次步进 15 字符，平衡流畅度和性能
-    /// - 首拍直发，首字延迟 ≤1 拍；非追加形态自动重置
-    public static let charThreshold = 60
+    public static let charThreshold = 180
     public static let intervalThreshold: TimeInterval = 0.032
     public static let minInterval: TimeInterval = 0.032
-    public static let maxStep = 15
-    private static let backlogSkipThreshold = 60
+    public static let maxStep = 4
+    private static let backlogSkipThreshold = 180
+    private static let keepTail = 100
 
     /// 当前已发布快照（呈现侧唯一读口）
     public private(set) var publishedText = ""
@@ -88,7 +65,8 @@ public struct StreamingPublishGate: Equatable {
         publishIfDue(now: now)
     }
 
-    /// 终态/边界全量发布
+    /// 终态/边界全量发布（仅落定／半截落盘等边界用；
+    /// 活跃流状态口与转录续屏不许走本口）
     @discardableResult
     public mutating func flush() -> String? {
         guard publishedText != targetText else {
@@ -112,16 +90,21 @@ public struct StreamingPublishGate: Equatable {
         let backlog = targetText.count - publishedText.count
         guard backlog > 0 else { return nil }
         guard let last = lastPublishAt else {
-            return commit(targetText, now: now)
+            // 首拍：只推第一组字，立刻有字、不整段甩出
+            let start = targetText.startIndex
+            let end = nextWordBoundary(from: start, in: targetText)
+            return commit(String(targetText[..<end]), now: now)
         }
         let elapsed = now - last
         guard elapsed >= Self.intervalThreshold else { return nil }
 
-        // OpenBot 积压保护（waiting.size > 10 → auto skip）：
-        // 大段突发时直接跳到尾窗附近，不拖尾卡顿
+        // OpenBot waiting.size > 10 → skip：大段突发
+        // 跳到尾窗附近，尖端继续滴、前面瞬间追上
         if backlog >= Self.backlogSkipThreshold {
-            let keepTail = 16
-            let targetCount = max(publishedText.count + Self.maxStep, targetText.count - keepTail)
+            let targetCount = max(
+                publishedText.count + Self.maxStep,
+                targetText.count - Self.keepTail
+            )
             let end = targetText.index(
                 targetText.startIndex,
                 offsetBy: min(targetCount, targetText.count)
@@ -129,7 +112,6 @@ public struct StreamingPublishGate: Equatable {
             return commit(String(targetText[..<end]), now: now)
         }
 
-        // 词级推进：英文尽量落词边界，中文按 2–4 字节奏丝滑吐出
         let startIdx = targetText.index(
             targetText.startIndex, offsetBy: publishedText.count
         )
@@ -142,7 +124,10 @@ public struct StreamingPublishGate: Equatable {
     ) -> String.Index {
         var idx = start
         var stepped = 0
-        let limit = min(Self.maxStep, text.distance(from: start, to: text.endIndex))
+        let limit = min(
+            Self.maxStep,
+            text.distance(from: start, to: text.endIndex)
+        )
         while idx < text.endIndex && stepped < limit {
             let ch = text[idx]
             idx = text.index(after: idx)
@@ -150,10 +135,9 @@ public struct StreamingPublishGate: Equatable {
             if ch.isWhitespace || ch.isNewline {
                 break
             }
-            // CJK 字符按 3 字一拍，兼顾流畅与词组感
+            // CJK 一字一拍——中文尖端更接近「在写」
             if let scalar = ch.unicodeScalars.first,
-               scalar.value >= 0x4E00 && scalar.value <= 0x9FFF,
-               stepped >= 3 {
+               scalar.value >= 0x4E00 && scalar.value <= 0x9FFF {
                 break
             }
         }
@@ -167,5 +151,167 @@ public struct StreamingPublishGate: Equatable {
         lastPublishAt = now
         publishCount += 1
         return snapshot
+    }
+}
+
+// MARK: - StreamWordReveal（学 OpenBot；与门控同文件以免 Tuist 未 regenerate 漏编）
+
+/// 词级揭示状态（学 OpenBot stream-reveal-pool）：
+/// 目标全文可先到位，屏幕只推进已揭示前缀。
+///
+/// - 32ms 节奏由调用方 tick 驱动（与 OpenBot
+///   STREAM_WORD_INTERVAL_MS 对齐）
+/// - 等待词数 >10 时 skip 到只留 10 词在尖端
+///   （对齐 waiting.size > 10 → skip）
+/// - CJK 一字一词；拉丁按空白切词——中文产品优先
+///   「尖端在写」体感
+public struct StreamWordReveal: Equatable, Sendable {
+    public static let intervalMs = 32
+    public static let maxWaitingWords = 10
+
+    /// 已完全显形的前缀（呈现侧稳定墨）
+    public private(set) var revealed = ""
+    /// 最新目标全文
+    public private(set) var target = ""
+
+    public init() {}
+
+    public var hasPending: Bool { revealed != target }
+
+    /// 喂入目标全文；非前缀扩展时整段重置
+    public mutating func setTarget(_ text: String) {
+        if text.hasPrefix(revealed) {
+            target = text
+        } else {
+            revealed = ""
+            target = text
+        }
+        skipBacklogIfNeeded()
+    }
+
+    /// 推进一个词；有变化返回 true
+    @discardableResult
+    public mutating func tick() -> Bool {
+        skipBacklogIfNeeded()
+        guard revealed != target else { return false }
+        let end = nextWordEnd(
+            in: target, from: revealed.count
+        )
+        let next = String(target.prefix(end))
+        guard next != revealed else { return false }
+        revealed = next
+        return true
+    }
+
+    /// 终态：立刻对齐目标
+    public mutating func flush() {
+        revealed = target
+    }
+
+    public mutating func reset() {
+        self = StreamWordReveal()
+    }
+
+    // MARK: - OpenBot skip
+
+    private mutating func skipBacklogIfNeeded() {
+        let waiting = wordCount(
+            in: target, from: revealed.count
+        )
+        guard waiting > Self.maxWaitingWords else { return }
+        let keepStart = indexLeavingWords(
+            Self.maxWaitingWords, in: target
+        )
+        if keepStart > revealed.count {
+            revealed = String(target.prefix(keepStart))
+        }
+    }
+
+    // MARK: - 分词
+
+    /// 从 `from` 起下一个词结尾的 UTF-16/Character 偏移
+    /// （用 String.Index 距离，按 Character 计）
+    static func nextWordEnd(
+        in text: String, from offset: Int
+    ) -> Int {
+        guard offset < text.count else { return text.count }
+        var idx = text.index(text.startIndex, offsetBy: offset)
+        // 先吞前导空白为一词（与 OpenBot `\s+` 段同形）
+        if idx < text.endIndex, text[idx].isWhitespace {
+            while idx < text.endIndex, text[idx].isWhitespace {
+                idx = text.index(after: idx)
+            }
+            return text.distance(from: text.startIndex, to: idx)
+        }
+        let first = text[idx]
+        idx = text.index(after: idx)
+        if isCJK(first) {
+            return text.distance(from: text.startIndex, to: idx)
+        }
+        while idx < text.endIndex {
+            let ch = text[idx]
+            if ch.isWhitespace || isCJK(ch) { break }
+            idx = text.index(after: idx)
+        }
+        // 拉丁词后随空白并进本词（OpenBot `\s*\S+\s*`）
+        while idx < text.endIndex, text[idx].isWhitespace {
+            idx = text.index(after: idx)
+        }
+        return text.distance(from: text.startIndex, to: idx)
+    }
+
+    private static func wordCount(
+        in text: String, from offset: Int
+    ) -> Int {
+        var count = 0
+        var cursor = offset
+        while cursor < text.count {
+            let end = nextWordEnd(in: text, from: cursor)
+            if end <= cursor { break }
+            count += 1
+            cursor = end
+        }
+        return count
+    }
+
+    private static func indexLeavingWords(
+        _ words: Int, in text: String
+    ) -> Int {
+        guard words > 0, !text.isEmpty else { return 0 }
+        var ends: [Int] = []
+        var cursor = 0
+        while cursor < text.count {
+            let end = nextWordEnd(in: text, from: cursor)
+            if end <= cursor { break }
+            ends.append(end)
+            cursor = end
+        }
+        guard ends.count > words else { return 0 }
+        return ends[ends.count - words - 1]
+    }
+
+    private func nextWordEnd(
+        in text: String, from offset: Int
+    ) -> Int {
+        Self.nextWordEnd(in: text, from: offset)
+    }
+
+    private func wordCount(
+        in text: String, from offset: Int
+    ) -> Int {
+        Self.wordCount(in: text, from: offset)
+    }
+
+    private func indexLeavingWords(
+        _ words: Int, in text: String
+    ) -> Int {
+        Self.indexLeavingWords(words, in: text)
+    }
+
+    private static func isCJK(_ ch: Character) -> Bool {
+        guard let scalar = ch.unicodeScalars.first else {
+            return false
+        }
+        return scalar.value >= 0x4E00 && scalar.value <= 0x9FFF
     }
 }

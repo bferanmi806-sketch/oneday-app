@@ -2340,54 +2340,15 @@ struct ChatNativeRowHeightComposer {
         return total
     }
 
-    /// CloudComputerActionCardView 高（277 逐值
-    /// 复刻）：卡内距 spacingSM；单行 HStack——
-    /// 高＝max(图标框 34, 文字列, 接管钮)；文字
-    /// 列＝标题 subheadline semibold 折行＋行间
-    /// 2＋详情 caption 一行（限行 1）；列宽＝内
-    /// 宽−图标 34−三段 spacingSM−Spacer 最小 4
-    /// −接管钮宽（钮＝图标 caption2 符号＋间距 4
-    /// ＋「接管」caption semibold 文宽＋横内距
-    /// 20、高＝字行＋纵内距 12）；运行中标题行
-    /// 另有 mini 进度圈占宽（间距 6＋圈宽 16）
+    /// CloudComputerActionCardView 高：与
+    /// CloudComputerChatPreviewCard.cardHeight 同账
+    /// （头 + 180 预览 + 通栏「接管」）
     func cloudCardHeight(
         _ card: CloudComputerActionCard, width: CGFloat
     ) -> CGFloat {
-        let innerWidth = width - OneDayMetrics.spacingSM * 2
-        let buttonHeight = max(
-            swiftLineHeight(
-                weightedFont(.caption1, .semibold)
-            ),
-            symbolHeight(
-                "hand.tap.fill", style: .caption2,
-                weight: .semibold
-            )
-        ) + 12
-        let buttonWidth = symbolWidth(
-            "hand.tap.fill", style: .caption2,
-            weight: .semibold
-        ) + 4 + weightedNaturalWidth(
-            "接管", .caption1, .semibold
-        ) + 20
-        var columnWidth = innerWidth - 34 - buttonWidth
-            - OneDayMetrics.spacingSM * 3 - 4
-        if card.state == .running {
-            columnWidth -= 6 + 16
-        }
-        let titleHeight = swiftTextHeight(
-            measured: weightedHeight(
-                card.title, .subheadline, .semibold,
-                width: columnWidth
-            ),
-            stepStyle: .subheadline,
-            firstLineFont: weightedFont(
-                .subheadline, .semibold
-            )
-        )
-        let columnHeight = titleHeight + 2
-            + swiftLineHeight(plainFont(.caption1))
-        return OneDayMetrics.spacingSM * 2
-            + max(34, columnHeight, buttonHeight)
+        _ = card
+        _ = width
+        return CloudComputerChatPreviewCard.cardHeight
     }
 
     /// CodeExecutionCardView 高（277 逐值复刻，
@@ -3738,9 +3699,12 @@ struct ChatNativeRowHeightComposer {
         ).union(
             wholePathRef.map { [$0.path] } ?? []
         )
+        let withoutCards = ChatCardCodec.strippingCardMarkers(
+            from: mediaText
+        )
         return EntryScanMemo.displayText(
             entryID: entryID,
-            mediaText: mediaText,
+            mediaText: withoutCards,
             stripPaths: stripPaths
         )
     }
@@ -3805,16 +3769,23 @@ struct ChatNativeRowHeightComposer {
                 deliveryItemHeight(id: deliveryID)
             )
         }
+        // Muse 展示卡（列表/图片选择/连接/HTML）：
+        // 只计合法 payload，校验失败不占高
+        for payload in ChatCardCodec.validCards(
+            from: entry.content
+        ) {
+            slots.append(
+                CGFloat(ChatCardHeightEstimate.height(for: payload))
+            )
+        }
         // 凭据卡槽（0.51.2）：与 bubble 呈现同位
-        // （交付项之后、整条裸路径之前）——块卡与
-        // 标记兜底卡/灰行逐项按 facet 输入计高；
-        // 无卡恒零增量（呈现侧同判，见 ChatView
-        // .vaultCardHeightInputs）
+        // ——块卡与标记兜底卡/灰行逐项按 facet 计高；
+        // 无卡恒零增量（见 ChatView.vaultCardHeightInputs）
         for input in facets.vaultCards[entry.id] ?? [] {
             slots.append(CGFloat(input.estimatedHeight))
         }
         for _ in scans.cloudComputer.targets {
-            slots.append(206)
+            slots.append(CloudComputerChatPreviewCard.cardHeight)
         }
         if let wholePathRef {
             if FileRefDetector.isImagePath(

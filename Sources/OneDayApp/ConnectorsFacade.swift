@@ -39,8 +39,22 @@ final class ConnectorsFacade {
     private(set) var deletingServers: Set<String> = []
     private(set) var startingOAuth: Set<String> = []
     private(set) var oauthFlows: [String: MCPOAuthFlowSnapshot] = [:]
+    /// 已验证真实持有 OAuth Token 的服务名（防止仅写入 config.yaml 但未完成 OAuth 授权的服务误显示为「已连接」）
+    private(set) var verifiedOAuthServers: Set<String> = []
     /// 工具数缓存（进页显示缓存值，测连/刷新时更新）
     private(set) var cachedToolCounts: [String: Int] = [:]
+    /// 最近一次静默 OAuth 错误原文（供授权底弹页用原生 Alert 友好展示，不污染父页横幅）
+    private(set) var lastOAuthError: String?
+
+    /// 判断某个 MCP 服务是否真正已连接：OAuth 服务必须已拿到真实 Token，非 OAuth 服务在册即可
+    func isTrulyConnected(_ server: MCPServerItem) -> Bool {
+        guard server.requiresOAuth else { return true }
+        let key = server.name.lowercased()
+        if verifiedOAuthServers.contains(key) { return true }
+        if oauthFlows[server.name]?.isSuccess == true { return true }
+        if testResults[server.name]?.succeeded == true { return true }
+        return false
+    }
     // MARK: - MCP 目录（§388 H7，服务端单源）
 
     private(set) var catalogEntries: [MCPCatalogEntry] = []
@@ -71,10 +85,11 @@ final class ConnectorsFacade {
     /// installed 才算落定、并顺带刷新已连接名单；后台
     /// 条目（git 自举）只报「已开始」，不假装已装好
     /// （skillHubInstall 回读对账先例同口径）
+    @discardableResult
     func installCatalogEntry(
         _ entry: MCPCatalogEntry, env: [String: String],
-        enable: Bool, appState: AppState
-    ) async {
+        enable: Bool, appState: AppState, silent: Bool = false
+    ) async -> Bool {
         installingCatalog.insert(entry.name)
         defer { installingCatalog.remove(entry.name) }
         do {
@@ -84,21 +99,30 @@ final class ConnectorsFacade {
                 )
             }
             await loadCatalog(appState: appState)
-            if receipt.background {
-                catalogNotice =
-                    "「\(entry.name)」已开始在后台安装，装完会在目录里标为已安装。"
-            } else if catalogEntries.first(
-                where: { $0.name == entry.name }
-            )?.installed == true {
-                catalogNotice = "「\(entry.name)」已安装。"
-                await loadServers(appState: appState)
-            } else {
-                catalogNotice =
-                    "「\(entry.name)」已受理，但回读暂未见装好，稍后下拉刷新目录确认。"
+            await loadServers(appState: appState)
+            if !silent {
+                if receipt.background {
+                    catalogNotice =
+                        "「\(entry.name)」已开始在后台安装，装完会在目录里标为已安装。"
+                } else if catalogEntries.first(
+                    where: { $0.name == entry.name }
+                )?.installed == true {
+                    catalogNotice = "「\(entry.name)」已安装。"
+                } else {
+                    catalogNotice =
+                        "「\(entry.name)」已受理，但回读暂未见装好，稍后下拉刷新目录确认。"
+                }
             }
+            return receipt.ok
         } catch {
-            catalogNotice = (error as? HermesError)?.userMessage
-                ?? "安装失败，请稍后再试。"
+            let msg = (error as? HermesError)?.userMessage ?? "安装失败，请稍后再试。"
+            if !silent {
+                catalogNotice = msg
+                notice = msg
+            } else {
+                lastOAuthError = msg
+            }
+            return false
         }
     }
 
@@ -174,9 +198,36 @@ final class ConnectorsFacade {
                 try await client.mcpServers(config: config)
             }
             serversError = nil
+            await verifyOAuthServers(appState: appState)
         } catch {
             serversError = (error as? HermesError)?.userMessage
                 ?? "连接状态没读出来，可能是网络或服务暂时没响应"
+        }
+    }
+
+    /// 对 config.yaml 中声明为 auth=oauth 的服务做真实 Token 校验，避免未授权成功的残留配置被误判为「已连接」
+    private func verifyOAuthServers(appState: AppState) async {
+        let oauthServers = servers.filter { $0.requiresOAuth }
+        guard !oauthServers.isEmpty else { return }
+        for server in oauthServers {
+            let key = server.name.lowercased()
+            if oauthFlows[server.name]?.isSuccess == true {
+                verifiedOAuthServers.insert(key)
+                continue
+            }
+            if let result = try? await appState.performAdmin({ client, config in
+                try await client.testMCPServer(config: config, name: server.name)
+            }) {
+                testResults[server.name] = result
+                if result.succeeded {
+                    verifiedOAuthServers.insert(key)
+                    if let count = result.toolCount {
+                        cachedToolCounts[server.name] = count
+                    }
+                } else {
+                    verifiedOAuthServers.remove(key)
+                }
+            }
         }
     }
 
@@ -190,7 +241,7 @@ final class ConnectorsFacade {
         servers[index] = MCPServerItem(
             name: original.name, transport: original.transport,
             url: original.url, command: original.command,
-            enabled: newValue,
+            auth: original.auth, enabled: newValue,
             source: original.source, plugin: original.plugin,
             tools: original.tools
         )
@@ -222,6 +273,11 @@ final class ConnectorsFacade {
                 )
             }
             testResults[server.name] = result
+            if result.succeeded {
+                verifiedOAuthServers.insert(server.name.lowercased())
+            } else if server.requiresOAuth {
+                verifiedOAuthServers.remove(server.name.lowercased())
+            }
             if let toolCount = result.toolCount {
                 cachedToolCounts[server.name] = toolCount
             }
@@ -239,7 +295,7 @@ final class ConnectorsFacade {
     func addCustomServer(
         name: String, url: String?, command: String?, args: [String],
         env: [String: String], auth: String?, bearerToken: String?,
-        appState: AppState
+        appState: AppState, silent: Bool = false
     ) async -> Bool {
         isAddingServer = true
         defer { isAddingServer = false }
@@ -252,67 +308,95 @@ final class ConnectorsFacade {
                 )
             }
             await loadServers(appState: appState)
-            let confirmed = servers.contains { $0.name == name }
-            notice = confirmed
-                ? "已添加 MCP 服务「\(name)」。"
-                : "已提交添加「\(name)」，请下拉刷新核对。"
+            let confirmed = servers.contains { $0.name.lowercased() == name.lowercased() }
+            if !silent {
+                notice = confirmed
+                    ? "已添加 MCP 服务「\(name)」。"
+                    : "已提交添加「\(name)」，请下拉刷新核对。"
+            }
             return confirmed
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "添加 MCP 服务失败，请检查配置。"
+            let msg = (error as? HermesError)?.userMessage ?? "添加 MCP 服务失败，请检查配置。"
+            if !silent {
+                notice = msg
+            } else {
+                lastOAuthError = msg
+            }
             return false
         }
     }
 
     /// 移除自定义 MCP 服务，写后回读列表确认消失
     func deleteServer(_ server: MCPServerItem, appState: AppState) async -> Bool {
-        deletingServers.insert(server.name)
-        defer { deletingServers.remove(server.name) }
+        await deleteServer(name: server.name, appState: appState, silent: false)
+    }
+
+    @discardableResult
+    func deleteServer(name: String, appState: AppState, silent: Bool = false) async -> Bool {
+        deletingServers.insert(name)
+        defer { deletingServers.remove(name) }
         do {
             try await appState.performAdmin { client, config in
-                try await client.deleteMCPServer(config: config, name: server.name)
+                try await client.deleteMCPServer(config: config, name: name)
             }
             await loadServers(appState: appState)
-            let gone = !servers.contains { $0.name == server.name }
+            await loadCatalog(appState: appState)
+            let gone = !servers.contains { $0.name.lowercased() == name.lowercased() }
             if gone {
-                testResults.removeValue(forKey: server.name)
-                cachedToolCounts.removeValue(forKey: server.name)
-                oauthFlows.removeValue(forKey: server.name)
+                testResults.removeValue(forKey: name)
+                cachedToolCounts.removeValue(forKey: name)
+                oauthFlows.removeValue(forKey: name)
             }
-            notice = gone
-                ? "已移除 MCP 服务「\(server.name)」。"
-                : "已提交移除「\(server.name)」，但列表里仍在，请下拉刷新核对。"
+            if !silent {
+                notice = gone
+                    ? "已移除 MCP 服务「\(name)」。"
+                    : "已提交移除「\(name)」，但列表里仍在，请下拉刷新核对。"
+            }
             return gone
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "移除 MCP 服务失败。"
+            if !silent {
+                notice = (error as? HermesError)?.userMessage ?? "移除 MCP 服务失败。"
+            }
             return false
         }
     }
 
     /// 发起 MCP OAuth 2.1 授权流，返回服务端下发的授权链接（供界面拉起浏览器）
-    func startOAuth(for server: MCPServerItem, appState: AppState) async -> URL? {
-        startingOAuth.insert(server.name)
-        defer { startingOAuth.remove(server.name) }
+    func startOAuth(for server: MCPServerItem, appState: AppState, silent: Bool = false) async -> URL? {
+        await startOAuth(serverName: server.name, appState: appState, silent: silent)
+    }
+
+    func startOAuth(serverName: String, appState: AppState, silent: Bool = false) async -> URL? {
+        startingOAuth.insert(serverName)
+        lastOAuthError = nil
+        defer { startingOAuth.remove(serverName) }
         do {
             let snapshot = try await appState.performAdmin { client, config in
-                try await client.startMCPOAuthFlow(config: config, name: server.name)
+                try await client.startMCPOAuthFlow(config: config, name: serverName)
             }
-            oauthFlows[server.name] = snapshot
+            oauthFlows[serverName] = snapshot
             if let raw = snapshot.authorizationURL, let authURL = URL(string: raw) {
                 return authURL
             }
             if snapshot.isSuccess {
+                verifiedOAuthServers.insert(serverName.lowercased())
                 await loadServers(appState: appState)
-                notice = "「\(server.name)」已完成 OAuth 授权。"
+                if !silent { notice = "「\(serverName)」已完成 OAuth 授权。" }
+            } else if let err = snapshot.error, !err.isEmpty {
+                lastOAuthError = err
+                if !silent { notice = err }
             }
             return nil
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "发起 OAuth 授权失败。"
+            let msg = (error as? HermesError)?.userMessage ?? "发起 OAuth 授权失败。"
+            lastOAuthError = msg
+            if !silent { notice = msg }
             return nil
         }
     }
 
     /// 轮询进行中的 MCP OAuth 流，直到完成/失败/取消或超时
-    func pollOAuthUntilSettled(serverName: String, flowID: String, appState: AppState) async {
+    func pollOAuthUntilSettled(serverName: String, flowID: String, appState: AppState, silent: Bool = false) async {
         for _ in 0..<90 {
             if Task.isCancelled { return }
             try? await Task.sleep(for: .seconds(2))
@@ -324,11 +408,12 @@ final class ConnectorsFacade {
                 oauthFlows[serverName] = snapshot
                 if snapshot.isTerminal {
                     if snapshot.isSuccess {
+                        verifiedOAuthServers.insert(serverName.lowercased())
                         if let tools = snapshot.tools {
                             cachedToolCounts[serverName] = tools.count
                         }
                         await loadServers(appState: appState)
-                        notice = "「\(serverName)」OAuth 授权成功。"
+                        if !silent { notice = "「\(serverName)」OAuth 授权成功。" }
                     }
                     return
                 }

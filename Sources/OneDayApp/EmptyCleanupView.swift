@@ -119,61 +119,63 @@ struct EmptyCleanupSheet: View {
     // MARK: - 预览（dry-run 结果，人没确认前不删）
 
     private func preview(_ scan: Scan) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+        List {
+            Section {
+                summaryLine("已扫描全部会话", "\(scan.sessions.count) 条")
+                summaryLine("服务器自报空会话", "\(scan.serverCount) 条")
+                summaryLine("按消息数数出的空会话", "\(scan.candidates.count) 条")
+            } footer: {
                 Text("这是预演结果，还没有删除任何会话。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
-                    .padding(.bottom, OneDayMetrics.spacingS)
-                summaryLine(
-                    "已扫描全部会话", "\(scan.sessions.count) 条")
-                summaryLine(
-                    "服务器自报空会话", "\(scan.serverCount) 条")
-                summaryLine(
-                    "按消息数数出的空会话", "\(scan.candidates.count) 条")
-                if !scan.countsMatch {
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            if !scan.countsMatch {
+                Section {
                     Text("两边数目对不上，说明扫描口径和服务端口径不一致，这次不删。先把名单读全、口径对齐再来。")
                         .font(.footnote)
                         .foregroundStyle(Palette.danger)
-                        .padding(.top, OneDayMetrics.spacingM)
-                } else if scan.candidates.isEmpty {
+                }
+                .listRowBackground(Palette.surface)
+            } else if scan.candidates.isEmpty {
+                Section {
                     Text("没有空会话需要清理。")
                         .font(.body)
                         .foregroundStyle(Palette.ink)
-                        .padding(.top, OneDayMetrics.spacingM)
-                } else {
-                    SectionLabel("将要删除的空会话")
-                        .padding(.top, OneDayMetrics.sectionOuterSpacing)
-                        .padding(.bottom, OneDayMetrics.spacingS)
-                    VStack(spacing: 0) {
-                        ForEach(
-                            Array(scan.candidates.enumerated()),
-                            id: \.element.id
-                        ) { index, session in
-                            if index > 0 { GroupDivider() }
-                            candidateRow(session)
-                        }
+                }
+                .listRowBackground(Palette.surface)
+            } else {
+                Section {
+                    ForEach(scan.candidates, id: \.id) { session in
+                        candidateRow(session)
                     }
-                    .odGroup()
+                } header: {
+                    SettingsSectionHeader("将要删除的空会话")
+                } footer: {
                     Text("删除前会逐条确认，删完再全部核对一遍；这批会话和删除结果会存进本机清理记录。空会话没有任何消息，删掉的是会话本身。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
-                        .padding(.top, OneDayMetrics.spacingM)
+                }
+                .listRowBackground(Palette.surface)
+
+                Section {
                     Button(role: .destructive) {
                         Task { await execute(scan) }
                     } label: {
                         Text("删除这 \(scan.candidates.count) 条空会话")
+                            .font(.body.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.odPrimary)
-                    .padding(.top, OneDayMetrics.spacingL)
                 }
+                .listRowBackground(Palette.surface)
             }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingM)
-            .padding(.bottom, OneDayMetrics.spacingXL)
         }
-        .background(Palette.pageBG)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(Palette.settingsBG)
     }
 
     private func summaryLine(_ label: String, _ value: String) -> some View {
@@ -201,16 +203,15 @@ struct EmptyCleanupSheet: View {
                     .foregroundStyle(Palette.inkSecondary)
             }
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .padding(.vertical, OneDayMetrics.spacingS)
+        .padding(.vertical, OneDayMetrics.spacingXS)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - 结果（核验后收口）
 
     private func result(_ record: EmptyCleanupAuditRecord) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+        List {
+            Section {
                 summaryLine("已删除", "\(record.deletedIDs.count) 条")
                 summaryLine(
                     "核验已消失",
@@ -220,46 +221,45 @@ struct EmptyCleanupSheet: View {
                     summaryLine(
                         "删后仍在", "\(remaining.count) 条")
                 }
-                if !record.failures.isEmpty {
-                    SectionLabel("没删掉的")
-                        .padding(.top, OneDayMetrics.sectionOuterSpacing)
-                        .padding(.bottom, OneDayMetrics.spacingS)
-                    VStack(spacing: 0) {
-                        ForEach(
-                            Array(record.failures.enumerated()),
-                            id: \.offset
-                        ) { index, failure in
-                            if index > 0 { GroupDivider() }
-                            VStack(
-                                alignment: .leading,
-                                spacing: OneDayMetrics.stackGap
-                            ) {
-                                Text(title(for: failure.id, in: record))
-                                    .font(.body)
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(1)
-                                Text(failure.reason)
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.danger)
-                            }
-                            .padding(.horizontal, OneDayMetrics.spacingM)
-                            .padding(.vertical, OneDayMetrics.spacingS)
-                            .frame(
-                                maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .odGroup()
-                }
+            } footer: {
                 Text("这次删掉的会话和结果已存进本机清理记录。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
-                    .padding(.top, OneDayMetrics.spacingM)
             }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingM)
-            .padding(.bottom, OneDayMetrics.spacingXL)
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            if !record.failures.isEmpty {
+                Section {
+                    ForEach(
+                        Array(record.failures.enumerated()),
+                        id: \.offset
+                    ) { _, failure in
+                        VStack(
+                            alignment: .leading,
+                            spacing: OneDayMetrics.stackGap
+                        ) {
+                            Text(title(for: failure.id, in: record))
+                                .font(.body)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Text(failure.reason)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.danger)
+                        }
+                        .padding(.vertical, OneDayMetrics.spacingXS)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } header: {
+                    SettingsSectionHeader("没删掉的")
+                }
+                .listRowBackground(Palette.surface)
+            }
         }
-        .background(Palette.pageBG)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(Palette.settingsBG)
     }
 
     private func title(

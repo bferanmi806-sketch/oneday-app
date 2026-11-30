@@ -189,6 +189,39 @@ public struct SkillItem: Decodable, Sendable, Identifiable {
     public var id: String { name }
     public var isEnabled: Bool { enabled ?? true }
 
+    private enum CodingKeys: String, CodingKey {
+        case name, description, category, locked, enabled, usage, provenance
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        description = try? c.decodeIfPresent(String.self, forKey: .description)
+        category = try? c.decodeIfPresent(String.self, forKey: .category)
+        if let b = try? c.decodeIfPresent(Bool.self, forKey: .locked) {
+            locked = b
+        } else if let n = try? c.decodeIfPresent(Int.self, forKey: .locked) {
+            locked = n != 0
+        } else {
+            locked = nil
+        }
+        if let b = try? c.decodeIfPresent(Bool.self, forKey: .enabled) {
+            enabled = b
+        } else if let n = try? c.decodeIfPresent(Int.self, forKey: .enabled) {
+            enabled = n != 0
+        } else {
+            enabled = nil
+        }
+        if let d = try? c.decodeIfPresent(Double.self, forKey: .usage) {
+            usage = d
+        } else if let i = try? c.decodeIfPresent(Int.self, forKey: .usage) {
+            usage = Double(i)
+        } else {
+            usage = nil
+        }
+        provenance = try? c.decodeIfPresent(String.self, forKey: .provenance)
+    }
+
     public init(
         name: String, description: String? = nil, category: String? = nil,
         locked: Bool? = nil, enabled: Bool? = nil, usage: Double? = nil,
@@ -1772,6 +1805,30 @@ public struct MCPOAuthFlowSnapshot: Decodable, Sendable, Equatable {
         case tools
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        flowID = try c.decodeIfPresent(String.self, forKey: .flowID) ?? ""
+        serverName = try c.decodeIfPresent(String.self, forKey: .serverName) ?? ""
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? ""
+        authorizationURL = try c.decodeIfPresent(String.self, forKey: .authorizationURL)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        // Hermes 后端 /api/mcp/oauth/flows/{id} 返回 tools 为 [{"name": ..., "description": ...}] 或 [String]
+        if let stringTools = try? c.decodeIfPresent([String].self, forKey: .tools) {
+            tools = stringTools
+        } else if let rawTools = try? c.decodeIfPresent([JSONValue].self, forKey: .tools) {
+            let names = rawTools.compactMap { item -> String? in
+                switch item {
+                case .string(let s): return s
+                case .object(let obj): return obj["name"]?.stringValue
+                default: return nil
+                }
+            }
+            tools = names.isEmpty ? nil : names
+        } else {
+            tools = nil
+        }
+    }
+
     public init(
         flowID: String, serverName: String, status: String,
         authorizationURL: String? = nil, error: String? = nil,
@@ -1787,7 +1844,7 @@ public struct MCPOAuthFlowSnapshot: Decodable, Sendable, Equatable {
 
     public var isTerminal: Bool {
         switch status {
-        case "completed", "succeeded", "connected", "error", "failed", "cancelled", "expired":
+        case "approved", "completed", "succeeded", "connected", "error", "failed", "cancelled", "expired":
             return true
         default:
             return false
@@ -1795,7 +1852,7 @@ public struct MCPOAuthFlowSnapshot: Decodable, Sendable, Equatable {
     }
 
     public var isSuccess: Bool {
-        status == "completed" || status == "succeeded" || status == "connected"
+        status == "approved" || status == "completed" || status == "succeeded" || status == "connected"
     }
 }
 

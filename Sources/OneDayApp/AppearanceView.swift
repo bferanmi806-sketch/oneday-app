@@ -68,9 +68,11 @@ struct AppearanceView: View {
     }
     @State private var selectedTab: AppearanceTab = .theme
 
-    /// 精选背景项（去除肉眼难辨的多余近灰，保留清晰有辨识度的 6 档）
+    /// 精选大厂柔和纸面背景色调 + 细腻底纹（9 格整齐 3×3）
     private static let curatedBackgrounds: [ChatBackgroundStyle] = [
-        .theme, .standard, .mist, .dots, .grid, .diagonal,
+        .theme, .standard, .warmPaper,
+        .mistBlue, .sagePaper, .mist,
+        .dots, .grid, .diagonal,
     ]
 
     private var backgroundStyle: ChatBackgroundStyle {
@@ -165,11 +167,7 @@ struct AppearanceView: View {
         let accent = hexColor(effectiveAccentHex)
         return VStack(spacing: OneDayMetrics.spacingSM) {
             HStack(spacing: OneDayMetrics.spacingS) {
-                appState.agentAvatarImage
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 28, height: 28)
-                    .clipShape(Circle())
+                AgentPresenceAvatar(diameter: 28, motion: .idle)
                 Text(appState.agentDisplayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
@@ -242,7 +240,7 @@ struct AppearanceView: View {
                 cornerRadius: OneDayMetrics.radiusPreview,
                 style: .continuous
             )
-            .strokeBorder(accent.opacity(0.45), lineWidth: 1)
+            .strokeBorder(Palette.hairline, lineWidth: 0.75)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("外观预览")
@@ -357,7 +355,7 @@ struct AppearanceView: View {
     // MARK: - 强调色
 
     private static let accentPresetNames = [
-        "蓝", "青", "绿", "粉", "橙", "紫", "红", "黄", "灰", "黑", "白",
+        "石墨", "钴蓝", "陶土", "松绿", "靛紫", "玫瑰棕",
     ]
 
     private var accentSection: some View {
@@ -470,9 +468,12 @@ struct AppearanceView: View {
             switch style {
             case .theme: return hexColor(theme.chatBackground(dark: dark))
             case .standard, .dots, .grid, .diagonal:
-                return dark ? Color(UIColor.systemBackground) : hexColor(0xFCFCFC)
-            case .mist: return hexColor(dark ? 0x111113 : 0xF0F0F2)
-            case .slate: return hexColor(dark ? 0x1A1A1E : 0xE6E6EA)
+                return dark ? Color(UIColor.systemBackground) : hexColor(0xFFFFFF)
+            case .warmPaper: return hexColor(dark ? 0x181715 : 0xFAF8F4)
+            case .mistBlue: return hexColor(dark ? 0x11161F : 0xF4F7FB)
+            case .sagePaper: return hexColor(dark ? 0x111713 : 0xF4F8F5)
+            case .mist: return hexColor(dark ? 0x141416 : 0xF2F3F5)
+            case .slate: return hexColor(dark ? 0x1B1C20 : 0xE8E9EC)
             case .wechatGray: return hexColor(dark ? 0x111113 : 0xEDEDED)
             case .gptGray: return hexColor(dark ? 0x1A1A1E : 0xF4F4F4)
             }

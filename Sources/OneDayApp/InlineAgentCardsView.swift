@@ -1,6 +1,7 @@
 import OneDayCore
 import OneDayDesign
 import SwiftUI
+import UIKit
 
 /// 对话内任务进度清单卡（Hermes v0.23.0 `todo` 工具的原生呈现）
 struct TodoChecklistCardView: View {
@@ -408,60 +409,102 @@ struct TerminalExecutionCardView: View {
     }
 }
 
-// MARK: - 对话内「云电脑操作实时卡」（带一键全屏接管入口）
+// MARK: - 对话内「浏览器接管卡」（工具卡路径，版式对齐预览卡）
 
 struct CloudComputerActionCardView: View {
     let card: CloudComputerActionCard
     let onTakeover: () -> Void
 
-    var body: some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            Image(systemName: "desktopcomputer")
-                .font(.system(size: 16, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Palette.tintOrangeInk)
-                .frame(width: 34, height: 34)
-                .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    @Environment(AppState.self) private var appState
+    @State private var store = BoxBridgeStore()
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(card.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                    if card.state == .running {
-                        ProgressView().controlSize(.mini)
-                    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Palette.tintOrange)
+                    Image(systemName: "globe")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.tintOrangeInk)
                 }
-                Text(card.detail)
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                .frame(width: 36, height: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("浏览器")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        if card.state == .running {
+                            ProgressView().controlSize(.mini)
+                        }
+                    }
+                    Text(card.state == .running ? "需要你完成" : card.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
             }
 
-            Spacer(minLength: 4)
+            ZStack {
+                Color(white: 0.09)
+                if let data = store.screenshot?.imageData,
+                   let image = UIImage(data: data) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                } else {
+                    VStack(spacing: 8) {
+                        if store.screenshotLoading {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: "desktopcomputer")
+                                .font(.system(size: 28, weight: .light))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                        }
+                        Text(card.detail)
+                            .font(.caption)
+                            .foregroundStyle(Color.white.opacity(0.75))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                    }
+                }
+            }
+            .frame(height: 180)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
+            }
 
             Button(action: onTakeover) {
-                HStack(spacing: 4) {
-                    Image(systemName: "hand.tap.fill")
-                        .font(.caption2.weight(.semibold))
-                    Text("接管")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Palette.primary, in: Capsule())
+                Text("接管")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(Palette.settingsBG, in: Capsule())
             }
             .buttonStyle(.odPressable)
         }
-        .padding(OneDayMetrics.spacingSM)
+        .padding(16)
         .background(
             Palette.surface,
-            in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.75)
+        }
+        .task {
+            await store.refreshStatus(appState: appState)
+            if store.status?.isRunning == true {
+                await store.refreshScreenshot(appState: appState)
+            }
         }
     }
 }

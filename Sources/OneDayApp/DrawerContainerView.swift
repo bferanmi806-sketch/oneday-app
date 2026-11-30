@@ -8,7 +8,7 @@ import UIKit
 /// 宿主根视图与四回调的全部造料——环境对象身份
 /// （AppState/ModelContext）＋locale 标识＋Reduce
 /// Motion＋当前选择页签。指纹不变即桥两侧产物必
-/// 同，整次 apply 可跳过。onOpenChannel 不入指纹
+/// 同，整次 apply 可跳过。
 /// （只写 ContentView 的 @State 身份存储、新旧闭
 /// 包写同一存储，见 §365.3）
 struct DrawerBridgeFingerprint: Equatable {
@@ -154,10 +154,6 @@ struct DrawerContainer<Content: View>: UIViewControllerRepresentable {
     /// 语义开合（ContentView 以 appState.drawer-
     /// Presented 喂入；本桥据此与容器对账）
     var presented: Bool
-    /// 抽屉频道行透传（0.36.29 沿用；2026-11-13 频
-    /// 道一期起带频道 id——平台频道与 Hermes 频道
-    /// 目的地不同，宿主按 id 分发）
-    var onOpenChannel: (String) -> Void
     @ViewBuilder var content: () -> Content
 
     func makeUIViewController(
@@ -227,8 +223,7 @@ struct DrawerContainer<Content: View>: UIViewControllerRepresentable {
                     width: width,
                     currentTab: selection,
                     onSelectTab: { selection = $0 },
-                    onClose: { controller.setDrawer(false, animated: true) },
-                    onOpenChannel: onOpenChannel
+                    onClose: { controller.setDrawer(false, animated: true) }
                 )
                 .environment(appState)
                 .environment(\.modelContext, modelContext)

@@ -10,37 +10,38 @@ struct EnvVarsView: View {
     @State private var errorMessage: String?
     @State private var isLoading = false
     @State private var showAdd = false
+    @State private var searchText = ""
 
     var body: some View {
         List {
             if !entries.isEmpty {
-                SettingsHeroCard(
-                    symbol: "key.fill",
-                    tint: .orange,
-                    title: "环境变量与密钥",
-                    subtitle: "密钥仅保存在你的服务端，App 本地不留存明文。",
-                    statusText: "已设 \(entries.filter(\.isSet).count) / \(entries.count)",
-                    statusTone: .healthy
-                )
-
-                ForEach(
-                    Array(entryGroups.enumerated()), id: \.element.label
-                ) { _, group in
+                if entryGroups.isEmpty {
                     Section {
-                        ForEach(group.items) { entry in
-                            NavigationLink {
-                                EnvVarDetailView(entry: entry) {
-                                    Task { await load() }
-                                }
-                            } label: {
-                                entryRow(entry)
-                            }
-                        }
-                    } header: {
-                        SettingsSectionHeader(group.label)
+                        Text("没有找到匹配「\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))」的凭证")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
                     }
                     .listRowBackground(Palette.surface)
-                    .listRowInsets(OneDayMetrics.settingsRowInsets)
+                } else {
+                    ForEach(
+                        Array(entryGroups.enumerated()), id: \.element.label
+                    ) { _, group in
+                        Section {
+                            ForEach(group.items) { entry in
+                                NavigationLink {
+                                    EnvVarDetailView(entry: entry) {
+                                        Task { await load() }
+                                    }
+                                } label: {
+                                    entryRow(entry)
+                                }
+                            }
+                        } header: {
+                            SettingsSectionHeader(group.label)
+                        }
+                        .listRowBackground(Palette.surface)
+                        .listRowInsets(OneDayMetrics.settingsRowInsets)
+                    }
                 }
             } else if let errorMessage {
                 Section {
@@ -53,7 +54,7 @@ struct EnvVarsView: View {
                 Section {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         ProgressView()
-                        Text("正在读取密钥…")
+                        Text("正在读取安全凭证…")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
@@ -65,7 +66,8 @@ struct EnvVarsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("服务器密钥")
+        .searchable(text: $searchText, prompt: Text("搜索凭证或密钥"))
+        .navigationTitle("安全凭证库")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -74,7 +76,7 @@ struct EnvVarsView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("新增环境变量")
+                .accessibilityLabel("新增安全凭证")
             }
         }
         .sheet(isPresented: $showAdd) {
@@ -86,9 +88,15 @@ struct EnvVarsView: View {
         .task { await load() }
     }
 
-    /// 类别分组（组内已设定在前的排序先行，再按类别归组）
+    /// 类别分组（支持关键词搜索，组内已设定在前的排序先行，再按类别归组）
     private var entryGroups: [(label: String, items: [EnvVarEntry])] {
-        let sorted = entries.sorted { $0.isSet && !$1.isSet }
+        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = needle.isEmpty ? entries : entries.filter { entry in
+            entry.key.lowercased().contains(needle)
+                || (entry.description?.lowercased().contains(needle) ?? false)
+                || (entry.category?.lowercased().contains(needle) ?? false)
+        }
+        let sorted = filtered.sorted { $0.isSet && !$1.isSet }
         return ServerLabels.grouped(sorted) { $0.category }
     }
 

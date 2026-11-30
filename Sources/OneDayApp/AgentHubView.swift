@@ -8,7 +8,7 @@ import SwiftUI
 /// §434（2026-11-24，用户亲裁）分格改注册表驱动
 /// ——写死枚举 HubSegment 整段退役，格集由 Core
 /// HubSegmentRegistry 按真回读输入裁决（工作/
-/// 审核/电脑/身份/邮箱五格登记，有真能力才长
+/// 审核/电脑/身份四格登记，有真能力才长
 /// 格），段 id/标题/图标单源在 HubSegmentID。
 /// 定时并入工作格作「预定任务」折叠节（HubLed-
 /// gerSection 内），审核格转正（HubAuditSec-
@@ -104,7 +104,7 @@ struct HubModelEntry {
 /// ChatView 须在 NavigationStack 内，zoom 转场挂
 /// 宿主侧；本视图自带内层 NavigationStack 承载格
 /// 内下钻的口径不变）；页头改居中 hero（覆盖
-/// §344 横排）；分格改注册表驱动五格（覆盖 §217
+/// §344 横排）；分格改注册表驱动（覆盖 §217
 /// 四段写死）；身份头下增「选择模型」入口（覆盖
 /// 结构归位包「段外模型行撤除」——本轮用户亲点
 /// 恢复为入口形态，点开仍是 §153 同一选择面、本
@@ -154,16 +154,14 @@ struct AgentHubView: View {
     /// 注册表初值输入：连通先行（枢纽开页即连通
     /// 语境，store 未就绪时内容区本就只显加载态）；
     /// Box 在位走钥匙串同步判（box.mcp.key，与
-    /// BoxMCPClient 同键同源）；邮件能力等待本页
-    /// /v1/capabilities 回读后才可用
+    /// BoxMCPClient 同键同源）
     static func initialSegmentInputs() -> HubSegmentInputs {
         HubSegmentInputs(
             connected: true,
             grantsReadbackOK: false,
             approvalsReadbackOK: true,
             boxConfigured:
-                KeychainStore.read(account: "box.mcp.key") != nil,
-            mailDataSourceAvailable: false
+                KeychainStore.read(account: "box.mcp.key") != nil
         )
     }
     /// 分享名片懒生成载荷：点分享按钮时才离屏渲染名片图
@@ -171,10 +169,10 @@ struct AgentHubView: View {
     @State private var shareSheetPayload: HubShareSheetPayload?
 
     /// 可见段（§434 注册表驱动）：格集＝注册表按
-    /// 当前输入的裁决（工作/审核/电脑/身份/邮箱
-    /// 按真能力生长），不再写死全集。初值输入下
-    /// 恒含锚格（工作/身份），回读刷新后审核/电
-    /// 脑格按活证长入
+    /// 当前输入的裁决（工作/审核/电脑/身份按真
+    /// 能力生长），不再写死全集。初值输入下恒含
+    /// 锚格（工作/身份），回读刷新后审核/电脑格
+    /// 按活证长入
     var availableSegments: [HubSegmentID] {
         HubSegmentRegistry.resolve(segmentInputs)
     }
@@ -273,8 +271,7 @@ struct AgentHubView: View {
             async let ledger: Void = appState.sharedLedgerStore()
                 .load(appState: appState)
             async let approval: Void = hubStore.loadApproval(force: true)
-            async let mailCapability: Void = loadMailCapability()
-            _ = await (initial, ledger, approval, mailCapability)
+            _ = await (initial, ledger, approval)
             refreshSegmentInputs()
             // §123（H2）：通知落点消费
             if let destination = appState.router.hubDestinationRequest {
@@ -339,23 +336,6 @@ struct AgentHubView: View {
         }
     }
 
-    /// Email segment is enabled only by the live gateway feature flag.
-    private func loadMailCapability() async {
-        guard !appState.isDemo,
-              let config = appState.config,
-              let apiKey = await appState.effectiveBearerToken(),
-              let capabilities = try? await appState.client.capabilities(
-                config: config, apiKey: apiKey
-              ) else { return }
-        var inputs = segmentInputs
-        inputs.mailDataSourceAvailable =
-            capabilities.featureFlag("mail_gateway") == true
-        segmentInputs = inputs
-        if !availableSegments.contains(segment) {
-            segment = availableSegments.first ?? .work
-        }
-    }
-
     private func content(_ store: AgentHubStore) -> some View {
         VStack(spacing: 0) {
             header(store)
@@ -365,6 +345,10 @@ struct AgentHubView: View {
             segmentPicker(store)
             segmentContent(store)
         }
+        // 中枢自绘 hero 页头——根段不许再挂系统
+        // navigationTitle（电脑格曾自设标题，
+        // 一切段页头就漂了）。下钻详情页自行 .visible。
+        .toolbar(.hidden, for: .navigationBar)
         .onChange(of: segment) { _, newSegment in
             Task { await loadSegment(newSegment, store: store) }
         }
@@ -422,8 +406,6 @@ struct AgentHubView: View {
             break // 电脑面自带盒桥轮询（面内 .task 驱动）
         case .identity:
             await store.loadIdentityIfNeeded()
-        case .mail:
-            break // 邮件段由自身 .task 读取服务端列表
         }
     }
 
@@ -657,14 +639,10 @@ struct AgentHubView: View {
             }
         } label: {
             ZStack(alignment: .bottomTrailing) {
-                appState.agentAvatarImage
-                    .resizable()
-                    .scaledToFill()
-                    .frame(
-                        width: OneDayMetrics.avatarHubHero,
-                        height: OneDayMetrics.avatarHubHero
-                    )
-                    .clipShape(Circle())
+                AgentPresenceAvatar(
+                    diameter: OneDayMetrics.avatarHubHero,
+                    motion: .idle
+                )
                     .overlay {
                         Circle().stroke(Palette.hairline, lineWidth: 0.5)
                     }
@@ -795,19 +773,19 @@ struct AgentHubView: View {
                 closeHub()
             })
         case .audit:
-            // 审核段（§434 转正）：授权账本＋审批记
-            // 录，数据在 AgentHubStore（grants 回读
-            // ＋决定账），本体 HubAuditSection
-            HubAuditSection(hubStore: store)
+            // 审核段：待确认工具审批＋配对待批＋近期
+            // 已决（说明卡不再当唯一内容）；点工具行
+            // 跳回对应对话
+            HubAuditSection(onOpenSession: { sessionID in
+                appState.router.pendingChatSessionID = sessionID
+                closeHub()
+            })
         case .computer:
-            // 电脑段：与应用格「浏览器」页共用同一
-            // 面 BrowserFaceView（云电脑真画面＋接
-            // 管，Simular Box 直连通道）
+            // 电脑段：桌面／文件／终端三页；页头仍
+            // 走中枢 hero，不另挂系统标题
             HubBrowserSection()
         case .identity:
             HubIdentitySection(store: store, modelEntry: modelEntry)
-        case .mail:
-            HubMailSection()
         }
     }
 }

@@ -140,8 +140,8 @@ final class OBBundleStructureTests: XCTestCase {
             )
         }
         // 欢迎面双出口在场（主路连接＋备路部署了解）
-        XCTAssertTrue(connect.contains("连接已有服务器"))
-        XCTAssertTrue(connect.contains("还没有服务器？了解部署"))
+        XCTAssertTrue(connect.contains("连接我的 Hermes"))
+        XCTAssertTrue(connect.contains("还没有部署 Hermes？查看官方指南"))
     }
 
     // MARK: - 178/OB-I3 失败常驻

@@ -51,13 +51,36 @@ public enum TraceEchoPolicy {
         }
     }
 
+    /// 基建同步噪声：头像/身份仓 preset 对账失败等——
+    /// 用户没下这道令，对话里堆「presetId 不在目录」
+    /// 是实现泄漏。大厂口径：身份同步失败进诊断面，
+    /// 不进主时间线「做了 N 件事」。
+    public static func isInfrastructureNoise(
+        _ trace: BridgeTrace
+    ) -> Bool {
+        let action = trace.action.lowercased()
+        let label = trace.target.label.lowercased()
+        let blob = "\(trace.error ?? "") \(trace.result ?? "")"
+            .lowercased()
+        let avatarish = action.contains("avatar")
+            || action.contains("identity")
+            || label.contains("预置头像")
+            || label.contains("头像")
+        let catalogMiss = blob.contains("presetid")
+            || blob.contains("preset_id")
+            || blob.contains("不在目录")
+        return avatarish && (catalogMiss || trace.isFailed)
+    }
+
     public static func cards(
         traces: [BridgeTrace],
         isMainThread: Bool,
         currentServerSessionID: String?,
         limit: Int = defaultLimit
     ) -> [BridgeTrace] {
-        let filtered = traces.filter { !isReadOnlyNoise($0) }
+        let filtered = traces.filter {
+            !isReadOnlyNoise($0) && !isInfrastructureNoise($0)
+        }
         let scoped: [BridgeTrace]
         if isMainThread {
             scoped = filtered

@@ -43,6 +43,7 @@ struct ModelSettingsView: View {
     /// 道，隐藏前弹后果确认（B6 收编口径）；内置组
     /// 的恢复在本页、隐藏动作在选择面长按
     @State private var pendingHideGateway = false
+    @State private var toast: AppToast?
 
     private static let providersFoldKey = "settings.providers"
 
@@ -88,27 +89,19 @@ struct ModelSettingsView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "cpu.fill",
-                tint: Palette.primary,
-                title: "模型与服务商",
-                subtitle: "统一管理默认模型、自定义接口服务商与多用途辅助模型。",
-                statusText: defaultRowValue,
-                statusTone: (store.defaultAssignment?.model ?? store.currentModel) != nil ? .healthy : .warning
-            )
             defaultSection
             providersSection
             auxSection
+            if store.isLoading, store.userProviders.isEmpty,
+               store.defaultAssignment == nil {
+                Section {
+                    ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
+                }
+                .listRowBackground(Color.clear)
+            }
             if let errorMessage = store.errorMessage {
                 Section {
                     InlineError(errorMessage)
-                }
-            }
-            if let notice = store.notice {
-                Section {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
                 }
             }
         }
@@ -118,6 +111,14 @@ struct ModelSettingsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("模型与服务商")
         .navigationBarTitleDisplayMode(.inline)
+        .appToast($toast)
+        .onChange(of: store.notice) { _, notice in
+            guard let notice else { return }
+            let isError =
+                notice.contains("失败") || notice.contains("没能")
+            toast = isError ? .error(notice) : .info(notice)
+            store.notice = nil
+        }
         .refreshable { await store.load(appState: appState, forceCatalog: true) }
         .task { await store.load(appState: appState) }
         .sheet(isPresented: $showProviderEditor) {
@@ -326,14 +327,12 @@ struct ModelSettingsView: View {
 
     private var providersSection: some View {
         Section {
-            // §158 折叠头行：List 段头是系统样式不可
-            // 点，折叠落在段内首行（标题＋计数＋
-            // chevron，整行 ≥44 可点，VO 值报展开态）
             CollapsibleSectionHeader(
-                title: L10n.string("服务商"),
+                title: L10n.string("全部服务商"),
                 isCollapsed: providersFolded,
                 titleFont: .body,
                 onToggle: {
+                    Haptics.selection()
                     withAnimation(
                         MotionTokens.resolved(
                             MotionTokens.sectionCollapse, reduceMotion: reduceMotion
@@ -384,6 +383,15 @@ struct ModelSettingsView: View {
                             isDefaultOwner: store.defaultAssignment?.owner
                                 == .named(entry.name)
                         )
+                    }
+                    .swipeActions(
+                        edge: .trailing, allowsFullSwipe: false
+                    ) {
+                        Button(role: .destructive) {
+                            pendingDeleteProvider = entry
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
                     }
                 }
                 Button {

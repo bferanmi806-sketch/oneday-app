@@ -93,10 +93,12 @@ protocol HermesClientProtocol: Sendable {
     /// GET /v1/runs/{id}/events：结构化事件流（可按
     /// lastSeq 重挂回放）。流自然结束/断开只 finish
     /// 不抛错——「没看到终态」与「轮次失败」是两回
-    /// 事，定性归状态机＋status/transcript 对账
+    /// 事，定性归状态机＋status/transcript 对账。
+    /// onEnd 报告缓冲 404／正常收尾／断线，供对账换快照。
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
-        lastSeq: Int
+        lastSeq: Int,
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)?
     ) -> AsyncStream<RunEventEnvelope>
     /// POST /v1/runs/{id}/stop：真取消（服务端对本
     /// run 的 agent 发 hard interrupt，终态 cance-
@@ -707,12 +709,19 @@ protocol HermesClientProtocol: Sendable {
     // MARK: 待批聚合与只读探针（部署包批 2；DESIGN §357 连接自检）
 
     /// GET /v1/approvals（Bearer）：跨会话待批聚合
-    /// ——待批计数＋账本降级旗（部署包 1.2.0）；投
-    /// 影模块不可用回 503 approval_projection_
+    /// ——待批计数＋账本降级旗＋逐条记录（部署包）；
+    /// 投影模块不可用回 503 approval_projection_
     /// unavailable，连码上行供呈现层分型
     func listApprovals(
         config: ServerConfig, apiKey: String
     ) async throws -> ApprovalsListResponse
+    /// POST /v1/approvals/{request_id} {choice, reason?}：
+    /// 跨会话执行批准裁决（中枢审核段用；对话内仍走
+    /// /v1/runs/{id}/approval）
+    func resolveApproval(
+        config: ServerConfig, apiKey: String,
+        requestID: String, choice: String, reason: String?
+    ) async throws
     /// 只读路由探针（连接自检专用）：GET 指定路径，
     /// 只回状态码＋服务端错误码、永不抛错——传输失
     /// 败回 nil（呈现层据此显「未探」，不下结论）。
@@ -1790,70 +1799,6 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         )
     }
 
-    func mailMessages(
-        config: ServerConfig, apiKey: String, limit: Int = 50,
-        offset: Int = 0
-    ) async throws -> MailMessagesResponse {
-        try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/messages?limit=\(limit)&offset=\(offset)",
-            endpoint: L10n.string("邮件列表")
-        )
-    }
-
-    func mailMessage(
-        config: ServerConfig, apiKey: String, accountID: String,
-        folder: String, uid: Int
-    ) async throws -> MailMessage {
-        let pathComponentCharacters = CharacterSet.alphanumerics.union(
-            CharacterSet(charactersIn: "-._~")
-        )
-        let account = accountID.addingPercentEncoding(
-            withAllowedCharacters: pathComponentCharacters
-        ) ?? accountID
-        let mailbox = folder.addingPercentEncoding(
-            withAllowedCharacters: pathComponentCharacters
-        ) ?? folder
-        return try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/messages/\(account)/\(mailbox)/\(uid)",
-            endpoint: L10n.string("邮件详情")
-        )
-    }
-
-    func mailDrafts(
-        config: ServerConfig, apiKey: String
-    ) async throws -> MailDraftsResponse {
-        try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/drafts",
-            endpoint: L10n.string("草稿列表")
-        )
-    }
-
-    func createMailDraft(
-        config: ServerConfig, apiKey: String, request: CreateDraftRequest
-    ) async throws -> MailDraft {
-        try await bearerPostJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/drafts",
-            body: request,
-            endpoint: L10n.string("创建草稿")
-        )
-    }
-
-    func sendMailDraft(
-        config: ServerConfig, apiKey: String, draftID: String,
-        request: SendDraftRequest
-    ) async throws {
-        let _: EmptyResponse = try await bearerPostJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/mail/drafts/\(draftID)/send",
-            body: request,
-            endpoint: L10n.string("发送邮件")
-        )
-    }
-
     func settingsRegistry(
         config: ServerConfig, apiKey: String
     ) async throws -> SettingsRegistryResponse {
@@ -2119,9 +2064,27 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             )
         }
         do {
-            return try decoder.decode(
+            var decoded = try decoder.decode(
                 RunStatusResponse.self, from: data
             )
+            if decoded.status == .waitingForApproval,
+               decoded.approvalRequestID == nil,
+               let object = try? JSONSerialization.jsonObject(with: data),
+               let recovered = Self.recoverApprovalPrompt(from: object) {
+                decoded = RunStatusResponse(
+                    runID: decoded.runID,
+                    status: decoded.status,
+                    output: decoded.output,
+                    error: decoded.error,
+                    sessionID: decoded.sessionID,
+                    approvalRequestID: recovered.requestID,
+                    approvalCommand: recovered.command,
+                    approvalDescription: recovered.description,
+                    approvalChoices: recovered.choices,
+                    approvalExecutionGeneration: recovered.executionGeneration
+                )
+            }
+            return decoded
         } catch {
             throw HermesError.decodingFailed(
                 endpoint: L10n.string("生成状态接口")
@@ -2129,12 +2092,122 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         }
     }
 
+    private static func recoverApprovalPrompt(
+        from root: Any
+    ) -> (requestID: String?, command: String?, description: String?, choices: [String]?, executionGeneration: Int?)? {
+        let requestID = findString(
+            in: root,
+            keys: ["request_id", "approval_request_id", "pending_request_id", "prompt_id", "approval_id", "id"]
+        )
+        let command = findString(
+            in: root,
+            keys: ["command", "cmd"]
+        )
+        let description = findString(
+            in: root,
+            keys: ["description", "reason", "prompt", "message"]
+        )
+        let choices = findStringArray(
+            in: root,
+            keys: ["choices", "allowed_choices", "options"]
+        )
+        let executionGeneration = findInt(
+            in: root,
+            keys: ["execution_generation", "generation"]
+        )
+        if requestID == nil && choices == nil && executionGeneration == nil {
+            return nil
+        }
+        return (requestID, command, description, choices, executionGeneration)
+    }
+
+    private static func findString(in node: Any, keys: [String]) -> String? {
+        if let dict = node as? [String: Any] {
+            for key in keys {
+                if let value = dict[key] as? String, !value.isEmpty {
+                    return value
+                }
+            }
+            for value in dict.values {
+                if let hit = findString(in: value, keys: keys) {
+                    return hit
+                }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let hit = findString(in: value, keys: keys) {
+                    return hit
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func findStringArray(in node: Any, keys: [String]) -> [String]? {
+        if let dict = node as? [String: Any] {
+            for key in keys {
+                if let values = dict[key] as? [String], !values.isEmpty {
+                    return values
+                }
+                if let values = dict[key] as? [Any] {
+                    let strings = values.compactMap { $0 as? String }
+                    if !strings.isEmpty {
+                        return strings
+                    }
+                }
+            }
+            for value in dict.values {
+                if let hit = findStringArray(in: value, keys: keys) {
+                    return hit
+                }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let hit = findStringArray(in: value, keys: keys) {
+                    return hit
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func findInt(in node: Any, keys: [String]) -> Int? {
+        if let dict = node as? [String: Any] {
+            for key in keys {
+                if let value = dict[key] as? Int {
+                    return value
+                }
+                if let value = dict[key] as? NSNumber {
+                    return value.intValue
+                }
+                if let value = dict[key] as? String, let parsed = Int(value) {
+                    return parsed
+                }
+            }
+            for value in dict.values {
+                if let hit = findInt(in: value, keys: keys) {
+                    return hit
+                }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let hit = findInt(in: value, keys: keys) {
+                    return hit
+                }
+            }
+        }
+        return nil
+    }
+
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
-        lastSeq: Int
+        lastSeq: Int,
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)? = nil
     ) -> AsyncStream<RunEventEnvelope> {
         AsyncStream { continuation in
             let task = Task {
+                var endReason = RunEventsEndReason.disconnected
+                defer { onEnd?(endReason) }
                 do {
                     var request = URLRequest(
                         url: config.endpoint(
@@ -2164,27 +2237,30 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
                     )
                     guard let http = response as? HTTPURLResponse,
                           http.statusCode == 200 else {
-                        // 404（缓冲已扫/记录过期）等一律静
-                        // 默收尾：定性归状态轮询与 trans-
-                        // cript 对账，不在此抛错
+                        // 404＝缓冲已扫：明确告知上层改走
+                        // 状态／transcript 快照，勿空转重挂
+                        endReason = .bufferUnavailable
                         continuation.finish()
                         return
                     }
                     var parser = RunEventParser()
                     #if canImport(EventSource)
-                    // #22 真切流：/v1/runs/{id}/events 同步切换 RFC 8895 EventSource 字节流解析
+                    // #22 真切流：/v1/runs/{id}/events 走 RFC 8895 EventSource。
+                    // 事件名在 JSON data.event 内（非 SSE event: 行）；
+                    // 必须 yield consume(data:) 的返回值——旧写法把
+                    // data 行结果丢弃、再用空行 dispatch，导致整路
+                    // tool.started / message.delta 全灭，胶囊卡在
+                    // 「正在处理」、终端卡只能落定后攒批发。
                     for try await sse in bytes.events {
                         if Task.isCancelled { break }
-                        if let id = sse.id, !id.isEmpty {
-                            _ = parser.consume(line: "id: \(id)")
+                        let payload = sse.data
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !payload.isEmpty, payload != "[DONE]" else {
+                            continue
                         }
-                        if let eventName = sse.event, !eventName.isEmpty {
-                            _ = parser.consume(line: "event: \(eventName)")
-                        }
-                        for dataLine in sse.data.split(separator: "\n", omittingEmptySubsequences: false) {
-                            _ = parser.consume(line: "data: \(dataLine)")
-                        }
-                        if let envelope = parser.consume(line: "") {
+                        if let envelope = parser.consume(
+                            line: "data: \(payload)"
+                        ) {
                             continuation.yield(envelope)
                         }
                     }
@@ -2196,11 +2272,13 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
                         }
                     }
                     #endif
+                    endReason = .liveEnded
                     continuation.finish()
                 } catch {
                     // 流断（切后台被掐/网络抖动）只收尾：
                     // 状态机据「未见终态」进结果未知，绝
                     // 不在此映射成网络错误（0.31.0 铁律）
+                    endReason = .disconnected
                     continuation.finish()
                 }
             }
@@ -2256,13 +2334,14 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         config: ServerConfig, apiKey: String, runID: String,
         requestID: String?, choice: String, executionGeneration: Int?
     ) async throws {
-        var payload: [String: Any] = ["choice": choice]
-        if let requestID, !requestID.isEmpty {
-            payload["request_id"] = requestID
-        }
-        if let executionGeneration {
-            payload["execution_generation"] = executionGeneration
-        }
+        // authority 路径要求 body 键集合严格等于
+        // {request_id, execution_generation, choice}，因此这两键
+        // 必须始终带上（未知时显式 null；有值时再填实值）。
+        var payload: [String: Any] = [
+            "choice": choice,
+            "request_id": requestID ?? NSNull(),
+            "execution_generation": executionGeneration ?? NSNull(),
+        ]
         var request = URLRequest(url: config.endpoint("/v1/runs/\(runID)/approval"))
         request.httpMethod = "POST"
         request.timeoutInterval = 30

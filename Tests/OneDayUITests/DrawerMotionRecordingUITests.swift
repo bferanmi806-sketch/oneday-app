@@ -16,7 +16,7 @@ final class DrawerMotionRecordingUITests: XCTestCase {
         let openButton = app.buttons["drawer.open"]
         XCTAssertTrue(
             openButton.waitForExistence(timeout: 20), "生产抽屉入口未出现")
-        let row = app.buttons["drawer.row.channel.hermes"]
+        let row = app.buttons["旁聊"]
         let strip = app.windows.firstMatch.coordinate(
             withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
         for round in 1...3 {

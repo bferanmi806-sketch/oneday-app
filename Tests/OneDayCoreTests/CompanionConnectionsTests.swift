@@ -290,4 +290,30 @@ final class CompanionConnectionsTests: XCTestCase {
         ]).placeholderText)
         XCTAssertNotNil(GatewayChannelsFace.ready([]).placeholderText)
     }
+
+    // MARK: - 内网穿透配对命令占位符改写
+
+    func testReverseNodePairingResolvesServerPlaceholder() {
+        let raw = """
+        curl -fsSL 'https://<你的服务器域名>/v1/front/agent-install.sh?node=reverse_node-1&token=odn_x' | ONEDAY_SERVER='https://<你的服务器域名>' ONEDAY_NODE_ID='reverse_node-1' ONEDAY_NODE_TOKEN='odn_x' sh
+        """
+        let pairing = ReverseNodePairing(
+            linuxCommand: raw, windowsCommand: raw, recommendedCommand: raw
+        )
+        XCTAssertTrue(pairing.stillHasUnresolvedPlaceholder)
+
+        let resolved = pairing.resolved(serverBase: "https://hermes.example.com")
+        XCTAssertFalse(resolved.stillHasUnresolvedPlaceholder)
+        XCTAssertFalse(resolved.recommendedCommand.contains("<你的服务器域名>"))
+        XCTAssertTrue(
+            resolved.recommendedCommand.contains(
+                "https://hermes.example.com/v1/front/agent-install.sh"
+            )
+        )
+        XCTAssertTrue(
+            resolved.recommendedCommand.contains(
+                "ONEDAY_SERVER='https://hermes.example.com'"
+            )
+        )
+    }
 }

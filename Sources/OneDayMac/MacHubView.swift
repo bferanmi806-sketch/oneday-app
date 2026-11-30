@@ -116,7 +116,6 @@ struct MacHubDetailView: View {
         case .audit: MacHubAuditView()
         case .computer: MacHubComputerView(store: store)
         case .identity: MacHubIdentityView(store: store)
-        case .mail: MacHubMailView(store: store)
         case .profiles: MacHubProfilesView(store: store)
         case .memory: MacHubMemoryView(store: store)
         case .skills: MacHubSkillsView(store: store)

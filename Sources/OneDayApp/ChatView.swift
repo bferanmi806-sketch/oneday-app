@@ -6,6 +6,7 @@ import QuickLook
 import PhotosUI
 import SwiftData
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct ChatView: View {
@@ -25,6 +26,8 @@ struct ChatView: View {
     /// 0.6.0 的 onOpenActivity 切格注入自此退役）
     @State var showHub = false
     @State var showPendingApprovalSheet = false
+    /// 云电脑全屏接管（实时流 / 免登直控）；对话卡与预览入口共用
+    @State var activeCloudTakeover: CloudComputerTarget?
     @State var showQuickProfilesSheet = false
     @State var showQuickConnectorsSheet = false
     @State var showContextMeterSheet = false
@@ -895,7 +898,18 @@ struct ChatView: View {
 
     /// 助手当前活动状态短语（状态行用）：按优先级判定当前状态，
     /// 返回人话短语；nil＝空闲或由其他机制（needsApproval）呈现
+    /// 只在本轮真在飞时出词——落定后相位偶发残留
+    /// `.generating` 不得继续顶着「正在回复」
     var assistantActivityStatus: String? {
+        // 会话级忙碌：其他会话在飞不污染当前会话状态行
+        if let active = activeRunThreadID,
+           active != currentThread?.id {
+            return nil
+        }
+        let inFlight = isDrivingRun
+            || isStreaming
+            || activeRunThreadID == currentThread?.id
+        guard inFlight else { return nil }
         // 1. 工具执行中（最高优先级）
         if let phrase = appState.liveActivityPhrase {
             return phrase
@@ -910,7 +924,7 @@ struct ChatView: View {
         }
         // 4. 生成中
         if case .generating(stopping: false) = runMachine.phase {
-            return "正在回复"
+            return "回复中"
         }
         // 5. 提交中
         if case .submitting = runMachine.phase {
@@ -1136,6 +1150,15 @@ struct ChatView: View {
             PendingApprovalSheetView(store: appState.sharedHubStore())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $activeCloudTakeover) { target in
+            CloudComputerTakeoverSheet(
+                target: target,
+                onHandBackWithContext: { summary in
+                    input = summary
+                    send()
+                }
+            )
         }
 
         .sheet(isPresented: $showQuickProfilesSheet, onDismiss: {
@@ -1995,12 +2018,25 @@ struct ChatView: View {
         // 外无点达入口，与真机截图合）；与待批同点同
         // 静默口径，拉取失败保留旧卡（见 refreshEcho-
         // Traces 注）
+        .onChange(of: appState.liveActivityPhrase) { _, phrase in
+            // P0-3：胶囊短词同步灵动岛／锁屏
+            guard let phrase, !phrase.isEmpty else { return }
+            Task {
+                await RunLiveActivityCenter.shared.update(
+                    statusPhrase: phrase
+                )
+            }
+        }
         .onChange(of: isStreaming) { wasStreaming, nowStreaming in
             if !wasStreaming && nowStreaming {
                 // §385（总表 163）：流式上升沿——实时
-                // 活动切「生成中」阶段
+                // 活动切「生成中」阶段，并带上当前短词
+                let phrase = appState.liveActivityPhrase ?? "处理中"
                 Task {
-                    await RunLiveActivityCenter.shared.update(phase: .generating)
+                    await RunLiveActivityCenter.shared.update(
+                        phase: .generating,
+                        statusPhrase: phrase
+                    )
                 }
             }
             if wasStreaming && !nowStreaming {
@@ -2335,20 +2371,32 @@ struct ChatView: View {
                 }
                 return nil
             }(),
-            liveRunDockVisible: (isStreaming || activeRunThreadID != nil)
-                && (!liveToolCards.isEmpty || activeRunApproval != nil || activeRunClarify != nil),
+            // 直播舱：只在有「必须动手」的内容时出现——
+            // 审批 / 澄清 / 分身·待办卡 / 待发队列。
+            // 「回复中」归顶栏胶囊；停止归发送键变形；
+            // 后台 CLI 步骤不再占输入框上方（大厂口径）。
+            liveRunDockVisible: (
+                activeRunThreadID == nil
+                    || activeRunThreadID == currentThread?.id
+            )
+                && (isStreaming || activeRunThreadID == currentThread?.id)
+                && (activeRunApproval != nil
+                    || activeRunClarify != nil
+                    || !userFacingLiveToolCards.isEmpty
+                    || !queuedFollowUpMessages.isEmpty),
             liveRunDockView: {
-                guard (isStreaming || activeRunThreadID != nil),
-                      (!liveToolCards.isEmpty || activeRunApproval != nil || activeRunClarify != nil) else { return nil }
+                guard activeRunThreadID == nil
+                    || activeRunThreadID == currentThread?.id,
+                      (isStreaming || activeRunThreadID == currentThread?.id),
+                      (activeRunApproval != nil
+                        || activeRunClarify != nil
+                        || !userFacingLiveToolCards.isEmpty
+                        || !queuedFollowUpMessages.isEmpty) else { return nil }
                 let activeRunID = (activeRunThreadID ?? currentThread?.id)
                     .flatMap { appState.runLedger.entry(forThreadID: $0)?.runID }
-                let phrase = appState.liveActivityPhrase
-                    ?? assistantActivityStatus
-                    ?? "Hermes 正在执行任务…"
                 return AnyView(
                     ChatLiveRunDockView(
-                        activityPhrase: phrase,
-                        liveToolCards: liveToolCards,
+                        liveToolCards: userFacingLiveToolCards,
                         canSteer: activeRunID != nil,
                         pendingApproval: activeRunApproval,
                         pendingClarify: activeRunClarify,
@@ -2375,7 +2423,6 @@ struct ChatView: View {
                                 )
                             }
                         },
-                        onStop: { requestRunStop() },
                         queuedMessages: queuedFollowUpMessages,
                         onQueueMessage: { text in
                             queuedFollowUpMessages.append(text)
@@ -2472,6 +2519,9 @@ struct ChatView: View {
     /// 巨链上只留一行调用——闭包内联百行语句曾
     /// 令类型检查器在链上超时，CI 实证 2026-11-20）
     func handleChatAppear() {
+        // 进对话即跟一次身份名（AI 可能已在工作区改
+        // 过 SOUL／IDENTITY，胶囊不能还挂旧名）
+        Task { await appState.refreshIdentitySurfaces(force: true) }
         // H2-a：进对话页刷新朗读可用性（节流在播
         // 放器内；拉不到保持未知、菜单先按未确认
         // 处理，不造假）
@@ -3222,12 +3272,12 @@ struct ChatView: View {
             baseRevision.addText("\(path):\(code)")
         }
         if entry.role != "user", entry.traceKey == nil, entry.echoKey == nil {
-            let deliveryIDs = EntryScanMemo.scans(
+            let assistantScans = EntryScanMemo.scans(
                 entryID: entry.id,
                 content: entry.content,
                 remoteImagePaths: entry.remoteImagePaths
-            ).delivery.deliveryIDs
-            for deliveryID in deliveryIDs {
+            )
+            for deliveryID in assistantScans.delivery.deliveryIDs {
                 switch deliveryStore.metaResult(for: deliveryID) {
                 case .loaded(let meta):
                     baseRevision.addText("dlv:\(deliveryID):\(meta.status.rawValue):\(meta.kind):\(meta.path)")
@@ -3237,6 +3287,23 @@ struct ChatView: View {
                     baseRevision.addText("dlv:\(deliveryID):err:\(message)")
                 case nil:
                     baseRevision.addText("dlv:\(deliveryID):-")
+                }
+            }
+            // 凭据请求号拉回状态折入修订——404/失败后
+            // 行高从 pending 虚高收回，消中间留白
+            _ = VaultRequestStatusStore.shared.revision
+            for vreqID in assistantScans.vaultRequest.requestIDs {
+                switch VaultRequestStatusStore.shared.result(for: vreqID) {
+                case .loaded(let block):
+                    baseRevision.addText(
+                        "vreq:\(vreqID):\(block.status):\(block.fields.count)"
+                    )
+                case .missing:
+                    baseRevision.addText("vreq:\(vreqID):nf")
+                case .failed:
+                    baseRevision.addText("vreq:\(vreqID):err")
+                case nil:
+                    baseRevision.addText("vreq:\(vreqID):-")
                 }
             }
         }
@@ -4001,9 +4068,14 @@ struct ChatView: View {
         composer: ChatNativeRowHeightComposer
     ) -> ChatNativeRow? {
         guard streamPresentationArmed,
-              !livePublishedText.isEmpty,
-              livePartialEntryIDs.isEmpty
+              !livePublishedText.isEmpty
         else { return nil }
+        // 打开段若已落成半截助理条目（断线落盘/恢
+        // 复），由 noteStreamPublish 原位改写，不叠
+        // 直播行；封段晋级后的新打开段仍走本行
+        if hasPersistedOpenAssistantPartial() {
+            return nil
+        }
         let text = livePublishedText
         var revision = ChatNativeRowRevision()
         revision.addText(text)
@@ -4021,6 +4093,36 @@ struct ChatView: View {
                 AnyView(liveStreamingContent(text: text))
             }
         )
+    }
+
+    /// 半截名单里助理条是否多于已封段数＝打开段
+    /// 也已落盘（否则只是封段晋级，打开段仍走直播）
+    func hasPersistedOpenAssistantPartial() -> Bool {
+        guard let thread = currentThread else { return false }
+        let assistantPartials = thread.entries.filter {
+            livePartialEntryIDs.contains($0.id)
+                && $0.role == "assistant"
+        }
+        return assistantPartials.count
+            > streamAssembler.sealedSegments.count
+    }
+
+    /// 断线恢复：打开段半截条目原位追写正文
+    func updateOpenAssistantPartialIfNeeded(
+        text: String
+    ) {
+        guard hasPersistedOpenAssistantPartial(),
+              let thread = currentThread else { return }
+        let assistantPartials = thread.entries
+            .filter {
+                livePartialEntryIDs.contains($0.id)
+                    && $0.role == "assistant"
+            }
+            .sorted { $0.createdAt < $1.createdAt }
+        guard let open = assistantPartials.last,
+              open.content != text else { return }
+        open.content = text
+        try? modelContext.save()
     }
 
     /// 本轮流式行键：账本在席取本轮用户条目 id
@@ -4079,15 +4181,17 @@ struct ChatView: View {
         else { return }
         livePublishedText = snapshot
         livePublishGeneration += 1
+        updateOpenAssistantPartialIfNeeded(text: snapshot)
     }
 
-    /// 增量到达拍：装配器最新全文喂发布门、到
-    /// 拍即上屏（首拍直发＝首字延迟 ≤1 拍）
+    /// 增量到达拍：只喂当前打开段（封存段已落成
+    /// 独立泡），到拍即上屏——跨工具后新段从空起
+    /// 步，不再把前段拼回同一直播泡
     func offerStreamPublish() {
         guard streamPresentationArmed else { return }
         noteStreamPublish(
             streamPublishGate.offer(
-                streamAssembler.mergedFullText,
+                streamAssembler.currentFullText,
                 now: Date().timeIntervalSince1970
             )
         )
@@ -4624,14 +4728,31 @@ struct ChatView: View {
         }
     }
 
+    /// 对话流内仅保留「要用户动手」的结构化卡。
+    /// CLI / 代码执行是后台工具，大厂口径（§449.9、
+    /// OpenBot 活动行）只进页头胶囊活动短语，不铺
+    /// 满时间线——否则就是「攒一堆终端卡再发」。
     func isInlineInteractiveToolCard(_ entry: ChatEntry) -> Bool {
         guard let card = entry.toolCard else { return false }
-        return TodoChecklistParser.parse(from: card) != nil
+        return Self.isUserFacingInteractiveToolCard(card)
+    }
+
+    static func isUserFacingInteractiveToolCard(_ card: ToolCard) -> Bool {
+        TodoChecklistParser.parse(from: card) != nil
             || ClarifyPromptParser.parse(from: card) != nil
             || SubagentDelegationParser.parse(from: card) != nil
-            || TerminalExecutionParser.parse(from: card) != nil
-            || CodeExecutionParser.parse(from: card) != nil
+            || CloudComputerActionParser.parse(from: card) != nil
             || MCPElicitationParser.parse(from: card) != nil
+    }
+
+    /// 直播舱只挂需要用户看/点的卡；terminal/code 不进舱
+    var userFacingLiveToolCards: [ToolCard] {
+        liveToolCards.filter(Self.isUserFacingInteractiveToolCard)
+    }
+
+    /// 后台步骤（终端／代码等）→ 折叠卡，不进主时间线
+    var backgroundLiveToolCards: [ToolCard] {
+        liveToolCards.filter { !Self.isUserFacingInteractiveToolCard($0) }
     }
 
     var currentThreadAnchoredIDs: Set<String> {
@@ -4642,11 +4763,30 @@ struct ChatView: View {
     }
 
     func isHiddenReadOnlyTraceEntry(_ entry: ChatEntry) -> Bool {
-        guard let snapshot = entry.traceEcho, !snapshot.isFailed else {
-            return false
+        let snapshot = entry.traceEcho
+        let headline = snapshot?.headline ?? entry.content
+        let outcome = snapshot?.outcome ?? ""
+        let label = snapshot?.targetLabel ?? ""
+        let blob = "\(headline)\n\(outcome)\n\(label)\n\(entry.content)"
+
+        // 头像仓 / preset 目录对账：成败都不进时间线
+        // （存量「做了 N 件事」里那堆 yiriban-* 即此类）
+        if blob.contains("预置头像")
+            || blob.localizedCaseInsensitiveContains("presetId")
+            || blob.localizedCaseInsensitiveContains("preset_id")
+            || (blob.contains("不在目录")
+                && (blob.contains("头像")
+                    || blob.localizedCaseInsensitiveContains("avatar"))) {
+            return true
         }
-        let headline = snapshot.headline
-        let outcome = snapshot.outcome
+        // 未登记动作回落「做了一件事」：无用人话，聊天
+        // 时间线不该堆基建对账。登记过的失败（如建旁聊）
+        // 仍有专属短句，不受此条影响。
+        if headline.contains("做了一件事") {
+            return true
+        }
+
+        guard let snapshot, !snapshot.isFailed else { return false }
         return headline.contains("查看了目标列表")
             || outcome.contains("资源库")
             || headline.contains("检查了资源库")
@@ -4770,10 +4910,17 @@ struct ChatView: View {
         /// D3/D2 乐观隐藏集戳（DESIGN §352）：与
         /// key 并列比对，隐藏集变化即计划失效
         var hiddenStamp: Set<UUID> = []
+        /// 时间线工具过滤代数：terminal/code 退出
+        /// 主对话后必须抬一代，否则旧缓存仍把 CLI
+        /// 卡喂进 nativeRows
+        var toolFilterGeneration: Int = 0
         var dividers: [UUID: String] = [:]
         var items: [EntryRenderItem] = []
         var sources: [UUID: [MessageSource]] = [:]
     }
+
+    /// 与 isUserFacingInteractiveToolCard / 回响噪声隐藏同步抬升
+    private static let timelineToolFilterGeneration = 4
 
     /// 本帧渲染计划：先按键查缓存，未命中才走全量
     /// （sortedEntries 排序＋timelineDividers＋entry-
@@ -4799,7 +4946,9 @@ struct ChatView: View {
             dayStamp: Calendar.current.startOfDay(for: Date())
         )
         if renderPlanCache.key == key,
-           renderPlanCache.hiddenStamp == rewindHiddenEntryIDs {
+           renderPlanCache.hiddenStamp == rewindHiddenEntryIDs,
+           renderPlanCache.toolFilterGeneration
+               == Self.timelineToolFilterGeneration {
             return (
                 renderPlanCache.dividers, renderPlanCache.items,
                 renderPlanCache.sources
@@ -4848,6 +4997,8 @@ struct ChatView: View {
         }
         renderPlanCache.key = key
         renderPlanCache.hiddenStamp = rewindHiddenEntryIDs
+        renderPlanCache.toolFilterGeneration =
+            Self.timelineToolFilterGeneration
         renderPlanCache.dividers = dividers
         renderPlanCache.items = items
         renderPlanCache.sources = sources
@@ -5587,9 +5738,8 @@ struct ChatView: View {
             // 是 App 按真源落的事实记录，见 GoalEcho）
             echoRow(entry)
         } else if let card = entry.toolCard {
-            // 普通工具调用归页头胶囊活动行；Hermes v0.23.0 原生
-            // 结构化交互卡片（todo 任务进度 / clarify 澄清选项 /
-            // 分身委派 / CLI 终端执行 / 云电脑操作）直接在对话流渲染原生卡片
+            // 普通工具（含 CLI / 代码执行）归页头胶囊；
+            // 对话流只渲染要用户动手的结构化卡
             if let todoItems = TodoChecklistParser.parse(from: card) {
                 TodoChecklistCardView(items: todoItems)
             } else if let clarifyPrompt = ClarifyPromptParser.parse(from: card) {
@@ -5599,11 +5749,13 @@ struct ChatView: View {
                 }
             } else if let subagentCard = SubagentDelegationParser.parse(from: card) {
                 SubagentDelegationCardView(card: subagentCard)
-            } else if let terminalCard = TerminalExecutionParser.parse(from: card) {
-                TerminalExecutionCardView(card: terminalCard)
-            } else if let codeCard = CodeExecutionParser.parse(from: card) {
-                CodeExecutionCardView(card: codeCard) { path in
-                    openChatFile(path)
+            } else if let cloudCard = CloudComputerActionParser.parse(from: card) {
+                CloudComputerActionCardView(card: cloudCard) {
+                    activeCloudTakeover = CloudComputerTarget(
+                        id: "live-box",
+                        boxID: nil,
+                        liveURL: ""
+                    )
                 }
             } else if let elicitation = MCPElicitationParser.parse(from: card) {
                 MCPElicitationCardView(prompt: elicitation) { responseText in
@@ -5951,9 +6103,18 @@ struct ChatView: View {
                 // §199：摘行扫描同走备忘——摘行集由存
                 // 在性派生、签名入键，存在性翻转即重
                 // 算，语义与逐遍现算恒等
+                // Muse 卡标记从正文摘除（字段进原生
+                // 模板）；校验失败的 JSON 不进卡位、
+                // 留在文字兜底路径由 stripping 丢弃
+                // 半截标记，避免假卡占位
+                let museCardPayloads = ChatCardCodec.validCards(
+                    from: entry.content
+                )
+                let textAfterCards = ChatCardCodec
+                    .strippingCardMarkers(from: mediaSplit.text)
                 let displayText = EntryScanMemo.displayText(
                     entryID: entry.id,
-                    mediaText: mediaSplit.text,
+                    mediaText: textAfterCards,
                     stripPaths: Set(
                             inlineImages.filter {
                                 $0.isStandaloneLine
@@ -6073,6 +6234,13 @@ struct ChatView: View {
                             openDeliveryFile(meta)
                         }
                     )
+                    .modifier(messageMenu(for: entry))
+                }
+                // 云电脑实时预览卡：拦截操作网址，点进全屏接管
+                ForEach(scans.cloudComputer.targets) { target in
+                    CloudComputerChatPreviewCard(target: target) {
+                        activeCloudTakeover = target
+                    }
                     .modifier(messageMenu(for: entry))
                 }
 
@@ -6244,6 +6412,39 @@ struct ChatView: View {
                     // 菜单挂载面之一
                     .modifier(messageMenu(for: entry))
                 }
+                // Muse 展示卡（列表/图片选择/连接/HTML）
+                if !museCardPayloads.isEmpty {
+                    MuseChatCardsStack(
+                        payloads: museCardPayloads,
+                        onReply: { text in
+                            input = text
+                            send()
+                        },
+                        onOpenURL: { url in
+                            UIApplication.shared.open(url)
+                        }
+                    )
+                    .modifier(messageMenu(for: entry))
+                }
+                // 0.51.2：安全密码卡——仅结构化块或合法
+                // [[vreq:]]；无真请求只出矮状态行（硬闸）
+                if let threadID = currentThread?.id,
+                   let rowID = entry.serverRowID,
+                   let vaultBlock = appState.vaultRequestOverlay.block(
+                       threadID: threadID, serverRowID: rowID
+                   ) {
+                    VaultRequestCardView(block: vaultBlock)
+                        .modifier(messageMenu(for: entry))
+                }
+                let fallbackVaultIDs = scans.vaultRequest.requestIDs.filter {
+                    !vaultCoveredRequestIDs.contains($0)
+                }
+                if !fallbackVaultIDs.isEmpty {
+                    ForEach(fallbackVaultIDs, id: \.self) { reqID in
+                        VaultRequestCardView(requestID: reqID)
+                            .modifier(messageMenu(for: entry))
+                    }
+                }
                 // §441：选择框挂气泡下方随行滚动（与
                 // 审批卡的输入栏上方固定面分工不同）；
                 // 无卡/非尾位/演示态恒不出（状态派生
@@ -6315,13 +6516,61 @@ struct ChatView: View {
 
     /// 凭据卡行高输入（0.51.2）：与 bubble 呈现逐
     /// 项同账——块在场出一张块卡；块不在场时每个
-    /// 未被覆盖的正文标记出一项（取到 meta＝卡
-    /// 高、已加载查无此号＝「已处理或已过期」灰
-    /// 行高、未加载＝零，等拉回后修订折变重算）
+    /// 未被覆盖的正文标记出一项。高度跟
+    /// VaultRequestStatusStore 状态走：未拉＝加载
+    /// 矮高、pending＝精简卡、missing/failed＝灰
+    /// 行——避免「标记摘了、卡面空了、行高还按
+    /// pending」中间留白。
     func vaultCardHeightInputs(
         for entry: ChatEntry, in thread: ChatThread
     ) -> [VaultCardHeightInput] {
-        []
+        // 折入 status store revision，拉回后行高重算
+        _ = VaultRequestStatusStore.shared.revision
+        var inputs: [VaultCardHeightInput] = []
+        if let rowID = entry.serverRowID,
+           let block = appState.vaultRequestOverlay.block(
+            threadID: thread.id, serverRowID: rowID
+           ) {
+            inputs.append(
+                VaultCardHeightInput(
+                    fieldCount: block.fields.count,
+                    status: block.status
+                )
+            )
+        }
+        let covered = appState.vaultRequestOverlay
+            .coveredRequestIDs(threadID: thread.id)
+        let scans = EntryScanMemo.scans(
+            entryID: entry.id,
+            content: entry.content,
+            remoteImagePaths: entry.remoteImagePaths
+        )
+        for reqID in scans.vaultRequest.requestIDs
+        where !covered.contains(reqID) {
+            switch VaultRequestStatusStore.shared.result(for: reqID) {
+            case .loaded(let block):
+                inputs.append(
+                    VaultCardHeightInput(
+                        fieldCount: block.fields.count,
+                        status: block.status
+                    )
+                )
+            case .missing, .failed:
+                inputs.append(
+                    VaultCardHeightInput(
+                        fieldCount: 0, status: "missing"
+                    )
+                )
+            case nil:
+                // 首帧加载态矮高，勿按整卡 pending 虚占
+                inputs.append(
+                    VaultCardHeightInput(
+                        fieldCount: 0, status: "loading"
+                    )
+                )
+            }
+        }
+        return inputs
     }
 
     /// 选择框呈现（§441）：状态 hidden 恒不出行
@@ -7627,19 +7876,11 @@ struct ChatView: View {
     /// 里（服务端原因已由 openServerSession 写进
     /// errorMessage），本行只承动作：重试（以原出处
     /// 重走 runImport）与关闭
-    /// 同步状态行（§331，会话头安静标记）：当前线
-    /// 程历史未同步完/种子有欠账时在发送区上方给
-    /// 一行小字——事实可见、不弹窗、不带按钮（重
-    /// 试由后台调度自理，用户无事可做就不许给动
-    /// 作）。文案口径：未同步完带进度（已载入 N/
-    /// 共 M 条，M 未知时只报 N）；种子仅文本落定
-    /// 是这条线程的长久事实、常驻呈现，不许把「仅
-    /// 文本」冒充全量同步。2026-11-22 抽屉量测对
-    /// 齐包订正：仅本地保留（.localOnly）的常驻文
-    /// 案「部分早期历史仅保存在本机」按用户亲令整
-    /// 句删除——该状态用户同样无事可做、常驻一行
-    /// 只是长期占位（状态与同步逻辑本体不动，落
-    /// 定时的一次性通知保留）
+    /// 同步状态行：只报**进行中／失败**（大厂＋§140
+    /// 提示纪律）。成功态（已同步／仅文本／仅本地）
+    /// 一律静默——用户无事可做就不占发送区上方。
+    /// 状态机与后台重试逻辑不动；设置页「主线会话」
+    /// 仍可查详细同步事实。
     @ViewBuilder
     var historySyncBar: some View {
         if let thread = currentThread,
@@ -7672,14 +7913,7 @@ struct ChatView: View {
             return "本地历史同步中…"
         case .failed:
             return "本地历史同步失败，稍后自动重试"
-        case .localOnly:
-            // 2026-11-22：常驻文案按用户亲令删除
-            // （见 historySyncBar 注）——状态本体与
-            // 同步逻辑不动，本行只是不再呈现
-            return nil
-        case .syncedTextOnly:
-            return "本地历史已同步（仅文本）"
-        case .notOwed, .serverHeld:
+        case .localOnly, .syncedTextOnly, .notOwed, .serverHeld:
             return nil
         }
     }
@@ -9199,7 +9433,15 @@ struct ComposerBarLayout: Layout {
                 // 无 id 时不在此铸造（认领是登录后第一
                 // 动作）；对齐与迁账在认领/链接落定后
                 // 由 ensureMainLink 同拍完成
-                if let sessionID = store.mainServerSessionID,
+                if SideChatLink.isContaminatedSessionID(
+                    main.serverSessionID
+                ) {
+                    // 测试假会话绑在主线线程上：清掉，
+                    // 等 ensureMainLink 重认领真会话
+                    store.clearContaminatedMainServerSessionID()
+                    main.serverSessionID = nil
+                    try? modelContext.save()
+                } else if let sessionID = store.mainServerSessionID,
                    main.serverSessionID != sessionID {
                     // §227：改绑前先迁账——旧绑定键下的
                     // 存量选择跟到钦定键下，不许留旧账发霉
@@ -10162,6 +10404,9 @@ struct ComposerBarLayout: Layout {
             items: unseen, into: thread, context: modelContext
         )
         try? modelContext.save()
+        if Self.richItemsAffectFileLibrary(unseen) {
+            appState.noteFileLibraryChanged()
+        }
     }
 
     /// 打开服务端会话的结果（0.36.29）：频道消费口
@@ -10201,6 +10446,34 @@ struct ComposerBarLayout: Layout {
         SessionHistoryInserter.insert(
             messages: messages, into: thread, context: modelContext
         )
+        let items = SessionHistoryImport.richItems(from: messages)
+        if !messages.flatMap(\.attachments).isEmpty
+            || Self.richItemsAffectFileLibrary(items) {
+            appState.noteFileLibraryChanged()
+        }
+    }
+
+    /// 历史富内容项是否含进资源库的聊天交付
+    static func richItemsAffectFileLibrary(
+        _ items: [SessionHistoryImport.RichItem]
+    ) -> Bool {
+        for item in items {
+            if !item.imagePaths.isEmpty || !item.fileRefs.isEmpty {
+                return true
+            }
+            let scans = EntryScanMemo.scans(
+                entryID: UUID(),
+                content: item.content,
+                remoteImagePaths: item.imagePaths
+            )
+            if !scans.delivery.deliveryIDs.isEmpty
+                || !scans.media.imagePaths.isEmpty
+                || !scans.standalonePaths.isEmpty
+                || !scans.inlineCandidates.isEmpty {
+                return true
+            }
+        }
+        return false
     }
 
     func openServerSession(
@@ -10483,9 +10756,11 @@ struct ComposerBarLayout: Layout {
         // 至多一轮在飞」改由出口 drain 守卫把守，
         // 入口不再禁止
         guard !text.isEmpty || !pending.isEmpty else { return }
-        // 仅当真实 Hermes 原生运行流抛出待批审批（activeRunApproval）时才提醒先审批；
-        // 不再依赖自定义伴生桥全局待批表拦截正常发送。
-        if activeRunApproval != nil {
+        // 仅当「当前会话」真有待批审批时拦截发送；
+        // 其他会话的审批卡不得卡死本会话（大厂：忙碌会话级）。
+        if activeRunApproval != nil,
+           activeRunThreadID == nil
+            || activeRunThreadID == currentThread?.id {
             showNotice(
                 L10n.string("当前工具调用需要你先批准或拒绝"),
                 tier: .brief
@@ -10580,17 +10855,11 @@ struct ComposerBarLayout: Layout {
                 return
             }
         }
-        // 服务端 2.6.0 运行中纠偏（POST /v1/runs/{id}/steer）：
-        // 当前会话正在流式执行且无附件/非编辑态时，直接向在飞 run
-        // 注入实时纠偏指令，无需中止重来
-        if (isStreaming || isDrivingRun),
-           activeRunThreadID == thread.id,
-           pending.isEmpty, !text.isEmpty,
-           unsentEditTargetID == nil,
-           let activeRunID = appState.runLedger.entry(forThreadID: thread.id)?.runID {
-            steerActiveRun(runID: activeRunID, text: text)
-            return
-        }
+        // 大厂队列口径：在飞轮次中发新消息＝落位待发，
+        // 轮终再串行投递（§414/§419）。禁止静默 steer——
+        // 旧路径会清空输入舱却不上屏，表现为「发了就没了」。
+        // 纠偏 API 仍保留给显式入口（steerActiveRun），不
+        // 许劫持普通发送。
         // §414（修复包一·路三）：未发送条目原位编辑
         // 的武装在本线程发送时消费——新内容写回原条
         // 目本体（同 id、同位置、不删条重建）再走发

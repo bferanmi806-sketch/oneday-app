@@ -15,164 +15,213 @@ import SwiftUI
 struct MemoryEntriesSection: View {
     @Environment(AppState.self) private var appState
     let store: MemoriesStore
+    @Binding var searchText: String
 
-    @State private var searchText = ""
-    @State private var showingCreate = false
+    @State private var forgetTarget: BridgeMemoryEntry?
+
+    init(
+        store: MemoriesStore,
+        searchText: Binding<String> = .constant("")
+    ) {
+        self.store = store
+        self._searchText = searchText
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionLabel("记忆条目")
-                Spacer()
-                if store.loadState == .ready {
-                    Button {
-                        store.clearProposeError()
-                        showingCreate = true
-                    } label: {
-                        Label("新建", systemImage: "plus")
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .buttonStyle(.odPressable)
-                    .foregroundStyle(Palette.primary)
-                    .disabled(store.memoryGateEnabled == false)
-                }
+        Group {
+        switch store.loadState {
+        case .loading:
+            Section {
+                ListSkeletonPlaceholder(rows: 4, showsAvatar: false)
+            } header: {
+                SettingsSectionHeader("记忆条目")
             }
-            .padding(.bottom, OneDayMetrics.spacingS)
+            .listRowBackground(Color.clear)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            switch store.loadState {
-            case .loading:
-                loadingRow
-            case .notConnected(let message):
-                stateCard(
-                    title: "还没连上你的服务", message: message
-                )
-            case .sourceNotOpened(let message):
-                stateCard(
-                    title: "记忆条目尚未开通", message: message
-                )
-            case .failed(let message):
+        case .notConnected(let message):
+            stateSection(title: "还没连上你的服务", message: message)
+
+        case .sourceNotOpened(let message):
+            stateSection(title: "记忆条目尚未开通", message: message)
+
+        case .failed(let message):
+            Section {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                     InlineError(message)
                     Button("重试") {
                         Task { await store.load(appState: appState) }
                     }
-                    .buttonStyle(.odSecondary)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.primary)
                 }
-            case .ready:
-                readyContent
+                .padding(.vertical, OneDayMetrics.spacingS)
+            } header: {
+                SettingsSectionHeader("记忆条目")
             }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+        case .ready:
+            readyContent
         }
-        .padding(.bottom, OneDayMetrics.sectionOuterSpacing)
-        .sheet(isPresented: $showingCreate) {
-            MemoryEntryEditorView(store: store, mode: .create)
+        }
+        .confirmationDialog(
+            "遗忘这条记忆？",
+            isPresented: Binding(
+                get: { forgetTarget != nil },
+                set: { if !$0 { forgetTarget = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("提交遗忘（待审批）", role: .destructive) {
+                if let entry = forgetTarget {
+                    Task {
+                        store.clearDeleteNote()
+                        _ = await store.proposeDelete(
+                            appState: appState, entry: entry
+                        )
+                    }
+                }
+                forgetTarget = nil
+            }
+            Button("取消", role: .cancel) { forgetTarget = nil }
+        } message: {
+            Text("提交后先进入待审批，在枢纽批准了才会真正删除（聊天页点顶部胶囊打开）；驳回则保持原样。")
         }
     }
 
-    private var loadingRow: some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
-            ProgressView()
-            Text("正在读取记忆条目…")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-        }
-        .padding(.vertical, OneDayMetrics.spacingS)
-    }
-
-    /// 未连接/未开通的诚实状态卡（标题逐字，不摆
-    /// 任何合成条目冒充已开通）
-    private func stateCard(title: String, message: String) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Text(title)
-                .font(.body.weight(.medium))
-                .foregroundStyle(Palette.ink)
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+    private func stateSection(title: String, message: String) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+            }
+            .padding(.vertical, OneDayMetrics.spacingS)
             Button("重新检查") {
                 Task { await store.load(appState: appState) }
             }
-            .buttonStyle(.odSecondary)
-            .padding(.top, OneDayMetrics.spacingXS)
+            .font(.rowTitleL)
+            .foregroundStyle(Palette.primary)
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        } header: {
+            SettingsSectionHeader("记忆条目")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(OneDayMetrics.spacingM)
-        .odGroup()
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     // MARK: - 就绪态
 
     @ViewBuilder
     private var readyContent: some View {
-        if store.memoryGateEnabled == false {
-            Text("写入审批未启用，暂不能改记忆。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-                .padding(.bottom, OneDayMetrics.spacingS)
-        }
         if store.hasProposalRows {
-            proposalsGroup
+            proposalsSection
         }
         if store.entries.isEmpty {
-            EmptyState(
-                icon: "brain",
-                title: "暂无记忆条目",
-                message: "智能体还没有积累可逐条查看的长期记忆。"
-            )
-            .padding(.vertical, OneDayMetrics.spacingM)
+            Section {
+                VStack(spacing: 6) {
+                    Image(systemName: "brain")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundStyle(Palette.inkMuted)
+                    Text("暂无记忆条目")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Text("智能体会在对话中自动积累长期记忆，也可点右上角 + 手动添加。")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, OneDayMetrics.spacingL)
+            } header: {
+                SettingsSectionHeader("记忆条目")
+            } footer: {
+                if store.memoryGateEnabled == false {
+                    Text("写入审批未启用，暂不能新增或修改记忆。")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                }
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
-            searchField
             let groups = store.groupedEntries(query: searchText)
             if groups.isEmpty {
-                Text("没有找到匹配的记忆。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .padding(.vertical, OneDayMetrics.spacingS)
+                Section {
+                    Text(
+                        searchText.isEmpty
+                            ? "暂无记忆条目"
+                            : "没有找到匹配的记忆。"
+                    )
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                } header: {
+                    SettingsSectionHeader("记忆条目")
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 ForEach(
                     Array(groups.enumerated()), id: \.offset
-                ) { _, group in
-                    groupCard(group)
+                ) { index, group in
+                    Section {
+                        ForEach(group.entries) { entry in
+                            let writable = !store.hasPendingOperation(entry)
+                                && store.memoryGateEnabled != false
+                            NavigationLink {
+                                MemoryEntryDetailView(store: store, entryID: entry.id)
+                            } label: {
+                                entryRow(entry)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                if writable {
+                                    Button(role: .destructive) {
+                                        Haptics.selection()
+                                        store.clearDeleteNote()
+                                        forgetTarget = entry
+                                    } label: {
+                                        Label("遗忘", systemImage: "trash")
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        SettingsSectionHeader(
+                            index == 0
+                                ? "记忆条目 · \(group.target.label)"
+                                : group.target.label
+                        )
+                    }
+                    .listRowBackground(Palette.surface)
+                    .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
             }
         }
     }
 
-    /// 段内搜索（2026-11-15 第 88 条对账·保留内嵌）：
-    /// 本件是复合页（记忆页）内的一段，搜索作用域只
-    /// 限本段条目；系统 .searchable 是页级挂载，迁之
-    /// 会把段级搜索冒充整页搜索且字段脱离段上下文，
-    /// 故保留内嵌——但画法收编全 App 单源件 File-
-    /// SearchField（原自绘：无填充＋odGroup 卡面＋
-    /// 14pt 图标，与文件面同类件两制并存就此收口）；
-    /// 形态差：改 fieldFill 填充圆角面、字阶 .callout
-    private var searchField: some View {
-        FileSearchField(query: $searchText, placeholder: "搜索记忆")
-            .padding(.bottom, OneDayMetrics.spacingS)
-    }
-
-    /// 待批区：本会话提案（带落定状态）＋上一会话
-    /// 遗留的 App 来源待批；裁决去向统一提示到
-    /// 活动格审批面，本区不设裁决钮
-    private var proposalsGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: 0) {
-                ForEach(store.proposals) { proposal in
-                    proposalRow(proposal)
-                    GroupDivider()
-                }
-                ForEach(store.externalPending) { record in
-                    externalPendingRow(record)
-                    GroupDivider()
-                }
-                Text("批准或驳回在枢纽的审批区进行（聊天页点顶部胶囊打开）；批准后这里会刷新确认结果。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .padding(.horizontal, OneDayMetrics.spacingM)
-                    .padding(.vertical, OneDayMetrics.spacingS)
+    private var proposalsSection: some View {
+        Section {
+            ForEach(store.proposals) { proposal in
+                proposalRow(proposal)
             }
-            .odGroup()
+            ForEach(store.externalPending) { record in
+                externalPendingRow(record)
+            }
+        } header: {
+            SettingsSectionHeader("待审批修改")
+        } footer: {
+            Text("批准或驳回在枢纽的审批区进行（聊天页点顶部胶囊打开）；批准后这里会刷新确认结果。")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
         }
-        .padding(.bottom, OneDayMetrics.spacingS)
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
     private func proposalRow(_ proposal: MemoryProposal) -> some View {
@@ -192,9 +241,8 @@ struct MemoryEntriesSection: View {
             Spacer(minLength: OneDayMetrics.spacingS)
             statusChip(proposal.statusLabel)
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .padding(.vertical, OneDayMetrics.spacingS)
-        .frame(minHeight: OneDayMetrics.rowHeight)
+        .padding(.vertical, 6)
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 
     private func externalPendingRow(_ record: WriteGateRecord) -> some View {
@@ -212,13 +260,10 @@ struct MemoryEntriesSection: View {
             Spacer(minLength: OneDayMetrics.spacingS)
             statusChip("待审批")
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .padding(.vertical, OneDayMetrics.spacingS)
-        .frame(minHeight: OneDayMetrics.rowHeight)
+        .padding(.vertical, 6)
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 
-    /// 待审批 chip（设计标准 §5.12 chip 口径的文字版：
-    /// 强调字＋弱面底）
     private func statusChip(_ text: String) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
@@ -231,35 +276,7 @@ struct MemoryEntriesSection: View {
             )
     }
 
-    private func groupCard(
-        _ group: (target: MemoryTarget, entries: [BridgeMemoryEntry])
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(group.target.label)
-                .padding(.bottom, OneDayMetrics.spacingS)
-            VStack(spacing: 0) {
-                ForEach(
-                    Array(group.entries.enumerated()),
-                    id: \.element.id
-                ) { index, entry in
-                    if index > 0 {
-                        GroupDivider()
-                    }
-                    NavigationLink {
-                        MemoryEntryDetailView(store: store, entryID: entry.id)
-                    } label: {
-                        entryRow(entry)
-                    }
-                    .buttonStyle(.odPressable)
-                }
-            }
-            .odGroup()
-        }
-        .padding(.bottom, OneDayMetrics.spacingL)
-    }
-
-    /// 条目行（§7 P7 锚）：标题＋时间 small；
-    /// 来源由分组标题承担；被待批盯上时行尾贴标
+    /// 条目行：标题＋时间；原生 NavigationLink 提供披露箭头，不手绘第二个箭头
     private func entryRow(_ entry: BridgeMemoryEntry) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
@@ -277,11 +294,9 @@ struct MemoryEntriesSection: View {
             if store.hasPendingOperation(entry) {
                 statusChip("待审批")
             }
-            DisclosureChevron(font: .system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
-        .padding(.vertical, OneDayMetrics.spacingS)
-        .frame(minHeight: OneDayMetrics.rowHeight)
+        .padding(.vertical, 6)
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
         .contentShape(Rectangle())
     }
 }
@@ -515,31 +530,72 @@ struct MemoryEntryEditorView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    targetGroup
-                    contentGroup
-                    if let error = store.proposeError {
-                        InlineError(error)
-                            .padding(.bottom, OneDayMetrics.spacingM)
+            Form {
+                Section {
+                    if isEdit {
+                        LabeledContent("记到哪里") {
+                            Text(target.label)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                    } else {
+                        Picker("记到哪里", selection: $target) {
+                            Text("长期记忆").tag(MemoryTarget.memory)
+                            Text("用户档案").tag(MemoryTarget.user)
+                        }
+                        .pickerStyle(.segmented)
                     }
+                } header: {
+                    SettingsSectionHeader("目标")
+                } footer: {
+                    if isEdit {
+                        Text("目标文件不能改")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                }
+                .listRowBackground(Palette.surface)
+
+                Section {
+                    TextEditor(text: $content)
+                        .frame(minHeight: 160)
+                } header: {
+                    SettingsSectionHeader("内容")
+                } footer: {
+                    if let problem = validationProblem {
+                        Text(problem)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.danger)
+                    } else if let error = store.proposeError {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.danger)
+                    } else {
+                        Text("提交后先进入待审批，在枢纽批准了才会真正生效；驳回则保持原样。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                }
+                .listRowBackground(Palette.surface)
+
+                Section {
                     Button(store.proposing ? "提交中…" : "提交待审批") {
                         Task { await submit() }
                     }
-                    .buttonStyle(.odPrimary)
                     .disabled(
                         store.proposing || validationProblem != nil
                     )
-                    Text("提交后先进入待审批，在枢纽批准了才会真正生效（聊天页点顶部胶囊打开）；驳回则保持原样。")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .padding(.top, OneDayMetrics.spacingS)
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(
+                        store.proposing || validationProblem != nil
+                            ? Palette.inkMuted
+                            : Palette.primary
+                    )
                 }
-                .padding(.horizontal, OneDayMetrics.pageGutter)
-                .padding(.top, OneDayMetrics.spacingM)
-                .padding(.bottom, OneDayMetrics.spacingXL)
+                .listRowBackground(Palette.surface)
             }
-            .background(Palette.pageBG)
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Palette.settingsBG)
             .navigationTitle(isEdit ? "编辑记忆" : "新建记忆")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -555,53 +611,6 @@ struct MemoryEntryEditorView: View {
             }
         }
         .fullscreenPopBridge()
-    }
-
-    @ViewBuilder
-    private var targetGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("记到哪里")
-                .padding(.bottom, OneDayMetrics.spacingS)
-            if isEdit {
-                HStack {
-                    Text(target.label)
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Spacer()
-                    Text("目标文件不能改")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                .padding(.horizontal, OneDayMetrics.spacingM)
-                .frame(minHeight: OneDayMetrics.rowHeight)
-                .odGroup()
-            } else {
-                Picker("记到哪里", selection: $target) {
-                    Text("长期记忆").tag(MemoryTarget.memory)
-                    Text("用户档案").tag(MemoryTarget.user)
-                }
-                .pickerStyle(.segmented)
-            }
-        }
-        .padding(.bottom, OneDayMetrics.sectionOuterSpacing)
-    }
-
-    private var contentGroup: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("内容")
-                .padding(.bottom, OneDayMetrics.spacingS)
-            TextEditor(text: $content)
-                .frame(minHeight: 180)
-                .padding(OneDayMetrics.spacingS)
-                .odGroup()
-            if let problem = validationProblem {
-                Text(problem)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .padding(.top, OneDayMetrics.spacingS)
-            }
-        }
-        .padding(.bottom, OneDayMetrics.sectionOuterSpacing)
     }
 
     private func submit() async {

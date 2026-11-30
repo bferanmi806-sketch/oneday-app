@@ -201,8 +201,7 @@ struct ContentView: View {
     var body: some View {
         DrawerContainer(
             selection: $selection,
-            presented: appState.router.drawerPresented,
-            onOpenChannel: { channelRoute = ChannelRoute(id: $0) }
+            presented: appState.router.drawerPresented
         ) {
             // §502 灰底根治：中枢卡拖动时底层处理挂本
             // 体——TabView（底栏同层）经 HubUnderlay-
@@ -261,17 +260,16 @@ struct ContentView: View {
                 onClose: { showAllConversations = false }
             )
         }
-        // 0.36.29：Hermes 频道页（抽屉频道行入口）；
-        // 页内打开会话与管理页同走法（关页＋切聊天格
-        // ＋续聊通道，频道标记由频道页点行时已置位）。
-        // 2026-11-13 频道一期：同一封皮按 id 分发——
-        // Hermes 本体走原频道页，平台频道走入口分发
-        // 器（已配对直达频道页、未配对落引导页）
+        // 消息渠道页（设置「消息渠道」／全部对话入口）：
+        // 页内打开会话走关页＋切聊天格＋续聊通道；频
+        // 道标记由频道页点行时已置位。按 id 分发——
+        // Hermes 走服务器会话页，平台走入口分发器。
         .fullScreenCover(item: $channelRoute) { route in
             if route.id == ChannelRegistry.hermesChannelID {
                 HermesChannelView(
                     onOpenSession: { id in
                         channelRoute = nil
+                        showSettings = false
                         selection = .chat
                         appState.router.pendingChatSessionID = id
                     },
@@ -284,12 +282,19 @@ struct ContentView: View {
                     channel: descriptor,
                     onOpenSession: { id in
                         channelRoute = nil
+                        showSettings = false
                         selection = .chat
                         appState.router.pendingChatSessionID = id
                     },
                     onClose: { channelRoute = nil }
                 )
             }
+        }
+        // 设置「消息渠道」点行 → 根级全屏渠道页
+        .onChange(of: appState.router.pendingOpenChannelID) { _, id in
+            guard let id else { return }
+            appState.router.pendingOpenChannelID = nil
+            channelRoute = ChannelRoute(id: id)
         }
         // 0.4.5：抽屉里点选/新建线程 → 落到聊天格
         // （ChatView 侧消费切换；含从其他格开抽屉的情形）

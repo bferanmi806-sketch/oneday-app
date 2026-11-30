@@ -32,6 +32,14 @@ import SwiftUI
 /// 目出（一句话一条、续接由服务端扣下），详情步
 /// 区按回执 segments 分段呈现（回合段＋委派段，
 /// 段内步名仍走 274 解析链）；无段/单段回落平铺。
+/// Muse Activity 点击：枢纽工作行改半屏 sheet
+/// （HubLedgerDetailSheet），本页用 chrome 区分推
+/// 页与底部弹层——弹层无「工作详情」题、右上 X。
+enum LedgerDetailChrome {
+    case pushed
+    case bottomSheet
+}
+
 struct LedgerDetailView: View {
     var store: LedgerStore
     /// 列表快照行（详情回执到达前先以它渲染）
@@ -41,12 +49,19 @@ struct LedgerDetailView: View {
     /// 任务数据面（任务详情下钻的动作执行者）
     let kanbanStore: KanbanStore
     var onOpenSession: (String) -> Void
+    var chrome: LedgerDetailChrome = .pushed
 
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     /// 审批记录的只读改动查看（与聊天卡同一 HubDiffView）
     @State private var diffTarget: WriteGateRecord?
+    /// Muse：默认收起较早完成步，点开「显示之前的步骤」
+    @State private var showEarlierSteps = false
+    @State private var isRetryingSteps = false
+    /// 台账真步空时：从会话 transcript 抽工具卡当步骤
+    @State private var sessionToolCards: [ToolCard] = []
+    @State private var sessionStepsLoading = false
 
     /// 详情回执（id 对得上才用）优先，缺失回落列表快照
     private var current: LedgerItem {
@@ -67,21 +82,6 @@ struct LedgerDetailView: View {
     var body: some View {
         List {
             cardSection
-            if let target = sessionTarget {
-                Section {
-                    Button {
-                        onOpenSession(target)
-                    } label: {
-                        // §344（图标底色块）：下钻入口
-                        // 行补统一 IconTile（旧版裸
-                        // Label 字形无砖无底）
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            IconTile(symbol: "bubble.left")
-                            Text("打开会话")
-                        }
-                    }
-                }
-            }
             if current.kind == .kanban {
                 kanbanSection
             }
@@ -90,8 +90,30 @@ struct LedgerDetailView: View {
             }
         }
         .listStyle(.plain)
-        .navigationTitle("工作详情")
+        .scrollContentBackground(.hidden)
+        .background(
+            chrome == .bottomSheet
+                ? Palette.pageBG : Palette.settingsBG
+        )
+        .navigationTitle(
+            chrome == .bottomSheet ? "" : "工作详情"
+        )
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if chrome == .bottomSheet {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel("关闭")
+                }
+            }
+        }
         .task {
             // 监测条目不走台账详情面：它的详情本体是
             // 监测详情（枢纽行下钻直达），本页只服务
@@ -102,6 +124,7 @@ struct LedgerDetailView: View {
                 await store.loadThreadDetail(
                     appState: appState, item: item
                 )
+                await loadSessionStepsIfNeeded()
                 await refreshWhileActive()
             }
         }
@@ -111,6 +134,24 @@ struct LedgerDetailView: View {
             }
             .fullscreenPopBridge()
         }
+    }
+
+    /// 展示题：人话标题优先（与枢纽列表同口径）
+    private var displayTitle: String {
+        let human = current.titleHuman?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let human, !human.isEmpty { return human }
+        return current.title
+    }
+
+    /// 副题：人话摘要 / 列表副题拼装
+    private var displaySubtitle: String? {
+        if let summary = current.summary?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !summary.isEmpty {
+            return summary
+        }
+        return nil
     }
 
     // MARK: - §217 续行下钻（任务/审批）
@@ -248,21 +289,81 @@ struct LedgerDetailView: View {
         )
     }
 
-    /// 进行中条目停留在本页时步骤生长：跟随台账现
-    /// 行 10 秒轮询节奏重拉条目详情与线程真步；条
-    /// 目落终态或离页（task 取消）即止
+    /// 进行中停留本页：3 秒重拉详情＋线程真步（大厂
+    /// 速览节奏；列表页仍 10 秒）。即便 detail 404，
+    /// 仍按列表快照「进行中」续拉线程真步。落终态或
+    /// 离页即止。
     private func refreshWhileActive() async {
         while !Task.isCancelled {
-            let active = store.detail?.id == item.id
-                ? (store.detail?.status.isActive ?? false)
-                : item.status.isActive
+            // detailGone 时仍信列表快照的进行中——条目
+            // 404 不代表活干完了
+            let active = store.detailGone
+                ? item.status.isActive
+                : ((store.detail?.id == item.id
+                    ? store.detail?.status.isActive
+                    : nil) ?? item.status.isActive)
             guard active else { return }
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(3))
             if Task.isCancelled { return }
             await store.loadDetail(appState: appState, id: item.id)
             await store.loadThreadDetail(
-                appState: appState, item: item
+                appState: appState, item: current
             )
+            await loadSessionStepsIfNeeded(force: true)
+        }
+    }
+
+    private func retrySteps() async {
+        isRetryingSteps = true
+        defer { isRetryingSteps = false }
+        await store.loadDetail(appState: appState, id: item.id)
+        await store.loadThreadDetail(
+            appState: appState, item: current
+        )
+        await loadSessionStepsIfNeeded(force: true)
+    }
+
+    /// Muse 真源：线程真步空时，从会话 transcript 抽
+    /// 本轮工具卡（优先于 history 状态变迁）。
+    private func loadSessionStepsIfNeeded(force: Bool = false) async {
+        if !force,
+           threadStepRows(serverNow: store.serverNow) != nil {
+            return
+        }
+        guard let sessionID = sessionTarget
+                ?? current.sessionId,
+              !sessionID.isEmpty,
+              !sessionID.hasPrefix("run_")
+        else { return }
+        guard !appState.isDemo else { return }
+        if !force, sessionStepsLoading { return }
+        sessionStepsLoading = true
+        defer { sessionStepsLoading = false }
+        guard let messages = try? await appState.performAdmin({
+            client, cfg in
+            try await client.sessionMessages(
+                config: cfg, id: sessionID
+            )
+        }) else { return }
+
+        var cards = RunTranscriptSettle.settle(
+            messages: messages
+        ).toolCards
+        if cards.isEmpty {
+            cards = ToolCardBuilder.build(from: messages)
+                .compactMap { item in
+                    if case .toolCard(let card, _) = item {
+                        return card
+                    }
+                    return nil
+                }
+        }
+        sessionToolCards = cards.filter { card in
+            let short = ToolCardClassifier.shortName(
+                forToolName: card.toolName
+            ).lowercased()
+            return !short.hasPrefix("session_")
+                && short != "todo"
         }
     }
 
@@ -384,27 +485,43 @@ struct LedgerDetailView: View {
     }
 
     private func cardContent(serverNow: Double) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-            VStack(
-                alignment: .leading, spacing: OneDayMetrics.spacingS
-            ) {
-                Text(current.title)
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
+            // Muse Activity：chip → 题 → 短副题 → HH:MM
+            // → 总结段（可与副题并存）→ 进行中耗时
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                statusChip
+                Text(displayTitle)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                statusChip
-                if let paragraph = summaryParagraph {
-                    // 总结段是正文不是元数据：主色呈
-                    // 现（与 Muse 详情页首段同位）
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle = displaySubtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(detailClockTime)
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.inkMuted)
+                // Muse Activity：总结是卡首正文段落，无底色盒
+                if let paragraph = summaryProse(
+                    distinctFrom: displaySubtitle,
+                    serverNow: serverNow
+                ) {
                     Text(paragraph)
                         .font(.subheadline)
                         .foregroundStyle(Palette.ink)
-                } else if let summary = LedgerBoard.detailSummary(
-                    for: current, serverNow: serverNow
-                ) {
-                    Text(summary)
-                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if current.status.isActive,
+                   let elapsed = LedgerBoard.durationText(
+                       for: current, serverNow: serverNow
+                   ) {
+                    Text(elapsed)
+                        .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(Palette.inkMuted)
                 }
                 if current.isReconciled {
                     Text("这条是后来补记的：它开始的时候，台账还没记上。")
@@ -412,97 +529,328 @@ struct LedgerDetailView: View {
                         .foregroundStyle(Palette.inkSecondary)
                 }
             }
-            Divider()
             stepsBlock(serverNow: serverNow)
             if let reason = current.failReason {
-                Divider()
                 failBlock(reason)
             }
-            Divider()
             metaLine(serverNow: serverNow)
+            if let target = sessionTarget {
+                Button {
+                    onOpenSession(target)
+                } label: {
+                    Text("打开会话")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.tintSkyInk)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, OneDayMetrics.spacingXS)
+            }
         }
-        .padding(OneDayMetrics.spacingSM)
+        .padding(OneDayMetrics.spacingM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(
-                cornerRadius: OneDayMetrics.radiusCard,
+                cornerRadius: 20,
                 style: .continuous
             )
             .fill(Palette.surface)
+            .shadow(
+                color: Palette.shadowBase.opacity(0.06),
+                radius: 16, y: 4
+            )
         )
     }
 
-    /// 步骤区：真步（线程端点）优先——回执到且非空
-    /// 时整段走真步；端点拉不到/步为空回落 history
-    /// 派生步（271 口径逐字不变，不许倒退）。详情未
-    /// 到／已删／空流水各如实露（与旧时间线节同四
-    /// 态），不拿列表快照的空 history 冒充「没有步骤」
+    /// Muse 卡首时刻：终态结束时、活跃态开始时（与列表第三行同口径）
+    private var detailClockTime: String {
+        let epoch = current.status.isActive
+            ? current.startedAt
+            : (current.endedAt ?? current.startedAt)
+        return LedgerClock.time(epoch)
+    }
+
+    /// 总结段：detailSummary 优先；与短副题相同则跳过，
+    /// 避免两行复述；无段回落 LedgerBoard 一句话摘要
+    private func summaryProse(
+        distinctFrom subtitle: String?,
+        serverNow: Double
+    ) -> String? {
+        if let paragraph = summaryParagraph {
+            if let subtitle, paragraph == subtitle { return nil }
+            return paragraph
+        }
+        if subtitle != nil { return nil }
+        return LedgerBoard.detailSummary(
+            for: current, serverNow: serverNow
+        )
+    }
+
+    /// 步骤区（对齐 Muse）：线程真步 → 会话工具卡 →
+    /// history → 空态。会话现场优先于空文案。
     @ViewBuilder
     private func stepsBlock(serverNow: Double) -> some View {
-        if store.detailGone {
-            Text("这条记录已不在，步骤读不到。")
+        if let rows = threadStepRows(serverNow: serverNow) {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                segmentLabel("MAIN")
+                threadStepsContent(rows)
+            }
+        } else if !sessionToolCards.isEmpty {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                segmentLabel("MAIN")
+                sessionStepsContent(sessionToolCards)
+            }
+        } else {
+            let historySteps = LedgerBoard.steps(
+                for: current, serverNow: serverNow
+            )
+            if !historySteps.isEmpty {
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                    segmentLabel("MAIN")
+                    historyStepsContent(historySteps)
+                }
+            } else if store.detailLoading
+                        || isRetryingSteps
+                        || sessionStepsLoading {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    ProgressView().controlSize(.small)
+                    Text("正在读取步骤…")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                }
+            } else {
+                stepsEmptyRecovery
+            }
+        }
+    }
+
+    private func segmentLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .tracking(0.8)
+            .foregroundStyle(Palette.inkMuted)
+    }
+
+    private func sessionStepsContent(_ cards: [ToolCard]) -> some View {
+        let keepTail = 4
+        let hidden = max(0, cards.count - keepTail)
+        let shown: [ToolCard] = {
+            if showEarlierSteps || hidden == 0 { return cards }
+            return Array(cards.suffix(keepTail))
+        }()
+        return VStack(alignment: .leading, spacing: 0) {
+            if hidden > 0, !showEarlierSteps {
+                earlierStepsButton(count: hidden)
+            }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, card in
+                museToolStepRow(
+                    card,
+                    isLast: index == shown.count - 1
+                )
+            }
+        }
+    }
+
+    private func museToolStepRow(
+        _ card: ToolCard, isLast: Bool
+    ) -> some View {
+        let state = ToolCardPresentation.state(of: card)
+        let title = ToolCardClassifier.capsuleStatusPhrase(
+            forToolName: card.toolName
+        )
+        let subtitle: String = {
+            let summary = card.summary
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !summary.isEmpty { return summary }
+            return card.title
+        }()
+        return HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
+            VStack(spacing: 0) {
+                museStepIcon(phase: musePhase(state))
+                if !isLast {
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(width: 2)
+                        .frame(maxHeight: .infinity)
+                }
+            }
+            .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    Text(title)
+                        .font(.subheadline.weight(
+                            state == .running ? .semibold : .medium
+                        ))
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                if !subtitle.isEmpty, subtitle != title {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.bottom, isLast ? 0 : OneDayMetrics.spacingSM)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func musePhase(
+        _ state: ToolCardPresentation.State
+    ) -> LedgerStepPhase {
+        switch state {
+        case .running: return .current
+        case .failed: return .failed
+        case .succeeded: return .done
+        }
+    }
+
+    private func stepsFallbackNote(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(Palette.inkSecondary)
+    }
+
+    /// 无步可渲染时的专业空态：说明 + 重试 +（有会话则提示打开）
+    private var stepsEmptyRecovery: some View {
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+            Text(stepsEmptyMessage)
                 .font(.subheadline)
                 .foregroundStyle(Palette.inkSecondary)
-        } else if let rows = threadStepRows(serverNow: serverNow) {
+            Button {
+                Task { await retrySteps() }
+            } label: {
+                Label("重新读取步骤", systemImage: "arrow.clockwise")
+                    .font(.subheadline.weight(.medium))
+            }
+            .disabled(isRetryingSteps)
+            if sessionTarget != nil {
+                Text("也可以点下方「打开会话」看现场流水。")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        }
+    }
+
+    private var stepsEmptyMessage: String {
+        if sessionTarget == nil && current.sessionId == nil {
+            return "没有关联会话，暂时看不到步骤。"
+        }
+        if current.status.isActive {
+            return "会话里还没有工具步骤，稍后再试或打开会话看现场。"
+        }
+        if store.detailGone {
+            return "这条记录已不在，也没有读到会话步骤。"
+        }
+        return "暂无流转记录。"
+    }
+
+    @ViewBuilder
+    private func threadStepsContent(
+        _ rows: [LedgerThreadStepRow]
+    ) -> some View {
+        // 展开口径按整条线程算（跨段），与 Muse「显示之前的步骤」同构
+        let visible = disclosedThreadRows(rows)
+        let shown = showEarlierSteps ? rows : visible.rows
+        let shownIDs = Set(shown.map(\.id))
+
+        VStack(alignment: .leading, spacing: 0) {
+            if visible.hiddenCount > 0, !showEarlierSteps {
+                earlierStepsButton(count: visible.hiddenCount)
+            }
             if let grouped = groupedThreadRows(rows) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(
-                        Array(grouped.enumerated()),
-                        id: \.offset
-                    ) { groupIndex, group in
+                ForEach(
+                    Array(grouped.enumerated()),
+                    id: \.offset
+                ) { groupIndex, group in
+                    let groupShown = group.rows.filter {
+                        shownIDs.contains($0.id)
+                    }
+                    if !groupShown.isEmpty {
                         segmentHeader(
                             group.segment,
                             isFirst: groupIndex == 0
                         )
-                        ForEach(group.rows) { row in
+                        ForEach(groupShown) { row in
                             threadStepRow(
                                 row,
-                                isLast: row.index
-                                    == rows.count - 1
+                                isLast: row.index == rows.count - 1
                             )
                         }
                     }
                 }
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        threadStepRow(
-                            row,
-                            isLast: row.index == rows.count - 1
-                        )
-                    }
+                ForEach(shown) { row in
+                    threadStepRow(
+                        row,
+                        isLast: row.index == rows.count - 1
+                    )
                 }
             }
-        } else if store.detail?.id == item.id {
-            let steps = LedgerBoard.steps(
-                for: current, serverNow: serverNow
-            )
-            if steps.isEmpty {
-                Text("暂无流转记录。")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(steps) { step in
-                        stepRow(
-                            step,
-                            isLast: step.index == steps.count - 1
-                        )
-                    }
-                }
-            }
-        } else if store.detailLoading {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                ProgressView().controlSize(.small)
-                Text("正在读取步骤…")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
-            }
-        } else {
-            Text("步骤暂时读不到。")
-                .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
         }
+    }
+
+    private func historyStepsContent(
+        _ steps: [LedgerStep]
+    ) -> some View {
+        let visible = disclosedHistorySteps(steps)
+        return VStack(alignment: .leading, spacing: 0) {
+            if visible.hiddenCount > 0, !showEarlierSteps {
+                earlierStepsButton(count: visible.hiddenCount)
+            }
+            let source = showEarlierSteps ? steps : visible.rows
+            ForEach(source) { step in
+                stepRow(
+                    step,
+                    isLast: step.index == steps.count - 1
+                )
+            }
+        }
+    }
+
+    private func earlierStepsButton(count: Int) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showEarlierSteps = true
+            }
+        } label: {
+            Text("显示之前的 \(count) 个步骤")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.tintSkyInk)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, OneDayMetrics.spacingS)
+        .accessibilityLabel("显示之前的 \(count) 个步骤")
+    }
+
+    /// 默认露出尾部若干步（含当前步）；更早的完成步可展开
+    private func disclosedThreadRows(
+        _ rows: [LedgerThreadStepRow]
+    ) -> (rows: [LedgerThreadStepRow], hiddenCount: Int) {
+        Self.disclose(rows, keepTail: 4) { $0.phase == .current }
+    }
+
+    private func disclosedHistorySteps(
+        _ steps: [LedgerStep]
+    ) -> (rows: [LedgerStep], hiddenCount: Int) {
+        Self.disclose(steps, keepTail: 4) { $0.phase == .current }
+    }
+
+    private static func disclose<T>(
+        _ rows: [T], keepTail: Int, isCurrent: (T) -> Bool
+    ) -> (rows: [T], hiddenCount: Int) {
+        guard rows.count > keepTail else {
+            return (rows, 0)
+        }
+        // 从第一个「当前」起算；没有则保留尾部 keepTail
+        let currentIdx = rows.firstIndex(where: isCurrent)
+            ?? max(0, rows.count - keepTail)
+        let start = min(currentIdx, max(0, rows.count - keepTail))
+        if start <= 0 { return (rows, 0) }
+        return (Array(rows[start...]), start)
     }
 
     /// 步骤一行：状态图标＋竖线串联（末步无线）、步
@@ -591,17 +939,13 @@ struct LedgerDetailView: View {
         .padding(.bottom, OneDayMetrics.spacingS)
     }
 
-    /// 真步一行：与 history 步行同版式（状态图标＋
-    /// 竖线串联、当前步加重）；端点没给的位整位不
-    /// 显——无时刻不显时刻、无步长不显步长。副行之
-    /// 下先语义注记（humanNote 等）、后参数预览，
-    /// 与 Muse 步骤卡的「步名＋描述」同构
+    /// Muse 真步行：绿勾时间线 + 步名 + 描述副行 + chevron
     private func threadStepRow(
         _ row: LedgerThreadStepRow, isLast: Bool
     ) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             VStack(spacing: 0) {
-                stepIcon(row.phase)
+                museStepIcon(phase: row.phase)
                 if !isLast {
                     Rectangle()
                         .fill(Palette.hairline)
@@ -609,45 +953,40 @@ struct LedgerDetailView: View {
                         .frame(maxHeight: .infinity)
                 }
             }
-            .frame(width: 20)
+            .frame(width: 22)
             VStack(
                 alignment: .leading,
-                spacing: OneDayMetrics.spacingMicro
+                spacing: 2
             ) {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Text(row.title)
                         .font(
                             .subheadline.weight(
                                 row.phase == .current
-                                    ? .semibold : .regular
+                                    ? .semibold : .medium
                             )
                         )
                         .foregroundStyle(Palette.ink)
-                    Spacer()
-                    if let at = row.at {
-                        NumberText(
-                            LedgerClock.timeWithSeconds(at),
-                            font: .caption
-                        )
-                        .foregroundStyle(Palette.inkSecondary)
-                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
                 }
-                if let subline = threadStepSubline(row) {
+                if let note = row.note, !note.isEmpty {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(2)
+                } else if let preview = row.preview, !preview.isEmpty {
+                    Text(preview)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(2)
+                } else if let subline = threadStepSubline(row) {
                     Text(subline)
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(Palette.inkSecondary)
-                }
-                if let note = row.note {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                if let preview = row.preview {
-                    Text(preview)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(2)
                 }
             }
             .padding(.bottom, isLast ? 0 : OneDayMetrics.spacingSM)
@@ -780,22 +1119,37 @@ struct LedgerDetailView: View {
             .foregroundStyle(Palette.inkSecondary)
     }
 
-    /// 状态 chip：状态词只走 LedgerText.statusWord
-    /// 单源，原文枚举不出本页（§475）
+    /// Muse 状态徽章：进行中＝黑底白字；完成＝绿；失败＝红
     private var statusChip: some View {
-        HStack(spacing: OneDayMetrics.spacingMicro) {
-            Circle()
-                .fill(statusTint)
-                .frame(width: 7, height: 7)
-            Text(LedgerText.statusWord(current.status))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(statusTint)
+        Text(LedgerText.statusWord(current.status))
+            .font(.caption.weight(.bold))
+            .foregroundStyle(statusChipForeground)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(statusChipBackground)
+            )
+    }
+
+    private var statusChipBackground: Color {
+        switch current.status {
+        case .completed: return Palette.successText
+        case .failed: return Palette.danger
+        case .running, .queued, .blockedApproval:
+            return Palette.ink
+        case .cancelled, .stale, .other:
+            return Palette.fillSecondary
         }
-        .padding(.horizontal, OneDayMetrics.spacingS)
-        .padding(.vertical, 3)
-        .background(
-            Capsule().fill(Palette.fillSecondary)
-        )
+    }
+
+    private var statusChipForeground: Color {
+        switch current.status {
+        case .cancelled, .stale, .other:
+            return Palette.inkSecondary
+        default:
+            return .white
+        }
     }
 
     private var statusTint: Color {
@@ -805,6 +1159,10 @@ struct LedgerDetailView: View {
         case .running, .queued, .blockedApproval: return Palette.primary
         case .cancelled, .stale, .other: return Palette.inkSecondary
         }
+    }
+
+    private func museStepIcon(phase: LedgerStepPhase) -> some View {
+        stepIcon(phase)
     }
 
     private func tag(_ text: String) -> some View {

@@ -53,9 +53,15 @@ final class CompanionFrontClient: @unchecked Sendable {
         struct Response: Decodable {
             let connections: [CompanionConnection]
         }
-        let response: Response = try await get(
-            config: config, path: "/connections", endpoint: L10n.string("连接清单")
+        // 与 credential/verify 同口：/v1/front；旧 /api/companion 是死路
+        let request = try base.makeRequest(
+            config: config,
+            fullPath: "/v1/front/connections",
+            method: "GET"
         )
+        let (data, http) = try await base.performRaw(request)
+        try checkStatus(http, data: data, endpoint: L10n.string("连接清单"))
+        let response = try decoder.decode(Response.self, from: data)
         return response.connections
     }
 
@@ -68,9 +74,12 @@ final class CompanionFrontClient: @unchecked Sendable {
             let connection: CompanionConnection
             let pairing: ReverseNodePairing?
         }
-        let response: Response = try await post(
-            config: config, path: "/connections",
-            body: ConnectionPayloads.create(provider: provider, name: name, osType: osType),
+        let response: Response = try await postFullPath(
+            config: config,
+            fullPath: "/v1/front/connections",
+            body: ConnectionPayloads.create(
+                provider: provider, name: name, osType: osType
+            ),
             endpoint: L10n.string("添加电脑")
         )
         return (response.connection, response.pairing)

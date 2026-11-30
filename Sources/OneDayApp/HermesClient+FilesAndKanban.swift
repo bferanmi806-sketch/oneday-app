@@ -1,5 +1,6 @@
 import Foundation
 import OneDayCore
+import os
 
 // MARK: - HermesClient 反应、工作区文件与 Kanban 域（#37 模块化拆分）
 
@@ -13,6 +14,38 @@ extension HermesClient {
             config: config, apiKey: apiKey, path: "/v1/approvals",
             endpoint: L10n.string("待批接口")
         )
+    }
+
+    func resolveApproval(
+        config: ServerConfig, apiKey: String,
+        requestID: String, choice: String, reason: String?
+    ) async throws {
+        var payload: [String: Any] = ["choice": choice]
+        if let reason, !reason.isEmpty {
+            payload["reason"] = reason
+        }
+        var request = URLRequest(
+            url: config.endpoint("/v1/approvals/\(requestID)")
+        )
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue(
+            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
+        )
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, http) = try await dataRequest(request)
+        guard (200...299).contains(http.statusCode) else {
+            if http.statusCode == 401 || http.statusCode == 403 {
+                throw HermesError.apiKeyRejected
+            }
+            throw HermesError.fromHTTPResponse(
+                endpoint: L10n.string("待批裁决接口"),
+                status: http.statusCode,
+                data: data,
+                retryAfterSeconds: Self.retryAfterSeconds(from: http)
+            )
+        }
     }
 
     func routeProbe(
@@ -151,14 +184,10 @@ extension HermesClient {
             )
         )
         let delegate = DownloadProgressDelegate(onProgress: onProgress)
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = .shared
-        configuration.httpShouldSetCookies = true
-        configuration.httpCookieAcceptPolicy = .always
-        configuration.waitsForConnectivity = true
-        let downloadSession = URLSession(
-            configuration: configuration,
-            delegate: delegate, delegateQueue: nil
+        let downloadSession = OneDayHTTPTransport.makeSession(
+            timeout: 60,
+            waitsForConnectivity: true,
+            delegate: delegate
         )
         defer { downloadSession.finishTasksAndInvalidate() }
         let data: Data
@@ -274,15 +303,10 @@ extension HermesClient {
             )
         }
         let delegate = UploadProgressDelegate(onProgress: onProgress)
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = .shared
-        configuration.httpShouldSetCookies = true
-        configuration.httpCookieAcceptPolicy = .always
-        configuration.timeoutIntervalForRequest = 180
-        configuration.waitsForConnectivity = true
-        let uploadSession = URLSession(
-            configuration: configuration,
-            delegate: delegate, delegateQueue: nil
+        let uploadSession = OneDayHTTPTransport.makeSession(
+            timeout: 180,
+            waitsForConnectivity: true,
+            delegate: delegate
         )
         defer { uploadSession.finishTasksAndInvalidate() }
         let data: Data
@@ -346,15 +370,10 @@ extension HermesClient {
             "application/json", forHTTPHeaderField: "Content-Type"
         )
         let delegate = UploadProgressDelegate(onProgress: onProgress)
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = .shared
-        configuration.httpShouldSetCookies = true
-        configuration.httpCookieAcceptPolicy = .always
-        configuration.timeoutIntervalForRequest = 180
-        configuration.waitsForConnectivity = true
-        let uploadSession = URLSession(
-            configuration: configuration,
-            delegate: delegate, delegateQueue: nil
+        let uploadSession = OneDayHTTPTransport.makeSession(
+            timeout: 180,
+            waitsForConnectivity: true,
+            delegate: delegate
         )
         defer { uploadSession.finishTasksAndInvalidate() }
         let responseData: Data
@@ -473,10 +492,13 @@ private final class UploadProgressDelegate: NSObject,
 /// 碰本盒的锁内计数与 Sendable 回调（回调隔离铁律）
 private final class DownloadProgressDelegate: NSObject,
     URLSessionDataDelegate, @unchecked Sendable {
+    private struct ProgressState: Sendable {
+        var received: Int64 = 0
+        var expected: Int64 = -1
+    }
+
     private let onProgress: @Sendable (Int64, Int64) -> Void
-    private let lock = NSLock()
-    private var received: Int64 = 0
-    private var expected: Int64 = -1
+    private let state = OSAllocatedUnfairLock(initialState: ProgressState())
 
     init(onProgress: @escaping @Sendable (Int64, Int64) -> Void) {
         self.onProgress = onProgress
@@ -487,9 +509,8 @@ private final class DownloadProgressDelegate: NSObject,
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        lock.lock()
-        expected = response.expectedContentLength
-        lock.unlock()
+        let expectedLength = response.expectedContentLength
+        state.withLock { $0.expected = expectedLength }
         completionHandler(.allow)
     }
 
@@ -497,10 +518,11 @@ private final class DownloadProgressDelegate: NSObject,
         _ session: URLSession, dataTask: URLSessionDataTask,
         didReceive data: Data
     ) {
-        lock.lock()
-        received += Int64(data.count)
-        let snapshot = (received, expected)
-        lock.unlock()
+        let added = Int64(data.count)
+        let snapshot = state.withLock { current -> (Int64, Int64) in
+            current.received += added
+            return (current.received, current.expected)
+        }
         onProgress(snapshot.0, snapshot.1)
     }
 }

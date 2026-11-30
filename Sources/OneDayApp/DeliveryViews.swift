@@ -264,12 +264,21 @@ struct DeliveryFileCard: View {
     let onOpen: () -> Void
 
     @State private var coverImage: UIImage?
+    @State private var webPreviewHTML: String?
     /// 封面取数已穷尽（快照＋管线皆空）——占位面自
     /// 此落类型图标、不再挂菊花（§407 口径续）
     @State private var coverSettled = false
     @State private var shareItem: FileShareItem?
     @State private var deletePending = false
     @State private var notice: String?
+
+    private var fileExt: String {
+        (meta.name as NSString).pathExtension.lowercased()
+    }
+
+    private var isWebArtifact: Bool {
+        fileExt == "html" || fileExt == "htm" || fileExt == "svg"
+    }
 
     /// 合成条目：名/路径/大小全是登记实测，其余按
     /// 名称口径推导——与 FileChip 的合成条目同法
@@ -285,10 +294,8 @@ struct DeliveryFileCard: View {
     }
 
     var body: some View {
-        // §452.1/452.3 两形态：登记封面在册（①渲染
-        // 类交付）→成品块；其余→微信式文件卡（与
-        // FileChip 同组件，§452.2）
-        if meta.cover.cover {
+        // §452.1/452.3 两形态：HTML/SVG 或登记封面在册→成品块；其余→文件卡
+        if meta.cover.cover || isWebArtifact {
             blockBody
         } else {
             FileChip(path: meta.path, onOpen: onOpen)
@@ -368,7 +375,11 @@ struct DeliveryFileCard: View {
     /// 真图填充裁切，未到/无图占位面落居中类型图标
     private var previewArea: some View {
         Group {
-            if let coverImage {
+            if let webPreviewHTML {
+                ArtifactWKWebView(html: webPreviewHTML)
+                    .allowsHitTesting(false)
+                    .background(Color.white)
+            } else if let coverImage {
                 Image(uiImage: coverImage)
                     .resizable()
                     .scaledToFill()
@@ -418,8 +429,40 @@ struct DeliveryFileCard: View {
     }
 
     private func loadCover() async {
-        // 取图只许填已预留的预览区——登记旗不在册
-        // 时整路不跑（恒卡形态，§407 口径续）
+        // HTML / SVG 交付物：直接取源码并由沙盒 WKWebView 真实渲染，绝不显示纯文本源码截图
+        if isWebArtifact {
+            guard webPreviewHTML == nil, !coverSettled else { return }
+            let rawBytes: Data? = await { () async -> Data? in
+                if let bytes = await DeliveryStore.shared.content(
+                    id: meta.id, client: client, appState: appState
+                ) {
+                    return bytes
+                }
+                return try? await appState.performAdmin { client, config in
+                    try await client.fileData(config: config, path: meta.path)
+                }
+            }()
+            if let rawBytes, let rawText = String(data: rawBytes, encoding: .utf8) {
+                if fileExt == "svg" {
+                    webPreviewHTML = """
+                    <!doctype html>
+                    <html><head>
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <style>
+                      html, body { margin: 0; padding: 12px; width: 100%; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #FFFFFF; overflow: hidden; }
+                      svg { max-width: 100%; max-height: 100%; height: auto; display: block; }
+                    </style>
+                    </head><body>\(rawText)</body></html>
+                    """
+                } else {
+                    webPreviewHTML = rawText
+                }
+            }
+            coverSettled = true
+            return
+        }
+
+        // 非网页类交付物：沿用登记封面与缩略图管线
         guard meta.cover.cover, coverImage == nil,
               !coverSettled
         else { return }
@@ -431,8 +474,6 @@ struct DeliveryFileCard: View {
             coverImage = image
             return
         }
-        // 登记快照取不到：优先走桥 /deliveries/{id}/content，
-        // 再回落 Admin fileData 填同一预留区
         if let bytes = await DeliveryStore.shared.content(
             id: meta.id, client: client, appState: appState
         ) {
