@@ -662,6 +662,8 @@ final class AppState {
     /// 结果不在文件页留旧名残影。聊天交付落定／用户
     /// 附件发出后也经 noteFileLibraryChanged 递增。
     var fileLibraryRevision = 0
+    /// 登录对账改过本机投影后递增。动态页、已读水位、打开历史据此重读磁盘。
+    private(set) var serverTruthGeneration = 0
 
     /// 资源库内容变了（聊天交付／改名／删文件）：递
     /// 增修订号并失效名单店新鲜度，文件页 .task 重
@@ -1400,29 +1402,52 @@ final class AppState {
         pendingServerSwitchPurgeToken += 1
     }
 
-    /// 同服登录后服务端真源对账：若确有幽灵会话被清，
-    /// 作废依赖会话名单的内存店（目标/定时/中枢）与
-    /// 在途 run / 发件箱；死会话的模型选型键一并摘掉。
-    /// 无幽灵时不动，避免无意义闪断。
+    /// 同服登录后服务端真源对账。
+    /// 会话名单完整时：模型选型只留存活会话（空名单则整包清掉），
+    /// 并摘掉指向已删线程的绑定、分身和已读水位。
+    /// 确有会话被清，或服务器已没有任何会话时：丢掉目标/定时/中枢
+    /// 内存店、在途 run、发件箱，以及文件列表快照。
+    /// 服务器已没有任何会话时，再清文件置顶、打开历史和动态已读/点赞，
+    /// 避免数据目录清空后手机仍像还有这些东西。
     func invalidateCachesAfterServerTruthReconcile(
-        didPurgeLocalSessions: Bool
+        didPurgeLocalSessions: Bool,
+        survivingThreadIDs: Set<UUID>
     ) {
-        guard didPurgeLocalSessions else { return }
-        resetSessionScope()
-        runLedger.resetForServerSwitch()
-        outboxRetry.resetForServerSwitch()
         let live = sessionLedger.liveSessionIDs
-        if !live.isEmpty {
-            let before = sessionModelChoices.count
-            sessionModelChoices = sessionModelChoices.filter {
-                live.contains($0.key)
-            }
-            if sessionModelChoices.count != before {
-                persistSessionModelChoices()
-            }
+        let beforeChoices = sessionModelChoices.count
+        sessionModelChoices = sessionModelChoices.filter {
+            live.contains($0.key)
+        }
+        if sessionModelChoices.count != beforeChoices {
+            persistSessionModelChoices()
+        }
+        sessionLedger.pruneThreadBindings(keeping: survivingThreadIDs)
+        if live.isEmpty {
+            ResidentSubagentStore.shared.clearAll()
+            ThreadReadMarkStore.clearPersisted()
+        } else {
+            ResidentSubagentStore.shared.prune(keepingThreadIDs: survivingThreadIDs)
+            ThreadReadMarkStore.prunePersisted(keeping: survivingThreadIDs)
+        }
+
+        let serverHasNoSessions = live.isEmpty
+        if didPurgeLocalSessions || serverHasNoSessions {
+            resetSessionScope()
+            runLedger.resetForServerSwitch()
+            outboxRetry.resetForServerSwitch()
+            LibraryListStore.removeDefaultSnapshot()
+            noteFileLibraryChanged()
+        }
+        if serverHasNoSessions {
+            FilePinStore.shared.clearAll()
+            FileOpenHistoryStore.clearPersisted()
+            FeedStore.clearPersistedMarks()
+            serverTruthGeneration += 1
+        } else if didPurgeLocalSessions {
+            serverTruthGeneration += 1
         }
         ChatDiagTrace.record(
-            "服务端真源对账后已作废会话依赖缓存 live=\(live.count)"
+            "服务端真源对账后已对齐本机投影 live=\(live.count) purged=\(didPurgeLocalSessions)"
         )
     }
 

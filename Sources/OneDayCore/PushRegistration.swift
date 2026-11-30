@@ -155,7 +155,7 @@ public enum PushRegistrationFailure: Equatable, Sendable {
         case .serverRejected:
             return "服务端没接受这次登记"
         case .unauthorizedByServer:
-            return "服务端不认这把登录密钥，登记被拒"
+            return "登录已失效，推送登记被拒。请到服务器页用密码重新登录。"
         case .network:
             return "网络不通，登记没送出去"
         case .system:

@@ -39,7 +39,7 @@ struct MacSettingsView: View {
                         value: "\(session.modelCount) 个"
                     )
                     LabeledContent(
-                        "登录会话", value: "面板密码登录 · 密钥已存钥匙串"
+                        "登录会话", value: "面板密码登录"
                     )
                     LabeledContent(
                         "短时票据", value: shortLivedTokenText
@@ -62,7 +62,7 @@ struct MacSettingsView: View {
     private var shortLivedTokenText: String {
         switch session.shortLivedTokensSupported {
         case .some(true):
-            return "服务端支持（当前会话使用长效密钥）"
+            return "服务端支持"
         case .some(false):
             return "服务端未启用"
         case .none:

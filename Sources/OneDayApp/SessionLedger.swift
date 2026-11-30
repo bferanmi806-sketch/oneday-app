@@ -906,6 +906,26 @@ final class SessionLedger {
         clearFailedSessionArchive(sessionID)
     }
 
+    /// 对账后摘掉指向已删除本地线程的点子/目标/动态讨论绑定
+    func pruneThreadBindings(keeping threadIDs: Set<UUID>) {
+        let keep = Set(threadIDs.map(\.uuidString))
+        let ideas = ideaThreadIDs.filter { keep.contains($0.value) }
+        let goals = goalThreadIDs.filter { keep.contains($0.value) }
+        let discusses = feedDiscussPostIDs.filter { keep.contains($0.key) }
+        if ideas.count != ideaThreadIDs.count {
+            ideaThreadIDs = ideas
+            persist(ideaThreadIDs, Key.ideaThreadIDs)
+        }
+        if goals.count != goalThreadIDs.count {
+            goalThreadIDs = goals
+            persist(goalThreadIDs, Key.goalThreadIDs)
+        }
+        if discusses.count != feedDiscussPostIDs.count {
+            feedDiscussPostIDs = discusses
+            persist(feedDiscussPostIDs, Key.feedDiscussPostIDs)
+        }
+    }
+
     // MARK: - 关联表（第 90 条收尾：持有迁入，同键）
 
     /// 点子→旁聊关联（0.48.0，§122）：采纳时建的旁聊
@@ -1075,14 +1095,15 @@ final class SessionLedger {
                 localThreads: threadsBefore,
                 modelContext: modelContext
             )
-            if case .complete = liveCompleteness {
-                appState.invalidateCachesAfterServerTruthReconcile(
-                    didPurgeLocalSessions: !purged.isEmpty
-                )
-            }
             let threadsAfter = (try? modelContext.fetch(
                 FetchDescriptor<ChatThread>()
             )) ?? []
+            if case .complete = liveCompleteness {
+                appState.invalidateCachesAfterServerTruthReconcile(
+                    didPurgeLocalSessions: !purged.isEmpty,
+                    survivingThreadIDs: Set(threadsAfter.map(\.id))
+                )
+            }
             ChatDiagTrace.record(
                 "登录后全量对账完成 before=\(threadsBefore.count) after=\(threadsAfter.count) purged=\(purged.count) live=\(liveSessionIDs.count)"
             )

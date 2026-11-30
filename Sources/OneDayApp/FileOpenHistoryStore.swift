@@ -30,4 +30,15 @@ final class FileOpenHistoryStore {
     var openedAtMap: [String: TimeInterval] {
         history.openedAtByPath
     }
+
+    func reloadFromDisk() {
+        history = FileOpenHistory.deserialize(
+            UserDefaults.standard.data(forKey: Self.defaultsKey)
+        )
+    }
+
+    /// 服务器已无会话：清掉「最近打开」排序账
+    static func clearPersisted() {
+        UserDefaults.standard.removeObject(forKey: defaultsKey)
+    }
 }

@@ -675,9 +675,9 @@ final class DeviceSyncController: PermissionSyncPerforming {
     {
         switch error {
         case .noKey:
-            return L10n.string("还没填登录密钥，连不上自己的服务器")
+            return L10n.string("还没登录，连不上自己的服务器")
         case .unauthorized:
-            return L10n.string("登录密钥被服务器拒绝了，去设置里检查一次")
+            return L10n.string("登录已失效，去服务器页用密码重新登录")
         case .unknownSession:
             return L10n.string("设备会话对不上，回到前台重连后再同步")
         case .failed(let detail) where detail == "sync_count_mismatch":

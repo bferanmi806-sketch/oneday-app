@@ -128,6 +128,11 @@ final class LibraryListStore {
 
     private let snapshotFileURL: URL
 
+    /// 会话被清或服务器已无会话时删掉文件列表快照，避免下次打开仍显示旧文件
+    static func removeDefaultSnapshot() {
+        try? FileManager.default.removeItem(at: defaultSnapshotFileURL)
+    }
+
     nonisolated static var defaultSnapshotFileURL: URL {
         let dir = ServerStorageScope.shared.cachesDirectory(
             subdirectory: "Library"

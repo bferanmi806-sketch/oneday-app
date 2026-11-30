@@ -224,6 +224,10 @@ struct FeedView: View {
             .task {
                 await loadIfNeeded()
             }
+            .onChange(of: appState.serverTruthGeneration) { _, _ in
+                store.discardLocalProjection()
+                Task { await store.load(appState: appState) }
+            }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .post(let id):

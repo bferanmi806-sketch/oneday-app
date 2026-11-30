@@ -166,7 +166,7 @@ enum MacWriteGateError: Error, Sendable, Equatable {
     var userMessage: String {
         switch self {
         case .unauthorized:
-            return "登录密钥被服务器拒绝"
+            return "登录已失效，请用密码重新登录"
         case .recordGone:
             return "这条待批已被处理或已失效"
         case .conflict:
