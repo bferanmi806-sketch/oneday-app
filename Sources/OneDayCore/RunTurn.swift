@@ -619,6 +619,10 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
     public var runID: String?
     public var idempotencyKey: String
     public var userEntryID: String
+    /// 本轮用户消息原文（287 件一）：活动流水本轮行
+    /// 的标题摘句素材——账本是客户端唯一握有本轮原
+    /// 话的地方。旧落盘账无此字段，解码缺省 nil
+    public var userText: String?
     public var submittedAt: Date
     public var stopRequested: Bool
     /// run 丢失对账累计（发送失败机制包·语义 7）：
@@ -634,6 +638,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
     public init(
         threadID: String, sessionID: String, runID: String?,
         idempotencyKey: String, userEntryID: String,
+        userText: String? = nil,
         submittedAt: Date, stopRequested: Bool = false,
         missingReconcileCount: Int = 0,
         firstMissingAt: Date? = nil
@@ -643,6 +648,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         self.runID = runID
         self.idempotencyKey = idempotencyKey
         self.userEntryID = userEntryID
+        self.userText = userText
         self.submittedAt = submittedAt
         self.stopRequested = stopRequested
         self.missingReconcileCount = missingReconcileCount
@@ -651,7 +657,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case threadID, sessionID, runID, idempotencyKey
-        case userEntryID, submittedAt, stopRequested
+        case userEntryID, userText, submittedAt, stopRequested
         case missingReconcileCount, firstMissingAt
     }
 
@@ -675,6 +681,9 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         )
         userEntryID = try container.decode(
             String.self, forKey: .userEntryID
+        )
+        userText = try container.decodeIfPresent(
+            String.self, forKey: .userText
         )
         submittedAt = try container.decode(
             Date.self, forKey: .submittedAt
@@ -702,6 +711,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
             idempotencyKey, forKey: .idempotencyKey
         )
         try container.encode(userEntryID, forKey: .userEntryID)
+        try container.encodeIfPresent(userText, forKey: .userText)
         try container.encode(submittedAt, forKey: .submittedAt)
         try container.encode(stopRequested, forKey: .stopRequested)
         try container.encode(

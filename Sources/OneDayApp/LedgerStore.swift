@@ -44,6 +44,13 @@ final class LedgerStore {
     private(set) var threadDetailItemID: String?
     private var threadLoadInFlightFor: String?
 
+    /// 桥逐轮条目缓存（287 件一）：只留 turn: 运行
+    /// 条目，按账序增量合并。桥不在/拉不到时保旧缓
+    /// 存静默降级——列表本体是原生会话面，逐轮面只
+    /// 是给会话组补「最近一轮」的代表
+    private var turnItemsByID: [String: LedgerItem] = [:]
+    private var turnSnapshotSeq: Int?
+
     private let client = LedgerBridgeClient()
     /// 伴生探测走 front 客户端（桥-1 归位：探针本属
     /// front 面，本店只在台账未上线时借它作旁证）
@@ -109,6 +116,15 @@ final class LedgerStore {
             let page = try await appState.performAdmin { client, config in
                 try await client.serverSessions(config: config, limit: 30)
             }
+            // 标题员/短语员会话自带可用标题，标题补齐
+            // 口径轮不到它们——先无条件补首条消息，
+            // 下方辅助会话识别才有据（287 件一）
+            await appState.sessionTitles.ensureFirstMessages(
+                for: page.sessions.filter {
+                    $0.id.hasPrefix("run_")
+                },
+                appState: appState, budget: 20
+            )
             // 活动条标题：走全 App 统一管线（服务端标题
             // ＞首条用户消息派生＞人话名），绝不落
             // 「api_server 会话」这类来源字面量
@@ -116,12 +132,10 @@ final class LedgerStore {
                 for: page.sessions, appState: appState, budget: 12
             )
             let now = Date().timeIntervalSince1970
-            // 真在跑的会话：本机未落定 run 账（Hermes
-            // 常不写 ended_at，不许拿「无结束时间」冒充
-            // 进行中——SessionDisplay 0.6.1 真机否决）
-            let activeSessionIDs = Set(
-                appState.runLedger.entries.map(\.sessionID)
-            )
+            // 进行中不再挂会话行（287 件一）：新任务在
+            // 长命会话里没有自己的行、进度只能亮在旧任
+            // 务标题下——进行中自此归本轮行（桥 turn 条
+            // 目／本地未落定轮行），会话行只记会话本体
             let mapped = page.sessions.enumerated().compactMap { idx, session -> LedgerItem? in
                 // 定时任务会话不进活动流水（2026-11-26
                 // 定版回归，287 件三）：按服务端 source
@@ -147,12 +161,41 @@ final class LedgerStore {
                     displayTitle: appState.sessionLedger.title(
                         for: session, appState: appState
                     ),
-                    isActivelyRunning: activeSessionIDs.contains(
-                        session.id
-                    )
+                    isActivelyRunning: false
                 )
             }
-            items = LedgerMerge.sorted(mapped)
+            // 逐轮条目并入（287 件一）：桥 turn 条目是
+            // 本轮的正身——同会话组里它开始最晚，自然
+            // 成为代表（§477 代表取最近一次运行），进
+            // 行中挂它、完结后以定稿标题原地落定；标
+            // 题员/短语员会话本体已在上方按辅助会话剔
+            // 除，不再另冒 #2/#3。桥还没跟上的本地未
+            // 落定轮用本地账补一行，桥跟上后按 runId
+            // 让位、不双行
+            await refreshTurnItems(appState: appState)
+            var combined = mapped
+            let pageSessionIDs = Set(page.sessions.map(\.id))
+            let bridgedRunIDs = Set(
+                turnItemsByID.values.compactMap(\.runId)
+            )
+            for turnItem in turnItemsByID.values {
+                let sid = turnItem.sessionId ?? ""
+                guard pageSessionIDs.contains(sid)
+                        || turnItem.status.isActive
+                else { continue }
+                combined.append(turnItem)
+            }
+            for entry in appState.runLedger.entries {
+                guard !entry.sessionID.isEmpty else { continue }
+                if let runID = entry.runID,
+                   bridgedRunIDs.contains(runID) {
+                    continue
+                }
+                combined.append(
+                    Self.localTurnItem(from: entry)
+                )
+            }
+            items = LedgerMerge.sorted(combined)
             ledgerUpdatedAt = now
             collectorHeartbeatAt = now
             clockOffset = 0
@@ -235,6 +278,73 @@ final class LedgerStore {
             lastSeq: seq,
             sessionId: session.id,
             runId: nil,
+            correctedBy: nil,
+            history: []
+        )
+    }
+
+    /// 桥逐轮条目增量补齐：since 之后有变更才回条
+    /// 目；失败（含台账未上线 404）静默保旧缓存——
+    /// 补面失败不许翻整页（列表本体是原生会话面）
+    private func refreshTurnItems(appState: AppState) async {
+        guard let config = appState.config else { return }
+        do {
+            let response = try await client.list(
+                config: config, since: turnSnapshotSeq
+            )
+            turnSnapshotSeq = response.snapshotSeq
+            for item in response.items
+            where item.id.hasPrefix("turn:") && item.kind == .run {
+                turnItemsByID[item.id] = item
+            }
+            // 防胀：逐轮缓存只留最近 200 条（按开始时刻）
+            if turnItemsByID.count > 200 {
+                let kept = turnItemsByID.values
+                    .sorted { $0.startedAt > $1.startedAt }
+                    .prefix(200)
+                turnItemsByID = Dictionary(
+                    uniqueKeysWithValues: kept.map { ($0.id, $0) }
+                )
+            }
+        } catch {
+            // 静默降级：本地未落定轮行与会话行仍在
+        }
+    }
+
+    /// 本地未落定轮的本轮行（287 件一）：任务一发出
+    /// 就立起来——标题用用户消息摘句、进行中挂本
+    /// 行、时刻取本轮时刻；桥 turn 条目到达后按
+    /// runId 让位（见 load 并入段）
+    private static func localTurnItem(
+        from entry: RunLedgerEntry
+    ) -> LedgerItem {
+        let rawText = entry.userText?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let title = ServerSession.contentSummaryTitle(rawText)
+            ?? (rawText.isEmpty
+                ? L10n.string("正在进行的任务")
+                : String(rawText.prefix(40)))
+        let started = entry.submittedAt.timeIntervalSince1970
+        return LedgerItem(
+            id: "turn:\(entry.sessionID):run:\(entry.runID ?? entry.idempotencyKey)",
+            kind: .run,
+            source: .app,
+            title: title,
+            titleSource: "user_excerpt",
+            titleHuman: title,
+            summary: nil,
+            status: .running,
+            startedAt: started,
+            endedAt: nil,
+            lastEvidenceAt: started,
+            origin: "local_run",
+            link: LedgerLink(kind: "session", targetId: entry.sessionID),
+            counts: [:],
+            failReason: nil,
+            evidenceLagging: false,
+            lastSeq: 0,
+            sessionId: entry.sessionID,
+            runId: entry.runID,
             correctedBy: nil,
             history: []
         )

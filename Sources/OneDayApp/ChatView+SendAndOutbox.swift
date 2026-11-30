@@ -712,6 +712,7 @@ extension ChatView {
             runID: nil,
             idempotencyKey: idempotencyKey,
             userEntryID: userEntry.id.uuidString,
+            userText: tail.content,
             submittedAt: Date()
         ))
         var attempt = 0
@@ -734,6 +735,7 @@ extension ChatView {
                     runID: response.runID,
                     idempotencyKey: idempotencyKey,
                     userEntryID: userEntry.id.uuidString,
+                    userText: tail.content,
                     submittedAt: Date()
                 ))
                 markAcceptedEntryAccepted(
@@ -1700,6 +1702,7 @@ extension ChatView {
             runID: nil,
             idempotencyKey: idempotencyKey,
             userEntryID: userEntry.id.uuidString,
+            userText: tail.content,
             submittedAt: Date()
         )
         if !demoMode {
