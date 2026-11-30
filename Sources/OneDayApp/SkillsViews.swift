@@ -967,6 +967,9 @@ private struct SkillCategoryDetailView: View {
 
 // MARK: - 技能安装底弹确认卡（32pt 白底大圆角，按 SkillHub 官方协议让 AI 安装）
 
+/// 287 件六例外保留：本面是长内容知情同意（逐条
+/// 列明将执行的操作），系统 .alert 装不下——按定
+/// 版例外保留 sheet 形态，不走统一确认封装
 private struct SkillInstallConsentSheet: View {
     @Environment(\.dismiss) private var dismiss
 

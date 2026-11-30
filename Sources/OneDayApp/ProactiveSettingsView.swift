@@ -659,6 +659,9 @@ struct ProactiveSettingsView: View {
 }
 
 /// 透明知情同意面板：开启前逐条告知将在用户的 Hermes 服务器上执行哪些操作
+/// 287 件六例外保留：本面是长内容知情同意（逐条
+/// 列明将执行的操作），系统 .alert 装不下——按定
+/// 版例外保留 sheet 形态，不走统一确认封装
 struct ProactiveConsentSheet: View {
     let kind: ProactiveFeatureKind
     let isWorking: Bool

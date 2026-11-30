@@ -206,13 +206,14 @@ struct ConversationMaintenanceView: View {
             "归档所选会话？",
             isPresented: $showBatchArchiveConfirm
         ) {
-            Button("归档", role: .destructive) { runBatch(.archive) }
+            // 287 件六：归档可恢复，摘红钮
+            Button("归档") { runBatch(.archive) }
             Button("取消", role: .cancel) {}
         } message: {
             Text(SideChatLink.mergeBucketWarning)
         }
         .alert(
-            "确认清理？",
+            "清理旧会话？",
             isPresented: $showPruneConfirm
         ) {
             Button("清理", role: .destructive) {
