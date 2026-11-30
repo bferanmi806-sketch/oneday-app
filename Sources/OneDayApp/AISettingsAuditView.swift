@@ -74,7 +74,7 @@ struct AISettingsAuditView: View {
                 symbol: "checkmark.shield.fill",
                 tint: Palette.tintGreenInk,
                 title: "AI 变更审计与撤销",
-                subtitle: "只追加记录 AI 与主人对设置注册表的每一次写入；支持随时一键追加补偿事件无损回滚，绝不修改历史。",
+                subtitle: "每次改动都留底，可回滚。",
                 statusText: events.isEmpty ? "暂无变更" : "AI 变更 \(agentMutationCount) 次",
                 statusTone: agentMutationCount > 0 ? .warning : .healthy
             )

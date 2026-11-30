@@ -18,6 +18,20 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
         }
     }
 
+    var shortSubtitle: String {
+        switch self {
+        case .feed: return "按你的关注方向自动联网调研，每天整理成精简可读的每日动态。"
+        case .ideas: return "结合你的长期目标与近期对话，每天提炼可落地执行的灵感点子。"
+        }
+    }
+
+    var heroSymbol: String {
+        switch self {
+        case .feed: return "newspaper.fill"
+        case .ideas: return "lightbulb.fill"
+        }
+    }
+
     var jobName: String {
         switch self {
         case .feed: return "OneDay 每日动态"
@@ -48,6 +62,10 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
 
     var defaultSchedule: String {
         "\(defaultMinute) \(defaultHour) * * *"
+    }
+
+    var defaultTimeText: String {
+        String(format: "每天 %02d:%02d", defaultHour, defaultMinute)
     }
 
     var cronPrompt: String {
@@ -120,57 +138,93 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
         case .feed:
             return [
                 (
-                    "puzzlepiece.extension.fill",
-                    "安装 1 个官方格式技能（oneday-daily-briefing）",
-                    "让 Hermes 知道如何读取你的关注偏好，并将调研结果按规范写入工作区。"
-                ),
-                (
-                    "doc.text.fill",
-                    "初始化工作区偏好文件（PROACTIVE_PREFERENCES.md）",
-                    "仅在文件不存在时创建模板，绝不覆盖你已有的内容；随时可在动态页顶部编辑。"
+                    "sparkles",
+                    "按你的关注自动调研整理",
+                    "在你的 Hermes 上启用每日动态能力，只读取你写下的关注偏好，按规范生成精简简报。"
                 ),
                 (
                     "clock.arrow.2.circlepath",
-                    "创建 1 条官方定时任务（默认每天 08:30）",
-                    "由你自己的 Hermes 本体在后台定时执行，并写入 briefings/ 目录。随时可一键暂停或直接让 AI 改时间。"
+                    "默认每天 08:30 后台定时执行",
+                    "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整推送时间或一键暂停。"
+                ),
+                (
+                    "shield.checkered",
+                    "不覆盖已有内容，随时可控",
+                    "仅在首次开启时初始化偏好模板，绝不覆写你已有笔记；关闭开关只暂停任务，保留全部历史动态。"
                 ),
             ]
         case .ideas:
             return [
                 (
-                    "puzzlepiece.extension.fill",
-                    "安装 1 个官方格式技能（oneday-idea-harvester）",
-                    "让 Hermes 结合你的长期目标与近期上下文，自动提炼可执行的灵感。"
-                ),
-                (
-                    "lightbulb.fill",
-                    "初始化灵感收集箱（ideas/INBOX.md）",
-                    "仅在文件不存在时创建标准 Markdown 清单，与 App 内手动记点子双向同步。"
+                    "sparkles",
+                    "结合目标与对话自动提炼灵感",
+                    "在你的 Hermes 上启用点子提炼能力，从近期上下文与目标中筛选真正可落地的建议。"
                 ),
                 (
                     "clock.arrow.2.circlepath",
-                    "创建 1 条官方定时任务（默认每天 21:00）",
-                    "由你自己的 Hermes 本体在后台定时提炼点子。关闭开关仅暂停任务，绝不删除历史点子。"
+                    "默认每天 21:00 后台定时执行",
+                    "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整时间或手动触发一轮。"
+                ),
+                (
+                    "shield.checkered",
+                    "与手动记录双向同步，随时可控",
+                    "仅在首次开启时创建收集箱文件，绝不覆盖已有内容；关闭开关仅暂停定时任务，绝不删除历史点子。"
                 ),
             ]
         }
     }
 }
 
-/// 主动动态与点子自动化中枢（100% 官方原生 Hermes API）：
-/// 直接管理 `/api/cron/jobs`、`/api/skills` 与 `/api/files/upload`，零私有服务端依赖。
+/// 主动动态与点子自动化中枢（全局单例 · 100% 官方原生 Hermes API）：
+/// 大厂异步状态机原则：
+/// 1. 「功能开关态（enabled）」与「后台生成态（generatingKinds）」彻底解耦：
+///    开启/恢复定时任务成功后立刻乐观置为开启，绝不等待耗时 1 分钟的后台生成任务；
+/// 2. 后台生成不阻塞开关、不禁用时间选择器，并在动态页/点子页全局实时同步「生成中…」状态。
 @MainActor
 @Observable
 final class ProactiveAutomationStore {
+    static let shared = ProactiveAutomationStore()
+
     private(set) var isLoading = false
-    private(set) var isMutating = false
+    /// 仅在执行“创建/恢复/暂停/改时间”的短请求（~0.5s）期间占位，绝不因后台生成置位
+    private(set) var togglingKinds: Set<ProactiveFeatureKind> = []
+    /// 后台异步生成中的功能集合（与开关完全正交，供设置页 / 动态页 / 点子页共享）
+    private(set) var generatingKinds: Set<ProactiveFeatureKind> = []
+    private(set) var generationStartedAt: [ProactiveFeatureKind: Date] = [:]
+    /// 乐观开关态覆盖：开启/关闭接口成功后立即生效，避免接口回读滞后导致开关回弹
+    private var optimisticEnabled: [ProactiveFeatureKind: Bool] = [:]
+    private var lastRefreshedAt: Date?
+
     private(set) var feedJob: CronJob?
     private(set) var ideasJob: CronJob?
     private(set) var notice: String?
     private(set) var errorText: String?
 
-    var feedEnabled: Bool { feedJob?.enabled == true }
-    var ideasEnabled: Bool { ideasJob?.enabled == true }
+    /// 兼容旧调用方
+    var isMutating: Bool { !togglingKinds.isEmpty }
+    var feedEnabled: Bool { isEnabled(.feed) }
+    var ideasEnabled: Bool { isEnabled(.ideas) }
+
+    func isToggling(_ kind: ProactiveFeatureKind) -> Bool {
+        togglingKinds.contains(kind)
+    }
+
+    func isGenerating(_ kind: ProactiveFeatureKind) -> Bool {
+        guard generatingKinds.contains(kind) else { return false }
+        // 超过 4 分钟自动收敛，避免网络中断导致永久停留在「生成中」
+        if let started = generationStartedAt[kind],
+           Date().timeIntervalSince(started) > 240 {
+            generatingKinds.remove(kind)
+            generationStartedAt.removeValue(forKey: kind)
+            return false
+        }
+        return true
+    }
+
+    func markGenerationCompleted(for kind: ProactiveFeatureKind) {
+        generatingKinds.remove(kind)
+        generationStartedAt.removeValue(forKey: kind)
+    }
 
     func job(for kind: ProactiveFeatureKind) -> CronJob? {
         switch kind {
@@ -179,8 +233,18 @@ final class ProactiveAutomationStore {
         }
     }
 
+    private func setJob(_ job: CronJob?, for kind: ProactiveFeatureKind) {
+        switch kind {
+        case .feed: feedJob = job
+        case .ideas: ideasJob = job
+        }
+    }
+
     func isEnabled(_ kind: ProactiveFeatureKind) -> Bool {
-        job(for: kind)?.enabled == true
+        if let override = optimisticEnabled[kind] {
+            return override
+        }
+        return job(for: kind)?.enabled == true
     }
 
     func scheduledTime(for kind: ProactiveFeatureKind) -> Date {
@@ -192,22 +256,30 @@ final class ProactiveAutomationStore {
     }
 
     func scheduleSummary(for kind: ProactiveFeatureKind) -> String {
-        guard let job = job(for: kind) else {
-            return "未开启"
+        if let job = job(for: kind) {
+            if !isEnabled(kind) {
+                return "已暂停"
+            }
+            if let display = job.scheduleDisplay, !display.isEmpty {
+                return display
+            }
+            if let schedule = Self.cronExpression(from: job),
+               let date = Self.parseDailyCronTime(schedule) {
+                let f = DateFormatter()
+                f.dateFormat = "HH:mm"
+                return "每天 \(f.string(from: date))"
+            }
+            return job.scheduleText
         }
-        if !job.enabled {
-            return "已暂停"
+        return isEnabled(kind) ? kind.defaultTimeText : "未开启"
+    }
+
+    /// 轻量刷新：动态页/点子页进入时按 30 秒 TTL 刷新开关真值，避免重复打请求
+    func refreshIfNeeded(appState: AppState) async {
+        if let last = lastRefreshedAt, Date().timeIntervalSince(last) < 30 {
+            return
         }
-        if let display = job.scheduleDisplay, !display.isEmpty {
-            return display
-        }
-        if let schedule = Self.cronExpression(from: job),
-           let date = Self.parseDailyCronTime(schedule) {
-            let f = DateFormatter()
-            f.dateFormat = "HH:mm"
-            return "每天 \(f.string(from: date))"
-        }
-        return job.scheduleText
+        await refresh(appState: appState)
     }
 
     func refresh(appState: AppState) async {
@@ -219,7 +291,7 @@ final class ProactiveAutomationStore {
             let jobs = try await appState.performAdmin { client, config in
                 try await client.cronJobs(config: config)
             }
-            feedJob = jobs.first {
+            let matchedFeed = jobs.first {
                 let n = ($0.name ?? "").lowercased()
                 return n.contains("oneday 每日动态")
                     || n.contains("每日早报")
@@ -227,7 +299,7 @@ final class ProactiveAutomationStore {
                     || n.contains("动态调研")
                     || n.contains("feed")
             }
-            ideasJob = jobs.first {
+            let matchedIdeas = jobs.first {
                 let n = ($0.name ?? "").lowercased()
                 return n.contains("oneday 每日点子")
                     || n.contains("灵感")
@@ -235,6 +307,16 @@ final class ProactiveAutomationStore {
                     || n.contains("点子")
                     || n.contains("idea")
             }
+            feedJob = matchedFeed
+            ideasJob = matchedIdeas
+            // 仅当未在短操作中时，用服务端真实值对齐乐观覆盖
+            if !togglingKinds.contains(.feed) {
+                optimisticEnabled.removeValue(forKey: .feed)
+            }
+            if !togglingKinds.contains(.ideas) {
+                optimisticEnabled.removeValue(forKey: .ideas)
+            }
+            lastRefreshedAt = Date()
             errorText = nil
         } catch {
             errorText = (error as? HermesError)?.userMessage ?? "读取定时任务状态失败，请稍后重试。"
@@ -242,98 +324,98 @@ final class ProactiveAutomationStore {
     }
 
     /// 知情同意后一键开启：
-    /// 1) 如任务已存在则直接恢复；
-    /// 2) 如未建则自动装官方技能 + 初始化工作区模板文件 + 新建官方 Cron 任务。
-    func enable(kind: ProactiveFeatureKind, appState: AppState, triggerImmediately: Bool = false) async {
-        guard !isMutating else { return }
-        isMutating = true
+    /// 1) 创建/恢复官方定时任务成功后**立即**点亮本地开关（不等待后台生成）；
+    /// 2) 若勾选立即生成，则在独立后台任务中触发并点亮全局「生成中」状态，绝不阻塞开关。
+    @discardableResult
+    func enable(kind: ProactiveFeatureKind, appState: AppState, triggerImmediately: Bool = false) async -> Bool {
+        guard !togglingKinds.contains(kind) else { return false }
+        togglingKinds.insert(kind)
         errorText = nil
         notice = nil
-        defer { isMutating = false }
+        defer { togglingKinds.remove(kind) }
 
         do {
+            let targetJobID: String
             if let existing = job(for: kind) {
                 try await appState.performAdmin { client, config in
                     try await client.resumeCronJob(config: config, id: existing.id)
                 }
-                // 前台先给即时反馈，触发与回读改后台执行，避免按钮长时间转圈。
-                notice = triggerImmediately
-                    ? "已恢复「\(kind.title)」，正在后台触发首轮生成。"
-                    : "已恢复「\(kind.title)」。"
-                Haptics.success()
-                if triggerImmediately {
-                    Task {
-                        _ = try? await appState.performAdmin { client, config in
-                            try await client.triggerCronJob(config: config, id: existing.id)
-                        }
-                        await refresh(appState: appState)
-                    }
-                } else {
-                    Task { await refresh(appState: appState) }
-                }
-                return
-            }
-
-            // 1. 安装官方格式技能（若已存在则忽略）
-            _ = try? await appState.performAdmin { client, config in
-                try await client.createSkill(
-                    config: config,
-                    name: kind.skillName,
-                    content: kind.skillMarkdown,
-                    category: "oneday"
-                )
-            }
-
-            // 2. 初始化工作区文件（不覆盖已有内容）
-            await ensureWorkspaceTemplates(for: kind, appState: appState)
-
-            // 3. 创建官方定时任务
-            let created = try await appState.performAdmin { client, config in
-                try await client.createCronJob(
-                    config: config,
-                    name: kind.jobName,
-                    prompt: kind.cronPrompt,
-                    schedule: kind.defaultSchedule,
-                    deliver: "local"
-                )
-            }
-
-            if triggerImmediately {
-                Task {
-                    _ = try? await appState.performAdmin { client, config in
-                        try await client.triggerCronJob(config: config, id: created.id)
-                    }
-                    await refresh(appState: appState)
-                }
+                targetJobID = existing.id
+                // 立即乐观置为开启，关掉弹层后开关立刻显示「已开启」
+                optimisticEnabled[kind] = true
             } else {
-                Task { await refresh(appState: appState) }
+                // 1. 安装官方格式技能（若已存在则忽略）
+                _ = try? await appState.performAdmin { client, config in
+                    try await client.createSkill(
+                        config: config,
+                        name: kind.skillName,
+                        content: kind.skillMarkdown,
+                        category: "oneday"
+                    )
+                }
+
+                // 2. 初始化工作区文件（不覆盖已有内容）
+                await ensureWorkspaceTemplates(for: kind, appState: appState)
+
+                // 3. 创建官方定时任务并立即写入本地状态
+                let created = try await appState.performAdmin { client, config in
+                    try await client.createCronJob(
+                        config: config,
+                        name: kind.jobName,
+                        prompt: kind.cronPrompt,
+                        schedule: kind.defaultSchedule,
+                        deliver: "local"
+                    )
+                }
+                setJob(created, for: kind)
+                optimisticEnabled[kind] = true
+                targetJobID = created.id
             }
 
             notice = triggerImmediately
-                ? "「\(kind.title)」已开启，正在后台触发首轮生成。"
-                : "「\(kind.title)」已开启（默认 \(scheduleSummary(for: kind))）。"
+                ? "「\(kind.title)」已开启，正在后台为你生成第一轮内容。"
+                : "「\(kind.title)」已开启（\(scheduleSummary(for: kind))）。"
             Haptics.success()
+
+            // 与后台生成彻底解耦：立即并行回读真实任务列表
+            Task { await self.refresh(appState: appState) }
+
+            // 若勾选立即生成，在独立后台任务中运行，不影响任何开关或页面操作
+            if triggerImmediately {
+                launchBackgroundGeneration(kind: kind, jobID: targetJobID, appState: appState)
+            }
+            return true
         } catch {
             errorText = (error as? HermesError)?.userMessage ?? "开启「\(kind.title)」失败，请检查 Hermes 服务连接。"
             Haptics.error()
+            return false
         }
     }
 
     /// 关闭开关：仅暂停官方定时任务，绝不删除历史动态或点子文件。
     func disable(kind: ProactiveFeatureKind, appState: AppState) async {
-        guard !isMutating, let existing = job(for: kind) else { return }
-        isMutating = true
+        guard !togglingKinds.contains(kind) else { return }
+        if job(for: kind) == nil {
+            await refresh(appState: appState)
+        }
+        guard let existing = job(for: kind) else {
+            optimisticEnabled[kind] = false
+            return
+        }
+        togglingKinds.insert(kind)
         errorText = nil
         notice = nil
-        defer { isMutating = false }
+        optimisticEnabled[kind] = false
+        defer { togglingKinds.remove(kind) }
         do {
             try await appState.performAdmin { client, config in
                 try await client.pauseCronJob(config: config, id: existing.id)
             }
-            await refresh(appState: appState)
             notice = "已暂停「\(kind.title)」，历史记录均已保留。"
             Haptics.success()
+            Task { await self.refresh(appState: appState) }
         } catch {
+            optimisticEnabled[kind] = true
             errorText = (error as? HermesError)?.userMessage ?? "暂停失败，请稍后重试。"
             Haptics.error()
         }
@@ -341,14 +423,14 @@ final class ProactiveAutomationStore {
 
     /// 修改每日定时时间（仅更新小时与分钟，用户无需碰 cron 语法）
     func updateTime(kind: ProactiveFeatureKind, to date: Date, appState: AppState) async {
-        guard !isMutating, let existing = job(for: kind) else { return }
+        guard !togglingKinds.contains(kind), let existing = job(for: kind) else { return }
         let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
         let hour = comps.hour ?? kind.defaultHour
         let minute = comps.minute ?? kind.defaultMinute
         let expr = "\(minute) \(hour) * * *"
-        isMutating = true
+        togglingKinds.insert(kind)
         errorText = nil
-        defer { isMutating = false }
+        defer { togglingKinds.remove(kind) }
         do {
             try await appState.performAdmin { client, config in
                 try await client.updateCronJob(
@@ -357,31 +439,45 @@ final class ProactiveAutomationStore {
                     updates: ["schedule": .string(expr)]
                 )
             }
-            await refresh(appState: appState)
             notice = String(format: "「%@」已调整为每天 %02d:%02d。", kind.title, hour, minute)
             Haptics.success()
+            Task { await self.refresh(appState: appState) }
         } catch {
             errorText = (error as? HermesError)?.userMessage ?? "更新时间失败，请稍后重试。"
             Haptics.error()
         }
     }
 
-    /// 显式「立即生成」：单独消耗一次大模型执行，与下拉刷新彻底分离
+    /// 显式「立即生成」：纯后台异步触发，绝不阻塞开关与页面操作
     func triggerNow(kind: ProactiveFeatureKind, appState: AppState) async {
-        guard !isMutating, let existing = job(for: kind) else { return }
-        isMutating = true
+        guard !isGenerating(kind) else { return }
+        if job(for: kind) == nil {
+            await refresh(appState: appState)
+        }
+        guard let existing = job(for: kind) else {
+            errorText = "请先开启「\(kind.title)」后再手动生成。"
+            return
+        }
         errorText = nil
-        notice = nil
-        defer { isMutating = false }
-        do {
-            try await appState.performAdmin { client, config in
-                try await client.triggerCronJob(config: config, id: existing.id)
+        notice = "已开始在后台生成「\(kind.title)」，可先使用其他功能，完成后下拉即可查看。"
+        Haptics.success()
+        launchBackgroundGeneration(kind: kind, jobID: existing.id, appState: appState)
+    }
+
+    private func launchBackgroundGeneration(
+        kind: ProactiveFeatureKind,
+        jobID: String,
+        appState: AppState
+    ) {
+        generatingKinds.insert(kind)
+        generationStartedAt[kind] = Date()
+        Task {
+            _ = try? await appState.performAdmin { client, config in
+                try await client.triggerCronJob(config: config, id: jobID)
             }
-            notice = "已让 Hermes 在后台执行「\(kind.title)」，完成后下拉刷新即可看到最新内容。"
-            Haptics.success()
-        } catch {
-            errorText = (error as? HermesError)?.userMessage ?? "触发生成失败，请稍后重试。"
-            Haptics.error()
+            self.generatingKinds.remove(kind)
+            self.generationStartedAt.removeValue(forKey: kind)
+            await self.refresh(appState: appState)
         }
     }
 
@@ -462,13 +558,13 @@ final class ProactiveAutomationStore {
     }
 }
 
-/// 偏好设置二级页：主动动态与点子（大厂标准开关 + 知情同意 + 时间选择 + AI 自然语言调整）
+/// 偏好设置二级页：定时与主动提醒（大厂标准开关 + 连接器同款知情同意底弹页 + 非阻塞后台生成态）
 struct ProactiveSettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    @State private var store = ProactiveAutomationStore()
+    private var store: ProactiveAutomationStore { ProactiveAutomationStore.shared }
     @State private var pendingConsent: ProactiveFeatureKind?
     @State private var feedTime = Date()
     @State private var ideasTime = Date()
@@ -482,9 +578,9 @@ struct ProactiveSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "sparkles",
-                tint: Color(hex: 0xFF9F0A),
+                tint: Palette.primary,
                 title: "定时与主动提醒",
-                subtitle: "后台按官方定时任务调研动态并提炼点子。",
+                subtitle: "后台整理动态和点子。",
                 statusText: activeAutomationCount > 0 ? "运行中 \(activeAutomationCount)/2" : "未开启",
                 statusTone: activeAutomationCount > 0 ? .healthy : .neutral
             )
@@ -492,8 +588,20 @@ struct ProactiveSettingsView: View {
             Section {
                 SettingsKPIRow(items: [
                     .init(title: "已开启", value: "\(activeAutomationCount)"),
-                    .init(title: "动态", value: store.feedEnabled ? "开" : "关", valueColor: store.feedEnabled ? Palette.successText : nil),
-                    .init(title: "点子", value: store.ideasEnabled ? "开" : "关", valueColor: store.ideasEnabled ? Palette.successText : nil),
+                    .init(
+                        title: "动态",
+                        value: store.isGenerating(.feed) ? "生成中" : (store.feedEnabled ? "已开启" : "未开启"),
+                        valueColor: store.isGenerating(.feed)
+                            ? Palette.primary
+                            : (store.feedEnabled ? Palette.successText : nil)
+                    ),
+                    .init(
+                        title: "点子",
+                        value: store.isGenerating(.ideas) ? "生成中" : (store.ideasEnabled ? "已开启" : "未开启"),
+                        valueColor: store.isGenerating(.ideas)
+                            ? Palette.primary
+                            : (store.ideasEnabled ? Palette.successText : nil)
+                    ),
                 ])
             }
             .listRowBackground(Palette.surface)
@@ -528,7 +636,7 @@ struct ProactiveSettingsView: View {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "bubble.left.and.text.bubble.right")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("告诉 Hermes 调整节奏与主题")
+                            Text("告诉天天调整节奏与主题")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                             Text("对话定制推送时间与关注领域")
@@ -544,7 +652,7 @@ struct ProactiveSettingsView: View {
             } header: {
                 SettingsSectionHeader("自然语言定制")
             } footer: {
-                Text("更细规则（仅工作日、增删关注领域）可直接发消息给 Hermes。")
+                Text("更细规则（仅工作日、增删关注领域）可直接发消息给天天。")
                     .font(.footnote)
             }
             .listRowBackground(Palette.surface)
@@ -574,21 +682,25 @@ struct ProactiveSettingsView: View {
         .sheet(item: $pendingConsent) { kind in
             ProactiveConsentSheet(
                 kind: kind,
-                isWorking: store.isMutating,
+                isWorking: store.isToggling(kind),
                 onAgree: { triggerNow in
                     Task {
-                        await store.enable(kind: kind, appState: appState, triggerImmediately: triggerNow)
-                        feedTime = store.scheduledTime(for: .feed)
-                        ideasTime = store.scheduledTime(for: .ideas)
-                        pendingConsent = nil
+                        let ok = await store.enable(
+                            kind: kind,
+                            appState: appState,
+                            triggerImmediately: triggerNow
+                        )
+                        if ok {
+                            feedTime = store.scheduledTime(for: .feed)
+                            ideasTime = store.scheduledTime(for: .ideas)
+                            pendingConsent = nil
+                        }
                     }
                 },
                 onCancel: {
                     pendingConsent = nil
                 }
             )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
     }
 
@@ -600,6 +712,8 @@ struct ProactiveSettingsView: View {
         timeBinding: Binding<Date>
     ) -> some View {
         let enabled = store.isEnabled(kind)
+        let toggling = store.isToggling(kind)
+        let generating = store.isGenerating(kind)
         Section {
             Toggle(isOn: Binding(
                 get: { enabled },
@@ -615,16 +729,31 @@ struct ProactiveSettingsView: View {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: icon)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(kind.title)
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text(enabled ? "后台按计划自动执行" : "开启后配置技能与定时任务")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                        HStack(spacing: 6) {
+                            Text(kind.title)
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            if generating {
+                                Text("生成中")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Palette.primary)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Palette.primaryTint, in: Capsule())
+                            }
+                        }
+                        Text(
+                            generating
+                                ? "后台正在生成本轮内容，不影响开关与正常使用"
+                                : (enabled ? "后台按计划自动执行" : "开启后自动配置定时任务")
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
                     }
                 }
             }
-            .disabled(store.isMutating)
+            // 仅在短切换请求期间禁用，后台生成绝不锁开关
+            .disabled(toggling)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
             if enabled {
@@ -641,7 +770,7 @@ struct ProactiveSettingsView: View {
                     )
                     .labelsHidden()
                     .datePickerStyle(.compact)
-                    .disabled(store.isMutating)
+                    .disabled(toggling)
                     .onChange(of: timeBinding.wrappedValue) { _, newTime in
                         Task {
                             await store.updateTime(kind: kind, to: newTime, appState: appState)
@@ -656,20 +785,22 @@ struct ProactiveSettingsView: View {
                     }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "bolt")
-                        Text("立即生成一轮")
+                        SettingsRowIcon(symbol: generating ? "hourglass" : "bolt")
+                        Text(generating ? "正在后台生成本轮内容…" : "立即生成一轮")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(generating ? Palette.inkSecondary : Palette.primary)
                         Spacer()
-                        if store.isMutating {
-                            ProgressView().controlSize(.small)
+                        if generating {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(Palette.primary)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(store.isMutating)
+                .disabled(generating || toggling)
             }
         } header: {
             SettingsSectionHeader(kind.title)
@@ -696,10 +827,11 @@ struct ProactiveSettingsView: View {
     }
 }
 
-/// 透明知情同意面板：开启前逐条告知将在用户的 Hermes 服务器上执行哪些操作
-/// 287 件六例外保留：本面是长内容知情同意（逐条
-/// 列明将执行的操作），系统 .alert 装不下——按定
-/// 版例外保留 sheet 形态，不走统一确认封装
+/// 大厂级主动能力开启底弹页（对齐连接器 `MCPCatalogInstallSheet` 视觉标准）：
+/// - 居中腾讯蓝品牌图标徽章 + 标题 + 一句话人话说明（去除多余顶栏与开发者文件名）；
+/// - 3 条清晰透明的权限与运行机制说明；
+/// - 轻量开关「开启后立即后台生成第一轮」（明确异步不阻塞）；
+/// - 底部固定腾讯蓝渐变大胶囊「同意并开启」+「暂不开启」。
 struct ProactiveConsentSheet: View {
     let kind: ProactiveFeatureKind
     let isWorking: Bool
@@ -709,89 +841,298 @@ struct ProactiveConsentSheet: View {
     @State private var triggerImmediately = true
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingL) {
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-                        Text("开启「\(kind.title)」")
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 22) {
+                    // 顶部居中图标徽章 + 标题 + 副标题（与连接器底弹页同构）
+                    VStack(spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 56, height: 56)
+                                .shadow(color: Color(hex: 0x0052D9).opacity(0.24), radius: 10, y: 4)
+
+                            Image(systemName: kind.heroSymbol)
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.top, 26)
+                        .accessibilityHidden(true)
+
+                        Text(kind.title)
                             .font(.title2.weight(.bold))
                             .foregroundStyle(Palette.ink)
-                        Text("确认后将通过官方接口完成以下配置：")
-                            .font(.body)
+                            .multilineTextAlignment(.center)
+
+                        Text(kind.shortSubtitle)
+                            .font(.subheadline)
                             .foregroundStyle(Palette.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
                     }
 
-                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
+                    // 三条大厂标准能力与透明说明
+                    VStack(alignment: .leading, spacing: 18) {
                         ForEach(Array(kind.consentItems.enumerated()), id: \.offset) { _, item in
-                            HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-                                SettingsRowIcon(symbol: item.symbol)
-                                    .padding(.top, 2)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title)
-                                        .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
-                                    Text(item.detail)
-                                        .font(.footnote)
-                                        .foregroundStyle(Palette.inkSecondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
+                            consentFeatureRow(
+                                symbol: item.symbol,
+                                title: item.title,
+                                detail: item.detail
+                            )
                         }
                     }
-                    .padding(OneDayMetrics.spacingM)
-                    .background(
-                        Palette.surface,
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
+                    .padding(.top, 4)
 
+                    // 后台立即生成开关（紧凑浅底卡）
                     Toggle(isOn: $triggerImmediately) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("开启后立即生成第一轮")
-                                .font(.rowTitleL)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("开启后立即在后台生成第一轮")
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
-                            Text("约 1 分钟后下拉即可看到内容")
+                            Text("后台异步执行，约 1 分钟完成，不影响开关状态与正常使用")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
                     }
-                    .padding(OneDayMetrics.spacingM)
+                    .tint(Palette.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
                     .background(
-                        Palette.surface,
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        Palette.settingsBG,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                     )
 
-                    VStack(spacing: OneDayMetrics.spacingS) {
-                        Button {
-                            onAgree(triggerImmediately)
-                        } label: {
-                            if isWorking {
-                                ProgressView().tint(.white)
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Text("同意并开启")
-                                    .font(.body.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                        .buttonStyle(.odPrimary)
-                        .disabled(isWorking)
-
-                        Button("暂不开启", role: .cancel, action: onCancel)
-                            .font(.body)
+                    // 底部细分隔线 + 隐私与控制权说明（同连接器页）
+                    VStack(alignment: .leading, spacing: 10) {
+                        Divider()
+                        Text("开启后，OneDay 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。")
+                            .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: OneDayMetrics.minTapTarget)
-                            .disabled(isWorking)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .padding(.top, 2)
                 }
-                .padding(OneDayMetrics.pageGutter)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
             }
-            .background(Palette.pageBG)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭", action: onCancel)
+
+            // 底部固定双按钮：腾讯蓝渐变胶囊「同意并开启」+「暂不开启」
+            VStack(spacing: 10) {
+                Button {
+                    Haptics.selection()
+                    onAgree(triggerImmediately)
+                } label: {
+                    HStack(spacing: 8) {
+                        if isWorking {
+                            ProgressView()
+                                .tint(.white)
+                                .controlSize(.small)
+                        }
+                        Text(isWorking ? "正在开启…" : "同意并开启")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(
+                        LinearGradient(
+                            colors: isWorking
+                                ? [Color(hex: 0x8E8E93), Color(hex: 0x8E8E93)]
+                                : [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        in: Capsule()
+                    )
                 }
+                .buttonStyle(.plain)
+                .disabled(isWorking)
+
+                Button {
+                    Haptics.selection()
+                    onCancel()
+                } label: {
+                    Text("暂不开启")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(isWorking)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+        }
+        .background(Palette.surface.ignoresSafeArea())
+        .presentationDetents([.fraction(0.84), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
+    }
+
+    private func consentFeatureRow(symbol: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Palette.primary)
+                .frame(width: 24, height: 24)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// 大厂级「后台生成中」共享状态视图（供动态页 & 点子页复用）：
+/// - 空态时展示清晰的「正在后台生成中…」卡片 + 骨架占位行（符合 iOS HIG Rule 8.1），绝不误报「未开启」；
+/// - 非空态时在顶部展示轻量的非阻塞进度胶囊横幅。
+struct ProactiveGeneratingEmptyCard: View {
+    let kind: ProactiveFeatureKind
+    let isRefreshing: Bool
+    let onRefresh: () -> Void
+    let onManage: () -> Void
+
+    var body: some View {
+        VStack(spacing: OneDayMetrics.spacingL) {
+            VStack(spacing: OneDayMetrics.spacingSM) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .fill(Palette.primaryTint)
+                            .frame(width: 40, height: 40)
+                        ProgressView()
+                            .tint(Palette.primary)
+                            .controlSize(.regular)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(kind == .feed ? "正在后台生成今日动态…" : "正在后台提炼今日点子…")
+                            .font(.headline)
+                            .foregroundStyle(Palette.ink)
+                        Text(
+                            kind == .feed
+                                ? "天天正在按你的关注主题联网调研并整理，约 1 分钟完成。"
+                                : "天天正在结合你的目标与近期对话整理可落地的点子，约 1 分钟完成。"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+
+                Divider()
+
+                // 轻量骨架占位预览，匹配最终列表节奏
+                VStack(spacing: 12) {
+                    skeletonRow(widthFraction: 0.72)
+                    skeletonRow(widthFraction: 0.58)
+                }
+                .padding(.vertical, 4)
+                .accessibilityHidden(true)
+
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    Button(action: onRefresh) {
+                        HStack(spacing: 6) {
+                            if isRefreshing {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                            Text(isRefreshing ? "刷新中…" : "刷新查看")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(Palette.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: OneDayMetrics.minTapTarget)
+                        .background(Palette.primaryTint, in: Capsule())
+                    }
+                    .buttonStyle(.odPressable)
+                    .disabled(isRefreshing)
+
+                    Button(action: onManage) {
+                        Text("定时设置")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Palette.inkSecondary)
+                            .frame(minHeight: OneDayMetrics.minTapTarget)
+                            .padding(.horizontal, 16)
+                    }
+                    .buttonStyle(.odPressable)
+                }
+            }
+            .padding(OneDayMetrics.spacingM)
+            .background(
+                Palette.surface,
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+            }
+            .padding(.horizontal, OneDayMetrics.pageGutter)
+        }
+    }
+
+    private func skeletonRow(widthFraction: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Palette.fillTertiary)
+                .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Palette.fillTertiary)
+                        .frame(width: geo.size.width * widthFraction, height: 12)
+                }
+                .frame(height: 12)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Palette.fillQuaternary)
+                    .frame(height: 10)
+            }
+        }
+    }
+}
+
+/// 非空列表顶部的轻量后台生成中横幅（不挡内容浏览）
+struct ProactiveGeneratingBanner: View {
+    let kind: ProactiveFeatureKind
+    let onRefresh: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+                .tint(Palette.primary)
+            Text(kind == .feed ? "正在后台生成最新动态，完成后下拉即可更新" : "正在后台提炼新一轮点子，完成后下拉即可更新")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button("刷新", action: onRefresh)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.primary)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            Palette.primaryTint,
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .padding(.horizontal, OneDayMetrics.pageGutter)
     }
 }

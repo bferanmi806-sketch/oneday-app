@@ -56,7 +56,7 @@ struct ProfilesView: View {
                 symbol: "person.crop.circle.fill",
                 tint: Color(hex: 0x007AFF),
                 title: "人设与配置档案",
-                subtitle: "为不同工作或生活场景创建独立档案，各自隔离人设、模型、技能与记忆。",
+                subtitle: "不同场景用不同档案。",
                 statusText: activeName.map { "当前：\($0)" },
                 statusTone: activeName != nil ? .healthy : .neutral
             )

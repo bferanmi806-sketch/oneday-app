@@ -36,7 +36,7 @@ struct CrashReportsView: View {
                 symbol: "exclamationmark.triangle.fill",
                 tint: records.isEmpty ? Color(hex: 0x34C759) : Color(hex: 0xFF9500),
                 title: "崩溃报告",
-                subtitle: "收集本机脱敏崩溃堆栈并支持同步至你的 Hermes 服务器归档排查。",
+                subtitle: "本机崩溃记录。",
                 statusText: records.isEmpty ? "运行稳定" : "本机 \(records.count) 条",
                 statusTone: records.isEmpty ? .healthy : .warning
             )

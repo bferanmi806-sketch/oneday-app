@@ -2,6 +2,7 @@ import OneDayCore
 import OneDayDesign
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// §237（基础正解批 P10）：本地库启动结果——原库
 /// 建不成时不许再 `try!` 把 App 砖死：先降级到临
@@ -176,6 +177,8 @@ struct OneDayApp: App {
     private var pushAppDelegate
     @State private var storeFallbackNoticeDismissed = false
     private let modelBootstrap: ChatModelContainerBootstrap
+    /// 运行时交互体验模式专用内存库（懒创建，退出时销毁，绝不写入本机磁盘库）
+    private let interactiveDemoContainerBox = InteractiveDemoContainerBox()
     /// 语言覆盖档（§145）：设置页外观·语言 Picker
     /// 写同一 AppStorage 键（LanguageStorageKeys.
     /// appLanguage，单一事实源）；根层在此消费——
@@ -232,7 +235,10 @@ struct OneDayApp: App {
     /// 根内容（容器分叉＋存储降级条）。
     @ViewBuilder
     private var rootSceneContent: some View {
-        if let container = modelBootstrap.container {
+        let activeContainer = appState.isInteractiveDemo
+            ? interactiveDemoContainerBox.container
+            : modelBootstrap.container
+        if let container = activeContainer {
                 // （症二实验台 CapsuleTapHarness 已随
                 // §202 路线 B 退役：动作级点按验证改打真
                 // App 演示模式装配，见 TopBarSingleAction-
@@ -250,8 +256,13 @@ struct OneDayApp: App {
                     // Core 格式化与各页缓存的语言形态在切
                     // 换瞬间全体换档，不留半吊子混排
                     .environment(\.locale, AppLocale.uiLocale)
-                    .id(appLanguageRaw)
+                    .id("\(appLanguageRaw)-\(appState.isInteractiveDemo ? "demo" : "live")")
                     .modelContainer(container)
+                    .onChange(of: appState.isInteractiveDemo) { _, isInteractive in
+                        if !isInteractive {
+                            interactiveDemoContainerBox.reset()
+                        }
+                    }
                     .overlay(alignment: .top) {
                         if modelBootstrap.usesFallback,
                            !storeFallbackNoticeDismissed,
@@ -337,6 +348,29 @@ private struct LocalStoreUnavailableView: View {
     }
 }
 
+/// 把外观三档写进当前窗口。只改窗口，不改子控制器：
+/// 写到抽屉的 UIHostingController 上会把它的页面清空，
+/// 再叠上设置 sheet 被拆掉，看起来就是切个模式跳进
+/// 一块空白抽屉。跟随系统用 .unspecified，状态栏和
+/// 已经打开的设置页都跟着系统走，不再另挂
+/// preferredColorScheme（nil 清不掉上一档深色）。
+enum AppearanceWindowStyle {
+    static func apply(_ raw: String) {
+        let style: UIUserInterfaceStyle
+        switch AppearanceMode(rawValue: raw) {
+        case .dark: style = .dark
+        case .light: style = .light
+        default: style = .unspecified
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+}
+
 /// 根切换：未连接只给连接页，连上才进五格。
 /// 会话 cookie 可能已过期，总览页拉配置时由 AppState 自动重登兜底。
 struct RootView: View {
@@ -347,10 +381,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// 登录后会话对账去重键（baseURL#凭据代次），避免回前台重复全量拉
     @State private var lastSessionReconcileKey: String?
-    /// 外观三档（0.4.0，§1.1 AccentTheme 废止后的最小
-    /// 改型）：AppearanceView 的 Picker 写同一 AppStorage
-    /// 键，根层在此施加 .preferredColorScheme（跟随系统
-    /// ＝nil）
+    /// 外观三档：Picker 写同一 AppStorage 键。根层只观察
+    /// 并交给窗口 overrideUserInterfaceStyle，不挂
+    /// preferredColorScheme。
     @AppStorage("appearanceMode") private var appearanceModeRaw =
         AppearanceMode.system.rawValue
     /// 外观·聊天主题/形象大小（0.26.0）：根层只观察
@@ -378,6 +411,7 @@ struct RootView: View {
     private var chatTextSizeRaw = ChatTextSizeTier.system.rawValue
 
     var body: some View {
+        _ = appearanceModeRaw
         _ = chatThemeRaw
         _ = avatarSizeRaw
         _ = accentOverrideRaw
@@ -390,14 +424,22 @@ struct RootView: View {
                 ConnectView()
             case .connected:
                 ContentView()
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if appState.isInteractiveDemo {
+                            InteractiveDemoBanner {
+                                Haptics.selection()
+                                appState.exitInteractiveDemo()
+                            }
+                        }
+                    }
             }
         }
         // 0.4.0（审计 §1.1／§8 一期）：根层 pageCrossfade
         // 注入已删——自研动效不许在根层给系统切换强加动
         // 画，连接态切换呈现回系统默认
-        .preferredColorScheme(
-            AppearanceMode(rawValue: appearanceModeRaw)?.colorScheme
-        )
+        .onChange(of: appearanceModeRaw, initial: true) { _, raw in
+            AppearanceWindowStyle.apply(raw)
+        }
         .tint(Palette.primary)
         .background(Palette.pageBG)
         // 身份跟随：回前台／连通／冷启拉 SOUL 名＋头像仓
@@ -436,7 +478,7 @@ struct RootView: View {
             purgeLocalChatsIfServerSwitched()
             await appState.refreshIdentitySurfaces()
             await reconcileSessionsAfterConnectIfNeeded()
-            if DemoMode.current.isDemo {
+            if appState.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }
         }
@@ -486,5 +528,60 @@ struct RootView: View {
             appState: appState,
             modelContext: modelContext
         )
+    }
+}
+
+/// 运行时交互体验模式的独立内存 SwiftData 容器盒（懒创建、退出即销毁，绝不写入本机磁盘库）。
+@MainActor
+private final class InteractiveDemoContainerBox {
+    private var cached: ModelContainer?
+
+    var container: ModelContainer? {
+        if let cached { return cached }
+        let created = ChatModelContainerBootstrapFactory.make(isStoredInMemoryOnly: true).container
+        cached = created
+        return created
+    }
+
+    func reset() {
+        cached = nil
+    }
+}
+
+/// 运行时交互体验模式顶部轻提示条（采用 safeAreaInset 不遮挡导航栏，点击一键回到连接页）。
+private struct InteractiveDemoBanner: View {
+    let onConnectServer: () -> Void
+
+    var body: some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            Image(systemName: "sparkles")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.primary)
+                .accessibilityHidden(true)
+            Text("体验模式 · 模拟数据不会写入本机")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Palette.inkSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: OneDayMetrics.spacingXS)
+            Button(action: onConnectServer) {
+                Text("连接服务器")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Palette.primary, in: Capsule(style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("demo.exitToConnect")
+        }
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .padding(.vertical, 7)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 0.5)
+        }
     }
 }

@@ -231,13 +231,13 @@ struct DrawerView: View {
         // 边缘效果由系统自理（系统自动增不透明），
         // 霜层时代的手排实色回退随霜层一并删除（理
         // 由见 DESIGN §97.3）
-        return ZStack(alignment: .bottom) {
-            // 0.36.5（D2，用户实拍右缘贯穿长线）：长线
-            // 即名单 ScrollView 的默认滚动指示器——关
-            // 掉。壳层与本面已查：右缘只有壳层柔影、
-            // 无描边/分隔视图，长线来源唯一在此。口
-            // 径：Muse 抽屉无边线，与内容只靠材质＋
-            // 蒙层分界
+        // 根治底条漂移到中间的布局 Bug：
+        // 原先使用 ZStack + ScrollView.safeAreaBar(edge: .bottom/.top) 在隐藏 UIHostingController
+        // 首次显现时，ScrollView 偶发按内容固有高度塌缩，导致 safeAreaBar 挂在侧边栏正中间。
+        // 改为确定性 VStack(spacing: 0)：顶栏钉顶 + 中间 ScrollView 强制占满剩余高度 + 底条恒定钉底。
+        return VStack(spacing: 0) {
+            drawerIdentityRow
+
             ScrollView(.vertical, showsIndicators: false) {
                 Group {
                     if isSearching {
@@ -247,88 +247,19 @@ struct DrawerView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // 0.36.27：手排末行避让（padding 84）退
-                // 役——改由下方 safeAreaBar 注册留位（条
-                // 高 68）＋contentMargins 底 8 承接
             }
-            // 0.36.5（D3，用户 19:27 对照 Muse 本体
-            // 抽屉实拍纠正，覆盖顶带「统一材质」口
-            // 径）：顶部标题带整块取消——safeAreaBar
-            // 注册退役。原实色带来自两处：①该注册把
-            // 标题锁进一块独立带、下方名单滚不到带
-            // 下，带与主体天然有界；②0.36.3 给带内
-            // 名字单挂一层 drawerBackdrop，与根背景
-            // 的同名材质叠成双层、带面比主体更实更
-            // 灰，断层雪上加霜。现落法：标题只剩文
-            // 字本体（下方浮层）、固定悬于根背景同
-            // 一层材质之上；名单顶部留标题带高的空
-            // 程（contentMargins）——静止时首行不被
-            // 标题压住，滚动时行从标题后方穿过、隐
-            // 约透出（Muse 本体同形态）
-            // 2026-11-22 抽屉量测对齐包订正（覆盖上
-            // 段 D3 落法）：主线对 Muse 现行版两图
-            // 定位量测证伪「隐约透出同形态」——Muse
-            // 机制是钉顶固定＋**列表顶部渐隐带**：
-            // 滚动图标题与未滚动图同位（y≈92→94/
-            // 1000），列表自标题下方穿过、最上方一
-            // 行在标题带内呈半透明渐隐，行文字到达
-            // 标题前先溶、永不与字形相撞；本面浮层
-            // 无渐隐，行字形直撞标题带（用户当日图
-            // 4 实证：「三狗」压「服务器会话」行）。
-            // 新落法：身份行改挂名单 .safeAreaBar
-            // (edge: .top) 注册（与底条同挂法、全
-            // App 顶簇注册口径 §213 同路）＋名单
-            // .scrollEdgeEffectStyle(.soft, for:
-            // .top)，渐隐由系统在注册栏高内发放。
-            // D3 当年撤注册的两病因在本落法下不成立：
-            // ①注册不自加 background（WWDC25-323
-            // 口径、底条先例）——静止态无独立色带、
-            // 带与主体无界；②§318 后根背景是实色单
-            // 层、bar 内不再叠 drawerBackdrop——无
-            // 双层断层。不做整块不透明色块（Muse
-            // 不是色块、§318 面板实色亦不变，渐隐
-            // 是内容侧溶解）。带高＝身份行本体高：
-            // 立项时 56（顶 8＋头像 44＋底 4）与旧手
-            // 排空程逐点恒等、静止布局不变；同日 B
-            // 项追加后页头只留名字大标题、带高改 49
-            // （顶 12＋题行高 29＋底 8，见身份行注）
-            // ——机制（顶注册＋顶缘渐隐）不变、变的
-            // 只是栏内构成；名单顶 contentMargins
-            // 随注册留位退役
-            // 0.36.27：末行与注册底条之间留一档小间隙
-            // （与聊天页列表底口径同式）；注册留位之外
-            // 本面唯一的底部手排数
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentMargins(
                 .bottom, OneDayMetrics.spacingS, for: .scrollContent
             )
             .scrollDismissesKeyboard(.interactively)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
-            // 2026-11-22 抽屉量测对齐包：顶缘同挂
-            // .soft——身份行顶注册后，行滚入标题带
-            // 前先溶（Muse 钉顶＋渐隐机制，见上方
-            // D3 订正注）；与设置页顶缘同式
             .scrollEdgeEffectStyle(.soft, for: .top)
-            // 0.36.27（§97 件三）：底条注册（与聊天页
-            // bottomBar 同挂法）——搜索态与普通态两套
-            // 名单共用本 ScrollView，注册只此一处、两
-            // 态一致
-            .safeAreaBar(edge: .bottom) {
-                drawerBottomBar
-            }
-            // 2026-11-22 抽屉量测对齐包：身份行改顶
-            // 注册（与底条同挂法）——标题钉顶固定由
-            // 注册承接、顶部渐隐由名单 .scrollEdge-
-            // EffectStyle(.soft, for: .top) 在本栏
-            // 高内发放（机制注见 D3 订正）；0.36.5
-            // 的 ZStack 标题浮层（VStack＋Spacer 不
-            // 承命中）随之退役，身份行本体与承命中
-            // 口径（整行可点开编辑菜单）一字不变
-            .safeAreaBar(edge: .top) {
-                drawerIdentityRow
-            }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+
+            drawerBottomBar
         }
         .frame(width: width)
-        .frame(maxHeight: .infinity)
+        .frame(maxHeight: .infinity, alignment: .top)
         // 面板底穿过上下安全区（0.4.1 第 10 修沿革：
         // 顶边贴到屏幕顶、底边直达屏底，形态不变）
         // §318（2026-11-17 用户拍板）：面板底改**不透

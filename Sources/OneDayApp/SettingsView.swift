@@ -88,6 +88,8 @@ struct SettingsView: View {
     /// ＝回落内置目录（与注册表上线前逐字一致）——注
     /// 册表是增益不是依赖，失败对用户零感知
     @State private var settingsRegistry: SettingsRegistryResponse?
+    @AppStorage(AppearanceStorageKeys.appearanceMode)
+    private var appearanceModeRaw = AppearanceMode.system.rawValue
 
     private var isSearching: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -280,6 +282,9 @@ struct SettingsView: View {
             }
         }
         .fullscreenPopBridge()
+        .onChange(of: appearanceModeRaw, initial: true) { _, raw in
+            AppearanceWindowStyle.apply(raw)
+        }
     }
 
     @ViewBuilder
@@ -346,10 +351,6 @@ struct SettingsView: View {
                             diameter: 52,
                             motion: .idle
                         )
-                        .overlay {
-                            Circle().stroke(Palette.hairline, lineWidth: 0.75)
-                        }
-                        .shadow(color: .black.opacity(0.06), radius: 4, y: 2)
                         .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 5) {
@@ -486,17 +487,6 @@ struct SettingsView: View {
         Section {
             navRow(icon: "sun.max.fill", color: Color(hex: 0xFF9500), title: L10n.string("外观"), route: .appearance)
             navRow(icon: "globe", color: Color(hex: 0x007AFF), title: L10n.string("语言"), route: .language)
-            if let voiceAvailabilityWord {
-                statusNavRow(
-                    icon: "speaker.wave.2.fill",
-                    color: Color(hex: 0x5856D6),
-                    title: L10n.string("语音"),
-                    status: voiceAvailabilityWord,
-                    route: .voice
-                )
-            } else {
-                navRow(icon: "speaker.wave.2.fill", color: Color(hex: 0x5856D6), title: L10n.string("语音"), route: .voice)
-            }
             navRow(icon: "bell.badge.fill", color: Color(hex: 0xFF3B30), title: L10n.string("通知"), route: .notifications)
             navRow(icon: "face.smiling.inverse", color: Color(hex: 0xFF2D55), title: L10n.string("互动"), route: .interaction)
             Toggle(isOn: Binding(
@@ -529,7 +519,6 @@ struct SettingsView: View {
             Section {
                 navRow(icon: "server.rack", color: Color(hex: 0x3A3A3C), title: L10n.string("当前服务器"), route: .serverDetail)
                 navRow(icon: "key.fill", color: Color(hex: 0xFF9F0A), title: L10n.string("安全凭证库"), route: .vault)
-                navRow(icon: "iphone.badge.checkmark", color: Color(hex: 0x34C759), title: L10n.string("登录设备与会话"), route: .authSessions)
                 navRow(icon: "chart.bar.fill", color: Color(hex: 0x007AFF), title: L10n.string("用量"), route: .usage)
             } header: {
                 sectionHeader("账户与服务")
@@ -547,81 +536,63 @@ struct SettingsView: View {
         }
     }
 
-    /// 二级收口页：开发者选项（收纳全部极客、运行时、宿主机与运维诊断能力，不污染普通用户主设置流）
+    /// 开发者选项：标题在导航栏，状态在行尾，行下不再放说明。
     private var agentWorkspaceView: some View {
         List {
-            SettingsHeroCard(
-                symbol: "chevron.left.forwardslash.chevron.right",
-                tint: Color(hex: 0x2F3640),
-                title: "开发者选项",
-                subtitle: "集中管理 Hermes 运行时工具、网关诊断、终端与多智能体高阶能力。",
-                statusText: identityServerStatusText,
-                statusTone: identityServerStatusTone
-            )
-
             Section {
-                navRow(icon: "wrench.and.screwdriver.fill", color: Color(hex: 0x007AFF), title: L10n.string("工具集与终端后端"), route: .agent(.toolsets))
-                navRow(icon: "clock.arrow.2.circlepath", color: Color(hex: 0xFF9500), title: L10n.string("定时任务管理"), route: .agent(.cron))
-                navRow(icon: "shippingbox.fill", color: Color(hex: 0xAF52DE), title: L10n.string("插件市场"), route: .agent(.plugins))
-            } header: {
-                sectionHeader("运行时与配置")
+                SettingsKPIRow(items: [
+                    .init(title: "网关", value: gatewayStateWord, valueColor: gatewayStateWord == L10n.string("异常") ? Palette.danger : Palette.successText),
+                    .init(title: "自检", value: lastSelfCheckWord ?? "未检"),
+                    .init(title: "体检", value: lastHealthWord ?? "未检"),
+                ])
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                statusNavRow(
-                    icon: "network",
-                    color: gatewayStateWord == L10n.string("异常") ? Palette.danger : Color(hex: 0x34C759),
-                    title: L10n.string("网关状态"),
-                    status: gatewayStateWord,
-                    route: .gateway
-                )
-                navRow(icon: "link", color: Color(hex: 0x007AFF), title: L10n.string("主会话"), route: .mainSession)
-                navRow(icon: "person.badge.key.fill", color: Color(hex: 0x5856D6), title: L10n.string("平台用户配对"), route: .pairingManagement)
-                navRow(icon: "square.and.arrow.down.on.square.fill", color: Color(hex: 0x30B0C7), title: L10n.string("外部会话导入"), route: .externalSessionImport)
-                if let lastSelfCheckWord {
-                    statusNavRow(
-                        icon: "antenna.radiowaves.left.and.right",
-                        color: lastSelfCheckWord == L10n.string("异常") ? Palette.danger : Color(hex: 0x34C759),
-                        title: L10n.string("连接自检"),
-                        status: lastSelfCheckWord,
-                        route: .connectionSelfCheck
-                    )
-                } else {
-                    navRow(icon: "antenna.radiowaves.left.and.right", color: Color(hex: 0x34C759), title: L10n.string("连接自检"), route: .connectionSelfCheck)
-                }
-                if let lastHealthWord {
-                    statusNavRow(
-                        icon: "stethoscope",
-                        color: lastHealthWord == L10n.string("异常") ? Palette.danger : Color(hex: 0xFF2D55),
-                        title: L10n.string("体检与存档"),
-                        status: lastHealthWord,
-                        route: .healthCheck
-                    )
-                } else {
-                    navRow(icon: "stethoscope", color: Color(hex: 0xFF2D55), title: L10n.string("体检与存档"), route: .healthCheck)
-                }
-                navRow(icon: "doc.text.fill", color: Color(hex: 0x636366), title: L10n.string("系统日志"), route: .logs)
-                navRow(icon: "doc.text.magnifyingglass", color: Color(hex: 0x007AFF), title: L10n.string("聊天诊断"), route: .chatDiagnostics)
+                valueNavRow(icon: "network", title: "网关", value: gatewayStateWord, route: .gateway)
+                valueNavRow(icon: "antenna.radiowaves.left.and.right", title: "连接", value: lastSelfCheckWord ?? "未检", route: .connectionSelfCheck)
+                valueNavRow(icon: "stethoscope", title: "体检", value: lastHealthWord ?? "未检", route: .healthCheck)
+                navRow(icon: "doc.text", title: "日志", route: .logs)
+                navRow(icon: "doc.text.magnifyingglass", title: "诊断", route: .chatDiagnostics)
             } header: {
-                sectionHeader("运维与诊断")
+                sectionHeader("诊断")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                navRow(icon: "shield.lefthalf.filled", color: Color(hex: 0xFF9500), title: L10n.string("安全护栏"), route: .securityGuardrails)
-                navRow(icon: "checklist.checked", color: Color(hex: 0x34C759), title: L10n.string("AI 设置审计"), route: .aiSettingsAudit)
-                navRow(icon: "macwindow.badge.plus", color: Color(hex: 0x5856D6), title: L10n.string("ACP 编辑器审批"), route: .acpEditorBridge)
-                navRow(icon: "terminal.fill", color: Color(hex: 0x1C1C1E), title: L10n.string("宿主机终端"), route: .agent(.hostPTY))
-                navRow(icon: "person.3.sequence.fill", color: Color(hex: 0xAF52DE), title: L10n.string("多智能体协同"), route: .agent(.botRoster))
-                navRow(icon: "arrow.triangle.branch", color: Color(hex: 0x007AFF), title: L10n.string("委派路由"), route: .agent(.delegation))
-                navRow(icon: "point.3.connected.trianglepath.dotted", color: Color(hex: 0x30B0C7), title: L10n.string("自定义端点与凭据池"), route: .agent(.customEndpoints))
-                navRow(icon: "cpu.fill", color: Color(hex: 0x5856D6), title: L10n.string("本地模型管理"), route: .agent(.localModels))
-                navRow(icon: "arrow.triangle.pull", color: Color(hex: 0xFF6B00), title: L10n.string("Git 与 Worktree"), route: .agent(.gitWorkbench))
+                navRow(icon: "wrench.and.screwdriver", title: "工具集", route: .agent(.toolsets))
+                navRow(icon: "clock.arrow.2.circlepath", title: "定时任务", route: .agent(.cron))
+                navRow(icon: "link", title: "主会话", route: .mainSession)
+                navRow(icon: "shippingbox", title: "插件", route: .agent(.plugins))
+                navRow(icon: "square.and.arrow.down.on.square", title: "导入", route: .externalSessionImport)
             } header: {
-                sectionHeader("高阶能力")
+                sectionHeader("运行")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
+                navRow(icon: "shield.lefthalf.filled", title: "护栏", route: .securityGuardrails)
+                navRow(icon: "checklist.checked", title: "审计", route: .aiSettingsAudit)
+                navRow(icon: "person.badge.key", title: "配对", route: .pairingManagement)
+                navRow(icon: "macwindow.badge.plus", title: "编辑器", route: .acpEditorBridge)
+            } header: {
+                sectionHeader("安全")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
+                navRow(icon: "terminal", title: "终端", route: .agent(.hostPTY))
+                navRow(icon: "person.3.sequence", title: "多智能体", route: .agent(.botRoster))
+                navRow(icon: "arrow.triangle.branch", title: "委派", route: .agent(.delegation))
+                navRow(icon: "point.3.connected.trianglepath.dotted", title: "端点", route: .agent(.customEndpoints))
+                navRow(icon: "cpu", title: "本地模型", route: .agent(.localModels))
+                navRow(icon: "arrow.triangle.pull", title: "Git", route: .agent(.gitWorkbench))
+            } header: {
+                sectionHeader("工作台")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -949,6 +920,30 @@ struct SettingsView: View {
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: OneDayMetrics.spacingS)
+            }
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .contentShape(Rectangle())
+        }
+        .settingsSeparatorToIconEdge()
+    }
+
+    private func valueNavRow(
+        icon: String,
+        title: String,
+        value: String,
+        route: SettingsRoute
+    ) -> some View {
+        NavigationLink(value: route) {
+            HStack(spacing: OneDayMetrics.spacingSM) {
+                rowIcon(icon)
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Spacer(minLength: OneDayMetrics.spacingS)
+                Text(value)
+                    .font(.rowSubtitle)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .contentShape(Rectangle())
@@ -1454,7 +1449,7 @@ struct SettingsPrimaryCapsuleButton: View {
                 LinearGradient(
                     colors: effectiveDisabled
                         ? [Palette.inkMuted.opacity(0.65), Palette.inkMuted.opacity(0.65)]
-                        : [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)],
+                        : [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
                     startPoint: .leading,
                     endPoint: .trailing
                 ),

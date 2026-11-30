@@ -194,6 +194,14 @@ final class DictationController {
     @ObservationIgnored
     private var audioPipe: DictationAudioPipe?
     @ObservationIgnored
+    private var legacyRecognizer: SFSpeechRecognizer?
+    @ObservationIgnored
+    private var legacyRequest: SFSpeechAudioBufferRecognitionRequest?
+    @ObservationIgnored
+    private var legacyTask: SFSpeechRecognitionTask?
+    @ObservationIgnored
+    private var legacyPipe: LegacySpeechAudioPipe?
+    @ObservationIgnored
     private var resultsTask: Task<Void, Never>?
     @ObservationIgnored
     private var analyzeTask: Task<Void, Never>?
@@ -400,23 +408,25 @@ final class DictationController {
         let gen = generation
         let first = await startEngine(useFallback: false, generation: gen)
         if first == .started { return }
-        if first == .assetFailed {
-            fail(.assetDownloadFailed)
-            Haptics.error()
-            return
-        }
-        if first == .startFailed {
-            fail(.engineError)
-            Haptics.error()
-            return
-        }
         guard generation == gen else { return }
-        // 主引擎不可用（不支持/无格式/起不来）→ 回退链
-        let second = await startEngine(useFallback: true, generation: gen)
-        if second == .started { return }
-        if second == .assetFailed {
+
+        // 第 2 级：iOS 26 DictationTranscriber 回退
+        var second: EngineAttempt = .unavailable
+        if first == .unavailable || first == .startFailed {
+            second = await startEngine(useFallback: true, generation: gen)
+            if second == .started { return }
+            guard generation == gen else { return }
+        }
+
+        // 第 3 级：经典 SFSpeechRecognizer 实时音频缓冲兜底
+        // （解决 iOS 模拟器或未安装 SpeechAnalyzer 端上资产的设备无法收音的问题）
+        let third = await startLegacySpeechRecognizer(generation: gen)
+        if third == .started { return }
+        guard generation == gen else { return }
+
+        if first == .assetFailed || second == .assetFailed {
             fail(.assetDownloadFailed)
-        } else if second == .startFailed {
+        } else if first == .startFailed || second == .startFailed || third == .startFailed {
             fail(.engineError)
         } else {
             fail(.engineUnavailable)
@@ -823,6 +833,141 @@ final class DictationController {
         return .started
     }
 
+    /// 第 3 级兜底引擎：SFSpeechRecognizer + SFSpeechAudioBufferRecognitionRequest。
+    /// 当 iOS 26 SpeechAnalyzer / DictationTranscriber 不可用（例如 iOS 模拟器、或未下载端上语言资产）时接管，
+    /// 完整保留实时转写、光球电平驱动与通话静音自动发送能力。
+    private func startLegacySpeechRecognizer(
+        generation gen: Int
+    ) async -> EngineAttempt {
+        markStage("legacyStart")
+        var authStatus = SFSpeechRecognizer.authorizationStatus()
+        if authStatus == .notDetermined {
+            authStatus = await Self.requestSpeechRecognitionPermission()
+            guard generation == gen else { return .unavailable }
+        }
+        guard authStatus == .authorized else {
+            markStage("legacyAuthDenied")
+            return .unavailable
+        }
+
+        var candidate = SFSpeechRecognizer(
+            locale: Locale(identifier: language.localeIdentifier)
+        )
+        if candidate == nil || candidate?.isAvailable == false,
+           let fallbackID = language.fallbackLocaleIdentifier {
+            candidate = SFSpeechRecognizer(locale: Locale(identifier: fallbackID))
+        }
+        if candidate == nil || candidate?.isAvailable == false {
+            candidate = SFSpeechRecognizer()
+        }
+        guard let recognizer = candidate, recognizer.isAvailable else {
+            markStage("legacyRecognizerUnavailable")
+            return .unavailable
+        }
+
+        let audioSession = AVAudioSession.sharedInstance()
+        if VoiceCallAudioSessionManager.shared.isVoiceCallActive {
+            VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
+        } else {
+            do {
+                try audioSession.setCategory(
+                    .playAndRecord,
+                    mode: .spokenAudio,
+                    options: [.defaultToSpeaker, .allowBluetoothHFP]
+                )
+                try audioSession.setActive(true)
+            } catch {
+                try? audioSession.setCategory(.playAndRecord, mode: .default)
+                try? audioSession.setActive(true)
+            }
+        }
+
+        let engine = AVAudioEngine()
+        let inputNode = engine.inputNode
+        var tapFormat = inputNode.outputFormat(forBus: 0)
+        if !DictationAudioFormatPolicy.isUsable(
+            sampleRate: tapFormat.sampleRate,
+            channelCount: Int(tapFormat.channelCount)) {
+            engine.prepare()
+            tapFormat = inputNode.outputFormat(forBus: 0)
+        }
+        if !DictationAudioFormatPolicy.isUsable(
+            sampleRate: tapFormat.sampleRate,
+            channelCount: Int(tapFormat.channelCount)) {
+            // 若通话 .voiceChat 在模拟器下导致输入流 0Hz，回落至最简 .playAndRecord 重试一次
+            try? audioSession.setCategory(
+                .playAndRecord, mode: .default, options: [.defaultToSpeaker]
+            )
+            try? audioSession.setActive(true)
+            engine.prepare()
+            tapFormat = inputNode.outputFormat(forBus: 0)
+        }
+        guard DictationAudioFormatPolicy.isUsable(
+            sampleRate: tapFormat.sampleRate,
+            channelCount: Int(tapFormat.channelCount)) else {
+            Self.log.error(
+                "stage=legacyFormatInvalid rate=\(tapFormat.sampleRate) channels=\(tapFormat.channelCount)")
+            markStage("legacyFormatInvalid")
+            if !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
+                try? audioSession.setActive(
+                    false, options: .notifyOthersOnDeactivation)
+            }
+            return .unavailable
+        }
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.taskHint = .dictation
+
+        let pipe = LegacySpeechAudioPipe(request: request)
+        pipe.installTap(on: inputNode)
+
+        let task = pipe.startRecognitionTask(recognizer: recognizer) {
+            [weak self] text, isFinal, hasError in
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                if let text, !text.isEmpty {
+                    self.applyResult(text: text, isFinal: isFinal, generation: gen)
+                }
+                if hasError, !isFinal, self.phase == .recording {
+                    self.pipelineFault(generation: gen)
+                }
+            }
+        }
+
+        self.audioEngine = engine
+        self.legacyRecognizer = recognizer
+        self.legacyRequest = request
+        self.legacyTask = task
+        self.legacyPipe = pipe
+
+        do {
+            engine.prepare()
+            try engine.start()
+        } catch {
+            teardownAudio(deactivateSession: true)
+            markStage("legacyEngineStartFailed")
+            return .startFailed
+        }
+        guard generation == gen else {
+            teardownAudio(deactivateSession: true)
+            return .unavailable
+        }
+
+        registerInterruptionObservers()
+        startedAt = Date()
+        elapsedSeconds = 0
+        smoother.reset()
+        waveform.reset()
+        silenceTracker.reset()
+        showSilenceHint = false
+        setPhase(.recording)
+        markStage("legacyRecording")
+        Haptics.impact(.light)
+        startTimer(generation: gen)
+        return .started
+    }
+
     // MARK: - 结果与失败回调
 
     private func applyResult(
@@ -994,6 +1139,12 @@ final class DictationController {
         }
         audioPipe?.finish()
         audioPipe = nil
+        legacyPipe?.finish()
+        legacyPipe = nil
+        legacyTask?.cancel()
+        legacyTask = nil
+        legacyRequest = nil
+        legacyRecognizer = nil
         audioEngine = nil
         if deactivateSession && !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
             try? AVAudioSession.sharedInstance().setActive(
@@ -1018,7 +1169,7 @@ final class DictationController {
         if let startedAt {
             elapsedSeconds = Int(Date().timeIntervalSince(startedAt))
         }
-        let rms = audioPipe?.latestRMS ?? 0
+        let rms = audioPipe?.latestRMS ?? legacyPipe?.latestRMS ?? 0
         let smoothed = smoother.ingest(rms: rms, dt: 0.1)
         level = smoothed
         waveform.push(smoothed)
@@ -1107,6 +1258,15 @@ final class DictationController {
         await withCheckedContinuation { continuation in
             AVAudioApplication.requestRecordPermission { granted in
                 continuation.resume(returning: granted)
+            }
+        }
+    }
+
+    nonisolated private static func requestSpeechRecognitionPermission()
+        async -> SFSpeechRecognizerAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { status in
+                continuation.resume(returning: status)
             }
         }
     }

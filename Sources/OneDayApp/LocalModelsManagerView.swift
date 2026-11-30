@@ -22,7 +22,7 @@ struct LocalModelsManagerView: View {
                 symbol: "cpu.fill",
                 tint: Palette.tintLavenderInk,
                 title: "本地模型管理",
-                subtitle: "监控宿主机显存与内存预算，一键启停本地推理引擎、下载官方推荐量化模型并切换激活。",
+                subtitle: "本机模型和显存。",
                 statusText: (status?.serverRunning == true) ? "推理运行中" : "已停止",
                 statusTone: (status?.serverRunning == true) ? .healthy : .neutral
             )

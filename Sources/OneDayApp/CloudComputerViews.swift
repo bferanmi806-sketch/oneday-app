@@ -23,7 +23,7 @@ struct CloudComputerListView: View {
                 symbol: "desktopcomputer",
                 tint: .blue,
                 title: "云电脑与远程主机",
-                subtitle: "管理可接管的托管云电脑与远程主机。中枢「电脑」会跟这里选中／可用的那一台；终端沙箱请到「工具」配置。",
+                subtitle: "托管电脑和远程主机。",
                 statusText: configuredCount > 0 ? "\(configuredCount) 台就绪" : "未配置",
                 statusTone: configuredCount > 0 ? .healthy : .neutral
             )

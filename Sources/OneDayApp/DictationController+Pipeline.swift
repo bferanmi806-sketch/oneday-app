@@ -112,6 +112,57 @@ final class DictationAudioPipe: @unchecked Sendable {
     }
 }
 
+/// SFSpeechRecognizer 兜底音频管线（nonisolated 终类）：
+/// 当 iOS 26 SpeechAnalyzer / DictationTranscriber 均不可用（如模拟器或未装端上资产的设备）时，
+/// 由本类在非主隔离上下文安装 AVAudioInputNode tap 并启动 recognitionTask，
+/// 彻底规避实时音频线程 / 识别回调线程触发 Swift 6 主隔离断言崩溃，
+/// 同时把实时电平写入无锁盒供光球/波形 10Hz 轮询。
+final class LegacySpeechAudioPipe: @unchecked Sendable {
+    private let request: SFSpeechAudioBufferRecognitionRequest
+    private let feedBox = DictationAudioFeedBox()
+
+    init(request: SFSpeechAudioBufferRecognitionRequest) {
+        self.request = request
+    }
+
+    var latestRMS: Double { feedBox.latestRMS }
+
+    func installTap(on inputNode: AVAudioInputNode) {
+        inputNode.installTap(
+            onBus: 0, bufferSize: 1024, format: nil
+        ) { buffer, _ in
+            self.consume(buffer)
+        }
+    }
+
+    func startRecognitionTask(
+        recognizer: SFSpeechRecognizer,
+        onResult: @escaping @Sendable (String?, Bool, Bool) -> Void
+    ) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            let text = result?.bestTranscription.formattedString
+            let isFinal = result?.isFinal ?? false
+            let hasError = error != nil
+            onResult(text, isFinal, hasError)
+        }
+    }
+
+    func consume(_ buffer: AVAudioPCMBuffer) {
+        if let channel = buffer.floatChannelData?[0] {
+            let samples = Array(UnsafeBufferPointer(
+                start: channel, count: Int(buffer.frameLength)))
+            feedBox.ingest(samples: samples)
+        }
+        if buffer.frameLength > 0 {
+            request.append(buffer)
+        }
+    }
+
+    func finish() {
+        request.endAudio()
+    }
+}
+
 /// 进度观察盒（#32 抽离自 DictationController）：nonisolated 终类，
 /// 避免 AssetInventory 下载进度 KVO 回调在非主线程触发 @MainActor 隔离断言。
 final class DictationProgressObserver: @unchecked Sendable {

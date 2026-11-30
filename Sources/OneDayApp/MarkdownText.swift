@@ -187,13 +187,14 @@ struct MarkdownText: View {
         _ paragraphs: [MarkdownProseParagraph],
         product: NSAttributedString? = nil
     ) -> some View {
-        SelectableInlineText(
+        let hasCustomAI = AppearancePreferences.aiBubbleOverride() != nil
+        return SelectableInlineText(
             paragraphs: Self.proseParagraphs(paragraphs),
             textStyle: .body,
-            foreground: Palette.bodyInk,
+            foreground: Palette.aiBubbleText,
             onSelectionChange: onSelectionChange,
             allowsDirectSelection: allowsDirectSelection,
-            prebuiltAttributed: product,
+            prebuiltAttributed: hasCustomAI ? nil : product,
             searchHighlightQuery: searchHighlightQuery,
             searchIsCurrentMatch: searchIsCurrentMatch
         )

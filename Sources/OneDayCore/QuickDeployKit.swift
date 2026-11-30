@@ -207,8 +207,8 @@ public enum QuickDeployInstallMode: String, CaseIterable, Identifiable, Sendable
 
     public var tokenHint: String {
         switch self {
-        case .core: return "16 本高频常驻 + 47 本进技能库 · 约 1,000 token/轮"
-        case .full: return "全部 63 本常驻技能目录 · 约 2,300 token/轮"
+        case .core: return "16 本高频常驻 + 46 本进技能库 · 约 1,050 token/轮"
+        case .full: return "全部 62 本常驻技能目录 · 约 2,300 token/轮"
         }
     }
 }
@@ -248,9 +248,9 @@ private struct CronPresetsEnvelope: Decodable {
 }
 
 public struct QuickDeployKitPackage: Sendable {
-    public static let bundledResourceName = "hermes-kit-cn-v3.9"
+    public static let bundledResourceName = "hermes-kit-cn-v4.0"
 
-    /// 默认 16 本高频核心常驻技能目录名（与 install-to-hermes.sh 保持单源一致）
+    /// 默认 16 本高频核心常驻技能目录名（与 install-to-hermes.sh v4.0 保持单源一致，含聊天卡片与记忆养护）
     public static let coreSkillFolders: Set<String> = [
         "claude-chat-cards",
         "claude-doc-document",
@@ -260,7 +260,6 @@ public struct QuickDeployKitPackage: Sendable {
         "claude-doc-spreadsheet",
         "claude-wide-research",
         "claude-daily-briefing",
-        "claude-goals",
         "claude-idea-capture",
         "claude-delivery-qa",
         "claude-skill-authoring",
@@ -268,6 +267,7 @@ public struct QuickDeployKitPackage: Sendable {
         "claude-forget",
         "claude-places-search",
         "claude-skill-manager",
+        "claude-memory-housekeeping",
     ]
 
     public let sourceName: String
@@ -298,7 +298,7 @@ public struct QuickDeployKitPackage: Sendable {
         var skillFilesByFolder: [String: [QuickDeploySkillBundle.FileItem]] = [:]
         var templates: [QuickDeployTemplateFile] = []
         var cronPresets: [QuickDeployCronPreset] = []
-        var versionLabel = "v3.9"
+        var versionLabel = "v4.0"
 
         for entry in strippedEntries {
             if entry.path == "README.md",

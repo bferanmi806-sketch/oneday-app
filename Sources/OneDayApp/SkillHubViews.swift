@@ -45,7 +45,7 @@ struct SkillHubView: View {
                 symbol: "bag.fill",
                 tint: .indigo,
                 title: "技能商店",
-                subtitle: "从远程技能库搜索、预览并安装扩展技能包。",
+                subtitle: "搜索并安装技能。",
                 statusText: heroStatusText,
                 statusTone: heroTone
             )

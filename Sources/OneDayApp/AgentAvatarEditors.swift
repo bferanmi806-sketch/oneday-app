@@ -22,9 +22,8 @@ private func identityWriteErrorText(_ error: Error) -> String {
     }
 }
 
-/// 更换虚拟形象（对齐 Poki 衣橱）：
-/// 顶部大预览（随任务态可动）+ 装扮 / 头饰 / 服装分区 + 相册。
-/// 仅一日伴同一 IP；无经典 SF 图标。
+/// 智能体动态头像编辑器（冷感流体光球 + 实时 5 态动效预览 + 自定义相册）：
+/// 彻底移除毛绒衣橱概念，聚焦「光球配色 + 状态反馈预览 + 自定义照片」。
 struct AgentAvatarEditorView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -32,8 +31,7 @@ struct AgentAvatarEditorView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var isSaving = false
     @State private var errorText: String?
-    @State private var wardrobeTab: AgentAvatarPreset.WardrobeCategory = .outfits
-    /// 预览区演示动效：idle / working / waiting
+    /// 预览区实时状态动效：idle / working / creating / waiting / milestone
     @State private var previewMotion: BotAvatarMotionState = .idle
     /// 点选即时预览（不等写穿回读）；nil＝跟商店真值
     @State private var previewPresetID: String?
@@ -41,61 +39,46 @@ struct AgentAvatarEditorView: View {
 
     private var store: AgentProfileStore { appState.agentProfileStore }
 
-    private var tabPresets: [AgentAvatarPreset] {
-        AgentAvatarPreset.presets(in: wardrobeTab)
+    private var allPresets: [AgentAvatarPreset] {
+        AgentAvatarPreset.all
     }
 
-    private var currentGlowColor: Color {
-        Color(red: 0.96, green: 0.90, blue: 0.82)
-    }
-
-    /// 大预览用的 preset：本地点选优先，保证换装立刻看到
+    /// 大预览用的 preset：本地点选优先，保证切换配色立刻看到
     private var livePreviewPresetID: String? {
         if previewIsCustom { return nil }
         if let previewPresetID { return previewPresetID }
         return appState.agentCharacterPresetID
     }
 
+    private var currentPalette: PresenceOrbPalette {
+        PresenceOrbPalette.resolve(presetID: livePreviewPresetID)
+    }
+
     private var currentPresetTitle: String {
         if previewIsCustom {
             return L10n.string("自定义照片")
         }
-        if let id = livePreviewPresetID {
-            return "一日伴 · "
-                + AgentAvatarPreset.resolve(id: id).displayName
-        }
-        switch store.currentAvatarSelection {
-        case .preset(let id):
-            return "一日伴 · "
-                + AgentAvatarPreset.resolve(id: id).displayName
-        case .custom:
-            return L10n.string("自定义照片")
-        case nil:
-            return "一日伴 · "
-                + AgentAvatarPreset.resolve(
-                    id: AgentAvatarPreset.defaultID
-                ).displayName
-        }
+        return L10n.string("动态头像 · ") + currentPalette.title
     }
 
     private let gridColumns = Array(
         repeating: GridItem(.flexible(), spacing: OneDayMetrics.spacingSM),
-        count: 4
+        count: 3
     )
 
     var body: some View {
         NavigationStack {
             List {
                 previewSection
-                wardrobeTabSection
-                characterGridSection
+                motionPreviewSection
+                orbPaletteSection
                 photoPickerSection
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
-            .navigationTitle("更换形象")
+            .navigationTitle("动态头像")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -109,7 +92,6 @@ struct AgentAvatarEditorView: View {
             }
             .onAppear { syncPreviewFromStore() }
             .onChange(of: store.revision) { _, _ in
-                // 写穿回读后对齐；若用户刚点过则以本地点选为准
                 if previewPresetID == nil, !previewIsCustom {
                     syncPreviewFromStore()
                 }
@@ -132,7 +114,7 @@ struct AgentAvatarEditorView: View {
         }
     }
 
-    // MARK: - 顶部大预览（OpenBot 风格：120pt 头像 + 柔和环境光晕）
+    // MARK: - 顶部大预览（124pt 流体光球 + 同色系冷光晕）
 
     private var previewSection: some View {
         Section {
@@ -141,26 +123,24 @@ struct AgentAvatarEditorView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [currentGlowColor.opacity(0.32), .clear],
+                                colors: [
+                                    currentPalette.primaryGlow.opacity(0.24),
+                                    .clear,
+                                ],
                                 center: .center,
                                 startRadius: 12,
-                                endRadius: 96
+                                endRadius: 94
                             )
                         )
-                        .frame(width: 180, height: 180)
+                        .frame(width: 176, height: 176)
 
-                    // 点选立刻换底板 + 连续微动（不等服务器）
                     AgentLiveAvatarView(
                         presetID: livePreviewPresetID,
                         fallback: appState.agentAvatarImage,
-                        diameter: 132,
+                        diameter: 124,
                         motion: previewMotion
                     )
                     .id(livePreviewPresetID ?? "custom")
-                    .overlay {
-                        Circle().stroke(.white.opacity(0.42), lineWidth: 1.5)
-                    }
-                    .shadow(color: currentGlowColor.opacity(0.28), radius: 18, y: 7)
                 }
 
                 VStack(spacing: 3) {
@@ -172,7 +152,7 @@ struct AgentAvatarEditorView: View {
                     Text(appState.agentDisplayName)
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
-                    Text("点选下方装扮即可实时预览 · 头像一直轻动")
+                    Text(previewIsCustom ? "已使用自定义照片" : currentPalette.motionCaption)
                         .font(.caption2)
                         .foregroundStyle(Palette.inkMuted)
                 }
@@ -183,56 +163,37 @@ struct AgentAvatarEditorView: View {
         }
     }
 
-    // MARK: - 衣橱分区（Poki：装扮 / 头饰 / 服装）
+    // MARK: - 状态动效预览
 
-    private var wardrobeTabSection: some View {
+    private var motionPreviewSection: some View {
         Section {
-            Picker("衣橱", selection: $wardrobeTab) {
-                ForEach(AgentAvatarPreset.WardrobeCategory.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-            .listRowBackground(Palette.surface)
-
-            Picker("预览动效", selection: $previewMotion) {
-                Text("待机").tag(BotAvatarMotionState.idle)
-                Text("干活").tag(BotAvatarMotionState.working)
+            Picker("状态预览", selection: $previewMotion) {
+                Text("待命").tag(BotAvatarMotionState.idle)
+                Text("处理").tag(BotAvatarMotionState.working)
+                Text("生成").tag(BotAvatarMotionState.creating)
                 Text("等待").tag(BotAvatarMotionState.waiting)
-                Text("庆祝").tag(BotAvatarMotionState.milestone)
+                Text("完成").tag(BotAvatarMotionState.milestone)
             }
             .pickerStyle(.segmented)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
             .listRowBackground(Palette.surface)
         } header: {
-            SettingsSectionHeader("一日伴衣橱")
+            SettingsSectionHeader("状态动效预览")
         }
     }
 
-    private var characterGridSection: some View {
+    // MARK: - 天体动态头像选择（太阳 · 月亮 · 星星）
+
+    private var orbPaletteSection: some View {
         Section {
-            LazyVGrid(columns: gridColumns, spacing: OneDayMetrics.spacingM) {
-                ForEach(tabPresets) { preset in
+            LazyVGrid(columns: gridColumns, spacing: OneDayMetrics.spacingSM) {
+                ForEach(allPresets) { preset in
                     presetGridCell(preset)
                 }
             }
-            .padding(.vertical, OneDayMetrics.spacingXS)
-            .animation(.easeInOut(duration: 0.2), value: wardrobeTab)
+            .padding(.vertical, OneDayMetrics.spacingS)
         } header: {
-            HStack {
-                SettingsSectionHeader(wardrobeTab.title)
-                Spacer()
-                Button {
-                    shuffleCharacter()
-                } label: {
-                    Label("随机", systemImage: "shuffle")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.primary)
-                }
-                .buttonStyle(.plain)
-                .disabled(isSaving || tabPresets.isEmpty)
-            }
+            SettingsSectionHeader("选择动态头像")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -249,7 +210,7 @@ struct AgentAvatarEditorView: View {
             ) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "photo.on.rectangle")
-                    Text("从相册选择")
+                    Text("从相册选择自定义头像")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer()
@@ -262,9 +223,9 @@ struct AgentAvatarEditorView: View {
             .disabled(isSaving)
             .accessibilityLabel(
                 store.currentAvatarSelection == .custom
-                    ? L10n.string("从相册选择") + "，"
+                    ? L10n.string("从相册选择自定义头像") + "，"
                         + L10n.string("已选")
-                    : L10n.string("从相册选择")
+                    : L10n.string("从相册选择自定义头像")
             )
             .accessibilityAddTraits(
                 store.currentAvatarSelection == .custom
@@ -284,7 +245,7 @@ struct AgentAvatarEditorView: View {
                     .foregroundStyle(Palette.danger)
             }
         } footer: {
-            Text("头像保存在你的服务器上，改一次，所有地方看到的都是新头像。")
+            Text("头像设置会同步到你的服务器，所有端实时保持一致。")
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
@@ -294,37 +255,49 @@ struct AgentAvatarEditorView: View {
 
     @ViewBuilder
     private func presetGridCell(_ preset: AgentAvatarPreset) -> some View {
-        // 选中环跟预览点选走，写穿中也不挡「看到换了」
         let selected = (previewPresetID == preset.id && !previewIsCustom)
             || (previewPresetID == nil
                 && !previewIsCustom
                 && store.currentAvatarSelection == .preset(id: preset.id))
+        let palette = PresenceOrbPalette.resolve(presetID: preset.id)
         Button {
             Haptics.selection()
             selectPreset(preset)
         } label: {
-            VStack(spacing: 6) {
-                presetPreview(preset, diameter: 56)
-                    .frame(width: 56, height: 56)
-                    .clipShape(Circle())
-                    .padding(3)
-                    .overlay {
-                        if selected {
-                            Circle()
-                                .stroke(Palette.primary, lineWidth: 2.5)
-                        }
+            VStack(spacing: 8) {
+                DynamicPresenceOrbView(
+                    diameter: 56,
+                    motion: selected ? previewMotion : .idle,
+                    palette: palette
+                )
+                .frame(width: 60, height: 60)
+                .padding(4)
+                .overlay {
+                    if selected {
+                        Circle()
+                            .stroke(Palette.primary, lineWidth: 2.4)
                     }
+                }
                 Text(preset.displayName)
-                    .font(.caption2.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Palette.primary : Palette.inkSecondary)
+                    .font(.subheadline.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Palette.primary : Palette.ink)
                     .lineLimit(1)
+                Text(palette.motionCaption)
+                    .font(.caption2)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+            .background(
+                selected ? Palette.primaryTint : Palette.fillQuaternary,
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // 保存中仍可点选预览；写穿串行在 selectPreset 内处理
         .accessibilityLabel(
             selected
                 ? preset.displayName + "，" + L10n.string("已选")
@@ -333,48 +306,23 @@ struct AgentAvatarEditorView: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
-    @ViewBuilder
-    private func presetPreview(_ preset: AgentAvatarPreset, diameter: CGFloat) -> some View {
-        if let assetName = preset.assetName {
-            // 与大预览同口径：全身装进圆
-            Image(assetName)
-                .resizable()
-                .scaledToFit()
-                .padding(diameter * 0.06)
-                .frame(width: diameter, height: diameter)
-                .clipped()
-        } else if let symbolName = preset.symbolName {
-            AgentAvatarPresetDisc(
-                symbolName: symbolName,
-                tint: AgentProfileStore.presetTint(id: preset.id),
-                diameter: diameter
-            )
-        } else {
-            BotCharacterAvatarView(
-                presetID: preset.id,
-                diameter: diameter
-            )
-        }
-    }
-
-    private func shuffleCharacter() {
-        let currentID: String?
-        if case .preset(let id) = store.currentAvatarSelection {
-            currentID = id
-        } else {
-            currentID = nil
-        }
-        let candidates = tabPresets.filter { $0.id != currentID }
-        guard let next = candidates.randomElement() ?? tabPresets.first else { return }
+    private func shufflePalette() {
+        let currentID = previewPresetID
+            ?? {
+                if case .preset(let id) = store.currentAvatarSelection {
+                    return id
+                }
+                return nil
+            }()
+        let candidates = allPresets.filter { $0.id != currentID }
+        guard let next = candidates.randomElement() ?? allPresets.first else { return }
         Haptics.selection()
         selectPreset(next)
     }
 
     private func selectPreset(_ preset: AgentAvatarPreset) {
-        // 先改预览底板，再后台写穿——点一下就动起来
         previewPresetID = preset.id
         previewIsCustom = false
-        previewMotion = .idle
         guard store.currentAvatarSelection
                 != .preset(id: preset.id) else { return }
         isSaving = true

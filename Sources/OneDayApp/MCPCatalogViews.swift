@@ -38,7 +38,7 @@ struct MCPCatalogView: View {
                 symbol: "shippingbox.fill",
                 tint: .teal,
                 title: "MCP 目录",
-                subtitle: "浏览服务器批准的 MCP 工具目录，查看运行详情并一键安装。",
+                subtitle: "已批准的工具，可直接安装。",
                 statusText: heroStatusText,
                 statusTone: heroTone
             )

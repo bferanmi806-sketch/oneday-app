@@ -42,7 +42,7 @@ struct ACPEditorApprovalView: View {
                 symbol: "laptopcomputer.and.iphone",
                 tint: Palette.tintSkyInk,
                 title: "ACP 编辑器直连与远程审批",
-                subtitle: "桌面 IDE 通过 Agent Client Protocol 连接 Hermes 时，在手机端实时接收并批复代码改动与终端操作。",
+                subtitle: "电脑上的编辑器来改代码时，在这里批准。",
                 statusText: acpEnabled ? "远程审批已开启" : "未启用",
                 statusTone: acpEnabled ? .healthy : .neutral
             )

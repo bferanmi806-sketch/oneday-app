@@ -127,6 +127,8 @@ struct ChatStandardComposerRowView: View {
         }
     }
 
+    /// 空输入出麦克风；有字出发送；生成中且空输入出停止。
+    /// 单槽位切换，宽度不变。
     private var trailingControl: some View {
         ZStack {
             if trailingState.isDiscKey {

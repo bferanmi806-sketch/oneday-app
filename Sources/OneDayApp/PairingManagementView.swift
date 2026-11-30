@@ -70,7 +70,7 @@ struct PairingManagementView: View {
                 symbol: "person.badge.key.fill",
                 tint: Color(hex: 0x5856D6),
                 title: "平台用户配对",
-                subtitle: "审批来自 Telegram、WhatsApp、飞书等外部消息平台的用户访问申请与白名单。",
+                subtitle: "审批外部平台的访问。",
                 statusText: pairingStatusSummary?.text,
                 statusTone: pairingStatusSummary?.tone ?? .neutral
             )

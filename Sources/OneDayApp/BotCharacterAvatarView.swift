@@ -673,15 +673,15 @@ struct AgentLiveAvatarView: View {
         }
     }
 
-    /// 一日伴：始终衣橱全身图；动效只动 transform
+    /// 默认与预设智能体形象：统一渲染冷感靛蓝「流体光球」（支持 6 态实时动效），
+    /// 彻底去除毛绒陪伴感；用户若自行上传相册头像则仍走 fallback + GPUContinuousAvatarPlate。
     private func livePlateAvatar(preset: AgentAvatarPreset) -> some View {
-        let plate = preset.assetName ?? "YiribanPoseIdle"
-        return continuousPlate(fitFullBody: true) {
-            Image(plate)
-                .resizable()
-                .scaledToFit()
-        }
-        .id(plate)
+        DynamicPresenceOrbView(
+            diameter: diameter,
+            motion: motion,
+            palette: PresenceOrbPalette.resolve(presetID: preset.id)
+        )
+        .id(preset.id)
     }
 
     /// 固定底板 + Core Animation GPU Render Server 驱动的连续微动（零主线程 60fps 刷新）
@@ -712,6 +712,12 @@ struct AgentLiveAvatarView: View {
 /// 设置 / 形象页 / 列表行勿再直连 `agentAvatarImage` 静图。
 struct AgentPresenceAvatar: View {
     @Environment(AppState.self) private var appState
+    @AppStorage(AppearanceStorageKeys.chatTheme)
+    private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatAccentOverride)
+    private var accentOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.appearanceMode)
+    private var appearanceModeRaw = AppearanceMode.system.rawValue
     let diameter: CGFloat
     /// nil＝跟胶囊活动短语；设置页闲时可显式传 `.idle`
     var motion: BotAvatarMotionState? = nil
@@ -730,6 +736,7 @@ struct AgentPresenceAvatar: View {
         .id(
             "\(appState.agentProfileStore.revision)-"
                 + (appState.agentCharacterPresetID ?? "custom")
+                + "-\(chatThemeID)-\(accentOverrideRaw)-\(appearanceModeRaw)"
         )
     }
 }

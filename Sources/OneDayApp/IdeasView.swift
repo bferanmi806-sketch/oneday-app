@@ -112,7 +112,9 @@ struct IdeasView: View {
             // 同一宿主），原 push 入中枢退役
             .hubCover(isPresented: $showHub)
             .task {
-                await store.loadIfNeeded(appState: appState)
+                async let ideasTask: Void = store.loadIfNeeded(appState: appState)
+                async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
+                _ = await (ideasTask, proactiveTask)
                 // §177：底栏角标退役后进页不再推进
                 // 「已见」水位（水位制整套随角标下线）
                 if !store.adoptedIdeas.isEmpty {
@@ -174,7 +176,10 @@ struct IdeasView: View {
                     resolveIdeaOpen()
                 }
             }
-            .onChange(of: store.ideas) { _, _ in
+            .onChange(of: store.ideas) { oldIdeas, newIdeas in
+                if newIdeas.count > oldIdeas.count {
+                    ProactiveAutomationStore.shared.markGenerationCompleted(for: .ideas)
+                }
                 resolveIdeaOpen()
             }
             .alert(
@@ -251,34 +256,91 @@ struct IdeasView: View {
 
     @ViewBuilder
     private var readyContentBody: some View {
-        if !store.hasVisibleIdeas {
+        let proactive = ProactiveAutomationStore.shared
+        let isIdeasGenerating = proactive.isGenerating(.ideas)
+        let isIdeasEnabled = proactive.isEnabled(.ideas)
+
+        if !store.hasVisibleIdeas, isIdeasGenerating {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ideasTitleBlock
+                    ProactiveGeneratingEmptyCard(
+                        kind: .ideas,
+                        isRefreshing: store.loadState == .loading,
+                        onRefresh: { Task { await store.load(appState: appState) } },
+                        onManage: {
+                            appState.router.pendingSettingsRoute = .proactiveAutomation
+                            appState.router.settingsSheetRequested = true
+                        }
+                    )
+                    .padding(.top, OneDayMetrics.spacingM)
+                }
+            }
+            .refreshable {
+                await store.load(appState: appState)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !store.hasVisibleIdeas {
             ScrollView {
                 VStack(spacing: 0) {
                     ideasTitleBlock
                     VStack(spacing: OneDayMetrics.spacingL) {
-                        switch store.emptyKind {
-                        case .neverProduced:
+                        if isIdeasEnabled {
                             ODEmptyState(
-                                "还没有点子",
-                                systemImage: "lightbulb",
-                                description: "开启「每日点子提炼」，让你的 Hermes 结合目标与对话每天为你整理灵感；下拉随时刷新最新记录。"
+                                "每日点子提炼已开启",
+                                systemImage: "sparkles",
+                                description: "将按计划（\(proactive.scheduleSummary(for: .ideas))）自动提炼；也可以现在立即生成一轮。"
                             )
-                        case .cleared:
-                            ODEmptyState(
-                                "这一轮的点子都处理完了",
-                                systemImage: "checkmark.circle",
-                                description: "下拉可刷新工作区最新点子，或前往偏好设置调整每日提炼时间。"
-                            )
+                        } else {
+                            switch store.emptyKind {
+                            case .neverProduced:
+                                ODEmptyState(
+                                    "还没有点子",
+                                    systemImage: "lightbulb",
+                                    description: "开启「每日点子提炼」，让天天结合目标与对话每天为你整理灵感；下拉随时刷新最新记录。"
+                                )
+                            case .cleared:
+                                ODEmptyState(
+                                    "这一轮的点子都处理完了",
+                                    systemImage: "checkmark.circle",
+                                    description: "下拉可刷新工作区最新点子，或前往偏好设置调整每日提炼时间。"
+                                )
+                            }
                         }
-                        Button {
-                            appState.router.pendingSettingsRoute = .proactiveAutomation
-                            appState.router.settingsSheetRequested = true
-                        } label: {
-                            Label("开启 / 管理每日点子提炼", systemImage: "sparkles")
-                                .font(.callout.weight(.semibold))
-                                .frame(maxWidth: .infinity)
+                        VStack(spacing: OneDayMetrics.spacingS) {
+                            if isIdeasEnabled {
+                                Button {
+                                    Task { await proactive.triggerNow(kind: .ideas, appState: appState) }
+                                } label: {
+                                    Label("立即生成一轮", systemImage: "bolt.fill")
+                                        .font(.callout.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.odPrimary)
+
+                                Button {
+                                    appState.router.pendingSettingsRoute = .proactiveAutomation
+                                    appState.router.settingsSheetRequested = true
+                                } label: {
+                                    Text("管理定时计划")
+                                        .font(.callout.weight(.medium))
+                                        .foregroundStyle(Palette.primary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(minHeight: OneDayMetrics.minTapTarget)
+                                }
+                                .buttonStyle(.odPressable)
+                            } else {
+                                Button {
+                                    appState.router.pendingSettingsRoute = .proactiveAutomation
+                                    appState.router.settingsSheetRequested = true
+                                } label: {
+                                    Label("开启每日点子提炼", systemImage: "sparkles")
+                                        .font(.callout.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.odPrimary)
+                            }
                         }
-                        .buttonStyle(.odPrimary)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                     }
                     .padding(.top, OneDayMetrics.spacingL)
@@ -294,6 +356,14 @@ struct IdeasView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                if isIdeasGenerating {
+                    ProactiveGeneratingBanner(kind: .ideas) {
+                        Task { await store.load(appState: appState) }
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
                 ForEach(store.categorySections) { section in
                     groupHeader(section.category.title)
                         .listRowBackground(Color.clear)

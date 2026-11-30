@@ -203,13 +203,8 @@ extension ChatView {
             HStack(alignment: .top, spacing: 0) {
                 drawerButton
                 Spacer(minLength: OneDayMetrics.spacingS)
-                // 右侧两按钮收进同一胶囊（语音电话 + 通知铃铛）
-                HStack(spacing: 4) {
-                    voiceCallButton
-                    bellButton
-                }
-                .padding(.horizontal, 4)
-                .glassEffect(.regular, in: Capsule())
+                bellButton
+                    .glassEffect(.regular, in: Circle())
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
         }

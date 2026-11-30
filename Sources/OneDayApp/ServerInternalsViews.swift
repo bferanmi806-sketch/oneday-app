@@ -215,7 +215,7 @@ struct OpsHooksView: View {
                 symbol: "bolt.horizontal.circle.fill",
                 tint: Palette.tintOrangeInk,
                 title: "运维事件钩子",
-                subtitle: "在会话开始、工具调用前后等事件点自动执行 Shell 命令，支持一键新增与左滑移除。",
+                subtitle: "在固定时机自动跑命令。",
                 statusText: store.hooks.map { "\($0.hooks.count) 条钩子" },
                 statusTone: .healthy
             )

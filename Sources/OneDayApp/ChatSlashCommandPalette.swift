@@ -141,7 +141,7 @@ struct HermesSlashCommand: Identifiable, Equatable {
             command: "/preview",
             insertText: "",
             title: "交互预览与画布批注",
-            subtitle: "打开 WKWebView 预览窗，支持引导游览与落点批注",
+            subtitle: "打开网页预览，可批注",
             symbol: "rectangle.and.pencil.and.ellipsis",
             category: .mode
         ),
@@ -168,7 +168,7 @@ struct HermesSlashCommand: Identifiable, Equatable {
             command: "!",
             insertText: "! ",
             title: "直跑终端命令（!shell）",
-            subtitle: "直接执行 Shell 命令并回显，不消耗模型 Token",
+            subtitle: "直接跑命令，不消耗额度",
             symbol: "terminal.fill",
             category: .terminal
         ),

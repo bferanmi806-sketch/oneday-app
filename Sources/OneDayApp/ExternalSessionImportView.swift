@@ -178,7 +178,7 @@ struct ExternalSessionImportView: View {
                 symbol: "square.and.arrow.down.on.square.fill",
                 tint: Palette.tintLavenderInk,
                 title: "外部会话导入",
-                subtitle: "将 Claude.ai、Codex / ChatGPT 或 Markdown 历史对话无缝导入 OneDay，继续在 Hermes 中协作与检索。",
+                subtitle: "导入其他产品的历史对话。",
                 statusText: parsedThreads.isEmpty ? "支持 JSON / JSONL / MD" : "已解析 \(parsedThreads.count) 条",
                 statusTone: parsedThreads.isEmpty ? .neutral : .healthy
             )

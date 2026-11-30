@@ -1,5 +1,13 @@
 # 配置包更新日志
 
+## v4.0（2026-11-30）
+
+本版完成「天天」全中文提示词体系重构与真实 Hermes 路径/脚本深度修复，彻底释放 OneDay 全部能力：
+
+- **三文件提示词分层定稿（天天）**：新增独立全中文底座系统提示词 `SYSTEM_PROMPT.md`（保留 Muse 母本核心纪律并全面对齐纯原生 Hermes 路径与工具面）、去陪伴化 `SOUL.md`（`# 天天`）、同步升级 `AGENTS.md`（修正 §8 原生卡片与 §9.10 纯原生位置感知对接客户端 `[本机实时上下文]`）与 `IDENTITY.md`。
+- **修复 Hermes Layer 1 落位**：`install-to-hermes.sh` 与 App 一键部署（`QuickDeployView`）现均把 `SOUL.md` 与 `SYSTEM_PROMPT.md` 正确落位到 `$HERMES_HOME/`（默认 `~/.hermes/`），并由脚本自动补齐 `config.yaml` 的 `tool_search.enabled=true` 与 `agent.system_prompt`（已有自定义不覆盖）。
+- **修复技能安装脚本两大漏项**：改为递归拷贝完整技能目录（补齐 `references/schemas.md` 等附件），实现「16 本核心常驻（恢复 `claude-chat-cards` 与 `claude-memory-housekeeping`）+ 46 本进技能库」默认分流，并支持 `--full` 全量常驻。
+
 ## v3.9（2026-11-30）
 
 本版补全 v3.8 未竟的母本对齐：用户亲查发现系统提示词整节缺失（位置感知等只在对账时才暴露），本版逐节补齐，并立对账结论防再漏。

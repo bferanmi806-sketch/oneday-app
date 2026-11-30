@@ -27,7 +27,7 @@ struct EnvVarsView: View {
                 symbol: "key.fill",
                 tint: Color(hex: 0xFF9F0A),
                 title: "安全凭证库",
-                subtitle: "统一保管模型 API Key、工具密钥与环境变量，所有明文仅存储在你的 Hermes 宿主机。",
+                subtitle: "密钥只放在你的服务器上。",
                 statusText: entries.isEmpty ? nil : "已配置 \(setCount) 项",
                 statusTone: setCount > 0 ? .healthy : .neutral
             )

@@ -296,7 +296,7 @@ struct CheckpointHistorySheet: View {
                     symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
                     tint: .orange,
                     title: "文件检查点与回滚",
-                    subtitle: "查看本会话中 AI 修改过的文件检查点与彩色 Diff，随时一键执行 /rollback 恢复。",
+                    subtitle: "看改过的文件，可一键恢复。",
                     statusText: snapshots.isEmpty ? "随时可回滚" : "\(snapshots.count) 个检查点",
                     statusTone: snapshots.isEmpty ? .neutral : .healthy
                 )
@@ -757,7 +757,7 @@ struct SkillBundlesSheet: View {
                     symbol: "sparkles",
                     tint: .indigo,
                     title: "Skill Bundles 与 /learn",
-                    subtitle: "一键装载场景技能组合，或将当前对话的高价值步骤沉淀为永久复用的自定义 Skill。",
+                    subtitle: "装一套技能，或把这次对话存成技能。",
                     statusText: "\(bundles.count) 套精选组合",
                     statusTone: .healthy
                 )

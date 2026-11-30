@@ -30,7 +30,7 @@ struct GitWorktreeWorkbenchView: View {
                 symbol: "arrow.triangle.pull",
                 tint: Palette.tintSkyInk,
                 title: "Git 与 Worktree 工作台",
-                subtitle: "直接审查宿主机仓库的未提交变更、查看文件 Diff、暂存提交推送，并管理多分支与子分身 Worktree。",
+                subtitle: "变更、提交和工作树。",
                 statusText: status.map { $0.branch.isEmpty ? "已加载" : $0.branch } ?? "待加载",
                 statusTone: (status?.dirtyCount ?? 0) > 0 ? .warning : .healthy
             )

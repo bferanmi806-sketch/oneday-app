@@ -1604,25 +1604,44 @@ extension ChatView {
         // 口径注在该函数；基础止血包起失败重发同走它，
         // 两路不许分叉）
         let activeResidents = residentSubagents.activeAgents(in: thread.id.uuidString)
-        let outgoingText = ChatMentionQuery.enrichedOutgoingPrompt(
+        let baseOutgoingText = ChatMentionQuery.enrichedOutgoingPrompt(
             for: text,
             knownProfiles: mergedMentionProfiles(for: thread.id.uuidString),
             residentAgents: activeResidents
         )
-        let context = outgoingContext(
-            of: thread, tailEntry: newEntry, text: outgoingText, quote: quote,
-            sourceQuote: combinedSourceQuote
-        )
-        // 文件真发送（0.36.29，契约实测冻结后开放）：
-        // 待发文件在轮次起手逐个上传到服务端
-        // attachments/，回执路径拼进尾条 input 的
-        // @file 引用（见 launchTurn 内）；原「尚未开
-        // 放」notice 随本版退役
-        launchTurn(
-            thread: thread, userEntry: newEntry, text: outgoingText,
-            filePayloads: filePayloads, presetFilePaths: [],
-            seedSnapshot: seedSnapshot, context: context
-        )
+        // 纯原生本机按需上下文注入（位置 / 日历 / 提醒）：
+        // 普通聊天 0ms 直发；命中本地意图且已授权时异步无痕注入，UI 气泡始终保持用户原话。
+        if !appState.isDemo, ClientDeviceContextInjector.needsEnrichment(for: text) {
+            Task { @MainActor in
+                let enrichedText = await ClientDeviceContextInjector.enrichOutgoingText(
+                    baseOutgoingText
+                )
+                let context = outgoingContext(
+                    of: thread, tailEntry: newEntry, text: enrichedText, quote: quote,
+                    sourceQuote: combinedSourceQuote
+                )
+                launchTurn(
+                    thread: thread, userEntry: newEntry, text: enrichedText,
+                    filePayloads: filePayloads, presetFilePaths: [],
+                    seedSnapshot: seedSnapshot, context: context
+                )
+            }
+        } else {
+            let context = outgoingContext(
+                of: thread, tailEntry: newEntry, text: baseOutgoingText, quote: quote,
+                sourceQuote: combinedSourceQuote
+            )
+            // 文件真发送（0.36.29，契约实测冻结后开放）：
+            // 待发文件在轮次起手逐个上传到服务端
+            // attachments/，回执路径拼进尾条 input 的
+            // @file 引用（见 launchTurn 内）；原「尚未开
+            // 放」notice 随本版退役
+            launchTurn(
+                thread: thread, userEntry: newEntry, text: baseOutgoingText,
+                filePayloads: filePayloads, presetFilePaths: [],
+                seedSnapshot: seedSnapshot, context: context
+            )
+        }
     }
 
     /// 静默拉取常驻专家分身花名册，供对话内 `@` 召唤浮层与 `@全员` 编排使用

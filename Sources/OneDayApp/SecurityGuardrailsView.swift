@@ -36,7 +36,7 @@ struct SecurityGuardrailsView: View {
                 symbol: "shield.checkered",
                 tint: Palette.tintGreenInk,
                 title: "安全护栏与风控",
-                subtitle: "集中管控 Hermes 的智能风险审批档位、高危命令黑名单、网站访问边界与 OSV 供应链漏洞扫描。",
+                subtitle: "风险审批和访问边界。",
                 statusText: modeLabel(for: approvalMode),
                 statusTone: approvalMode == "off" ? .warning : .healthy
             )

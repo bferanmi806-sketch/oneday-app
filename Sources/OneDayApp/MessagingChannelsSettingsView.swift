@@ -50,7 +50,7 @@ struct MessagingChannelsSettingsView: View {
                 symbol: "bubble.left.and.bubble.right.fill",
                 tint: Color(hex: 0x34C759),
                 title: L10n.string("消息渠道"),
-                subtitle: "自动同步 Hermes 官方支持的全部消息平台，统一配置凭据并接入同一套记忆与技能。",
+                subtitle: "把消息平台接到同一套记忆。",
                 statusText: "已连 \(connectedCount) 个",
                 statusTone: connectedCount > 0 ? .healthy : .neutral
             )

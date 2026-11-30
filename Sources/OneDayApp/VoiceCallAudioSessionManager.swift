@@ -154,18 +154,52 @@ final class VoiceCallAudioSessionManager: ObservableObject {
         preferSpeaker: Bool
     ) {
         let session = AVAudioSession.sharedInstance()
-        var options: AVAudioSession.CategoryOptions = [
+
+        // 1) 首选：.playAndRecord + .voiceChat（开启硬件 AEC + AGC）
+        // 注意：.voiceChat 使用双向 HFP 通道，不能混入 .allowBluetoothA2DP，
+        // 否则在部分 iOS 版本与模拟器上会直接 setCategory 失败并静默留下 0Hz 输入格式。
+        var voiceChatOptions: AVAudioSession.CategoryOptions = [
             .allowBluetoothHFP,
-            .allowBluetoothA2DP,
             .duckOthers,
         ]
         if preferSpeaker {
-            options.insert(.defaultToSpeaker)
+            voiceChatOptions.insert(.defaultToSpeaker)
         }
-        try? session.setCategory(
-            .playAndRecord, mode: .voiceChat, options: options
-        )
-        try? session.setActive(true, options: [])
+
+        var configured = false
+        do {
+            try session.setCategory(
+                .playAndRecord, mode: .voiceChat, options: voiceChatOptions
+            )
+            try session.setActive(true, options: [])
+            configured = true
+        } catch {
+            // 2) 降级：.spokenAudio（模拟器或不支持 VoiceProcessingIO 的路由）
+            var fallbackOptions: AVAudioSession.CategoryOptions = [
+                .allowBluetoothHFP,
+                .allowBluetoothA2DP,
+            ]
+            if preferSpeaker {
+                fallbackOptions.insert(.defaultToSpeaker)
+            }
+            do {
+                try session.setCategory(
+                    .playAndRecord, mode: .spokenAudio, options: fallbackOptions
+                )
+                try session.setActive(true, options: [])
+                configured = true
+            } catch {
+                // 3) 最终保底：最简 .playAndRecord + .default，确保硬件输入流有效
+                try? session.setCategory(
+                    .playAndRecord,
+                    mode: .default,
+                    options: preferSpeaker ? [.defaultToSpeaker] : []
+                )
+                try? session.setActive(true, options: [])
+            }
+        }
+
+        guard configured || session.category == .playAndRecord else { return }
 
         let currentOutputs = session.currentRoute.outputs
         let hasExternal = currentOutputs.contains { port in

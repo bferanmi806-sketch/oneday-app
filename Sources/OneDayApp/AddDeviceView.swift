@@ -30,7 +30,7 @@ struct AddDeviceView: View {
                 symbol: "qrcode",
                 tint: Color(hex: 0x007AFF),
                 title: "扫码添加新设备",
-                subtitle: "在新设备上打开 OneDay 连接页选择「扫码」，对准下方一次性认领码即可免手填地址与密码直连。",
+                subtitle: "新设备扫码即可连接。",
                 statusText: phaseStatusText,
                 statusTone: phaseStatusTone
             )
@@ -274,7 +274,7 @@ struct AuthSessionsView: View {
                 symbol: "key.radiowaves.forward",
                 tint: .indigo,
                 title: "登录会话与短时票据",
-                subtitle: "用 24 小时短时票据替代长期凭据直传，支持多设备独立撤销与重放自动吊销。",
+                subtitle: "短时票据，可单独撤销。",
                 statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "使用登录会话",
                 statusTone: appState.shortLivedTokenActive ? .healthy : .neutral
             )

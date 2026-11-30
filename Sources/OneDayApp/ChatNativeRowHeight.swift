@@ -3063,7 +3063,8 @@ struct ChatNativeRowHeightComposer {
     }
 
     func emptySuggestionsHeightUncached(texts: [String]) -> CGFloat {
-        // 顶距 spacingM + 顶栏「为你推荐 / 换一批」44pt + 与首卡间距 10pt
+        // 页头已有头像和名字，空态不再重复那一块。
+        // 顶距 spacingM + 「快捷开始 / 换一批」44pt + 与首卡间距 10pt
         var total = OneDayMetrics.spacingM + OneDayMetrics.minTapTarget + 10
         let cardTextWidth = max(120, contentWidth - 28 - 36 - 12 - 20)
         for text in texts {

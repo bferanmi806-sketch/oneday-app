@@ -57,7 +57,7 @@ struct AgentPluginsView: View {
                 symbol: "shippingbox",
                 tint: Palette.tintLavenderInk,
                 title: "插件市场",
-                subtitle: "扩展 Agent 能力；启停与更新即时同步服务端。",
+                subtitle: "扩展能力，启停立即生效。",
                 statusText: installed.isEmpty ? nil : "已装 \(installed.count)",
                 statusTone: .healthy
             )

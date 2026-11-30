@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Hermes 原生中文技能与全套配置包 v3.8 一键安装脚本
-# 特点：安全幂等，绝不覆盖用户已有的记忆、目标、灵感与偏好文件！
-# 例外：身份/规矩三件（SOUL.md、AGENTS.md、IDENTITY.md）部署时先把已有文件
-# 备份为 <名>.stock-YYYYMMDD 再覆盖——Hermes 首启自带原装 SOUL，只补缺失
-# 永远装不上本包人格（v3.5 实测教训）。
+# Hermes 原生中文技能与全套配置包 v4.0 一键安装脚本
+# 特点：安全幂等，绝不覆盖用户已有的记忆、灵感与偏好文件！
+# - 身份与规矩四件（SOUL.md、AGENTS.md、IDENTITY.md、SYSTEM_PROMPT.md）先备份为
+#   <名>.stock-YYYYMMDD 再覆盖，且 SOUL.md 正确落位至 $HERMES_HOME/SOUL.md（Hermes Layer 1 真实加载口）；
+# - 技能递归拷贝完整目录（含 references/schemas.md），默认 16 本核心常驻 + 46 本进技能库，--full 为 62 本全量常驻；
+# - 自动补齐 ~/.hermes/config.yaml 的 tool_search.enabled=true 与 agent.system_prompt（不覆盖用户已有自定义值）。
 #
 # 用法：
-#   ./install-to-hermes.sh                                      # 默认安装技能到 ~/.hermes/skills，初始化工作区到 ~/.hermes/workspace
+#   ./install-to-hermes.sh                                      # 默认：16 本核心常驻 + 46 本进技能库 + 初始化工作区
+#   ./install-to-hermes.sh --full                               # 全量：62 本全部常驻 ~/.hermes/skills
 #   ./install-to-hermes.sh --skills /path/a --workspace /path/b # 指定自定义技能与工作区目录
-#   ./install-to-hermes.sh --skills-only                        # 仅安装/更新 62 个中文技能，不触碰工作区
+#   ./install-to-hermes.sh --skills-only [--full]               # 仅安装/更新中文技能，不触碰工作区
 #   ./install-to-hermes.sh --dry-run                            # 预览模式，不写入任何文件
 
 set -euo pipefail
@@ -20,8 +22,39 @@ SRC_TEMPLATES="$SCRIPT_DIR/config-templates"
 
 DRY_RUN=false
 SKILLS_ONLY=false
-TARGET_SKILLS="${HOME}/.hermes/skills"
-TARGET_WORKSPACE="${HOME}/.hermes/workspace"
+FULL_MODE=false
+DATA_DIR="${HERMES_HOME:-$HOME/.hermes}"
+TARGET_SKILLS="${DATA_DIR}/skills"
+TARGET_WORKSPACE="${DATA_DIR}/workspace"
+
+CORE_SKILLS=(
+  "claude-chat-cards"
+  "claude-doc-document"
+  "claude-doc-markdown"
+  "claude-doc-pdf"
+  "claude-doc-presentation"
+  "claude-doc-spreadsheet"
+  "claude-wide-research"
+  "claude-daily-briefing"
+  "claude-idea-capture"
+  "claude-delivery-qa"
+  "claude-skill-authoring"
+  "claude-self-awareness"
+  "claude-forget"
+  "claude-places-search"
+  "claude-skill-manager"
+  "claude-memory-housekeeping"
+)
+
+is_core_skill() {
+  local needle="$1"
+  for item in "${CORE_SKILLS[@]}"; do
+    if [ "$item" = "$needle" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -33,6 +66,10 @@ while [[ $# -gt 0 ]]; do
       SKILLS_ONLY=true
       shift
       ;;
+    --full)
+      FULL_MODE=true
+      shift
+      ;;
     --skills)
       TARGET_SKILLS="$2"
       shift 2
@@ -42,7 +79,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,10p' "$0"
+      sed -n '2,15p' "$0"
       exit 0
       ;;
     *)
@@ -52,35 +89,58 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+TARGET_LIBRARY="${TARGET_WORKSPACE}/skills-library"
+
 echo "=================================================="
-echo "  Hermes 原生中文技能与常驻配置包 v3.8 安装器"
+echo "  Hermes 原生中文技能与常驻配置包 v4.0 安装器（天天）"
 echo "=================================================="
-echo "技能目标目录  ：$TARGET_SKILLS"
+echo "Hermes 主目录 ：$DATA_DIR"
+echo "技能常驻目录  ：$TARGET_SKILLS"
+if [ "$FULL_MODE" = true ]; then
+  echo "技能安装档位  ：全量档（62 本全部常驻）"
+else
+  echo "技能安装档位  ：精简档（16 本高频常驻 + 46 本进技能库：$TARGET_LIBRARY）"
+fi
 if [ "$SKILLS_ONLY" = false ]; then
-  echo "工作区目标目录：$TARGET_WORKSPACE"
+  echo "工作区目录    ：$TARGET_WORKSPACE"
 fi
 echo ""
 
-# 1. 安装 62 个中文技能（核心常驻＋技能库由 Hermes/技能管理员分流）
+# 1. 安装 62 个中文技能（完整递归拷贝含 references/，按档位分流）
 if [ "$DRY_RUN" = true ]; then
-  echo "[预览模式] 将安装/更新以下中文原生技能："
+  echo "[预览模式] 将完整递归拷贝以下中文原生技能（含 references/）："
   for dir in "$SRC_SKILLS"/*/; do
-    echo "  - $(basename "$dir") -> $TARGET_SKILLS/$(basename "$dir")/SKILL.md"
+    name="$(basename "$dir")"
+    if [ "$FULL_MODE" = true ] || is_core_skill "$name"; then
+      echo "  - [常驻] $name -> $TARGET_SKILLS/$name/"
+    else
+      echo "  - [技能库] $name -> $TARGET_LIBRARY/$name/"
+    fi
   done
 else
   mkdir -p "$TARGET_SKILLS"
-  SKILL_COUNT=0
+  if [ "$FULL_MODE" = false ]; then
+    mkdir -p "$TARGET_LIBRARY"
+  fi
+  ACTIVE_COUNT=0
+  LIB_COUNT=0
   for dir in "$SRC_SKILLS"/*/; do
     name="$(basename "$dir")"
-    mkdir -p "$TARGET_SKILLS/$name"
-    cp "$dir/SKILL.md" "$TARGET_SKILLS/$name/SKILL.md"
-    echo "  ✅ 已安装技能：$name"
-    SKILL_COUNT=$((SKILL_COUNT + 1))
+    if [ "$FULL_MODE" = true ] || is_core_skill "$name"; then
+      mkdir -p "$TARGET_SKILLS/$name"
+      cp -R "$dir/." "$TARGET_SKILLS/$name/"
+      echo "  ✅ [常驻] $name"
+      ACTIVE_COUNT=$((ACTIVE_COUNT + 1))
+    else
+      mkdir -p "$TARGET_LIBRARY/$name"
+      cp -R "$dir/." "$TARGET_LIBRARY/$name/"
+      LIB_COUNT=$((LIB_COUNT + 1))
+    fi
   done
-  echo "👉 共安装/更新 $SKILL_COUNT 个中文原生技能。"
+  echo "👉 技能部署完成：常驻 $ACTIVE_COUNT 本 + 技能库 $LIB_COUNT 本（均含完整 references/）。"
 fi
 
-# 2. 安全初始化工作区常驻上下文、灵感/交付物模板（绝不覆盖已有文件）
+# 2. 安全初始化主目录与工作区常驻上下文（绝不覆盖用户已有数据）
 copy_if_missing() {
   local src="$1"
   local dst="$2"
@@ -101,8 +161,6 @@ copy_if_missing() {
   fi
 }
 
-# 身份/规矩文件专用：先备份已有文件为 <名>.stock-YYYYMMDD，再覆盖部署。
-# Hermes 首启会自带一份原装 SOUL.md 占位，用 copy_if_missing 永远装不上本包人格。
 install_identity_file() {
   local src="$1"
   local dst="$2"
@@ -127,18 +185,26 @@ install_identity_file() {
 
 if [ "$SKILLS_ONLY" = false ]; then
   echo ""
-  echo "--- 初始化工作区记忆、人脉、灵感与交付物目录（已有文件绝不覆盖）---"
+  echo "--- 初始化主目录 SOUL/MEMORY 与工作区模板（已有记忆绝不覆盖）---"
   if [ "$DRY_RUN" = false ]; then
-    mkdir -p "$TARGET_WORKSPACE/memory/people" \
+    mkdir -p "$DATA_DIR" \
+             "$TARGET_WORKSPACE/memory/people" \
              "$TARGET_WORKSPACE/memory/scenes" \
              "$TARGET_WORKSPACE/ideas" \
              "$TARGET_WORKSPACE/briefings" \
              "$TARGET_WORKSPACE/deliverables"
   fi
 
+  # 关键修复（v4.0）：Hermes Layer 1 只从 $HERMES_HOME/SOUL.md 加载人格，
+  # 必须写入主目录 $DATA_DIR/SOUL.md；工作区保留同步副本便于查看。
+  install_identity_file "$SRC_STANDING/SOUL.md" "$DATA_DIR/SOUL.md"
   install_identity_file "$SRC_STANDING/SOUL.md" "$TARGET_WORKSPACE/SOUL.md"
+  install_identity_file "$SRC_STANDING/SYSTEM_PROMPT.md" "$DATA_DIR/SYSTEM_PROMPT.md"
+  install_identity_file "$SRC_STANDING/SYSTEM_PROMPT.md" "$TARGET_WORKSPACE/SYSTEM_PROMPT.md"
   install_identity_file "$SRC_STANDING/AGENTS.md" "$TARGET_WORKSPACE/AGENTS.md"
   install_identity_file "$SRC_STANDING/IDENTITY.md" "$TARGET_WORKSPACE/IDENTITY.md"
+
+  copy_if_missing "$SRC_STANDING/MEMORY.md" "$DATA_DIR/MEMORY.md"
   copy_if_missing "$SRC_STANDING/MEMORY.md" "$TARGET_WORKSPACE/MEMORY.md"
   copy_if_missing "$SRC_STANDING/INBOX.md" "$TARGET_WORKSPACE/INBOX.md"
   copy_if_missing "$SRC_STANDING/memory/people/INDEX.md" "$TARGET_WORKSPACE/memory/people/INDEX.md"
@@ -155,12 +221,57 @@ if [ "$SKILLS_ONLY" = false ]; then
   fi
 fi
 
-# 3. 安装语音听写引擎（faster-whisper）：语音通话靠它把声音转成文字，没装助手听不见声音。
-#    本步失败只大声警告、不中断安装（文字聊天不受影响）；重跑本脚本可补装，已装部分自动跳过。
+# 2.5 补齐 ~/.hermes/config.yaml 的 tool_search 与 agent.system_prompt（只补缺失，不覆盖已有自定义）
+apply_recommended_config() {
+  local cfg="$DATA_DIR/config.yaml"
+  local prompt_file="$DATA_DIR/SYSTEM_PROMPT.md"
+  if [ ! -f "$cfg" ]; then
+    echo "  ℹ️ 未找到 $cfg，跳过配置自动补齐（Hermes 首启生成后可重跑本脚本补齐）"
+    return 0
+  fi
+  python3 - "$cfg" "$prompt_file" <<'PYEOF' || true
+import re, sys
+cfg_path, prompt_path = sys.argv[1], sys.argv[2]
+text = open(cfg_path, encoding="utf-8").read()
+changed = []
+
+if not re.search(r"^tool_search\s*:", text, re.MULTILINE):
+    text = text.rstrip() + "\n\ntool_search:\n  enabled: true\n"
+    changed.append("tool_search.enabled=true")
+
+if not re.search(r"^\s*system_prompt\s*:", text, re.MULTILINE):
+    prompt_body = open(prompt_path, encoding="utf-8").read().strip()
+    indented = "\n".join("    " + ln if ln else "" for ln in prompt_body.splitlines())
+    block = f"  system_prompt: |\n{indented}\n"
+    if re.search(r"^agent\s*:\s*$", text, re.MULTILINE):
+        text = re.sub(r"(^agent\s*:\s*\n)", r"\1" + block, text, count=1, flags=re.MULTILINE)
+    else:
+        text = text.rstrip() + "\n\nagent:\n" + block
+    changed.append("agent.system_prompt (SYSTEM_PROMPT.md)")
+
+if changed:
+    open(cfg_path, "w", encoding="utf-8").write(text)
+    print("  ✅ 已自动补齐 config.yaml：" + "、".join(changed))
+else:
+    print("  ℹ️ config.yaml 已有 tool_search 与 system_prompt，保留你的现有配置不覆盖")
+PYEOF
+}
+
+if [ "$SKILLS_ONLY" = false ]; then
+  echo ""
+  echo "--- 补齐 Hermes config.yaml（tool_search + agent.system_prompt）---"
+  if [ "$DRY_RUN" = true ]; then
+    echo "[预览模式] 将在 $DATA_DIR/config.yaml 缺失时自动补齐 tool_search.enabled=true 与 agent.system_prompt"
+  else
+    apply_recommended_config
+  fi
+fi
+
+# 3. 安装语音听写引擎（faster-whisper）
 STT_READY=false
 find_hermes_python() {
   local cand hb
-  for cand in "$HOME/.hermes/venv/bin/python" "$HOME/.hermes/.venv/bin/python"; do
+  for cand in "$DATA_DIR/venv/bin/python" "$DATA_DIR/.venv/bin/python"; do
     if [ -x "$cand" ]; then
       echo "$cand"
       return 0
@@ -187,15 +298,12 @@ install_stt_engine() {
   else
     "$py" -m pip install "faster-whisper==1.2.1" || return 1
   fi
-  # 预下载 base 模型到 HuggingFace 缓存（默认走国内镜像 hf-mirror；失败可设 HF_ENDPOINT=https://huggingface.co 换官方源重试）
   HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" "$py" -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-base')" || return 1
 }
 
 apply_stt_config() {
-  # 只补缺失项：用户已有的 stt 配置一律不覆盖，只提示。
-  local cfg="$HOME/.hermes/config.yaml"
+  local cfg="$DATA_DIR/config.yaml"
   if [ ! -f "$cfg" ]; then
-    echo "  ℹ️ 未找到 $cfg，跳过听写配置（Hermes 首次启动生成配置后可重跑本脚本补齐）"
     return 0
   fi
   python3 - "$cfg" <<'PYEOF' || true
@@ -229,8 +337,6 @@ if insert:
     lines[start + 1:start + 1] = insert
     open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print("  ✅ 已补齐 stt 配置：" + "、".join(insert))
-else:
-    print("  ℹ️ stt.language 与 stt.initial_prompt 已存在，保留你的现有配置不覆盖")
 PYEOF
 }
 
@@ -243,26 +349,17 @@ elif [ "$SKILLS_ONLY" = true ]; then
 else
   HERMES_PY="$(find_hermes_python || true)"
   if [ -z "$HERMES_PY" ]; then
-    echo "  ⚠️⚠️ 未找到 Hermes 的 Python 环境，听写引擎未安装！语音通话时助手将听不见声音。"
-    echo "       装好 Hermes 后重跑本脚本即可补装，或手动执行：<Hermes 的 python> -m pip install faster-whisper==1.2.1"
+    echo "  ⚠️ 未找到 Hermes 的 Python 环境，听写引擎未安装！装好 Hermes 后重跑本脚本即可补装。"
   elif install_stt_engine "$HERMES_PY"; then
     apply_stt_config
     STT_READY=true
     echo "  ✅ 语音听写引擎就绪（faster-whisper==1.2.1 + base 模型 + 中文配置）"
   else
-    echo "  ⚠️⚠️ 听写引擎安装失败（网络问题最常见）：语音通话时助手将听不见声音！"
-    echo "       可换网络后重跑本脚本（已装部分会自动跳过），或手动安装 faster-whisper==1.2.1 后重试。"
+    echo "  ⚠️ 听写引擎安装失败（网络问题最常见），可换网络后重跑本脚本补装。"
   fi
 fi
 
-# 4. 收尾：API 密钥落数据目录 .env、数据目录权限收紧、开门检查。
-#    - App「密码登录」后走 /api/env/reveal 换取 API 密钥，只认数据目录 .env 里的
-#      API_SERVER_KEY 行；没这行，登录判失败（v3.5 新人模拟实测）。
-#    - 数据目录权限过松（0707 等）时 Hermes 以 unsafe_control_permissions 拒绝
-#      执行全部定时任务，必须收紧到 0700 并回读校验。
-#    - API_SERVER_HOST 与面板 basic auth 属于 Hermes 容器/进程的环境变量，
-#      本脚本设不了：能判定就报 OK，判定缺失就在结尾打印「开门清单」，不静默跳过。
-DATA_DIR="${HERMES_HOME:-$HOME/.hermes}"
+# 4. 收尾：API 密钥落数据目录 .env、数据目录权限收紧、开门检查
 GATE_COUNT=0
 GATE_MISSING_TEXT=""
 GATE_CHECKED=false
@@ -288,11 +385,11 @@ gate_note_missing() {
 echo ""
 echo "--- 收尾：API 密钥、数据目录权限与开门检查 ---"
 if [ "$DRY_RUN" = true ]; then
-  echo "[预览模式] 将确保 $DATA_DIR/.env 存在 API_SERVER_KEY 行（缺失时生成 28 位密钥写入并提示保存）、将 $DATA_DIR 权限收紧为 0700 并回读校验，并检查开门所需的环境变量"
+  echo "[预览模式] 将确保 $DATA_DIR/.env 存在 API_SERVER_KEY、收紧 $DATA_DIR 权限为 0700，并检查开门环境变量"
 elif [ "$SKILLS_ONLY" = true ]; then
-  echo "  ⏭️ --skills-only 模式跳过收尾步骤；需要 App 连接这台 Hermes 时请去掉该参数重跑本脚本"
+  echo "  ⏭️ --skills-only 模式跳过收尾步骤"
 elif [ ! -d "$DATA_DIR" ]; then
-  echo "  ⚠️ 未找到 Hermes 数据目录 $DATA_DIR（Hermes 似乎尚未安装或未首启），跳过收尾步骤；装好后重跑本脚本补齐。"
+  echo "  ⚠️ 未找到 Hermes 数据目录 $DATA_DIR，跳过收尾步骤。"
 else
   GATE_CHECKED=true
   ENV_FILE="$DATA_DIR/.env"
@@ -300,29 +397,25 @@ else
   if grep -q "^API_SERVER_KEY=" "$ENV_FILE"; then
     echo "  ✅ .env 已有 API_SERVER_KEY，保留不覆盖"
   else
-    # 注意：不能用 tr </dev/urandom | head -c N 生成——pipefail 下 head 关管会让 tr 吃 SIGPIPE 把整个脚本打死（实测 exit 141）
     API_KEY_GENERATED="$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(28)))' 2>/dev/null || openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-28)"
     echo "API_SERVER_KEY=$API_KEY_GENERATED" >> "$ENV_FILE"
-    echo "  🔑 已生成 API_SERVER_KEY 并写入 $ENV_FILE："
-    echo "     API_SERVER_KEY=$API_KEY_GENERATED"
-    echo "     请立刻把这串密钥保存到你的密码库——OneDay 登录换钥与接口调用都要用它，丢了只能重跑本脚本再生成。"
+    echo "  🔑 已生成 API_SERVER_KEY 并写入 $ENV_FILE：$API_KEY_GENERATED"
   fi
   chmod 0700 "$DATA_DIR"
   PERM="$(stat -c '%a' "$DATA_DIR" 2>/dev/null || stat -f '%Lp' "$DATA_DIR")"
   if [ "$PERM" != "700" ]; then
     echo "  ❌ 数据目录权限收紧失败：$DATA_DIR 当前权限为 $PERM（需要 0700）。" >&2
-    echo "     权限过松时 Hermes 会以 unsafe_control_permissions 拒绝执行全部定时任务，请手动执行：chmod 0700 $DATA_DIR" >&2
     exit 1
   fi
   echo "  ✅ 数据目录权限已收紧为 0700 并回读确认（$DATA_DIR）"
   if ! gate_var_present API_SERVER_HOST; then
-    gate_note_missing "API_SERVER_HOST=0.0.0.0（API 对外监听；不设的话 OneDay 从外部连不上这台 Hermes）"
+    gate_note_missing "API_SERVER_HOST=0.0.0.0（API 对外监听）"
   fi
   if ! gate_var_present HERMES_DASHBOARD_BASIC_AUTH_USERNAME; then
-    gate_note_missing "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=<面板登录账号>（OneDay 密码登录要用）"
+    gate_note_missing "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=<面板登录账号>"
   fi
   if ! gate_var_present HERMES_DASHBOARD_BASIC_AUTH_PASSWORD; then
-    gate_note_missing "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=<面板登录密码>（OneDay 密码登录要用）"
+    gate_note_missing "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=<面板登录密码>"
   fi
 fi
 
@@ -331,30 +424,21 @@ echo "=================================================="
 if [ "$DRY_RUN" = true ]; then
   echo "👀 预览完成，未写入任何文件。去掉 --dry-run 即可正式安装。"
 else
-  echo "🎉 文件初始化完成！接下来你可以："
-  echo ""
-  echo "  1. 确认 ~/.hermes/config.yaml 已开启 tool_search（见 config-templates/config-recommended.yaml），避免接入大型连接器时撑爆上下文。
-  2. 打开 OneDay →「定时」，按 config-templates/cron-presets.json 启用 5 个中文定时任务（或直接把配置包发给 Hermes 让它帮你建好）。
-  3. 若网关重启后出现「排队已满」，执行：$TARGET_WORKSPACE/scripts/reset-gateway-queue.sh"
-  echo "  2. 打开 OneDay →「分身 → 技能库」下拉刷新，确认 8 个中文技能已出现。"
-  echo "  3. 打开 OneDay →「对话」，直接发送："
-  echo "     『刚部署好，帮我初始化一下个人偏好和记忆吧，按流程问我几个简单问题就行。』"
+  echo "🎉 配置包 v4.0（天天）安装完成！接下来你可以："
+  echo "  1. 重启 Hermes 网关使新 SOUL.md、agent.system_prompt 与技能目录生效。"
+  echo "  2. 打开 OneDay →「设置 → 技能」，确认 16 本核心常驻技能（含 Muse-聊天卡片）已就位。"
+  echo "  3. 打开 OneDay →「对话」，直接开始与天天协作。"
   echo ""
   if [ "$GATE_CHECKED" = true ] && [ "$GATE_COUNT" -gt 0 ]; then
     echo "🚪 开门清单（还差以下 $GATE_COUNT 项，OneDay 才能从外部连上这台 Hermes）："
     printf "%s" "$GATE_MISSING_TEXT"
-    echo "     上述变量属于 Hermes 容器/进程的环境变量，本脚本无法替你设置：请在你的部署方式里补上（docker run -e / compose 的 environment / systemd 的 Environment），然后重启 Hermes 网关生效。"
-    echo ""
   elif [ "$GATE_CHECKED" = true ]; then
     echo "🚪 开门检查：API 对外监听与面板登录变量已就位 ✅"
-    echo ""
   fi
   if [ "$STT_READY" = true ]; then
-    echo "🎧 语音通话听写：已就绪 ✅ 打开 OneDay 语音通话即可直接说话。"
+    echo "🎧 语音通话听写：已就绪 ✅"
   else
-    echo "🎧 语音通话听写：未就绪 ⚠️ 助手听不见声音，请按上方听写安装警告处理后重跑本脚本补装。"
+    echo "🎧 语音通话听写：未就绪 ⚠️（文字对话不受影响）"
   fi
-  echo ""
-  echo "📖 完整新用户指南请看：$SCRIPT_DIR/QUICKSTART-新用户5分钟上手.md"
 fi
 echo "=================================================="

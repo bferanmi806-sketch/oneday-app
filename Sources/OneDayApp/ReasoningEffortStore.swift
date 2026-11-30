@@ -183,7 +183,7 @@ struct ReasoningEffortSheet: View {
                 symbol: "brain.head.profile",
                 tint: currentEffort.tint,
                 title: "推理强度与 Fast 档位",
-                subtitle: "为当前模型 \(modelName) 单独配置思考深度与快速通道，自动同步至 Hermes `agent.reasoning_overrides`。",
+                subtitle: "只调整 \(modelName) 的思考深度。",
                 statusText: store.summaryBadge(for: modelName),
                 statusTone: isFast ? .warning : .healthy
             )

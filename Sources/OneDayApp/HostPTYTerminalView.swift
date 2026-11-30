@@ -213,7 +213,7 @@ struct HostPTYTerminalView: View {
                 symbol: "cpu",
                 tint: Palette.tintSkyInk,
                 title: "后台进程注册表",
-                subtitle: "监控 Hermes 宿主机活跃进程，支持一键发送 SIGTERM 优雅停止或 SIGKILL 强制终止。",
+                subtitle: "正在跑的进程。",
                 statusText: connectionState == .connected ? "\(processes.count) 个活跃进程" : connectionState.label,
                 statusTone: connectionState.tone
             )

@@ -49,7 +49,7 @@ struct VoiceSettingsView: View {
                 symbol: "speaker.wave.2.fill",
                 tint: Color(hex: 0x5856D6),
                 title: "语音播报与通话",
-                subtitle: "配置 10 大 TTS 合成引擎、音色语速与全双工实时语音通话。",
+                subtitle: "音色、语速和通话。",
                 statusText: speechPlayer.availability == .unknown ? "待检测" : speechPlayer.availability.word,
                 statusTone: availabilityTone
             )

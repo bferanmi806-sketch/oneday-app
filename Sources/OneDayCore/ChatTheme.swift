@@ -74,69 +74,83 @@ public struct ChatTheme: Equatable, Identifiable, Sendable {
     }
 }
 
-/// 主题注册表：默认「一日伴日轮」居首（defaultTheme 取首元，
+/// 主题注册表：默认「系统蓝」居首（defaultTheme 取首元，
 /// 顺序即外观页主题列的呈现顺序）
 public enum ChatThemes {
-    public static let defaultID = "yiriban"
+    public static let defaultID = "tencentBlue"
 
-    /// 6 套整包主题：默认日轮与引导/登录品牌色同相；
-    /// 既有五套色值保持不变，仅新增首元并改 defaultID。
+    /// 7 套整包。用户泡是实色加高对比字，AI 卡只比页面底
+    /// 移开一档。浅暗两档泡字对比均 ≥4.5。
     public static let all: [ChatTheme] = [
-        /// 一日伴日轮：胸口日轮 `#C45C26` 同色相，浅档
-        /// accent 加深至 `0xA84A1A` 以过 WCAG 对比闸（与
-        /// 历史 sangou 加深纪律同式）；暖米毡画布对齐引导洗色。
+        /// 系统蓝：iMessage / Apple 蓝。泡 #0052D9 白字（6.54:1），
+        /// 浅底白、暗底纯黑，卡用系统分组灰。
         ChatTheme(
-            id: "yiriban", displayName: "一日伴日轮",
-            bubbleLight: 0xF0E6DA, bubbleDark: 0x62584E,
-            bubbleTextLight: 0x1F1812, bubbleTextDark: 0xFFF8F2,
-            accentLight: 0xA84A1A, accentDark: 0xE08A55,
-            tintLight: 0xF9F0E8, tintDark: 0x2A1C14,
-            aiCardLight: 0xF3EBE2, aiCardDark: 0x2A241E,
-            backgroundLight: 0xFAF7F2, backgroundDark: 0x161310
-        ),
-        ChatTheme(
-            id: "sangou", displayName: "极简纸墨",
-            bubbleLight: 0xF0F1F4, bubbleDark: 0x2B2D31,
-            bubbleTextLight: 0x11181C, bubbleTextDark: 0xF4F4F5,
-            accentLight: 0x1D4ED8, accentDark: 0x60A5FA,
-            tintLight: 0xEFF4FF, tintDark: 0x172033,
-            aiCardLight: 0xF7F7F8, aiCardDark: 0x1C1C1E,
-            backgroundLight: 0xFFFFFF, backgroundDark: 0x111113
-        ),
-        ChatTheme(
-            id: "greige", displayName: "暖纸陶土",
-            bubbleLight: 0xEFECE4, bubbleDark: 0x2D2A26,
-            bubbleTextLight: 0x1F1D1A, bubbleTextDark: 0xF5F3EE,
-            accentLight: 0xB85D3B, accentDark: 0xDE8866,
-            tintLight: 0xF7ECE6, tintDark: 0x2C1E18,
-            aiCardLight: 0xF4F1EA, aiCardDark: 0x22201D,
-            backgroundLight: 0xFAF8F4, backgroundDark: 0x181715
-        ),
-        ChatTheme(
-            id: "iceBlue", displayName: "静谧雾蓝",
-            bubbleLight: 0xE6EEF8, bubbleDark: 0x213044,
-            bubbleTextLight: 0x111D2B, bubbleTextDark: 0xF0F6FC,
-            accentLight: 0x2563EB, accentDark: 0x74A9F7,
-            tintLight: 0xEDF4FD, tintDark: 0x152233,
-            aiCardLight: 0xF0F4F9, aiCardDark: 0x19212C,
-            backgroundLight: 0xF7F9FC, backgroundDark: 0x11161F
-        ),
-        ChatTheme(
-            id: "sage", displayName: "森语鼠尾草",
-            bubbleLight: 0xE6EFE8, bubbleDark: 0x223228,
-            bubbleTextLight: 0x132219, bubbleTextDark: 0xEFF6F1,
-            accentLight: 0x2F6F4E, accentDark: 0x6BB58E,
-            tintLight: 0xECF5EE, tintDark: 0x16251D,
-            aiCardLight: 0xEFF4F0, aiCardDark: 0x1A221D,
-            backgroundLight: 0xF6F8F6, backgroundDark: 0x111713
-        ),
-        ChatTheme(
-            id: "obsidian", displayName: "曜石单色",
-            bubbleLight: 0x18181B, bubbleDark: 0x3A3A3F,
+            id: "tencentBlue", displayName: "系统蓝",
+            bubbleLight: 0x0052D9, bubbleDark: 0x0052D9,
             bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFFFFFF,
-            accentLight: 0x18181B, accentDark: 0xD4D4D8,
-            tintLight: 0xF1F1F3, tintDark: 0x242428,
-            aiCardLight: 0xF4F4F5, aiCardDark: 0x1C1C1E,
+            accentLight: 0x0052D9, accentDark: 0x6BA6FF,
+            tintLight: 0xE8F2FF, tintDark: 0x102240,
+            aiCardLight: 0xF2F2F7, aiCardDark: 0x1C1C1E,
+            backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
+        ),
+        /// 晴空：Material 蓝。浅泡 #0B57D0 白字，暗泡淡蓝加深字。
+        ChatTheme(
+            id: "iceBlue", displayName: "晴空",
+            bubbleLight: 0x0B57D0, bubbleDark: 0xA8C7FA,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x062E6F,
+            accentLight: 0x0B57D0, accentDark: 0xA8C7FA,
+            tintLight: 0xE8F0FE, tintDark: 0x1B2A41,
+            aiCardLight: 0xE7EEF8, aiCardDark: 0x1B2430,
+            backgroundLight: 0xF8FAFD, backgroundDark: 0x0E141B
+        ),
+        /// 极光：Stripe 靛。浅泡 #4338CA 白字，暗泡淡靛加深字。
+        ChatTheme(
+            id: "obsidian", displayName: "极光",
+            bubbleLight: 0x4338CA, bubbleDark: 0xC7D2FE,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x1E1B4B,
+            accentLight: 0x4338CA, accentDark: 0xC7D2FE,
+            tintLight: 0xEEF2FF, tintDark: 0x1E1B3A,
+            aiCardLight: 0xE7E9F6, aiCardDark: 0x1A1830,
+            backgroundLight: 0xF6F7FB, backgroundDark: 0x0B0A14
+        ),
+        /// 森绿：实心绿泡，纸面只带一点绿。
+        ChatTheme(
+            id: "sage", displayName: "森绿",
+            bubbleLight: 0x0F6B3C, bubbleDark: 0x8FDBB0,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x062E18,
+            accentLight: 0x0F6B3C, accentDark: 0x8FDBB0,
+            tintLight: 0xE7F5EC, tintDark: 0x143024,
+            aiCardLight: 0xDDECDF, aiCardDark: 0x17241C,
+            backgroundLight: 0xF4F8F5, backgroundDark: 0x0C1410
+        ),
+        /// 暖阳：赤陶实色，不是浅米色泡。
+        ChatTheme(
+            id: "yiriban", displayName: "暖阳",
+            bubbleLight: 0x9A3412, bubbleDark: 0xF5C59A,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x3B1608,
+            accentLight: 0x9A3412, accentDark: 0xF5C59A,
+            tintLight: 0xFDEDE4, tintDark: 0x3A2418,
+            aiCardLight: 0xF3E6D8, aiCardDark: 0x2A1C14,
+            backgroundLight: 0xFBF6F1, backgroundDark: 0x140F0C
+        ),
+        /// 纸本：Notion 暖纸加墨字泡，强调用可读蓝。
+        ChatTheme(
+            id: "greige", displayName: "纸本",
+            bubbleLight: 0x37352F, bubbleDark: 0xE8E6E3,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x191919,
+            accentLight: 0x0057B0, accentDark: 0x7EB6FF,
+            tintLight: 0xE7F1FB, tintDark: 0x1A2736,
+            aiCardLight: 0xE8E4DA, aiCardDark: 0x2A2926,
+            backgroundLight: 0xF7F6F3, backgroundDark: 0x191919
+        ),
+        /// 墨色：Linear / Apple 单色。浅档黑泡白字，暗档反转。
+        ChatTheme(
+            id: "sangou", displayName: "墨色",
+            bubbleLight: 0x171717, bubbleDark: 0xE8E8ED,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x111111,
+            accentLight: 0x171717, accentDark: 0xE8E8ED,
+            tintLight: 0xF0F0F2, tintDark: 0x2C2C2E,
+            aiCardLight: 0xF0F0F2, aiCardDark: 0x1C1C1E,
             backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
     ]
@@ -211,9 +225,9 @@ extension ChatTheme {
 /// 在册值）；深色模式下 TG 对蓝有 #3E88F7 特例，
 /// 本盘按单值呈现、特例不落（差异登记 §503）。
 public enum ChatAccentPresets {
-    /// 6 个低饱和大厂级莫兰迪强调色：石墨 / 钴蓝 / 陶土 / 松绿 / 靛紫 / 玫瑰棕
+    /// 6 个大厂级克制强调色：腾讯蓝 / 极简石墨 / 钴蓝 / 松绿 / 陶土 / 玫瑰棕
     public static let values: [UInt32] = [
-        0x18181B, 0x2563EB, 0xB85D3B, 0x2F6F4E, 0x5B4CC4, 0x9F4A65,
+        0x0052D9, 0x18181B, 0x2563EB, 0x2F6F4E, 0xB85D3B, 0x9F4A65,
     ]
 }
 
@@ -282,6 +296,14 @@ public enum AppearanceStorageKeys {
     // 题。TG accent 参数同构——基主题之上的一层覆
     // 盖，选「跟随主题」即删键复位）
     public static let chatAccentOverride = "chatAccentOverride"
+    /// 自定义 AI 气泡背景色覆盖（hex 整数，未设＝跟随主题）
+    public static let chatAIBubbleOverride = "chatAIBubbleOverride"
+    /// 自定义用户气泡背景色覆盖（hex 整数，未设＝跟随主题）
+    public static let chatUserBubbleOverride = "chatUserBubbleOverride"
+    /// 自定义聊天背景色覆盖（hex 整数，未设＝跟随主题/背景档）
+    public static let chatBackgroundColorOverride = "chatBackgroundColorOverride"
+    /// 独立的聊天背景形状/纹理（none / dots / grid / diagonal）
+    public static let chatBackgroundPattern = "chatBackgroundPattern"
 }
 
 /// 外观偏好读口（0.26.0）：UserDefaults 之上的类型化
@@ -396,14 +418,88 @@ public enum AppearancePreferences {
     public static func setAccentOverride(
         _ hex: UInt32?, in defaults: UserDefaults = .standard
     ) {
-        if let hex {
-            defaults.set(
-                Int(hex), forKey: AppearanceStorageKeys.chatAccentOverride
-            )
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatAccentOverride, in: defaults)
+    }
+
+    public static func aiBubbleOverride(
+        in defaults: UserDefaults = .standard
+    ) -> UInt32? {
+        hexOverride(forKey: AppearanceStorageKeys.chatAIBubbleOverride, in: defaults)
+    }
+
+    public static func setAIBubbleOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatAIBubbleOverride, in: defaults)
+    }
+
+    public static func userBubbleOverride(
+        in defaults: UserDefaults = .standard
+    ) -> UInt32? {
+        hexOverride(forKey: AppearanceStorageKeys.chatUserBubbleOverride, in: defaults)
+    }
+
+    public static func setUserBubbleOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatUserBubbleOverride, in: defaults)
+    }
+
+    public static func backgroundColorOverride(
+        in defaults: UserDefaults = .standard
+    ) -> UInt32? {
+        hexOverride(forKey: AppearanceStorageKeys.chatBackgroundColorOverride, in: defaults)
+    }
+
+    public static func setBackgroundColorOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatBackgroundColorOverride, in: defaults)
+    }
+
+    public static func backgroundPatternOverride(
+        in defaults: UserDefaults = .standard
+    ) -> ChatBackgroundPattern? {
+        switch defaults.string(forKey: AppearanceStorageKeys.chatBackgroundPattern) {
+        case "dots": return .dots
+        case "grid": return .grid
+        case "diagonal": return .diagonal
+        default: return nil
+        }
+    }
+
+    public static func backgroundPatternKey(
+        in defaults: UserDefaults = .standard
+    ) -> String {
+        defaults.string(forKey: AppearanceStorageKeys.chatBackgroundPattern) ?? "none"
+    }
+
+    public static func setBackgroundPatternKey(
+        _ key: String, in defaults: UserDefaults = .standard
+    ) {
+        if key == "none" || key.isEmpty {
+            defaults.removeObject(forKey: AppearanceStorageKeys.chatBackgroundPattern)
         } else {
-            defaults.removeObject(
-                forKey: AppearanceStorageKeys.chatAccentOverride
-            )
+            defaults.set(key, forKey: AppearanceStorageKeys.chatBackgroundPattern)
+        }
+    }
+
+    private static func hexOverride(
+        forKey key: String, in defaults: UserDefaults
+    ) -> UInt32? {
+        guard defaults.object(forKey: key) != nil else { return nil }
+        let value = defaults.integer(forKey: key)
+        guard value >= 0, value <= 0xFFFFFF else { return nil }
+        return UInt32(value)
+    }
+
+    private static func setHexOverride(
+        _ hex: UInt32?, forKey key: String, in defaults: UserDefaults
+    ) {
+        if let hex {
+            defaults.set(Int(hex), forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
         }
     }
 }

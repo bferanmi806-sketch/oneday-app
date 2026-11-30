@@ -36,7 +36,7 @@ struct ToolsetsSettingsView: View {
                 symbol: "wrench.and.screwdriver.fill",
                 tint: Color(hex: 0x007AFF),
                 title: "工具集与终端后端",
-                subtitle: "管理会话可用的工具集开关、按需加载阈值与命令执行终端后端。",
+                subtitle: "工具开关和执行环境。",
                 statusText: store.list.map { "已开 \(enabledToolsetCount)/\($0.data.count)" },
                 statusTone: enabledToolsetCount > 0 ? .healthy : .neutral
             )

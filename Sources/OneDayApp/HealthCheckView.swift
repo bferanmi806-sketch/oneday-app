@@ -57,7 +57,7 @@ struct HealthCheckView: View {
                 symbol: "stethoscope",
                 tint: .mint,
                 title: "体检与存档",
-                subtitle: "全面检查服务端配置、已知安全漏洞、身份对账与备份存档。",
+                subtitle: "配置、安全和备份。",
                 statusText: heroStatusText,
                 statusTone: heroTone
             )

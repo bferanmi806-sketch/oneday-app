@@ -22,7 +22,7 @@ struct ReactionSettingsView: View {
                 symbol: "face.smiling.inverse",
                 tint: Color(hex: 0xFF2D55),
                 title: "消息互动与反应",
-                subtitle: "自定义对话中长按快捷表情与智能体情绪回应的呈现方式。",
+                subtitle: "长按表情和回应。",
                 statusText: floatingBarEnabled ? "已开启" : "已关闭",
                 statusTone: floatingBarEnabled ? .healthy : .neutral
             )

@@ -36,7 +36,7 @@ struct BotRosterView: View {
                 symbol: "person.2.badge.gearshape.fill",
                 tint: Palette.tintLavenderInk,
                 title: "专家分身花名册",
-                subtitle: "浏览并唤醒常驻的 Hermes Bot Mode 专家分身，每个分身拥有独立模型、记忆与工具权限。",
+                subtitle: "常驻分身，各自独立。",
                 statusText: profiles.isEmpty ? "加载中" : "\(profiles.count) 位常驻分身",
                 statusTone: profiles.isEmpty ? .neutral : .healthy
             )

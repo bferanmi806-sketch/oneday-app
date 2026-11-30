@@ -31,7 +31,7 @@ struct ChatDiagnosticsView: View {
                 symbol: "doc.text.magnifyingglass",
                 tint: .indigo,
                 title: "聊天渲染诊断",
-                subtitle: "实时查看列表帧率探针、行高量测积压与本机诊断留痕。"
+                subtitle: "列表流畅度和本机诊断。"
             )
 
             Section {
@@ -109,41 +109,41 @@ struct ChatDiagnosticsView: View {
                 CrashDiagnosticsCollector.shared.setEnabled(newValue)
             }
 
-            DisclosureGroup("内部渲染实验开关（仅排障使用）", isExpanded: $showInternalSwitches) {
+            DisclosureGroup("实验开关", isExpanded: $showInternalSwitches) {
                 labToggle(
                     isOn: $chatListIncrementalEnabled,
-                    title: "聊天列表增量喂入",
-                    subtitle: "默认开启：按变更集增量更新消息列表。"
+                    title: "增量更新",
+                    subtitle: "只更新有变化的消息。"
                 )
                 labToggle(
                     isOn: $chatListSingleSectionEnabled,
-                    title: "单 section 布局",
-                    subtitle: "默认开启：消息列表走单 section 构造。"
+                    title: "单段列表",
+                    subtitle: "消息放在同一段里。"
                 )
                 labToggle(
                     isOn: $chatListDropCoalesceWindow,
-                    title: "落定拍直达施工",
-                    subtitle: "默认开启：落定拍见账即施工。"
+                    title: "立刻排版",
+                    subtitle: "内容落地后马上排版。"
                 )
                 labToggle(
                     isOn: $chatListSettleSingleBeat,
-                    title: "停滚单拍结清",
-                    subtitle: "默认开启：停滚后一拍内结清待结账目。"
+                    title: "停下即补齐",
+                    subtitle: "停止滚动后补上漏掉的更新。"
                 )
                 labToggle(
                     isOn: $chatListDropDrawerFreeze,
-                    title: "抽屉动画期直达应用",
-                    subtitle: "默认开启：抽屉动画期内到达的变更直接应用。"
+                    title: "抽屉期间也更新",
+                    subtitle: "侧栏动画时直接应用变更。"
                 )
                 labToggle(
                     isOn: $chatListScrollLedger,
-                    title: "滚动期记账降级",
-                    subtitle: "默认开启：滚动中变更仅记账、停滚即应用。"
+                    title: "滚动时先记账",
+                    subtitle: "滚动中先记下，停下再更新。"
                 )
                 labToggle(
                     isOn: $chatListSelectionKeyGuard,
-                    title: "选区单键暂缓",
-                    subtitle: "默认开启：选字期间暂缓该行重配。"
+                    title: "选字时不重排",
+                    subtitle: "选中文字时先不动这一行。"
                 )
             }
             .font(.rowTitleL)

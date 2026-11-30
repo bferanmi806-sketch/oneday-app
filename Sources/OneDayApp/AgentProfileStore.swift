@@ -171,22 +171,18 @@ final class AgentProfileStore {
         }
     }
 
-    /// 零磁盘 I/O、零 ImageRenderer 的冷启动占位头像解析
+    /// 零磁盘 I/O 冷启动占位头像解析（优先自定义缓存图，否则以流体光球离屏快照兜底）
     private static func fastPlaceholderAvatar(
         cache: IdentityAvatarCache?, cachedImage: UIImage?
     ) -> UIImage {
         if let cachedImage { return cachedImage }
-        if case .preset(let id) = cache?.selection,
-           let assetName = AgentAvatarPreset.resolve(id: id).assetName,
-           let image = UIImage(named: assetName) {
-            return image
+        let presetID: String
+        if case .preset(let id) = cache?.selection {
+            presetID = id
+        } else {
+            presetID = AgentAvatarPreset.defaultID
         }
-        let fallback = AgentAvatarPreset.resolve(id: AgentAvatarPreset.defaultID)
-        if let assetName = fallback.assetName,
-           let image = UIImage(named: assetName) {
-            return image
-        }
-        return UIImage()
+        return renderOrbSnapshot(presetID: presetID, diameter: 120) ?? UIImage()
     }
 
     /// 对外头像（SwiftUI 图）：资产图与解析图同形，
@@ -377,6 +373,11 @@ final class AgentProfileStore {
     }
 
     private static func presetImage(_ preset: AgentAvatarPreset) -> UIImage {
+        if preset.isYiribanOutfit {
+            if let orb = renderOrbSnapshot(presetID: preset.id, diameter: 240) {
+                return orb
+            }
+        }
         if let assetName = preset.assetName,
            let image = UIImage(named: assetName) {
             return image
@@ -403,8 +404,20 @@ final class AgentProfileStore {
             renderer.scale = 2
             if let image = renderer.uiImage { return image }
         }
-        // 资产与渲染双落空的最后兜底：空白图也不崩
         return UIImage()
+    }
+
+    private static func renderOrbSnapshot(presetID: String, diameter: CGFloat) -> UIImage? {
+        let orb = DynamicPresenceOrbView(
+            diameter: diameter,
+            motion: .idle,
+            palette: PresenceOrbPalette.resolve(presetID: presetID)
+        )
+        let renderer = ImageRenderer(
+            content: orb.frame(width: diameter, height: diameter)
+        )
+        renderer.scale = 2
+        return renderer.uiImage
     }
 
     /// 符号盘底色（App 层令牌映射，Core 目录只记 id）：

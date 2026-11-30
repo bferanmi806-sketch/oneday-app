@@ -230,70 +230,138 @@ struct GoalCategorySheetView: View {
 struct GoalIntroView: View {
     let category: GoalCategory
     var onStart: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var featureRows: [(symbol: String, title: String, detail: String)] {
+        [
+            (
+                "bubble.left.and.text.bubble.right",
+                "对话中一起厘清目标",
+                "天天会通过几个简短问题，帮你把「\(category.title)」想法落成清晰、可衡量的目标。"
+            ),
+            (
+                "checklist",
+                "自动沉淀行动与进展",
+                "聊定后自动生成目标档案，后续对话里的相关任务和进展都会自动归档到这条目标下。"
+            ),
+            (
+                "chart.line.uptrend.xyaxis",
+                "持续追踪与定期复盘",
+                "随时可以在目标页查看当前节奏，并结合每日动态与点子持续推进。"
+            ),
+        ]
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(
-                alignment: .leading, spacing: OneDayMetrics.spacingL
-            ) {
-                VStack(
-                    alignment: .leading,
-                    spacing: OneDayMetrics.spacingM
-                ) {
-                    Text("创建\(category.title)目标")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.bodyInk)
-                    // 两段短文案照 Muse 参照原文（用
-                    // 户 05:51 参照图逐字）：先在聊天
-                    // 里一起完善、设定后在这里追踪
-                    Text("首先，我们将在聊天中一起完善目标。我会问几个问题，准确了解你的目标。")
-                        .font(.body)
-                        .foregroundStyle(Palette.bodyInk)
-                    Text("目标设置后，我会在这里追踪你的进度。")
-                        .font(.body)
-                        .foregroundStyle(Palette.bodyInk)
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 22) {
+                    // 顶部居中腾讯蓝图标徽章 + 标题 + 一句话说明（对齐连接器底弹页）
+                    VStack(spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 56, height: 56)
+                                .shadow(color: Color(hex: 0x0052D9).opacity(0.24), radius: 10, y: 4)
+
+                            Image(systemName: category.symbolName)
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.top, 26)
+                        .accessibilityHidden(true)
+
+                        Text("创建\(category.title)目标")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(Palette.ink)
+                            .multilineTextAlignment(.center)
+
+                        Text("通过一段轻松对话定下目标，后续由天天帮你持续追踪进度。")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                    }
+
+                    // 三条大厂标准流程说明（同连接器授权页节奏）
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(Array(featureRows.enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .top, spacing: 14) {
+                                Image(systemName: item.symbol)
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(Palette.primary)
+                                    .frame(width: 24, height: 24)
+                                    .padding(.top, 1)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Palette.ink)
+                                    Text(item.detail)
+                                        .font(.footnote)
+                                        .foregroundStyle(Palette.inkSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
                 }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
+            }
+
+            // 底部固定双按钮：腾讯蓝渐变胶囊「开始吧」+「暂不创建」
+            VStack(spacing: 10) {
                 Button {
+                    Haptics.selection()
                     onStart()
                 } label: {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        // 对话气泡图标照 Muse 参照
-                        // （§459 形态）；取色行归 108
-                        // 包、本包不动（见类型注）
-                        Image(systemName: "bubble.left")
+                    HStack(spacing: 8) {
+                        Image(systemName: "bubble.left.fill")
+                            .font(.system(size: 15, weight: .semibold))
                         Text("开始吧")
+                            .font(.body.weight(.semibold))
                     }
-                    .font(.headline)
-                    // 主按钮统一口径（2026-11-24 主线
-                    // 裁决，§453 改判后续）：目标介绍
-                    // 卡主钮同点子「开始吧」——饱和
-                    // 蓝底＋白字（primarySaturated），
-                    // 不再走第 85 条 BC-1 的
-                    // primaryPale＋onPrimary 配对
-                    // （§459 合并注：形态与文案取
-                    // §459 半屏稿、取色以 108 主钮
-                    // 包为准，本行即其落点）
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 48)
+                    .frame(height: 52)
                     .background(
-                        Palette.primarySaturated, in: Capsule()
+                        LinearGradient(
+                            colors: [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        in: Capsule()
                     )
                 }
                 .buttonStyle(.odPressable)
+
+                Button {
+                    Haptics.selection()
+                    dismiss()
+                } label: {
+                    Text("暂不创建")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingL)
-            .padding(.bottom, OneDayMetrics.spacingXL)
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
-        .background(Palette.pageBG)
-        // §459 半屏形态：固定高 detent（内容实高约
-        // 330pt；参照 Muse 卡高占比 26% 是无「直接
-        // 填写」行的形态，本卡含待裁行实高占比约
-        // 36%——裁删后可再降，交卷对位表注明）；小
-        // 屏/AX 大字号时内部 ScrollView 兜底可滚
-        .presentationDetents([.height(344)])
+        .background(Palette.surface.ignoresSafeArea())
+        .presentationDetents([.fraction(0.68), .large])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
     }
 }
 

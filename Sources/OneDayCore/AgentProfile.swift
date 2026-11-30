@@ -92,38 +92,24 @@ public struct AgentAvatarPreset: Equatable, Sendable, Identifiable {
     public static let all: [AgentAvatarPreset] = [
         AgentAvatarPreset(
             id: "yiriban",
-            displayName: "日常",
+            displayName: "太阳",
             assetName: "YiribanDefault",
             symbolName: nil,
             wardrobeCategories: [.outfits]
         ),
         AgentAvatarPreset(
-            id: "yiriban-work",
-            displayName: "工作",
-            assetName: "YiribanWork",
-            symbolName: nil,
-            wardrobeCategories: [.outfits, .clothes, .headwear]
-        ),
-        AgentAvatarPreset(
-            id: "yiriban-focus",
-            displayName: "专注",
-            assetName: "YiribanFocus",
-            symbolName: nil,
-            wardrobeCategories: [.outfits, .headwear]
-        ),
-        AgentAvatarPreset(
-            id: "yiriban-travel",
-            displayName: "出行",
-            assetName: "YiribanTravel",
-            symbolName: nil,
-            wardrobeCategories: [.outfits, .clothes]
-        ),
-        AgentAvatarPreset(
-            id: "yiriban-sleep",
-            displayName: "休息",
+            id: "yiriban-moon",
+            displayName: "月亮",
             assetName: "YiribanSleep",
             symbolName: nil,
-            wardrobeCategories: [.outfits, .headwear]
+            wardrobeCategories: [.outfits]
+        ),
+        AgentAvatarPreset(
+            id: "yiriban-star",
+            displayName: "星星",
+            assetName: "YiribanFocus",
+            symbolName: nil,
+            wardrobeCategories: [.outfits]
         ),
     ]
 

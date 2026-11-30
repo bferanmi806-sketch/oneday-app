@@ -41,7 +41,7 @@ struct BotModeCollaborationView: View {
                 symbol: "person.3.sequence.fill",
                 tint: Palette.tintLavenderInk,
                 title: "Bot Mode 多体协作",
-                subtitle: "为跨实例 Hermes 智能体签发短时房间授权票据（HermesRoom Grant），实时核验成员能力目录、按需续期或一键撤销。",
+                subtitle: "跨实例协作的房间授权。",
                 statusText: activeGrantToken.isEmpty ? "待签发" : "已持有票据",
                 statusTone: activeGrantToken.isEmpty ? .neutral : .healthy
             )

@@ -24,7 +24,7 @@ struct CustomEndpointsAndPoolView: View {
                 symbol: "point.3.connected.trianglepath.dotted",
                 tint: Palette.tintSkyInk,
                 title: "自定义模型端点与凭据池",
-                subtitle: "配置 OpenAI 兼容自建端点（vLLM / Ollama / OneAPI / 中转站）与多 Key 轮询凭据池，支持实时连通性校验。",
+                subtitle: "自建接口和多把密钥。",
                 statusText: selectedSegment == 0 ? "\(endpoints.count) 个端点" : "\(totalPoolKeys) 把密钥",
                 statusTone: .healthy
             )

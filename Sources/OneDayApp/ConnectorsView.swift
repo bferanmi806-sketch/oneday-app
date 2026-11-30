@@ -1606,7 +1606,7 @@ private struct MCPCatalogInstallSheet: View {
                     .background(
                         LinearGradient(
                             colors: canConnect
-                                ? [Color(hex: 0x007AFF), Color(hex: 0x3B5BFF)]
+                                ? [Color(hex: 0x1677FF), Color(hex: 0x0052D9)]
                                 : [Color(hex: 0x8E8E93), Color(hex: 0x8E8E93)],
                             startPoint: .leading,
                             endPoint: .trailing

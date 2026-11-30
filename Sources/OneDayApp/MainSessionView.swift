@@ -21,7 +21,7 @@ struct MainSessionView: View {
                 symbol: "link.circle.fill",
                 tint: .teal,
                 title: appState.agentDisplayName,
-                subtitle: "与你的主线智能体保持长期连续上下文与跨端历史同步。",
+                subtitle: "主线对话，跨设备延续。",
                 statusText: isLinked ? "已链接" : "未链接",
                 statusTone: isLinked ? .healthy : .warning
             )

@@ -39,12 +39,12 @@ struct FirstRunOnboardingView: View {
     @State private var isPreparingFirstWow = false
     @State private var preparingHintText = "正在为你整理今天的安排…"
 
-    private static let brandAccent = Color(red: 0.769, green: 0.361, blue: 0.149)
-    private static let emeraldAccent = Color(hex: 0x248A3D)
+    private static let brandAccent = Color(red: 0.000, green: 0.322, blue: 0.851) // #0052D9 腾讯蓝
+    private static let emeraldAccent = Color(hex: 0x10B981)
 
     private var agentName: String {
         let name = appState.agentDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "软圆" : name
+        return name.isEmpty ? "Hermes" : name
     }
 
     private var hasConfiguredModels: Bool {
@@ -169,46 +169,11 @@ struct FirstRunOnboardingView: View {
         VStack(spacing: OneDayMetrics.spacingL) {
             Spacer(minLength: 32)
 
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Self.brandAccent.opacity(colorScheme == .dark ? 0.26 : 0.20),
-                                Color.clear,
-                            ],
-                            center: .center,
-                            startRadius: 10,
-                            endRadius: 96
-                        )
-                    )
-                    .frame(width: 196, height: 196)
-                    .scaleEffect(haloBreathing && !reduceMotion ? 1.08 : 0.94)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
-                        value: haloBreathing
-                    )
-                    .accessibilityHidden(true)
-
-                Image("YiribanOnboardWave")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 112, height: 112)
-                    .offset(y: haloBreathing && !reduceMotion ? -6 : 0)
-                    .animation(
-                        reduceMotion
-                            ? nil
-                            : .easeInOut(duration: 1.8).repeatForever(autoreverses: true),
-                        value: haloBreathing
-                    )
-                    .accessibilityLabel(agentName)
-            }
-            .frame(height: 176)
+            DynamicPresenceOrbView(diameter: 108, motion: .creating)
+                .frame(height: 156)
 
             VStack(spacing: 8) {
-                Text("\(agentName) 正在准备见面礼")
+                Text("正在初始化工作台")
                     .font(.title2.weight(.bold))
                     .tracking(-0.3)
                     .foregroundStyle(Palette.ink)

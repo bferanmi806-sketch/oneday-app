@@ -22,7 +22,7 @@ struct AuxModelsView: View {
                 symbol: "slider.horizontal.3",
                 tint: Palette.tintSkyInk,
                 title: "辅助任务模型",
-                subtitle: "为上下文压缩、多模态视觉、对话标题、安全审查等 19 项后台子任务独立指定专用模型。",
+                subtitle: "后台子任务用哪个模型。",
                 statusText: specifiedCount == 0 ? "全部跟随主模型" : "已指定 \(specifiedCount) 项",
                 statusTone: specifiedCount == 0 ? .neutral : .healthy
             )

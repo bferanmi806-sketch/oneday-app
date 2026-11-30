@@ -99,7 +99,7 @@ struct ModelSettingsView: View {
                 symbol: "cpu.fill",
                 tint: Color(hex: 0x5856D6),
                 title: "模型与服务商",
-                subtitle: "配置新对话默认模型、推理强度与自定义 OpenAI 兼容服务商。",
+                subtitle: "默认模型和服务商。",
                 statusText: (store.defaultAssignment?.model ?? store.currentModel) != nil ? "已就绪" : "未配置",
                 statusTone: (store.defaultAssignment?.model ?? store.currentModel) != nil ? .healthy : .warning
             )

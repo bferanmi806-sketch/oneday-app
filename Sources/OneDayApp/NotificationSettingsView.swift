@@ -26,7 +26,7 @@ struct NotificationSettingsView: View {
                 symbol: "bell.badge.fill",
                 tint: Color(hex: 0xFF3B30),
                 title: "通知与实时活动",
-                subtitle: "按重要级别精准控制审批、任务完成、异常告警与灵动岛进度推送。",
+                subtitle: "审批、完成和异常。",
                 statusText: "已开 \(enabledCategoryCount)/4 项",
                 statusTone: enabledCategoryCount > 0 ? .healthy : .neutral
             )
@@ -36,28 +36,28 @@ struct NotificationSettingsView: View {
                     category: .approval,
                     symbol: "checkmark.shield.fill",
                     color: Color(hex: 0xFF9500),
-                    subtitle: "工具写入或敏感操作需要你审批时立即推送",
+                    subtitle: "需要你批准时通知",
                     isOn: $approvalEnabled
                 )
                 categoryToggle(
                     category: .failure,
                     symbol: "exclamationmark.triangle.fill",
                     color: Color(hex: 0xFF3B30),
-                    subtitle: "后台任务报错或连接中断时发出告警",
+                    subtitle: "出错或断线时通知",
                     isOn: $failureEnabled
                 )
                 categoryToggle(
                     category: .runCompleted,
                     symbol: "checkmark.circle.fill",
                     color: Color(hex: 0x34C759),
-                    subtitle: "长耗时分析或定时任务完成后提醒查看",
+                    subtitle: "长时间任务结束后通知",
                     isOn: $runCompletedEnabled
                 )
                 categoryToggle(
                     category: .system,
                     symbol: "gearshape.fill",
                     color: Color(hex: 0x007AFF),
-                    subtitle: "服务器状态变更与系统维护公告",
+                    subtitle: "服务状态变化",
                     isOn: $systemEnabled
                 )
             } header: {

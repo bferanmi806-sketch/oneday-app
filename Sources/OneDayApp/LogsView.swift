@@ -27,7 +27,7 @@ struct LogsView: View {
                 symbol: "doc.text.fill",
                 tint: Color(hex: 0x636366),
                 title: "系统日志",
-                subtitle: "实时只读查看 Hermes 服务端运行日志，支持按级别与关键词筛选。",
+                subtitle: "服务端运行日志。",
                 statusText: lines.isEmpty ? nil : "共 \(lines.count) 条",
                 statusTone: errorCount > 0 ? .warning : .healthy
             )

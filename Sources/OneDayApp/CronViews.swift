@@ -87,7 +87,7 @@ struct CronJobsView: View {
                 symbol: "clock.arrow.2.circlepath",
                 tint: Color(hex: 0xFF9500),
                 title: "定时任务",
-                subtitle: "宿主机按计划执行例行任务与巡检。",
+                subtitle: "按计划执行的任务。",
                 statusText: jobs.isEmpty ? nil : "启用 \(enabledJobCount)",
                 statusTone: enabledJobCount > 0 ? .healthy : .neutral
             )

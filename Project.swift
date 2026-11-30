@@ -79,13 +79,10 @@ let project = Project(
                 // 健康/家庭（批二）与蓝牙（已决不做）的
                 // 键不在此列，entitlements 待签名权益核
                 // 查后另加
-                "NSCalendarsFullAccessUsageDescription": "OneDay 需要读取你的日历：安排只在这台手机上查看；开启智能体调用后，被问到时现读现回；只有你在连接器详情页亲手开启「数据同步」时，才会把过去 30 天到未来 90 天日程的标题与时间同步一份到你自己的服务器，供智能体整份查询。",
-                "NSRemindersFullAccessUsageDescription": "OneDay 需要读取你的提醒事项：待办只在这台手机上查看；开启智能体调用后，被问到时现读现回；只有你在连接器详情页亲手开启「数据同步」时，才会把没做完的提醒同步一份到你自己的服务器，供智能体整份查询。",
-                "NSContactsUsageDescription": "OneDay 需要读取你的通讯录：搜索在手机上完成；开启智能体调用后，被问到时现查现回；只有你在连接器详情页亲手开启「数据同步」时，才会把姓名、电话、邮箱同步一份到你自己的服务器（不含备注、地址、生日、头像），供智能体整份查询。",
-                // 同步制照片/步数（0.36.14）：照片只读
-                // 清单信息、步数只读按日合计，都只喂同
-                // 步副本与详情页本地查看
-                "NSPhotoLibraryUsageDescription": "OneDay 需要读取你的照片清单：只看每项的拍摄时间、类型和大小，用来在手机上展示数量；只有你在连接器详情页亲手开启「数据同步」时，才会把这份清单（不含照片本身、不含拍摄地点）同步一份到你自己的服务器，供智能体查询。",
+                "NSCalendarsFullAccessUsageDescription": "OneDay 需要读取你的日历，仅在你询问日程安排时按需将近期日程附带给你的自托管 AI 助手，不会在后台上传或共享给第三方。",
+                "NSRemindersFullAccessUsageDescription": "OneDay 需要读取你的提醒事项，仅在你询问待办清单时按需将未完成提醒附带给你的自托管 AI 助手，不会在后台上传或共享给第三方。",
+                "NSContactsUsageDescription": "OneDay 需要读取你的通讯录，仅用于你主动查询联系人信息时在本机检索，数据不会上传给第三方。",
+                "NSPhotoLibraryUsageDescription": "OneDay 需要访问你的相册，以便你在对话中挑选照片发送给 AI 或设置自定义头像，不会在后台自动上传相册内容。",
                 "NSMotionUsageDescription": "OneDay 需要读取手机计步的每日合计：只看每天的步数、距离和爬楼层数；只有你在连接器详情页亲手开启「数据同步」时，才会把每日合计同步一份到你自己的服务器，供智能体查询。",
                 // 图片查看器保存（0.36.4）：只在用户在查
                 // 看器里点「下载」时申请 addOnly、只保存
@@ -116,7 +113,7 @@ let project = Project(
                 // 时」一档——文案钉死不做后台定位、
                 // 不存位置副本；缺此键定位请求直接
                 // 失败
-                "NSLocationWhenInUseUsageDescription": "OneDay 需要在你开着 App 时读取你的位置：只有智能体在对话里问你在哪、查附近地点时才现读一次，现读现回，不做后台定位，不保存你的位置记录。",
+                "NSLocationWhenInUseUsageDescription": "OneDay 需要在你使用 App 期间读取你的位置，仅在你询问当前位置、天气或附近地点时按需附带给你的自托管 AI 助手，不做后台定位，不保存历史轨迹。",
                 // 媒体库（设备扩容批四）：文案说清只
                 // 回书目、音频不出手机、播放控制只
                 // 作用于系统音乐播放器；缺此键媒体
@@ -141,7 +138,14 @@ let project = Project(
                 "LSApplicationQueriesSchemes": ["weixin", "alipay", "iosamap", "maps", "shortcuts"],
             ]),
             sources: ["Sources/OneDayApp/**"],
-            resources: ["App/Resources/**"],
+            // 解压后的技能树只作打包素材。按文件名摊进 App 包会撞名
+            // （大量 SKILL.md / README.md）。进包的是 hermes-kit-cn zip。
+            resources: [
+                .glob(
+                    pattern: "App/Resources/**",
+                    excluding: ["App/Resources/hermes-native-skills-cn/**"]
+                ),
+            ],
             dependencies: [
                 .target(name: "OneDayCore"),
                 .target(name: "OneDayDesign"),

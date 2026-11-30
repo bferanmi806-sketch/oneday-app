@@ -460,10 +460,14 @@ final class AppState {
     /// 连接信息里只读出现，永不进默认模型候选
     var gatewayAliases: Set<String> = []
 
-    let client: HermesClientProtocol
-    /// 演示模式（截图验收环）：为真时不读不写 Keychain、
+    /// 初始真实网络客户端（供退出交互体验模式时无损恢复）
+    private let realClient: HermesClientProtocol
+    private(set) var client: HermesClientProtocol
+    /// 演示模式（截图验收环或连接页「先体验一下」）：为真时不读不写 Keychain、
     /// 不发网络请求（客户端已被替换为 DemoHermesClient）。
-    let isDemo: Bool
+    private(set) var isDemo: Bool
+    /// 运行时交互体验模式（区别于启动参数 -odDemoMode 截图验收环）
+    private(set) var isInteractiveDemo: Bool = false
     /// 会话派生标题解析器（0.6.1）：抽屉行/活动行共用
     /// 的首条消息缓存与预算拉取，全 App 只此一份
     let sessionTitles = SessionTitleResolver()
@@ -698,6 +702,7 @@ final class AppState {
     }
 
     init(client: HermesClientProtocol = HermesClient(), demoMode: DemoMode = .off) {
+        self.realClient = client
         self.client = client
         isDemo = demoMode.isDemo
         let persisted = !demoMode.isDemo
@@ -1858,7 +1863,50 @@ final class AppState {
 
     /// 断开连接：清 Keychain 与该服务器 cookie，回连接页。
     /// 本地聊天记录保留（是用户数据，删除口子在聊天页历史里）。
+    // MARK: - 免服务器交互体验模式
+
+    /// 进入交互体验模式（连接页「先体验一下」）：
+    /// 切换为只读冻结的 DemoHermesClient，配合根层独立内存 SwiftData 容器，
+    /// 绝不读写 Keychain，也不污染本机真实服务器数据。
+    func enterInteractiveDemo() {
+        guard !isDemo else { return }
+        resetSessionScope()
+        client = DemoHermesClient()
+        isDemo = true
+        isInteractiveDemo = true
+        config = ServerConfig(rawInput: "https://your-hermes.example.com")
+        modelID = "deepseek-chat"
+        defaultModel = "deepseek-chat"
+        availableModels = ["deepseek-chat", "deepseek-flash", "deepseek-v4-pro"]
+        gatewayAliases = ["hermes-agent"]
+        gatewayAuthIssueMessage = nil
+        authExpiredNotice = nil
+        phase = .connected
+    }
+
+    /// 退出交互体验模式并返回连接页：恢复真实网络客户端，完全不触碰 Keychain。
+    func exitInteractiveDemo() {
+        guard isInteractiveDemo else { return }
+        resetSessionScope()
+        client = realClient
+        isDemo = false
+        isInteractiveDemo = false
+        sessionAPIKey = nil
+        sessionPassword = nil
+        credentialsGraceUntil = nil
+        config = nil
+        defaultModel = nil
+        availableModels = []
+        chatModelGroups = []
+        gatewayAliases = []
+        phase = .needsConnection
+    }
+
     func disconnect() {
+        if isInteractiveDemo {
+            exitInteractiveDemo()
+            return
+        }
         if isDemo {
             // 演示模式只复位状态：不动 Keychain、不清 cookie
             resetSessionScope()

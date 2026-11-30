@@ -287,7 +287,7 @@ struct MemoryRewindSheet: View {
                     symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
                     tint: .purple,
                     title: "记忆版本回滚与后端",
-                    subtitle: "按历史版本时间轴一键执行 memory-rewind，并切换外部记忆后端插件。",
+                    subtitle: "回到某个记忆版本。",
                     statusText: selectedBackend,
                     statusTone: .healthy
                 )

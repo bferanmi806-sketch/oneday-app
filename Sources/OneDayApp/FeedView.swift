@@ -222,7 +222,14 @@ struct FeedView: View {
                 }
             }
             .task {
-                await loadIfNeeded()
+                async let feedTask: Void = loadIfNeeded()
+                async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
+                _ = await (feedTask, proactiveTask)
+            }
+            .onChange(of: store.posts.count) { oldCount, newCount in
+                if newCount > oldCount {
+                    ProactiveAutomationStore.shared.markGenerationCompleted(for: .feed)
+                }
             }
             .onChange(of: appState.serverTruthGeneration) { _, _ in
                 store.discardLocalProjection()
@@ -452,7 +459,31 @@ struct FeedView: View {
     private func readyContent(
         _ snapshot: FeedListSnapshot
     ) -> some View {
-        if store.posts.isEmpty, !store.seedPosts.isEmpty {
+        let proactive = ProactiveAutomationStore.shared
+        let isFeedGenerating = proactive.isGenerating(.feed)
+        let isFeedEnabled = proactive.isEnabled(.feed)
+
+        if store.posts.isEmpty, isFeedGenerating {
+            ScrollView {
+                VStack(spacing: 0) {
+                    feedScrollTitleBlock
+                    ProactiveGeneratingEmptyCard(
+                        kind: .feed,
+                        isRefreshing: store.loadState == .loading,
+                        onRefresh: { Task { await reload() } },
+                        onManage: {
+                            appState.router.pendingSettingsRoute = .proactiveAutomation
+                            appState.router.settingsSheetRequested = true
+                        }
+                    )
+                    .padding(.top, OneDayMetrics.spacingM)
+                }
+            }
+            .refreshable {
+                await reload()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if store.posts.isEmpty, !store.seedPosts.isEmpty {
             List {
                 Section {
                     feedScrollTitleBlock
@@ -484,41 +515,72 @@ struct FeedView: View {
                 VStack(spacing: 0) {
                     feedScrollTitleBlock
                     VStack(spacing: OneDayMetrics.spacingL) {
-                        switch store.emptyKind {
-                        case .neverProduced:
+                        if isFeedEnabled {
                             ODEmptyState(
-                                "还没有动态",
-                                systemImage: "newspaper",
-                                description: "在上方写下你关注的主题，或一键开启「每日主动动态」，让你的 Hermes 每天按时替你调研整理。"
+                                "每日主动动态已开启",
+                                systemImage: "sparkles",
+                                description: "将按计划（\(proactive.scheduleSummary(for: .feed))）自动更新；也可以现在立即生成一轮。"
                             )
-                        case .quiet:
-                            ODEmptyState(
-                                "近来没有新动态",
-                                systemImage: "moon.zzz",
-                                description: "下拉可刷新工作区最新简报，或前往偏好设置手动触发一轮生成。"
-                            )
+                        } else {
+                            switch store.emptyKind {
+                            case .neverProduced:
+                                ODEmptyState(
+                                    "还没有动态",
+                                    systemImage: "newspaper",
+                                    description: "在上方写下你关注的主题，或一键开启「每日主动动态」，让天天每天按时替你调研整理。"
+                                )
+                            case .quiet:
+                                ODEmptyState(
+                                    "近来没有新动态",
+                                    systemImage: "moon.zzz",
+                                    description: "下拉可刷新工作区最新简报，或前往偏好设置手动触发一轮生成。"
+                                )
+                            }
                         }
                         VStack(spacing: OneDayMetrics.spacingS) {
-                            Button {
-                                appState.router.pendingSettingsRoute = .proactiveAutomation
-                                appState.router.settingsSheetRequested = true
-                            } label: {
-                                Label("管理每日主动动态", systemImage: "sparkles")
-                                    .font(.callout.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.odPrimary)
+                            if isFeedEnabled {
+                                Button {
+                                    Task { await proactive.triggerNow(kind: .feed, appState: appState) }
+                                } label: {
+                                    Label("立即生成一轮", systemImage: "bolt.fill")
+                                        .font(.callout.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.odPrimary)
 
-                            Button {
-                                briefEditorShown = true
-                            } label: {
-                                Text("编辑我的关注主题")
-                                    .font(.callout.weight(.medium))
-                                    .foregroundStyle(Palette.primary)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(minHeight: OneDayMetrics.minTapTarget)
+                                Button {
+                                    appState.router.pendingSettingsRoute = .proactiveAutomation
+                                    appState.router.settingsSheetRequested = true
+                                } label: {
+                                    Text("管理定时计划")
+                                        .font(.callout.weight(.medium))
+                                        .foregroundStyle(Palette.primary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(minHeight: OneDayMetrics.minTapTarget)
+                                }
+                                .buttonStyle(.odPressable)
+                            } else {
+                                Button {
+                                    appState.router.pendingSettingsRoute = .proactiveAutomation
+                                    appState.router.settingsSheetRequested = true
+                                } label: {
+                                    Label("开启每日主动动态", systemImage: "sparkles")
+                                        .font(.callout.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.odPrimary)
+
+                                Button {
+                                    briefEditorShown = true
+                                } label: {
+                                    Text("编辑我的关注主题")
+                                        .font(.callout.weight(.medium))
+                                        .foregroundStyle(Palette.primary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(minHeight: OneDayMetrics.minTapTarget)
+                                }
+                                .buttonStyle(.odPressable)
                             }
-                            .buttonStyle(.odPressable)
                         }
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                     }
@@ -536,6 +598,14 @@ struct FeedView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                    if isFeedGenerating {
+                        ProactiveGeneratingBanner(kind: .feed) {
+                            Task { await reload() }
+                        }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
                 }
                 if isSearching, snapshot.visiblePosts.isEmpty {
                     Section {

@@ -20,77 +20,83 @@ final class ChatThemeTests: XCTestCase {
         super.tearDown()
     }
 
-    /// 注册表：6 款（日轮默认＋既有五套）、id 唯一非空、
-    /// 默认款居首、名非空
+    /// 注册表：7 款、id 唯一非空、默认款居首、名非空
     func testRegistryShape() {
-        XCTAssertEqual(ChatThemes.all.count, 6)
+        XCTAssertEqual(ChatThemes.all.count, 7)
         XCTAssertEqual(ChatThemes.all.first?.id, ChatThemes.defaultID)
-        XCTAssertEqual(ChatThemes.defaultID, "yiriban")
+        XCTAssertEqual(ChatThemes.defaultID, "tencentBlue")
         XCTAssertEqual(
             Set(ChatThemes.all.map(\.id)).count, ChatThemes.all.count
         )
         for theme in ChatThemes.all {
             XCTAssertFalse(theme.displayName.isEmpty, theme.id)
         }
-        XCTAssertEqual(ChatThemes.defaultTheme.id, "yiriban")
+        XCTAssertEqual(ChatThemes.defaultTheme.id, "tencentBlue")
         XCTAssertEqual(
             Set(ChatThemes.all.map(\.id)),
             Set([
-                "yiriban", "sangou", "greige", "iceBlue", "sage", "obsidian",
+                "tencentBlue", "yiriban", "sangou", "greige", "iceBlue", "sage", "obsidian",
             ])
         )
     }
 
     /// 查表回落：nil/空/未注册 id 一律回默认款
     func testLookupFallback() {
-        XCTAssertEqual(ChatThemes.theme(forID: nil).id, "yiriban")
-        XCTAssertEqual(ChatThemes.theme(forID: "").id, "yiriban")
-        XCTAssertEqual(ChatThemes.theme(forID: "garbage").id, "yiriban")
+        XCTAssertEqual(ChatThemes.theme(forID: nil).id, "tencentBlue")
+        XCTAssertEqual(ChatThemes.theme(forID: "").id, "tencentBlue")
+        XCTAssertEqual(ChatThemes.theme(forID: "garbage").id, "tencentBlue")
         XCTAssertEqual(
-            ChatThemes.theme(forID: "sangou").displayName, "极简纸墨"
+            ChatThemes.theme(forID: "sangou").displayName, "墨色"
         )
         XCTAssertEqual(ChatThemes.theme(forID: "obsidian").id, "obsidian")
     }
 
-    /// 默认「一日伴日轮」整包定值钉（防色值漂移）
-    func testDefaultThemeMatchesYiribanPack() {
+    /// 默认「系统蓝」整包定值钉（防色值漂移）
+    func testDefaultThemeMatchesTencentBluePack() {
         let theme = ChatThemes.defaultTheme
-        XCTAssertEqual(theme.id, "yiriban")
-        XCTAssertEqual(theme.bubbleLight, 0xF0E6DA)
-        XCTAssertEqual(theme.bubbleDark, 0x62584E)
-        XCTAssertEqual(theme.bubbleTextLight, 0x1F1812)
-        XCTAssertEqual(theme.bubbleTextDark, 0xFFF8F2)
-        XCTAssertEqual(theme.accentLight, 0xA84A1A)
-        XCTAssertEqual(theme.accentDark, 0xE08A55)
-        XCTAssertEqual(theme.tintLight, 0xF9F0E8)
-        XCTAssertEqual(theme.tintDark, 0x2A1C14)
-        XCTAssertEqual(theme.aiCardLight, 0xF3EBE2)
-        XCTAssertEqual(theme.aiCardDark, 0x2A241E)
-        XCTAssertEqual(theme.backgroundLight, 0xFAF7F2)
-        XCTAssertEqual(theme.backgroundDark, 0x161310)
+        XCTAssertEqual(theme.id, "tencentBlue")
+        XCTAssertEqual(theme.displayName, "系统蓝")
+        XCTAssertEqual(theme.bubbleLight, 0x0052D9)
+        XCTAssertEqual(theme.bubbleDark, 0x0052D9)
+        XCTAssertEqual(theme.bubbleTextLight, 0xFFFFFF)
+        XCTAssertEqual(theme.bubbleTextDark, 0xFFFFFF)
+        XCTAssertEqual(theme.accentLight, 0x0052D9)
+        XCTAssertEqual(theme.accentDark, 0x6BA6FF)
+        XCTAssertEqual(theme.tintLight, 0xE8F2FF)
+        XCTAssertEqual(theme.tintDark, 0x102240)
+        XCTAssertEqual(theme.aiCardLight, 0xF2F2F7)
+        XCTAssertEqual(theme.aiCardDark, 0x1C1C1E)
+        XCTAssertEqual(theme.backgroundLight, 0xFFFFFF)
+        XCTAssertEqual(theme.backgroundDark, 0x000000)
     }
 
-    /// 既有五套色值不变（新增默认不得改写旧行）
+    /// 六套非默认主题的识别色钉住，防止整包被改回浅米色泡
     func testLegacyThemesUnchanged() {
         let sangou = ChatThemes.theme(forID: "sangou")
-        XCTAssertEqual(sangou.accentLight, 0x1D4ED8)
-        XCTAssertEqual(sangou.aiCardLight, 0xF7F7F8)
+        XCTAssertEqual(sangou.displayName, "墨色")
+        XCTAssertEqual(sangou.accentLight, 0x171717)
+        XCTAssertEqual(sangou.bubbleLight, 0x171717)
         XCTAssertEqual(sangou.backgroundLight, 0xFFFFFF)
 
         let greige = ChatThemes.theme(forID: "greige")
-        XCTAssertEqual(greige.accentLight, 0xB85D3B)
-        XCTAssertEqual(greige.bubbleLight, 0xEFECE4)
+        XCTAssertEqual(greige.displayName, "纸本")
+        XCTAssertEqual(greige.accentLight, 0x0057B0)
+        XCTAssertEqual(greige.bubbleLight, 0x37352F)
 
         let ice = ChatThemes.theme(forID: "iceBlue")
-        XCTAssertEqual(ice.accentLight, 0x2563EB)
+        XCTAssertEqual(ice.displayName, "晴空")
+        XCTAssertEqual(ice.accentLight, 0x0B57D0)
+        XCTAssertEqual(ice.bubbleLight, 0x0B57D0)
 
         let sage = ChatThemes.theme(forID: "sage")
-        XCTAssertEqual(sage.accentLight, 0x2F6F4E)
+        XCTAssertEqual(sage.displayName, "森绿")
+        XCTAssertEqual(sage.accentLight, 0x0F6B3C)
 
         let obsidian = ChatThemes.theme(forID: "obsidian")
-        XCTAssertEqual(obsidian.accentLight, 0x18181B)
-        XCTAssertEqual(obsidian.bubbleLight, 0x18181B)
-        XCTAssertEqual(obsidian.bubbleDark, 0x3A3A3F)
+        XCTAssertEqual(obsidian.displayName, "极光")
+        XCTAssertEqual(obsidian.accentLight, 0x4338CA)
+        XCTAssertEqual(obsidian.bubbleLight, 0x4338CA)
+        XCTAssertEqual(obsidian.bubbleDark, 0xC7D2FE)
     }
 
     /// 全款：气泡字对气泡 ≥4.5（可读底线，旧款也须守）
@@ -192,10 +198,10 @@ final class ChatThemeTests: XCTestCase {
         }
     }
 
-    /// 持久化：未设＝默认日轮；写入 round-trip；脏值回落
+    /// 持久化：未设＝默认腾讯蓝；写入 round-trip；脏值回落
     func testPersistenceDefaultsAndRoundTrip() {
         XCTAssertEqual(
-            AppearancePreferences.chatTheme(in: defaults).id, "yiriban"
+            AppearancePreferences.chatTheme(in: defaults).id, "tencentBlue"
         )
         XCTAssertEqual(
             AppearancePreferences.avatarTier(in: defaults), .medium
@@ -219,7 +225,7 @@ final class ChatThemeTests: XCTestCase {
         defaults.set("junk", forKey: AppearanceStorageKeys.chatTheme)
         defaults.set("junk", forKey: AppearanceStorageKeys.avatarSize)
         XCTAssertEqual(
-            AppearancePreferences.chatTheme(in: defaults).id, "yiriban"
+            AppearancePreferences.chatTheme(in: defaults).id, "tencentBlue"
         )
         XCTAssertEqual(
             AppearancePreferences.avatarTier(in: defaults), .medium
@@ -302,15 +308,16 @@ extension ChatThemeTests {
         XCTAssertEqual(ChatTextSizeTier.allCases.count, 5)
     }
 
-    /// 在册六款 bubbleLight 防漂移钉
+    /// 在册七款 bubbleLight 防漂移钉
     func testThemeBubbleLightPinned() {
         let expected: [String: UInt32] = [
-            "yiriban": 0xF0E6DA,
-            "sangou": 0xF0F1F4,
-            "greige": 0xEFECE4,
-            "iceBlue": 0xE6EEF8,
-            "sage": 0xE6EFE8,
-            "obsidian": 0x18181B,
+            "tencentBlue": 0x0052D9,
+            "yiriban": 0x9A3412,
+            "sangou": 0x171717,
+            "greige": 0x37352F,
+            "iceBlue": 0x0B57D0,
+            "sage": 0x0F6B3C,
+            "obsidian": 0x4338CA,
         ]
         XCTAssertEqual(Set(ChatThemes.all.map(\.id)), Set(expected.keys))
         for theme in ChatThemes.all {

@@ -456,6 +456,8 @@ final class DrawerContainerController: UIViewController,
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
+        // 防首次零尺寸帧把抽屉位置错算到 x=0 或建出空宿主
+        guard bounds.width > 0, bounds.height > 0 else { return }
         let newTravel = DrawerCardGeometry.travel(
             containerWidth: bounds.width
         )
@@ -493,13 +495,12 @@ final class DrawerContainerController: UIViewController,
             width: OneDayMetrics.drawerEdgeZone,
             height: bounds.height
         )
-        if travelChanged {
+        if travelChanged || drawerRootRebuildCount == 0 {
             rebuildDrawerRoot()
             // 旋转/尺寸变：无拖无动画时开态位移跟到新
             // travel（主页面仍完整露出同一比例）
-            if animator == nil, dragLockTranslation == nil,
-               semanticPresented {
-                offset = travel
+            if animator == nil, dragLockTranslation == nil {
+                offset = semanticPresented ? travel : 0
             }
         }
         // §323 单写点：clip/内容宿主两帧自此只许
@@ -533,6 +534,16 @@ final class DrawerContainerController: UIViewController,
         if traitCollection.userInterfaceStyle
             != previousTraitCollection?.userInterfaceStyle {
             applyOffset(offset)
+            // 窗口换外观时，系统可能在本轮布局之后改写
+            // hosting view 的 frame。抽屉位移全靠 transform，
+            // frame 被改一次，抽屉内容就滑出可视区，只剩
+            // 被推开的主页面和一块空白。下一拍按未变换
+            // 几何再钉一次。
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.view.setNeedsLayout()
+                self.view.layoutIfNeeded()
+            }
         }
     }
 
@@ -693,7 +704,12 @@ final class DrawerContainerController: UIViewController,
         _ open: Bool, animated: Bool, velocityX: CGFloat = 0
     ) {
         if open {
+            if drawerRootRebuildCount == 0, travel > 0 {
+                rebuildDrawerRoot()
+            }
             drawerHost.view.isHidden = false
+            drawerHost.view.setNeedsLayout()
+            drawerHost.view.layoutIfNeeded()
         }
         semanticPresented = open
         onPresentedChange?(open)
@@ -855,9 +871,12 @@ final class DrawerContainerController: UIViewController,
             dragStartOffset = offset
             dragLockTranslation = nil
             if recognizer === edgePan {
-                // 预挂载等价：抽屉树在锁定达成前先可见
-                // （宿主本体恒在、此处只揭隐藏）
+                if drawerRootRebuildCount == 0, travel > 0 {
+                    rebuildDrawerRoot()
+                }
                 drawerHost.view.isHidden = false
+                drawerHost.view.setNeedsLayout()
+                drawerHost.view.layoutIfNeeded()
             }
         case .changed:
             if dragLockTranslation == nil {

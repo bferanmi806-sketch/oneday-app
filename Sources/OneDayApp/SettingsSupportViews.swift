@@ -196,7 +196,7 @@ struct HelpView: View {
                 symbol: "questionmark.circle.fill",
                 tint: Color(hex: 0x30B0C7),
                 title: "帮助与反馈",
-                subtitle: "先查常见问题，或一键提交反馈与自助诊断。",
+                subtitle: "常见问题和反馈。",
                 statusText: OneDayVersionLabel.hero,
                 statusTone: .healthy
             )
