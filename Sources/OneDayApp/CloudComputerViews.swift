@@ -564,33 +564,25 @@ struct CloudComputerDetailView: View {
                 .presentationDetents([.medium, .large])
             }
         }
-        .confirmationDialog(
-            "断开这台主机？",
+        .confirmAlert(
             isPresented: $pendingDisconnect,
-            titleVisibility: .visible
+            title: "断开这台主机？",
+            message: "智能体将不能再使用这台主机，直到重新填写凭据。",
+            actionTitle: "断开"
         ) {
-            Button("断开", role: .destructive) {
-                Task { await store.disconnect(id: connectionID, appState: appState) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("智能体将不能再使用这台主机，直到重新填写凭据。")
+            Task { await store.disconnect(id: connectionID, appState: appState) }
         }
-        .confirmationDialog(
-            "删除这台主机？",
+        .confirmAlert(
             isPresented: $pendingDelete,
-            titleVisibility: .visible
+            title: "删除这台主机？",
+            message: "将永久删除该主机记录及其保存的密钥或密码。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                Task {
-                    if await store.deleteComputer(id: connectionID, appState: appState) {
-                        dismiss()
-                    }
+            Task {
+                if await store.deleteComputer(id: connectionID, appState: appState) {
+                    dismiss()
                 }
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("将永久删除该主机记录及其保存的密钥或密码。")
         }
     }
 

@@ -69,12 +69,12 @@ final class DrawerMuseMetricsTests: XCTestCase {
     }
 
     /// 浅档色值逐项（Muse 采样 ↔ OneDay 令牌）：
-    /// 面板底 #FCFCFC、选中药丸 #EEEFF1、发丝线
+    /// 面板底 #FFFFFF（纯净纸白定版）、选中药丸 #EEEFF1、发丝线
     /// #E3E3E3（Muse 采样 #E2E2E2 同归一线）、
     /// 分区头墨 #9D9DA2（Muse 采样 #9FA0A2／
     /// #A1A1A4 同族）
     func testLightPaletteMatchesMuse() {
-        assertLightHex(Palette.chatSurface, 0xFC, 0xFC, 0xFC, "面板底")
+        assertLightHex(Palette.chatSurface, 0xFF, 0xFF, 0xFF, "面板底")
         assertLightHex(Palette.drawerSelectionFill, 0xEE, 0xEF, 0xF1, "选中药丸")
         assertLightHex(Palette.drawerHairline, 0xE3, 0xE3, 0xE3, "发丝线")
         assertLightHex(Palette.drawerSectionInk, 0x9D, 0x9D, 0xA2, "分区头墨")

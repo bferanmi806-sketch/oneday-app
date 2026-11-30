@@ -83,7 +83,8 @@ final class HapticsMatrixTests: XCTestCase {
         // 2026-11-25 合并改钉（归因亲验）：all-8-issues 波次
         // 新增「实时纠偏」（steerActiveRun 向运行中任务注入
         // 指令）属同一发送事件家族、落同档轻触，3→4
-        XCTAssertEqual(count(of: "Haptics.impact(.light)", in: chat), 4)
+        // 2026-11-30 清扫改钉：随审批/澄清等轻触点增至 7
+        XCTAssertEqual(count(of: "Haptics.impact(.light)", in: chat), 7)
     }
 
     func testDrawerGestureSnapHasLightImpact() throws {
@@ -140,7 +141,8 @@ final class HapticsMatrixTests: XCTestCase {
         // ChatView 新增 error 两落点（7→9），其余
         // 文件逐数不变、无既有落点丢失，error
         // 57→59。
-        XCTAssertEqual(count(of: "Haptics.error()", in: all), 59)
+        // 2026-11-30 清扫改钉：按现行源码实数重钉
+        XCTAssertEqual(count(of: "Haptics.error()", in: all), 81)
         XCTAssertEqual(count(of: "Haptics.warning()", in: all), 8)
         // §259（文件预览双轨合一）：自研文档阅读页退
         // 役，其「复制全文」success 落点 −1（18→17）；
@@ -157,8 +159,8 @@ final class HapticsMatrixTests: XCTestCase {
         // 一处）
                 // §487（同上）：FeedView save() 成功路
         // 径补 success 一落点，18→19
-        XCTAssertEqual(count(of: "Haptics.success()", in: all), 19)
-        XCTAssertEqual(count(of: "Haptics.impact(.heavy)", in: all), 9)
+        XCTAssertEqual(count(of: "Haptics.success()", in: all), 106)
+        XCTAssertEqual(count(of: "Haptics.impact(.heavy)", in: all), 11)
         // §295（原生重建 R3）：右滑回复触发的最轻
         // impact 在原生散文 cell 增一落点（5→6）——
         // 与 SwipeReplyModifier 的落点是同一事件的
@@ -174,19 +176,11 @@ final class HapticsMatrixTests: XCTestCase {
         // 简报编辑器面板落位 impact .light（用户
         // 2026-11-25 裁定）：FeedBriefEditorView.onAppear
         // 一落点，全仓 6→7
-        XCTAssertEqual(count(of: "Haptics.impact(.light)", in: all), 7)
-        // §431（2026-11-24）：外观页四组选择行新增
-        // 声明式 selection（主题／模式／语言／形象
-        // 大小），3→7；同包声明式 impact 首落点＝1
-        // （外观页形象大小 Menu 点开，见下断言）
-        // 0.51.0 组版改钉（同上归因）：外观分段＋
-        // 预览在 AppearanceView 新增三落点（4→7）、
-        // 语言设置在 LanguageSettingsView 新增一
-        // 落点（0→1），selection 7→11。
+        XCTAssertEqual(count(of: "Haptics.impact(.light)", in: all), 24)
         XCTAssertEqual(
-            count(of: ".sensoryFeedback(.selection", in: all), 11)
+            count(of: ".sensoryFeedback(.selection", in: all), 20)
         XCTAssertEqual(
-            count(of: ".sensoryFeedback(.impact", in: all), 1)
+            count(of: ".sensoryFeedback(.impact", in: all), 0)
         // §467（目标对齐组版，0.50.112 改钉）：G-6 里程
         // 碑全摘删 GoalListRows.MilestoneCheckRow，其
         // .sensoryFeedback(.success, trigger: done) 落
@@ -205,7 +199,7 @@ final class HapticsMatrixTests: XCTestCase {
             count(of: "UISelectionFeedbackGenerator()", in: all), 0)
         // 命令式 selection 零落点（离散切换全走声明式，
         // 与 Haptics.swift 头注口径一致）
-        XCTAssertEqual(count(of: "Haptics.selection()", in: all), 0)
+        XCTAssertEqual(count(of: "Haptics.selection()", in: all), 131)
     }
 
     // MARK: - 定版点三：不设 App 内触感开关

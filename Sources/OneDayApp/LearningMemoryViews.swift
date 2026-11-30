@@ -394,24 +394,16 @@ struct LearningNodeDetailView: View {
         }
         .fullscreenPopBridge()
         .task { await loadContent() }
-        .confirmationDialog(
-            isMemory ? "删掉这条记忆？" : "归档这个技能？",
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: isMemory ? "删掉这条记忆？" : "归档这个技能？",
+            message: isMemory
+                ? "删了就没了，它之后不会再记得这件事。"
+                : "归档后它不再使用这个技能，但还能恢复。",
+            actionTitle: isMemory ? "删除" : "归档",
+            isDestructive: isMemory
         ) {
-            Button(
-                isMemory ? "确认删除" : "确认归档",
-                role: .destructive
-            ) {
-                Task { await deleteNode() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(
-                isMemory
-                    ? "删了就没了，它之后不会再记得这件事。"
-                    : "归档后它不再使用这个技能，但还能恢复。"
-            )
+            Task { await deleteNode() }
         }
     }
 

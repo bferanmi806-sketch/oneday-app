@@ -322,10 +322,10 @@ final class ChatSendConfirmPinTests: XCTestCase {
         XCTAssertEqual(
             store.notifications.map(\.read), [true, false]
         )
-        // 卡面：活动会话的不现、其他会话的照现
+        // 卡面：通知已统一收口到顶栏铃铛面板，聊天流底部不再堆卡
         let cards = ReportCardPolicy.cards(
             notifications: store.notifications, isMainThread: true
         )
-        XCTAssertEqual(cards.map(\.id), ["run-2"])
+        XCTAssertTrue(cards.isEmpty)
     }
 }

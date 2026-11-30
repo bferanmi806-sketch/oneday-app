@@ -44,7 +44,15 @@ struct MacHubGatewayView: View {
             }
             HubSectionHeader(title: "网关动作")
             HStack(spacing: 10) {
-                Button("启动") { confirmAction = "start" }
+                Button("启动") {
+                    // 287 件六：启动是纯开启动作，摘确认
+                    // 直接执行（与 iOS 网关面同口径）
+                    Task {
+                        await store.gatewayAction(
+                            session: session, action: "start"
+                        )
+                    }
+                }
                 Button("重启") { confirmAction = "restart" }
                 Button("停止") { confirmAction = "stop" }
                     .foregroundStyle(.red)
@@ -53,28 +61,26 @@ struct MacHubGatewayView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .confirmationDialog(
-            "确认执行网关动作？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmAction != nil },
                 set: { if !$0 { confirmAction = nil } }
-            )
+            ),
+            title: confirmAction == "stop" ? "停止网关？" : "重启网关？",
+            message: confirmAction == "stop"
+                ? "停止后 Agent 将无法收发消息，直到重新启动。"
+                : "重启期间对话会短暂中断，进行中的任务会被打断。",
+            actionTitle: confirmAction == "stop" ? "停止" : "重启",
+            isDestructive: confirmAction == "stop"
         ) {
-            Button(
-                confirmAction == "stop" ? "停止" : "执行",
-                role: confirmAction == "stop"
-                    ? .destructive : .none
-            ) {
-                if let action = confirmAction {
-                    Task {
-                        await store.gatewayAction(
-                            session: session, action: action
-                        )
-                    }
+            if let action = confirmAction {
+                Task {
+                    await store.gatewayAction(
+                        session: session, action: action
+                    )
                 }
-                confirmAction = nil
             }
-            Button("取消", role: .cancel) { confirmAction = nil }
+            confirmAction = nil
         }
     }
 }

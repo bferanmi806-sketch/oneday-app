@@ -311,46 +311,47 @@ final class RenderMeasureTests: XCTestCase {
     func testBubbleColorsFollowOpenMuseTokens() {
         let light = UITraitCollection(userInterfaceStyle: .light)
         let dark = UITraitCollection(userInterfaceStyle: .dark)
-        // §503 改判：助手面＝AI 全宽卡面，浅档定值
-        // 改 Muse 实测 #E9EAEC（默认主题 aiCard 行；
-        // 旧 OpenMuse #EEEEF0 自本版退役，见文件头
-        // ①注的 §503 续记）
+        // §503 改判：助手面＝AI 全宽卡面；其后整包
+        // 主题化——现行默认主题「一日伴日轮」aiCard
+        // 行定值 #F3EBE2（浅）／#2A241E（暗），真源
+        // 为 ChatTheme 表（ChatThemeTests 钉表），
+        // 本处钉默认主题解析出口逐字对齐
         XCTAssertEqual(
             UIColor(Palette.bubbleFill).resolvedColor(with: light),
             UIColor(
-                red: 0xE9 / 255.0, green: 0xEA / 255.0,
-                blue: 0xEC / 255.0, alpha: 1
+                red: 0xF3 / 255.0, green: 0xEB / 255.0,
+                blue: 0xE2 / 255.0, alpha: 1
             )
         )
         XCTAssertEqual(
             UIColor(Palette.userBubbleFill).resolvedColor(with: light),
             UIColor(
-                red: 0xC8 / 255.0, green: 0xE7 / 255.0,
-                blue: 0xFF / 255.0, alpha: 1
+                red: 0xF0 / 255.0, green: 0xE6 / 255.0,
+                blue: 0xDA / 255.0, alpha: 1
             ),
-            "浅色用户泡定死＝默认款 bubbleLight #C8E7FF（台账 197／§335 浅填深字）"
+            "浅色用户泡定死＝默认主题 bubbleLight #F0E6DA（台账 197／§335 浅填深字）"
         )
         XCTAssertEqual(
             UIColor(Palette.bubbleFill).resolvedColor(with: dark),
             UIColor(
-                red: 0x2C / 255.0, green: 0x2C / 255.0,
-                blue: 0x2E / 255.0, alpha: 1
+                red: 0x2A / 255.0, green: 0x24 / 255.0,
+                blue: 0x1E / 255.0, alpha: 1
             )
         )
         XCTAssertEqual(
             UIColor(Palette.userBubbleFill).resolvedColor(with: dark),
             UIColor(
-                red: 0x14 / 255.0, green: 0x73 / 255.0,
-                blue: 0xC8 / 255.0, alpha: 1
+                red: 0x62 / 255.0, green: 0x58 / 255.0,
+                blue: 0x4E / 255.0, alpha: 1
             )
         )
         var r: CGFloat = 0, g: CGFloat = 0
         var b: CGFloat = 0, a: CGFloat = 0
         UIColor(Palette.bubbleFill).resolvedColor(with: light)
             .getRed(&r, green: &g, blue: &b, alpha: &a)
-        XCTAssertLessThanOrEqual(
-            abs(r - b), 4.0 / 255.0,
-            "浅色 AI 卡面须守近中性（§503 Muse 实测 #E9EAEC，|R−B|＝3）"
+        XCTAssertEqual(
+            abs(r - b), 17.0 / 255.0, accuracy: 1.0 / 255.0,
+            "浅色 AI 卡面＝默认主题奶油定值 #F3EBE2（|R−B|＝17；近中性闸随 Muse 灰主题退役、暖偏由主题表定版）"
         )
         // selectionFill（0.6.1）：OpenMuse 底栏激活项原值
         XCTAssertEqual(
@@ -508,7 +509,7 @@ final class RenderMeasureTests: XCTestCase {
         )
         assertResolved(
             Palette.bubbleFill, dark: true,
-            equals: (0x2C / 255.0, 0x2C / 255.0, 0x2E / 255.0, 1),
+            equals: (0x2A / 255.0, 0x24 / 255.0, 0x1E / 255.0, 1),
             "bubbleFill 暗"
         )
         assertResolved(
@@ -577,10 +578,12 @@ final class RenderMeasureTests: XCTestCase {
             Palette.warning, dark: true,
             equals: .systemOrange, "warning 暗"
         )
-        // 浅档守恒：本批未动的三钉
+        // 浅档三钉：surface 守恒；pageBG 已改纯白
+        // #FFFFFF、inkSecondary 已改 Apple 中性灰
+        // #6E6E73（各随其定版改钉）
         assertResolved(
             Palette.pageBG, dark: false,
-            equals: (0xFC / 255.0, 0xFC / 255.0, 0xFC / 255.0, 1),
+            equals: (1, 1, 1, 1),
             "pageBG 浅"
         )
         assertResolved(
@@ -589,7 +592,7 @@ final class RenderMeasureTests: XCTestCase {
         )
         assertResolved(
             Palette.inkSecondary, dark: false,
-            equals: (0x64 / 255.0, 0x6B / 255.0, 0x71 / 255.0, 1),
+            equals: (0x6E / 255.0, 0x6E / 255.0, 0x73 / 255.0, 1),
             "inkSecondary 浅"
         )
     }

@@ -388,14 +388,19 @@ final class ChatNativeHotfix330Tests: XCTestCase {
     }
 
     private func memoToolCardSample() -> ToolCard {
+        // 样本改钉（清扫 G6，2026-11-30）：terminal
+        // 卡已被 TerminalExecutionParser 专用支截走
+        // （定高公式不吃展开覆盖），备忘翻转口径只
+        // 对通用 ToolCard 支成立——样本换搜索卡走
+        // 通用支，断言面（翻转失效＋展开更高）不变
         ToolCard(
-            id: "memo-tool-1", toolName: "terminal",
-            category: .terminal,
-            title: "运行命令",
-            summary: "ls ~/workspace",
-            result: "Documents\nDownloads",
+            id: "memo-tool-1", toolName: "web_search",
+            category: .search,
+            title: "搜索",
+            summary: "查询示例",
+            result: "结果一\n结果二",
             resultFailed: false,
-            arguments: "{\"command\": \"ls\"}"
+            arguments: "{\"query\": \"示例\"}"
         )
     }
 

@@ -314,13 +314,12 @@ struct FileUploadPickerModifier: ViewModifier {
                     onCancel: { isPresented = false }
                 )
             }
-            .confirmationDialog(
+            .alert(
                 "已存在同名文件「\(pendingOverwrite?.name ?? "")」，覆盖它？",
                 isPresented: Binding(
                     get: { pendingOverwrite != nil },
                     set: { if !$0 { pendingOverwrite = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("覆盖上传") {
                     if let pending = pendingOverwrite {
@@ -521,13 +520,12 @@ struct FilesBrowserView: View {
             photosPickerItem = nil
             Task { await handlePhotoPick(item) }
         }
-        .confirmationDialog(
+        .alert(
             "已存在同名文件「\(pendingPhotoUpload?.name ?? "")」，覆盖它？",
             isPresented: Binding(
                 get: { pendingPhotoUpload != nil },
                 set: { if !$0 { pendingPhotoUpload = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("覆盖上传") {
                 if let pending = pendingPhotoUpload,
@@ -601,27 +599,23 @@ struct FilesBrowserView: View {
                 Task { await createFolder() }
             }
         }
-        .confirmationDialog(
-            "删除「\(pendingDelete?.name ?? "")」？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingDelete != nil },
                 set: { if !$0 { pendingDelete = nil } }
             ),
-            titleVisibility: .visible
+            title: "删除「\(pendingDelete?.name ?? "")」？",
+            message: "删除后无法恢复。文件夹只能删空的。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                // 触感矩阵（规格 §2.3）：删除确认
-                // 落锤＝impact heavy；删除成功后不
-                // 再叠 success（同一因果链只震一次）
-                Haptics.impact(.heavy)
-                if let entry = pendingDelete {
-                    Task { await delete(entry) }
-                }
-                pendingDelete = nil
+            // 触感矩阵（规格 §2.3）：删除确认
+            // 落锤＝impact heavy；删除成功后不
+            // 再叠 success（同一因果链只震一次）
+            Haptics.impact(.heavy)
+            if let entry = pendingDelete {
+                Task { await delete(entry) }
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
-        } message: {
-            Text("删除后无法恢复。文件夹只能删空的。")
+            pendingDelete = nil
         }
         .sheet(item: $shareItem) { item in
             FileShareSheet(url: item.url)

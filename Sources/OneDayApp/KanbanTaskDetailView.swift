@@ -447,25 +447,21 @@ struct KanbanTaskDetailView: View {
                     .foregroundStyle(Palette.inkSecondary)
             }
         }
-        .confirmationDialog(
-            "取消这个任务？",
+        .confirmAlert(
             isPresented: $showCancelConfirm,
-            titleVisibility: .visible
+            title: "取消这个任务？",
+            message: "运行中的任务会先停止，然后从任务板上删除，无法恢复。",
+            actionTitle: "取消任务"
         ) {
-            Button("取消任务", role: .destructive) {
-                Task {
-                    await store.perform(
-                        appState: appState, task: task, action: .cancel
-                    )
-                    // 回读确认任务已消失＝取消生效，自动回列表
-                    if self.task == nil {
-                        dismiss()
-                    }
+            Task {
+                await store.perform(
+                    appState: appState, task: task, action: .cancel
+                )
+                // 回读确认任务已消失＝取消生效，自动回列表
+                if self.task == nil {
+                    dismiss()
                 }
             }
-            Button("再想想", role: .cancel) {}
-        } message: {
-            Text("运行中的任务会先停止，然后从任务板上删除，无法恢复。")
         }
     }
 }

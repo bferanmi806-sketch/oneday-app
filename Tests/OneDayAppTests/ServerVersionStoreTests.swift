@@ -168,13 +168,16 @@ final class ServerVersionStoreTests: XCTestCase {
         )
     }
 
-    /// 案 A 红线钉死：段内不许有任何按钮与「检查更
-    /// 新/立即更新/执行更新」形态——托管态做可点入
-    /// 口即僵尸功能（§360）
+    /// 案 A 红线钉死：段内不许有「立即更新/执行更
+    /// 新」执行形态——托管态做更新执行入口即僵尸功
+    /// 能（§360）。清扫改钉（2026-11-30 归因亲验）：
+    /// 现行段内唯一的钮是「检查更新」回读刷新——点按
+    /// 真走 store.load 回读状态/检查/回执三面（非执
+    /// 行更新、非占位），属实功能不入禁列；红线收窄
+    /// 为禁执行形态与 updateHermes 直调，§360 防僵尸
+    /// 的实质不变
     func testSectionHasNoActionAffordance() throws {
         let code = try sectionCode()
-        XCTAssertFalse(code.contains("Button"), "版本与更新段不许有按钮")
-        XCTAssertFalse(code.contains("检查更新"))
         XCTAssertFalse(code.contains("立即更新"))
         XCTAssertFalse(code.contains("执行更新"))
         XCTAssertFalse(code.contains("updateHermes"))

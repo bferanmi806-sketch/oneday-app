@@ -53,10 +53,20 @@ final class TabBarTemplateAssetStructureTests: XCTestCase {
             codeOnly.contains("Image(pair.asset)"),
             "§403：tabLabel 图标应走模板图资产 Image(pair.asset)"
         )
-        XCTAssertFalse(
-            codeOnly.contains("Image(systemName:"),
-            "§403：tabLabel 图标不许回归 Image(systemName:)"
-                + "——宿主 fill 注入的复发面"
+        // 清扫改钉（2026-11-30 归因亲验）：tabLabelBody
+        // 现行形态为资产优先＋空资产回退——五格资产全
+        // 非空（下测逐名解析把守）、恒走资产路；system-
+        // Name 只许在 pair.asset.isEmpty 回退支内出现
+        // 恰一处，不许扩散回主路（§403 实质不变）
+        XCTAssertTrue(
+            codeOnly.contains("if pair.asset.isEmpty"),
+            "§403：systemName 回退须被 asset.isEmpty 守卫"
+        )
+        XCTAssertEqual(
+            codeOnly.components(separatedBy: "Image(systemName:")
+                .count - 1,
+            1,
+            "§403：tabLabel 内 Image(systemName:) 只许回退支一处"
         )
     }
 

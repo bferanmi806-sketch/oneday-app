@@ -100,24 +100,23 @@ struct MacHubWebhooksView: View {
                     .disabled(newName.isEmpty || newURL.isEmpty)
             }
         }
-        .confirmationDialog(
-            "删除这个 Webhook 订阅？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDelete != nil },
                 set: { if !$0 { confirmDelete = nil } }
-            )
+            ),
+            title: "删除这个 Webhook 订阅？",
+            message: "删掉后这个地址立刻失效，外面的系统再打进来会被拒。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let name = confirmDelete {
-                    Task {
-                        await store.deleteWebhook(
-                            session: session, name: name
-                        )
-                    }
+            if let name = confirmDelete {
+                Task {
+                    await store.deleteWebhook(
+                        session: session, name: name
+                    )
                 }
-                confirmDelete = nil
             }
-            Button("取消", role: .cancel) { confirmDelete = nil }
+            confirmDelete = nil
         }
     }
 

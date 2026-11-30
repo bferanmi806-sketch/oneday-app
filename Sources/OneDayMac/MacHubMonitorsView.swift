@@ -112,24 +112,23 @@ struct MacHubMonitorsView: View {
                 .disabled(newName.isEmpty || newTarget.isEmpty)
             }
         }
-        .confirmationDialog(
-            "删除这个监控？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDelete != nil },
                 set: { if !$0 { confirmDelete = nil } }
-            )
+            ),
+            title: "删除这个监控？",
+            message: "删除后，它的变化记录也会一并删掉。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let monitor = confirmDelete {
-                    Task {
-                        await store.deleteMonitor(
-                            session: session, id: monitor.id
-                        )
-                    }
+            if let monitor = confirmDelete {
+                Task {
+                    await store.deleteMonitor(
+                        session: session, id: monitor.id
+                    )
                 }
-                confirmDelete = nil
             }
-            Button("取消", role: .cancel) { confirmDelete = nil }
+            confirmDelete = nil
         }
     }
 }

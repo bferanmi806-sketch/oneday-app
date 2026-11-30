@@ -37,6 +37,17 @@ final class CapsuleStatus474Tests: XCTestCase {
         let capsule = try source(
             "Sources/OneDayApp/HubIdentityCapsule.swift"
         )
+        // 清扫改钉（2026-11-30 归因亲验）：聊天胶囊随 §434
+        // 页头身份区改造迁 ChatView+HeaderAndActions 的
+        // headerIdentityHero，入参改名 liveActivityPhrase、
+        // 值改在飞门控 activity（capsuleActivityPhrase ??
+        // assistantActivityStatus，仅本轮在飞时呈现）；胶
+        // 囊属性同步改名 var liveActivityPhrase: String?；
+        // 共同簇改传 appState.capsuleActivityPhrase。第二
+        // 行只呈活动短语的 §474 实质不变，字面随之改钉
+        let headerActions = try source(
+            "Sources/OneDayApp/ChatView+HeaderAndActions.swift"
+        )
         // §498 改钉：资源库自写 identityHeader 已收编入
         // ContentPageHeader 共同簇，胶囊小字字面随之迁至
         // 共同簇的 HubIdentityCapsule 调用（行为不丢反
@@ -48,15 +59,20 @@ final class CapsuleStatus474Tests: XCTestCase {
             "Sources/OneDayApp/DeliverablesView.swift"
         )
         XCTAssertTrue(
-            chat.contains("statusWord: appState.liveActivityPhrase,"),
-            "§474：聊天胶囊第二行应只传活动短语单源"
+            headerActions.contains("liveActivityPhrase: activity,"),
+            "§474：聊天胶囊第二行应只传活动短语单源（§434 改钉：在飞门控 activity）"
         )
         XCTAssertTrue(
-            capsule.contains("var statusWord: String?"),
+            headerActions.contains(
+                "appState.capsuleActivityPhrase ?? assistantActivityStatus"),
+            "§474：聊天胶囊活动短语应由 capsuleActivityPhrase 单读口派生"
+        )
+        XCTAssertTrue(
+            capsule.contains("var liveActivityPhrase: String?"),
             "§474：胶囊状态词应为可选，无活动不呈现第二行"
         )
         XCTAssertTrue(
-            header.contains("statusWord: appState.liveActivityPhrase,"),
+            header.contains("liveActivityPhrase: appState.capsuleActivityPhrase,"),
             "§474＋§498：共同簇胶囊小字应同传活动短语单源（原资源库锚点字面随 §498 收编迁入）"
         )
         XCTAssertTrue(

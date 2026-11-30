@@ -360,27 +360,22 @@ struct DrawerView: View {
             Button("取消", role: .cancel) { renamingThread = nil }
             Button("保存") { commitRenameThread() }
         }
-        // 删除二次确认（0.50.30）：文案与管理面共用行
-        // 组件同口径；确认后走真删流（服务端先行、回
-        // 查落定才删本地），失败走下方 alert 显形
-        .confirmationDialog(
-            "删除这条会话？",
+        // 删除二次确认（287 件六归一）：全 App 统一
+        // 系统 .alert 与统一文案；确认后走真删流（服
+        // 务端先行、回查落定才删本地），失败走下方
+        // alert 显形
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingDeleteThread != nil },
                 set: { if !$0 { pendingDeleteThread = nil } }
             ),
-            titleVisibility: .visible
+            title: "删除这个旁聊？",
+            message: "这会永久删除聊天及其消息。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let thread = pendingDeleteThread {
-                    pendingDeleteThread = nil
-                    performDeleteThread(thread)
-                }
-            }
-            Button("取消", role: .cancel) { pendingDeleteThread = nil }
-        } message: {
             if let thread = pendingDeleteThread {
-                Text("「\(drawerDisplayTitle(for: thread, titles: titles))」删除后不可恢复。")
+                pendingDeleteThread = nil
+                performDeleteThread(thread)
             }
         }
         .alert(

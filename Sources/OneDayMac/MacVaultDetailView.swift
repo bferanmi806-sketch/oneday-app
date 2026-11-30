@@ -101,18 +101,15 @@ struct MacVaultDetailView: View {
         .sheet(isPresented: $editing) {
             MacVaultEditView(store: store, entry: entry)
         }
-        .confirmationDialog(
-            "删除这条凭据？",
-            isPresented: $confirmingDelete
+        .confirmAlert(
+            isPresented: $confirmingDelete,
+            title: "删除这条凭据？",
+            message: "删除后智能体将不能再使用这条凭据，此操作不可恢复。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                Task { _ = await store.revokeEntry(
-                    session: session, id: entry.id
-                ) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后智能体将不能再使用这条凭据，此操作不可恢复。")
+            Task { _ = await store.revokeEntry(
+                session: session, id: entry.id
+            ) }
         }
     }
 

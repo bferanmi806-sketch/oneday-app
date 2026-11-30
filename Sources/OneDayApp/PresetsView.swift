@@ -61,23 +61,19 @@ struct PresetsView: View {
                 Task { await store.load(appState: appState) }
             }
         }
-        .confirmationDialog(
-            "删除预设？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingDeletePreset != nil },
                 set: { if !$0 { pendingDeletePreset = nil } }
             ),
-            titleVisibility: .visible
+            title: "删除预设？",
+            message: "只删这份预设的定义；已经启用到服务端的设置不会被撤回。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let combo = pendingDeletePreset {
-                    Task { await store.deleteCombo(combo, appState: appState) }
-                }
-                pendingDeletePreset = nil
+            if let combo = pendingDeletePreset {
+                Task { await store.deleteCombo(combo, appState: appState) }
             }
-            Button("取消", role: .cancel) { pendingDeletePreset = nil }
-        } message: {
-            Text("只删这份预设的定义；已经启用到服务端的设置不会被撤回。")
+            pendingDeletePreset = nil
         }
     }
 

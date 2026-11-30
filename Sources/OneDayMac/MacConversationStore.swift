@@ -448,6 +448,14 @@ final class MacConversationStore {
                         kind: kind, from: session, listStore: listStore
                     )
                     return
+                case .approvalRequest, .approvalResponded,
+                     .clarifyRequest, .clarifyResponded:
+                    // 287 验收顺手修（存量断裂，非件六范
+                    // 围）：审批/澄清事件是后加的枚举案，
+                    // Mac 面暂不呈现这类事件——与 .other
+                    // 同口径忽略，终态仍由 terminal 与流
+                    // 断对账收口（呈现面另行立项再补）
+                    break
                 case .other:
                     break
                 }

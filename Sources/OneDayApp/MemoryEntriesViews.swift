@@ -66,28 +66,25 @@ struct MemoryEntriesSection: View {
             readyContent
         }
         }
-        .confirmationDialog(
-            "遗忘这条记忆？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { forgetTarget != nil },
                 set: { if !$0 { forgetTarget = nil } }
             ),
-            titleVisibility: .visible
+            title: "遗忘这条记忆？",
+            message: "提交后先进入待审批，在枢纽批准了才会真正删除（聊天页点顶部胶囊打开）；驳回则保持原样。",
+            actionTitle: "提交遗忘",
+            isDestructive: false
         ) {
-            Button("提交遗忘（待审批）", role: .destructive) {
-                if let entry = forgetTarget {
-                    Task {
-                        store.clearDeleteNote()
-                        _ = await store.proposeDelete(
-                            appState: appState, entry: entry
-                        )
-                    }
+            if let entry = forgetTarget {
+                Task {
+                    store.clearDeleteNote()
+                    _ = await store.proposeDelete(
+                        appState: appState, entry: entry
+                    )
                 }
-                forgetTarget = nil
             }
-            Button("取消", role: .cancel) { forgetTarget = nil }
-        } message: {
-            Text("提交后先进入待审批，在枢纽批准了才会真正删除（聊天页点顶部胶囊打开）；驳回则保持原样。")
+            forgetTarget = nil
         }
     }
 
@@ -345,24 +342,21 @@ struct MemoryEntryDetailView: View {
                 )
             }
         }
-        .confirmationDialog(
-            "遗忘这条记忆？",
+        .confirmAlert(
             isPresented: $confirmingForget,
-            titleVisibility: .visible
+            title: "遗忘这条记忆？",
+            message: "提交后先进入待审批，在枢纽批准了才会真正删除（聊天页点顶部胶囊打开）；驳回则保持原样。",
+            actionTitle: "提交遗忘",
+            isDestructive: false
         ) {
-            Button("提交遗忘（待审批）", role: .destructive) {
-                Task {
-                    if let entry = store.entry(id: entryID),
-                       await store.proposeDelete(
-                           appState: appState, entry: entry
-                       ) {
-                        dismiss()
-                    }
+            Task {
+                if let entry = store.entry(id: entryID),
+                   await store.proposeDelete(
+                       appState: appState, entry: entry
+                   ) {
+                    dismiss()
                 }
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("提交后先进入待审批，在枢纽批准了才会真正删除（聊天页点顶部胶囊打开）；驳回则保持原样。")
         }
     }
 

@@ -150,7 +150,12 @@ final class ImagePipelineSwapTests: XCTestCase {
 
     // MARK: - ② 四路分发
 
-    func testRenditionPrefersRegisteredRenditionChannel()
+    /// 清扫改钉（2026-11-30 归因亲验）：纯原生模式下
+    /// rendition 路由已改直走原图通道（官方 /api/files/
+    /// download），旧桥 rendition 整路废除——Hermes-
+    /// ImageDataLoader 头注明文；变体 loader 仅 poster
+    /// 路由还用。下两测按新契约改钉（方法随之改名）
+    func testRenditionRouteUsesOriginalChannelDirectly()
         async throws {
         let path = uniquePath()
         let box = CallBox()
@@ -172,11 +177,11 @@ final class ImagePipelineSwapTests: XCTestCase {
             for: RemoteImageRequestFactory.renditionRequest(
                 path: path, mtime: 3, tier: .thumb))
         XCTAssertGreaterThan(image.size.width, 0)
-        XCTAssertEqual(box.renditionKinds, ["image"])
-        XCTAssertEqual(box.originalCalls, 0)
+        XCTAssertEqual(box.renditionKinds, [])
+        XCTAssertEqual(box.originalCalls, 1)
     }
 
-    func testRenditionFallsBackToOriginalChannel()
+    func testRenditionRouteIgnoresRenditionLoader()
         async throws {
         let path = uniquePath()
         let box = CallBox()
@@ -197,7 +202,7 @@ final class ImagePipelineSwapTests: XCTestCase {
         _ = try await pipeline.image(
             for: RemoteImageRequestFactory.renditionRequest(
                 path: path, mtime: 3, tier: .viewer))
-        XCTAssertEqual(box.renditionKinds, ["image"])
+        XCTAssertEqual(box.renditionKinds, [])
         XCTAssertEqual(box.originalCalls, 1)
     }
 

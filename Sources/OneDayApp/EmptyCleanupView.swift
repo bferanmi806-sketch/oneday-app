@@ -65,6 +65,11 @@ struct EmptyCleanupSheet: View {
     }
 
     @State private var phase: Phase = .scanning
+    /// 批量删除确认（287 件六补缺口）：此前点按钮
+    /// 直接开删、页脚却写「删除前会逐条确认」——
+    /// 文案与代码不符。现口径：dry-run 预览之后、
+    /// 动手之前弹一次系统确认，页脚照此写
+    @State private var showDeleteConfirm = false
 
     var body: some View {
         NavigationStack {
@@ -154,7 +159,7 @@ struct EmptyCleanupSheet: View {
                 } header: {
                     SettingsSectionHeader("将要删除的空会话")
                 } footer: {
-                    Text("删除前会逐条确认，删完再全部核对一遍；这批会话和删除结果会存进本机清理记录。空会话没有任何消息，删掉的是会话本身。")
+                    Text("点下方按钮后会再弹一次确认，确认了才逐条删除；删完再全部核对一遍。这批会话和删除结果会存进本机清理记录。空会话没有任何消息，删掉的是会话本身。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
@@ -162,7 +167,7 @@ struct EmptyCleanupSheet: View {
 
                 Section {
                     Button(role: .destructive) {
-                        Task { await execute(scan) }
+                        showDeleteConfirm = true
                     } label: {
                         Text("删除这 \(scan.candidates.count) 条空会话")
                             .font(.body.weight(.semibold))
@@ -176,6 +181,14 @@ struct EmptyCleanupSheet: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
+        .confirmAlert(
+            isPresented: $showDeleteConfirm,
+            title: "删除这 \(scan.candidates.count) 条空会话？",
+            message: "这些会话没有任何消息。删除后无法恢复。",
+            actionTitle: "删除"
+        ) {
+            Task { await execute(scan) }
+        }
     }
 
     private func summaryLine(_ label: String, _ value: String) -> some View {

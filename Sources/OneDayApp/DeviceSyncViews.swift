@@ -230,24 +230,20 @@ struct DeviceSyncSection: View {
                 dataset: dataset, config: appState.config
             )
         }
-        .confirmationDialog(
-            "删掉服务器上的\(dataset.label)副本？",
+        .confirmAlert(
             isPresented: $showDeleteDialog,
-            titleVisibility: .visible
+            title: "删掉服务器上的\(dataset.label)副本？",
+            message: "删的只是服务器上的这一份副本；手机上的数据、系统权限都不动。",
+            actionTitle: "删除"
         ) {
-            Button("删除副本", role: .destructive) {
-                Task {
-                    let ok = await sync.deleteCopy(
-                        dataset, config: appState.config
-                    )
-                    actionNote = ok
-                        ? "副本已删除。权限还开着，下次打开 App 会自动重新同步回来；不想再同步就关掉上方开关。"
-                        : "没删成，检查服务器连接后再试。"
-                }
+            Task {
+                let ok = await sync.deleteCopy(
+                    dataset, config: appState.config
+                )
+                actionNote = ok
+                    ? "副本已删除。权限还开着，下次打开 App 会自动重新同步回来；不想再同步就关掉上方开关。"
+                    : "没删成，检查服务器连接后再试。"
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删的只是服务器上的这一份副本；手机上的数据、系统权限都不动。")
         }
     }
 

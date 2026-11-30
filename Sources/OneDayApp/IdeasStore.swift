@@ -58,7 +58,7 @@ final class IdeasStore {
 
     /// 待阅：生成卡在前、手记在后，各按时间倒序。
     /// §177 后只余内部用途（忽略回读确认判据），不
-    /// 再是页面分区——页面结构走 domainSections
+    /// 再是页面分区——页面结构走 categorySections
     var pendingIdeas: [BridgeIdea] {
         IdeaBoard.pendingList(ideas)
     }
@@ -69,34 +69,34 @@ final class IdeasStore {
         IdeaBoard.adoptedList(ideas, now: Date().timeIntervalSince1970)
     }
 
-    /// 页面唯一结构（§177 立形、§459 换键）：领域
-    /// 小节（标题＋卡片），分节键＝domain（旧
-    /// category 只作折算兜底），口径收口在 Core
-    /// IdeaBoard.domainSections。
+    /// 页面唯一结构（§177 立形、§459 曾换 domain 键、2026-11-30 皇上定回七类）：分类
+    /// 小节（标题＋卡片），分节键＝category（§177 七类原名
+    /// 键或中文名），口径收口在 Core
+    /// IdeaBoard.categorySections。
     /// §415 改存储快照：旧计算属性每次访问重分组
     /// （body 一趟多次访问多次付账）——现由三个数
     /// 据变更漏斗（installLoadedIdeas/applyOpti-
     /// misticDismiss/restoreDismissed）在落点重算，
     /// 呈现侧读零计算（照资源库快照模板收口）
-    private(set) var domainSections: [IdeaDomainSection] = []
+    private(set) var categorySections: [IdeaCategorySection] = []
 
     /// 分节快照修订号（§415）：每次重算 +1，钉测
     /// 以此断言呈现侧反复读不重算
-    private(set) var domainSectionsRevision = 0
+    private(set) var categorySectionsRevision = 0
 
     /// 快照重算落点（数据变更漏斗共用）：入参口径
-    /// 与旧计算属性逐字同（IdeaBoard.domainSec-
+    /// 与旧计算属性逐字同（IdeaBoard.categorySec-
     /// tions＋当前时刻——已采纳 30 天窗随数据变更
     /// 刷新，与旧「下次访问重算」在可见面同果）
-    private func refreshDomainSections() {
-        domainSections = IdeaBoard.domainSections(
+    private func refreshCategorySections() {
+        categorySections = IdeaBoard.categorySections(
             ideas, now: Date().timeIntervalSince1970
         )
-        domainSectionsRevision += 1
+        categorySectionsRevision += 1
     }
 
     var hasVisibleIdeas: Bool {
-        !domainSections.isEmpty
+        !categorySections.isEmpty
     }
 
     /// 空态分法：还没生产过 vs 这一轮已清完
@@ -310,7 +310,7 @@ final class IdeasStore {
     /// 名单装载收口（load/回读/测试共用一个落点）
     func installLoadedIdeas(_ loaded: [BridgeIdea]) {
         ideas = loaded
-        refreshDomainSections()
+        refreshCategorySections()
     }
 
     /// 乐观离场落点：把点子从本地名单摘掉并返回摘下
@@ -320,7 +320,7 @@ final class IdeasStore {
             where: { $0.id == ideaID }
         ) else { return nil }
         let removed = ideas.remove(at: index)
-        refreshDomainSections()
+        refreshCategorySections()
         return removed
     }
 
@@ -330,7 +330,7 @@ final class IdeasStore {
         guard !ideas.contains(where: { $0.id == idea.id })
         else { return }
         ideas.append(idea)
-        refreshDomainSections()
+        refreshCategorySections()
     }
 
     /// 低风险动作：不弹确认；**卡当拍先离场**，后台

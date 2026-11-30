@@ -53,17 +53,13 @@ struct HubAuditSection: View {
         .task {
             await refreshAll()
         }
-        .confirmationDialog(
-            "清空全部待批配对申请？",
+        .confirmAlert(
             isPresented: $confirmClearPending,
-            titleVisibility: .visible
+            title: "清空全部待批配对申请？",
+            message: "所有尚未批准的消息平台配对请求将被清除。",
+            actionTitle: "清空"
         ) {
-            Button("全部清空", role: .destructive) {
-                Task { await clearPending() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("所有尚未批准的消息平台配对请求将被清除。")
+            Task { await clearPending() }
         }
     }
 

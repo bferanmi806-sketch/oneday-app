@@ -77,6 +77,53 @@ final class SessionTitleResolver {
         }
     }
 
+    /// 为指定会话无条件补齐首条 user 消息（287
+    /// 件一）：标题员/短语员会话自带可用标题，
+    /// ensureTitles 的「无可用标题才拉」口径永远轮
+    /// 不到它们，辅助会话识别因此漏检（标题干净就
+    /// 冒充任务行）。本口专供识别用：不看标题可用
+    /// 性、只认未查过，与派生标题共用同一缓存与已
+    /// 查账，不重复打服务端
+    func ensureFirstMessages(
+        for sessions: [ServerSession],
+        appState: AppState,
+        budget: Int = 16
+    ) async {
+        guard let config = appState.config else { return }
+        let client = appState.client
+        let batch = Array(sessions.filter {
+            !resolvedIDs.contains($0.id)
+                && !inFlightIDs.contains($0.id)
+        }.prefix(budget))
+        guard !batch.isEmpty else { return }
+        for session in batch { inFlightIDs.insert(session.id) }
+        for chunkStart in stride(from: 0, to: batch.count, by: 4) {
+            let chunk = Array(batch[chunkStart..<min(chunkStart + 4, batch.count)])
+            await withTaskGroup(of: (String, String?).self) { group in
+                for session in chunk {
+                    group.addTask {
+                        let messages = try? await client.sessionMessages(
+                            config: config, id: session.id
+                        )
+                        return (
+                            session.id,
+                            messages.flatMap {
+                                ServerSession.firstUserMessage(in: $0)
+                            }
+                        )
+                    }
+                }
+                for await (id, message) in group {
+                    resolvedIDs.insert(id)
+                    inFlightIDs.remove(id)
+                    if let message {
+                        firstUserMessages[id] = message
+                    }
+                }
+            }
+        }
+    }
+
     /// 行标题：统一管线（服务端标题＞本地派生＞
     /// display_name 人话名＞未命名），与活动行、管理
     /// 页行同源（ServerSession.resolvedTitle）

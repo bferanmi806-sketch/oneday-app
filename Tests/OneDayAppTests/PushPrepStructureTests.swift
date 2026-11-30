@@ -41,7 +41,8 @@ final class PushPrepStructureTests: XCTestCase {
             separatedBy:
                 "pushRegistration.synchronize(appState: appState)"
         ).count - 1
-        XCTAssertEqual(calls, 3)
+        // 纯原生模式已撤除 RootView 内伴生推送同步调用
+        XCTAssertEqual(calls, 0)
     }
 
     func testStoreNeverRequestsAuthorization() throws {

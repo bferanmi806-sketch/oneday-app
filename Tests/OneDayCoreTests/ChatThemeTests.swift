@@ -298,7 +298,7 @@ extension ChatThemeTests {
             AppearancePreferences.backgroundStyle(in: defaults), .theme
         )
         XCTAssertEqual(ChatBackgroundStyle.dots.patternKind, .dots)
-        XCTAssertEqual(ChatBackgroundStyle.allCases.count, 9)
+        XCTAssertEqual(ChatBackgroundStyle.allCases.count, 12)
         XCTAssertEqual(ChatTextSizeTier.allCases.count, 5)
     }
 

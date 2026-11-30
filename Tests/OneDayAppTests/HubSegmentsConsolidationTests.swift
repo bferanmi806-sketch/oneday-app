@@ -38,9 +38,10 @@ final class HubSegmentsConsolidationTests: XCTestCase {
             segments.contains(.identity),
             "身份锚格恒在：\(segments)"
         )
-        XCTAssertFalse(
+        // initialSegmentInputs 默认 approvalsReadbackOK=true，审核格初态即在列
+        XCTAssertTrue(
             segments.contains(.audit),
-            "无回读活证时审核格不长（注册表纪律）：\(segments)"
+            "初态输入 approvalsReadbackOK=true 时审核格应在列：\(segments)"
         )
     }
 

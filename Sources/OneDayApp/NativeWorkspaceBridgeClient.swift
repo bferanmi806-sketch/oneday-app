@@ -134,18 +134,28 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func feedGeneration(config: ServerConfig) async throws -> BridgeFeedGeneration {
-        BridgeFeedGeneration(
+        // S2 账面诚实化：上次生成只认 briefings/ 里最新
+        // 文件的真实 mtime；没有文件就没有账面（nil），
+        // 不再拿当前时刻冒充刚生成过
+        let root = try await workspaceRoot(config: config)
+        let dir = fullPath(root: root, relative: "briefings")
+        let listing = try? await hermes.files(config: config, path: dir)
+        let lastRunAt = listing?.entries
+            .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
+            .compactMap { $0.mtime }
+            .max()
+        return BridgeFeedGeneration(
             assembly: BridgeFeedAssembly(
                 date: Self.todayString(),
                 digestPostId: nil,
                 eventsToday: 0,
-                lastAssemblyAt: Date().timeIntervalSince1970,
+                lastAssemblyAt: lastRunAt,
                 kanbanNote: nil,
                 approvalTotal: nil,
                 approvalsNote: nil
             ),
             morning: BridgeGenerationInfo(
-                lastRunAt: Date().timeIntervalSince1970,
+                lastRunAt: lastRunAt,
                 nextRunAt: nil,
                 running: false,
                 history: []
@@ -177,8 +187,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         // 原生模式下尝试触发动态相关定时任务（优先用户任务，其次系统轮）
         if let jobs = try? await hermes.cronJobs(config: config),
            let briefJob = jobs.first(where: {
+               // 任务名口径与主动设置页同表（它建的任务
+               // 名是「OneDay 每日动态」——旧匹配表漏了
+               // 它，下拉触发会静默找不到任务）
                let title = $0.title.lowercased()
-               return title.contains("每日早报")
+               return title.contains("每日动态")
+                   || title.contains("每日早报")
+                   || title.contains("daily-briefing")
                    || title.contains("动态调研")
                    || title.contains("feed")
            }) {
@@ -220,10 +235,70 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             UserDefaults.standard.removeObject(forKey: "native.feed.liked.\(id)")
         }
         let all = try await feedPosts(config: config)
-        if let hit = all.first(where: { $0.id == id }) {
+        let hit = all.first(where: { $0.id == id })
+        // C4 口味回路：点赞/取消同步落工作区口味账 taste/signals.md
+        // （生成技能每轮先读）；写账失败不挡点赞主流程
+        await appendTasteSignal(
+            config: config, action: liked ? "点赞" : "取消点赞",
+            post: hit, fallbackID: id, note: nil
+        )
+        if let hit {
             return hit.withLikedAt(liked ? now : nil)
         }
         return BridgeFeedPost(id: id, kind: .morning, title: "", body: "", createdAt: now, likedAt: liked ? now : nil)
+    }
+
+    // MARK: - 口味回路（C4：taste/signals.md）
+
+    /// 口味账路径（工作区相对路径）：点赞/取消/讨论的落账处，
+    /// 生成技能（简报＋点子）每轮开头先读它调整选题
+    private static let tasteSignalsPath = "taste/signals.md"
+
+    /// 追加一条口味信号，一行一条、人可读：
+    /// `- [YYYY-MM-DD HH:mm] <动作> ｜ 主题：<主题> ｜ 帖子：<标题> ｜ 出处：<简报文件>[ ｜ 用户原话：<note>]`
+    /// 文件不存在先写表头；写失败静默（内部 try?），不挡主流程
+    private func appendTasteSignal(
+        config: ServerConfig,
+        action: String,
+        post: BridgeFeedPost?,
+        fallbackID: String,
+        note: String?
+    ) async {
+        let root = (try? await workspaceRoot(config: config)) ?? ""
+        let readPath = fullPath(root: root, relative: Self.tasteSignalsPath)
+        var content = await readText(config: config, path: readPath) ?? ""
+        if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            content = "# 口味信号（OneDay 客户端自动追加，生成技能每轮先读）\n\n"
+        }
+        if !content.hasSuffix("\n") { content += "\n" }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        let stamp = f.string(from: Date())
+        let topic = post?.category ?? post?.direction ?? "每日早报"
+        let title = post?.title ?? ""
+        let source = fallbackID.components(separatedBy: "#").first ?? fallbackID
+        var line = "- [\(stamp)] \(action) ｜ 主题：\(topic) ｜ 帖子：\(title) ｜ 出处：\(source)"
+        if let note, !note.isEmpty {
+            line += " ｜ 用户原话：\(note)"
+        }
+        content += line + "\n"
+        try? await writeText(
+            config: config, relativePath: Self.tasteSignalsPath, content: content
+        )
+    }
+
+    /// 讨论信号（C4 写端）：老桥走 POST /feed/{id}/signal，
+    /// 纯原生下改落工作区口味账，与点赞同账同口径
+    func sendFeedDiscussSignal(
+        config: ServerConfig, id: String, note: String?
+    ) async throws {
+        let all = try await feedPosts(config: config)
+        let hit = all.first(where: { $0.id == id })
+        await appendTasteSignal(
+            config: config, action: "讨论",
+            post: hit, fallbackID: id, note: note
+        )
     }
 
     // MARK: - 点子（ideas/INBOX.md 双向解析与写回）
@@ -337,7 +412,34 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func generationInfo(config: ServerConfig) async throws -> BridgeGenerationInfo {
-        BridgeGenerationInfo(lastRunAt: Date().timeIntervalSince1970, nextRunAt: nil, running: false, history: [])
+        // S2 账面诚实化：上次生成取 INBOX.md 里点子行
+        // 的最新 [YYYY-MM-DD] 日期（生成轮落字的真实
+        // 日期）；文件缺失或一行日期都没有则 nil——
+        // 页脚据此不显「上次生成」，不拿当前时刻冒充
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "ideas/INBOX.md")
+        var lastRunAt: Double? = nil
+        if let content = await readText(config: config, path: path),
+           let regex = try? NSRegularExpression(
+               pattern: #"\[(\d{4}-\d{2}-\d{2})\]"#
+           ) {
+            let ns = content as NSString
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd"
+            f.locale = Locale(identifier: "en_US_POSIX")
+            for match in regex.matches(
+                in: content,
+                range: NSRange(location: 0, length: ns.length)
+            ) {
+                let dateStr = ns.substring(with: match.range(at: 1))
+                if let d = f.date(from: dateStr) {
+                    lastRunAt = max(lastRunAt ?? 0, d.timeIntervalSince1970)
+                }
+            }
+        }
+        return BridgeGenerationInfo(
+            lastRunAt: lastRunAt, nextRunAt: nil, running: false, history: []
+        )
     }
 
     // MARK: - 目标（goals/INDEX.md 双向解析与写回）
@@ -637,29 +739,69 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     /// 把早报 Markdown 拆成短帖：优先 ## 小节，其次
     /// 编号条（1. / 1、），再次 --- 分隔；拆不开则整篇一条。
+    /// 简报账目关键词：命中标题的段是元信息、不是帖子
+    private static let briefingMetaKeywords = [
+        "归档信息", "生成信息", "元信息", "数据源", "检索窗口",
+    ]
+
+    /// 剥离简报元信息：①文件头 YAML frontmatter（--- 包裹段）
+    /// ②尾部账目段（标题行含账目关键词的大节起、直到文件尾）
+    private static func stripBriefingMetadata(_ markdown: String) -> String {
+        var text = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("---") {
+            let lines = text.components(separatedBy: .newlines)
+            if lines.count > 2,
+               lines[0].trimmingCharacters(in: .whitespaces) == "---",
+               let close = lines.dropFirst().firstIndex(where: {
+                   $0.trimmingCharacters(in: .whitespaces) == "---"
+               }) {
+                text = lines[(close + 1)...]
+                    .joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        var kept: [String] = []
+        for line in text.components(separatedBy: .newlines) {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("#"),
+               briefingMetaKeywords.contains(where: { t.contains($0) }) {
+                break
+            }
+            kept.append(line)
+        }
+        return kept.joined(separator: "\n")
+    }
+
     private static func splitBriefingItems(
         markdown: String, fallbackTitle: String
     ) -> [BriefingItem] {
-        let chunks: [String]
-        let byHeading = splitMarkdownChunks(
-            markdown, pattern: #"(?m)^##\s+.+$"#
+        // 元信息隔离：frontmatter 与尾部归档段先整段剥离，永不成为帖子
+        let cleaned = Self.stripBriefingMetadata(markdown)
+        // 一帖一条：先按 ## 大节切，再把大节内的编号条目逐条切开
+        // （新格式一条一个 ## 小节天然成立；旧格式「一节多条」靠二级切分兼容）
+        var chunks = splitMarkdownChunks(
+            cleaned, pattern: #"(?m)^##\s+.+$"#
         )
-        if byHeading.count >= 2 {
-            chunks = byHeading
-        } else {
-            let byNumber = splitMarkdownChunks(
-                markdown, pattern: #"(?m)^\d+[\.、]\s+\S"#
+        if chunks.count < 2 { chunks = [cleaned] }
+        var fineChunks: [String] = []
+        for chunk in chunks {
+            let subs = splitMarkdownChunks(
+                chunk, pattern: #"(?m)^\d+[\.、]\s+\S"#
             )
-            if byNumber.count >= 2 {
-                chunks = byNumber
+            if subs.count >= 2 {
+                fineChunks.append(contentsOf: subs)
             } else {
-                let byRule = markdown
-                    .components(separatedBy: "\n---")
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-                chunks = byRule.count >= 2 ? byRule : [markdown]
+                fineChunks.append(chunk)
             }
         }
+        if fineChunks.count < 2 {
+            let byRule = cleaned
+                .components(separatedBy: "\n---")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if byRule.count >= 2 { fineChunks = byRule }
+        }
+        chunks = fineChunks
 
         return chunks.enumerated().compactMap { index, raw in
             var body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -683,6 +825,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                     if title.count > 42 {
                         title = String(title.prefix(40)) + "…"
                     }
+                    title = FeedBriefBoard.displayText(title)
                     body = ([title] + lines.dropFirst())
                         .joined(separator: "\n")
                         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -698,7 +841,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                     body = rest
                 }
             }
+            // 标题与胶囊同口径剥标记（** 等装饰符号不许上屏）
+            title = FeedBriefBoard.displayText(title)
             if title.isEmpty { title = fallbackTitle }
+            // 归档/元信息段兜底拦截：标题命中账目关键词的段不成帖
+            if Self.briefingMetaKeywords.contains(where: { title.contains($0) }) {
+                return nil
+            }
             if body.isEmpty { body = title }
             // 列表行只留短摘：过长截到约 4 行量级
             let shortBody = shortenFeedBody(body, limit: 280)
@@ -770,6 +919,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     private static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {
         var result: [BridgeIdea] = []
+        var seenIDs: Set<String> = []
         var currentStatus: IdeaStatus = .pending
         let now = Date().timeIntervalSince1970
         let lines = content.components(separatedBy: .newlines)
@@ -824,11 +974,85 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 }
             }
 
-            // 拆分标题与详情（以「｜」或「 — 」分隔）
-            let splitParts = body.components(separatedBy: "｜")
-            let title = splitParts.first?.trimmingCharacters(in: .whitespaces) ?? body
-            let detail = splitParts.count > 1 ? splitParts.dropFirst().joined(separator: "｜").trimmingCharacters(in: .whitespaces) : ""
+            // v2 行格式（向后兼容旧一行式）：
+            // [日期] #分类键 [emoji] 标题 ｜ 说明 ｜ 标签：短语 ｜ 依据：一句话
+            //   ｜ 依据编号：编号 ｜ 交付物：名（说明）、名2 ｜ 形态：chat|routine|goal
+            // 说明之后全是可选键段；不认的段回填说明。旧行只有标题＋说明，是其子集。
+            let segments = body.components(separatedBy: "｜")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            var titleSegment = segments.first ?? ""
+            var detailParts: [String] = []
+            var cardEmoji: String? = nil
+            var labelOverride: String? = nil
+            var evidence = ""
+            var evidenceRef: String? = nil
+            var deliverables: [BridgeIdeaDeliverable] = []
+            var kind: IdeaKind = .chat
+
+            // 标题段首个令牌若纯由符号/emoji 组成（无字母数字），即卡片自带 emoji
+            if let sp = titleSegment.firstIndex(of: " ") {
+                let token = String(titleSegment[..<sp])
+                let isEmojiToken = !token.isEmpty && token.unicodeScalars.allSatisfy {
+                    !CharacterSet.letters.contains($0)
+                        && !CharacterSet.decimalDigits.contains($0)
+                }
+                if isEmojiToken {
+                    cardEmoji = token
+                    titleSegment = String(titleSegment[titleSegment.index(after: sp)...])
+                        .trimmingCharacters(in: .whitespaces)
+                }
+            }
+            let title = titleSegment
             guard !title.isEmpty else { continue }
+
+            for segment in segments.dropFirst() where !segment.isEmpty {
+                if segment.hasPrefix("标签：") {
+                    labelOverride = String(segment.dropFirst(3))
+                        .trimmingCharacters(in: .whitespaces)
+                } else if segment.hasPrefix("依据编号：") {
+                    evidenceRef = String(segment.dropFirst(5))
+                        .trimmingCharacters(in: .whitespaces)
+                } else if segment.hasPrefix("依据：") {
+                    evidence = String(segment.dropFirst(3))
+                        .trimmingCharacters(in: .whitespaces)
+                } else if segment.hasPrefix("交付物：") {
+                    let listText = String(segment.dropFirst(4))
+                    deliverables = listText.components(separatedBy: "、")
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty }
+                        .map { item in
+                            if let open = item.firstIndex(of: "（"), item.hasSuffix("）") {
+                                let name = String(item[..<open])
+                                    .trimmingCharacters(in: .whitespaces)
+                                let summary = String(item[item.index(after: open)..<item.index(before: item.endIndex)])
+                                    .trimmingCharacters(in: .whitespaces)
+                                return BridgeIdeaDeliverable(name: name, summary: summary)
+                            }
+                            return BridgeIdeaDeliverable(name: item)
+                        }
+                } else if segment.hasPrefix("形态：") {
+                    kind = IdeaKind.from(String(segment.dropFirst(3))
+                        .trimmingCharacters(in: .whitespaces))
+                } else {
+                    detailParts.append(segment)
+                }
+            }
+            let detail = detailParts.joined(separator: "｜")
+
+            // id 唯一性兜底：显式 id 与行号回退 id 会相撞（真实数据：
+            // 存量显式 idea-line-7 与新行回退 idea-line-7），撞车时
+            // 后来者按行号加后缀定版、首 occurrence 保原 id，与清扫侧
+            // 保首口径一致；id 重复会让下游 uniqueKeysWithValues 断言闪退
+            if seenIDs.contains(itemID) {
+                var candidate = "\(itemID)-\(index)"
+                var suffix = 2
+                while seenIDs.contains(candidate) {
+                    candidate = "\(itemID)-\(index)-\(suffix)"
+                    suffix += 1
+                }
+                itemID = candidate
+            }
+            seenIDs.insert(itemID)
 
             result.append(BridgeIdea(
                 id: itemID,
@@ -836,13 +1060,19 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 detail: detail,
                 goalId: nil,
                 createdAt: createdAt,
-                source: .manual,
+                // 带依据段的行判生成卡：依据是生成侧交账字段，手记不产；
+                // 详情页据此出依据节（IdeasView 依据节门 source==.generated）
+                source: evidence.isEmpty ? .manual : .generated,
+                evidence: evidence,
+                evidenceRef: evidenceRef,
                 status: currentStatus,
-                emoji: IdeaEmoji.display(emoji: nil, category: category),
+                emoji: cardEmoji,
                 category: category,
+                deliverables: deliverables,
                 domain: nil,
-                categoryLabel: IdeaCategory.resolve(category)?.title ?? category,
-                kind: .chat
+                categoryLabel: labelOverride
+                    ?? IdeaCategory.resolve(category)?.title ?? category,
+                kind: kind
             ))
         }
         return result
@@ -853,9 +1083,42 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             let f = DateFormatter()
             f.dateFormat = "yyyy-MM-dd"
             let dateStr = f.string(from: Date(timeIntervalSince1970: idea.createdAt))
-            let cat = idea.categoryLabel ?? IdeaCategory.resolve(idea.category)?.title ?? "效率提升"
-            let detailPart = idea.detail.isEmpty ? "" : " ｜ \(idea.detail.replacingOccurrences(of: "\n", with: " "))"
-            return "- [\(dateStr)] #\(cat) \(idea.title)\(detailPart) <!-- id:\(idea.id) -->"
+            // 分类段写键（中文名归一回键）；未知分类原样保留
+            let catToken: String = {
+                if let c = idea.category?.trimmingCharacters(in: .whitespaces), !c.isEmpty {
+                    if IdeaCategory.pickerOptions.contains(where: { $0.key == c }) { return c }
+                    if let opt = IdeaCategory.pickerOptions.first(where: { $0.title == c }) {
+                        return opt.key
+                    }
+                    return c
+                }
+                return "efficiency"
+            }()
+            var row = "- [\(dateStr)] #\(catToken)"
+            if let emoji = idea.emoji?.trimmingCharacters(in: .whitespaces), !emoji.isEmpty {
+                row += " \(emoji)"
+            }
+            row += " \(idea.title)"
+            let flatDetail = idea.detail.replacingOccurrences(of: "\n", with: " ")
+            if !flatDetail.isEmpty { row += " ｜ \(flatDetail)" }
+            // 标签段只在与分类中文名不同（真短语）时写，避免噪声
+            if let label = idea.categoryLabel?.trimmingCharacters(in: .whitespaces),
+               !label.isEmpty,
+               label != IdeaCategory.resolve(catToken)?.title {
+                row += " ｜ 标签：\(label)"
+            }
+            if !idea.evidence.isEmpty { row += " ｜ 依据：\(idea.evidence)" }
+            if let ref = idea.evidenceRef, !ref.isEmpty { row += " ｜ 依据编号：\(ref)" }
+            let named = idea.deliverables.filter { !$0.name.isEmpty }
+            if !named.isEmpty {
+                let listText = named.map { d in
+                    d.summary.isEmpty ? d.name : "\(d.name)（\(d.summary)）"
+                }.joined(separator: "、")
+                row += " ｜ 交付物：\(listText)"
+            }
+            if idea.kind != .chat { row += " ｜ 形态：\(idea.kind.rawValue)" }
+            row += " <!-- id:\(idea.id) -->"
+            return row
         }
 
         let pending = ideas.filter { $0.status == .pending }

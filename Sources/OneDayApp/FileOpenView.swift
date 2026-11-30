@@ -240,23 +240,20 @@ struct FileOpenContent: View {
         } message: {
             Text("只改名字，文件还在原来的文件夹。")
         }
-        .confirmationDialog(
-            "扩展名变了",
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingRenameName != nil },
                 set: { if !$0 { pendingRenameName = nil } }
             ),
-            titleVisibility: .visible
+            title: "扩展名变了，继续改名？",
+            message: "新名字的扩展名和原来不一样，文件类型会跟着变。",
+            actionTitle: "继续改名",
+            isDestructive: false
         ) {
-            Button("继续改名") {
-                if let name = pendingRenameName {
-                    pendingRenameName = nil
-                    Task { await performRename(to: name) }
-                }
+            if let name = pendingRenameName {
+                pendingRenameName = nil
+                Task { await performRename(to: name) }
             }
-            Button("取消", role: .cancel) { pendingRenameName = nil }
-        } message: {
-            Text("新名字的扩展名和原来不一样，文件类型会跟着变。确定要改吗？")
         }
         .task {
             if route == .quickLook, case .ready = phase {

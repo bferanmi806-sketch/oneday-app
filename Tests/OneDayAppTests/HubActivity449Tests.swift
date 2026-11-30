@@ -34,19 +34,33 @@ final class HubActivity449Tests: XCTestCase {
         // 0.51.0 改钉（判读 B3）：计划构建已由 .map 改
         // 命令式 entryRenderItems 构建器（17803bef 简报
         // 5–8 工具活动折行），工具条目过滤仍在计划层
+        // 清扫改钉（2026-11-30 归因亲验）：entryRenderItems
+        // 摘 private；过滤条件随折行机制演进——工具条目折
+        // 为安静活动行（traceGroup）、内联交互卡为例外直
+        // 行，工具卡视图仍不进流（上两断言把守）
         XCTAssertTrue(
-            chat.contains("private func entryRenderItems("),
+            chat.contains("func entryRenderItems("),
             "§449.9：渲染计划须由 entryRenderItems 构建器产出"
         )
         XCTAssertTrue(
             chat.contains(
-                "for entry in entries where entry.toolCard == nil"),
-            "§449.9：渲染计划层应过滤工具条目"
+                "for entry in entries where entry.toolCard == nil || isInlineInteractiveToolCard(entry)"),
+            "§449.9：渲染计划层应过滤工具条目（折安静活动行＋内联交互卡例外）"
         )
     }
 
     func testActivityPhraseSingleSourceWiring() throws {
         let chat = try source("Sources/OneDayApp/ChatView.swift")
+        // 清扫改钉（2026-11-30 归因亲验）：短语派生改经
+        // ChatView.liveToolActivityPhrase 包装单点调 Core
+        // 映射表 capsuleStatusPhrase（原 activityPhrase 改
+        // 名），落点在 ChatView+SendAndOutbox；胶囊接线随
+        // §434 迁 HeaderAndActions（见 CapsuleStatus474 改
+        // 钉）；中枢状态行改读 capsuleActivityPhrase 单读口
+        let sendChat = try source(
+            "Sources/OneDayApp/ChatView+SendAndOutbox.swift")
+        let headerActions = try source(
+            "Sources/OneDayApp/ChatView+HeaderAndActions.swift")
         let hub = try source("Sources/OneDayApp/AgentHubView.swift")
         let state = try source("Sources/OneDayApp/AppState.swift")
         XCTAssertTrue(
@@ -54,8 +68,8 @@ final class HubActivity449Tests: XCTestCase {
             "§449.9：活动短语单源应在 AppState"
         )
         XCTAssertTrue(
-            chat.contains(
-                "ToolCardClassifier.activityPhrase("
+            sendChat.contains(
+                "ToolCardClassifier.capsuleStatusPhrase("
             ),
             "§449.9：短语应由 Core 映射表单点派生"
         )
@@ -63,8 +77,8 @@ final class HubActivity449Tests: XCTestCase {
         // 二行只许工作状态——回落连接状态词的旧钉
         // 随 §474 作废，改钉「只传活动短语单源」
         XCTAssertTrue(
-            chat.contains(
-                "statusWord: appState.liveActivityPhrase,"
+            headerActions.contains(
+                "liveActivityPhrase: activity,"
             ),
             "§474：胶囊第二行只传活动短语单源"
         )
@@ -73,7 +87,7 @@ final class HubActivity449Tests: XCTestCase {
             "§474：胶囊第二行不得回落连接状态词"
         )
         XCTAssertTrue(
-            hub.contains("appState.liveActivityPhrase"),
+            hub.contains("appState.capsuleActivityPhrase"),
             "§449.9：中枢状态行应同读活动短语单源"
         )
     }

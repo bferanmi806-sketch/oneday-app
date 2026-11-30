@@ -649,9 +649,11 @@ final class ReactionFloatingBarTests: XCTestCase {
         )
     }
 
-    /// 病一仲裁钉：抑制开时内部长按/双击选字识别
-    /// 器不许 begin、编辑菜单动作全关；抑制关时
-    /// 逐字回系统默认（选择 sheet 实例口径）
+    /// 病一仲裁钉（清扫改钉，2026-11-30 归因亲验）：
+    /// 门控口径已由产品明文改判（SelectableUIText-
+    /// View 类注）：抑制开时只拒长按（归消息菜单），
+    /// 双击选词/拖柄扩选/编辑菜单放行；抑制关时逐
+    /// 字回系统默认（选择 sheet 实例口径）
     func testSelectionSuppressionArbitration() {
         let view = SelectableUITextView(
             usingTextLayoutManager: true
@@ -665,8 +667,9 @@ final class ReactionFloatingBarTests: XCTestCase {
         XCTAssertFalse(
             view.gestureRecognizerShouldBegin(longPress)
         )
-        XCTAssertFalse(
-            view.gestureRecognizerShouldBegin(doubleTap)
+        XCTAssertTrue(
+            view.gestureRecognizerShouldBegin(doubleTap),
+            "双击选词不在否决之列（现行门控口径）"
         )
         XCTAssertTrue(
             view.gestureRecognizerShouldBegin(singleTap),

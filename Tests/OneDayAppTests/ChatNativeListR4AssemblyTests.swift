@@ -292,8 +292,13 @@ final class ChatNativeListR4AssemblyTests: XCTestCase {
         shellWindow.layoutIfNeeded()
 
         let cv = controller.collectionView
+        // 行寻址按活组织（同 rowPath 口径：单 section
+        // 模式行＝section 0 的 item，清扫改钉 2026-11-30）
+        let lastIndex = rows.count - 1
         let attrs = cv.layoutAttributesForItem(
-            at: IndexPath(item: 0, section: rows.count - 1)
+            at: cv.numberOfSections == 1
+                ? IndexPath(item: lastIndex, section: 0)
+                : IndexPath(item: 0, section: lastIndex)
         )
         let lastFrame = try XCTUnwrap(attrs).frame
         let distance = handle.latestDistance

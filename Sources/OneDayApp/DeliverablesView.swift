@@ -268,27 +268,23 @@ struct DeliverablesView: View {
                     }
                 }
             )
-            .confirmationDialog(
-                "删除「\(pendingDelete?.entry.name ?? "")」？",
+            .confirmAlert(
                 isPresented: Binding(
                     get: { pendingDelete != nil },
                     set: { if !$0 { pendingDelete = nil } }
                 ),
-                titleVisibility: .visible
+                title: "删除「\(pendingDelete?.entry.name ?? "")」？",
+                message: "删除后无法恢复。",
+                actionTitle: "删除"
             ) {
-                Button("删除", role: .destructive) {
-                    // 触感矩阵（规格 §2.3）：删除确认
-                    // 落锤＝impact heavy；删除成功后不
-                    // 再叠 success（同一因果链只震一次）
-                    Haptics.impact(.heavy)
-                    if let item = pendingDelete {
-                        Task { await delete(item) }
-                    }
-                    pendingDelete = nil
+                // 触感矩阵（规格 §2.3）：删除确认
+                // 落锤＝impact heavy；删除成功后不
+                // 再叠 success（同一因果链只震一次）
+                Haptics.impact(.heavy)
+                if let item = pendingDelete {
+                    Task { await delete(item) }
                 }
-                Button("取消", role: .cancel) { pendingDelete = nil }
-            } message: {
-                Text("删除后无法恢复。")
+                pendingDelete = nil
             }
             .sheet(item: $shareItem) { item in
                 FileShareSheet(url: item.url)
@@ -299,18 +295,14 @@ struct DeliverablesView: View {
                     batchDeleteBar
                 }
             }
-            .confirmationDialog(
-                "删除所选 \(selectedPaths.count) 个文件？",
+            .confirmAlert(
                 isPresented: $showBatchDeleteConfirm,
-                titleVisibility: .visible
+                title: "删除所选 \(selectedPaths.count) 个文件？",
+                message: "删除后无法恢复。",
+                actionTitle: "删除"
             ) {
-                Button("删除", role: .destructive) {
-                    Haptics.impact(.heavy)
-                    Task { await batchDeleteSelected() }
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("删除后无法恢复。")
+                Haptics.impact(.heavy)
+                Task { await batchDeleteSelected() }
             }
         }
         .fullscreenPopBridge()

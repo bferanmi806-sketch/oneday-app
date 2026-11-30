@@ -1589,23 +1589,19 @@ struct DevicePermissionsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("设备与权限")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            "删掉服务器上的全部同步副本？",
+        .confirmAlert(
             isPresented: $showDeleteAllConfirm,
-            titleVisibility: .visible
+            title: "删掉服务器上的全部同步副本？",
+            message: "删的是你服务器上的五份副本；手机上的数据、系统权限都不动。删完智能体就查不到这些清单了。",
+            actionTitle: "删除"
         ) {
-            Button("删除全部副本", role: .destructive) {
-                Task {
-                    let ok = await appState.deviceSync
-                        .deleteAllCopies(config: appState.config)
-                    deleteAllNote = ok
-                        ? "已删除。权限还开着的件，下次打开 App 会自动重新同步回来。"
-                        : "没删成，检查服务器连接后再试。"
-                }
+            Task {
+                let ok = await appState.deviceSync
+                    .deleteAllCopies(config: appState.config)
+                deleteAllNote = ok
+                    ? "已删除。权限还开着的件，下次打开 App 会自动重新同步回来。"
+                    : "没删成，检查服务器连接后再试。"
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删的是你服务器上的五份副本；手机上的数据、系统权限都不动。删完智能体就查不到这些清单了。")
         }
         .task {
             controller.refreshPermissions()

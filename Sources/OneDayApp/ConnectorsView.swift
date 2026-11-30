@@ -1180,20 +1180,17 @@ private struct MCPServerDetailView: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .confirmationDialog(
-                "移除「\(currentServer.name)」？",
+            .confirmAlert(
                 isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
+                title: "移除「\(currentServer.name)」？",
+                message: "移除后 Hermes 将不再挂载此 MCP 服务的工具，可随时重新添加。",
+                actionTitle: "移除",
+                isDestructive: false
             ) {
-                Button("确认移除", role: .destructive) {
-                    Task {
-                        let removed = await facade.deleteServer(currentServer, appState: appState)
-                        if removed { dismiss() }
-                    }
+                Task {
+                    let removed = await facade.deleteServer(currentServer, appState: appState)
+                    if removed { dismiss() }
                 }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("移除后 Hermes 将不再挂载此 MCP 服务的工具，可随时重新添加。")
             }
         }
     }

@@ -417,7 +417,14 @@ final class SwipeReplyPanBridgeTests: XCTestCase {
             else { continue }
             allText += text
             if url.lastPathComponent == "ChatView.swift" {
-                chatViewText = text
+                chatViewText += text
+            }
+            // 清扫改钉（2026-11-30 归因亲验）：swipeReplyExcluded
+            // 修饰符随 #37 拆分迁 ChatView+OverlaysAndModifiers，
+            // 锚点搜索面并入该文件（G-07 形态断言不变）
+            if url.lastPathComponent
+                == "ChatView+OverlaysAndModifiers.swift" {
+                chatViewText += text
             }
             if url.lastPathComponent
                 == "SwipeReplyPanBridge.swift" {

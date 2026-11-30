@@ -126,24 +126,23 @@ struct MacHubKanbanView: View {
                 .disabled(newTitle.isEmpty)
             }
         }
-        .confirmationDialog(
-            "删除这张卡片？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDelete != nil },
                 set: { if !$0 { confirmDelete = nil } }
-            )
+            ),
+            title: "删除这张卡片？",
+            message: "删除后无法恢复。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let task = confirmDelete {
-                    Task {
-                        await store.kanbanDelete(
-                            session: session, id: task.id
-                        )
-                    }
+            if let task = confirmDelete {
+                Task {
+                    await store.kanbanDelete(
+                        session: session, id: task.id
+                    )
                 }
-                confirmDelete = nil
             }
-            Button("取消", role: .cancel) { confirmDelete = nil }
+            confirmDelete = nil
         }
     }
 }

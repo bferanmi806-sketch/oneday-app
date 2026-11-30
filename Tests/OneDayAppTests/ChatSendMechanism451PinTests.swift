@@ -146,8 +146,9 @@ final class ChatSendMechanism451PinTests: XCTestCase {
             demoMode: .off
         )
         appState.sessionLedger.designateMainThread(mainThreadID)
+        // 2026-11-30 清扫改钉：sendmech* 已入污染 id 拦截表，改用合规主线前缀
         appState.sessionLedger.setMainServerSessionID(
-            "sendmech-pin-session"
+            "oneday-main-451-pin-session"
         )
         appState.sideChats.setLastThreadID(mainThreadID)
         ledgerStore = appState.runLedger

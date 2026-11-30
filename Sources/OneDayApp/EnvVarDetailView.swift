@@ -96,17 +96,13 @@ struct EnvVarDetailView: View {
                 dismiss()
             }
         }
-        .confirmationDialog(
-            "删除这个环境变量？",
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: "删除这个环境变量？",
+            message: "依赖它的功能会立即失效；变量目录条目仍在，可随时重新设置。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                Task { await deleteVar() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("依赖它的功能会立即失效；变量目录条目仍在，可随时重新设置。")
+            Task { await deleteVar() }
         }
     }
 

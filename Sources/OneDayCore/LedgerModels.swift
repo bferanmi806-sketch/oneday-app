@@ -302,6 +302,11 @@ public struct LedgerItem: Equatable, Identifiable, Sendable {
     /// （含"动态"/"调研"关键词且来源为 bridge/cron 的条目）；
     /// 另：Hermes 标题员/短语员等辅助会话 prompt 泄漏也不进流水。
     public var isInternalSystemTask: Bool {
+        // 定时任务本体即内部系统任务（2026-11-26 定
+        // 版）：不进活动流水，与标题关键词无关
+        if source == .cron {
+            return true
+        }
         if SessionTitleSanitizer.looksLikeInternalPrompt(title) {
             return true
         }

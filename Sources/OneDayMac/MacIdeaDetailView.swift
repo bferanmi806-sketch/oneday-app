@@ -57,16 +57,15 @@ struct MacIdeaDetailView: View {
                 )
             }
         }
-        .confirmationDialog(
-            "删除这个想法？", isPresented: $confirmDelete,
-            titleVisibility: .visible
+        .confirmAlert(
+            isPresented: $confirmDelete,
+            title: "删除这个想法？",
+            message: "只删想法本身；已经转成的任务不会受影响。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                guard let idea else { return }
-                selection = nil
-                Task { await store.delete(session: session, idea: idea) }
-            }
-            Button("取消", role: .cancel) {}
+            guard let idea else { return }
+            selection = nil
+            Task { await store.delete(session: session, idea: idea) }
         }
     }
 

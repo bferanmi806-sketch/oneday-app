@@ -790,9 +790,9 @@ struct HealthCheckView: View {
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
                         }
                         .disabled(pruningCheckpoints)
-                        .alert("确认清理检查点？", isPresented: $showPruneConfirm) {
+                        .alert("清理过期检查点？", isPresented: $showPruneConfirm) {
                             Button("取消", role: .cancel) {}
-                            Button("立即清理", role: .destructive) {
+                            Button("清理", role: .destructive) {
                                 Task { await pruneCheckpoints() }
                             }
                         } message: {

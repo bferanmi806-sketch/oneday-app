@@ -75,7 +75,11 @@ final class StoresSingleSourceStructureTests: XCTestCase {
         return all - shared
     }
 
-    /// 构造点单源：两店各只许 AppState 一处裸构造
+    /// 构造点单源：两店各只许 SessionScope 一处裸
+    /// 构造（清扫改钉，2026-11-30 归因亲验：单例收
+    /// 口已自 AppState 迁 SessionScope 集中持有，
+    /// AppState 只留 shared 访问器转发——单源纪律
+    /// 不变、落点换代）
     func testStoreConstructionOnlyInAppState() throws {
         let files = allSourceFiles()
         XCTAssertGreaterThan(
@@ -97,15 +101,15 @@ final class StoresSingleSourceStructureTests: XCTestCase {
             )
             ideasTotal += ideas
             goalsTotal += goals
-            if url.lastPathComponent == "AppState.swift" {
+            if url.lastPathComponent == "SessionScope.swift" {
                 XCTAssertEqual(
                     ideas, 1,
-                    "AppState 内 IdeasStore 裸构造须恰 1 处"
+                    "SessionScope 内 IdeasStore 裸构造须恰 1 处"
                     + "（单例访问器内，实测 \(ideas)）"
                 )
                 XCTAssertEqual(
                     goals, 1,
-                    "AppState 内 GoalsStore 裸构造须恰 1 处"
+                    "SessionScope 内 GoalsStore 裸构造须恰 1 处"
                     + "（单例访问器内，实测 \(goals)）"
                 )
             } else {
@@ -133,20 +137,34 @@ final class StoresSingleSourceStructureTests: XCTestCase {
         )
     }
 
-    /// AppState 单例形态在场（与 §259 三店同形态）
+    /// 单例形态在场（与 §259 三店同形态）：实例槽与
+    /// 懒建访问器在 SessionScope、AppState 留 shared
+    /// 转发口（清扫改钉，同上归因）
     func testAppStateSingletonFormPresent() throws {
+        let scope = codeLines(
+            try source("Sources/OneDayApp/SessionScope.swift")
+        )
+        for token in [
+            "private var _ideasStore",
+            "func ideasStore()",
+            "private var _goalsStore",
+            "func goalsStore()",
+        ] {
+            XCTAssertTrue(
+                scope.contains(token),
+                "SessionScope 单例形态缺件：\(token)"
+            )
+        }
         let appState = codeLines(
             try source("Sources/OneDayApp/AppState.swift")
         )
         for token in [
-            "private var ideasStoreInstance",
             "func sharedIdeasStore()",
-            "private var goalsStoreInstance",
             "func sharedGoalsStore()",
         ] {
             XCTAssertTrue(
                 appState.contains(token),
-                "AppState 单例形态缺件：\(token)"
+                "AppState shared 转发口缺件：\(token)"
             )
         }
     }

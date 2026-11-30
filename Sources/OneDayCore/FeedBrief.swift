@@ -156,6 +156,34 @@ public enum FeedBriefBoard {
         return doc.brief
     }
 
+    /// 呈现层剥标记（S4）：给用户看的文本先把 Markdown
+    /// 装饰符号剥掉——逐行处理、行数与行序不变：行首
+    /// 标题 `#`、引用 `>` 剥掉，行内粗体 `**` 与代码
+    /// 标记 `` ` `` 去掉，正文与条目原样保留。编辑器
+    /// 以此形态打开与保存：存回的文件仍是技能可读
+    /// 的偏好文档（分段靠空行与条目行、不靠标记）。
+    public static func displayText(_ raw: String) -> String {
+        raw.components(separatedBy: "\n").map { original in
+            var line = original
+            var lead = Substring(line)
+            // 行首引用标记（可多层）
+            while lead.first == ">" {
+                lead = lead.dropFirst()
+                if lead.first == " " { lead = lead.dropFirst() }
+            }
+            // 行首标题标记
+            if lead.first == "#" {
+                while lead.first == "#" { lead = lead.dropFirst() }
+                if lead.first == " " { lead = lead.dropFirst() }
+            }
+            line = String(lead)
+            // 行内标记：粗体与行内代码
+            line = line.replacingOccurrences(of: "**", with: "")
+            line = line.replacingOccurrences(of: "`", with: "")
+            return line
+        }.joined(separator: "\n")
+    }
+
     /// 润色状态极小提示（§459：只许小字如实呈现，
     /// 不许假装已润色）：pending/error 恒出；done
     /// 仅当 text 确为润色稿时出；idle 且原文生效

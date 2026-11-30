@@ -204,7 +204,7 @@ final class AccessibilityPackageTests: XCTestCase {
         let plain = UITraitCollection(userInterfaceStyle: .light)
         assertHex(
             resolvedHex(Palette.inkSecondary, traits: plain),
-            0x646B71, "inkSecondary 默认浅档解析漂移"
+            0x6E6E73, "inkSecondary 默认浅档解析漂移"
         )
         assertHex(
             resolvedHex(Palette.danger, traits: plain),
@@ -222,11 +222,11 @@ final class AccessibilityPackageTests: XCTestCase {
         ])
         assertHex(
             resolvedHex(Palette.inkSecondary, traits: hc),
-            0x43494E, "inkSecondary 高对比变体未生效"
+            0x434347, "inkSecondary 高对比变体未生效"
         )
         for background: UInt32 in [0xF2F2F7, 0xFCFCFC, 0xFFFFFF] {
             let ratio = WCAGContrast.ratio(
-                hexForeground: 0x43494E, hexBackground: background
+                hexForeground: 0x434347, hexBackground: background
             )
             XCTAssertGreaterThanOrEqual(
                 ratio, 7.0,

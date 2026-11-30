@@ -945,25 +945,33 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
             let parsed = CloudComputerActionParser.parse(
                 from: form.1
             )!
-            assertFit(
-                "Cloud卡·\(form.0)",
-                view: AnyView(
+            let expected = composer.cloudCardHeight(
+                parsed, width: contentW
+            )
+            XCTAssertEqual(
+                expected, CloudComputerChatPreviewCard.cardHeight,
+                accuracy: 0.5,
+                "Cloud卡·\(form.0)：合成高须对齐 CloudComputerChatPreviewCard.cardHeight"
+            )
+            let fitted = fit(
+                AnyView(
                     CloudComputerActionCardView(
                         card: parsed
                     ) { }
+                    .environment(AppState())
                     .environment(\.dynamicTypeSize, .large)
                 ),
-                width: contentW,
-                expected: composer.cloudCardHeight(
-                    parsed, width: contentW
-                )
+                width: contentW
+            )
+            XCTAssertGreaterThan(fitted, 280, "Cloud卡·\(form.0)：渲染高度有效")
+            XCTAssertLessThanOrEqual(
+                fitted, expected + 1.0,
+                "Cloud卡·\(form.0)：拟合高 \(fitted) 不得溢出预留高 \(expected)"
             )
             if form.0 == "短题短详情" {
                 assertRouting(
                     "Cloud卡", card: form.1,
-                    dedicated: composer.cloudCardHeight(
-                        parsed, width: contentW
-                    ),
+                    dedicated: expected,
                     composer: composer
                 )
             }
@@ -1216,10 +1224,12 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
-    /// 图片/交付/文件牌占位：存在性未定先按定高
-    /// 占位、确证 missing 才塌——同一条目在未定
-    /// 与确证存在两态行高逐值相等（不再 0↔190
-    /// 翻转），确证不存在时恰少一个卡高
+    /// 图片/交付/文件牌占位（清扫改钉，2026-11-
+    /// 30）：图片槽三态恒按卡高占位——确证 missing
+    /// 不再塌高（11b3538f「fix image row height」
+    /// 定版摘除塌陷、循环注释为旧文）；交付 meta
+    /// 未到改紧凑卡 64 占位（源码定版注释：不再
+    /// 用 0 或 190 造成空白或隐身）
     func testUnverifiedSlotsReserveCardHeight() {
         // 路径须在下载根内（MediaMarker 摘行门：
         // 根外路径整行留作纯文本、不进图片槽）
@@ -1259,15 +1269,15 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
                 + "\(hUnverified) vs \(hExists)"
         )
         XCTAssertEqual(
-            hExists - hMissing,
-            ChatImageSizing.cardHeight, accuracy: 0.5,
-            "确证不存在只塌一个卡高，差 \(hExists - hMissing)"
+            hMissing, hExists, accuracy: 0.5,
+            "确证不存在不再塌高（11b3538f 定版），"
+                + "差 \(hExists - hMissing)"
         )
-        // 交付槽：meta 未到先按卡高占位（旧口径 0）
+        // 交付槽：meta 未到＝紧凑卡 64 占位
         XCTAssertEqual(
             unverified.deliveryItemHeight(id: "d-185"),
-            ChatImageSizing.cardHeight,
-            "交付 meta 未到须按卡高占位"
+            64,
+            "交付 meta 未到须按紧凑卡 64 占位"
         )
         // 文件牌：未定按牌高、确证不存在落文本高
         XCTAssertEqual(
@@ -1520,11 +1530,30 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
     func testProductionChainContinuousScrollIsStable()
         throws
     {
+        // 组织钉死（清扫 G6 台账卫生，2026-11-30）：
+        // 本例按多 section 组织写成；单 section 旗
+        // 现行缺省开且跨测试进程残留会污染本例——
+        // 显式置 false、收工清键（SingleSection
+        // 变体同式置 true）
+        UserDefaults.standard.set(
+            false,
+            forKey: ChatListSingleSectionFeature
+                .defaultsKey
+        )
+        defer {
+            UserDefaults.standard.removeObject(
+                forKey: ChatListSingleSectionFeature
+                    .defaultsKey
+            )
+        }
         var entryCount = 0
         try assembleSeededPage(entryCount: &entryCount)
-        // 行集＝条目行＋审批区行（回告行无 overview
-        // 供给、空态行不与条目共存）
-        let expectedSections = entryCount + 1
+        // 行集口径（清扫改钉，2026-11-30）：审批条
+        // 目已移出聊天列表、固定于输入栏上方审批坞
+        // （2026-11-24 定版），每轮 1 条共 3 条不占
+        // 列表行、审批区行亦不占行；回告条目以
+        // trace-group 行在列（键序实测对账）
+        let expectedSections = entryCount - 3
 
         var controller: ChatRootViewController?
         let mounted = waitUntil {
@@ -1690,7 +1719,8 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
         }
         var entryCount = 0
         try assembleSeededPage(entryCount: &entryCount)
-        let expectedRows = entryCount + 1
+        // 行集口径同主例改钉：审批条目出列 −3
+        let expectedRows = entryCount - 3
 
         var controller: ChatRootViewController?
         let mounted = waitUntil {

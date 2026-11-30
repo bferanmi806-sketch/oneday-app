@@ -69,16 +69,15 @@ struct MacGoalDetailView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "删除这个目标？", isPresented: $confirmDelete,
-            titleVisibility: .visible
+        .confirmAlert(
+            isPresented: $confirmDelete,
+            title: "删除这个目标？",
+            message: "子目标、进展记录与简报会一并删除。挂在这个目标上的点子会解除关联（点子本身保留）。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                guard let goal else { return }
-                selection = nil
-                Task { await store.delete(session: session, goal: goal) }
-            }
-            Button("取消", role: .cancel) {}
+            guard let goal else { return }
+            selection = nil
+            Task { await store.delete(session: session, goal: goal) }
         }
     }
 

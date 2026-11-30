@@ -42,7 +42,9 @@ struct ModelSettingsView: View {
     /// 隐藏网关组待确认（§158）：网关是现行默认通
     /// 道，隐藏前弹后果确认（B6 收编口径）；内置组
     /// 的恢复在本页、隐藏动作在选择面长按
-    @State private var pendingHideGateway = false
+    /// 隐藏网关组后的可撤销通知（287 件六）：5 秒
+    /// 自清，点「撤销」即恢复
+    @State private var gatewayHideUndo = false
     @State private var toast: AppToast?
 
     private static let providersFoldKey = "settings.providers"
@@ -112,6 +114,25 @@ struct ModelSettingsView: View {
         .navigationTitle("模型与服务商")
         .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)
+        .overlay(alignment: .top) {
+            if gatewayHideUndo {
+                FloatingToastView(
+                    message: "已隐藏默认服务商",
+                    actionTitle: "撤销",
+                    onAction: {
+                        appState.restoreProviderGroup(key: "gateway")
+                        gatewayHideUndo = false
+                    },
+                    onDismiss: { gatewayHideUndo = false }
+                )
+                .padding(.top, 8)
+            }
+        }
+        .task(id: gatewayHideUndo) {
+            guard gatewayHideUndo else { return }
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { gatewayHideUndo = false }
+        }
         .onChange(of: store.notice) { _, notice in
             guard let notice else { return }
             let isError =
@@ -131,61 +152,39 @@ struct ModelSettingsView: View {
                 if saved { Task { await store.load(appState: appState) } }
             }
         }
-        .confirmationDialog(
-            "删除服务商？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingDeleteProvider != nil },
                 set: { if !$0 { pendingDeleteProvider = nil } }
             ),
-            titleVisibility: .visible
+            title: "删除服务商？",
+            message: "将从服务端配置里移除这家服务商，它的密钥也会一并删掉；如果有辅助模型或预设还指着它，会先拦下来告诉你。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let entry = pendingDeleteProvider {
-                    Task { await store.deleteProvider(entry, appState: appState) }
-                }
-                pendingDeleteProvider = nil
+            if let entry = pendingDeleteProvider {
+                Task { await store.deleteProvider(entry, appState: appState) }
             }
-            Button("取消", role: .cancel) { pendingDeleteProvider = nil }
-        } message: {
-            Text("将从服务端配置里移除这家服务商，它的密钥也会一并删掉；如果有辅助模型或预设还指着它，会先拦下来告诉你。")
+            pendingDeleteProvider = nil
         }
-        .confirmationDialog(
-            "隐藏默认服务商？",
-            isPresented: $pendingHideGateway,
-            titleVisibility: .visible
-        ) {
-            Button("隐藏服务商", role: .destructive) {
-                appState.hideProviderGroup(key: "gateway")
-                pendingHideGateway = false
-            }
-            Button("取消", role: .cancel) { pendingHideGateway = false }
-        } message: {
-            Text("隐藏后，这个服务商和它的模型不会再出现在模型列表里。之后可以在设置页的「已隐藏的服务商」中恢复。")
-        }
-        .confirmationDialog(
-            "更新模型清单？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingRefresh != nil },
                 set: { if !$0 { pendingRefresh = nil } }
             ),
-            titleVisibility: .visible
+            title: "更新模型清单？",
+            message: pendingRefresh.map { refreshDialogMessage($0) },
+            actionTitle: "更新",
+            isDestructive: false
         ) {
-            Button("更新") {
-                if let pending = pendingRefresh {
-                    Task {
-                        await store.applyRefreshedModels(
-                            entry: pending.entry, models: pending.models,
-                            appState: appState
-                        )
-                    }
-                }
-                pendingRefresh = nil
-            }
-            Button("取消", role: .cancel) { pendingRefresh = nil }
-        } message: {
             if let pending = pendingRefresh {
-                Text(refreshDialogMessage(pending))
+                Task {
+                    await store.applyRefreshedModels(
+                        entry: pending.entry, models: pending.models,
+                        appState: appState
+                    )
+                }
             }
+            pendingRefresh = nil
         }
     }
 
@@ -361,13 +360,14 @@ struct ModelSettingsView: View {
                             isDefaultOwner: gatewayOwnsDefault
                         )
                     }
-                    // 网关组隐藏（§158）：长按行给动作；
-                    // 网关是现行默认通道——点隐藏先弹后
-                    // 果确认（pendingHideGateway 的确认框
-                    // 在 body），不直接落账
+                    // 网关组隐藏（§158）：长按行给动作。
+                    // 287 件六：纯切换摘确认——点按直接
+                    // 隐藏＋可撤销小通知（恢复入口另在设
+                    // 置页「已隐藏的服务商」）
                     .contextMenu {
-                        Button(role: .destructive) {
-                            pendingHideGateway = true
+                        Button {
+                            appState.hideProviderGroup(key: "gateway")
+                            gatewayHideUndo = true
                         } label: {
                             Label("从列表中隐藏", systemImage: "eye.slash")
                         }

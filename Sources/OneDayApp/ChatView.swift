@@ -10927,13 +10927,15 @@ struct ComposerBarLayout: Layout {
         postID: String, threadID: UUID, firstText: String
     ) {
         appState.sessionLedger.clearFeedDiscuss(forThreadID: threadID)
-        // FA-2：种子帖不在桥上，讨论信号短路（不拿本地
-        // id 打桥的 /feed/{id}/signal）
+        // FA-2：种子帖不在工作区里，讨论信号短路（不拿本地
+        // id 去落口味账）
         guard !FeedSeedPosts.isSeed(postID),
               let config = appState.config else { return }
         let note = FeedDiscussSignal.preferenceNote(in: firstText)
         Task {
-            _ = try? await OneDayBridgeClient().sendFeedDiscussSignal(
+            // C4：与各 Store 默认客户端同源——纯原生下信号落
+            // 工作区口味账 taste/signals.md，不再打已退役的老桥端点
+            _ = try? await NativeWorkspaceBridgeClient().sendFeedDiscussSignal(
                 config: config, id: postID, note: note
             )
         }

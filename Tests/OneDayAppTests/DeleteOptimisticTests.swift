@@ -278,7 +278,8 @@ final class DeleteOptimisticTests: XCTestCase {
     // MARK: - 主线保护
 
     func testBeginLeavesMainlineCompletelyUntouched() throws {
-        let mainSID = "oneday-main-optimistic-test"
+        // 夹具 id 不许带 -test 后缀：会被防污染口径判死、钦定写不进（见 SideChatLink.isContaminatedSessionID）
+        let mainSID = "oneday-main-optimistic"
         appState.sessionLedger.setMainServerSessionID(mainSID)
         let thread = try makeThread(sessionID: mainSID)
         appState.sessionLedger.publishVisible([makeSession(id: mainSID)]

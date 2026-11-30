@@ -132,8 +132,13 @@ final class ConnectionSelfCheckStoreTests: XCTestCase {
         XCTAssertEqual(
             credential.reason, "未配置密钥，这一面没探"
         )
-        XCTAssertEqual(row(report, "extApprovals").status, .unprobed)
-        XCTAssertEqual(row(report, "extGrants").status, .unprobed)
+        // 清扫改钉（2026-11-30 归因亲验）：待批/授权两面
+        // 的私有路由（/v1/approvals、/v1/grants）已随纯原
+        // 生模式废除，store 恒喂 404、构建器判 .off（服务
+        // 器未开放）——与密钥在否无关，不再以「未探」呈现；
+        // 密钥面本身的未探口径不变（上三断言把守）
+        XCTAssertEqual(row(report, "extApprovals").status, .off)
+        XCTAssertEqual(row(report, "extGrants").status, .off)
         XCTAssertEqual(row(report, "reachable").status, .warn)
     }
 }

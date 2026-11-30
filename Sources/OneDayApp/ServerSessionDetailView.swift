@@ -64,17 +64,15 @@ struct ServerSessionDetailView: View {
         .navigationTitle(detailTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .confirmationDialog(
-            "删除这条服务端会话？",
+        // 287 件六归一：与抽屉/管理行同一口径；本机
+        // 记录不受影响的区分保留为正文第二句
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: "删除这个旁聊？",
+            message: "这会永久删除聊天及其消息。此操作无法撤销。本机聊天记录不受影响。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                Task { await deleteSession() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后无法恢复；本机聊天记录不受影响。")
+            Task { await deleteSession() }
         }
     }
 

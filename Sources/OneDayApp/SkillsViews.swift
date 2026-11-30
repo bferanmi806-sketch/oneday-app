@@ -138,25 +138,20 @@ struct SkillsView: View {
                 launchAIInstallSideChat(prompt: prompt)
             }
         }
-        .confirmationDialog(
-            confirmDeleteSkill.map { "删除技能「\($0.name)」？" } ?? "删除技能？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDeleteSkill != nil },
                 set: { if !$0 { confirmDeleteSkill = nil } }
             ),
-            titleVisibility: .visible
+            title: confirmDeleteSkill.map { "删除技能「\($0.name)」？" } ?? "删除技能？",
+            message: "删除后 Hermes 将不再加载此技能，可随时在「可安装」中重新安装。",
+            actionTitle: "删除",
+            isDestructive: false
         ) {
-            Button("确认删除", role: .destructive) {
-                if let target = confirmDeleteSkill {
-                    confirmDeleteSkill = nil
-                    Task { await deleteSkill(target) }
-                }
-            }
-            Button("取消", role: .cancel) {
+            if let target = confirmDeleteSkill {
                 confirmDeleteSkill = nil
+                Task { await deleteSkill(target) }
             }
-        } message: {
-            Text("删除后 Hermes 将不再加载此技能，可随时在「可安装」中重新安装。")
         }
         .task {
             await loadAll(forceRefresh: false)
@@ -967,6 +962,9 @@ private struct SkillCategoryDetailView: View {
 
 // MARK: - 技能安装底弹确认卡（32pt 白底大圆角，按 SkillHub 官方协议让 AI 安装）
 
+/// 287 件六例外保留：本面是长内容知情同意（逐条
+/// 列明将执行的操作），系统 .alert 装不下——按定
+/// 版例外保留 sheet 形态，不走统一确认封装
 private struct SkillInstallConsentSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -1244,17 +1242,14 @@ struct SkillDetailView: View {
         .appToast($notice)
         .navigationTitle(skill.name)
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            "删除技能「\(skill.name)」？",
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: "删除技能「\(skill.name)」？",
+            message: "删除后 Hermes 将不再加载此技能，可随时重新安装。",
+            actionTitle: "删除",
+            isDestructive: false
         ) {
-            Button("确认删除", role: .destructive) {
-                Task { await deleteSelf() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("删除后 Hermes 将不再加载此技能，可随时重新安装。")
+            Task { await deleteSelf() }
         }
         .task { await load() }
     }

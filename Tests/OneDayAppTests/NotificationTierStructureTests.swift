@@ -160,7 +160,7 @@ final class NotificationTierStructureTests: XCTestCase {
         )
     }
 
-    /// 任务名截断口径：40 字封顶、空名回落 OneDay
+    /// 任务名截断口径：40 字封顶、空名回落「对话」（89f19e3e 改判，原回落 OneDay）
     @MainActor
     func testTaskNameClipping() {
         let long = String(repeating: "题", count: 60)
@@ -170,7 +170,7 @@ final class NotificationTierStructureTests: XCTestCase {
         )
         XCTAssertEqual(
             RunLiveActivityCenter.clippedTaskName("  "),
-            "OneDay"
+            "对话"
         )
         XCTAssertEqual(
             RunLiveActivityCenter.clippedTaskName(" 短题 "),

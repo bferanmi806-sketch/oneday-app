@@ -39,11 +39,15 @@ final class ChatDepthStructureS373Tests: XCTestCase {
             )
         }
         // 三段各有自有 body（非转发壳）
+        // 清扫改钉（2026-11-30 归因亲验）：同文件再提取两段
+        // ——ChatSlashMentionPaletteSlot 与 ChatStandard-
+        // ComposerRowView 同守 §373 提取形态（独立结构体＋
+        // 自有 body），3→5；提取纪律加强非回退
         XCTAssertEqual(
             bar.components(separatedBy: "var body: some View")
                 .count - 1,
-            3,
-            "§373：三结构体应各有自有 body"
+            5,
+            "§373：底栏文件内结构体应各有自有 body"
         )
     }
 

@@ -142,24 +142,21 @@ struct ApprovalRulesSettingsView: View {
             await grantsStore.load(appState: appState)
             await loadSettingsRegistry()
         }
-        .confirmationDialog(
-            "撤销这条规则？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { revokeTarget != nil },
                 set: { if !$0 { revokeTarget = nil } }
             ),
-            titleVisibility: .visible,
-            presenting: revokeTarget
-        ) { rule in
-            Button("撤销规则", role: .destructive) {
+            title: "撤销这条规则？",
+            message: revokeTarget.map {
+                "撤销后，「\($0.scopeLabel)」的写入会重新逐条等你审批。"
+            },
+            actionTitle: "撤销"
+        ) {
+            if let rule = revokeTarget {
                 Task { await store.revokeRule(rule) }
-                revokeTarget = nil
             }
-            Button("取消", role: .cancel) {
-                revokeTarget = nil
-            }
-        } message: { rule in
-            Text("撤销后，「\(rule.scopeLabel)」的写入会重新逐条等你审批。")
+            revokeTarget = nil
         }
     }
 

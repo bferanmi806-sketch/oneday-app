@@ -258,43 +258,36 @@ struct ServerSessionRow<Content: View>: View {
             Button("取消", role: .cancel) {}
             Button("保存") { commitRename() }
         }
-        .confirmationDialog(
-            "删除这条会话？",
+        // 287 件六归一：普通旁聊走全 App 统一文案；
+        // 合并桶是另一种对象（牵连主线历史、本体不
+        // 在 App 侧处置范围），保留其专属警告正文、
+        // 标题点名合并记录
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: isMergeBucket ? "删除这条合并记录？" : "删除这个旁聊？",
+            message: isMergeBucket
+                ? SideChatLink.mergeBucketWarning
+                : "这会永久删除聊天及其消息。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                // §232：确认即乐观起手，不上 busy 锁、
-                // 不等服务端（协调器后台收口/恢复）
-                onDeleteRequested?(session)
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            // 0.27.0：合并桶的删除确认必须写明牵连
-            // 主线历史（这两条桶的本体不在 App 侧处
-            // 置范围，删除决定权在用户、信息给足）
-            if isMergeBucket {
-                Text(SideChatLink.mergeBucketWarning)
-            } else {
-                Text("「\(title)」删除后不可恢复。")
-            }
+            // §232：确认即乐观起手，不上 busy 锁、
+            // 不等服务端（协调器后台收口/恢复）
+            onDeleteRequested?(session)
         }
-        .confirmationDialog(
-            "归档这条合并记录？",
+        // 287 件六：归档可恢复，确认保留但摘红钮
+        .confirmAlert(
             isPresented: $showBucketArchiveConfirm,
-            titleVisibility: .visible
+            title: "归档这条合并记录？",
+            message: SideChatLink.mergeBucketWarning,
+            actionTitle: "归档",
+            isDestructive: false
         ) {
-            Button("归档", role: .destructive) {
-                perform {
-                    await ServerSessionActions.setArchived(
-                        appState: appState, id: session.id,
-                        archived: true
-                    )
-                }
+            perform {
+                await ServerSessionActions.setArchived(
+                    appState: appState, id: session.id,
+                    archived: true
+                )
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(SideChatLink.mergeBucketWarning)
         }
         .alert(
             "没改成",

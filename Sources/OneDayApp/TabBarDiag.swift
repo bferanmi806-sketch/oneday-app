@@ -727,16 +727,14 @@ struct TabBarDiagView: View {
                 .disabled(payload == nil)
             }
         }
-        .confirmationDialog(
-            "清空全部底栏诊断记录？",
+        .confirmAlert(
             isPresented: $showClearConfirm,
-            titleVisibility: .visible
+            title: "清空全部底栏诊断记录？",
+            message: "只清这台手机上的诊断记录，不影响其它数据。",
+            actionTitle: "清空"
         ) {
-            Button("清空", role: .destructive) {
-                TabBarDiagRecorder.shared.clearAll()
-                refreshTick += 1
-            }
-            Button("取消", role: .cancel) {}
+            TabBarDiagRecorder.shared.clearAll()
+            refreshTick += 1
         }
     }
 

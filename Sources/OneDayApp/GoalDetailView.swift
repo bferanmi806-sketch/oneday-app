@@ -158,23 +158,19 @@ struct GoalDetailView: View {
         .sheet(isPresented: $showEdit) {
             GoalEditView(store: store, goalID: goalID)
         }
-        .confirmationDialog(
-            "删除这个目标？",
+        .confirmAlert(
             isPresented: $showDeleteConfirm,
-            titleVisibility: .visible
+            title: "删除这个目标？",
+            message: "子目标、进展记录与简报会一并删除。挂在这个目标上的点子会解除关联（点子本身保留）。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除目标", role: .destructive) {
-                Task {
-                    if await store.delete(
-                        appState: appState, goalID: goalID
-                    ) {
-                        dismiss()
-                    }
+            Task {
+                if await store.delete(
+                    appState: appState, goalID: goalID
+                ) {
+                    dismiss()
                 }
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("子目标、进展记录与简报会一并删除。挂在这个目标上的点子会解除关联（点子本身保留）。")
         }
     }
 

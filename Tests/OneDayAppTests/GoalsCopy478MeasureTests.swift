@@ -265,8 +265,12 @@ final class GoalsCopy478MeasureTests: XCTestCase {
 
     func testPageTitleInkMatchesLargeTitleTier() {
         let bmp = render(GoalsPageTitle().background(Color.white))
-        // 「目标」两字 largeTitle 粗体墨迹高 ≈40（与
-        // 资源库页题同档）
+        // 「目标」两字 largeTitle 粗体墨迹高（与资源库
+        // 页题同档）。清扫改钉（2026-11-30 归因亲验）：
+        // 字阶源码仍 .largeTitle.weight(.bold) 已核
+        // （GoalsView.GoalsPageTitle）；34pt 粗体汉字墨
+        // 迹几何 ≈29–30pt，原 ≈40 系旧量测口径（疑含
+        // 行框高），按现行渲染实测改钉 29.3±3
         var minY = CGFloat.greatestFiniteMagnitude
         var maxY = -CGFloat.greatestFiniteMagnitude
         var ink = 0
@@ -282,8 +286,8 @@ final class GoalsCopy478MeasureTests: XCTestCase {
         let inkHeight = maxY - minY + 1.0 / 3.0
         print("MEASURE478 page title ink height: \(inkHeight)")
         XCTAssertEqual(
-            inkHeight, 40, accuracy: 4,
-            "页题墨迹高应 ≈40（实测 \(inkHeight)）"
+            inkHeight, 29.3, accuracy: 3,
+            "页题墨迹高应 ≈29.3（largeTitle 34pt 汉字几何，实测 \(inkHeight)）"
         )
     }
 

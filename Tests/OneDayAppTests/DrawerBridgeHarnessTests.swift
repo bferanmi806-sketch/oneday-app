@@ -15,8 +15,7 @@ private struct DrawerBridgeHarness: View {
     var body: some View {
         DrawerContainer(
             selection: $selection,
-            presented: appState.router.drawerPresented,
-            onOpenChannel: { _ in }
+            presented: appState.router.drawerPresented
         ) {
             Text("content替身")
         }

@@ -106,13 +106,19 @@ final class ChatSelectionProtectionAssemblyTests: XCTestCase {
         )
     }
 
+    /// 行寻址按活组织（单 section 模式行＝section 0
+    /// 的 item，清扫改钉 2026-11-30，同 Assembly 口径）
+    private func rowPath(_ index: Int) -> IndexPath {
+        (controller?.collectionView.numberOfSections ?? 0) == 1
+            ? IndexPath(item: index, section: 0)
+            : IndexPath(item: 0, section: index)
+    }
+
     private func hostingCell(
         at index: Int
     ) throws -> ChatNativeHostingCell {
         let cell = controller?.collectionView
-            .cellForItem(
-                at: IndexPath(item: 0, section: index)
-            )
+            .cellForItem(at: rowPath(index))
         return try XCTUnwrap(
             cell as? ChatNativeHostingCell,
             "section \(index) 应有托管 cell"

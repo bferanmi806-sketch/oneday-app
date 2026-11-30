@@ -146,7 +146,9 @@ struct AgentHubView: View {
     /// 隐藏服务商待确认（§449 自顶栏选择面迁入，
     /// §158 口径不变）：点隐藏的组正是服务端当前
     /// 默认所在组时先弹后果确认，确认后才落账
-    @State private var pendingHideGroup: ChatModelGroup?
+    /// 隐藏服务商后的可撤销通知（287 件六）：(组键,
+    /// 组名)；5 秒自清，点「撤销」即恢复该组
+    @State private var hideUndo: (key: String, name: String)?
     /// 头像/名称编辑面（0.36.22 档案菜单两项）
     @State private var showAvatarEditor = false
     @State private var showNameEditor = false
@@ -298,19 +300,16 @@ struct AgentHubView: View {
 
     /// 隐藏请求分流（§158 自 ChatView 顶栏选择面迁
     /// 入、口径逐字不变）：组键取不到不处理；组里
-    /// 带默认标记＝服务端当前默认正走这组——先弹
-    /// 后果确认（pendingHideGroup 的确认框在本面
-    /// sheet 上声明）；其余直接落账隐藏。隐藏全程
-    /// 只动本机呈现账（AppState），服务端与执行链
-    /// 零触碰
+    /// 287 件六：纯切换摘确认——含默认标记的组也直
+    /// 接落账隐藏（旧口径对默认组先弹后果确认），改
+    /// 走可撤销小通知（与审批卡「总是允许」撤销口
+    /// 径同路）。隐藏全程只动本机呈现账（AppState），
+    /// 服务端与执行链零触碰
     private func requestHideProviderGroup(_ group: ChatModelGroup) {
-        guard ProviderGroupVisibility.groupKey(for: group) != nil
+        guard let key = ProviderGroupVisibility.groupKey(for: group)
         else { return }
-        if ProviderGroupVisibility.containsDefault(group) {
-            pendingHideGroup = group
-        } else {
-            commitHideProviderGroup(group)
-        }
+        commitHideProviderGroup(group)
+        hideUndo = (key: key, name: group.title)
     }
 
     private func commitHideProviderGroup(_ group: ChatModelGroup) {
@@ -373,25 +372,26 @@ struct AgentHubView: View {
                         requestHideProviderGroup(group)
                     }
                 )
-                .confirmationDialog(
-                    "隐藏默认服务商？",
-                    isPresented: Binding(
-                        get: { pendingHideGroup != nil },
-                        set: { if !$0 { pendingHideGroup = nil } }
-                    ),
-                    titleVisibility: .visible
-                ) {
-                    Button("隐藏服务商", role: .destructive) {
-                        if let group = pendingHideGroup {
-                            commitHideProviderGroup(group)
-                        }
-                        pendingHideGroup = nil
+                .overlay(alignment: .top) {
+                    if let undo = hideUndo {
+                        FloatingToastView(
+                            message: "已隐藏「\(undo.name)」",
+                            actionTitle: "撤销",
+                            onAction: {
+                                appState.restoreProviderGroup(
+                                    key: undo.key
+                                )
+                                hideUndo = nil
+                            },
+                            onDismiss: { hideUndo = nil }
+                        )
+                        .padding(.top, 8)
                     }
-                    Button("取消", role: .cancel) {
-                        pendingHideGroup = nil
-                    }
-                } message: {
-                    Text("隐藏这家，服务端的新对话默认也会随之改走默认服务商。当前已经打开的对话不受影响。")
+                }
+                .task(id: hideUndo?.key) {
+                    guard hideUndo != nil else { return }
+                    try? await Task.sleep(for: .seconds(5))
+                    if !Task.isCancelled { hideUndo = nil }
                 }
             }
         }

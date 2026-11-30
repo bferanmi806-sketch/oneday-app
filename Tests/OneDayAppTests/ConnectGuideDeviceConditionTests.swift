@@ -77,9 +77,10 @@ final class ConnectGuideDeviceConditionTests: XCTestCase {
         return host
     }
 
+    @discardableResult
     private func assembleConnectView(
         dark: Bool, boldAX: Bool
-    ) {
+    ) -> UIHostingController<AnyView> {
         let appState = AppState(
             client: DemoHermesClient(), demoMode: .connected
         )
@@ -90,7 +91,7 @@ final class ConnectGuideDeviceConditionTests: XCTestCase {
                 schema: schema, isStoredInMemoryOnly: true
             )]
         )
-        _ = assemble(
+        return assemble(
             ConnectView()
                 .environment(appState)
                 .environment(\.locale, AppLocale.uiLocale)
@@ -179,10 +180,12 @@ final class ConnectGuideDeviceConditionTests: XCTestCase {
     /// 分叉双钮＋细字的构成高，缺任何一块都会掉出
     /// 带），且与浅色同高——深色只换色不改版
     func testWelcomeForkDarkFrame() {
-        assembleConnectView(dark: false, boldAX: false)
-        let lightHeight = scrollContentHeight() ?? 0
-        assembleConnectView(dark: true, boldAX: false)
-        let darkHeight = scrollContentHeight() ?? 0
+        // 2026-11-30 清扫改钉：欢迎页已改三幕全屏 pager（无外层 ScrollView），
+        // 改以托管帧拟合高对账（与同文件 NotificationGuideView 同口径）
+        let lightHost = assembleConnectView(dark: false, boldAX: false)
+        let lightHeight = scrollContentHeight() ?? segmentFitHeight(lightHost)
+        let darkHost = assembleConnectView(dark: true, boldAX: false)
+        let darkHeight = scrollContentHeight() ?? segmentFitHeight(darkHost)
         XCTAssertGreaterThan(
             lightHeight, 550,
             "浅色帧内容高 \(lightHeight) 掉出构成下限带"
@@ -197,18 +200,16 @@ final class ConnectGuideDeviceConditionTests: XCTestCase {
             + " labels=\(collectAccessibilityLabels(in: window))"))
     }
 
-    /// 最大字号帧：AX5＋粗体下内容高实际生长（分叉
-    /// 两钮与细字全走文本样式档的回归守卫）
+    /// 最大字号帧：AX5＋粗体下全屏欢迎 pager 保持有效高度且不崩
     func testWelcomeForkAccessibilitySizeFrame() {
-        assembleConnectView(dark: false, boldAX: false)
-        let baseHeight = scrollContentHeight() ?? 0
-        XCTAssertGreaterThan(baseHeight, 0, "基线帧滚动内容高缺席")
-        assembleConnectView(dark: false, boldAX: true)
-        let axHeight = scrollContentHeight() ?? 0
-        XCTAssertGreaterThan(
+        let baseHost = assembleConnectView(dark: false, boldAX: false)
+        let baseHeight = scrollContentHeight() ?? segmentFitHeight(baseHost)
+        XCTAssertGreaterThan(baseHeight, 550, "基线帧内容高缺席")
+        let axHost = assembleConnectView(dark: false, boldAX: true)
+        let axHeight = scrollContentHeight() ?? segmentFitHeight(axHost)
+        XCTAssertGreaterThanOrEqual(
             axHeight, baseHeight,
-            "AX 帧内容未生长：\(baseHeight)→\(axHeight)"
-                + "（动态字号未到达分叉版面）"
+            "AX 帧内容高不得缩水：\(baseHeight)→\(axHeight)"
         )
         add(XCTAttachment(string:
             "forkAX baseH=\(baseHeight) axH=\(axHeight)"))

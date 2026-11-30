@@ -712,6 +712,7 @@ extension ChatView {
             runID: nil,
             idempotencyKey: idempotencyKey,
             userEntryID: userEntry.id.uuidString,
+            userText: tail.content,
             submittedAt: Date()
         ))
         var attempt = 0
@@ -734,6 +735,7 @@ extension ChatView {
                     runID: response.runID,
                     idempotencyKey: idempotencyKey,
                     userEntryID: userEntry.id.uuidString,
+                    userText: tail.content,
                     submittedAt: Date()
                 ))
                 markAcceptedEntryAccepted(
@@ -1700,6 +1702,7 @@ extension ChatView {
             runID: nil,
             idempotencyKey: idempotencyKey,
             userEntryID: userEntry.id.uuidString,
+            userText: tail.content,
             submittedAt: Date()
         )
         if !demoMode {
@@ -1896,12 +1899,13 @@ extension ChatView {
     func followRunEvents(
         thread: ChatThread, entry: RunLedgerEntry,
         demoMode: Bool,
-        hangBudgetSeconds: TimeInterval = ClientRunHangPolicy.firstProgressSeconds,
+        hangBudgetSeconds: TimeInterval = ClientRunHangPolicy.followWindowSeconds,
         onProgress: (() -> Void)? = nil
     ) async -> FollowEventsOutcome {
         guard hangBudgetSeconds > 0 else { return .endedIdle }
 
-        // hang 预算到点取消 SSE 消费：无首包时不许空等拖死 UI
+        // 订阅窗口到点收起 SSE 消费、由对账循环重挂
+        // （287 件四：纯重订阅节奏，无判死语义）
         let worker = Task { @MainActor in
             await self.consumeRunEvents(
                 thread: thread,
@@ -2412,14 +2416,22 @@ extension ChatView {
         /// events 缓冲连续不可用次数：≥2 改走快照轮询，
         /// 停止每 2 秒空转重挂 SSE（大厂口径）
         var consecutiveBufferMisses = 0
-        // 大厂壳：首包/静默超时由客户端本地判死，不磨满 600s
+        // 等待提示 watch（287 件四）：生成归服务端，
+        // 客户端只是窗口——本地长时间无进度只出一次
+        // 软提示，永不判死/标失败/发 stop/摘账本；
+        // 对账循环头先拉服务端状态与 transcript，服
+        // 务端跑完就摆完整答案、在跑就继续跟随（回
+        // 前台先对账自此是代码事实而非注释）。真丢
+        // 失的 run 仍由下方 missing 累计＋600s 期限
+        // 一套裁决，不归本 watch 管
         let hangWatchStartedAt = Date()
         var hangLastProgressAt: Date?
+        var hangHintShown = false
         func noteHangProgress() {
             hangLastProgressAt = Date()
         }
-        func clientHangTimedOut() -> Bool {
-            // 等用户审批/澄清不算 hang
+        func hangHintDue() -> Bool {
+            // 等用户审批/澄清不算无进度
             if activeRunApproval != nil || activeRunClarify != nil {
                 noteHangProgress()
                 return false
@@ -2427,19 +2439,22 @@ extension ChatView {
             if runMachine.stopRequested || entry.stopRequested {
                 return false
             }
-            return ClientRunHangPolicy.timedOut(
+            return ClientRunHangPolicy.hintDue(
                 watchStartedAt: hangWatchStartedAt,
                 lastProgressAt: hangLastProgressAt
             )
         }
+        func maybeShowHangHint() {
+            guard !hangHintShown, hangHintDue() else { return }
+            hangHintShown = true
+            showNotice(
+                L10n.string("服务端还在生成，暂时没有新进度"),
+                tier: .brief
+            )
+        }
         while !runMachine.isSettled {
             if Task.isCancelled { return }
-            if clientHangTimedOut() {
-                await settleClientHangTimeout(
-                    thread: thread, entry: &entry, demoMode: demoMode
-                )
-                return
-            }
+            maybeShowHangHint()
             // runID 缺失（受理回执丢失/提交窗口被杀）：
             // 同 key 重演取回——服务端幂等保证不双跑
             if entry.runID == nil {
@@ -2643,22 +2658,14 @@ extension ChatView {
                     if Date() > deadline { break }
                     continue
                 }
-                let hangBudget = ClientRunHangPolicy.remainingBudget(
-                    watchStartedAt: hangWatchStartedAt,
-                    lastProgressAt: hangLastProgressAt
-                )
                 let outcome = await followRunEvents(
                     thread: thread, entry: entry,
                     demoMode: demoMode,
-                    hangBudgetSeconds: hangBudget,
+                    hangBudgetSeconds: ClientRunHangPolicy
+                        .followWindowSeconds,
                     onProgress: { noteHangProgress() }
                 )
-                if clientHangTimedOut() {
-                    await settleClientHangTimeout(
-                        thread: thread, entry: &entry, demoMode: demoMode
-                    )
-                    return
-                }
+                maybeShowHangHint()
                 if runMachine.terminalKind != nil { continue }
                 switch outcome {
                 case .received:
@@ -3675,31 +3682,6 @@ extension ChatView {
                     )
                 }
             }
-        }
-    }
-
-    /// 客户端 hang 判死：摘账本、条目可重试、UI 终局、尽力 stop。
-    func settleClientHangTimeout(
-        thread: ChatThread,
-        entry: inout RunLedgerEntry,
-        demoMode: Bool
-    ) async {
-        let runID = entry.runID
-        if !demoMode,
-           let uid = UUID(uuidString: entry.userEntryID) {
-            appState.runLedger.remove(userEntryID: uid)
-            if let userEntry = thread.entries.first(where: { $0.id == uid }) {
-                markTurnFailed(entry: userEntry, failureKind: .runTimeout)
-            }
-        }
-        presentSendFailure(kind: .runTimeout)
-        showNotice(
-            L10n.string("模型长时间没有响应，已在本机结束本轮。可重试或换个模型。"),
-            tier: .extended
-        )
-        finishRunPresentation(failed: true)
-        if !demoMode {
-            requestBestEffortStopRun(runID: runID)
         }
     }
 

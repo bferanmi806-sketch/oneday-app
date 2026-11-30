@@ -89,23 +89,19 @@ struct WebhooksView: View {
                 await store.create(ops: ops, input: input)
             }
         }
-        .confirmationDialog(
-            "删除订阅「\(pendingDelete?.name ?? "")」？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingDelete != nil },
                 set: { if !$0 { pendingDelete = nil } }
             ),
-            titleVisibility: .visible
+            title: "删除订阅「\(pendingDelete?.name ?? "")」？",
+            message: "删掉后这个地址立刻失效，外面的系统再打进来会被拒。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let route = pendingDelete {
-                    Task { await store.delete(ops: ops, name: route.name) }
-                }
-                pendingDelete = nil
+            if let route = pendingDelete {
+                Task { await store.delete(ops: ops, name: route.name) }
             }
-            Button("取消", role: .cancel) { pendingDelete = nil }
-        } message: {
-            Text("删掉后这个地址立刻失效，外面的系统再打进来会被拒。")
+            pendingDelete = nil
         }
     }
 
