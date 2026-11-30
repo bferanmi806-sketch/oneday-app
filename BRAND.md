@@ -4,6 +4,24 @@ OneDay 的源代码按仓库根目录 [`LICENSE`](LICENSE) 授权。本文件单
 
 Copyright (c) OneDay contributors. All rights reserved for brand assets described here, to the extent the law protects these works.
 
+## 品牌故事
+
+**有天，就是这一天。**（One Day is Today.）
+
+「有天我会把那本书写完。」「有天我要去看看海。」「有天，等我不忙了……」
+
+每个人心里都攒着一串「有天」。它是最温柔的许诺，也是最体面的拖延——日子一天天过，那个「有天」永远不在日历上。
+
+OneDay 就是为这句话造的。我们不信「有天」该是一个遥遥无期的将来：它可以是今天——今天写下第一页，今天订下那张票，今天把拖了三年的事开个头。OneDay 做你的个人助手：记得你说过的每一句「有天我会」，在合适的时候把它递回你手边，陪你把它过成一句「今天，我做了」。
+
+一句话版：你随口说过的每一句「有天我会」，OneDay 都记得——它陪你把「有天」，过成「这一天」。
+
+## 品牌标记与 App 图标（2026-12-01 定版）
+
+- **App 图标定版**：蓝色几何环标——蓝底（#0052D9）圆角方形，白色的粗环留一个缺口，缺口右上方一枚圆点。标记本体见 [`docs/reference/oneday-mark.svg`](docs/reference/oneday-mark.svg)（该文件为蓝标透明底版，图标呈现为其反白版），成品位于 `App/Resources/Assets.xcassets/AppIcon.appiconset`。
+- **寓意**：环没有合拢，像一句没说完的「有天……」；缺口旁那一点，是落下的句号——就是这一天。图标与品牌故事同源。
+- 一日伴与 IP 熊是**角色资产**（头像、空态、贴纸、插画），**不作 App 图标**；此前「IP 熊当图标」的口径（2026-11-29）就此作废。
+
 ## 一日伴（Day Companion）
 
 「一日伴」是 OneDay 的主视觉角色（口语可称「大宝」）。本声明保护的是角色本身，不限于某一文件：造型、面部与表情、胸口日轮标记、程序化渲染外观、以及据此衍生的插画、位图、动画与简化剪影。
@@ -24,7 +42,7 @@ Copyright (c) OneDay contributors. All rights reserved for brand assets describe
 | OneDay 几何标记 | [`docs/reference/oneday-mark.svg`](docs/reference/oneday-mark.svg) |
 | App Icon（现网） | [`App/Resources/Assets.xcassets/AppIcon.appiconset`](App/Resources/Assets.xcassets/AppIcon.appiconset) |
 
-在本文件中，“brand assets” 指一日伴角色、上表资产，以及后续以一日伴为主角的空态图、加载图、通知贴纸与 App Icon 简化版。
+在本文件中，“brand assets” 指一日伴角色、上表资产、蓝色几何环标（App 图标），以及后续以一日伴为主角的空态图、加载图与通知贴纸。
 
 ## 不是品牌资产
 
