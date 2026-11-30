@@ -24,7 +24,7 @@ The product face is **一日伴 (Day Companion)** — felt character, sun disk o
   <img src="docs/shots/04-overview.png" width="250" alt="Overview">
 </p>
 
-<sub>Screenshots from an earlier release; re-shot pending for brand onboarding.</sub>
+<sub>Screenshots from 0.51.x — brand welcome, 日轮 chat, hub, goals, settings.</sub>
 
 ## Features
 

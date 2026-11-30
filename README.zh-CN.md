@@ -24,7 +24,7 @@
   <img src="docs/shots/04-overview.png" width="250" alt="总览">
 </p>
 
-<sub>截图来自较早版本；品牌引导与一日伴界面重拍中。</sub>
+<sub>截图为 0.51.x：品牌欢迎、日轮对话、中枢、目标、设置。</sub>
 
 ## 能力
 

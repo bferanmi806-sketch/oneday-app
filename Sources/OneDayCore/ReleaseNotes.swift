@@ -23,6 +23,12 @@ public struct ReleaseNoteEntry: Equatable, Sendable, Identifiable {
 public enum ReleaseNotes {
     /// 全部条目（新 → 旧）
     public static let entries: [ReleaseNoteEntry] = [
+        ReleaseNoteEntry(version: "0.51.2", highlights: [
+            "一日伴品牌引导与暖色登录连续画风",
+            "默认聊天主题「一日伴日轮」；陪聊向 AI 自反应",
+            "设置内快速部署配置包（hermes-kit-cn-v3.5）",
+            "文档：双语 README、入门与部署说明",
+        ]),
         ReleaseNoteEntry(version: "0.50.98", highlights: [
             "聊天列表换引擎收官：消息按变化增量更新，长会话滑动与落定更跟手",
             "发送与落定结清拆拍，停滚后内容追平更快",
