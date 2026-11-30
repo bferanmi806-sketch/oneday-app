@@ -33,11 +33,13 @@ enum StarterSuggestionsAssembly {
 
         let cronStore = appState.sharedCronStore()
         let libraryStore = appState.sharedLibraryListStore()
+        let goalsStore = appState.sharedGoalsStore()
         let sessions = appState.sessionLedger.visibleSessions
         let liveApprovals = appState.hubLiveToolApprovals
 
         let anyReady = cronStore.hasLoaded
             || libraryStore.deliverables != nil
+            || goalsStore.loadState == .ready
             || !sessions.isEmpty
             || !liveApprovals.isEmpty
             || explorationSeed > 0
@@ -48,6 +50,26 @@ enum StarterSuggestionsAssembly {
                 impressionCounts: impressions,
                 explorationSeed: explorationSeed
             )
+        }
+
+        // 0) 真实目标/看板信号（卡住目标 > 进行中目标）
+        let activeGoals = goalsStore.goals.filter { $0.status == .active }
+        let blockedGoalItem = activeGoals.first { goal in
+            goal.activity?.state == .blocked || (goal.activity?.failedCount ?? 0) > 0
+        }
+        let blockedGoal = blockedGoalItem.map { goal in
+            StarterContext.BlockedGoal(
+                id: goal.id,
+                title: goal.title,
+                token: goal.entriesFingerprint ?? String(Int(goal.updatedAt))
+            )
+        }
+        let activeGoalItem = activeGoals
+            .filter { $0.id != blockedGoalItem?.id }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .first
+        let activeGoal = activeGoalItem.map { goal in
+            StarterContext.ActiveGoal(id: goal.id, title: goal.title)
         }
 
         // 1) 待审批（实时在途工具审批）
@@ -110,8 +132,8 @@ enum StarterSuggestionsAssembly {
         return StarterContext(
             pendingApprovals: pendingApprovals,
             failedCronJob: failedContext,
-            blockedGoal: nil,
-            activeGoal: nil,
+            blockedGoal: blockedGoal,
+            activeGoal: activeGoal,
             upcomingCronCount: upcomingCount,
             recentSessions: Array(recentSessions.prefix(4)),
             hour: calendar.component(.hour, from: now),
