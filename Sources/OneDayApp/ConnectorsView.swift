@@ -3,6 +3,7 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 import UIKit
+import WebKit
 
 /// 连接器页（像素级对标大厂标准）：
 /// - 顶部白色圆角搜索栏 + 两段式大药丸切换「可连接 ｜ 已连接」；
@@ -1068,7 +1069,7 @@ private struct MCPServerDetailView: View {
                                             .foregroundStyle(Palette.danger)
                                     } else {
                                         ProgressView().controlSize(.small)
-                                        Text("等待授权确认中…若网页显示 Authorization received，关闭即可")
+                                        Text("正在等待授权确认，完成后会自动返回…")
                                             .font(.subheadline.weight(.medium))
                                             .foregroundStyle(Palette.ink)
                                     }
@@ -1224,13 +1225,16 @@ private struct MCPServerDetailView: View {
                     silent: true
                 )
                 await MainActor.run {
-                    if facade.oauthFlows[name]?.isSuccess == true {
+                    if facade.oauthFlows[name]?.isTerminal == true {
                         ConnectorWebAuthSession.shared.cancelActive()
                     }
                 }
             }
         }
-        await ConnectorWebAuthSession.shared.present(url: authURL)
+        await ConnectorWebAuthSession.shared.present(
+            url: authURL,
+            title: "连接 \(ConnectorBrandStyle.displayName(for: name))"
+        )
         _ = await facade.settleOAuthAfterBrowserDismiss(
             serverName: name,
             flowID: flowID,
@@ -1762,15 +1766,27 @@ private struct MCPCatalogInstallSheet: View {
         }
         await facade.loadServers(appState: appState)
 
+        let testResult = facade.testResults[targetName]
+        let isInstalled = facade.servers.contains(where: {
+            $0.name.lowercased() == targetName.lowercased()
+        })
+        let trulyConnected = isInstalled && (testResult?.succeeded == true)
+
         isConnecting = false
         statusMessage = nil
-        if facade.servers.contains(where: {
-            $0.name.lowercased() == targetName.lowercased()
-        }) {
+        if trulyConnected {
             Haptics.success()
             dismiss()
         } else {
-            presentError("\(displayName) 安装未成功，请稍后重试。")
+            if existingServer == nil && isInstalled {
+                _ = await facade.deleteServer(
+                    name: targetName, appState: appState, silent: true
+                )
+            }
+            presentError(
+                testResult?.displayMessage
+                    ?? "\(displayName) 连通性测试未通过，请检查服务器网络后重试。"
+            )
         }
     }
 
@@ -1895,7 +1911,7 @@ private struct MCPCatalogInstallSheet: View {
         if let authURL = await facade.startOAuth(
             serverName: targetName, appState: appState, silent: true
         ) {
-            statusMessage = "请在弹出的 \(displayName) 页面完成授权；若看到 Authorization received，关闭该页即可返回。"
+            statusMessage = "请在授权页完成 \(displayName) 登录，完成后会自动返回…"
             let flowID = facade.oauthFlows[targetName]?.flowID
 
             if let flowID {
@@ -1908,14 +1924,17 @@ private struct MCPCatalogInstallSheet: View {
                         silent: true
                     )
                     await MainActor.run {
-                        if facade.oauthFlows[targetName]?.isSuccess == true {
+                        if facade.oauthFlows[targetName]?.isTerminal == true {
                             ConnectorWebAuthSession.shared.cancelActive()
                         }
                     }
                 }
             }
 
-            await ConnectorWebAuthSession.shared.present(url: authURL)
+            await ConnectorWebAuthSession.shared.present(
+                url: authURL,
+                title: "连接 \(displayName)"
+            )
 
             statusMessage = "正在确认 \(displayName) 授权结果…"
             let succeeded = await facade.settleOAuthAfterBrowserDismiss(
@@ -1943,7 +1962,7 @@ private struct MCPCatalogInstallSheet: View {
                 }
                 presentError(
                     rawErr
-                        ?? "还没确认到 \(displayName) 已连接。若网页已显示 Authorization received，请关闭后下拉刷新连接器再看；不要重复点连接。"
+                        ?? "还没确认到 \(displayName) 已连接，请下拉刷新连接器列表查看，或稍后重试。"
                 )
             }
             return
@@ -1971,12 +1990,14 @@ private struct MCPCatalogInstallSheet: View {
     }
 }
 
-// MARK: - 苹果原生应用内 OAuth 授权会话（ASWebAuthenticationSession）
+// MARK: - 原生应用内 OAuth 授权会话（拦截 Hermes 回调零闪屏自动收起 + 一键切 Safari 兜底）
 
 @MainActor
 private final class ConnectorWebAuthSession: NSObject, ASWebAuthenticationPresentationContextProviding {
     static let shared = ConnectorWebAuthSession()
     private var activeSession: ASWebAuthenticationSession?
+    private weak var activeWebNav: UINavigationController?
+    private var pendingResume: (() -> Void)?
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -1989,12 +2010,75 @@ private final class ConnectorWebAuthSession: NSObject, ASWebAuthenticationPresen
         return ASPresentationAnchor()
     }
 
+    private func topMostViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let root = scenes.flatMap(\.windows).first(where: { $0.isKeyWindow })?.rootViewController
+            ?? scenes.first?.windows.first?.rootViewController
+        var current = root
+        while let presented = current?.presentedViewController {
+            current = presented
+        }
+        return current
+    }
+
     func cancelActive() {
         activeSession?.cancel()
         activeSession = nil
+        if let nav = activeWebNav {
+            activeWebNav = nil
+            let resume = pendingResume
+            pendingResume = nil
+            nav.dismiss(animated: true) {
+                resume?()
+            }
+        } else if let resume = pendingResume {
+            pendingResume = nil
+            resume()
+        }
     }
 
-    func present(url: URL) async {
+    /// 默认用应用内原生 Web 授权页：在 Hermes `/api/mcp/oauth/callback/` 抵达瞬间
+    /// 立即遮罩并自动关闭，彻底消除裸 HTML `Authorization received` 停留；
+    /// 右上角提供「Safari」一键切换（兼容 Google/Apple SSO 与 Passkey）。
+    func present(url: URL, title: String = "安全授权") async {
+        guard let hostVC = topMostViewController() else {
+            await presentInSystemSafari(url: url)
+            return
+        }
+        var handoffToSafariURL: URL?
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var resumed = false
+            let finishOnce: () -> Void = { [weak self] in
+                guard !resumed else { return }
+                resumed = true
+                self?.pendingResume = nil
+                self?.activeWebNav = nil
+                continuation.resume()
+            }
+            self.pendingResume = finishOnce
+
+            let webVC = ConnectorOAuthWebViewController(
+                initialURL: url,
+                titleText: title,
+                onRequestSafariHandoff: { currentURL in
+                    handoffToSafariURL = currentURL
+                },
+                onDismissed: {
+                    finishOnce()
+                }
+            )
+            let nav = UINavigationController(rootViewController: webVC)
+            nav.modalPresentationStyle = .pageSheet
+            nav.presentationController?.delegate = webVC
+            self.activeWebNav = nav
+            hostVC.present(nav, animated: true)
+        }
+        if let safariURL = handoffToSafariURL {
+            await presentInSystemSafari(url: safariURL)
+        }
+    }
+
+    private func presentInSystemSafari(url: URL) async {
         await withCheckedContinuation { continuation in
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { [weak self] _, _ in
                 Task { @MainActor in
@@ -2010,6 +2094,247 @@ private final class ConnectorWebAuthSession: NSObject, ASWebAuthenticationPresen
                 continuation.resume()
             }
         }
+    }
+}
+
+@MainActor
+private final class ConnectorOAuthWebViewController: UIViewController,
+    WKNavigationDelegate,
+    WKUIDelegate,
+    UIAdaptivePresentationControllerDelegate
+{
+    private let initialURL: URL
+    private let titleText: String
+    private let onRequestSafariHandoff: (URL) -> Void
+    private let onDismissed: () -> Void
+
+    private var webView: WKWebView!
+    private let progressBar = UIProgressView(progressViewStyle: .bar)
+    private let ssoHintBanner = UIView()
+    private let completingOverlay = UIView()
+    private var progressObservation: NSKeyValueObservation?
+    private var isCompletingCallback = false
+    private var hasNotifiedDismiss = false
+
+    init(
+        initialURL: URL,
+        titleText: String,
+        onRequestSafariHandoff: @escaping (URL) -> Void,
+        onDismissed: @escaping () -> Void
+    ) {
+        self.initialURL = initialURL
+        self.titleText = titleText
+        self.onRequestSafariHandoff = onRequestSafariHandoff
+        self.onDismissed = onDismissed
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        navigationItem.title = titleText
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: "关闭", style: .plain, target: self, action: #selector(handleClose)
+        )
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: "Safari", style: .plain, target: self, action: #selector(handleSwitchToSafari)
+        )
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        let wv = WKWebView(frame: .zero, configuration: config)
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        wv.allowsBackForwardNavigationGestures = true
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        self.webView = wv
+
+        view.addSubview(wv)
+        setupProgressBar()
+        setupSSOHintBanner()
+        setupCompletingOverlay()
+
+        NSLayoutConstraint.activate([
+            wv.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            wv.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            wv.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+
+        progressObservation = wv.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let p = Float(view.estimatedProgress)
+                self.progressBar.setProgress(p, animated: true)
+                self.progressBar.isHidden = p >= 1.0
+            }
+        }
+
+        wv.load(URLRequest(url: initialURL))
+    }
+
+    private func setupProgressBar() {
+        progressBar.translatesAutoresizingMaskIntoConstraints = false
+        progressBar.trackTintColor = .clear
+        view.addSubview(progressBar)
+        NSLayoutConstraint.activate([
+            progressBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            progressBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            progressBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            progressBar.heightAnchor.constraint(equalToConstant: 2),
+        ])
+    }
+
+    private func setupSSOHintBanner() {
+        ssoHintBanner.translatesAutoresizingMaskIntoConstraints = false
+        ssoHintBanner.backgroundColor = .secondarySystemBackground
+        ssoHintBanner.isHidden = true
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.text = "如遇 Google / Apple 登录受限，请点右上角「Safari」继续"
+        label.font = .preferredFont(forTextStyle: .caption1)
+        label.textColor = .secondaryLabel
+        label.textAlignment = .center
+        label.numberOfLines = 2
+        ssoHintBanner.addSubview(label)
+        view.addSubview(ssoHintBanner)
+        NSLayoutConstraint.activate([
+            ssoHintBanner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            ssoHintBanner.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            ssoHintBanner.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            label.topAnchor.constraint(equalTo: ssoHintBanner.topAnchor, constant: 8),
+            label.bottomAnchor.constraint(equalTo: ssoHintBanner.bottomAnchor, constant: -8),
+            label.leadingAnchor.constraint(equalTo: ssoHintBanner.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: ssoHintBanner.trailingAnchor, constant: -16),
+        ])
+    }
+
+    private func setupCompletingOverlay() {
+        completingOverlay.translatesAutoresizingMaskIntoConstraints = false
+        completingOverlay.backgroundColor = .systemBackground
+        completingOverlay.isHidden = true
+
+        let stack = UIStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 12
+
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.startAnimating()
+        let label = UILabel()
+        label.text = "授权已收到，正在返回应用…"
+        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.textColor = .secondaryLabel
+
+        stack.addArrangedSubview(spinner)
+        stack.addArrangedSubview(label)
+        completingOverlay.addSubview(stack)
+        view.addSubview(completingOverlay)
+
+        NSLayoutConstraint.activate([
+            completingOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+            completingOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            completingOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            completingOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            stack.centerXAnchor.constraint(equalTo: completingOverlay.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: completingOverlay.centerYAnchor),
+        ])
+    }
+
+    private static func isOAuthCallbackURL(_ url: URL) -> Bool {
+        let path = url.path.lowercased()
+        if path.contains("/api/mcp/oauth/callback/") {
+            return true
+        }
+        let host = (url.host ?? "").lowercased()
+        if (host == "127.0.0.1" || host == "localhost") && path.hasSuffix("/callback") {
+            return true
+        }
+        return false
+    }
+
+    private static func isRestrictedSSOHost(_ url: URL) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        return host == "accounts.google.com" || host.hasSuffix(".accounts.google.com")
+            || host == "appleid.apple.com"
+    }
+
+    private func beginCompletingCallback() {
+        guard !isCompletingCallback else { return }
+        isCompletingCallback = true
+        completingOverlay.isHidden = false
+        // 兜底：即使回调页未触发 didFinish，也在 2.5s 内自动返回 App
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            self?.dismissAndNotify()
+        }
+    }
+
+    private func dismissAndNotify() {
+        guard !hasNotifiedDismiss else { return }
+        hasNotifiedDismiss = true
+        let callback = onDismissed
+        dismiss(animated: true) {
+            callback()
+        }
+    }
+
+    @objc private func handleClose() {
+        dismissAndNotify()
+    }
+
+    @objc private func handleSwitchToSafari() {
+        let target = webView.url ?? initialURL
+        onRequestSafariHandoff(target)
+        dismissAndNotify()
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        guard !hasNotifiedDismiss else { return }
+        hasNotifiedDismiss = true
+        onDismissed()
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        if let url = navigationAction.request.url {
+            if Self.isOAuthCallbackURL(url) {
+                // 在 Hermes 回调 HTML 渲染之前立刻盖上原生过渡层，
+                // 放行请求确保 Hermes 收到 code + state，随后自动关页。
+                beginCompletingCallback()
+            } else if Self.isRestrictedSSOHost(url) {
+                ssoHintBanner.isHidden = false
+            }
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if isCompletingCallback || (webView.url.map(Self.isOAuthCallbackURL) ?? false) {
+            beginCompletingCallback()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.dismissAndNotify()
+            }
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
     }
 }
 

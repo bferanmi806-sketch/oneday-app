@@ -72,11 +72,14 @@ extension HermesClient {
     ) async throws {
         var body: [String: JSONValue] = [
             "name": .string(name),
-            "args": .array(args.map { .string($0) }),
-            "env": .object(env.mapValues { .string($0) }),
         ]
-        if let url, !url.isEmpty { body["url"] = .string(url) }
-        if let command, !command.isEmpty { body["command"] = .string(command) }
+        if let url, !url.isEmpty {
+            body["url"] = .string(url)
+        } else {
+            if let command, !command.isEmpty { body["command"] = .string(command) }
+            if !args.isEmpty { body["args"] = .array(args.map { .string($0) }) }
+            if !env.isEmpty { body["env"] = .object(env.mapValues { .string($0) }) }
+        }
         if let auth, !auth.isEmpty { body["auth"] = .string(auth) }
         if let bearerToken, !bearerToken.isEmpty {
             body["bearer_token"] = .string(bearerToken)
