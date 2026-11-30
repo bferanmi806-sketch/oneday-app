@@ -427,8 +427,11 @@ struct FeedView: View {
     /// 简报胶囊文案：生效全文（FeedBriefBoard 单源
     /// 口径，与编辑器同读）的首行
     private var briefPillText: String {
-        let text = store.briefDoc
+        let raw = store.briefDoc
             .map(FeedBriefBoard.effectiveText) ?? ""
+        // S1：取首行前先剥 Markdown 标记——不再把偏好
+        // 文件的标题行（# …）原样端上简报胶囊
+        let text = FeedBriefBoard.displayText(raw)
         let firstLine = text
             .split(separator: "\n", omittingEmptySubsequences: false)
             .first.map(String.init) ?? ""
@@ -519,7 +522,7 @@ struct FeedView: View {
                 }
             }
             .refreshable {
-                await reload()
+                await pullRefresh()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -1642,8 +1645,9 @@ struct FeedBriefEditorView: View {
             // 基线（用户未改字）时跟随新全文；已改
             // 字只换基线、不覆盖编辑框
             guard initialized, let newDoc else { return }
-            let newServer = FeedBriefBoard
-                .effectiveText(newDoc)
+            let newServer = FeedBriefBoard.displayText(
+                FeedBriefBoard.effectiveText(newDoc)
+            )
             if !FeedBriefBoard.textChanged(baselineText, text) {
                 text = newServer
             }
@@ -1787,7 +1791,12 @@ struct FeedBriefEditorView: View {
     /// 服务端生效全文（store 回读口径；baselineText
     /// 是打开时定格的基线快照，本口只在初始化时用）
     private var serverText: String {
-        store.briefDoc.map(FeedBriefBoard.effectiveText) ?? ""
+        // S4：编辑器以剥标记形态打开与保存（基线、草稿
+        // 对账都在此形态内比较；存回仍是技能可读的偏
+        // 好文档，分段靠空行与条目行、不靠标记符号）
+        store.briefDoc
+            .map(FeedBriefBoard.effectiveText)
+            .map(FeedBriefBoard.displayText) ?? ""
     }
 
     /// 润色在飞判定（新契约 pending／旧桥 idle 且

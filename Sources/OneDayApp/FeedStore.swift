@@ -262,9 +262,14 @@ final class FeedStore {
         }
     }
 
-    /// 下拉刷新：毫秒级拉取工作区最新 briefings/*.md 与偏好文件，
-    /// 不消耗大模型 Token；显式「立即生成」走 generateNow / 主动设置页。
+    /// 下拉刷新（老口径定版，与点子同式）：先请一轮生成再重拉。
+    /// 触发走 Hermes 定时任务手动运行接口、同步回执——服务端等
+    /// 任务跑完才返回，回来再重拉读到的就是新文件；触发失败不挡
+    /// 刷新，账面时刻只认 briefings 文件 mtime、不假装已生成。
     func pullGenerateAndReload(appState: AppState) async {
+        if let config = appState.config {
+            _ = try? await client.generateFeed(config: config)
+        }
         await load(appState: appState)
     }
 
