@@ -12,6 +12,8 @@
 
 Commercial assistants keep your agent — and your data — in someone else's cloud. OneDay flips that: Hermes is self-hosted; this app is the native iOS client. Chat, watch work, approve actions, browse files, manage models — straight to *your* host.
 
+The assistant inside is **Tiantian （天天）** — it remembers every “one day I will…” you have ever said, and helps you turn someday into today.
+
 The brand mark is a blue geometric ring — a circle left open, like an unfinished “one day…”, with a single dot beside the gap: the full stop. **One Day is Today.** The product character is **一日伴 (Day Companion)** — a felt character with a sun disk on the chest, used for avatars and empty states, not the app icon. Brand story and brand rights: [`BRAND.md`](BRAND.md).
 
 > **Status:** Stable **1.0.0**. MIT. Issues, PRs, and co-maintainers welcome.

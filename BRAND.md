@@ -4,6 +4,14 @@ OneDay 的源代码按仓库根目录 [`LICENSE`](LICENSE) 授权。本文件单
 
 Copyright (c) OneDay contributors. All rights reserved for brand assets described here, to the extent the law protects these works.
 
+## 命名体系（2026-12-01 定版）
+
+| 名称 | 指什么 | 口径 |
+| --- | --- | --- |
+| **OneDay** | 产品名（App 与项目） | 对外统一用 OneDay |
+| **天天** | 住在 OneDay 里的助手 | **对外正式名**：介绍、文档、部署包统一称「天天」（部署包 `SYSTEM_PROMPT.md` / `SOUL.md` 已按此定版）；此前「软圆」口径作废 |
+| **一日伴（Day Companion）** | 视觉角色 | 只作头像、空态、贴纸与插画，不是助手的名字，也不作 App 图标（见下节） |
+
 ## 品牌故事
 
 **有天，就是这一天。**（One Day is Today.）
@@ -62,7 +70,7 @@ OneDay 就是为这句话造的。我们不信「有天」该是一个遥遥无�
 
 - 在自有应用、网站、商品或营销中使用「一日伴」、其日轮造型或极易被认作一日伴的仿作。
 - 发布一日伴的改绘、描摹、新姿态/表情包、3D 模型，或足以让人误认为官方角色的变体。
-- 以暗示官方背书的方式使用「一日伴」「OneDay」名称或角色。
+- 以暗示官方背书的方式使用「一日伴」「OneDay」「天天」名称或角色。
 
 ## 若发布 fork
 
