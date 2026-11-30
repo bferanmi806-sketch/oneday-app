@@ -93,7 +93,7 @@ struct LoginView: View {
     }
 
     private var footer: some View {
-        Text("密码只用于向你的服务器验证身份，换回的登录密钥保存在本机钥匙串里。")
+        Text("密码只用于向你的服务器验证身份，保存在这台 Mac 的钥匙串里。")
             .font(.footnote)
             .foregroundStyle(.tertiary)
             .multilineTextAlignment(.center)

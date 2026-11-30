@@ -51,6 +51,12 @@ final class FilePinStore {
         persist()
     }
 
+    /// 服务器已无会话：置顶不再指向清空前的文件
+    func clearAll() {
+        pinSet = FilePinSet()
+        UserDefaults.standard.removeObject(forKey: Self.defaultsKey)
+    }
+
     private func persist() {
         if let data = pinSet.serialized() {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)

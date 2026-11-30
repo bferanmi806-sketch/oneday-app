@@ -110,7 +110,7 @@ final class SessionStore {
             }
             phase = .connecting(step: "正在验证面板密码…")
             try await client.login(config: config, username: config.username ?? "", password: password)
-            phase = .connecting(step: "正在换取登录密钥…")
+            phase = .connecting(step: "正在完成登录…")
             let key = try await client.revealEnvVar(
                 config: config, key: "API_SERVER_KEY"
             ).trimmingCharacters(in: .whitespacesAndNewlines)

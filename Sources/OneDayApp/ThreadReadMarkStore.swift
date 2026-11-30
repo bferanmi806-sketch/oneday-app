@@ -74,4 +74,40 @@ final class ThreadReadMarkStore {
             )
         }
     }
+
+    func reloadFromDisk() {
+        marks = Self.loadMarks()
+    }
+
+    /// 只留还在的线程。磁盘与之后打开的聊天页一起对齐。
+    static func prunePersisted(keeping threadIDs: Set<UUID>) {
+        let keep = Set(threadIDs.map(\.uuidString))
+        let marks = loadMarks()
+        let pruned = marks.filter { keep.contains($0.key) }
+        guard pruned.count != marks.count else { return }
+        save(pruned)
+    }
+
+    static func clearPersisted() {
+        UserDefaults.standard.removeObject(forKey: defaultsKey)
+    }
+
+    private static func loadMarks() -> [String: Mark] {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+              let decoded = try? JSONDecoder().decode(
+                  [String: Mark].self, from: data
+              )
+        else { return [:] }
+        return decoded
+    }
+
+    private static func save(_ marks: [String: Mark]) {
+        if marks.isEmpty {
+            UserDefaults.standard.removeObject(forKey: defaultsKey)
+            return
+        }
+        if let data = try? JSONEncoder().encode(marks) {
+            UserDefaults.standard.set(data, forKey: defaultsKey)
+        }
+    }
 }

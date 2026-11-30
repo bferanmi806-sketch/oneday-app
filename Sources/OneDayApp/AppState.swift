@@ -67,6 +67,10 @@ final class AppState {
     /// 上一次成功连接的服务器规范地址（用于判定跨服务器切换与同服重登）
     private(set) var lastConnectedBaseURL: String? =
         UserDefaults.standard.string(forKey: "oneday.lastConnectedBaseURL")
+    /// 上一次登录的面板账号。地址和账号不是秘密，退出或钥匙串读失败后仍回填；
+    /// 密码只放钥匙串，不进这里，也不回填到输入框。
+    private(set) var lastDashboardUsername: String? =
+        UserDefaults.standard.string(forKey: "oneday.lastDashboardUsername")
     /// 切服本地 SwiftData 清理信号令牌（RootView 监听后清空 ChatThread）
     private(set) var pendingServerSwitchPurgeToken = 0
     private var hasPendingServerSwitchPurge = false
@@ -662,6 +666,8 @@ final class AppState {
     /// 结果不在文件页留旧名残影。聊天交付落定／用户
     /// 附件发出后也经 noteFileLibraryChanged 递增。
     var fileLibraryRevision = 0
+    /// 登录对账改过本机投影后递增。动态页、已读水位、打开历史据此重读磁盘。
+    private(set) var serverTruthGeneration = 0
 
     /// 资源库内容变了（聊天交付／改名／删文件）：递
     /// 增修订号并失效名单店新鲜度，文件页 .task 重
@@ -815,7 +821,11 @@ final class AppState {
             phase = .needsConnection
             return
         }
-        config.username = KeychainStore.read(account: CredentialKey.username)
+        let storedUsername = KeychainStore.read(account: CredentialKey.username)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        config.username = storedUsername.isEmpty
+            ? lastDashboardUsername
+            : storedUsername
         self.config = config
         if !storedKey.isEmpty { sessionAPIKey = storedKey }
         if !storedPassword.isEmpty { sessionPassword = storedPassword }
@@ -893,6 +903,7 @@ final class AppState {
                 let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmedUser.isEmpty {
                     KeychainStore.save(trimmedUser, account: CredentialKey.username)
+                    rememberDashboardUsername(trimmedUser)
                 }
             }
             if let sessionPassword, !sessionPassword.isEmpty {
@@ -1065,6 +1076,7 @@ final class AppState {
             if let user = config.username?.trimmingCharacters(in: .whitespacesAndNewlines),
                !user.isEmpty {
                 KeychainStore.save(user, account: CredentialKey.username)
+                rememberDashboardUsername(user)
             }
         }
         prepareForConnectedServer(config)
@@ -1313,7 +1325,17 @@ final class AppState {
         if !fromConfig.isEmpty { return fromConfig }
         let fromKeychain = KeychainStore.read(account: CredentialKey.username)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return fromKeychain
+        if !fromKeychain.isEmpty { return fromKeychain }
+        return lastDashboardUsername?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    /// 记住面板账号，供下次打开回填。主动退出也不清，只有用户改成别的账号才覆盖。
+    func rememberDashboardUsername(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        lastDashboardUsername = trimmed
+        UserDefaults.standard.set(trimmed, forKey: "oneday.lastDashboardUsername")
     }
 
     func readDashboardConfig() async throws -> [String: JSONValue] {
@@ -1400,29 +1422,52 @@ final class AppState {
         pendingServerSwitchPurgeToken += 1
     }
 
-    /// 同服登录后服务端真源对账：若确有幽灵会话被清，
-    /// 作废依赖会话名单的内存店（目标/定时/中枢）与
-    /// 在途 run / 发件箱；死会话的模型选型键一并摘掉。
-    /// 无幽灵时不动，避免无意义闪断。
+    /// 同服登录后服务端真源对账。
+    /// 会话名单完整时：模型选型只留存活会话（空名单则整包清掉），
+    /// 并摘掉指向已删线程的绑定、分身和已读水位。
+    /// 确有会话被清，或服务器已没有任何会话时：丢掉目标/定时/中枢
+    /// 内存店、在途 run、发件箱，以及文件列表快照。
+    /// 服务器已没有任何会话时，再清文件置顶、打开历史和动态已读/点赞，
+    /// 避免数据目录清空后手机仍像还有这些东西。
     func invalidateCachesAfterServerTruthReconcile(
-        didPurgeLocalSessions: Bool
+        didPurgeLocalSessions: Bool,
+        survivingThreadIDs: Set<UUID>
     ) {
-        guard didPurgeLocalSessions else { return }
-        resetSessionScope()
-        runLedger.resetForServerSwitch()
-        outboxRetry.resetForServerSwitch()
         let live = sessionLedger.liveSessionIDs
-        if !live.isEmpty {
-            let before = sessionModelChoices.count
-            sessionModelChoices = sessionModelChoices.filter {
-                live.contains($0.key)
-            }
-            if sessionModelChoices.count != before {
-                persistSessionModelChoices()
-            }
+        let beforeChoices = sessionModelChoices.count
+        sessionModelChoices = sessionModelChoices.filter {
+            live.contains($0.key)
+        }
+        if sessionModelChoices.count != beforeChoices {
+            persistSessionModelChoices()
+        }
+        sessionLedger.pruneThreadBindings(keeping: survivingThreadIDs)
+        if live.isEmpty {
+            ResidentSubagentStore.shared.clearAll()
+            ThreadReadMarkStore.clearPersisted()
+        } else {
+            ResidentSubagentStore.shared.prune(keepingThreadIDs: survivingThreadIDs)
+            ThreadReadMarkStore.prunePersisted(keeping: survivingThreadIDs)
+        }
+
+        let serverHasNoSessions = live.isEmpty
+        if didPurgeLocalSessions || serverHasNoSessions {
+            resetSessionScope()
+            runLedger.resetForServerSwitch()
+            outboxRetry.resetForServerSwitch()
+            LibraryListStore.removeDefaultSnapshot()
+            noteFileLibraryChanged()
+        }
+        if serverHasNoSessions {
+            FilePinStore.shared.clearAll()
+            FileOpenHistoryStore.clearPersisted()
+            FeedStore.clearPersistedMarks()
+            serverTruthGeneration += 1
+        } else if didPurgeLocalSessions {
+            serverTruthGeneration += 1
         }
         ChatDiagTrace.record(
-            "服务端真源对账后已作废会话依赖缓存 live=\(live.count)"
+            "服务端真源对账后已对齐本机投影 live=\(live.count) purged=\(didPurgeLocalSessions)"
         )
     }
 

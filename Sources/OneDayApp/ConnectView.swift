@@ -168,7 +168,8 @@ struct ConnectView: View {
                 }
                 if username.isEmpty,
                    let stored = appState.config?.username
-                    ?? KeychainStore.read(account: CredentialKey.username),
+                    ?? KeychainStore.read(account: CredentialKey.username)
+                    ?? appState.lastDashboardUsername,
                    !stored.isEmpty {
                     username = stored
                 }

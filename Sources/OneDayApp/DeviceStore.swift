@@ -490,8 +490,8 @@ final class DeviceSessionController {
 
     private static func errorLine(_ error: DeviceBridgeError) -> String {
         switch error {
-        case .noKey: return L10n.string("还没有登录密钥，设备会话未注册。")
-        case .unauthorized: return L10n.string("登录密钥被拒（401），设备会话未注册。")
+        case .noKey: return L10n.string("还没登录，设备会话未注册。请到服务器页用密码登录。")
+        case .unauthorized: return L10n.string("登录已失效，设备会话未注册。请到服务器页用密码重新登录。")
         case .unknownSession: return L10n.string("设备会话已过期。")
         case .failed(let message): return message
         }

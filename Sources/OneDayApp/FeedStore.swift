@@ -74,6 +74,33 @@ final class FeedStore {
         )
     }
 
+    /// 服务器已无会话：清掉本机已读/点赞和「种子帖已删」标记
+    static func clearPersistedMarks() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: seedDeletedKey)
+        for key in defaults.dictionaryRepresentation().keys
+        where key.hasPrefix("native.feed.read.")
+            || key.hasPrefix("native.feed.liked.") {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    /// 内存投影丢掉，下一轮 load 按服务端重拉
+    func discardLocalProjection() {
+        posts = []
+        generation = nil
+        briefDoc = nil
+        briefDraftText = nil
+        briefError = nil
+        likeNotice = nil
+        deletedSeedIDs = []
+        if let saved = UserDefaults.standard.stringArray(forKey: Self.seedDeletedKey) {
+            deletedSeedIDs = Set(saved)
+        }
+        freshness = FreshnessGate(ttl: FreshnessGate.standardListTTL)
+        loadState = .loading
+    }
+
     init(client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient()) {
         self.client = client
         if let saved = UserDefaults.standard.stringArray(

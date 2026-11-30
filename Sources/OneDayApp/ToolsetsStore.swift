@@ -218,7 +218,7 @@ final class ToolsetsStore {
             noteIsProblem = false
             _ = await reloadTruth(appState: appState)
         case .unauthorized:
-            note = "登录密钥被服务器拒绝，开关没改成——请检查连接后重试。"
+            note = "登录已失效，开关没改成。请到服务器页用密码重新登录。"
             noteIsProblem = true
         case .invalidRequest:
             note = "开关请求没被服务端接受（请求形态不对），开关状态没变。"
