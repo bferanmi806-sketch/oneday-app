@@ -1183,7 +1183,8 @@ private struct MCPServerDetailView: View {
                 isPresented: $showDeleteConfirm,
                 title: "移除「\(currentServer.name)」？",
                 message: "移除后 Hermes 将不再挂载此 MCP 服务的工具，可随时重新添加。",
-                actionTitle: "移除"
+                actionTitle: "移除",
+                isDestructive: false
             ) {
                 Task {
                     let removed = await facade.deleteServer(currentServer, appState: appState)

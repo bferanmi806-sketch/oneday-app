@@ -145,7 +145,8 @@ struct SkillsView: View {
             ),
             title: confirmDeleteSkill.map { "删除技能「\($0.name)」？" } ?? "删除技能？",
             message: "删除后 Hermes 将不再加载此技能，可随时在「可安装」中重新安装。",
-            actionTitle: "删除"
+            actionTitle: "删除",
+            isDestructive: false
         ) {
             if let target = confirmDeleteSkill {
                 confirmDeleteSkill = nil
@@ -1245,7 +1246,8 @@ struct SkillDetailView: View {
             isPresented: $showDeleteConfirm,
             title: "删除技能「\(skill.name)」？",
             message: "删除后 Hermes 将不再加载此技能，可随时重新安装。",
-            actionTitle: "删除"
+            actionTitle: "删除",
+            isDestructive: false
         ) {
             Task { await deleteSelf() }
         }
