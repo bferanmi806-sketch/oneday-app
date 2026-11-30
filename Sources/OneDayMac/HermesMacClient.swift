@@ -589,7 +589,7 @@ struct HermesMacClient: Sendable {
     func runEvents(
         config: ServerConfig, apiKey: String, runID: String,
         lastSeq: Int,
-        onEnd: (@Sendable (RunEventsEndReason) -> Void)?
+        onEnd: (@Sendable (RunEventsEndReason) -> Void)? = nil
     ) -> AsyncStream<RunEventEnvelope> {
         AsyncStream { continuation in
             let task = Task {

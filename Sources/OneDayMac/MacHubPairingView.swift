@@ -101,37 +101,35 @@ struct MacHubPairingView: View {
                 Divider()
             }
         }
-        .confirmationDialog(
-            "撤销这条配对？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmRevoke != nil },
                 set: { if !$0 { confirmRevoke = nil } }
-            )
+            ),
+            title: "撤销这条配对？",
+            message: "撤销后，该用户将不能再和网关对话，需要重新申请配对。",
+            actionTitle: "撤销"
         ) {
-            Button("撤销", role: .destructive) {
-                if let target = confirmRevoke {
-                    Task {
-                        await store.pairingRevoke(
-                            session: session,
-                            platform: target.platform,
-                            userID: target.userID
-                        )
-                    }
-                }
-                confirmRevoke = nil
-            }
-            Button("取消", role: .cancel) { confirmRevoke = nil }
-        }
-        .confirmationDialog(
-            "清空全部待批配对？",
-            isPresented: $confirmClear
-        ) {
-            Button("清空", role: .destructive) {
+            if let target = confirmRevoke {
                 Task {
-                    await store.pairingClearPending(session: session)
+                    await store.pairingRevoke(
+                        session: session,
+                        platform: target.platform,
+                        userID: target.userID
+                    )
                 }
             }
-            Button("取消", role: .cancel) {}
+            confirmRevoke = nil
+        }
+        .confirmAlert(
+            isPresented: $confirmClear,
+            title: "清空全部待批配对？",
+            message: "会清掉所有待批配对申请，已批准的用户不受影响。",
+            actionTitle: "清空"
+        ) {
+            Task {
+                await store.pairingClearPending(session: session)
+            }
         }
     }
 }

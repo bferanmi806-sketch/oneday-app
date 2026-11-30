@@ -125,24 +125,23 @@ struct MacHubCronView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "删除这个定时任务？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDelete != nil },
                 set: { if !$0 { confirmDelete = nil } }
-            )
+            ),
+            title: "删除这个定时任务？",
+            message: "任务与它的计划将被删除，运行记录保留在服务端会话里。此操作无法撤销。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let job = confirmDelete {
-                    Task {
-                        await store.deleteCron(
-                            session: session, id: job.id
-                        )
-                    }
+            if let job = confirmDelete {
+                Task {
+                    await store.deleteCron(
+                        session: session, id: job.id
+                    )
                 }
-                confirmDelete = nil
             }
-            Button("取消", role: .cancel) { confirmDelete = nil }
+            confirmDelete = nil
         }
     }
 }

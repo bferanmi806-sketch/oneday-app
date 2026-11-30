@@ -138,24 +138,24 @@ struct MacSessionListView: View {
                 renameTarget = nil
             }
         }
-        .confirmationDialog(
-            "删除这个会话？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { deleteTarget != nil },
                 set: { if !$0 { deleteTarget = nil } }
             ),
-            presenting: deleteTarget
-        ) { target in
-            Button("删除", role: .destructive) {
+            title: "删除这个会话？",
+            message: deleteTarget.map {
+                "「\(MacSessionListStore.titleText(for: $0))」将从服务端删除，不可恢复。"
+            },
+            actionTitle: "删除"
+        ) {
+            if let target = deleteTarget {
                 listStore.delete(target, from: session)
                 if selectedSessionID == target.id {
                     selectedSessionID = nil
                 }
-                deleteTarget = nil
             }
-            Button("取消", role: .cancel) { deleteTarget = nil }
-        } message: { target in
-            Text("「\(MacSessionListStore.titleText(for: target))」将从服务端删除，不可恢复。")
+            deleteTarget = nil
         }
     }
 

@@ -101,26 +101,23 @@ struct MacHubMemoryView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "删除这个图谱节点？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDeleteNode != nil },
                 set: { if !$0 { confirmDeleteNode = nil } }
-            )
+            ),
+            title: "删除这个图谱节点？",
+            message: "技能节点是归档（可恢复），记忆节点是删除（不可恢复），以服务端语义为准。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let id = confirmDeleteNode {
-                    Task {
-                        await store.deleteNode(
-                            session: session, id: id
-                        )
-                    }
+            if let id = confirmDeleteNode {
+                Task {
+                    await store.deleteNode(
+                        session: session, id: id
+                    )
                 }
-                confirmDeleteNode = nil
             }
-            Button("取消", role: .cancel) { confirmDeleteNode = nil }
-        } message: {
-            Text("技能节点是归档（可恢复），记忆节点是删除（不可恢复），以服务端语义为准。")
+            confirmDeleteNode = nil
         }
     }
 }

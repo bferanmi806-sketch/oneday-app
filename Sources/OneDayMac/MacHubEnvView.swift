@@ -71,24 +71,23 @@ struct MacHubEnvView: View {
                 .disabled(newKey.isEmpty)
             }
         }
-        .confirmationDialog(
-            "删除这个环境变量？",
+        .confirmAlert(
             isPresented: Binding(
                 get: { confirmDelete != nil },
                 set: { if !$0 { confirmDelete = nil } }
-            )
+            ),
+            title: "删除这个环境变量？",
+            message: "依赖它的功能会立即失效；变量目录条目仍在，可随时重新设置。",
+            actionTitle: "删除"
         ) {
-            Button("删除", role: .destructive) {
-                if let key = confirmDelete {
-                    Task {
-                        await store.deleteEnv(
-                            session: session, key: key
-                        )
-                    }
+            if let key = confirmDelete {
+                Task {
+                    await store.deleteEnv(
+                        session: session, key: key
+                    )
                 }
-                confirmDelete = nil
             }
-            Button("取消", role: .cancel) { confirmDelete = nil }
+            confirmDelete = nil
         }
     }
 }

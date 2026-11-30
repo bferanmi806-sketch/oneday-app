@@ -91,7 +91,12 @@ final class SessionStore {
 
     /// 面板密码一步登录（用户 2026-11-11 定版，与 iOS
     /// 同口径）：地址＋账号＋密码一步连上，全过才落 Keychain
-    func connectWithPassword(address: String, username: String, password: String) async {
+    // 287 验收顺手修（存量断裂，非件六范围）：本面
+    // 登录表单只有地址＋密码、从无账号字段，username
+    // 入参无人能传导致 Mac 目标编译不过——与 iOS 同
+    // 口径收口：账号取自 ServerConfig（地址解析），
+    // 缺省空串
+    func connectWithPassword(address: String, password: String) async {
         guard let config = ServerConfig(rawInput: address) else {
             lastError = HermesError.invalidServerAddress.userMessage
             return
@@ -104,7 +109,7 @@ final class SessionStore {
                 throw HermesError.healthCheckFailed(status: 200)
             }
             phase = .connecting(step: "正在验证面板密码…")
-            try await client.login(config: config, username: username, password: password)
+            try await client.login(config: config, username: config.username ?? "", password: password)
             phase = .connecting(step: "正在换取登录密钥…")
             let key = try await client.revealEnvVar(
                 config: config, key: "API_SERVER_KEY"

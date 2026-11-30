@@ -7,7 +7,8 @@ import OneDayCore
 struct MacHubModelsFaceView: View {
     @Environment(SessionStore.self) private var session
     let store: MacHubStore
-    @State private var confirmModel: String?
+    // 287 件六：设主模型是纯切换，确认已摘
+    // （confirmModel 状态随之退役）
 
     var body: some View {
         HubScroll {
@@ -23,7 +24,13 @@ struct MacHubModelsFaceView: View {
                         .font(.callout)
                         .lineLimit(1)
                     Spacer()
-                    Button("设为主模型") { confirmModel = model }
+                    Button("设为主模型") {
+                        Task {
+                            await store.setMainModel(
+                                session: session, model: model
+                            )
+                        }
+                    }
                         .buttonStyle(.borderless)
                 }
                 Divider()
@@ -36,25 +43,6 @@ struct MacHubModelsFaceView: View {
                 HubSectionHeader(title: "MoA 配置")
                 HubJSONSummaryView(value: moa)
             }
-        }
-        .confirmationDialog(
-            "把主模型设为所选模型？",
-            isPresented: Binding(
-                get: { confirmModel != nil },
-                set: { if !$0 { confirmModel = nil } }
-            )
-        ) {
-            Button("设置") {
-                if let model = confirmModel {
-                    Task {
-                        await store.setMainModel(
-                            session: session, model: model
-                        )
-                    }
-                }
-                confirmModel = nil
-            }
-            Button("取消", role: .cancel) { confirmModel = nil }
         }
     }
 }

@@ -162,23 +162,24 @@ struct GatewayView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
-        .confirmationDialog(
-            dialogTitle,
+        // 287 件六：余下三态（重启/停止/清认证）走统
+        // 一确认封装，标题/正文/动作词/红色都按当前
+        // 动作现算（启动已摘确认、不会到这里）
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingAction != nil },
                 set: { if !$0 { pendingAction = nil } }
             ),
-            titleVisibility: .visible
+            title: dialogTitle,
+            message: dialogMessage,
+            actionTitle: dialogButton,
+            isDestructive: pendingAction == "stop"
+                || pendingAction == "clearAuth"
         ) {
-            Button(dialogButton, role: (pendingAction == "stop" || pendingAction == "clearAuth") ? .destructive : nil) {
-                if let action = pendingAction {
-                    Task { await perform(action) }
-                }
-                pendingAction = nil
+            if let action = pendingAction {
+                Task { await perform(action) }
             }
-            Button("取消", role: .cancel) { pendingAction = nil }
-        } message: {
-            Text(dialogMessage)
+            pendingAction = nil
         }
     }
 
