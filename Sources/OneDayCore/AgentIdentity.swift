@@ -35,8 +35,11 @@ public enum AgentName {
 
     /// 从 soul／IDENTITY 全文提取身份名（优先级）：
     /// 1) 显式键 `名字: 大宝`（IDENTITY.md，最可信）
-    /// 2) 自称句 `我是大宝` / `我叫大宝`（AI 常改这行）
-    /// 3) 头部一级标题 `# 大宝`（App 改名写穿口径）
+    /// 2) 头部一级标题 `# 大宝`（名的真源：App 改名
+    ///    写穿口径、SOUL 一级标题即身份名）
+    /// 3) 自称句 `我是大宝` / `我叫大宝`（无可用标
+    ///    题时才兜底——自称句跟的常是角色自述，如
+    ///    「我是常驻代理」，不是名，曾压过标题误取）
     /// 只扫前 16 个非空行；模板节标题一律跳过
     public static func resolve(soulContent: String?) -> String {
         guard let soulContent else { return fallback }
@@ -44,11 +47,11 @@ public enum AgentName {
         if let labeled = firstLabeledName(in: lines) {
             return labeled
         }
-        if let spoken = firstSpokenName(in: lines) {
-            return spoken
-        }
         if let titled = firstHeadingName(in: lines) {
             return titled
+        }
+        if let spoken = firstSpokenName(in: lines) {
+            return spoken
         }
         return fallback
     }
