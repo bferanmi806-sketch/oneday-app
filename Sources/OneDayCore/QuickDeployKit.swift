@@ -248,7 +248,7 @@ private struct CronPresetsEnvelope: Decodable {
 }
 
 public struct QuickDeployKitPackage: Sendable {
-    public static let bundledResourceName = "hermes-kit-cn-v3.6"
+    public static let bundledResourceName = "hermes-kit-cn-v3.7"
 
     /// 默认 16 本高频核心常驻技能目录名（与 install-to-hermes.sh 保持单源一致）
     public static let coreSkillFolders: Set<String> = [

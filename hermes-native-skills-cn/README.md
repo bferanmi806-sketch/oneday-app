@@ -1,4 +1,4 @@
-# Hermes 原生中文技能与全套配置包（v2.1）
+# Hermes 原生中文技能与全套配置包（v3.7）
 
 本配置包综合了 [win4r/MuseAI-Skills](https://github.com/win4r/MuseAI-Skills) 的核心 Agent 工作流以及双层记忆、噪音预算、三区门控收件箱、人脉通讯录与防注入边界设计，全面**汉化并重构为 100% 适配官方原生 Hermes 的中文开箱包**——**零服务端私有补丁**，配合 OneDay 极简 4 格纯原生客户端（`对话 · 分身 · 定时 · 资料`）开箱即用。
 
@@ -21,18 +21,29 @@
 | `memory/people/INDEX.md` + `_template.md` | 按亲近度排序的人脉通讯录，强制每条事实附 `[证据来源 + 日期]` |
 | `memory/scenes/work.md` | 按需加载的工作场景记忆示例 |
 
-### 2. 8 个纯中文原生技能（`skills/*/SKILL.md`）
+### 2. 62 个中文技能（`skills/*/SKILL.md`）
+
+部署时 App 按核心名单分流：**核心 15 本常驻**（下表），其余 **47 本自动进技能库** `skills-library/`，由「Muse-技能管理员」按需搬进技能目录、新开会话生效。技能 `name` 全为中文定版名。
 
 | 技能目录 | 中文名称 | 核心用途 |
 | :--- | :--- | :--- |
-| `skills/wide-research` | **多路并行深度调研** | 主协调者 + 并行分身 `delegate_task` 调研、统一字段对比表、透明汇报覆盖率与缺项 |
-| `skills/daily-briefing` | **个人早报与行业动态简报** | 按个人偏好定向检索一手动态、附原始链接，自动归档到 `briefings/` |
-| `skills/idea-capture` | **点子捕捉与自动提炼** | 随口记点子按 v2 行格式写入 `ideas/INBOX.md`；每晚 20:30 结合口味账、目标与近期对话自动提炼新点子卡 |
-| `skills/artifact-delivery-qa` | **交付物生产与发布前独立验收** | 占位符清零、公式校验、链接核验、回读确认 |
-| `skills/forget-protocol` | **精准遗忘与记忆清理流程** | 盘点 Memory / 工作区 / 定时任务 → 确认 → 清理并阻断后台重写 → 回读验证 |
-| `skills/self-awareness` | **自我能力与状态诚实盘点** | 基于真实已装技能、MCP、记忆与文件如实作答，严禁编造能力或进度 |
-| `skills/travel-planning` | **行程规划与实时可订分流** | 路线可行性研究与实时查价/预订解耦，不编造实时票价 |
-| `skills/skill-authoring` | **Hermes 技能编写与优化指南** | 标准 YAML frontmatter、主文件精简、工具边界声明与发布前自检 |
+| `skills/claude-chat-cards` | **Muse-聊天卡片** | 在对话里发原生聊天卡片呈现地点、清单、日程与比选 |
+| `skills/claude-doc-document` | **Muse-Word文档** | 创建、读取、编辑 Word 文档 |
+| `skills/claude-doc-markdown` | **Muse-Markdown文档** | 编写与修订 Markdown 文件 |
+| `skills/claude-doc-pdf` | **Muse-PDF文档** | 制作与处理 PDF 文件 |
+| `skills/claude-doc-presentation` | **Muse-演示文稿** | 制作与修订幻灯片 |
+| `skills/claude-doc-spreadsheet` | **Muse-表格制作** | 创建、编辑与清洗电子表格 |
+| `skills/claude-wide-research` | **Muse-广域调研** | 并行调研多个对象并汇总对比表 |
+| `skills/claude-daily-briefing` | **Muse-每日简报** | 按用户关注主题生成每日早报与晚间复盘 |
+| `skills/claude-idea-capture` | **Muse-灵感捕捉** | 记下零散灵感存入灵感库；每晚结合口味账与看板自动提炼点子卡 |
+| `skills/claude-delivery-qa` | **Muse-交付验收** | 对文件交付物做交付前验收 |
+| `skills/claude-skill-authoring` | **Muse-技能编写** | 为 Hermes 编写、精简与验收技能 |
+| `skills/claude-self-awareness` | **Muse-自我盘点** | 现查文件与状态如实回答助手能做什么、记得什么 |
+| `skills/claude-forget` | **Muse-遗忘清理** | 按盘点、确认、清理、验证四步删净指定信息 |
+| `skills/claude-places-search` | **Muse-地点搜索** | 查找并对比附近或指定区域的实体地点 |
+| `skills/claude-skill-manager` | **Muse-技能管理员** | 管理本包技能的启用与停用（常驻 15 本、技能库 47 本按需搬） |
+
+技能库 47 本覆盖：旅行预订（预订总台、机票、航班动态、餐厅、活动票务、旅行规划）、Google 全家（Gmail、日历、通讯录、文档、云盘、表单、表格、幻灯片、任务）、Outlook 三件、Notion、会议笔记、Calendly、社交消息（Facebook、Instagram、Messenger、Threads）、健康（苹果/安卓健康等）、购物、播客、语音与媒体等；需接对应服务的技能，未接通时会明说并给接入路径。
 
 ### 3. 配套常用配置模板与自动注册脚本（`config-templates/` + 根目录脚本）
 1. **`PROACTIVE_PREFERENCES.md`**：个人关注主题 + 噪音预算（安静时段 `22:30–08:00`、每日 ≤3 次打扰、同主题 ≥24h 冷却、被拦截直接丢弃不补发）。
@@ -44,6 +55,6 @@
 
 ```bash
 chmod +x install-to-hermes.sh
-./install-to-hermes.sh          # 安装 8 个中文技能 + 安全初始化全套中文工作区（记忆类文件绝不覆盖，身份三件先备份再覆盖）
+./install-to-hermes.sh          # 安装 62 个中文技能 + 安全初始化全套中文工作区（记忆类文件绝不覆盖，身份三件先备份再覆盖）
 ./install-to-hermes.sh --dry-run # 先预览将创建哪些文件
 ```
