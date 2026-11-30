@@ -31,7 +31,7 @@
 - 一日伴品牌引导 → 暖色连接流（面板密码或 API 密钥；仅存本机钥匙串）
 - 流式对话、工具卡、Muse 式陪聊反应、审批台账
 - 会话、工作台账、资料、动态 / 点子 / 目标
-- **快速部署配置包** — 内置中文技能 / 模板 / 定时任务（`hermes-kit-cn-v3.8`）
+- **快速部署配置包** — 内置中文技能 / 模板 / 定时任务（`hermes-kit-cn-v3.9`）
 - 自备模型与供应商、语音输入、本机连接器（按数据集开关隐私）
 - 默认主题「一日伴日轮」；iOS 26 Liquid Glass；英 / 简 / 繁 / 法
 
@@ -68,7 +68,7 @@ tuist generate   # 需要 Xcode 26 + Tuist；Scheme 选 OneDayApp
 Sources/OneDayCore   # API、SSE、传输层、配置包解析
 Sources/OneDayDesign # 设计令牌与共用组件
 Sources/OneDayApp    # 连接、对话、中枢、资料、设置
-App/Resources        # 资源与 hermes-kit-cn-v3.8.zip
+App/Resources        # 资源与 hermes-kit-cn-v3.9.zip
 Tests/               # 单测与 UI 测
 docs/                # 产品、API、运维、品牌、设计归档
 ```

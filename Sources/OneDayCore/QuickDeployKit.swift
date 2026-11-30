@@ -248,7 +248,7 @@ private struct CronPresetsEnvelope: Decodable {
 }
 
 public struct QuickDeployKitPackage: Sendable {
-    public static let bundledResourceName = "hermes-kit-cn-v3.8"
+    public static let bundledResourceName = "hermes-kit-cn-v3.9"
 
     /// 默认 16 本高频核心常驻技能目录名（与 install-to-hermes.sh 保持单源一致）
     public static let coreSkillFolders: Set<String> = [
@@ -292,13 +292,13 @@ public struct QuickDeployKitPackage: Sendable {
     public static func parse(archiveData: Data, sourceName: String) throws -> QuickDeployKitPackage {
         let rawEntries = try MinimalZipReader.extractFiles(from: archiveData)
 
-        // 兼容压缩包外层包了一层顶层文件夹（如 hermes-kit-cn-v3.8/skills/...）
+        // 兼容压缩包外层包了一层顶层文件夹（如 hermes-kit-cn-v3.9/skills/...）
         let strippedEntries = stripCommonTopFolderIfNeeded(rawEntries)
 
         var skillFilesByFolder: [String: [QuickDeploySkillBundle.FileItem]] = [:]
         var templates: [QuickDeployTemplateFile] = []
         var cronPresets: [QuickDeployCronPreset] = []
-        var versionLabel = "v3.8"
+        var versionLabel = "v3.9"
 
         for entry in strippedEntries {
             if entry.path == "README.md",
