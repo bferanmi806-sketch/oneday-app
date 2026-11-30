@@ -269,8 +269,13 @@ final class DevicePermissionFlowTests: XCTestCase {
         XCTAssertEqual(map["contacts"], true)
         XCTAssertEqual(map["calendar"], false)
         XCTAssertEqual(
-            map["health"], false, "未给的件默认关（与既有口径同）"
+            map["photos"], false, "未给的件默认关（与既有口径同）"
         )
+        // 健康已于 275 剔除出名册（签名方式下权益不可
+        // 得、无执行器、从未接通）：映射里不许再有
+        // health 键——原钉取 health 验默认关，名册既
+        // 删、改以 photos 验同口径并加本钉防回潮
+        XCTAssertNil(map["health"])
         XCTAssertEqual(
             DeviceRegistrationExtras.capabilities,
             ["permission_ask_v1"]
