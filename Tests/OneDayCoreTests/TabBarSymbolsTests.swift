@@ -23,12 +23,15 @@ import XCTest
 /// newspaper 经量测密度判死，见 TabBarSymbols 注）。
 /// §403（§382 B1）：在栏五格加钉资产名——底栏呈现改
 /// 走模板图资产，符号名降为栏外消费者的符号源。
+/// 1.0.0 纯原生（d3ebb2ad）：五格回原版大厂底栏——
+/// 聊天格改名「对话」、文件格改名「资料」，全表钉随
+/// 现行生产表改判（2026-11-30 修过期单测批）。
 final class TabBarSymbolsTests: XCTestCase {
     /// 五条目名对全表钉死（id／标题／未选／选中、顺序）
     func testTabSymbolPairsArePinned() {
         XCTAssertEqual(TabBarSymbols.all, [
             TabSymbolPair(
-                id: "chat", title: "聊天",
+                id: "chat", title: "对话",
                 normal: "message",
                 selected: "message",
                 asset: "tab.chat"
@@ -52,7 +55,7 @@ final class TabBarSymbolsTests: XCTestCase {
                 asset: "tab.goals"
             ),
             TabSymbolPair(
-                id: "files", title: "资源库",
+                id: "files", title: "资料",
                 normal: "tray",
                 selected: "tray",
                 asset: "tab.files"
