@@ -16,7 +16,7 @@ let project = Project(
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1",
         "MARKETING_VERSION": "1.0.0",
-        "CURRENT_PROJECT_VERSION": "289",
+        "CURRENT_PROJECT_VERSION": "290",
     ]),
     targets: [
         .target(
@@ -55,7 +55,7 @@ let project = Project(
                 // 模板不把工程设置的 MARKETING_VERSION 展开进 plist，
                 // 只写字面量才进包。
                 "CFBundleShortVersionString": "1.0.0",
-                "CFBundleVersion": "289",
+                "CFBundleVersion": "290",
                 "ITSAppUsesNonExemptEncryption": false,
                 "OneDayFeedbackEndpointURL": "https://oneday-feedback-worker.sdwxgzh.workers.dev",
                 "OneDayFeedbackEmail": "inkroot001@gmail.com",
@@ -175,7 +175,7 @@ let project = Project(
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "OneDay",
                 "CFBundleShortVersionString": "1.0.0",
-                "CFBundleVersion": "289",
+                "CFBundleVersion": "290",
                 "ITSAppUsesNonExemptEncryption": false,
                 // 与 iOS 同口径：允许连接局域网内的自建
                 // 服务器（http）；公网仍走 https
@@ -201,7 +201,7 @@ let project = Project(
             deploymentTargets: iOS26,
             infoPlist: .extendingDefault(with: [
                 "CFBundleShortVersionString": "1.0.0",
-                "CFBundleVersion": "289",
+                "CFBundleVersion": "290",
                 "NSExtension": [
                     "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                 ],
