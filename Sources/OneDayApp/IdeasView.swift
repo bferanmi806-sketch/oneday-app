@@ -288,7 +288,7 @@ struct IdeasView: View {
                 }
             }
             .refreshable {
-                await store.load(appState: appState)
+                await store.pullGenerateAndReload(appState: appState)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -327,7 +327,7 @@ struct IdeasView: View {
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .refreshable {
-                await store.load(appState: appState)
+                await store.pullGenerateAndReload(appState: appState)
                 if !store.adoptedIdeas.isEmpty {
                     await kanban.load(appState: appState)
                 }
@@ -410,7 +410,7 @@ struct IdeasView: View {
     /// 明示在面上（设计档 §1.4）；上次生成时刻有账
     /// 才写、无账不编
     private var generationFootnote: String {
-        var text = "点子每天早上更新一轮"
+        var text = "点子每天晚上更新一轮"
         if let last = store.generationInfo?.lastRunAt {
             text += " · 上次生成 \(Self.dayTimeText(last))"
         }
