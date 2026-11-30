@@ -9,7 +9,7 @@
 
 > 这是我的中文原生配置包，请你帮我完成初始化：
 > 1）把包里的 9 个中文技能和 `standing-context/` 里的模板放到对应目录（已有文件不要覆盖）；
-> 2）按 `config-templates/cron-presets.json` 帮我把 5 个中文定时任务建好（同名已存在就跳过）；
+> 2）按 `config-templates/cron-presets.json` 帮我把 6 个中文定时任务建好（同名已存在就跳过）；
 > 3）给我看看 `config-templates/profiles-presets.json` 里的 3 个中文分身怎么用；
 > 4）全部弄好后，问我 3 个简单问题帮我填好个人偏好和长期记忆。
 
@@ -29,7 +29,7 @@ chmod +x install-to-hermes.sh
 | 能力 | 已为你配好的原生方案 | 你平时怎么用 |
 | :--- | :--- | :--- |
 | **1. 每日动态早报** | `daily-briefing` 技能 + 工作日 08:30 定时任务 + `briefings/` | 每天早上自动推 3 条带原始链接的一手动态；随时说“给我拉份今天早报” |
-| **2. 点子 / 目标 / 复盘** | `idea-capture`、`goals-tracker` + `ideas/INBOX.md`、`goals/INDEX.md` + 晚间/周日复盘 | 随口说“帮我记个点子…”或“帮我建个目标…”；每晚 21:30 与周日 20:00 自动复盘 |
+| **2. 点子 / 目标 / 复盘** | `idea-capture`、`goals-tracker` + `ideas/INBOX.md`、`goals/INDEX.md` + 晚间/周日复盘 | 随口说“帮我记个点子…”或“帮我建个目标…”；每晚 20:30 自动提炼新点子，21:30 与周日 20:00 自动复盘 |
 | **3. 高危操作审批保护** | Hermes 官方原生运行期审批 + OneDay 内置审批卡片 | 零配置默认生效：遇到高危命令自动在对话里弹窗等你点批准 |
 | **4. 多分身协作干活** | 9 个中文技能 + `wide-research` 并行调研 + 3 个中文分身预设（深度调研员 / 个人幕僚 / 交付验收官） | 在「分身」页切换角色，或在对话里说“并行调研对比 A/B/C” |
 | **5. 凭证与密码库** | 官方原生「环境变量与密钥（`/api/env`）」+ `mcp-recommended.yaml` 内置 1Password / Bitwarden 模板 | 日常 Key 直接填在 OneDay「设置 → 环境变量与密钥」；需联动密码库按模板启用 |
@@ -63,6 +63,14 @@ tool_search:
 ```
 
 * **为什么要开**：像 Cloudflare、GitHub、Atlassian、Notion 这类大型 MCP 连接器单个就带 50–100+ 个工具定义。不开 `tool_search` 时，所有工具定义会在第一轮聊天全部塞进上下文，轻则白烧大量 Token，重则第一天就把上下文撑爆报「生成失败」。开启后 Hermes 会按需检索工具，稳定又省钱。
+
+### 语音通话要先装好「听写」（faster-whisper）
+
+语音通话时，你说的话要先在服务器上转成文字，Hermes 才听得懂——这一步靠听写引擎 `faster-whisper`。
+
+* **装什么**：`faster-whisper==1.2.1`（装进 Hermes 的 Python 环境）+ 预下载 `base` 转写模型，并把 `~/.hermes/config.yaml` 里的 `stt.language` 设为 `zh`（中文转写）。
+* **为什么必须装**：没装听写引擎时，通话里助手听不见任何声音，自然没法回答，表现就是接通后一直没反应。
+* **怎么装**：用方式二跑 `install-to-hermes.sh` 时会自动装好（默认走国内镜像下载模型；失败会大声警告但不中断安装，脚本收尾会告诉你听写是否就绪）。只用文字聊天的话，这步可以跳过。
 
 ## 常见故障自查
 
