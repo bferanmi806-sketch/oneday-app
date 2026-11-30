@@ -1712,15 +1712,7 @@ struct DeliverablesView: View {
         fromRegisteredAt raw: String?
     ) -> Double? {
         guard let raw, !raw.isEmpty else { return nil }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [
-            .withInternetDateTime, .withFractionalSeconds,
-        ]
-        if let date = iso.date(from: raw) {
-            return date.timeIntervalSince1970
-        }
-        iso.formatOptions = [.withInternetDateTime]
-        return iso.date(from: raw)?.timeIntervalSince1970
+        return SharedFormatterPool.shared.parseISO8601(raw)?.timeIntervalSince1970
     }
 
     /// 对账（强制口）：上传落定/失败重试走本口——

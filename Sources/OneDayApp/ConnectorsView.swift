@@ -54,14 +54,17 @@ struct ConnectorsView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// 合并 Hermes 服务端 `/api/mcp/catalog` 与官方精选目录（服务端优先，按名称去重）
+    /// 合并：Hermes 全量 66 兜底 → 精选预设 → 服务端 `/api/mcp/catalog`（后者覆盖）
     private var allCatalogEntries: [MCPCatalogEntry] {
         var byKey: [String: MCPCatalogEntry] = [:]
+        for entry in HermesMCPBrandCatalog.fallbackCatalogEntries {
+            byKey[entry.name.lowercased()] = Self.enrichCatalogEntry(entry)
+        }
         for preset in Self.officialFeaturedPresets {
-            byKey[preset.name.lowercased()] = preset
+            byKey[preset.name.lowercased()] = Self.enrichCatalogEntry(preset)
         }
         for entry in facade.catalogEntries {
-            byKey[entry.name.lowercased()] = entry
+            byKey[entry.name.lowercased()] = Self.enrichCatalogEntry(entry)
         }
         return byKey.values.sorted { lhs, rhs in
             let lRank = Self.featuredOrder[lhs.name.lowercased()] ?? 999
@@ -69,6 +72,35 @@ struct ConnectorsView: View {
             if lRank != rRank { return lRank < rRank }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    /// 补齐 n8n 等服务端漏下的必填 env，避免点连接才缺参
+    private static func enrichCatalogEntry(_ entry: MCPCatalogEntry) -> MCPCatalogEntry {
+        let env = HermesMCPBrandCatalog.enrichedRequiredEnv(for: entry)
+        let sameEnv = env.count == entry.requiredEnv.count
+            && zip(env, entry.requiredEnv).allSatisfy {
+                $0.name == $1.name && $0.prompt == $1.prompt && $0.required == $1.required
+            }
+        guard !sameEnv else { return entry }
+        return MCPCatalogEntry(
+            name: entry.name,
+            description: entry.description,
+            connectorSlug: entry.connectorSlug,
+            source: entry.source,
+            transport: entry.transport,
+            authType: entry.authType,
+            requiredEnv: env,
+            command: entry.command,
+            args: entry.args,
+            url: entry.url,
+            installUrl: entry.installUrl,
+            installRef: entry.installRef,
+            bootstrap: entry.bootstrap,
+            postInstall: entry.postInstall,
+            needsInstall: entry.needsInstall,
+            installed: entry.installed,
+            enabled: entry.enabled
+        )
     }
 
     private func connectedServer(for rawName: String) -> MCPServerItem? {
@@ -145,7 +177,7 @@ struct ConnectorsView: View {
                 .padding(.bottom, 32)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         searchBar
                         tabSwitcher
                         availableContent
@@ -702,13 +734,30 @@ struct ConnectorsView: View {
 
     private static func group(for rawName: String) -> ServiceGroup {
         let key = rawName.lowercased()
-        if ["gmail", "google-calendar", "google-drive", "google-sheets", "notion", "linear", "atlassian", "jira", "confluence", "asana", "airtable", "todoist", "clickup", "feishu", "lark", "microsoft", "m365", "outlook"].contains(where: { key.contains($0) }) {
+        if [
+            "gmail", "google-calendar", "google-drive", "google-sheets",
+            "notion", "linear", "atlassian", "jira", "confluence", "asana",
+            "airtable", "todoist", "clickup", "feishu", "lark", "microsoft-learn",
+            "microsoft", "m365", "outlook", "craft", "monday", "attio", "close",
+            "calendly", "gamma",
+        ].contains(where: { key.contains($0) }) {
             return .productivity
         }
-        if ["github", "figma", "supabase", "vercel", "sentry", "n8n", "box", "cloudflare", "postgres", "sqlite"].contains(where: { key.contains($0) }) {
+        if [
+            "github", "gitlab", "figma", "supabase", "vercel", "sentry", "n8n",
+            "box", "cloudflare", "postgres", "sqlite", "neon", "railway", "netlify",
+            "datadog", "grafana", "circleci", "buildkite", "betterstack", "postman",
+            "semgrep", "prisma", "motherduck", "globalping", "comfy", "unreal",
+            "context7", "deepwiki", "aws-knowledge", "twilio-docs", "hugging",
+            "cloudinary", "fireflies",
+        ].contains(where: { key.contains($0) }) {
             return .developer
         }
-        if ["spotify", "instagram", "discord", "telegram", "whatsapp", "line", "qq", "signal"].contains(where: { key.contains($0) }) {
+        if [
+            "spotify", "instagram", "discord", "telegram", "whatsapp", "line",
+            "qq", "signal", "strava", "alltrails", "kiwi", "trivago", "wolfram",
+            "robinhood", "rentahuman",
+        ].contains(where: { key.contains($0) }) {
             return .social
         }
         return .business
@@ -720,28 +769,60 @@ struct ConnectorsView: View {
         "canva": 14, "stripe": 15, "miro": 16, "intercom": 17, "paypal": 18, "webflow": 19,
     ]
 
-    /// 仅保留 100% 真实支持官方 Remote MCP OAuth 2.1 动态注册的服务端点（绝不放无法 OAuth 授权的假链接）
-    private static let officialFeaturedPresets: [MCPCatalogEntry] = [
-        MCPCatalogEntry(name: "notion", description: "读写 Notion 页面、数据库与知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.notion.com/mcp"),
-        MCPCatalogEntry(name: "linear", description: "创建与追踪 Linear Issue、周期与项目状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.linear.app/mcp"),
-        MCPCatalogEntry(name: "atlassian", description: "连接 Jira 工单与 Confluence 文档知识库", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.atlassian.com/v1/sse"),
-        MCPCatalogEntry(name: "asana", description: "同步 Asana 任务清单与项目进度", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.asana.com/sse"),
-        MCPCatalogEntry(name: "todoist", description: "管理 Todoist 待办事项与日程清单", source: "official_preset", transport: "http", authType: "oauth", url: "https://ai.todoist.net/mcp"),
-        MCPCatalogEntry(name: "airtable", description: "查询与更新 Airtable 多维表格", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.airtable.com/mcp"),
-        MCPCatalogEntry(name: "clickup", description: "管理 ClickUp 空间、任务与文档", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.clickup.com/mcp"),
-        MCPCatalogEntry(name: "github", description: "访问代码仓库、Pull Request 与 Issue", source: "official_preset", transport: "http", authType: "oauth", url: "https://api.githubcopilot.com/mcp/"),
-        MCPCatalogEntry(name: "figma", description: "读取 Figma 设计稿节点、组件样式与标注", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.figma.com/mcp"),
-        MCPCatalogEntry(name: "supabase", description: "管理 Supabase 数据库表与 SQL 查询", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.supabase.com/mcp"),
-        MCPCatalogEntry(name: "vercel", description: "查看 Vercel 部署记录与日志", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.vercel.com"),
-        MCPCatalogEntry(name: "sentry", description: "检索 Sentry 线上报错堆栈与异常趋势", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.sentry.dev/mcp"),
-        MCPCatalogEntry(name: "cloudflare", description: "管理 Cloudflare 域名 DNS、Workers 与 Pages", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.cloudflare.com/mcp"),
-        MCPCatalogEntry(name: "canva", description: "创建和检索 Canva 设计稿与素材模板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.canva.com/mcp"),
-        MCPCatalogEntry(name: "stripe", description: "查询 Stripe 账单、订阅与支付状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.stripe.com"),
-        MCPCatalogEntry(name: "miro", description: "读取与协作编辑 Miro 在线白板", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.miro.com/mcp"),
-        MCPCatalogEntry(name: "intercom", description: "读取 Intercom 客户会话与工单", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.intercom.com/sse"),
-        MCPCatalogEntry(name: "paypal", description: "查询 PayPal 订单、发票与交易流水", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.paypal.com/mcp"),
-        MCPCatalogEntry(name: "webflow", description: "管理 Webflow 站点 CMS 与发布状态", source: "official_preset", transport: "http", authType: "oauth", url: "https://mcp.webflow.com/sse"),
-    ]
+    /// 精选预设：OAuth 一键仅放 DCR 可用的远程 MCP；
+    /// GitHub 等改为 PAT／stdio（见 MCPConnectorConnectPolicy）
+    private static let officialFeaturedPresets: [MCPCatalogEntry] = {
+        let oauth: [(String, String, String)] = [
+            ("notion", "读写 Notion 页面、数据库与知识库", "https://mcp.notion.com/mcp"),
+            ("linear", "创建与追踪 Linear Issue、周期与项目状态", "https://mcp.linear.app/mcp"),
+            ("atlassian", "连接 Jira 工单与 Confluence 文档知识库", "https://mcp.atlassian.com/v1/sse"),
+            ("asana", "同步 Asana 任务清单与项目进度", "https://mcp.asana.com/sse"),
+            ("todoist", "管理 Todoist 待办事项与日程清单", "https://ai.todoist.net/mcp"),
+            ("airtable", "查询与更新 Airtable 多维表格", "https://mcp.airtable.com/mcp"),
+            ("clickup", "管理 ClickUp 空间、任务与文档", "https://mcp.clickup.com/mcp"),
+            ("figma", "读取 Figma 设计稿节点、组件样式与标注", "https://mcp.figma.com/mcp"),
+            ("supabase", "管理 Supabase 数据库表与 SQL 查询", "https://mcp.supabase.com/mcp"),
+            ("vercel", "查看 Vercel 部署记录与日志", "https://mcp.vercel.com"),
+            ("sentry", "检索 Sentry 线上报错堆栈与异常趋势", "https://mcp.sentry.dev/mcp"),
+            ("cloudflare", "管理 Cloudflare 域名 DNS、Workers 与 Pages", "https://mcp.cloudflare.com/mcp"),
+            ("canva", "创建和检索 Canva 设计稿与素材模板", "https://mcp.canva.com/mcp"),
+            ("stripe", "查询 Stripe 账单、订阅与支付状态", "https://mcp.stripe.com"),
+            ("miro", "读取与协作编辑 Miro 在线白板", "https://mcp.miro.com/mcp"),
+            ("intercom", "读取 Intercom 客户会话与工单", "https://mcp.intercom.com/sse"),
+            ("paypal", "查询 PayPal 订单、发票与交易流水", "https://mcp.paypal.com/mcp"),
+            ("webflow", "管理 Webflow 站点 CMS 与发布状态", "https://mcp.webflow.com/sse"),
+        ]
+        var entries = oauth.map { name, desc, url in
+            MCPCatalogEntry(
+                name: name, description: desc,
+                source: "official_preset", transport: "http",
+                authType: "oauth", url: url
+            )
+        }
+        if case .personalAccessToken(let spec) =
+            MCPConnectorConnectPolicy.path(forConnectorName: "github") {
+            entries.insert(
+                MCPCatalogEntry(
+                    name: "github",
+                    description: "访问代码仓库、Pull Request 与 Issue（填写 GitHub PAT，不走网页 OAuth）",
+                    source: "official_preset",
+                    transport: spec.transport,
+                    authType: "token",
+                    requiredEnv: [
+                        MCPCatalogEnvSpec(
+                            name: spec.envKey,
+                            prompt: spec.prompt,
+                            required: true
+                        ),
+                    ],
+                    command: spec.command,
+                    args: spec.args
+                ),
+                at: 7
+            )
+        }
+        return entries
+    }()
 
     // MARK: - 详情页
 
@@ -917,35 +998,58 @@ private struct MCPServerDetailView: View {
                 }
 
                 if currentServer.url != nil && !currentServer.isPluginProvided {
+                    let connectPath = MCPConnectorConnectPolicy.path(
+                        forConnectorName: currentServer.name
+                    )
                     Section("OAuth 2.1 授权") {
                         let flow = facade.oauthFlows[currentServer.name]
                         let isStarting = facade.startingOAuth.contains(currentServer.name)
-                        Button {
-                            Task {
-                                if let authURL = await facade.startOAuth(for: currentServer, appState: appState) {
-                                    openURL(authURL)
-                                    if let flowID = facade.oauthFlows[currentServer.name]?.flowID {
-                                        oauthPollTask?.cancel()
-                                        oauthPollTask = Task {
-                                            await facade.pollOAuthUntilSettled(
-                                                serverName: currentServer.name,
-                                                flowID: flowID,
-                                                appState: appState
-                                            )
-                                        }
+                        let canOneTap = MCPConnectorConnectPolicy.allowsOneTapOAuth(
+                            forConnectorName: currentServer.name
+                        )
+                        if case .openInstall = connectPath {
+                            Text("此服务无需网页授权，安装后即可测通。")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if !canOneTap {
+                            Text(
+                                connectPath.blockedOrTokenHint(
+                                    displayName: ConnectorBrandStyle.displayName(
+                                        for: currentServer.name
+                                    )
+                                )
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            if let caveat = MCPConnectorConnectPolicy.oneTapCaveat(
+                                forConnectorName: currentServer.name
+                            ) {
+                                Text(caveat)
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button {
+                                Task {
+                                    await runDetailOAuthFlow()
+                                }
+                            } label: {
+                                HStack {
+                                    Label(
+                                        "完成 OAuth 授权",
+                                        systemImage: "person.badge.key.fill"
+                                    )
+                                    Spacer()
+                                    if isStarting {
+                                        ProgressView().controlSize(.small)
                                     }
                                 }
                             }
-                        } label: {
-                            HStack {
-                                Label("前往浏览器完成 OAuth 授权", systemImage: "person.badge.key.fill")
-                                Spacer()
-                                if isStarting {
-                                    ProgressView().controlSize(.small)
-                                }
-                            }
+                            .disabled(isStarting)
                         }
-                        .disabled(isStarting)
 
                         if let flow {
                             VStack(alignment: .leading, spacing: 6) {
@@ -959,12 +1063,12 @@ private struct MCPServerDetailView: View {
                                     } else if flow.isTerminal {
                                         Image(systemName: "exclamationmark.triangle.fill")
                                             .foregroundStyle(Palette.danger)
-                                        Text("授权未完成（\(flow.status)）")
+                                        Text("授权未完成")
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(Palette.danger)
                                     } else {
                                         ProgressView().controlSize(.small)
-                                        Text("等待浏览器回调确认中…")
+                                        Text("等待授权确认中…若网页显示 Authorization received，关闭即可")
                                             .font(.subheadline.weight(.medium))
                                             .foregroundStyle(Palette.ink)
                                     }
@@ -972,15 +1076,28 @@ private struct MCPServerDetailView: View {
                                     if !flow.isTerminal {
                                         Button("取消", role: .destructive) {
                                             oauthPollTask?.cancel()
-                                            Task { await facade.cancelOAuth(for: currentServer.name, appState: appState) }
+                                            Task {
+                                                await facade.cancelOAuth(
+                                                    for: currentServer.name,
+                                                    appState: appState
+                                                )
+                                            }
                                         }
                                         .font(.caption.weight(.semibold))
                                     }
                                 }
                                 if let err = flow.error, !err.isEmpty {
-                                    Text(err)
-                                        .font(.caption)
-                                        .foregroundStyle(Palette.danger)
+                                    Text(
+                                        MCPOAuthErrorHumanizer.userMessage(
+                                            raw: err,
+                                            displayName: ConnectorBrandStyle.displayName(
+                                                for: currentServer.name
+                                            )
+                                        )
+                                    )
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.danger)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 }
                                 if let tools = flow.tools, !tools.isEmpty {
                                     Text("已发现 \(tools.count) 个工具：\(tools.prefix(5).joined(separator: "、"))")
@@ -1078,6 +1195,49 @@ private struct MCPServerDetailView: View {
                 Text("移除后 Hermes 将不再挂载此 MCP 服务的工具，可随时重新添加。")
             }
         }
+    }
+
+    /// 详情页授权：与精选一键同一套——应用内会话＋
+    /// 关页后 settle／test，禁止 openURL 外跳后误判失败
+    private func runDetailOAuthFlow() async {
+        let name = currentServer.name
+        guard MCPConnectorConnectPolicy.allowsOneTapOAuth(
+            forConnectorName: name
+        ) else { return }
+
+        oauthPollTask?.cancel()
+        guard let authURL = await facade.startOAuth(
+            for: currentServer, appState: appState, silent: true
+        ) else {
+            if facade.oauthFlows[name]?.isSuccess == true {
+                await facade.loadServers(appState: appState)
+            }
+            return
+        }
+        let flowID = facade.oauthFlows[name]?.flowID
+        if let flowID {
+            oauthPollTask = Task {
+                await facade.pollOAuthUntilSettled(
+                    serverName: name,
+                    flowID: flowID,
+                    appState: appState,
+                    silent: true
+                )
+                await MainActor.run {
+                    if facade.oauthFlows[name]?.isSuccess == true {
+                        ConnectorWebAuthSession.shared.cancelActive()
+                    }
+                }
+            }
+        }
+        await ConnectorWebAuthSession.shared.present(url: authURL)
+        _ = await facade.settleOAuthAfterBrowserDismiss(
+            serverName: name,
+            flowID: flowID,
+            appState: appState
+        )
+        oauthPollTask?.cancel()
+        oauthPollTask = nil
     }
 }
 
@@ -1262,8 +1422,29 @@ private struct MCPCatalogInstallSheet: View {
         return desc.isEmpty ? ConnectorBrandStyle.defaultDescription(for: entry.name) : desc
     }
 
+    private var connectPolicy: MCPConnectorConnectPolicy {
+        MCPConnectorConnectPolicy.path(forConnectorName: entry.name)
+    }
+
+    private var connectButtonTitle: String {
+        if isConnecting {
+            switch connectPolicy {
+            case .personalAccessToken: return "正在登记…"
+            case .oneTapOAuth: return "正在跳转授权…"
+            case .openInstall: return "正在安装…"
+            case .blockedOneTap: return "无法一键连接"
+            }
+        }
+        switch connectPolicy {
+        case .personalAccessToken: return "用令牌连接"
+        case .oneTapOAuth, .openInstall: return "连接"
+        case .blockedOneTap: return "无法一键连接"
+        }
+    }
+
     private var canConnect: Bool {
         guard !isConnecting, !facade.installingCatalog.contains(entry.name) else { return false }
+        if case .blockedOneTap = connectPolicy { return false }
         for spec in entry.requiredEnv where spec.required {
             let value = envValues[spec.name]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if value.isEmpty { return false }
@@ -1313,6 +1494,30 @@ private struct MCPCatalogInstallSheet: View {
                         )
                     }
                     .padding(.top, 4)
+
+                    if let caveat = MCPConnectorConnectPolicy.oneTapCaveat(
+                        forConnectorName: entry.name
+                    ) {
+                        Text(caveat)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
+                    }
+                    if case .personalAccessToken = connectPolicy {
+                        Text("此连接器使用个人访问令牌接入，不会打开网页授权。令牌只发给你的 Hermes 服务器。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
+                    }
+                    if case .openInstall = connectPolicy {
+                        Text("此连接器无需网页授权，点连接后会直接在 Hermes 安装并测通。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
+                    }
 
                     // 仅当该服务明确需要 API Key / 凭据时才展示极简输入框
                     if !entry.requiredEnv.isEmpty {
@@ -1391,7 +1596,7 @@ private struct MCPCatalogInstallSheet: View {
                                 .tint(.white)
                                 .controlSize(.small)
                         }
-                        Text(isConnecting ? "正在跳转授权…" : "连接")
+                        Text(connectButtonTitle)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
                     }
@@ -1462,56 +1667,199 @@ private struct MCPCatalogInstallSheet: View {
     }
 
     private func presentError(_ raw: String?) {
-        alertMessage = Self.humanizedOAuthError(raw, displayName: displayName)
+        alertMessage = MCPOAuthErrorHumanizer.userMessage(
+            raw: raw, displayName: displayName
+        )
         showErrorAlert = true
     }
 
-    /// 把后端 OAuth 2.1 原始英文 JSON 翻译成清晰易懂的中文引导（绝不向用户吐原始 JSON）
-    private static func humanizedOAuthError(_ raw: String?, displayName: String) -> String {
-        let text = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = text.lowercased()
-        if lower.contains("invalid_redirect_uri") || lower.contains("plaintext http") || lower.contains("loopback") {
-            return "当前 Hermes 服务器通过 HTTP 地址访问，\(displayName) 官方 OAuth 2.1 强制要求回调地址使用 HTTPS。\n\n请为 Hermes 配置 HTTPS 公网域名（如 Cloudflare Tunnel 或反向代理）并设置 HERMES_DASHBOARD_PUBLIC_URL 后重试。"
-        }
-        if lower.contains("already in progress") || lower.contains("409") {
-            return "\(displayName) 的授权流程正在进行中，请稍等片刻后重试。"
-        }
-        if lower.contains("pre-approved") || lower.contains("403") || lower.contains("registration failed") {
-            return "\(displayName) 暂未开放动态 OAuth 注册，建议前往「自定义连接器」使用 API 密钥方式接入。"
-        }
-        if lower.contains("timeout") || lower.contains("timed out") {
-            return "连接 \(displayName) 授权服务超时，请检查 Hermes 服务器网络后重试。"
-        }
-        if lower.contains("cancel") {
-            return "你已取消 \(displayName) 授权，连接未生效。"
-        }
-        if text.isEmpty || text.contains("{\"error\"") || text.contains("Registration failed") {
-            return "未能完成 \(displayName) 授权，请检查 Hermes 服务端网络与 HTTPS 配置后重试。"
-        }
-        return text
-    }
-
-    /// 一键连接（对标大厂真实链路）：
-    /// 1. 自动静默登记服务并向 Hermes 申请真实 OAuth 2.1 授权链接；
-    /// 2. 通过苹果原生 `ASWebAuthenticationSession` 拉起系统级应用内授权页；
-    /// 3. 只有真正授权成功才保留连接并变为「查看」，取消或失败时自动回滚，绝不假显示「查看」。
+    /// 按 MCPConnectorConnectPolicy 分流：令牌登记 /
+    /// 一键 OAuth（含关页 settle）／禁止一键。
     private func performOneTapConnect() async {
         isConnecting = true
-        statusMessage = "正在向 \(displayName) 发起官方授权…"
+        defer {
+            if isConnecting {
+                isConnecting = false
+                statusMessage = nil
+            }
+        }
 
+        switch connectPolicy {
+        case .blockedOneTap(let reason):
+            presentError(reason)
+            isConnecting = false
+            statusMessage = nil
+            return
+
+        case .personalAccessToken(let spec):
+            statusMessage = "正在向 Hermes 登记 \(displayName)…"
+            await connectWithPersonalAccessToken(spec)
+
+        case .openInstall:
+            statusMessage = "正在安装 \(displayName)…"
+            await connectWithOpenInstall()
+
+        case .oneTapOAuth:
+            statusMessage = "正在向 \(displayName) 发起官方授权…"
+            await connectWithOneTapOAuth()
+        }
+    }
+
+    /// auth:none 公开 MCP：目录安装 + 测连，不走 OAuth
+    private func connectWithOpenInstall() async {
         let cleaned = envValues
             .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.value.isEmpty }
 
-        // 1. 若服务端尚未登记该连接器，静默后台登记，并记录是否需在失败时清理
-        let existingServer = facade.servers.first { $0.name.lowercased() == entry.name.lowercased() }
-        let shouldRollbackOnFailure = (existingServer == nil) || (existingServer.map { !facade.isTrulyConnected($0) } ?? false)
+        let existingServer = facade.servers.first {
+            $0.name.lowercased() == entry.name.lowercased()
+        }
+        let targetName = existingServer?.name ?? entry.name
+        var registeredOK = (existingServer != nil)
+
+        if !registeredOK {
+            if entry.source == "official_preset" || entry.source == "hermes_catalog",
+               !facade.catalogEntries.contains(where: {
+                   $0.name.lowercased() == entry.name.lowercased()
+               }) {
+                registeredOK = await facade.addCustomServer(
+                    name: entry.name,
+                    url: entry.url,
+                    command: entry.command,
+                    args: entry.args,
+                    env: cleaned,
+                    auth: "none",
+                    bearerToken: nil,
+                    appState: appState,
+                    silent: true
+                )
+            } else {
+                registeredOK = await facade.installCatalogEntry(
+                    entry,
+                    env: cleaned,
+                    enable: true,
+                    appState: appState,
+                    silent: true
+                )
+            }
+        }
+
+        guard registeredOK else {
+            isConnecting = false
+            statusMessage = nil
+            presentError(
+                facade.lastOAuthError
+                    ?? "无法在 Hermes 安装 \(displayName)，请检查服务器连接。"
+            )
+            return
+        }
+
+        if let server = facade.servers.first(where: {
+            $0.name.lowercased() == targetName.lowercased()
+        }) {
+            statusMessage = "正在测通 \(displayName)…"
+            await facade.test(server, appState: appState)
+        }
+        await facade.loadServers(appState: appState)
+
+        isConnecting = false
+        statusMessage = nil
+        if facade.servers.contains(where: {
+            $0.name.lowercased() == targetName.lowercased()
+        }) {
+            Haptics.success()
+            dismiss()
+        } else {
+            presentError("\(displayName) 安装未成功，请稍后重试。")
+        }
+    }
+
+    private func connectWithPersonalAccessToken(
+        _ spec: MCPConnectorConnectPolicy.PersonalAccessTokenSpec
+    ) async {
+        let cleaned = envValues
+            .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.value.isEmpty }
+        guard let token = cleaned[spec.envKey], !token.isEmpty else {
+            presentError("请先填写 \(spec.prompt)。")
+            isConnecting = false
+            statusMessage = nil
+            return
+        }
+
+        let existing = facade.servers.first {
+            $0.name.lowercased() == entry.name.lowercased()
+        }
+        let targetName = existing?.name ?? entry.name
+        let registeredOK: Bool
+        if existing != nil {
+            registeredOK = true
+        } else {
+            registeredOK = await facade.addCustomServer(
+                name: targetName,
+                url: nil,
+                command: entry.command ?? spec.command,
+                args: entry.args.isEmpty ? spec.args : entry.args,
+                env: cleaned,
+                auth: "none",
+                bearerToken: nil,
+                appState: appState,
+                silent: true
+            )
+        }
+        guard registeredOK else {
+            presentError(
+                facade.lastOAuthError
+                    ?? "无法在 Hermes 登记 \(displayName)，请检查服务器连接。"
+            )
+            isConnecting = false
+            statusMessage = nil
+            return
+        }
+
+        if let server = facade.servers.first(where: {
+            $0.name.lowercased() == targetName.lowercased()
+        }) {
+            await facade.test(server, appState: appState)
+        }
+        await facade.loadServers(appState: appState)
+        let connected = facade.servers.first(where: {
+            $0.name.lowercased() == targetName.lowercased()
+        }).map { facade.isTrulyConnected($0) } ?? false
+            || facade.testResults[targetName]?.succeeded == true
+            || facade.verifiedOAuthServers.contains(targetName.lowercased())
+
+        isConnecting = false
+        statusMessage = nil
+        if connected || facade.servers.contains(where: {
+            $0.name.lowercased() == targetName.lowercased()
+        }) {
+            // stdio 登记成功即保留；测连失败仍留服务供用户重试
+            Haptics.success()
+            dismiss()
+        } else {
+            presentError("\(displayName) 登记未成功，请检查令牌后重试。")
+        }
+    }
+
+    private func connectWithOneTapOAuth() async {
+        let cleaned = envValues
+            .mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.value.isEmpty }
+
+        let existingServer = facade.servers.first {
+            $0.name.lowercased() == entry.name.lowercased()
+        }
+        let shouldRollbackOnFailure = (existingServer == nil)
+            || (existingServer.map { !facade.isTrulyConnected($0) } ?? false)
         let targetName = existingServer?.name ?? entry.name
         var registeredOK = (existingServer != nil)
 
         if !registeredOK {
             if entry.source == "official_preset"
-                && !facade.catalogEntries.contains(where: { $0.name.lowercased() == entry.name.lowercased() }) {
+                && !facade.catalogEntries.contains(where: {
+                    $0.name.lowercased() == entry.name.lowercased()
+                }) {
                 registeredOK = await facade.addCustomServer(
                     name: entry.name,
                     url: entry.url,
@@ -1537,86 +1885,89 @@ private struct MCPCatalogInstallSheet: View {
         guard registeredOK else {
             isConnecting = false
             statusMessage = nil
-            presentError(facade.lastOAuthError ?? "无法在 Hermes 服务端登记 \(displayName)，请检查服务器连接。")
+            presentError(
+                facade.lastOAuthError
+                    ?? "无法在 Hermes 服务端登记 \(displayName)，请检查服务器连接。"
+            )
             return
         }
 
-        // 2. 若支持 OAuth / 远程 HTTP，直接按服务名向 Hermes 申请真实 OAuth 2.1 授权链接
-        let supportsOAuth = (entry.authType == "oauth")
-            || (entry.url?.isEmpty == false)
-            || (existingServer?.url?.isEmpty == false)
+        if let authURL = await facade.startOAuth(
+            serverName: targetName, appState: appState, silent: true
+        ) {
+            statusMessage = "请在弹出的 \(displayName) 页面完成授权；若看到 Authorization received，关闭该页即可返回。"
+            let flowID = facade.oauthFlows[targetName]?.flowID
 
-        if supportsOAuth {
-            if let authURL = await facade.startOAuth(serverName: targetName, appState: appState, silent: true) {
-                statusMessage = "请在弹出的 \(displayName) 官方页面完成登录授权…"
-                let flowID = facade.oauthFlows[targetName]?.flowID
-
-                if let flowID {
-                    oauthPollTask?.cancel()
-                    oauthPollTask = Task {
-                        await facade.pollOAuthUntilSettled(
-                            serverName: targetName,
-                            flowID: flowID,
-                            appState: appState,
-                            silent: true
-                        )
-                        await MainActor.run {
-                            if facade.oauthFlows[targetName]?.isSuccess == true {
-                                ConnectorWebAuthSession.shared.cancelActive()
-                            }
+            if let flowID {
+                oauthPollTask?.cancel()
+                oauthPollTask = Task {
+                    await facade.pollOAuthUntilSettled(
+                        serverName: targetName,
+                        flowID: flowID,
+                        appState: appState,
+                        silent: true
+                    )
+                    await MainActor.run {
+                        if facade.oauthFlows[targetName]?.isSuccess == true {
+                            ConnectorWebAuthSession.shared.cancelActive()
                         }
                     }
                 }
+            }
 
-                // 拉起苹果原生应用内授权弹窗（与 Muse 同款 "OneDay"想要使用"..."登录）
-                await ConnectorWebAuthSession.shared.present(url: authURL)
+            await ConnectorWebAuthSession.shared.present(url: authURL)
 
-                if let flowID, facade.oauthFlows[targetName]?.isTerminal != true {
-                    try? await Task.sleep(for: .milliseconds(900))
-                    await facade.loadServers(appState: appState)
-                }
-                oauthPollTask?.cancel()
-
-                let succeeded = facade.oauthFlows[targetName]?.isSuccess == true
-                isConnecting = false
-                statusMessage = nil
-                if succeeded {
-                    await facade.loadServers(appState: appState)
-                    Haptics.success()
-                    dismiss()
-                } else {
-                    let rawErr = facade.oauthFlows[targetName]?.error
-                    await facade.cancelOAuth(for: targetName, appState: appState)
-                    if shouldRollbackOnFailure {
-                        _ = await facade.deleteServer(name: targetName, appState: appState, silent: true)
-                    }
-                    presentError(rawErr ?? "尚未完成 \(displayName) 网页授权，连接已取消。")
-                }
-                return
-            } else if facade.oauthFlows[targetName]?.isSuccess == true {
+            statusMessage = "正在确认 \(displayName) 授权结果…"
+            let succeeded = await facade.settleOAuthAfterBrowserDismiss(
+                serverName: targetName,
+                flowID: flowID,
+                appState: appState
+            )
+            oauthPollTask?.cancel()
+            oauthPollTask = nil
+            isConnecting = false
+            statusMessage = nil
+            if succeeded {
                 await facade.loadServers(appState: appState)
-                isConnecting = false
-                statusMessage = nil
                 Haptics.success()
                 dismiss()
-                return
             } else {
-                let rawErr = facade.oauthFlows[targetName]?.error ?? facade.lastOAuthError
+                let rawErr = facade.oauthFlows[targetName]?.error
                 if shouldRollbackOnFailure {
-                    _ = await facade.deleteServer(name: targetName, appState: appState, silent: true)
+                    await facade.cancelOAuth(
+                        for: targetName, appState: appState
+                    )
+                    _ = await facade.deleteServer(
+                        name: targetName, appState: appState, silent: true
+                    )
                 }
-                isConnecting = false
-                statusMessage = nil
-                presentError(rawErr)
-                return
+                presentError(
+                    rawErr
+                        ?? "还没确认到 \(displayName) 已连接。若网页已显示 Authorization received，请关闭后下拉刷新连接器再看；不要重复点连接。"
+                )
             }
+            return
         }
 
-        await facade.loadServers(appState: appState)
+        if facade.oauthFlows[targetName]?.isSuccess == true {
+            await facade.loadServers(appState: appState)
+            isConnecting = false
+            statusMessage = nil
+            Haptics.success()
+            dismiss()
+            return
+        }
+
+        let rawErr = facade.oauthFlows[targetName]?.error
+            ?? facade.lastOAuthError
+        if shouldRollbackOnFailure {
+            _ = await facade.deleteServer(
+                name: targetName, appState: appState, silent: true
+            )
+        }
         isConnecting = false
         statusMessage = nil
-        Haptics.success()
-        dismiss()
+        presentError(rawErr)
     }
 }
 
@@ -1709,7 +2060,7 @@ private struct ConnectorCategoryDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 // 顶部白色胶囊搜索栏
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -1864,7 +2215,7 @@ private struct ConnectorDevicesDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .regular))

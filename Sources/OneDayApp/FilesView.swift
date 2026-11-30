@@ -722,9 +722,7 @@ struct FilesBrowserView: View {
             notice = "所选照片没读出来。"
             return
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let name = "照片-\(formatter.string(from: Date())).jpg"
+        let name = "照片-\(SharedFormatterPool.shared.formatPhotoTimestamp()).jpg"
         let outcome = await FileUploadPerformer.prepare(
             appState: appState, name: name, data: data,
             targetDirectory: directory, ensureDirectory: false

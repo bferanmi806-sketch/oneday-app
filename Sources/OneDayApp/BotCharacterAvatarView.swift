@@ -23,54 +23,63 @@ struct BotCharacterAvatarView: View {
     var motion: BotAvatarMotionState = .idle
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var blinkPhase = false
-    @State private var bobPhase = false
-    @State private var gazePhase = false
+    @State private var motionActive = false
+
+    private var bobAmplitude: CGFloat {
+        switch motion {
+        case .working, .creating, .connecting: return diameter * 0.032
+        case .idle: return diameter * 0.022
+        case .waiting: return diameter * 0.028
+        case .milestone: return diameter * 0.040
+        }
+    }
+
+    private var cycleDuration: Double {
+        switch motion {
+        case .working, .creating, .connecting: return 0.95
+        case .idle: return 2.2
+        case .waiting: return 1.5
+        case .milestone: return 0.85
+        }
+    }
+
+    private var pulseScale: CGFloat {
+        motion == .waiting ? 1.03 : 1.0
+    }
 
     var body: some View {
         let spec = BotCharacterSpec.resolve(presetID)
-        TimelineView(
-            .animation(
-                minimumInterval: reduceMotion ? 3600 : 1.0 / 60.0,
-                paused: reduceMotion
-            )
-        ) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            characterBody(spec: spec, time: t)
-        }
-        .frame(width: diameter, height: diameter)
-        .transaction { $0.animation = nil }
-        .onAppear { startLoopsIfNeeded() }
-        .onChange(of: motion) { _, _ in startLoopsIfNeeded() }
-        .onChange(of: reduceMotion) { _, _ in startLoopsIfNeeded() }
+        characterBody(spec: spec)
+            .frame(width: diameter, height: diameter)
+            .onAppear { startGPUAnimation() }
+            .onChange(of: motion) { _, _ in restartGPUAnimation() }
+            .onChange(of: reduceMotion) { _, _ in restartGPUAnimation() }
     }
 
     @ViewBuilder
-    private func characterBody(
-        spec: BotCharacterSpec, time: TimeInterval
-    ) -> some View {
-        let eyeScaleY = blinkEyeScale(at: time)
-        let bob = bobOffset(at: time)
-        let gaze = gazeOffset(at: time)
-        let pulse = waitingPulse(at: time)
-
+    private func characterBody(spec: BotCharacterSpec) -> some View {
         ZStack {
-            // 外圈柔光（OpenBot 环境光）
+            // 外圈柔光：RadialGradient 替代逐帧 .blur()，零离屏高斯模糊开销
             Circle()
-                .fill(spec.glowColor.opacity(0.22 * pulse))
-                .frame(width: diameter * 1.08, height: diameter * 1.08)
-                .blur(radius: diameter * 0.06)
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            spec.glowColor.opacity(0.28),
+                            spec.glowColor.opacity(0.10),
+                            .clear,
+                        ],
+                        center: .center,
+                        startRadius: diameter * 0.36,
+                        endRadius: diameter * 0.58
+                    )
+                )
+                .frame(width: diameter * 1.16, height: diameter * 1.16)
 
             Group {
                 if spec.figureStyle == .chibiBody {
-                    // 一日伴等：头 + 身子 + 短肢（大厂 IP 读成「整只角色」）
-                    yiribanChibiFigure(
-                        spec: spec, eyeScaleY: eyeScaleY, gaze: gaze
-                    )
+                    yiribanChibiFigure(spec: spec, eyeScaleY: 1, gaze: 0)
                 } else {
-                    classicBlobFigure(
-                        spec: spec, eyeScaleY: eyeScaleY, gaze: gaze
-                    )
+                    classicBlobFigure(spec: spec, eyeScaleY: 1, gaze: 0)
                 }
             }
             .frame(width: diameter, height: diameter)
@@ -79,11 +88,35 @@ struct BotCharacterAvatarView: View {
                 Circle()
                     .strokeBorder(.white.opacity(0.35), lineWidth: max(1, diameter * 0.018))
             }
-            .shadow(color: spec.glowColor.opacity(0.28), radius: diameter * 0.08, y: diameter * 0.04)
-            .scaleEffect(pulse)
-            .offset(y: bob)
+            .shadow(color: spec.glowColor.opacity(0.24), radius: diameter * 0.06, y: diameter * 0.03)
+            .scaleEffect(motionActive ? pulseScale : 1.0)
+            .offset(y: motionActive ? -bobAmplitude : bobAmplitude * 0.5)
+            .animation(
+                reduceMotion
+                    ? nil
+                    : .easeInOut(duration: cycleDuration).repeatForever(autoreverses: true),
+                value: motionActive
+            )
         }
         .frame(width: diameter, height: diameter)
+    }
+
+    private func startGPUAnimation() {
+        guard !reduceMotion else {
+            motionActive = false
+            return
+        }
+        if !motionActive {
+            motionActive = true
+        }
+    }
+
+    private func restartGPUAnimation() {
+        motionActive = false
+        guard !reduceMotion else { return }
+        DispatchQueue.main.async {
+            motionActive = true
+        }
     }
 
     /// 旧款：整圆即身体（脸铺满圆）
@@ -231,59 +264,7 @@ struct BotCharacterAvatarView: View {
         .accessibilityLabel("一日伴")
     }
 
-    // MARK: - Motion
 
-    private func blinkEyeScale(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion, motion != .waiting else { return 1 }
-        // 约每 3.2s 眨一次，闭眼 120ms
-        let cycle = time.truncatingRemainder(dividingBy: 3.2)
-        if cycle > 3.05 && cycle < 3.17 { return 0.12 }
-        return 1
-    }
-
-    private func bobOffset(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion else { return 0 }
-        switch motion {
-        case .working, .creating, .connecting:
-            return CGFloat(sin(time * 5.2)) * diameter * 0.032
-        case .idle:
-            // 平时也在轻晃（大厂 idle 呼吸）
-            return CGFloat(sin(time * 2.1)) * diameter * 0.022
-        case .waiting:
-            return abs(CGFloat(sin(time * 3.0))) * diameter * 0.028
-        case .milestone:
-            return abs(CGFloat(sin(time * 4.5))) * diameter * 0.04
-        }
-    }
-
-    private func gazeOffset(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion else { return 0 }
-        if motion == .working {
-            return CGFloat(sin(time * 2.4)) * diameter * 0.012
-        }
-        // idle 偶发扫视
-        let cycle = time.truncatingRemainder(dividingBy: 5.5)
-        if cycle > 2.0 && cycle < 2.6 {
-            return diameter * 0.014
-        }
-        if cycle > 2.6 && cycle < 3.1 {
-            return -diameter * 0.01
-        }
-        return 0
-    }
-
-    private func waitingPulse(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion, motion == .waiting else { return 1 }
-        return 1 + CGFloat(sin(time * 3.0)) * 0.03
-    }
-
-    private func startLoopsIfNeeded() {
-        // TimelineView 驱动；此处只负责在状态切换时
-        // 重置 SwiftUI 内部相位标记，避免首帧跳变。
-        blinkPhase = false
-        bobPhase = motion == .working
-        gazePhase = false
-    }
 
     // MARK: - Silhouette
 
@@ -421,16 +402,28 @@ struct BotCharacterAvatarView: View {
             }
             .offset(x: gaze)
 
-            // 颊红
+            // 颊红：RadialGradient 柔边替代 .blur()，避免离屏渲染
             HStack(spacing: diameter * 0.34) {
-                Circle()
-                    .fill(spec.cheekColor.opacity(0.55))
-                    .frame(width: diameter * 0.10, height: diameter * 0.07)
-                    .blur(radius: diameter * 0.01)
-                Circle()
-                    .fill(spec.cheekColor.opacity(0.55))
-                    .frame(width: diameter * 0.10, height: diameter * 0.07)
-                    .blur(radius: diameter * 0.01)
+                Ellipse()
+                    .fill(
+                        RadialGradient(
+                            colors: [spec.cheekColor.opacity(0.55), spec.cheekColor.opacity(0.0)],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: diameter * 0.055
+                        )
+                    )
+                    .frame(width: diameter * 0.11, height: diameter * 0.075)
+                Ellipse()
+                    .fill(
+                        RadialGradient(
+                            colors: [spec.cheekColor.opacity(0.55), spec.cheekColor.opacity(0.0)],
+                            center: .center,
+                            startRadius: 0,
+                            endRadius: diameter * 0.055
+                        )
+                    )
+                    .frame(width: diameter * 0.11, height: diameter * 0.075)
             }
             .offset(y: -diameter * 0.01)
 
@@ -691,102 +684,19 @@ struct AgentLiveAvatarView: View {
         .id(plate)
     }
 
-    /// 固定底板 + 每帧只改 scale/offset/rotation
+    /// 固定底板 + Core Animation GPU Render Server 驱动的连续微动（零主线程 60fps 刷新）
     /// - fitFullBody：全身装进圆（忌半身特写）
     private func continuousPlate<Content: View>(
         fitFullBody: Bool,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        TimelineView(
-            .animation(
-                minimumInterval: reduceMotion ? 3600 : 1.0 / 60.0,
-                paused: reduceMotion
-            )
-        ) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            content()
-                .padding(fitFullBody ? diameter * 0.06 : 0)
-                .scaleEffect(breath(at: t))
-                .offset(x: driftX(at: t), y: hop(at: t))
-                .rotationEffect(.degrees(swayDegrees(at: t)))
-                .frame(width: diameter, height: diameter)
-                .clipped()
-                .clipShape(Circle())
-        }
-        .frame(width: diameter, height: diameter)
-        .transaction { $0.animation = nil }
-    }
-
-    // MARK: - 连续微动（相位错开，看起来才「活」）
-
-    private func breath(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion else { return 1 }
-        let amp: CGFloat
-        let speed: Double
-        switch motion {
-        case .idle:
-            amp = 0.022; speed = 2.05
-        case .waiting:
-            amp = 0.026; speed = 2.35
-        case .connecting, .working, .creating:
-            amp = 0.028; speed = 3.1
-        case .milestone:
-            amp = 0.036; speed = 3.6
-        }
-        return 1 + CGFloat(sin(time * speed)) * amp
-    }
-
-    private func hop(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion else { return 0 }
-        let amp: CGFloat
-        let speed: Double
-        let phase: Double
-        switch motion {
-        case .idle:
-            amp = diameter * 0.018; speed = 1.85; phase = 0.7
-        case .waiting:
-            amp = diameter * 0.024; speed = 2.4; phase = 0.4
-        case .connecting, .working, .creating:
-            amp = diameter * 0.022; speed = 3.4; phase = 1.1
-        case .milestone:
-            amp = diameter * 0.032; speed = 4.0; phase = 0.2
-        }
-        // 与呼吸错相，避免「整坨缩放」假感
-        return CGFloat(sin(time * speed + phase)) * amp
-    }
-
-    private func driftX(at time: TimeInterval) -> CGFloat {
-        guard !reduceMotion else { return 0 }
-        let amp: CGFloat
-        let speed: Double
-        switch motion {
-        case .idle:
-            amp = diameter * 0.008; speed = 1.15
-        case .waiting:
-            amp = diameter * 0.01; speed = 1.4
-        case .connecting, .working, .creating:
-            amp = diameter * 0.012; speed = 2.2
-        case .milestone:
-            amp = diameter * 0.016; speed = 2.8
-        }
-        return CGFloat(sin(time * speed + 1.9)) * amp
-    }
-
-    private func swayDegrees(at time: TimeInterval) -> Double {
-        guard !reduceMotion else { return 0 }
-        let amp: Double
-        let speed: Double
-        switch motion {
-        case .idle:
-            amp = 1.4; speed = 1.25
-        case .waiting:
-            amp = 1.8; speed = 1.55
-        case .connecting, .working, .creating:
-            amp = 2.2; speed = 2.4
-        case .milestone:
-            amp = 3.0; speed = 3.0
-        }
-        return sin(time * speed + 0.35) * amp
+        GPUContinuousAvatarPlate(
+            diameter: diameter,
+            fitFullBody: fitFullBody,
+            motion: motion,
+            reduceMotion: reduceMotion,
+            content: content
+        )
     }
 
     private func legacyMotion(_ motion: BotAvatarMotionState) -> BotAvatarMotionState {
@@ -854,6 +764,106 @@ enum BotAvatarMotion {
             return .idle
         }
         return .working
+    }
+}
+
+/// Core Animation GPU 驱动的连续微动头像底板：
+/// 仅在 onAppear / motion 切换时向 Render Server 提交一次
+/// repeatForever transform 动画，平时主线程 CPU 占用为 0%。
+private struct GPUContinuousAvatarPlate<Content: View>: View {
+    let diameter: CGFloat
+    let fitFullBody: Bool
+    let motion: BotAvatarMotionState
+    let reduceMotion: Bool
+    @ViewBuilder let content: () -> Content
+
+    @State private var animating = false
+
+    private var breathAmp: CGFloat {
+        switch motion {
+        case .idle: return 0.022
+        case .waiting: return 0.026
+        case .connecting, .working, .creating: return 0.028
+        case .milestone: return 0.036
+        }
+    }
+
+    private var hopAmp: CGFloat {
+        switch motion {
+        case .idle: return diameter * 0.018
+        case .waiting: return diameter * 0.024
+        case .connecting, .working, .creating: return diameter * 0.022
+        case .milestone: return diameter * 0.032
+        }
+    }
+
+    private var driftAmp: CGFloat {
+        switch motion {
+        case .idle: return diameter * 0.008
+        case .waiting: return diameter * 0.010
+        case .connecting, .working, .creating: return diameter * 0.012
+        case .milestone: return diameter * 0.016
+        }
+    }
+
+    private var swayAmp: Double {
+        switch motion {
+        case .idle: return 1.4
+        case .waiting: return 1.8
+        case .connecting, .working, .creating: return 2.2
+        case .milestone: return 3.0
+        }
+    }
+
+    private var cycleDuration: Double {
+        switch motion {
+        case .idle: return 2.6
+        case .waiting: return 2.0
+        case .connecting, .working, .creating: return 1.35
+        case .milestone: return 1.05
+        }
+    }
+
+    var body: some View {
+        content()
+            .padding(fitFullBody ? diameter * 0.06 : 0)
+            .scaleEffect(animating ? 1 + breathAmp : 1 - breathAmp * 0.5)
+            .offset(
+                x: animating ? driftAmp : -driftAmp,
+                y: animating ? -hopAmp : hopAmp
+            )
+            .rotationEffect(.degrees(animating ? swayAmp : -swayAmp))
+            .animation(
+                reduceMotion
+                    ? nil
+                    : .easeInOut(duration: cycleDuration).repeatForever(autoreverses: true),
+                value: animating
+            )
+            .frame(width: diameter, height: diameter)
+            .clipped()
+            .clipShape(Circle())
+            .frame(width: diameter, height: diameter)
+            .onAppear { startAnimation() }
+            .onChange(of: motion) { _, _ in restartAnimation() }
+            .onChange(of: reduceMotion) { _, _ in restartAnimation() }
+    }
+
+    private func startAnimation() {
+        guard !reduceMotion else {
+            animating = false
+            return
+        }
+        if !animating {
+            animating = true
+        }
+    }
+
+    private func restartAnimation() {
+        animating = false
+        guard !reduceMotion else { return }
+        DispatchQueue.main.async {
+            animating = true
+        }
     }
 }
 

@@ -329,6 +329,9 @@ final class DrawerContainerController: UIViewController,
     /// 途中帧/半径恒定、路径零重设（零重栅格钉点）
     private var shadowPathBounds: CGRect = .null
     private var shadowPathRadius: CGFloat = -1
+    /// 上次同步给前景三层（shadow/clip/content）的容器尺寸：
+    /// 拖动与动画期间尺寸未变时跳过冗余 bounds/center 赋值。
+    private var lastSyncedForegroundSize: CGSize = .zero
     private var animator: UIViewPropertyAnimator?
     /// 在途 animator 的目标方向（true＝开）：停
     /// animator 时据此分「关被打断」（147 待办即刻
@@ -578,18 +581,18 @@ final class DrawerContainerController: UIViewController,
         // 觉全由 transform 承担：横移在前景层；纵
         // 向内嵌（K1）改整卡 scaleY 等效（Drawer-
         // Motion.cardScaleY、与旧帧几何逐值等价）
-        let fullBounds = CGRect(
-            origin: .zero, size: foreground.bounds.size
-        )
-        let fullCenter = CGPoint(
-            x: fullBounds.midX, y: fullBounds.midY
-        )
-        shadowView.bounds = fullBounds
-        shadowView.center = fullCenter
-        clipView.bounds = fullBounds
-        clipView.center = fullCenter
-        contentHost.view.bounds = fullBounds
-        contentHost.view.center = fullCenter
+        let currentSize = foreground.bounds.size
+        if currentSize != lastSyncedForegroundSize {
+            let fullBounds = CGRect(origin: .zero, size: currentSize)
+            let fullCenter = CGPoint(x: fullBounds.midX, y: fullBounds.midY)
+            shadowView.bounds = fullBounds
+            shadowView.center = fullCenter
+            clipView.bounds = fullBounds
+            clipView.center = fullCenter
+            contentHost.view.bounds = fullBounds
+            contentHost.view.center = fullCenter
+            lastSyncedForegroundSize = currentSize
+        }
         let radius = DrawerMotion.cornerRadius(
             progress: progress
         )
@@ -690,7 +693,6 @@ final class DrawerContainerController: UIViewController,
         _ open: Bool, animated: Bool, velocityX: CGFloat = 0
     ) {
         if open {
-            resignKeyboard()
             drawerHost.view.isHidden = false
         }
         semanticPresented = open
@@ -701,16 +703,17 @@ final class DrawerContainerController: UIViewController,
         let target = open ? travel : 0
         stopAnimatorCapturingPresentation()
         guard animated, !reduceMotion, travel > 0 else {
+            if open { resignKeyboard() }
             applyOffset(target)
             finishSettle(open: open)
             return
         }
+        // 大厂标准：动画起飞前对前景裁切层开启 GPU 光栅化，
+        // 飞行全程 GPU 仅搬运单张纹理，不逐帧重算聊天页 Liquid Glass 与复杂子树。
+        setForegroundRasterized(true)
         let delta = target - offset
         var initialVelocity = CGVector.zero
         if abs(delta) > 1, abs(velocityX) > 1 {
-            // UISpringTimingParameters 的初速以「每秒
-            // 走完全程的比例」计：手势速度按相对位移
-            // 换算，方向与目标同向才交接
             let relative = velocityX / delta
             if relative > 0 {
                 initialVelocity = CGVector(dx: relative, dy: 0)
@@ -737,10 +740,18 @@ final class DrawerContainerController: UIViewController,
         animatorHeadingOpen = open
         startProgressSampling()
         animator.startAnimation()
+        // 将收键盘推迟到下一 RunLoop（动画已提交至 Render Server 后），
+        // 避免键盘 SafeArea 重排与抽屉起飞抢占第 1 帧主线程预算。
+        if open {
+            DispatchQueue.main.async { [weak self] in
+                self?.resignKeyboard()
+            }
+        }
     }
 
     private func finishSettle(open: Bool) {
         stopProgressSampling()
+        setForegroundRasterized(false)
         // 台账 147：落定回写终值进度——关落定的 0
         // 是延迟导航的兜底 flush 事实（采样漏过阈
         // 值时在此补达，判定在 Router/Core）
@@ -773,6 +784,23 @@ final class DrawerContainerController: UIViewController,
             notification: .screenChanged,
             argument: open ? drawerHost.view : contentHost.view
         )
+    }
+
+    private func setForegroundRasterized(_ enabled: Bool) {
+        let layer = clipView.layer
+        if enabled {
+            let scale = traitCollection.displayScale > 0
+                ? traitCollection.displayScale
+                : UIScreen.main.scale
+            if layer.rasterizationScale != scale {
+                layer.rasterizationScale = scale
+            }
+            if !layer.shouldRasterize {
+                layer.shouldRasterize = true
+            }
+        } else if layer.shouldRasterize {
+            layer.shouldRasterize = false
+        }
     }
 
     private func resignKeyboard() {
@@ -823,6 +851,7 @@ final class DrawerContainerController: UIViewController,
         switch recognizer.state {
         case .began:
             stopAnimatorCapturingPresentation()
+            setForegroundRasterized(true)
             dragStartOffset = offset
             dragLockTranslation = nil
             if recognizer === edgePan {

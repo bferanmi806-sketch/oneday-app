@@ -584,8 +584,15 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     // MARK: - Markdown 解析与渲染（与中文技能包 100% 互通）
 
+    private static let markdownLinkRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"\[([^\]]+)\]\((https?://[^\)]+)\)"#
+    )
+    private static let markdownImageRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"!\[[^\]]*\]\((https?://[^\s\)]+|/[^\s\)]+)\)"#
+    )
+
     private static func extractMarkdownLinks(from text: String) -> [BridgeFeedLink] {
-        guard let regex = try? NSRegularExpression(pattern: #"\[([^\]]+)\]\((https?://[^\)]+)\)"#) else {
+        guard let regex = Self.markdownLinkRegex else {
             return []
         }
         let ns = text as NSString
@@ -604,9 +611,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     private static func extractMarkdownImages(from text: String) -> [BridgeFeedImage] {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"!\[[^\]]*\]\((https?://[^\s\)]+|/[^\s\)]+)\)"#
-        ) else { return [] }
+        guard let regex = Self.markdownImageRegex else { return [] }
         let ns = text as NSString
         let matches = regex.matches(
             in: text, range: NSRange(location: 0, length: ns.length)

@@ -724,6 +724,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 /// 读口（测动画状态、不测像素）
 struct TypingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
 
     static let dotDiameter: CGFloat = 8
     static let dotSpacing: CGFloat = 4
@@ -731,24 +732,31 @@ struct TypingDots: View {
     static let stagger: Double = 0.22
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.05)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: Self.dotSpacing) {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle()
-                        .fill(Palette.inkMuted)
-                        .frame(
-                            width: Self.dotDiameter,
-                            height: Self.dotDiameter
-                        )
-                        .opacity(
-                            Self.opacity(
-                                at: t, index: index,
-                                reduceMotion: reduceMotion
-                            )
-                        )
-                }
+        HStack(spacing: Self.dotSpacing) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(Palette.inkMuted)
+                    .frame(
+                        width: Self.dotDiameter,
+                        height: Self.dotDiameter
+                    )
+                    .opacity(reduceMotion ? 0.6 : (pulsing ? 1.0 : 0.3))
+                    .animation(
+                        reduceMotion
+                            ? nil
+                            : .easeInOut(duration: Self.cycleDuration / 2)
+                                .repeatForever(autoreverses: true)
+                                .delay(Double(index) * Self.stagger),
+                        value: pulsing
+                    )
             }
+        }
+        .onAppear {
+            guard !reduceMotion, !pulsing else { return }
+            pulsing = true
+        }
+        .onChange(of: reduceMotion) { _, newValue in
+            pulsing = !newValue
         }
         .accessibilityLabel("正在生成")
     }

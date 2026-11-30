@@ -18,7 +18,7 @@ struct PlatformChannelView: View {
     @Environment(AppState.self) private var appState
     /// 本地写上下文（§223 删除收口清线程用）
     @Environment(\.modelContext) private var modelContext
-    @Query private var threads: [ChatThread]
+    @Query(ChatThreadQueries.recent(limit: 300)) private var threads: [ChatThread]
     @State private var store = HermesChannelStore()
 
     private var channelRows: [ServerSession] {

@@ -650,27 +650,13 @@ struct HubLedgerSection: View {
         }
     }
 
-    /// 进行中：类型符浅底 + 主色弧线旋转（大厂 Activity
-    /// 行常见形态——动作可读、状态可感知）
+    /// 进行中：类型符浅底 + GPU 驱动主色弧线旋转（零主线程 30fps TimelineView 刷新）
     private func runningGlyph(_ item: LedgerItem) -> some View {
         ZStack {
             Image(systemName: glyph(item.kind))
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Palette.primary.opacity(0.55))
-            TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { context in
-                let angle = reduceMotion
-                    ? 0.0
-                    : context.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: 1.1) / 1.1 * 360
-                Circle()
-                    .trim(from: 0.08, to: 0.78)
-                    .stroke(
-                        Palette.primary,
-                        style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
-                    )
-                    .frame(width: 28, height: 28)
-                    .rotationEffect(.degrees(angle - 90))
-            }
+            RunningArcSpinnerView(reduceMotion: reduceMotion)
         }
     }
 
@@ -753,5 +739,35 @@ struct HubLedgerSection: View {
         .padding(.horizontal, OneDayMetrics.hubGutter)
         .padding(.vertical, OneDayMetrics.spacingS)
         .background(Palette.fieldFill)
+    }
+}
+
+/// GPU Render Server 驱动的旋转进度弧（替代 30fps TimelineView）
+private struct RunningArcSpinnerView: View {
+    let reduceMotion: Bool
+    @State private var spinning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0.08, to: 0.78)
+            .stroke(
+                Palette.primary,
+                style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
+            )
+            .frame(width: 28, height: 28)
+            .rotationEffect(.degrees(spinning ? 270 : -90))
+            .animation(
+                reduceMotion
+                    ? nil
+                    : .linear(duration: 1.1).repeatForever(autoreverses: false),
+                value: spinning
+            )
+            .onAppear {
+                guard !reduceMotion, !spinning else { return }
+                spinning = true
+            }
+            .onChange(of: reduceMotion) { _, newValue in
+                spinning = !newValue
+            }
     }
 }

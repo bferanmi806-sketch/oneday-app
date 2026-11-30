@@ -398,9 +398,22 @@ struct ChatLetterCardView: View {
 
 // MARK: - 地图卡
 
+private final class ChatMapSnapshotCache: @unchecked Sendable {
+    static let shared = ChatMapSnapshotCache()
+    let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 40
+        return c
+    }()
+    private init() {}
+}
+
 struct ChatMapCardView: View {
     let card: ChatMapCard
     let onOpenURL: (URL) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var snapshotImage: UIImage?
 
     private var region: MKCoordinateRegion {
         let coords = card.places.map {
@@ -428,32 +441,45 @@ struct ChatMapCardView: View {
         return MKCoordinateRegion(center: center, span: span)
     }
 
+    private var snapshotCacheKey: String {
+        let coordsKey = card.places
+            .map { String(format: "%.4f,%.4f", $0.lat, $0.lng) }
+            .joined(separator: "|")
+        let routeCount = card.route?.count ?? 0
+        return "\(coordsKey)#r\(routeCount)#\(colorScheme == .dark ? "d" : "l")"
+    }
+
     var body: some View {
+        let displayed = snapshotImage
+            ?? ChatMapSnapshotCache.shared.cache.object(forKey: snapshotCacheKey as NSString)
         MuseCardChrome {
             VStack(alignment: .leading, spacing: 0) {
-                Map(initialPosition: .region(region)) {
-                    ForEach(Array(card.places.enumerated()), id: \.offset) { index, place in
-                        Annotation("\(index + 1)", coordinate: .init(
-                            latitude: place.lat, longitude: place.lng
-                        )) {
-                            ZStack {
-                                Circle().fill(Palette.primary).frame(width: 26, height: 26)
-                                Text("\(index + 1)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white)
+                // P1 流畅度根治：聊天流地图卡改用异步 MKMapSnapshotter 静态缓存图，
+                // 避免滚动时挂载完整 Metal MapKit 渲染引擎。
+                Group {
+                    if let displayed {
+                        Image(uiImage: displayed)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        ZStack {
+                            Palette.surface
+                            VStack(spacing: 6) {
+                                Image(systemName: "map")
+                                    .font(.title3)
+                                    .foregroundStyle(Palette.inkMuted)
+                                ProgressView()
+                                    .controlSize(.small)
                             }
                         }
                     }
-                    if let route = card.route, route.count >= 2 {
-                        MapPolyline(coordinates: route.map {
-                            CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)
-                        })
-                        .stroke(Palette.primary, lineWidth: 3)
-                    }
                 }
+                .frame(maxWidth: .infinity)
                 .frame(height: 160)
-                .mapStyle(.standard(elevation: .flat))
-                .disabled(true)
+                .clipped()
+                .task(id: snapshotCacheKey) {
+                    await loadSnapshot()
+                }
 
                 if let place = card.places.first {
                     VStack(alignment: .leading, spacing: 4) {
@@ -476,6 +502,67 @@ struct ChatMapCardView: View {
                 }
             }
         }
+    }
+
+    private func loadSnapshot() async {
+        let key = snapshotCacheKey as NSString
+        if let hit = ChatMapSnapshotCache.shared.cache.object(forKey: key) {
+            snapshotImage = hit
+            return
+        }
+        guard !card.places.isEmpty else { return }
+        let options = MKMapSnapshotter.Options()
+        options.region = region
+        options.size = CGSize(width: 340, height: 160)
+        options.scale = UIScreen.main.scale
+        options.traitCollection = UITraitCollection(
+            userInterfaceStyle: colorScheme == .dark ? .dark : .light
+        )
+        let snapshotter = MKMapSnapshotter(options: options)
+        guard let snapshot = try? await snapshotter.start() else { return }
+        guard !Task.isCancelled else { return }
+        let primaryColor = UIColor(Palette.primary)
+        let renderer = UIGraphicsImageRenderer(size: options.size)
+        let composed = renderer.image { _ in
+            snapshot.image.draw(at: .zero)
+            if let route = card.route, route.count >= 2 {
+                let path = UIBezierPath()
+                for (idx, pt) in route.enumerated() {
+                    let point = snapshot.point(
+                        for: CLLocationCoordinate2D(latitude: pt.lat, longitude: pt.lng)
+                    )
+                    if idx == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                }
+                primaryColor.setStroke()
+                path.lineWidth = 3
+                path.lineCapStyle = .round
+                path.lineJoinStyle = .round
+                path.stroke()
+            }
+            for (index, place) in card.places.enumerated() {
+                let point = snapshot.point(
+                    for: CLLocationCoordinate2D(latitude: place.lat, longitude: place.lng)
+                )
+                let rect = CGRect(x: point.x - 13, y: point.y - 13, width: 26, height: 26)
+                primaryColor.setFill()
+                UIBezierPath(ovalIn: rect).fill()
+                let label = "\(index + 1)" as NSString
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 11, weight: .bold),
+                    .foregroundColor: UIColor.white,
+                ]
+                let textSize = label.size(withAttributes: attrs)
+                let textRect = CGRect(
+                    x: point.x - textSize.width / 2,
+                    y: point.y - textSize.height / 2,
+                    width: textSize.width,
+                    height: textSize.height
+                )
+                label.draw(in: textRect, withAttributes: attrs)
+            }
+        }
+        ChatMapSnapshotCache.shared.cache.setObject(composed, forKey: key)
+        snapshotImage = composed
     }
 
     private func openMaps(_ place: ChatMapPlace) {
@@ -817,12 +904,50 @@ struct ChatFlightCardView: View {
 
 struct ChatHTMLCardView: View {
     let card: ChatHTMLCard
+    @State private var isWebViewMounted = false
 
     var body: some View {
         MuseCardChrome(corner: 16) {
-            ChatHTMLWidgetWebView(html: Self.wrappedHTML(card.html))
-                .frame(height: 200)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if isWebViewMounted {
+                ChatHTMLWidgetWebView(html: Self.wrappedHTML(card.html))
+                    .frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } else {
+                // P1 流畅度根治：聊天流内默认不急切挂载 WKWebView，
+                // 避免滚动经过 HTML 卡片时拉起独立 WebContent 进程导致掉帧。
+                Button {
+                    isWebViewMounted = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.title3)
+                            .foregroundStyle(Palette.primary)
+                            .frame(width: 40, height: 40)
+                            .background(
+                                Palette.primaryTint.opacity(0.45),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("交互式卡片")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text("点击加载交互内容")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        Spacer(minLength: 0)
+                        Text("加载")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.onPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Palette.primary, in: Capsule())
+                    }
+                    .padding(14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 

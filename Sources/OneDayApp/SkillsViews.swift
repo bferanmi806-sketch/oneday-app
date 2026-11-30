@@ -86,7 +86,7 @@ struct SkillsView: View {
         Group {
             if activeTab == .discover {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
                         searchBar
                         tabSwitcher
                         discoverContent
@@ -857,7 +857,7 @@ private struct SkillCategoryDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .regular))

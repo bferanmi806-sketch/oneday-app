@@ -109,7 +109,7 @@ final class OverviewBridgeStore {
             snapshot = OverviewSnapshot(
                 hermesUp: true, activeSessions: 0, pendingApprovals: 0,
                 unreadNotifications: 0,
-                generatedAt: ISO8601DateFormatter().string(from: Date())
+                generatedAt: SharedFormatterPool.shared.formatISO8601()
             )
             liveness.recordSuccess()
             hermesChannelUp = true
@@ -127,7 +127,7 @@ final class OverviewBridgeStore {
             activeSessions: appState.sessionLedger.visibleSessions.count,
             pendingApprovals: 0,
             unreadNotifications: unreadCount,
-            generatedAt: ISO8601DateFormatter().string(from: Date())
+            generatedAt: SharedFormatterPool.shared.formatISO8601()
         )
     }
 

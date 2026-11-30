@@ -531,7 +531,7 @@ struct SessionExportHandoffSheet: View {
             let items: [[String: String]] = conversational.map { entry in
                 [
                     "role": entry.role,
-                    "created_at": ISO8601DateFormatter().string(from: entry.createdAt),
+                    "created_at": SharedFormatterPool.shared.formatISO8601(entry.createdAt),
                     "content": entry.content,
                 ]
             }

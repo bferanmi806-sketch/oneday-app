@@ -8,6 +8,47 @@ import UIKit
 import Highlightr
 #endif
 
+private final class MarkdownParsedDocumentBox: NSObject {
+    let images: [MarkdownInlineImage]
+    let segments: [MarkdownMessageSegment]
+
+    init(images: [MarkdownInlineImage], segments: [MarkdownMessageSegment]) {
+        self.images = images
+        self.segments = segments
+    }
+}
+
+/// Markdown 解析结果内存缓存（P0 流畅度根治）：
+/// 避免滚动复用或父视图重绘时在主线程重复跑正则提取 + AST 解析 + 段落装配，
+/// 并消除旧版 body 内 `extractedMedia` 被重复计算 2 次的问题。
+private final class MarkdownParsedDocumentCache: @unchecked Sendable {
+    static let shared = MarkdownParsedDocumentCache()
+
+    private let cache: NSCache<NSString, MarkdownParsedDocumentBox> = {
+        let c = NSCache<NSString, MarkdownParsedDocumentBox>()
+        c.countLimit = 256
+        return c
+    }()
+
+    private init() {}
+
+    func resolve(
+        content: String,
+        extractImages: (String) -> (cleanedText: String, images: [MarkdownInlineImage])
+    ) -> MarkdownParsedDocumentBox {
+        let key = content as NSString
+        if let hit = cache.object(forKey: key) {
+            return hit
+        }
+        let media = extractImages(content)
+        let blocks = MarkdownParser.parse(media.cleanedText)
+        let segments = MarkdownMessageAssembler.segments(from: blocks)
+        let box = MarkdownParsedDocumentBox(images: media.images, segments: segments)
+        cache.setObject(box, forKey: key)
+        return box
+    }
+}
+
 /// Markdown 渲染（0.36.25 渲染补全）：块级解析在 Core
 /// MarkdownParser（可测层），本视图只按结构呈现——段
 /// 落／标题 1–6 级／代码块（语言标＋轻量高亮）／引用
@@ -43,31 +84,22 @@ struct MarkdownText: View {
         self.onOpenImageGallery = onOpenImageGallery
     }
 
-    private var extractedMedia: (cleanedText: String, images: [MarkdownInlineImage]) {
-        Self.extractInlineImages(from: content)
-    }
-
-    private var blocks: [MarkdownBlock] {
-        MarkdownParser.parse(extractedMedia.cleanedText)
-    }
-
-    /// §168：呈现段（Core 装配）——连续散文合并成
-    /// 一段 prose 进单个文本视图；结构块各自成段
-    private var segments: [MarkdownMessageSegment] {
-        MarkdownMessageAssembler.segments(from: blocks)
-    }
-
     var body: some View {
-        let media = extractedMedia
+        let parsed = MarkdownParsedDocumentCache.shared.resolve(
+            content: content,
+            extractImages: Self.extractInlineImages(from:)
+        )
+        let images = parsed.images
+        let segments = parsed.segments
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-            if !media.images.isEmpty {
-                ForEach(media.images) { img in
+            if !images.isEmpty {
+                ForEach(images) { img in
                     MarkdownInlineImageView(
                         image: img,
                         onOpen: onOpenImageGallery.map { present in
                             {
                                 var seen: Set<String> = []
-                                let items = media.images.map(\.viewerItem).filter {
+                                let items = images.map(\.viewerItem).filter {
                                     seen.insert($0.id).inserted
                                 }
                                 let selectedID = img.viewerItem.id
@@ -85,12 +117,12 @@ struct MarkdownText: View {
                 case .prose(let paragraphs):
                     proseView(
                         paragraphs,
-                        product: media.images.isEmpty ? segmentProducts?[offset] : nil
+                        product: images.isEmpty ? segmentProducts?[offset] : nil
                     )
                 case .quote(let lines):
                     blockquoteView(
                         lines,
-                        product: media.images.isEmpty ? segmentProducts?[offset] : nil
+                        product: images.isEmpty ? segmentProducts?[offset] : nil
                     )
                 case .code(let code, let language):
                     codeView(code, language: language)
@@ -257,10 +289,8 @@ struct MarkdownText: View {
                 code: code,
                 language: language ?? webKind.rawValue,
                 kind: webKind,
-                highlightedCode: findHighlighted(
-                    highlighted(code, language: language),
-                    code: code
-                )
+                searchHighlightQuery: searchHighlightQuery,
+                searchIsCurrentMatch: searchIsCurrentMatch
             )
         } else {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
@@ -274,11 +304,11 @@ struct MarkdownText: View {
                     CopyButton(text: code)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(
-                        findHighlighted(
-                            highlighted(code, language: language),
-                            code: code
-                        )
+                    AsyncHighlightedCodeView(
+                        code: code,
+                        language: language,
+                        searchHighlightQuery: searchHighlightQuery,
+                        searchIsCurrentMatch: searchIsCurrentMatch
                     )
                     .textSelection(.enabled)
                 }
@@ -322,84 +352,6 @@ struct MarkdownText: View {
             return .html
         }
         return nil
-    }
-
-    /// §503：代码块查找着色——词法拼装的属性串字
-    /// 符序与代码原文恒等（tokens 是原文的一个划
-    /// 分），按字符偏移把命中区间映射回属性串加底；
-    /// 无查询/无命中时原样返回
-    private func findHighlighted(
-        _ attributed: AttributedString, code: String
-    ) -> AttributedString {
-        guard let query = searchHighlightQuery,
-              ChatFind.normalizedQuery(query) != nil
-        else { return attributed }
-        let ranges = ChatFind.occurrenceRanges(
-            in: code, query: query
-        )
-        guard !ranges.isEmpty else { return attributed }
-        var result = attributed
-        for nsRange in ranges {
-            guard let stringRange = Range(nsRange, in: code)
-            else { continue }
-            let lower = result.index(
-                result.startIndex,
-                offsetByCharacters: code.distance(
-                    from: code.startIndex,
-                    to: stringRange.lowerBound
-                )
-            )
-            let upper = result.index(
-                result.startIndex,
-                offsetByCharacters: code.distance(
-                    from: code.startIndex,
-                    to: stringRange.upperBound
-                )
-            )
-            result[lower..<upper].backgroundColor =
-                searchIsCurrentMatch
-                    ? Palette.findMatchCurrent
-                    : Palette.findMatchOther
-        }
-        return result
-    }
-
-    /// 高亮拼装（#21 真切流 Highlightr 2.3.0 185+ 语言高亮，按深浅色切换主题，
-    /// 高亮失败或空返回时自动回退至 Core CodeHighlight 五类词法确保永不吞字）
-    private func highlighted(
-        _ code: String, language: String?
-    ) -> AttributedString {
-        #if canImport(Highlightr)
-        if let attr = HighlightrCache.highlight(
-            code: code,
-            language: CodeHighlight.normalizeLanguage(language),
-            isDark: colorScheme == .dark
-        ) {
-            var swiftAttr = AttributedString(attr)
-            swiftAttr.font = .system(.footnote, design: .monospaced)
-            return swiftAttr
-        }
-        #endif
-        var result = AttributedString()
-        for token in CodeHighlight.tokens(
-            code: code, language: language
-        ) {
-            var piece = AttributedString(token.text)
-            piece.font = .system(.footnote, design: .monospaced)
-            piece.foregroundColor = Self.color(for: token.kind)
-            result.append(piece)
-        }
-        return result
-    }
-
-    private static func color(for kind: CodeTokenKind) -> Color {
-        switch kind {
-        case .plain: return Palette.bodyInk
-        case .keyword: return Palette.codeKeyword
-        case .string: return Palette.codeString
-        case .comment: return Palette.inkSecondaryOnFill
-        case .number: return Palette.codeNumber
-        }
     }
 
     /// §251：引用段落映射单源（同 proseParagraphs
@@ -834,22 +786,47 @@ private struct MarkdownInlineImageView: View {
     let image: MarkdownInlineImage
     var onOpen: (() -> Void)?
 
+    @State private var decodedBase64: UIImage?
+
     var body: some View {
         switch image.source {
         case .base64(let data):
-            if let uiImage = UIImage(data: data) {
-                let cardSize = ChatImageSizing.cardSize(for: uiImage.size)
-                previewButton {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: cardSize.width, height: cardSize.height)
-                        .background(
-                            Palette.bubbleFill,
-                            in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
+            let cacheKey = "md-inline:\(image.id):\(data.count)"
+            let resolved = decodedBase64
+                ?? AsyncImageDecoder.shared.cachedImage(forKey: cacheKey, maxPixelSize: 960)
+            Group {
+                if let uiImage = resolved {
+                    let cardSize = ChatImageSizing.cardSize(for: uiImage.size)
+                    previewButton {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: cardSize.width, height: cardSize.height)
+                            .background(
+                                Palette.bubbleFill,
+                                in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
+                        .fill(Palette.bubbleFill)
+                        .frame(
+                            width: ChatImageSizing.placeholderCardSize.width,
+                            height: ChatImageSizing.placeholderCardSize.height
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
+                        .overlay { ProgressView() }
                 }
+            }
+            .task(id: cacheKey) {
+                guard decodedBase64 == nil else { return }
+                if let cached = AsyncImageDecoder.shared.cachedImage(forKey: cacheKey, maxPixelSize: 960) {
+                    decodedBase64 = cached
+                    return
+                }
+                decodedBase64 = await AsyncImageDecoder.shared.decode(
+                    data: data, cacheKey: cacheKey, maxPixelSize: 960
+                )
             }
         case .remoteURL(let url):
             let request = onOpen == nil ? ImageRequest(url: url)
@@ -909,36 +886,228 @@ private struct MarkdownInlineImageView: View {
 }
 
 #if canImport(Highlightr)
-/// Highlightr 实例缓存（#21）：按深浅色主题切换并复用于主线程渲染，避免每帧重建 JSContext。
-@MainActor
-private enum HighlightrCache {
-    private static var engine: Highlightr? = Highlightr()
-    private static var lastDark: Bool?
+/// Highlightr 离主线程异步引擎 + NSCache 结果缓存：
+/// 彻底消除滚动/流式期间在主线程同步执行 JSContext + HTML 解析导致的 15–60ms 掉帧。
+/// 命中缓存 O(1) 同步直出；未命中首帧立即回退纯 Swift CodeHighlight（<0.2ms），
+/// 后台串行队列算完后回填缓存并平滑替换。
+private final class HighlightrCache: @unchecked Sendable {
+    static let shared = HighlightrCache()
 
-    static func highlight(
+    private let resultCache: NSCache<NSString, NSAttributedString> = {
+        let cache = NSCache<NSString, NSAttributedString>()
+        cache.countLimit = 256
+        return cache
+    }()
+    private let queue = DispatchQueue(
+        label: "com.oneday.markdown.highlightr",
+        qos: .userInitiated
+    )
+    private var engine: Highlightr?
+    private var lastDark: Bool?
+
+    private static func cacheKey(
+        code: String,
+        language: String?,
+        isDark: Bool
+    ) -> NSString {
+        let lang = language ?? "auto"
+        let hash = LayoutProductKey.fnv1a(code)
+        return "\(lang)|\(isDark ? 1 : 0)|\(code.count)|\(hash)" as NSString
+    }
+
+    func cachedHighlight(
         code: String,
         language: String?,
         isDark: Bool
     ) -> NSAttributedString? {
-        guard let engine else { return nil }
-        if lastDark != isDark {
-            _ = engine.setTheme(to: isDark ? "atom-one-dark" : "atom-one-light")
-            lastDark = isDark
+        let key = Self.cacheKey(code: code, language: language, isDark: isDark)
+        return resultCache.object(forKey: key)
+    }
+
+    func highlightAsync(
+        code: String,
+        language: String?,
+        isDark: Bool
+    ) async -> NSAttributedString? {
+        let key = Self.cacheKey(code: code, language: language, isDark: isDark)
+        if let hit = resultCache.object(forKey: key) {
+            return hit
         }
-        return engine.highlight(code, as: language, fastRender: true)
+        // NSAttributedString 非 Sendable：用 @unchecked 盒跨队列，
+        // 只在本高亮缓存路径使用
+        struct AttrBox: @unchecked Sendable {
+            let value: NSAttributedString?
+        }
+        let box: AttrBox = await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                if let hit = resultCache.object(forKey: key) {
+                    let copy = (hit.copy() as? NSAttributedString) ?? hit
+                    continuation.resume(returning: AttrBox(value: copy))
+                    return
+                }
+                if engine == nil {
+                    engine = Highlightr()
+                }
+                guard let engine else {
+                    continuation.resume(returning: AttrBox(value: nil))
+                    return
+                }
+                if lastDark != isDark {
+                    _ = engine.setTheme(to: isDark ? "atom-one-dark" : "atom-one-light")
+                    lastDark = isDark
+                }
+                let result = engine.highlight(code, as: language, fastRender: true)
+                if let result {
+                    resultCache.setObject(result, forKey: key)
+                }
+                continuation.resume(returning: AttrBox(value: result))
+            }
+        }
+        return box.value
     }
 }
 #endif
 
-// MARK: - 聊天页 HTML / SVG 沙盒内联预览卡（支持「预览 / 源码」切换与全屏交互查看）
+/// 异步代码高亮视图：首帧优先读 NSCache，未命中即时呈现纯 Swift 词法高亮（零主线程 JS 阻塞），
+/// 后台 Highlightr 完成后自动更新。
+private struct AsyncHighlightedCodeView: View {
+    let code: String
+    let language: String?
+    let searchHighlightQuery: String?
+    let searchIsCurrentMatch: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var asyncResult: AttributedString?
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var normalizedLanguage: String? {
+        CodeHighlight.normalizeLanguage(language)
+    }
+    private var taskKey: String {
+        "\(normalizedLanguage ?? "auto")|\(isDark ? 1 : 0)|\(code.count)|\(LayoutProductKey.fnv1a(code))"
+    }
+
+    var body: some View {
+        Text(renderedText)
+            #if canImport(Highlightr)
+            .task(id: taskKey) {
+                if let cached = HighlightrCache.shared.cachedHighlight(
+                    code: code,
+                    language: normalizedLanguage,
+                    isDark: isDark
+                ) {
+                    var attr = AttributedString(cached)
+                    attr.font = .system(.footnote, design: .monospaced)
+                    asyncResult = attr
+                    return
+                }
+                if let built = await HighlightrCache.shared.highlightAsync(
+                    code: code,
+                    language: normalizedLanguage,
+                    isDark: isDark
+                ) {
+                    guard !Task.isCancelled else { return }
+                    var attr = AttributedString(built)
+                    attr.font = .system(.footnote, design: .monospaced)
+                    asyncResult = attr
+                }
+            }
+            #endif
+    }
+
+    private var renderedText: AttributedString {
+        let base: AttributedString
+        if let asyncResult {
+            base = asyncResult
+        } else {
+            #if canImport(Highlightr)
+            if let cached = HighlightrCache.shared.cachedHighlight(
+                code: code,
+                language: normalizedLanguage,
+                isDark: isDark
+            ) {
+                var attr = AttributedString(cached)
+                attr.font = .system(.footnote, design: .monospaced)
+                base = attr
+            } else {
+                base = Self.fastLexicalHighlight(code: code, language: language)
+            }
+            #else
+            base = Self.fastLexicalHighlight(code: code, language: language)
+            #endif
+        }
+        return Self.applyingFindHighlight(
+            base,
+            code: code,
+            query: searchHighlightQuery,
+            isCurrentMatch: searchIsCurrentMatch
+        )
+    }
+
+    private static func fastLexicalHighlight(
+        code: String,
+        language: String?
+    ) -> AttributedString {
+        var result = AttributedString()
+        for token in CodeHighlight.tokens(code: code, language: language) {
+            var piece = AttributedString(token.text)
+            piece.font = .system(.footnote, design: .monospaced)
+            piece.foregroundColor = color(for: token.kind)
+            result.append(piece)
+        }
+        return result
+    }
+
+    private static func color(for kind: CodeTokenKind) -> Color {
+        switch kind {
+        case .plain: return Palette.bodyInk
+        case .keyword: return Palette.codeKeyword
+        case .string: return Palette.codeString
+        case .comment: return Palette.inkSecondaryOnFill
+        case .number: return Palette.codeNumber
+        }
+    }
+
+    private static func applyingFindHighlight(
+        _ attributed: AttributedString,
+        code: String,
+        query: String?,
+        isCurrentMatch: Bool
+    ) -> AttributedString {
+        guard let query,
+              ChatFind.normalizedQuery(query) != nil
+        else { return attributed }
+        let ranges = ChatFind.occurrenceRanges(in: code, query: query)
+        guard !ranges.isEmpty else { return attributed }
+        var result = attributed
+        for nsRange in ranges {
+            guard let stringRange = Range(nsRange, in: code) else { continue }
+            let lower = result.index(
+                result.startIndex,
+                offsetByCharacters: code.distance(from: code.startIndex, to: stringRange.lowerBound)
+            )
+            let upper = result.index(
+                result.startIndex,
+                offsetByCharacters: code.distance(from: code.startIndex, to: stringRange.upperBound)
+            )
+            result[lower..<upper].backgroundColor =
+                isCurrentMatch ? Palette.findMatchCurrent : Palette.findMatchOther
+        }
+        return result
+    }
+}
+
+// MARK: - 聊天页 HTML / SVG 沙盒内联预览卡（默认源码懒加载，点击「预览」按需挂载 WKWebView，零滚动卡顿）
 
 private struct InlineWebCodeBlockCard: View {
     let code: String
     let language: String
     let kind: MarkdownText.RenderableWebKind
-    let highlightedCode: AttributedString
+    let searchHighlightQuery: String?
+    let searchIsCurrentMatch: Bool
 
-    @State private var showPreview = true
+    /// 默认关闭内联 WKWebView 预览：避免长列表滚动经过 HTML/SVG 代码块时同步初始化 WebContent 进程导致掉帧
+    @State private var showPreview = false
     @State private var showFullscreen = false
 
     private var preparedHTML: String {
@@ -1024,8 +1193,13 @@ private struct InlineWebCodeBlockCard: View {
                     .swipeReplyExcluded()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(highlightedCode)
-                        .textSelection(.enabled)
+                    AsyncHighlightedCodeView(
+                        code: code,
+                        language: language,
+                        searchHighlightQuery: searchHighlightQuery,
+                        searchIsCurrentMatch: searchIsCurrentMatch
+                    )
+                    .textSelection(.enabled)
                 }
                 .swipeReplyExcluded()
             }

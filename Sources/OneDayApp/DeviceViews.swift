@@ -340,10 +340,14 @@ struct DeviceAppIconView: View {
         }
     }
 
-    private func weekdayText(_ date: Date) -> String {
+    private static let weekdayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("EEEE")
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private func weekdayText(_ date: Date) -> String {
+        Self.weekdayFormatter.string(from: date)
     }
 
     private func dayText(_ date: Date) -> String {
