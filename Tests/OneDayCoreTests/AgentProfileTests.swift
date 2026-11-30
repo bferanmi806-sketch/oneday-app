@@ -298,12 +298,12 @@ final class AgentProfileTests: XCTestCase {
     /// 同刻取服务器（多端同源的退役口径原样）
     func testMigrationAvatarTieGoesToServer() {
         let outcome = IdentityLegacyMigration.effectiveAvatar(
-            aiPresetID: "sparkles", aiItemID: "av_tie",
+            aiPresetID: "yiriban-work", aiItemID: "av_tie",
             aiUpdatedAt: Self.migT1,
-            user: .preset(id: "paw"), userSelectedAt: Self.migT1,
+            user: .preset(id: "yiriban-focus"), userSelectedAt: Self.migT1,
             userEverSelected: true
         )
-        XCTAssertEqual(outcome.selection, .preset(id: "sparkles"))
+        XCTAssertEqual(outcome.selection, .preset(id: "yiriban-work"))
         XCTAssertFalse(outcome.userWon)
     }
 
@@ -321,12 +321,12 @@ final class AgentProfileTests: XCTestCase {
     /// 用户从未选过：AI 档胜（缺省档案不许挡住跟随）
     func testMigrationUserNeverSelectedAIWins() {
         let outcome = IdentityLegacyMigration.effectiveAvatar(
-            aiPresetID: "paw", aiItemID: "av_9",
+            aiPresetID: "yiriban-travel", aiItemID: "av_9",
             aiUpdatedAt: Self.migT0,
             user: .default, userSelectedAt: nil,
             userEverSelected: false
         )
-        XCTAssertEqual(outcome.selection, .preset(id: "paw"))
+        XCTAssertEqual(outcome.selection, .preset(id: "yiriban-travel"))
         XCTAssertFalse(outcome.userWon)
     }
 
