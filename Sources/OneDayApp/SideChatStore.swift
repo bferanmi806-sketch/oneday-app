@@ -260,4 +260,16 @@ final class SideChatStore {
         scrollAnchors[threadID.uuidString] = anchor
         persist(scrollAnchors, Key.scrollAnchors)
     }
+
+    /// 切换服务器时清空上一台服务器的旁聊落点、标题覆盖、草稿与滚动锚（同服重登不调用）
+    func resetForServerSwitch() {
+        lastThreadID = nil
+        titleOverrides = [:]
+        drafts = [:]
+        scrollAnchors = [:]
+        defaults?.removeObject(forKey: Key.lastThreadID)
+        defaults?.removeObject(forKey: Key.titleOverrides)
+        defaults?.removeObject(forKey: Key.drafts)
+        defaults?.removeObject(forKey: Key.scrollAnchors)
+    }
 }

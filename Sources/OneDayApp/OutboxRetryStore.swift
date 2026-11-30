@@ -101,6 +101,12 @@ final class OutboxRetryStore {
         persist()
     }
 
+    /// 切换服务器时清空上一台服务器的发件箱重试记账（同服重登不调用）
+    func resetForServerSwitch() {
+        records = [:]
+        defaults?.removeObject(forKey: Key.records)
+    }
+
     private func persist() {
         guard let defaults else { return }
         defaults.set(

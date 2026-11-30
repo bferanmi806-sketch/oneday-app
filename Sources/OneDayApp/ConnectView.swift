@@ -146,7 +146,9 @@ struct ConnectView: View {
                 apiKey = "demo-api-key"
             } else {
                 if serverText.isEmpty,
-                   let savedBase = appState.config?.baseString,
+                   let savedBase = appState.config?.baseString
+                    ?? appState.lastConnectedBaseURL
+                    ?? KeychainStore.read(account: CredentialKey.baseURL),
                    !savedBase.isEmpty {
                     serverText = savedBase
                 }
@@ -155,6 +157,10 @@ struct ConnectView: View {
                     ?? KeychainStore.read(account: CredentialKey.username),
                    !stored.isEmpty {
                     username = stored
+                }
+                // 被密码修改 / 登录失效踢回登录页时，直接跳到登录表单，免重看欢迎故事
+                if appState.authExpiredNotice != nil {
+                    page = .login
                 }
             }
             withAnimation(
@@ -744,6 +750,12 @@ struct ConnectView: View {
             loginHero
                 .padding(.top, OneDayMetrics.spacingS)
 
+            if let expiredNotice = appState.authExpiredNotice,
+               !expiredNotice.isEmpty {
+                authExpiredBanner(expiredNotice)
+                    .padding(.top, OneDayMetrics.spacingM)
+            }
+
             loginModeChips
                 .disabled(isConnecting)
                 .padding(.top, OneDayMetrics.spacingL)
@@ -991,6 +1003,33 @@ struct ConnectView: View {
             )
         }
         .odGroup()
+    }
+
+    private func authExpiredBanner(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: FrameworkIcon.composerGlyphSize))
+                .foregroundStyle(Palette.danger)
+            Text(L10n.string(text))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.ink)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(OneDayMetrics.spacingM)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.88),
+            in: RoundedRectangle(
+                cornerRadius: OneDayMetrics.fieldCorner, style: .continuous
+            )
+        )
+        .overlay {
+            RoundedRectangle(
+                cornerRadius: OneDayMetrics.fieldCorner, style: .continuous
+            )
+            .strokeBorder(Palette.danger.opacity(0.24), lineWidth: 1)
+        }
     }
 
     private func noticeRow(_ text: String) -> some View {

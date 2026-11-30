@@ -409,12 +409,17 @@ struct RootView: View {
         }
         .onChange(of: appState.phase == .connected) { _, connected in
             if connected {
+                purgeLocalChatsIfServerSwitched()
                 Task {
                     await appState.refreshIdentitySurfaces()
                 }
             }
         }
+        .onChange(of: appState.pendingServerSwitchPurgeToken) { _, _ in
+            purgeLocalChatsIfServerSwitched()
+        }
         .task {
+            purgeLocalChatsIfServerSwitched()
             await appState.refreshIdentitySurfaces()
             if DemoMode.current.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
@@ -427,6 +432,23 @@ struct RootView: View {
         // 静忽略，不作出错面
         .onOpenURL { url in
             ShortcutCallbackCenter.handle(url: url)
+        }
+    }
+
+    /// 切换到不同服务器时清空本地 SwiftData 聊天线程与消息，防止跨服务器串数据；
+    /// 同一服务器改密码重登不会触发此清理，保留本地历史。
+    private func purgeLocalChatsIfServerSwitched() {
+        guard appState.consumePendingServerSwitchPurge() else { return }
+        do {
+            let existingThreads = try modelContext.fetch(FetchDescriptor<ChatThread>())
+            for thread in existingThreads {
+                modelContext.delete(thread)
+            }
+            try modelContext.save()
+        } catch {
+            ChatDiagTrace.record(
+                "切换服务器清理本地会话失败：\(error.localizedDescription)"
+            )
         }
     }
 }

@@ -1384,6 +1384,58 @@ final class SessionLedger {
         )
     }
 
+    /// 切换服务器时彻底清空上一台服务器的会话账本、主线身份绑定、归档与关联表（同服重登不调用）
+    func resetForServerSwitch() {
+        visibleSessions = []
+        archivedSessions = []
+        hasLoaded = false
+        hasLoadedFull = false
+        mainFallback = nil
+        liveSessionIDs = []
+        liveCompleteness = .incomplete(reason: "尚未拉取")
+        invalidateListFreshness()
+
+        mainThreadID = nil
+        mainServerSessionID = nil
+        mainServerConfirmed = false
+        mainServerSeeded = false
+        mainLinkLastError = nil
+        mainClaimRecord = nil
+        mainSyncStatus = nil
+        localStateReadFailureNote = nil
+        stateReadFailurePendingRediscovery = false
+
+        archivedKeys = []
+        failedArchiveSessionIDs = []
+        ideaThreadIDs = [:]
+        goalThreadIDs = [:]
+        feedDiscussPostIDs = [:]
+        migrationFailures = []
+
+        identityStore.set(nil, forKey: IdentityKey.mainThreadID)
+        identityStore.set(nil, forKey: IdentityKey.mainServerSessionID)
+        identityStore.set(false, forKey: IdentityKey.mainServerConfirmed)
+        identityStore.set(false, forKey: IdentityKey.mainServerSeeded)
+
+        if let defaults {
+            for key in [
+                Key.mainThreadID,
+                Key.mainServerSessionID,
+                Key.mainServerConfirmed,
+                Key.mainServerSeeded,
+                Key.mainLinkLastError,
+                Key.mainClaimRecord,
+                Key.archivedKeys,
+                Key.failedArchiveSessionIDs,
+                Key.ideaThreadIDs,
+                Key.goalThreadIDs,
+                Key.feedDiscussPostIDs,
+            ] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+    }
+
     // MARK: - 分页装配核（B-07：自转发壳迁入）
 
     /// 名单不完整的判定原因（B-1 防护，2026-11-14

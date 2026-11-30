@@ -65,6 +65,12 @@ final class RunLedgerStore {
         persist()
     }
 
+    /// 切换服务器时清空上一台服务器的在途运行账本（同服重登不调用）
+    func resetForServerSwitch() {
+        entries = []
+        defaults?.removeObject(forKey: Key.entries)
+    }
+
     private func persist() {
         guard let defaults else { return }
         defaults.set(

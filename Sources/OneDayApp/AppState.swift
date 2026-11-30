@@ -48,6 +48,29 @@ final class AppState {
 
     private(set) var phase: Phase = .needsConnection
     private(set) var config: ServerConfig?
+    /// 认证失效提示（密码变更 / 会话吊销全局熔断时写入，ConnectView 登录页展示）
+    var authExpiredNotice: String?
+    /// 上一次成功连接的服务器规范地址（用于判定跨服务器切换与同服重登）
+    private(set) var lastConnectedBaseURL: String? =
+        UserDefaults.standard.string(forKey: "oneday.lastConnectedBaseURL")
+    /// 切服本地 SwiftData 清理信号令牌（RootView 监听后清空 ChatThread）
+    private(set) var pendingServerSwitchPurgeToken = 0
+    private var hasPendingServerSwitchPurge = false
+    /// 管理面 401 静默重登单飞任务，避免并发请求同时触发多次登录与重复登出
+    private var silentReloginTask: Task<SilentReloginOutcome, Never>?
+
+    private enum SilentReloginOutcome {
+        case succeeded
+        case authRejected
+        case transientError(Error)
+    }
+
+    /// 消费待执行的切服 SwiftData 清理标记（由 RootView 唯一调用）
+    func consumePendingServerSwitchPurge() -> Bool {
+        guard hasPendingServerSwitchPurge else { return false }
+        hasPendingServerSwitchPurge = false
+        return true
+    }
     /// 连接状态快照（总表 156，DESIGN §394）：阶段＋尝
     /// 试次数＋人话原因的单源持有点——OverviewBridge-
     /// Store 探活链唯一喂入、自检面等呈现层只读；判定
@@ -1248,6 +1271,13 @@ final class AppState {
         }
         config.username = KeychainStore.read(account: CredentialKey.username)
         self.config = config
+        if lastConnectedBaseURL == nil {
+            lastConnectedBaseURL = config.baseString
+            UserDefaults.standard.set(
+                config.baseString,
+                forKey: "oneday.lastConnectedBaseURL"
+            )
+        }
         self.shortLivedTokenPair = KeychainStore.readShortLivedTokenPair()
         phase = .connected
     }
@@ -1390,6 +1420,7 @@ final class AppState {
             // §244：账号键退役（面板密码无账号概念），存量值清掉
             KeychainStore.delete(account: CredentialKey.username)
         }
+        prepareForConnectedServer(config)
         self.config = config
         phase = .connected
     }
@@ -1422,6 +1453,7 @@ final class AppState {
             KeychainStore.delete(account: CredentialKey.username)
             KeychainStore.delete(account: CredentialKey.password)
         }
+        prepareForConnectedServer(config)
         self.config = config
         phase = .connected
     }
@@ -1496,6 +1528,7 @@ final class AppState {
                 KeychainStore.save(password, account: CredentialKey.password)
                 KeychainStore.save(fetchedKey, account: CredentialKey.apiKey)
             }
+            prepareForConnectedServer(config)
             self.config = config
             return ConnectionServiceInfo(
                 host: config.host,
@@ -1547,6 +1580,7 @@ final class AppState {
                 KeychainStore.delete(account: CredentialKey.username)
                 KeychainStore.delete(account: CredentialKey.password)
             }
+            prepareForConnectedServer(config)
             self.config = config
             return ConnectionServiceInfo(
                 host: config.host,
@@ -1600,11 +1634,130 @@ final class AppState {
         }
     }
 
-    // MARK: - 会话接口（自动重登）
+    // MARK: - 跨服务器数据隔离与认证失效全局熔断
 
-    /// 管理面统一通道：拿当前配置执行操作，遇 401 先用已存
-    /// 密码静默重登再重试一次；重登失败或再 401 →
-    /// sessionExpired（页面提示重新登录）。全部 /api/* 调用走它。
+    private static func normalizedServerKey(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            .lowercased()
+    }
+
+    /// 新服务器连接落盘前调用：若目标地址与上次连接的服务器不同，
+    /// 自动清空上一台服务器的全部本地缓存与 SwiftData 会话（跨服零残留）；
+    /// 若是同一服务器重登（例如改密码后重登），则完整保留本地历史。
+    private func prepareForConnectedServer(_ newConfig: ServerConfig) {
+        authExpiredNotice = nil
+        if !isDemo,
+           let prev = lastConnectedBaseURL,
+           !prev.isEmpty,
+           Self.normalizedServerKey(prev) != Self.normalizedServerKey(newConfig.baseString) {
+            purgePreviousServerState()
+        }
+        lastConnectedBaseURL = newConfig.baseString
+        if !isDemo {
+            UserDefaults.standard.set(
+                newConfig.baseString,
+                forKey: "oneday.lastConnectedBaseURL"
+            )
+        }
+    }
+
+    /// 清空上一台服务器的全部内存态、持久化侧账与待清理 SwiftData 令牌
+    private func purgePreviousServerState() {
+        resetSessionScope()
+        agentProfileStore.resetForServerSwitch()
+        sessionLedger.resetForServerSwitch()
+        sideChats.resetForServerSwitch()
+        runLedger.resetForServerSwitch()
+        outboxRetry.resetForServerSwitch()
+
+        identityNameResolved = false
+        lastIdentityRefreshAt = nil
+        lastAvatarSyncAt = nil
+        defaultModel = nil
+        availableModels = []
+        chatModelGroups = []
+        gatewayAliases = []
+        providerModelTotal = nil
+        sessionModelChoices = [:]
+        persistSessionModelChoices()
+        selfDecidedApprovalIDs = []
+        AppPreferences.saveSelfDecidedApprovalIDs([])
+        hubLiveToolApprovals = []
+        hubRecentToolDecisions = []
+        liveActivityPhrase = nil
+        agentStatusPhrase = nil
+
+        hasPendingServerSwitchPurge = true
+        pendingServerSwitchPurgeToken += 1
+    }
+
+    /// 认证失效全局熔断（大厂单点登出标准）：
+    /// 服务端密码已变更、会话被吊销或静默重登被拒时，立即退出登录态回到登录页。
+    /// 保留服务器地址与用户名，仅清失效的密码/密钥/Cookie，用户只需输入新密码即可重连，
+    /// 且不删除同一服务器的本地聊天记录。
+    func handleAuthenticationExpired(
+        reason: String = "服务器密码或登录状态已失效，请重新登录"
+    ) {
+        guard !isDemo, phase == .connected else { return }
+        if let currentConfig = config {
+            lastConnectedBaseURL = currentConfig.baseString
+            UserDefaults.standard.set(
+                currentConfig.baseString,
+                forKey: "oneday.lastConnectedBaseURL"
+            )
+            client.clearCookies(config: currentConfig)
+        }
+        authExpiredNotice = reason
+        shortLivedTokenPair = nil
+        KeychainStore.delete(account: CredentialKey.password)
+        KeychainStore.delete(account: CredentialKey.apiKey)
+        KeychainStore.deleteShortLivedTokenPair()
+        resetSessionScope()
+        config = nil
+        phase = .needsConnection
+    }
+
+    private func performSilentReloginSingleFlight(
+        config: ServerConfig,
+        password: String
+    ) async -> SilentReloginOutcome {
+        if let existing = silentReloginTask {
+            return await existing.value
+        }
+        let task = Task<SilentReloginOutcome, Never> { @MainActor in
+            do {
+                try await self.client.login(
+                    config: config,
+                    username: config.username ?? "",
+                    password: password
+                )
+                return .succeeded
+            } catch let error as HermesError {
+                switch error {
+                case .loginRejected, .apiKeyRejected, .sessionExpired:
+                    return .authRejected
+                default:
+                    if error.isHTTPUnauthorized {
+                        return .authRejected
+                    }
+                    return .transientError(error)
+                }
+            } catch {
+                return .transientError(error)
+            }
+        }
+        silentReloginTask = task
+        let outcome = await task.value
+        silentReloginTask = nil
+        return outcome
+    }
+
+    // MARK: - 会话接口（自动重登＋认证失效全局熔断）
+
+    /// 管理面统一通道：拿当前配置执行操作，遇 401 先单飞静默重登再重试一次；
+    /// 若服务端拒绝登录（如密码已改）或重试仍 401，立即触发全局熔断退回登录页，
+    /// 避免停留在坏会话里反复报登录状态失败。
     func performAdmin<T>(
         _ operation: (HermesClientProtocol, ServerConfig) async throws -> T
     ) async throws -> T {
@@ -1615,13 +1768,30 @@ final class AppState {
             return try await operation(client, config)
         } catch let error as HermesError where error.isHTTPUnauthorized {
             guard let password else {
+                handleAuthenticationExpired(
+                    reason: "登录状态已失效，请重新验证凭据"
+                )
                 throw HermesError.sessionExpired
             }
-            try await client.login(config: config, username: config.username ?? "", password: password)
-            do {
-                return try await operation(client, config)
-            } catch let retryError as HermesError where retryError.isHTTPUnauthorized {
+            switch await performSilentReloginSingleFlight(
+                config: config, password: password
+            ) {
+            case .succeeded:
+                do {
+                    return try await operation(client, config)
+                } catch let retryError as HermesError where retryError.isHTTPUnauthorized {
+                    handleAuthenticationExpired(
+                        reason: "服务器会话已失效，请重新登录"
+                    )
+                    throw HermesError.sessionExpired
+                }
+            case .authRejected:
+                handleAuthenticationExpired(
+                    reason: "服务器密码已变更或登录凭证已失效，请重新登录"
+                )
                 throw HermesError.sessionExpired
+            case .transientError(let underlying):
+                throw underlying
             }
         }
     }

@@ -1879,11 +1879,17 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
                         throw HermesError.unreachable(L10n.string("无响应"))
                     }
                     guard http.statusCode == 200 else {
-                        if http.statusCode == 401 || http.statusCode == 403 {
-                            throw HermesError.apiKeyRejected
+                        var errorBytes = Data()
+                        errorBytes.reserveCapacity(4096)
+                        for try await byte in bytes {
+                            errorBytes.append(byte)
+                            if errorBytes.count >= 16_384 { break }
                         }
-                        throw HermesError.unexpectedStatus(
-                            endpoint: L10n.string("聊天接口"), status: http.statusCode
+                        throw HermesError.fromChatHTTPResponse(
+                            endpoint: L10n.string("聊天接口"),
+                            status: http.statusCode,
+                            data: errorBytes,
+                            retryAfterSeconds: Self.retryAfterSeconds(from: http)
                         )
                     }
                     let parser = SSEParser()
@@ -1998,25 +2004,12 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             withJSONObject: payload
         )
         let (data, http) = try await dataRequest(request)
-        switch http.statusCode {
-        case 200...299:
-            break
-        case 401, 403:
-            throw HermesError.apiKeyRejected
-        case 429:
-            // 发送失败机制包：限流是等待门不是失败
-            // ——Retry-After 随错误上行，提交段按值
-            // 等待自动续（旧形态与其它状态码同走
-            // unexpectedStatus，等待值被丢弃、用户
-            // 把限流看成发送失败）
-            throw HermesError.rateLimited(
-                retryAfterSeconds: Self.retryAfterSeconds(
-                    from: http
-                )
-            )
-        default:
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("发送接口"), status: http.statusCode
+        guard (200...299).contains(http.statusCode) else {
+            throw HermesError.fromChatHTTPResponse(
+                endpoint: L10n.string("发送接口"),
+                status: http.statusCode,
+                data: data,
+                retryAfterSeconds: Self.retryAfterSeconds(from: http)
             )
         }
         do {
