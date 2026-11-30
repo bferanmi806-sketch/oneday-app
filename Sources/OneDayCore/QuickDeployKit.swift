@@ -292,13 +292,13 @@ public struct QuickDeployKitPackage: Sendable {
     public static func parse(archiveData: Data, sourceName: String) throws -> QuickDeployKitPackage {
         let rawEntries = try MinimalZipReader.extractFiles(from: archiveData)
 
-        // 兼容压缩包外层包了一层顶层文件夹（如 hermes-kit-cn-v3.6/skills/...）
+        // 兼容压缩包外层包了一层顶层文件夹（如 hermes-kit-cn-v3.7/skills/...）
         let strippedEntries = stripCommonTopFolderIfNeeded(rawEntries)
 
         var skillFilesByFolder: [String: [QuickDeploySkillBundle.FileItem]] = [:]
         var templates: [QuickDeployTemplateFile] = []
         var cronPresets: [QuickDeployCronPreset] = []
-        var versionLabel = "v3.5"
+        var versionLabel = "v3.7"
 
         for entry in strippedEntries {
             if entry.path == "README.md",
