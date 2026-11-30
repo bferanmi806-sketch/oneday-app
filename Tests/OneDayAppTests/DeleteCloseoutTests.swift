@@ -144,7 +144,8 @@ final class DeleteCloseoutTests: XCTestCase {
     /// 线程/目录行/侧账整件不动（批删/prune/对账误
     /// 递时的最后防线）
     func testApplyProtectsMainlineSessionCompletely() throws {
-        let mainSID = "oneday-main-closeout-test"
+        // 夹具 id 不许带 -test 后缀：会被防污染口径判死、钦定写不进（见 SideChatLink.isContaminatedSessionID）
+        let mainSID = "oneday-main-closeout"
         appState.sessionLedger.setMainServerSessionID(mainSID)
         let mainThread = try makeThread(sessionID: mainSID)
         appState.sessionLedger.publishVisible([

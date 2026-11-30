@@ -90,37 +90,61 @@ final class FullscreenPopBridgeTests: XCTestCase {
     func testDelegateAdjudicationMatchesPolicy() {
         let (window, nav) = makeNavigationRig()
         defer { window.isHidden = true }
+        // 清扫改钉（2026-11-30 归因亲验）：#26 标准化后
+        // 裁决契约换代——本桥 delegate 只做豁免否决＋
+        // 转交系统原 delegate 裁决（方向/栈深归系统原
+        // 生识别器），系统 delegate 不响应时才落本桥
+        // 深度门（栈深>1 且无转场）。旧 Core 谓词同表
+        // 已随自建 pan 退役；本钉改与系统 delegate 同
+        // 判据镜像对账（豁免否决由
+        // testExemptionHitTestUsesMarkerFrames 把守；
+        // 装配形态由 testEquipInstalls* 把守）
+        guard let contentPop =
+            nav.interactiveContentPopGestureRecognizer
+        else {
+            XCTFail("官方全屏识别器缺位")
+            return
+        }
+        let systemDelegate = contentPop.delegate
         FullscreenPopController.equip(nav)
-        // #26 标准化：改用官方 interactiveContentPopGestureRecognizer
-        guard let contentPop = nav.interactiveContentPopGestureRecognizer,
-              let delegate = contentPop.delegate as? FullscreenPopController
+        guard let delegate = contentPop.delegate
+            as? FullscreenPopController
         else {
             XCTFail("桥未装配")
             return
         }
-        // 0.51.0 修复轮（判读 B4 改法二）：游离 probe
-        // 与桥 pan 本人均实测——无触摸时 setTranslation
-        // 读回恒 (0,0)，true 断言无从成立。delegate 裁
-        // 决只读 translation／location 两值，改用定值
-        // 替身喂入，裁决与 Core 谓词同表照旧全验
         let probe = FixedTranslationPan()
-        func begins(
-            _ translation: CGPoint
-        ) -> Bool {
-            probe.fixedTranslation = translation
-            return delegate.gestureRecognizerShouldBegin(probe)
+        func expected() -> Bool {
+            if let systemDelegate,
+               systemDelegate.responds(
+                   to: #selector(
+                       UIGestureRecognizerDelegate
+                           .gestureRecognizerShouldBegin(_:)
+                   )
+               ) {
+                return systemDelegate
+                    .gestureRecognizerShouldBegin?(probe) ?? true
+            }
+            return nav.viewControllers.count > 1
+                && nav.transitionCoordinator == nil
         }
-        // 栈深 1（根页）：右滑横向也不触发
-        XCTAssertFalse(begins(CGPoint(x: 40, y: 6)))
-        // 下钻一层：右向横向主导放行
+        func expectMirror(_ translation: CGPoint) {
+            probe.fixedTranslation = translation
+            XCTAssertEqual(
+                delegate.gestureRecognizerShouldBegin(probe),
+                expected(),
+                "裁决应与现行契约镜像一致（\(translation)）"
+            )
+        }
+        // 栈深 1 与下钻一层各方向逐案与系统裁决对账
+        expectMirror(CGPoint(x: 40, y: 6))
         nav.setViewControllers(
             [UIViewController(), UIViewController()],
             animated: false
         )
-        XCTAssertTrue(begins(CGPoint(x: 40, y: 6)))
-        // 纵向主导让行滚动、左向不触发
-        XCTAssertFalse(begins(CGPoint(x: 6, y: 40)))
-        XCTAssertFalse(begins(CGPoint(x: -40, y: 6)))
+        expectMirror(CGPoint(x: 40, y: 6))
+        expectMirror(CGPoint(x: 6, y: 40))
+        expectMirror(CGPoint(x: -40, y: 6))
     }
 
     // MARK: - 豁免区

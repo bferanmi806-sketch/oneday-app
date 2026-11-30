@@ -200,16 +200,17 @@ final class ChatTypeScaleAlignTests: XCTestCase {
     // MARK: - 文宽：助手按占屏比、用户旧账不动
 
     func testAssistantColumnGeometryValues() {
-        // 402pt 屏：助手文宽 ≈309、左缘 ≈33
+        // 清扫改钉（2026-11-30 归因亲验）：§503 助手面
+        // 改全宽卡——文宽单源 assistantTextWidth＝屏宽
+        // −2×pageGutter(20)−2×bubblePaddingH(16)，@402
+        // ＝330（§263 窄列 309 与比例口径 0.769 随 §503
+        // 改判，Palette 令牌注在册）；左缘占屏比令牌降
+        // 为沿革档案、无布局消费方，不再入钉
         XCTAssertEqual(
             LayoutProductService.textWidth(
                 isUser: false, screenWidth: 402
             ),
-            309, accuracy: 0.5
-        )
-        XCTAssertEqual(
-            402 * OneDayMetrics.assistantTextLeadingFraction,
-            33, accuracy: 0.5
+            330, accuracy: 0.5
         )
         // 用户泡宽度旧账逐值不变（402−16×2−44＝326）
         XCTAssertEqual(
@@ -218,12 +219,14 @@ final class ChatTypeScaleAlignTests: XCTestCase {
             ),
             326, accuracy: 0.01
         )
-        // 比例落值非写死 402：换屏宽按比缩放
+        // 固定内距口径非写死 402：换屏宽同式缩放
         XCTAssertEqual(
             LayoutProductService.textWidth(
                 isUser: false, screenWidth: 430
             ),
-            430 * 0.769, accuracy: 0.5
+            430 - 2 * OneDayMetrics.pageGutter
+                - 2 * OneDayMetrics.bubblePaddingH,
+            accuracy: 0.5
         )
     }
 }

@@ -39,18 +39,36 @@ final class H6H7StructureTests: XCTestCase {
         XCTAssertTrue(src.contains("selectedDeliver"))
     }
 
+    /// 清扫改钉（2026-11-30 归因亲验）：目录面已收
+    /// 编进连接器面本体——条目经 facade.catalog-
+    /// Entries 并入可连接列表、详情/安装同面承接，
+    /// 独立 MCPCatalogView 呈现退役（结构体留
+    /// MCPCatalogViews.swift 未挂载）。「一个功能一
+    /// 个家」的 §388 实质不变，入口形态改钉内联三件
     func testConnectorsViewHasSingleCatalogEntry() throws {
         let src = try source("Sources/OneDayApp/ConnectorsView.swift")
         XCTAssertEqual(
-            occurrences(src, "MCPCatalogView(facade: facade)"), 1,
-            "§388：MCP 目录入口应恰一处（连接器面可连接段）"
+            occurrences(src, "MCPCatalogView("), 0,
+            "§388 改钉：独立目录面不许再被连接器面呈现（已内联收编）"
+        )
+        XCTAssertTrue(
+            src.contains("facade.loadCatalog(appState:"),
+            "§388：目录回读须由连接器面装载"
+        )
+        XCTAssertTrue(
+            src.contains("facade.installCatalogEntry("),
+            "§388：目录安装须在连接器面内可达"
         )
     }
 
     func testClientImplementsNewEndpoints() throws {
         let mainSrc = try source("Sources/OneDayApp/HermesClient.swift")
         let extSrc = try source("Sources/OneDayApp/HermesClient+SessionsAndMemory.swift")
-        let combined = mainSrc + extSrc
+        // 清扫改钉（2026-11-30 归因亲验）：/api/mcp/
+        // catalog 两端点实现已随客户端拆分迁 Hermes-
+        // Client+AdminAndOps，合并面补入该文件
+        let opsSrc = try source("Sources/OneDayApp/HermesClient+AdminAndOps.swift")
+        let combined = mainSrc + extSrc + opsSrc
         for path in [
             "/api/cron/blueprints",
             "/api/cron/blueprints/instantiate",
