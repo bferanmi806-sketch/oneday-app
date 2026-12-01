@@ -191,6 +191,11 @@ struct ChatView: View {
         var seedSnapshot: [SeedEntry]
         var context: [ChatMessage]
         var frameStartedAt: Date?
+        /// 本轮带外指令（带外通道包，2026-12-02）：
+        /// 本机实时上下文块——随工单到 performSubmit
+        /// 进 runs 的 instructions 字段，不进 text／
+        /// context 正文；无注入恒 nil
+        var instructions: String? = nil
     }
 
     /// §451 提交结果（泵的堵/通判定面）：accepted

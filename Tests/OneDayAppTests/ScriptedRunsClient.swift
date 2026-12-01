@@ -156,7 +156,7 @@ struct ScriptedRunsClient: HermesClientProtocol {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String
+        idempotencyKey: String, instructions: String?
     ) async throws -> RunSubmitResponse {
         recorder.record("submitRun")
         return try runs.submit(key: idempotencyKey, input: input)

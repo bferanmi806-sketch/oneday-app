@@ -704,7 +704,8 @@ extension ChatView {
         userEntry.markSendState(.sending, in: modelContext)
         return await performSubmit(
             thread: thread, tail: tail,
-            sessionID: shape.sessionID, userEntry: userEntry
+            sessionID: shape.sessionID, userEntry: userEntry,
+            instructions: job.instructions
         )
     }
 
@@ -717,7 +718,8 @@ extension ChatView {
     /// 缺时铸造落盘），同条重投恒同 key、不双跑
     func performSubmit(
         thread: ChatThread, tail: ChatMessage,
-        sessionID: String?, userEntry: ChatEntry
+        sessionID: String?, userEntry: ChatEntry,
+        instructions: String?
     ) async -> SubmissionOutcome {
         guard appState.config != nil else {
             markTurnFailed(
@@ -759,6 +761,7 @@ extension ChatView {
             idempotencyKey: idempotencyKey,
             userEntryID: userEntry.id.uuidString,
             userText: tail.content,
+            instructions: instructions,
             submittedAt: Date()
         ))
         var attempt = 0
@@ -773,7 +776,8 @@ extension ChatView {
                         sessionID: sessionID ?? "",
                         input: input, model: modelName,
                         provider: choice.providerField,
-                        idempotencyKey: idempotencyKey
+                        idempotencyKey: idempotencyKey,
+                        instructions: instructions
                     )
                 }
                 appState.runLedger.upsert(RunLedgerEntry(
@@ -783,6 +787,7 @@ extension ChatView {
                     idempotencyKey: idempotencyKey,
                     userEntryID: userEntry.id.uuidString,
                     userText: tail.content,
+                    instructions: instructions,
                     submittedAt: Date()
                 ))
                 markAcceptedEntryAccepted(
@@ -1801,7 +1806,8 @@ extension ChatView {
                         sessionID: sessionID ?? "",
                         input: input, model: choice.model,
                         provider: provider,
-                        idempotencyKey: ledgerEntry.idempotencyKey
+                        idempotencyKey: ledgerEntry.idempotencyKey,
+                        instructions: ledgerEntry.instructions
                     )
                 }
                 ledgerEntry.runID = response.runID
@@ -2558,7 +2564,8 @@ extension ChatView {
                             input: replayInput,
                             model: replayChoice.model,
                             provider: replayChoice.providerField,
-                            idempotencyKey: entry.idempotencyKey
+                            idempotencyKey: entry.idempotencyKey,
+                            instructions: entry.instructions
                         )
                     }
                     entry.runID = response.runID

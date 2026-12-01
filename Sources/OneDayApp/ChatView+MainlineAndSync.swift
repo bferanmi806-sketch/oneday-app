@@ -1611,6 +1611,10 @@ extension ChatView {
         )
         // 纯原生本机按需上下文注入（位置 / 日历 / 提醒）：
         // 普通聊天 0ms 直发；命中本地意图且已授权时优先 0ms 读缓存/系统上次定位无痕注入，UI 气泡始终保持用户原话。
+        // 带外通道包（2026-12-02）：上下文块不再拼进
+        // 正文——outcome.outgoingText 恒为原话，块经
+        // launchTurn 的 instructions 交 runs 带外字
+        // 段（服务端作本轮系统提示、不落存档）
         if !appState.isDemo {
             ClientDeviceContextInjector.warmLocationCacheIfAuthorized()
         }
@@ -1630,7 +1634,8 @@ extension ChatView {
                 launchTurn(
                     thread: thread, userEntry: newEntry, text: outcome.outgoingText,
                     filePayloads: filePayloads, presetFilePaths: [],
-                    seedSnapshot: seedSnapshot, context: context
+                    seedSnapshot: seedSnapshot, context: context,
+                    instructions: outcome.contextBlock
                 )
             }
         } else {
@@ -1722,12 +1727,16 @@ extension ChatView {
                     && !$0.isSystemAnchored
             }
             .suffix(20).map { entry in
-            // 尾条恒以本轮出站成品为准：text 含 @ 提及组装
-            // 与本机上下文注入（位置/时间/日历/提醒的方括
-            // 号块就挂在 text 里）；按条目原文组装会把注入
-            // 整段丢掉——2026-12-02 真机实证：纯文本发送
-            // 下注入器全程空转、服务端存档恒为用户原话
-            // （图片条因下方重组分支独用 text 而幸免）。
+            // 尾条恒以本轮出站成品为准：text 含 @ 提及组装；
+            // 按条目原文组装会把提及组装整段丢掉（图片条
+            // 因下方重组分支独用 text 而幸免）。本机上下
+            // 文注入（位置/时间/日历/提醒）自带外通道包
+            // （2026-12-02）起不再进 text——方括号块改走
+            // SubmitJob.instructions → runs 的 instruc-
+            // tions 字段（performSubmit 组装），正文与服
+            // 务端存档只剩原话；此前拼正文口径下服务端存
+            // 档带块的存量行，回读判同走规范化剥离
+            // （DeviceContextBlock），不在此处处理。
             let isTail = entry.id == tailEntry.id
             return ChatMessage(
                 role: entry.role,
@@ -1769,14 +1778,16 @@ extension ChatView {
         thread: ChatThread, userEntry: ChatEntry, text: String,
         filePayloads: [(name: String, data: Data)],
         presetFilePaths: [String],
-        seedSnapshot: [SeedEntry], context: [ChatMessage]
+        seedSnapshot: [SeedEntry], context: [ChatMessage],
+        instructions: String? = nil
     ) {
         submitJobs[userEntry.id] = SubmitJob(
             thread: thread, userEntry: userEntry, text: text,
             filePayloads: filePayloads,
             presetFilePaths: presetFilePaths,
             seedSnapshot: seedSnapshot, context: context,
-            frameStartedAt: sendFrameStartedAt
+            frameStartedAt: sendFrameStartedAt,
+            instructions: instructions
         )
         kickSubmitPump(thread: thread)
     }
