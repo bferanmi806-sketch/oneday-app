@@ -1,8 +1,11 @@
 import XCTest
 @testable import OneDayCore
 
-/// §494 流式发布门钉测。学 OpenBot：32ms／CJK 一
-/// 字／积压 ≥180 跳尾窗留 100 字；首拍只发首组字。
+/// §494 流式发布门钉测。学 OpenBot：32ms／CJK 至
+/// 多 3 字一拍（2026-12-02 流式体感小修由一字放
+/// 宽）／积压 ≥600 跳尾窗、尾窗按时间预算留约
+/// 188 字（同日由 ≥180 留 100 字修订）；首拍只
+/// 发首组字。
 final class StreamingPublishGateTests: XCTestCase {
 
     private func text(_ n: Int) -> String {
@@ -13,10 +16,11 @@ final class StreamingPublishGateTests: XCTestCase {
 
     func testFirstPublishReleasesFirstWordOnly() {
         var gate = StreamingPublishGate()
-        let snapshot = gate.offer("你好", now: 100)
-        // CJK 一字一拍：首拍只「你」
-        XCTAssertEqual(snapshot, "你")
-        XCTAssertEqual(gate.publishedText, "你")
+        let snapshot = gate.offer("你好世界", now: 100)
+        // CJK 至多 3 字一拍（2026-12-02 修订，原
+        // 一字一拍）：首拍只「你好世」
+        XCTAssertEqual(snapshot, "你好世")
+        XCTAssertEqual(gate.publishedText, "你好世")
         XCTAssertEqual(gate.publishCount, 1)
         XCTAssertTrue(gate.hasUnpublished)
     }
@@ -24,7 +28,7 @@ final class StreamingPublishGateTests: XCTestCase {
     func testFirstPublishDoesNotDumpLongChunk() {
         var gate = StreamingPublishGate()
         let snapshot = gate.offer(text(40), now: 0)
-        XCTAssertEqual(snapshot, text(1))
+        XCTAssertEqual(snapshot, text(3))
         XCTAssertTrue(gate.hasUnpublished)
     }
 
@@ -33,22 +37,37 @@ final class StreamingPublishGateTests: XCTestCase {
     func testSmallBacklogWaitsForTimeTrigger() {
         var gate = StreamingPublishGate()
         _ = gate.offer(text(10), now: 0)
-        XCTAssertEqual(gate.publishedText, text(1))
+        XCTAssertEqual(gate.publishedText, text(3))
         // 距上拍 <32ms：不发布
         XCTAssertNil(gate.offer(text(20), now: 0.016))
-        XCTAssertEqual(gate.publishedText, text(1))
-        // 满一拍：CJK 一字
+        XCTAssertEqual(gate.publishedText, text(3))
+        // 满一拍：CJK 至多 3 字（2026-12-02 修订）
         let snapshot = gate.tick(now: 0.032)
-        XCTAssertEqual(snapshot, text(2))
+        XCTAssertEqual(snapshot, text(6))
     }
 
     func testCharTriggerNeedsMinInterval() {
         var gate = StreamingPublishGate()
         _ = gate.offer(text(10), now: 0)
         XCTAssertNil(gate.offer(text(200), now: 0.016))
-        // 满一拍且积压 199 ≥180：跳尾窗 → max(1+4, 200−100)=100
+        // 2026-12-02 修订：跳尾窗阈值 180→600，积
+        // 压 197 不再跳——满一拍只按步长推进 3 字
         let snapshot = gate.offer(text(200), now: 0.032)
-        XCTAssertEqual(snapshot, text(100))
+        XCTAssertEqual(snapshot, text(6))
+    }
+
+    func testBacklogSkipKeepsTimeBudgetTail() {
+        var gate = StreamingPublishGate()
+        _ = gate.offer(text(700), now: 0)
+        XCTAssertEqual(gate.publishedText, text(3))
+        // 积压 697 ≥600：跳尾窗。尾窗按时间预算派
+        // 生（2026-12-02）：最慢滴速 3 字/0.032s≈
+        // 93.75 字/秒 × 2 秒＝187.5→188 字，
+        // 跳至 700−188＝512，尖端继续滴约 2 秒
+        let snapshot = gate.offer(text(700), now: 0.032)
+        XCTAssertEqual(snapshot, text(512))
+        XCTAssertEqual(gate.publishedText.count, 512)
+        XCTAssertTrue(gate.hasUnpublished)
     }
 
     func testNoBacklogNoPublish() {
@@ -66,11 +85,12 @@ final class StreamingPublishGateTests: XCTestCase {
     func testBurstBacklogCatchesUpByCappedSteps() {
         var gate = StreamingPublishGate()
         _ = gate.offer(text(5), now: 0)
-        XCTAssertEqual(gate.publishedText, text(1))
+        XCTAssertEqual(gate.publishedText, text(3))
         var now = 0.032
         _ = gate.offer(text(1005), now: now)
-        // 积压大 → 跳至全文−100
-        XCTAssertEqual(gate.publishedText.count, 1005 - 100)
+        // 积压大 → 跳至全文−188（时间预算尾窗，
+        // 2026-12-02 修订，原为 −100）
+        XCTAssertEqual(gate.publishedText.count, 1005 - 188)
         var lastCount = gate.publishedText.count
         var steps = 0
         while gate.hasUnpublished, steps < 120 {
@@ -174,12 +194,13 @@ final class StreamingPublishGateTests: XCTestCase {
     func testGateKeepsPrefixAcrossRehangContinuation() {
         var gate = StreamingPublishGate()
         _ = gate.offer("前半段", now: 0)
-        // 首拍只一字「前」
-        XCTAssertEqual(gate.publishedText, "前")
+        // 首拍至多 3 字：「前半段」整段即首组
+        // （2026-12-02 修订，原首拍只一字「前」）
+        XCTAssertEqual(gate.publishedText, "前半段")
         let snapshot = gate.offer("前半段后半段", now: 0.1)
         XCTAssertNotNil(snapshot)
         XCTAssertTrue("前半段后半段".hasPrefix(gate.publishedText))
-        XCTAssertTrue(gate.publishedText.hasPrefix("前"))
+        XCTAssertTrue(gate.publishedText.hasPrefix("前半段"))
         _ = gate.flush()
         XCTAssertEqual(gate.publishedText, "前半段后半段")
     }
@@ -190,8 +211,10 @@ final class StreamingPublishGateTests: XCTestCase {
         var gate = StreamingPublishGate()
         _ = gate.offer("原文一段", now: 0)
         let snapshot = gate.offer("完全不同的新文", now: 0.01)
-        XCTAssertEqual(snapshot, "完")
-        XCTAssertEqual(gate.publishedText, "完")
+        // 重置后按首拍重发：至多 3 字（2026-12-02
+        // 修订，原为一字「完」）
+        XCTAssertEqual(snapshot, "完全不")
+        XCTAssertEqual(gate.publishedText, "完全不")
         XCTAssertTrue(gate.hasUnpublished)
     }
 
@@ -202,7 +225,9 @@ final class StreamingPublishGateTests: XCTestCase {
         XCTAssertEqual(gate.publishedText, "")
         XCTAssertEqual(gate.publishCount, 0)
         XCTAssertFalse(gate.hasUnpublished)
-        XCTAssertEqual(gate.offer("新轮", now: 1), "新")
+        // 首拍至多 3 字：「新轮」2 字整组发出
+        // （2026-12-02 修订，原为一字「新」）
+        XCTAssertEqual(gate.offer("新轮", now: 1), "新轮")
     }
 }
 
@@ -210,13 +235,15 @@ final class StreamingPublishGateTests: XCTestCase {
 
 final class StreamWordRevealTests: XCTestCase {
 
-    func testCJKAdvancesOneCharPerTick() {
+    func testCJKAdvancesUpToThreeCharsPerTick() {
         var reveal = StreamWordReveal()
         reveal.setTarget("你好世界")
+        // CJK 一词至多 3 字（2026-12-02 由一字一
+        // 词放宽，与发布门 cjkStep 同源对齐）
         XCTAssertTrue(reveal.tick())
-        XCTAssertEqual(reveal.revealed, "你")
+        XCTAssertEqual(reveal.revealed, "你好世")
         XCTAssertTrue(reveal.tick())
-        XCTAssertEqual(reveal.revealed, "你好")
+        XCTAssertEqual(reveal.revealed, "你好世界")
     }
 
     func testLatinAdvancesByWhitespaceWord() {
@@ -230,10 +257,12 @@ final class StreamWordRevealTests: XCTestCase {
 
     func testBacklogOverTenSkipsToLeaveTenWords() {
         var reveal = StreamWordReveal()
-        // 20 个汉字＝20 词；>10 时 skip 留 10
-        let target = String(repeating: "字", count: 20)
+        // 60 个汉字＝20 词（2026-12-02 起 3 字一
+        // 词，原 20 字＝20 词口径已不成立）；>10
+        // 词时 skip 留 10 词待揭 → 已揭 30 字
+        let target = String(repeating: "字", count: 60)
         reveal.setTarget(target)
-        XCTAssertEqual(reveal.revealed.count, 10)
+        XCTAssertEqual(reveal.revealed.count, 30)
         XCTAssertTrue(reveal.hasPending)
         XCTAssertTrue(target.hasPrefix(reveal.revealed))
     }
