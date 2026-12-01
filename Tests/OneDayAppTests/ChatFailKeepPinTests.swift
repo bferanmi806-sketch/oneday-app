@@ -613,6 +613,37 @@ final class ChatFailKeepPinTests: XCTestCase {
         }
     }
 
+    /// 口径 C 铁则（同步上提 App 级轮）：未知/对
+    /// 账相只许中性文案——全输入组合扫一遍，占位
+    /// 行不许出现「中断」「失败」字样（中断只许在
+    /// 服务端真回 interrupted 终态的落定失败面出
+    /// 现，见 SendFailure 六档）
+    func testPlaceholderUnknownPhasesNeverSayInterruptedOrFailed() {
+        for phase: RunTurnPhase in [.unknown, .reconciling] {
+            for runID in [false, true] {
+                let tails: [ChatSendState?] = [
+                    nil, .queued, .sending, .delivered,
+                ]
+                for tail in tails {
+                    let value = ChatView.placeholderStatusText(
+                        phase: phase, runIDEstablished: runID,
+                        tailSendState: tail, isUploading: false,
+                        uploadFraction: nil,
+                        hasReasoning: false, hasToolCards: false
+                    )
+                    XCTAssertFalse(
+                        value.contains("中断"),
+                        "\(phase) runID=\(runID) 产出了中断文案：\(value)"
+                    )
+                    XCTAssertFalse(
+                        value.contains("失败"),
+                        "\(phase) runID=\(runID) 产出了失败文案：\(value)"
+                    )
+                }
+            }
+        }
+    }
+
     // MARK: - 增补钉（断网规格）：未确认谓词
 
     /// 规格 5.3：isUnconfirmedSend 只认发送状态机

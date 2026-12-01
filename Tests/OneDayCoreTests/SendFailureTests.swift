@@ -96,6 +96,10 @@ final class SendFailureTests: XCTestCase {
             SendFailureKind.classify(run: .runFailedGeneric),
             .runGeneric
         )
+        XCTAssertEqual(
+            SendFailureKind.classify(run: .runInterrupted),
+            .runInterrupted
+        )
         // 提交面错误误入 run 分类时回提交面口径兜底
         XCTAssertEqual(
             SendFailureKind.classify(
@@ -126,13 +130,14 @@ final class SendFailureTests: XCTestCase {
     // MARK: 文案单表
 
     func testRunFaceCopyMatchesHermesError() {
-        // run 面五句与 HermesError run* 档逐字同源，
+        // run 面六句与 HermesError run* 档逐字同源，
         // 两处同句不许漂移
         let pairs: [(SendFailureKind, HermesError)] = [
             (.runBilling, .runBillingExhausted),
             (.runTimeout, .runTimedOut),
             (.runNetwork, .runNetworkInterrupted),
             (.runService, .runServiceUnavailable),
+            (.runInterrupted, .runInterrupted),
             (.runGeneric, .runFailedGeneric)
         ]
         for (kind, error) in pairs {
