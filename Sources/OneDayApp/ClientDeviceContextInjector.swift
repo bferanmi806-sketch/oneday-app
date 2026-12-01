@@ -26,7 +26,7 @@ enum ClientDeviceContextInjector {
         "当前位置", "定位", "我的位置", "什么位置",
         "附近", "周边", "周围", "这里", "本地", "当地", "离我", "多远", "距离",
         "天气", "气温", "温度", "下雨", "带伞", "空气质量",
-        "路线", "导航", "怎么去", "地铁", "公交", "打车", "停车", "加油", "充电",
+        "路线", "导航", "怎么去", "怎么走", "地铁", "公交", "打车", "停车", "加油", "充电",
         "吃什么", "吃饭", "餐厅", "饭店", "美食", "好吃", "午饭", "晚饭", "早餐", "宵夜",
         "火锅", "烧烤", "咖啡", "奶茶", "外卖", "超市", "商场", "酒店", "景点", "医院", "药店",
         "where am i", "nearby", "weather", "my location", "current location", "restaurant", "location",
@@ -308,7 +308,14 @@ enum ClientDeviceContextInjector {
     ) async -> String {
         let lat = location.coordinate.latitude
         let lon = location.coordinate.longitude
-        let coordText = String(format: "%.4f, %.4f", lat, lon)
+        // 坐标带精度（大厂上下文口径：lat/lng 之外给
+        // accuracy，模型才知道这点可信到什么粒度）
+        let coordText = location.horizontalAccuracy >= 0
+            ? String(
+                format: "%.4f, %.4f（精度约 %.0f 米）",
+                lat, lon, location.horizontalAccuracy
+            )
+            : String(format: "%.4f, %.4f", lat, lon)
 
         let place: String? = await withTaskGroup(of: String?.self) { group in
             group.addTask {

@@ -363,10 +363,27 @@ public struct ChatLetterCard: Codable, Equatable, Sendable {
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
         subject = try c.decodeIfPresent(String.self, forKey: .subject) ?? ""
         salutation = try c.decodeIfPresent(String.self, forKey: .salutation)
-        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+            .map(Self.unescapingLiteralNewlines)
+        body = Self.unescapingLiteralNewlines(
+            try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        )
         signoff = try c.decodeIfPresent(String.self, forKey: .signoff)
+            .map(Self.unescapingLiteralNewlines)
         date = try c.decodeIfPresent(String.self, forKey: .date)
         briefingID = try c.decodeIfPresent(String.self, forKey: .briefingID)
+    }
+
+    /// 模型偶把正文字段双重转义（JSON 里写 \\n、解码
+    /// 后是字面 \n 两字符、上屏成「\n\n」原样，2026-
+    /// 12-02 真机实证）：字段无真换行且含字面 \n 时
+    /// 还原为真换行；含真换行时不动，防误伤正文里
+    /// 正当出现的反斜杠序列。
+    private static func unescapingLiteralNewlines(_ text: String) -> String {
+        guard text.contains("\\n"), !text.contains("\n") else { return text }
+        return text
+            .replacingOccurrences(of: "\\r\\n", with: "\n")
+            .replacingOccurrences(of: "\\n", with: "\n")
+            .replacingOccurrences(of: "\\t", with: "\t")
     }
 
     public var isValid: Bool {
@@ -707,6 +724,11 @@ public enum ChatCardCodec {
                 i += 1
                 continue
             }
+            if let multi = parseMultilineInlineMarker(lines: lines, start: i) {
+                results.append(multi.result)
+                i += multi.consumed
+                continue
+            }
             if let kind = parseKindOnlyMarker(trimmedLine) {
                 var jsonLines: [String] = []
                 var j = i + 1
@@ -818,6 +840,17 @@ public enum ChatCardCodec {
                 i += 1
                 continue
             }
+            if let multi = parseMultilineInlineMarker(lines: lines, start: i) {
+                // 跨行标记整段摘除；收尾行 ]] 之后的正文
+                // 尾巴是普通话，保留成一行
+                let trailing = multi.trailing
+                    .trimmingCharacters(in: .whitespaces)
+                if !trailing.isEmpty {
+                    kept.append(trailing)
+                }
+                i += multi.consumed
+                continue
+            }
             if let kind = parseKindOnlyMarker(trimmedLine) {
                 i += 1
                 var consumed = false
@@ -869,6 +902,53 @@ public enum ChatCardCodec {
         else { return nil }
         guard parts.count == 2 else { return nil }
         return decode(kind: kind, json: String(parts[1]))
+    }
+
+    /// 跨行内联标记：`[[card:kind|` 起行、JSON 跨多行、
+    /// 以 `]]` 收尾（收尾行可带正文尾巴）。长 JSON 时
+    /// 模型的自然写法——单行解析认不出就整条裸奔
+    /// （2026-12-02 真机实证：schedule 卡跨行写）。
+    /// 收尾只认「能让 JSON 成立」的 `]]`（逐个候选验
+    /// JSONSerialization），防 JSON 字符串里的 ]]
+    /// 误截。返回解码结果、消耗行数与 `]]` 之后尾巴。
+    private static func parseMultilineInlineMarker(
+        lines: [String], start: Int
+    ) -> (result: ChatCardDecodeResult, consumed: Int, trailing: String)? {
+        let first = lines[start].trimmingCharacters(in: .whitespaces)
+        guard first.hasPrefix(lineMarkerPrefix),
+              let pipe = first.firstIndex(of: "|")
+        else { return nil }
+        let kindText = String(first[
+            first.index(
+                first.startIndex, offsetBy: lineMarkerPrefix.count
+            )..<pipe
+        ])
+        guard let kind = ChatCardKind.parse(kindText) else { return nil }
+        var buffer = String(first[first.index(after: pipe)...])
+        var idx = start
+        while true {
+            var searchFrom = buffer.startIndex
+            while let close = buffer.range(
+                of: "]]", range: searchFrom..<buffer.endIndex
+            ) {
+                let json = String(buffer[..<close.lowerBound])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if json.hasPrefix("{"),
+                   (try? JSONSerialization.jsonObject(
+                       with: Data(json.utf8)
+                   )) != nil {
+                    let trailing = String(buffer[close.upperBound...])
+                    return (
+                        decode(kind: kind, json: json),
+                        idx - start + 1, trailing
+                    )
+                }
+                searchFrom = close.upperBound
+            }
+            idx += 1
+            guard idx < lines.count, idx - start <= 40 else { return nil }
+            buffer += "\n" + lines[idx]
+        }
     }
 
     private static func parseKindOnlyMarker(_ trimmed: String) -> ChatCardKind? {

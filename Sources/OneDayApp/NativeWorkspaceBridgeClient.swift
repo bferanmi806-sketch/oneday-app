@@ -811,6 +811,9 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     /// 简报账目关键词：命中标题的段是元信息、不是帖子
     private static let briefingMetaKeywords = [
         "归档信息", "生成信息", "元信息", "数据源", "检索窗口",
+        // 「备注」是简报的口径说明段（纳入标准之类），
+        // 属元信息、不成帖（2026-12-02 真机实证）
+        "备注",
     ]
 
     /// 剥离简报元信息：①文件头 YAML frontmatter（--- 包裹段）
@@ -857,7 +860,19 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             let subs = splitMarkdownChunks(
                 chunk, pattern: #"(?m)^\d+[\.、]\s+\S"#
             )
-            if subs.count >= 2 {
+            // 编号二级切分只适用于「一条多行」的旧格式：
+            // 每条除首行外还得有正文才拆。若条目都是一
+            // 行话（如跟进提醒），拆开只会得到一排只有
+            // 标题、没有正文的碎卡（2026-12-02 真机实
+            // 证）——整节保留成一条，编号行留作正文。
+            let everyItemHasBody = subs.count >= 2 && subs.allSatisfy {
+                !$0.components(separatedBy: .newlines)
+                    .dropFirst()
+                    .joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .isEmpty
+            }
+            if everyItemHasBody {
                 fineChunks.append(contentsOf: subs)
             } else {
                 fineChunks.append(chunk)
