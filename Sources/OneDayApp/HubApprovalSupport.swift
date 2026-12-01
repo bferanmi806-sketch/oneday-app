@@ -229,14 +229,13 @@ struct ApprovalRulesSettingsView: View {
     /// 位不亮／拉不到／解不开保持 nil，本节随之不出
     private func loadSettingsRegistry() async {
         guard appState.config != nil else { return }
-        guard let registry = try? await appState.performGateway({ client, config, apiKey in
-            let capabilities = try await client.capabilities(config: config, apiKey: apiKey)
-            guard CapabilityNegotiation.settingsRegistryAvailability(capabilities) == .available else {
-                return nil as SettingsRegistryResponse?
-            }
-            return try await client.settingsRegistry(config: config, apiKey: apiKey)
-        }) else { return }
-        if let registry {
+        guard let capabilities = await appState.refreshCapabilitiesRegistryIfNeeded(),
+              CapabilityNegotiation.settingsRegistryAvailability(capabilities) == .available else {
+            return
+        }
+        if let registry = try? await appState.performGateway({ client, config, apiKey in
+            try await client.settingsRegistry(config: config, apiKey: apiKey)
+        }) {
             settingsRegistry = registry
         }
     }

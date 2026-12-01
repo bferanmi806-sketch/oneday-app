@@ -100,6 +100,10 @@ public final class OneDayHTTPTransport: Sendable {
             let (data, response) = try await activeSession.data(for: tracedRequest)
             guard let http = response as? HTTPURLResponse else {
                 OneDayTelemetry.endNetworkSpanFailed(span, errorDescription: "NonHTTPResponse")
+                OneDayTelemetry.recordNetworkSample(
+                    requestID: requestID, method: method, path: path,
+                    statusCode: nil, durationMs: 0, errorDescription: "NonHTTPResponse"
+                )
                 let diag = "HTTP non-response method=\(method) path=\(path) rid=\(requestID)"
                 Self.logger.error("\(diag, privacy: .public)")
                 diagnosticState.withLock { $0 }?(diag)
@@ -109,6 +113,10 @@ public final class OneDayHTTPTransport: Sendable {
             let durationMs = Int(elapsed.components.seconds * 1000)
                 + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
             OneDayTelemetry.endNetworkSpan(span, statusCode: http.statusCode, durationMs: durationMs)
+            OneDayTelemetry.recordNetworkSample(
+                requestID: requestID, method: method, path: path,
+                statusCode: http.statusCode, durationMs: durationMs
+            )
             if !(200...299).contains(http.statusCode) {
                 let diag = "HTTP \(http.statusCode) \(method) \(path) \(durationMs)ms rid=\(requestID)"
                 Self.logger.notice("\(diag, privacy: .public)")
@@ -121,7 +129,15 @@ public final class OneDayHTTPTransport: Sendable {
             }
             return (data, http)
         } catch {
+            let elapsed = startedAt.duration(to: .now)
+            let durationMs = Int(elapsed.components.seconds * 1000)
+                + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
             OneDayTelemetry.endNetworkSpanFailed(span, errorDescription: String(describing: type(of: error)))
+            OneDayTelemetry.recordNetworkSample(
+                requestID: requestID, method: method, path: path,
+                statusCode: nil, durationMs: durationMs,
+                errorDescription: String(describing: type(of: error))
+            )
             let diag = "HTTP failed \(method) \(path) err=\(error.localizedDescription) rid=\(requestID)"
             Self.logger.error("\(diag, privacy: .public)")
             diagnosticState.withLock { $0 }?(diag)

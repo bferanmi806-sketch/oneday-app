@@ -1,4 +1,5 @@
 import Foundation
+import OneDayCore
 
 /// 口味信号待发条目（C4 可靠性治理，2026-12-02，审计 7c）：
 /// 点赞/取消/讨论产生的口味信号先落本地待发箱、再由投递环
@@ -13,28 +14,38 @@ struct TasteSignalEntry: Codable, Equatable, Sendable {
     let createdAt: TimeInterval
 }
 
-/// 口味信号本地待发箱（UserDefaults JSON 落盘，杀进程不丢）：
-/// 入箱即持久化；投递确认落账才出箱，失败留箱等下个触发点
-/// （入箱即投/下次信号/进动态面/回前台/冷启）重投。积压不
-/// 弹窗打扰，失败只进诊断留痕（见 TasteSignalDelivery）
+/// 口味信号本地待发箱（生产路径复用 OneDayCore.DurableOutbox<TasteSignalEntry>，
+/// 按服务器 ScopedUserDefaults 隔离落盘；测试可注入独立 UserDefaults）：
+/// 入箱即持久化；投递确认落账才出箱，失败留箱等下个触发点重投。
 final class TasteSignalOutboxStore: @unchecked Sendable {
     static let shared = TasteSignalOutboxStore()
 
     private static let defaultsKey = "native.taste.outbox.v1"
-    /// 箱容量上限：服务器长期不可达时不许无限积压，
-    /// 超限丢最旧的一批并留痕（信号是权重软输入，丢最
-    /// 旧远好于撑爆本地账）
     private static let capacity = 200
 
-    private let defaults: UserDefaults
+    private let durableOutbox: DurableOutbox<TasteSignalEntry>?
+    private let defaults: UserDefaults?
     private let lock = NSLock()
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(defaults: UserDefaults? = nil) {
+        if let defaults {
+            self.defaults = defaults
+            self.durableOutbox = nil
+        } else {
+            self.defaults = nil
+            self.durableOutbox = DurableOutbox<TasteSignalEntry>(
+                storageKey: Self.defaultsKey,
+                capacity: Self.capacity
+            )
+        }
     }
 
     /// 入箱（同 id 已在箱则跳过，防重复登记）
     func enqueue(_ entry: TasteSignalEntry) {
+        if let durableOutbox {
+            _ = durableOutbox.enqueue(id: entry.id, payload: entry)
+            return
+        }
         lock.lock()
         defer { lock.unlock() }
         var all = loadAll()
@@ -52,6 +63,9 @@ final class TasteSignalOutboxStore: @unchecked Sendable {
 
     /// 某服务器的待发条目（入箱序 FIFO）
     func pendingEntries(serverKey: String) -> [TasteSignalEntry] {
+        if let durableOutbox {
+            return durableOutbox.pendingItems().map(\.payload).filter { $0.serverKey == serverKey }
+        }
         lock.lock()
         defer { lock.unlock() }
         return loadAll().filter { $0.serverKey == serverKey }
@@ -60,19 +74,27 @@ final class TasteSignalOutboxStore: @unchecked Sendable {
     /// 确认落账后出箱
     func remove(ids: Set<String>) {
         guard !ids.isEmpty else { return }
+        if let durableOutbox {
+            durableOutbox.remove(ids: ids)
+            return
+        }
         lock.lock()
         defer { lock.unlock() }
         saveAll(loadAll().filter { !ids.contains($0.id) })
     }
 
     var pendingCount: Int {
+        if let durableOutbox {
+            return durableOutbox.pendingItems().count
+        }
         lock.lock()
         defer { lock.unlock() }
         return loadAll().count
     }
 
     private func loadAll() -> [TasteSignalEntry] {
-        guard let data = defaults.data(forKey: Self.defaultsKey),
+        guard let defaults,
+              let data = defaults.data(forKey: Self.defaultsKey),
               let decoded = try? JSONDecoder().decode(
                 [TasteSignalEntry].self, from: data
               ) else { return [] }
@@ -80,7 +102,8 @@ final class TasteSignalOutboxStore: @unchecked Sendable {
     }
 
     private func saveAll(_ entries: [TasteSignalEntry]) {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
+        guard let defaults,
+              let data = try? JSONEncoder().encode(entries) else { return }
         defaults.set(data, forKey: Self.defaultsKey)
     }
 }

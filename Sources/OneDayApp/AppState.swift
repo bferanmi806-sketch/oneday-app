@@ -1616,6 +1616,8 @@ final class AppState {
         router.resetForServerSwitch()
         AgentAvatarSync.resetForServerSwitch()
         StarterSuggestionsAssembly.resetForServerSwitch()
+        ResidentSubagentStore.shared.resetForServerSwitch()
+        ToolApprovalPolicyStore.shared.resetForServerSwitch()
 
         identityNameResolved = false
         lastIdentityRefreshAt = nil

@@ -47,4 +47,76 @@ public enum OneDayTelemetry {
         lifecycleLogger.info("Cold start ready durationMs=\(durationMs, privacy: .public)")
         signposter.emitEvent("ColdStartReady", "\(durationMs)ms")
     }
+
+    // MARK: - 网络指标与 X-Request-ID 环形缓冲区（System 5: Observability）
+
+    public struct NetworkMetricSample: Sendable, Identifiable {
+        public let id: String
+        public let method: String
+        public let path: String
+        public let statusCode: Int?
+        public let durationMs: Int
+        public let errorDescription: String?
+        public let timestamp: Date
+    }
+
+    public struct NetworkMetricsSummary: Sendable {
+        public let totalRequests: Int
+        public let failedRequests: Int
+        public let avgDurationMs: Int
+        public let p95DurationMs: Int
+    }
+
+    private static let metricsBuffer = OSAllocatedUnfairLock<[NetworkMetricSample]>(initialState: [])
+    private static let metricsCapacity = 60
+
+    public static func recordNetworkSample(
+        requestID: String,
+        method: String,
+        path: String,
+        statusCode: Int?,
+        durationMs: Int,
+        errorDescription: String? = nil
+    ) {
+        let sample = NetworkMetricSample(
+            id: requestID,
+            method: method,
+            path: path,
+            statusCode: statusCode,
+            durationMs: durationMs,
+            errorDescription: errorDescription,
+            timestamp: Date()
+        )
+        metricsBuffer.withLock { buffer in
+            buffer.append(sample)
+            if buffer.count > metricsCapacity {
+                buffer.removeFirst(buffer.count - metricsCapacity)
+            }
+        }
+    }
+
+    public static func recentNetworkSamples() -> [NetworkMetricSample] {
+        metricsBuffer.withLock { $0 }
+    }
+
+    public static func networkMetricsSummary() -> NetworkMetricsSummary {
+        let samples = metricsBuffer.withLock { $0 }
+        guard !samples.isEmpty else {
+            return NetworkMetricsSummary(totalRequests: 0, failedRequests: 0, avgDurationMs: 0, p95DurationMs: 0)
+        }
+        let failed = samples.filter { sample in
+            if sample.errorDescription != nil { return true }
+            guard let code = sample.statusCode else { return true }
+            return !(200...299).contains(code)
+        }.count
+        let sortedDurations = samples.map(\.durationMs).sorted()
+        let avg = sortedDurations.reduce(0, +) / sortedDurations.count
+        let p95Index = min(sortedDurations.count - 1, Int(Double(sortedDurations.count) * 0.95))
+        return NetworkMetricsSummary(
+            totalRequests: samples.count,
+            failedRequests: failed,
+            avgDurationMs: avg,
+            p95DurationMs: sortedDurations[p95Index]
+        )
+    }
 }

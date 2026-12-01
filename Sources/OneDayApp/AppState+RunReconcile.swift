@@ -133,16 +133,17 @@ extension AppState {
         // runID 缺失＝提交回执丢失：取回靠前台同
         // key 重演（提交面动作、幂等不双跑），App
         // 级不碰提交面——账本保留待前台处置
-        guard let runID = entry.runID,
-              let config, let apiKey else {
+        guard let runID = entry.runID else {
             return .deferred
         }
         let status: RunStatusResponse?
         do {
-            status = try await client.runStatus(
-                config: config, apiKey: apiKey,
-                runID: runID
-            )
+            status = try await performGateway { client, cfg, key in
+                try await client.runStatus(
+                    config: cfg, apiKey: key,
+                    runID: runID
+                )
+            }
         } catch {
             // 查询抛错＝无证据（网络抖动/鉴权/5xx
             // 同罪）：保持未知，不定性

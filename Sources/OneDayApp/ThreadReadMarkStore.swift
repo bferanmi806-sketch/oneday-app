@@ -26,7 +26,7 @@ final class ThreadReadMarkStore {
     private static let capacity = 200
 
     init() {
-        if let data = UserDefaults.standard.data(
+        if let data = ScopedUserDefaults.shared.data(
             forKey: Self.defaultsKey
         ),
            let decoded = try? JSONDecoder().decode(
@@ -69,7 +69,7 @@ final class ThreadReadMarkStore {
             }
         }
         if let data = try? JSONEncoder().encode(marks) {
-            UserDefaults.standard.set(
+            ScopedUserDefaults.shared.set(
                 data, forKey: Self.defaultsKey
             )
         }
@@ -89,11 +89,11 @@ final class ThreadReadMarkStore {
     }
 
     static func clearPersisted() {
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
+        ScopedUserDefaults.shared.removeObject(forKey: defaultsKey)
     }
 
     private static func loadMarks() -> [String: Mark] {
-        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+        guard let data = ScopedUserDefaults.shared.data(forKey: defaultsKey),
               let decoded = try? JSONDecoder().decode(
                   [String: Mark].self, from: data
               )
@@ -103,11 +103,11 @@ final class ThreadReadMarkStore {
 
     private static func save(_ marks: [String: Mark]) {
         if marks.isEmpty {
-            UserDefaults.standard.removeObject(forKey: defaultsKey)
+            ScopedUserDefaults.shared.removeObject(forKey: defaultsKey)
             return
         }
         if let data = try? JSONEncoder().encode(marks) {
-            UserDefaults.standard.set(data, forKey: defaultsKey)
+            ScopedUserDefaults.shared.set(data, forKey: defaultsKey)
         }
     }
 }

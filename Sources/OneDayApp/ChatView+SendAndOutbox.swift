@@ -1225,9 +1225,11 @@ extension ChatView {
             var stopDelivered = false
             for attempt in 1...ClientRunHangPolicy.stopRetryCount {
                 do {
-                    try await appState.client.stopRun(
-                        config: config, apiKey: apiKey, runID: runID
-                    )
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.stopRun(
+                            config: cfg, apiKey: key, runID: runID
+                        )
+                    }
                     stopDelivered = true
                     break
                 } catch {
@@ -2728,9 +2730,11 @@ extension ChatView {
                 if !runMachine.stopRequested {
                     runMachine.apply(.stopRequested)
                 }
-                try? await appState.client.stopRun(
-                    config: config, apiKey: apiKey, runID: runID
-                )
+                try? await appState.performGateway { client, cfg, key in
+                    try await client.stopRun(
+                        config: cfg, apiKey: key, runID: runID
+                    )
+                }
             }
             // 已有终态证据（events 先行到达）：trans-
             // cript 落定；迟迟不落（或演示态无 trans-
@@ -2760,9 +2764,11 @@ extension ChatView {
             // 404（runStatus 返 nil）才是真 missing
             let status: RunStatusResponse?
             do {
-                status = try await appState.client.runStatus(
-                    config: config, apiKey: apiKey, runID: runID
-                )
+                status = try await appState.performGateway { client, cfg, key in
+                    try await client.runStatus(
+                        config: cfg, apiKey: key, runID: runID
+                    )
+                }
             } catch {
                 if deadlineExtensions < 600 {
                     deadline = deadline.addingTimeInterval(3)
@@ -3803,9 +3809,11 @@ extension ChatView {
         Haptics.impact(.light)
         Task {
             do {
-                let receipt = try await appState.client.steerRun(
-                    config: config, apiKey: apiKey, runID: runID, input: text
-                )
+                let receipt = try await appState.performGateway { client, cfg, key in
+                    try await client.steerRun(
+                        config: cfg, apiKey: key, runID: runID, input: text
+                    )
+                }
                 if receipt.accepted {
                     showNotice(L10n.string("已向生成中的任务插入纠偏指令"), tier: .brief)
                 } else {
@@ -3970,9 +3978,11 @@ extension ChatView {
         let effectiveRequestID = prompt.requestID.hasPrefix("fallback:")
             ? nil
             : prompt.requestID
-        let preStatus = try? await appState.client.runStatus(
-            config: config, apiKey: apiKey, runID: runID
-        )
+        let preStatus = try? await appState.performGateway { client, cfg, key in
+            try await client.runStatus(
+                config: cfg, apiKey: key, runID: runID
+            )
+        }
         let requestID = effectiveRequestID ?? preStatus?.approvalRequestID
         let generation = prompt.executionGeneration ?? preStatus?.approvalExecutionGeneration
         let outcome = await submitRunControlWithReconcile(
@@ -4020,14 +4030,16 @@ extension ChatView {
         var lastError: Error?
         for candidate in choices {
             do {
-                try await appState.client.respondRunApproval(
-                    config: config,
-                    apiKey: apiKey,
-                    runID: runID,
-                    requestID: requestID,
-                    choice: candidate,
-                    executionGeneration: generation
-                )
+                try await appState.performGateway { client, cfg, key in
+                    try await client.respondRunApproval(
+                        config: cfg,
+                        apiKey: key,
+                        runID: runID,
+                        requestID: requestID,
+                        choice: candidate,
+                        executionGeneration: generation
+                    )
+                }
                 return
             } catch {
                 lastError = error
@@ -4092,14 +4104,16 @@ extension ChatView {
                 promptRequestID: prompt.requestID,
                 promptGeneration: prompt.executionGeneration
             ) {
-                try await appState.client.respondRunClarify(
-                    config: config,
-                    apiKey: apiKey,
-                    runID: runID,
-                    requestID: prompt.requestID,
-                    answer: answer,
-                    executionGeneration: prompt.executionGeneration
-                )
+                try await appState.performGateway { client, cfg, key in
+                    try await client.respondRunClarify(
+                        config: cfg,
+                        apiKey: key,
+                        runID: runID,
+                        requestID: prompt.requestID,
+                        answer: answer,
+                        executionGeneration: prompt.executionGeneration
+                    )
+                }
             }
             switch outcome {
             case .sent, .deliveredAfterReconcile:
@@ -4139,8 +4153,7 @@ extension ChatView {
     func executeActiveRunClientTool(
         runID: String, prompt: RunClientToolPrompt
     ) {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else { return }
+        guard appState.config != nil else { return }
         Task {
             let outcome = await clientToolExecutor.execute(
                 prompt: prompt, runID: runID,
@@ -4149,21 +4162,25 @@ extension ChatView {
             let deliver: () async throws -> Void = {
                 switch outcome {
                 case .result(let object):
-                    try await appState.client.respondRunClientTool(
-                        config: config, apiKey: apiKey,
-                        runID: runID,
-                        requestID: prompt.requestID,
-                        executionGeneration: prompt.executionGeneration,
-                        result: object, error: nil
-                    )
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.respondRunClientTool(
+                            config: cfg, apiKey: key,
+                            runID: runID,
+                            requestID: prompt.requestID,
+                            executionGeneration: prompt.executionGeneration,
+                            result: object, error: nil
+                        )
+                    }
                 case .error(let code):
-                    try await appState.client.respondRunClientTool(
-                        config: config, apiKey: apiKey,
-                        runID: runID,
-                        requestID: prompt.requestID,
-                        executionGeneration: prompt.executionGeneration,
-                        result: nil, error: code
-                    )
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.respondRunClientTool(
+                            config: cfg, apiKey: key,
+                            runID: runID,
+                            requestID: prompt.requestID,
+                            executionGeneration: prompt.executionGeneration,
+                            result: nil, error: code
+                        )
+                    }
                 }
             }
             do {
