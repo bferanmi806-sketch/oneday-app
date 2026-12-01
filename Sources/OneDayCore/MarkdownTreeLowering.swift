@@ -926,14 +926,26 @@ enum MarkdownTreeParsing {
         switch markup {
         case let text as Text:
             if context.link == nil {
-                // 裸链接补位：swift-markdown 0.6 未挂
-                // autolink 扩展，旧系统行内解析却会把
-                // 裸 URL／www.／邮箱提成链接 run——用
-                // 平台 NSDataDetector 对纯文本段补同
-                // 口径（原生件，非自造解析）
-                appendTextWithAutolinks(
-                    text.string, context: context, into: &runs
-                )
+                if !context.strong, text.string.contains("**") {
+                    // 宽容加粗回收：cmark 侧翼规则对中文
+                    // 标点不友好——「**…。**」后紧跟汉字时
+                    // 闭合标记不成立、星号字面上屏（2026-
+                    // 12-02 真机实证，列表项因闭标记后带
+                    // 空格而幸免、段落全灭）。树没认出的
+                    // 成对 ** 在此回收（splitLenientStrong）
+                    appendTextWithLenientStrong(
+                        text.string, context: context, into: &runs
+                    )
+                } else {
+                    // 裸链接补位：swift-markdown 0.6 未挂
+                    // autolink 扩展，旧系统行内解析却会把
+                    // 裸 URL／www.／邮箱提成链接 run——用
+                    // 平台 NSDataDetector 对纯文本段补同
+                    // 口径（原生件，非自造解析）
+                    appendTextWithAutolinks(
+                        text.string, context: context, into: &runs
+                    )
+                }
             } else {
                 appendRun(InlineRun(
                     text: text.string,
@@ -1038,6 +1050,77 @@ enum MarkdownTreeParsing {
     private static let linkDetector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue
     )
+
+    /// 成对 ** 切分（宽容口径，Typora／Obsidian 同路）：
+    /// 成对出现、内容非空、不跨行才回收为加粗；不成
+    /// 对／未闭合／*** 序列一律字面保留（与全仓「未
+    /// 闭合标记字面保留」口径一致）。只作用于树解析
+    /// 后仍是纯文本、且不在 Strong／链接内的节点，
+    /// 代码段不经此路。
+    private static func splitLenientStrong(
+        _ text: String
+    ) -> [(text: String, strong: Bool)] {
+        guard text.contains("**") else { return [(text, false)] }
+        var segments: [(text: String, strong: Bool)] = []
+        var rest = Substring(text)
+        func emit(_ slice: Substring, strong: Bool) {
+            guard !slice.isEmpty else { return }
+            if let last = segments.last, last.strong == strong {
+                segments[segments.count - 1].text += String(slice)
+            } else {
+                segments.append((String(slice), strong))
+            }
+        }
+        while let open = rest.range(of: "**") {
+            let afterOpen = rest[open.upperBound...]
+            if afterOpen.hasPrefix("*") {
+                // *** 序列不回收：开标记字面保留、继续向后
+                emit(rest[..<open.upperBound], strong: false)
+                rest = afterOpen
+                continue
+            }
+            guard let close = afterOpen.range(of: "**") else {
+                // 未闭合：余下整段字面（已回收的对子保留）
+                emit(rest, strong: false)
+                return segments
+            }
+            let inner = afterOpen[..<close.lowerBound]
+            if inner.isEmpty || inner.contains("\n")
+                || inner.trimmingCharacters(in: .whitespaces).isEmpty {
+                // 空／跨行不成对：开标记字面、继续向后找
+                emit(rest[..<open.upperBound], strong: false)
+                rest = afterOpen
+                continue
+            }
+            emit(rest[..<open.lowerBound], strong: false)
+            emit(inner, strong: true)
+            rest = afterOpen[close.upperBound...]
+        }
+        emit(rest, strong: false)
+        return segments
+    }
+
+    /// 宽容加粗段的落 run：加粗段直落 strong run，
+    /// 普通段仍走裸链接补位（与无 ** 文本同口径）
+    private static func appendTextWithLenientStrong(
+        _ text: String, context: InlineContext,
+        into runs: inout [InlineRun]
+    ) {
+        for segment in splitLenientStrong(text) {
+            if segment.strong {
+                appendRun(InlineRun(
+                    text: segment.text,
+                    strong: true,
+                    emphasis: context.emphasis,
+                    strikethrough: context.strikethrough
+                ), to: &runs)
+            } else {
+                appendTextWithAutolinks(
+                    segment.text, context: context, into: &runs
+                )
+            }
+        }
+    }
 
     /// 链接候选预检：见 appendTextWithAutolinks 注
     private static func hasLinkCandidate(_ text: String) -> Bool {

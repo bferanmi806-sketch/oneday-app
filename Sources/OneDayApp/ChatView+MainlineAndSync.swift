@@ -1721,12 +1721,20 @@ extension ChatView {
                 ($0.role == "user" || $0.role == "assistant")
                     && !$0.isSystemAnchored
             }
-            .suffix(20).map {
-            ChatMessage(
-                role: $0.role,
+            .suffix(20).map { entry in
+            // 尾条恒以本轮出站成品为准：text 含 @ 提及组装
+            // 与本机上下文注入（位置/时间/日历/提醒的方括
+            // 号块就挂在 text 里）；按条目原文组装会把注入
+            // 整段丢掉——2026-12-02 真机实证：纯文本发送
+            // 下注入器全程空转、服务端存档恒为用户原话
+            // （图片条因下方重组分支独用 text 而幸免）。
+            let isTail = entry.id == tailEntry.id
+            return ChatMessage(
+                role: entry.role,
                 content: MessageQuote.outgoingContent(
-                    userText: $0.content, quote: $0.quote,
-                    sourceQuote: $0.sourceQuote
+                    userText: isTail ? text : entry.content,
+                    quote: isTail ? quote : entry.quote,
+                    sourceQuote: isTail ? sourceQuote : entry.sourceQuote
                 )
             )
         }

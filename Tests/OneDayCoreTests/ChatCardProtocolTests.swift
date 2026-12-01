@@ -29,6 +29,37 @@ final class ChatCardProtocolTests: XCTestCase {
         }
     }
 
+    /// 跨行内联标记（模型写长 JSON 的自然形态，
+    /// 2026-12-02 真机实证）：标记起行、JSON 跨行、
+    /// ]] 收尾且尾巴带正文——须认出卡、摘净标记、
+    /// 正文尾巴保留。
+    func testMultilineInlineMarkerWithTrailingProse() {
+        let content = """
+        [[card:schedule|
+        {"date":"2026-12-01","title":"示例日程卡","events":[{"start":"09:00","end":"09:30","title":"晨间规划"}]}]]我先补齐真实坐标
+        """
+        let cards = ChatCardCodec.validCards(from: content)
+        XCTAssertEqual(cards.count, 1)
+        guard case .schedule(let schedule) = cards[0] else {
+            return XCTFail("expected schedule")
+        }
+        XCTAssertEqual(schedule.title, "示例日程卡")
+        let stripped = ChatCardCodec.strippingCardMarkers(from: content)
+        XCTAssertFalse(stripped.contains("[[card:"))
+        XCTAssertTrue(stripped.contains("我先补齐真实坐标"))
+    }
+
+    /// 简报卡正文双重转义：解码后字面 \n 须还原
+    /// 为真换行（2026-12-02 真机实证）。
+    func testLetterBodyUnescapesLiteralNewlines() {
+        let json = #"{"subject":"示例简报卡","body":"你好，\\n\\n今日重点：确认卡片内容。"}"#
+        let decoded = ChatCardCodec.decode(kind: .letter, json: json)
+        guard case .card(.letter(let letter)) = decoded else {
+            return XCTFail("expected letter card")
+        }
+        XCTAssertEqual(letter.body, "你好，\n\n今日重点：确认卡片内容。")
+    }
+
     func testStripCardMarkers() {
         let content = """
         前文

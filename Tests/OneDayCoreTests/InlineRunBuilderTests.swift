@@ -28,6 +28,22 @@ final class InlineRunBuilderTests: XCTestCase {
         XCTAssertEqual(visibleText(runs), "这是重点部分")
     }
 
+    /// 中文标点侧翼：闭标记前是句号、后紧跟汉字时
+    /// cmark 不认这对 **（真机实证整段裸奔），宽容
+    /// 回收层须把它认回来；可见文本不丢字。
+    func testStrongClosedBeforeCJKAfterPeriod() {
+        let runs = InlineRunBuilder.runs(
+            for: "**有地图卡片，客户端也已经支持。**格式是 map"
+        )
+        XCTAssertEqual(
+            runs.first(where: { $0.strong })?.text,
+            "有地图卡片，客户端也已经支持。"
+        )
+        XCTAssertEqual(
+            visibleText(runs), "有地图卡片，客户端也已经支持。格式是 map"
+        )
+    }
+
     func testEmphasisOnlyIsNotStrong() {
         let runs = InlineRunBuilder.runs(for: "这是*斜体*部分")
         XCTAssertEqual(runs.count, 3)
