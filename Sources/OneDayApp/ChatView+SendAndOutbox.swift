@@ -1212,9 +1212,36 @@ extension ChatView {
         else { return }
         let entryID = entry.id
         Task {
-            try? await appState.client.stopRun(
-                config: config, apiKey: apiKey, runID: runID
-            )
+            // 撤回的 stop 不许 try? 静默（审计 #4 子
+            // 项，2026-12-02）：按停止重试口径投递，
+            // 最终失败留痕带 runID/条目 ID——排队
+            // run 若仍开轮，其服务端行事后按既有补
+            // 缺口径回补呈现，留痕供对账定位。本地
+            // 撤回语义不变（下方摘账/删条照旧先行）
+            var stopDelivered = false
+            for attempt in 1...ClientRunHangPolicy.stopRetryCount {
+                do {
+                    try await appState.client.stopRun(
+                        config: config, apiKey: apiKey, runID: runID
+                    )
+                    stopDelivered = true
+                    break
+                } catch {
+                    if attempt < ClientRunHangPolicy.stopRetryCount {
+                        try? await Task.sleep(
+                            for: .seconds(
+                                ClientRunHangPolicy.stopRetryDelaySeconds
+                            )
+                        )
+                    }
+                }
+            }
+            if !stopDelivered {
+                ChatDiagTrace.record(
+                    "withdraw_stop_failed: run \(runID) "
+                        + "entry \(entryID.uuidString)"
+                )
+            }
         }
         appState.runLedger.remove(userEntryID: entryID)
         if unsentEditTargetID == entryID {
@@ -2779,7 +2806,8 @@ extension ChatView {
                 // 已不在 pending，自动退卡，不许僵尸卡滞
                 // 留屏上。快照无身份证据（判定 nil）不动卡
                 if let card = activeRunApproval,
-                   ApprovalReceiptReconcile.promptStillPending(
+                   RunControlReceiptReconcile.promptStillPending(
+                       kind: .approval,
                        promptRequestID: card.requestID,
                        promptGeneration: card.executionGeneration,
                        status: value
@@ -3736,13 +3764,21 @@ extension ChatView {
         requestBestEffortStopRun(runID: serverRunID)
     }
 
-    /// 后台尽力通知 Hermes 真停；失败静默重试，不回写 UI。
+    /// 后台尽力通知 Hermes 真停；重试耗尽仍失败时
+    /// 查一次 run 状态对账再定性（统一对账口 stop
+    /// 支，2026-12-02）：已停/终局＝目的已达、只留
+    /// 痕；仍在跑＝停止没落地，回正文案，不许先前
+    /// 的「已停止生成」与随后落定的全文自相矛盾；
+    /// 查不到＝未确认、只留痕不惊扰（本地终局呈现
+    /// 已收场）。任务改走 MainActor 普通 Task（全
+    /// 程 await 挂起、不阻塞 UI），为的是仍在跑时
+    /// 能经 showNotice 唯一口更正文案
     func requestBestEffortStopRun(runID: String?) {
         guard let runID,
               let config = appState.config,
               let apiKey = appState.apiKey else { return }
         let client = appState.client
-        Task.detached {
+        Task {
             for attempt in 1...ClientRunHangPolicy.stopRetryCount {
                 do {
                     try await client.stopRun(
@@ -3750,18 +3786,46 @@ extension ChatView {
                     )
                     return
                 } catch {
-                    if attempt == ClientRunHangPolicy.stopRetryCount {
-                        return
+                    if attempt < ClientRunHangPolicy.stopRetryCount {
+                        try? await Task.sleep(
+                            for: .seconds(ClientRunHangPolicy.stopRetryDelaySeconds)
+                        )
                     }
-                    try? await Task.sleep(
-                        for: .seconds(ClientRunHangPolicy.stopRetryDelaySeconds)
-                    )
                 }
+            }
+            let lookup = await fetchRunStatusLookup(
+                config: config, apiKey: apiKey, runID: runID
+            )
+            switch RunControlReceiptReconcile.stopVerdict(
+                lookup: lookup
+            ) {
+            case .confirmedStopped:
+                ChatDiagTrace.record(
+                    "run_stop_reconciled_stopped: \(runID)"
+                )
+            case .unconfirmed:
+                ChatDiagTrace.record(
+                    "run_stop_unconfirmed: \(runID)"
+                )
+            case .stillActive:
+                ChatDiagTrace.record(
+                    "run_stop_not_landed: \(runID)"
+                )
+                showNotice(
+                    L10n.string("未能停止，任务仍在生成"),
+                    tier: .brief
+                )
             }
         }
     }
 
     /// 向正在执行的 run 注入纠偏指令（POST /v1/runs/{id}/steer）
+    /// 回执对账（统一对账口 steer 支，2026-12-02）：
+    /// 服务端明拒/明示失败都是已达的答复、不是回执
+    /// 丢失，按各自文案收尾；只有传输类失败才查一
+    /// 次状态——投影无 steer 证据，查不到只能降级
+    /// 「未确认是否送达」，不许再冒充发送失败诱导
+    /// 用户重发（重发＝二次注入）
     func steerActiveRun(runID: String, text: String) {
         guard let config = appState.config,
               let apiKey = appState.apiKey else { return }
@@ -3777,8 +3841,31 @@ extension ChatView {
                     showNotice(L10n.string("当前任务暂无法插入纠偏"), tier: .brief)
                 }
             } catch {
-                ChatDiagTrace.record("steer_run_failed: \(error.localizedDescription)")
-                showNotice(L10n.string("纠偏指令发送失败"), tier: .brief)
+                switch RunControlReceiptReconcile.steerVerdict(
+                    error: error, lookup: nil
+                ) {
+                case .notInjected:
+                    ChatDiagTrace.record("steer_run_refused: \(error.localizedDescription)")
+                    showNotice(L10n.string("当前任务暂无法插入纠偏"), tier: .brief)
+                case .failed:
+                    ChatDiagTrace.record("steer_run_failed: \(error.localizedDescription)")
+                    showNotice(L10n.string("纠偏指令发送失败"), tier: .brief)
+                case .unconfirmed:
+                    let lookup = await fetchRunStatusLookup(
+                        config: config, apiKey: apiKey, runID: runID
+                    )
+                    if RunControlReceiptReconcile.steerVerdict(
+                        error: error, lookup: lookup
+                    ) == .notInjected {
+                        // 查状态时 run 已终局/不存在：
+                        // 注入窗口已闭，按未注入收尾
+                        ChatDiagTrace.record("steer_run_window_closed: \(error.localizedDescription)")
+                        showNotice(L10n.string("当前任务暂无法插入纠偏"), tier: .brief)
+                    } else {
+                        ChatDiagTrace.record("steer_run_unconfirmed: \(error.localizedDescription)")
+                        showNotice(L10n.string("纠偏指令未确认是否送达"), tier: .brief)
+                    }
+                }
             }
         }
     }
@@ -3844,13 +3931,91 @@ extension ChatView {
         )
     }
 
+    /// run 控制面回执提交的四种收尾（统一对账口的
+    /// App 侧结果，与 ApprovalSubmitOutcome 同构）：
+    /// sent＝POST 明确成功；deliveredAfterReconcile
+    /// ＝回执丢失/报错但对账实证服务端已办成；still
+    /// Pending＝对账实证仍挂起；unconfirmed＝对账也
+    /// 查不到。各面拿到结果后只管自己的卡与文案
+    private enum RunControlSendOutcome {
+        case sent
+        case deliveredAfterReconcile
+        case stillPending(originalError: Error)
+        case unconfirmed(originalError: Error)
+    }
+
+    /// 查一次 run 状态并三分成对账口的 Status
+    /// Lookup（runStatus 404 返回 nil → .runGone；
+    /// 查询抛错 → .queryFailed）。全控制面共用，
+    /// 不许各面各写一份
+    private func fetchRunStatusLookup(
+        config: ServerConfig,
+        apiKey: String,
+        runID: String
+    ) async -> RunControlReceiptReconcile.StatusLookup {
+        do {
+            if let fresh = try await appState.client.runStatus(
+                config: config, apiKey: apiKey, runID: runID
+            ) {
+                return .some(fresh)
+            }
+            return .runGone
+        } catch {
+            return .queryFailed
+        }
+    }
+
+    /// run 控制面统一对账口（App 侧流程，2026-12
+    /// -02 收口）：判定实现唯一真源在 Core 的
+    /// RunControlReceiptReconcile，本口只负责流
+    /// 程——POST 本体由各面以闭包提供；失败先看
+    /// 错误码证明（终局码＝第一回已送达），否则查
+    /// 一次 run 状态交判定。traceTag 决定对账留
+    /// 痕前缀（run_approval/run_clarify），各面自
+    /// 己的失败/未确认留痕仍归各面
+    private func submitRunControlWithReconcile(
+        kind: RunControlPromptKind,
+        traceTag: String,
+        config: ServerConfig,
+        apiKey: String,
+        runID: String,
+        promptRequestID: String?,
+        promptGeneration: Int?,
+        post: () async throws -> Void
+    ) async -> RunControlSendOutcome {
+        do {
+            try await post()
+            return .sent
+        } catch {
+            if RunControlReceiptReconcile.errorProvesResolved(error) {
+                ChatDiagTrace.record("\(traceTag)_reconciled_by_error: \(error.localizedDescription)")
+                return .deliveredAfterReconcile
+            }
+            let lookup = await fetchRunStatusLookup(
+                config: config, apiKey: apiKey, runID: runID
+            )
+            switch RunControlReceiptReconcile.verdictAfterSendFailure(
+                kind: kind,
+                promptRequestID: promptRequestID,
+                promptGeneration: promptGeneration,
+                lookup: lookup
+            ) {
+            case .delivered:
+                ChatDiagTrace.record("\(traceTag)_reconciled_by_status: \(error.localizedDescription)")
+                return .deliveredAfterReconcile
+            case .stillPending:
+                return .stillPending(originalError: error)
+            case .unconfirmed:
+                return .unconfirmed(originalError: error)
+            }
+        }
+    }
+
     /// 审批回执提交＋失败对账（2026-12-02）：POST 失
     /// 败不直接判失败——回执可能已在回程丢失而服务
-    /// 端已执行（用户真机实遇）。先看错误本身是否已
-    /// 证明 prompt 了结（approval_not_pending 等），
-    /// 否则查一次 run 状态按 ApprovalReceiptReconcile
-    /// 判定：已无此 prompt → 已送达收尾；仍 pending
-    /// → 真失败留卡；状态也查不到 → 未确认留卡
+    /// 端已执行（用户真机实遇）。身份预解析（兜底
+    /// 卡从预查状态补 request_id/代次）是审批面自
+    /// 己的事，解析完交统一对账口投递＋对账
     private func submitRunApprovalWithReconcile(
         config: ServerConfig,
         apiKey: String,
@@ -3866,7 +4031,15 @@ extension ChatView {
         )
         let requestID = effectiveRequestID ?? preStatus?.approvalRequestID
         let generation = prompt.executionGeneration ?? preStatus?.approvalExecutionGeneration
-        do {
+        let outcome = await submitRunControlWithReconcile(
+            kind: .approval,
+            traceTag: "run_approval",
+            config: config,
+            apiKey: apiKey,
+            runID: runID,
+            promptRequestID: requestID,
+            promptGeneration: generation
+        ) {
             try await postRunApprovalWithFallbacks(
                 config: config,
                 apiKey: apiKey,
@@ -3875,39 +4048,16 @@ extension ChatView {
                 generation: generation,
                 primaryChoice: primaryChoice
             )
+        }
+        switch outcome {
+        case .sent:
             return .sent
-        } catch {
-            // 重试时服务端回「prompt 已不存在/已解
-            // 决」类错误：不是失败，是第一回已送达
-            if ApprovalReceiptReconcile.errorProvesResolved(error) {
-                ChatDiagTrace.record("run_approval_reconciled_by_error: \(error.localizedDescription)")
-                return .deliveredAfterReconcile
-            }
-            let lookup: ApprovalReceiptReconcile.StatusLookup
-            do {
-                if let fresh = try await appState.client.runStatus(
-                    config: config, apiKey: apiKey, runID: runID
-                ) {
-                    lookup = .some(fresh)
-                } else {
-                    lookup = .runGone
-                }
-            } catch {
-                lookup = .queryFailed
-            }
-            switch ApprovalReceiptReconcile.verdictAfterSendFailure(
-                promptRequestID: requestID,
-                promptGeneration: generation,
-                lookup: lookup
-            ) {
-            case .delivered:
-                ChatDiagTrace.record("run_approval_reconciled_by_status: \(error.localizedDescription)")
-                return .deliveredAfterReconcile
-            case .stillPending:
-                return .stillPending(originalError: error)
-            case .unconfirmed:
-                return .unconfirmed(originalError: error)
-            }
+        case .deliveredAfterReconcile:
+            return .deliveredAfterReconcile
+        case .stillPending(let originalError):
+            return .stillPending(originalError: originalError)
+        case .unconfirmed(let originalError):
+            return .unconfirmed(originalError: originalError)
         }
     }
 
@@ -3975,6 +4125,12 @@ extension ChatView {
     }
 
     /// 回答运行中等待澄清的问题（POST /v1/runs/{id}/clarify）
+    /// 回执对账（统一对账口 clarify 支，2026-12-02）：
+    /// 与审批同型同位——回执丢失时服务端可能已消费
+    /// 答案续跑，裸报失败会留僵尸澄清卡。失败先对
+    /// 账再定性：已办成静默成功收尾；仍挂起才恢复
+    /// 卡＋报失败；查不到恢复卡＋未确认文案。卡形
+    /// 态不动，只改失败收尾
     func respondActiveRunClarify(
         runID: String, prompt: RunClarifyPrompt, answer: String
     ) {
@@ -3983,7 +4139,15 @@ extension ChatView {
         Haptics.impact(.light)
         activeRunClarify = nil
         Task {
-            do {
+            let outcome = await submitRunControlWithReconcile(
+                kind: .clarify,
+                traceTag: "run_clarify",
+                config: config,
+                apiKey: apiKey,
+                runID: runID,
+                promptRequestID: prompt.requestID,
+                promptGeneration: prompt.executionGeneration
+            ) {
                 try await appState.client.respondRunClarify(
                     config: config,
                     apiKey: apiKey,
@@ -3992,11 +4156,18 @@ extension ChatView {
                     answer: answer,
                     executionGeneration: prompt.executionGeneration
                 )
+            }
+            switch outcome {
+            case .sent, .deliveredAfterReconcile:
                 showNotice(L10n.string("已提交答复，任务继续执行"), tier: .brief)
-            } catch {
+            case .stillPending(let originalError):
                 activeRunClarify = prompt
-                ChatDiagTrace.record("run_clarify_failed: \(error.localizedDescription)")
+                ChatDiagTrace.record("run_clarify_failed: \(originalError.localizedDescription)")
                 showNotice(L10n.string("答复发送失败，请重试"), tier: .brief)
+            case .unconfirmed(let originalError):
+                activeRunClarify = prompt
+                ChatDiagTrace.record("run_clarify_unconfirmed: \(originalError.localizedDescription)")
+                showNotice(L10n.string("网络异常，未确认是否送达，请重试"), tier: .brief)
             }
         }
     }
@@ -4006,9 +4177,21 @@ extension ChatView {
     /// 在 ClientToolExecutor（权限单一真源＋共用取
     /// 数层＋去重），本口只管投递——结果只进 tool
     /// result，绝不拼正文/走发送通道（设计稿 §3.4
-    /// 红线）。答复失败不重跑执行：服务端挂起会自
-    /// 行超时收尾，迟到答复命中 already_resolved
-    /// 由服务端静默处理
+    /// 红线）。
+    /// 投递失败以同一 request_id/代次原样重发一次
+    /// （统一对账口的现调支，2026-12-02）：服务端
+    /// respond_run 对 client_tool 与审批/澄清同源
+    /// 同码——首发已达而回执丢失时，重发命中
+    /// approval_not_pending 等终局码，即以统一口
+    /// 的 errorProvesResolved 证明首发已办成、按
+    /// 已送达收尾，不再白等服务端挂起超时（默认
+    /// 120s）。重发只重投已算好的结果，绝不重跑
+    /// 本地执行——执行去重在 ClientToolExecutor
+    /// 按 requestID 幂等（与事件/恢复双达不双
+    /// 跑），与本层投递重试正交。两次都败才记
+    /// respond_failed 走既有收尾：服务端挂起自行
+    /// 超时、迟到答复命中 already_resolved 由服
+    /// 务端静默处理
     func executeActiveRunClientTool(
         runID: String, prompt: RunClientToolPrompt
     ) {
@@ -4019,7 +4202,7 @@ extension ChatView {
                 prompt: prompt, runID: runID,
                 sessionController: appState.deviceSession
             )
-            do {
+            let deliver: () async throws -> Void = {
                 switch outcome {
                 case .result(let object):
                     try await appState.client.respondRunClientTool(
@@ -4038,11 +4221,40 @@ extension ChatView {
                         result: nil, error: code
                     )
                 }
+            }
+            do {
+                try await deliver()
             } catch {
-                ChatDiagTrace.record(
-                    "run_client_tool_respond_failed: "
-                        + error.localizedDescription
-                )
+                if RunControlReceiptReconcile.errorProvesResolved(error) {
+                    // 首发错误本身即终局码：prompt 已
+                    // 被别路办成（双达竞态），已送达、
+                    // 不必重发
+                    ChatDiagTrace.record(
+                        "run_client_tool_reconciled_by_error: "
+                            + error.localizedDescription
+                    )
+                } else {
+                    ChatDiagTrace.record(
+                        "run_client_tool_respond_retry: "
+                            + error.localizedDescription
+                    )
+                    do {
+                        try await deliver()
+                    } catch {
+                        if RunControlReceiptReconcile.errorProvesResolved(error) {
+                            // 重发命中终局码＝首发已办成
+                            ChatDiagTrace.record(
+                                "run_client_tool_reconciled_by_resend: "
+                                    + error.localizedDescription
+                            )
+                        } else {
+                            ChatDiagTrace.record(
+                                "run_client_tool_respond_failed: "
+                                    + error.localizedDescription
+                            )
+                        }
+                    }
+                }
             }
             if activeRunClientTool?.requestID == prompt.requestID {
                 activeRunClientTool = nil
