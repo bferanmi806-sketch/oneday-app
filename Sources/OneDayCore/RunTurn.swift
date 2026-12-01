@@ -1111,21 +1111,27 @@ public enum RunLedger {
 /// 源）：提交泵 performSubmit 与 driveRun 共用同一
 /// 分型——确定未发出（设备无网、请求没出设备）折
 /// 回待发巷；瞬断（transientNetwork）有界重试、同
-/// key 重演回原 run；其余（鉴权/状态码/解码）为明
-/// 确拒绝。429（全局并发帽）经客户端 rateLimited
-/// 到达、走等待门（提交段内按 Retry-After 等待，
-/// 不落失败）；409（queue_full）归明确拒绝：条目
-/// 落 .failed 未受理失败，堵泵走发件箱重试轨
-/// （DESIGN §451）。
+/// key 重演回原 run；其余为明确拒绝，但回执不明
+/// 两形除外（2xx 解码失败、5xx——受理与否判不
+/// 出，归结果未知，见下段）。429（全局并发帽）经
+/// 客户端 rateLimited 到达、走等待门（提交段内按
+/// Retry-After 等待，不落失败）；409（queue_full）
+/// 归明确拒绝：条目落 .failed 未受理失败，堵泵走
+/// 发件箱重试轨（DESIGN §451）。
 ///
 /// 发送失败机制包（横扫 P1-1 关账）：非 Hermes-
 /// Error 不再一律判瞬态——判不出成因的错误单列
 /// .unknown，只许在单次尝试内再试 1 次，耗尽走
 /// 结果未知（账本留席交对账，不定性为错误、不
-/// 直落失败）。本分型只是「单次尝试内的传输手
-/// 段」（语义 2）：不持独立预算、不增发件箱次
-/// 数账，条目一生的自动预算只在 OutboxAuto-
-/// RetryPolicy 一本账
+/// 直落失败）。2026-12-02 回执对账审计第 1 条补
+/// 洞：.unknown 的定义扩为「结果未知」双形——成
+/// 因判不出（非 HermesError）与回执不明（Hermes-
+/// Error.isSubmitReceiptUnclear：解码失败/5xx，
+/// run 可能已建成）同归此档、同走 1 次重试＋账
+/// 本留席交对账，绝不许冒充明确拒绝摘账标失败。
+/// 本分型只是「单次尝试内的传输手段」（语义
+/// 2）：不持独立预算、不增发件箱次数账，条目一
+/// 生的自动预算只在 OutboxAutoRetryPolicy 一本账
 public enum RunSubmitRetry {
     public enum Classification: Sendable {
         case notSentOffline
@@ -1151,6 +1157,17 @@ public enum RunSubmitRetry {
             return .notSentOffline
         }
         if hermesError.isTransient { return .transient }
+        // 结果未知补洞（2026-12-02 回执对账审计第
+        // 1 条）：回执不明两形（2xx 解码失败、准入
+        // 后 5xx）受理与否判不出——旧口径在此直落
+        // .rejected，performSubmit 随之摘账本＋标
+        // 失败，run 其实可能已建成、自断对账路。
+        // 现归 .unknown：同 key 再试 1 次，耗尽账
+        // 本留席交既有对账环核实（重演取回/run-
+        // Status 对账），查实前不许向用户报失败
+        if hermesError.isSubmitReceiptUnclear {
+            return .unknown
+        }
         return .rejected
     }
 }
