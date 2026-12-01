@@ -47,6 +47,7 @@ enum QuickDeployStepID: String, CaseIterable, Identifiable, Sendable {
     case skills
     case templates
     case cron
+    case config
 
     var id: String { rawValue }
 
@@ -56,6 +57,7 @@ enum QuickDeployStepID: String, CaseIterable, Identifiable, Sendable {
         case .skills: return "技能包"
         case .templates: return "提示词与模板"
         case .cron: return "定时任务"
+        case .config: return "服务器配置"
         }
     }
 }
@@ -185,6 +187,20 @@ final class QuickDeployStore {
     var includeSkills = true
     var includeTemplates = true
     var includeCron = true
+    /// 公网域名选填（写 dashboard.public_url）：用 Notion 等 OAuth 连接器才需要，
+    /// 不填则不写，并在部署报告里明示未设的后果。
+    var publicDomain: String = ""
+
+    /// 部署指纹标记（.oneday-kit-managed.json）：部署开始时回读，
+    /// 模板/配置步骤据它走三档覆盖，结束时回写。
+    private(set) var managedMarker = QuickDeployManagedMarker()
+    private var markerDirty = false
+    /// 「用户改过、部署没敢动」的待确认项：部署结束后弹窗一次问完。
+    private(set) var pendingChanges: [QuickDeployPendingChange] = []
+    /// 待确认项的现值哈希（id → SHA-256），落「保留我的」指纹时用。
+    private var pendingCurrentHashes: [String: String] = [:]
+    /// 本轮解析出的托管配置项（待确认项被批准覆盖时按 keyPath 取新值）。
+    private var lastConfigItems: [QuickDeployConfigItem] = []
 
     private(set) var capability: QuickDeployCapability = .unknown
     private(set) var isProbing = false
@@ -415,6 +431,9 @@ final class QuickDeployStore {
         succeededCount = 0
         skippedCount = 0
         failedCount = 0
+        pendingChanges = []
+        pendingCurrentHashes = [:]
+        lastConfigItems = []
         uploadedFallbackZipPath = nil
         progressFraction = 0.04
         currentProgressLabel = "正在初始化部署环境…"
@@ -455,6 +474,9 @@ final class QuickDeployStore {
         recordLog(category: "目录", name: "工作区基础目录（8 个）", status: .succeeded("就绪"))
         progressFraction = 0.12
 
+        // 回读部署指纹标记：模板与配置两步的三档覆盖都以它为准
+        await loadManagedMarker(workspaceRoot: workspaceRoot, appState: appState)
+
         // Step 2: 部署中文技能包
         if includeSkills {
             await deploySkillsStep(kit: kit, workspaceRoot: workspaceRoot, appState: appState)
@@ -477,11 +499,29 @@ final class QuickDeployStore {
         } else {
             stepStates[.cron] = .skipped(reason: "未勾选")
         }
+        progressFraction = 0.92
+
+        // Step 5: 写服务器配置（底座提示词/编程段/平台提示/公网地址，三档覆盖）
+        if includeTemplates {
+            await deployConfigStep(kit: kit, appState: appState)
+        } else {
+            stepStates[.config] = .skipped(reason: "未勾选")
+        }
+
+        // 回写部署指纹标记（本轮写入/收编/保留的哈希落盘，下轮据此分档）
+        await saveManagedMarkerIfNeeded(workspaceRoot: workspaceRoot, kit: kit, appState: appState)
+
         progressFraction = 1.0
         currentProgressLabel = "正在回读服务器最新资产数…"
 
         await probe(appState: appState)
         currentProgressLabel = "校验完成"
+
+        if !pendingChanges.isEmpty {
+            notice = "部署完成，另有 \(pendingChanges.count) 项你改过的内容待确认，请在弹窗里逐项决定。"
+            Haptics.success()
+            return
+        }
 
         switch runOutcome {
         case .allSucceeded:
@@ -650,16 +690,60 @@ final class QuickDeployStore {
         }
     }
 
-    private func deployTemplatesStep(
-        kit: QuickDeployKitPackage,
+    // MARK: - 部署指纹标记（回读/回写）
+
+    private func loadManagedMarker(workspaceRoot: String, appState: AppState) async {
+        let path = Self.joinPath(workspaceRoot, QuickDeployManagedMarker.fileName)
+        if let data = try? await appState.performAdmin({ client, config in
+            try await client.fileData(config: config, path: path)
+        }), let decoded = QuickDeployManagedMarker.decoded(from: data) {
+            managedMarker = decoded
+        } else {
+            managedMarker = QuickDeployManagedMarker()
+        }
+        markerDirty = false
+    }
+
+    private func saveManagedMarkerIfNeeded(
         workspaceRoot: String,
+        kit: QuickDeployKitPackage,
         appState: AppState
     ) async {
-        var created = 0
-        var updated = 0
-        var skipped = 0
-        var failed = 0
-        let total = kit.templateFiles.count
+        guard markerDirty else { return }
+        managedMarker.kitVersion = kit.versionLabel
+        guard let data = try? managedMarker.encodedData() else { return }
+        let path = Self.joinPath(workspaceRoot, QuickDeployManagedMarker.fileName)
+        let dataURL = "data:application/json;base64," + data.base64EncodedString()
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.uploadFile(
+                    config: config,
+                    path: path,
+                    dataURL: dataURL,
+                    overwrite: true
+                )
+            }
+            markerDirty = false
+        } catch {
+            recordLog(
+                category: "配置",
+                name: "部署指纹标记",
+                status: .failed("写入失败，下次部署会重新确认变更项")
+            )
+        }
+    }
+
+    /// 单份模板文件的实际落盘：建父目录 → 提示词文件先备份旧版（.stock-日期）→
+    /// 写入工作区 → SOUL/SYSTEM_PROMPT 再镜像一份到 Hermes 家目录（同名旧版同样先备份）。
+    /// 三档写分支与待确认批准共用这一条路，避免两处口径漂移。
+    private func writeTemplateFile(
+        tpl: QuickDeployTemplateFile,
+        workspaceRoot: String,
+        existingData: Data?,
+        appState: AppState
+    ) async -> Bool {
+        let isPrompt = Self.promptRelativePaths.contains(tpl.relativePath)
+        let targetPath = Self.joinPath(workspaceRoot, tpl.relativePath)
 
         let hermesHomeRoot: String? = {
             if case .fullDirectWrite(let skillsRoot, _) = capability {
@@ -672,6 +756,81 @@ final class QuickDeployStore {
         stockFormatter.dateFormat = "yyyyMMdd"
         let stockSuffix = ".stock-\(stockFormatter.string(from: Date()))"
 
+        do {
+            if tpl.relativePath.contains("/") {
+                let parent = (tpl.relativePath as NSString).deletingLastPathComponent
+                _ = try? await appState.performAdmin { client, config in
+                    try await client.makeDirectory(
+                        config: config,
+                        path: Self.joinPath(workspaceRoot, parent)
+                    )
+                }
+            }
+            if let existingData, isPrompt {
+                let backupURL = Self.makeDataURL(data: existingData, path: tpl.relativePath)
+                try await appState.performAdmin { client, config in
+                    try await client.uploadFile(
+                        config: config,
+                        path: targetPath + stockSuffix,
+                        dataURL: backupURL,
+                        overwrite: true
+                    )
+                }
+            }
+            let dataURL = Self.makeDataURL(data: tpl.data, path: tpl.relativePath)
+            try await appState.performAdmin { client, config in
+                try await client.uploadFile(
+                    config: config,
+                    path: targetPath,
+                    dataURL: dataURL,
+                    overwrite: existingData != nil
+                )
+            }
+            if let homeRoot = hermesHomeRoot,
+               (tpl.relativePath == "SOUL.md" || tpl.relativePath == "SYSTEM_PROMPT.md") {
+                let homeTarget = Self.joinPath(homeRoot, tpl.relativePath)
+                if homeTarget != targetPath {
+                    if let homeOld = try? await appState.performAdmin({ client, config in
+                        try await client.fileData(config: config, path: homeTarget)
+                    }) {
+                        let homeBackup = Self.makeDataURL(data: homeOld, path: tpl.relativePath)
+                        try? await appState.performAdmin { client, config in
+                            try await client.uploadFile(
+                                config: config,
+                                path: homeTarget + stockSuffix,
+                                dataURL: homeBackup,
+                                overwrite: true
+                            )
+                        }
+                    }
+                    try? await appState.performAdmin { client, config in
+                        try await client.uploadFile(
+                            config: config,
+                            path: homeTarget,
+                            dataURL: dataURL,
+                            overwrite: true
+                        )
+                    }
+                }
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func deployTemplatesStep(
+        kit: QuickDeployKitPackage,
+        workspaceRoot: String,
+        appState: AppState
+    ) async {
+        var created = 0
+        var upgraded = 0
+        var alreadyCurrent = 0
+        var pending = 0
+        var failed = 0
+        let total = kit.templateFiles.count
+
         for (idx, tpl) in kit.templateFiles.enumerated() {
             let isPrompt = Self.promptRelativePaths.contains(tpl.relativePath)
             let categoryTag = isPrompt ? "提示词" : "模板"
@@ -682,92 +841,84 @@ final class QuickDeployStore {
             let existingData = try? await appState.performAdmin { client, config in
                 try await client.fileData(config: config, path: targetPath)
             }
-            if existingData != nil && !isPrompt {
-                skipped += 1
-                recordLog(category: categoryTag, name: tpl.relativePath, status: .skipped("保留已有"))
-                progressFraction = 0.68 + Double(idx + 1) / Double(max(1, total)) * 0.16
-                continue
-            }
+            let newHash = QuickDeployTierPlanner.sha256Hex(data: tpl.data)
+            let currentHash = existingData.map { QuickDeployTierPlanner.sha256Hex(data: $0) }
+            let decision = QuickDeployTierPlanner.decide(
+                currentHash: currentHash,
+                entry: managedMarker.files[tpl.relativePath],
+                newHash: newHash
+            )
 
-            if tpl.relativePath.contains("/") {
-                let parent = (tpl.relativePath as NSString).deletingLastPathComponent
-                _ = try? await appState.performAdmin { client, config in
-                    try await client.makeDirectory(
-                        config: config,
-                        path: Self.joinPath(workspaceRoot, parent)
-                    )
+            switch decision {
+            case .alreadyCurrent:
+                // 收编指纹：现值已是新版但标记没记，补记以便下次能静默升级
+                managedMarker.files[tpl.relativePath] = QuickDeployManagedMarker.Entry(
+                    writtenHash: newHash
+                )
+                markerDirty = true
+                alreadyCurrent += 1
+                recordLog(category: categoryTag, name: tpl.relativePath, status: .skipped("已是最新"))
+
+            case .needsUserDecision:
+                pending += 1
+                let change = QuickDeployPendingChange(
+                    target: .templateFile(relativePath: tpl.relativePath),
+                    label: tpl.relativePath,
+                    currentPreview: QuickDeployPendingChange.preview(
+                        of: existingData.flatMap { String(data: $0, encoding: .utf8) }
+                            ?? "（非文本内容，无法预览）"
+                    ),
+                    newPreview: QuickDeployPendingChange.preview(
+                        of: String(data: tpl.data, encoding: .utf8) ?? "（非文本内容，无法预览）"
+                    ),
+                    newHash: newHash
+                )
+                pendingChanges.append(change)
+                if let currentHash {
+                    pendingCurrentHashes[change.id] = currentHash
                 }
-            }
+                recordLog(category: categoryTag, name: tpl.relativePath, status: .skipped("你改过，待确认"))
 
-            do {
-                if let existingData = existingData, isPrompt {
-                    let backupURL = Self.makeDataURL(data: existingData, path: tpl.relativePath)
-                    try await appState.performAdmin { client, config in
-                        try await client.uploadFile(
-                            config: config,
-                            path: targetPath + stockSuffix,
-                            dataURL: backupURL,
-                            overwrite: true
+            case .fillMissing, .silentUpgrade:
+                let ok = await writeTemplateFile(
+                    tpl: tpl,
+                    workspaceRoot: workspaceRoot,
+                    existingData: existingData,
+                    appState: appState
+                )
+                if ok {
+                    managedMarker.files[tpl.relativePath] = QuickDeployManagedMarker.Entry(
+                        writtenHash: newHash
+                    )
+                    markerDirty = true
+                    if decision == .fillMissing {
+                        created += 1
+                        recordLog(category: categoryTag, name: tpl.relativePath, status: .succeeded("新建"))
+                    } else {
+                        upgraded += 1
+                        recordLog(
+                            category: categoryTag,
+                            name: tpl.relativePath,
+                            status: .succeeded(isPrompt ? "已更新（旧版已备份）" : "已更新")
                         )
                     }
-                }
-                let dataURL = Self.makeDataURL(data: tpl.data, path: tpl.relativePath)
-                try await appState.performAdmin { client, config in
-                    try await client.uploadFile(
-                        config: config,
-                        path: targetPath,
-                        dataURL: dataURL,
-                        overwrite: existingData != nil
-                    )
-                }
-                if let homeRoot = hermesHomeRoot,
-                   (tpl.relativePath == "SOUL.md" || tpl.relativePath == "SYSTEM_PROMPT.md") {
-                    let homeTarget = Self.joinPath(homeRoot, tpl.relativePath)
-                    if homeTarget != targetPath {
-                        if let homeOld = try? await appState.performAdmin({ client, config in
-                            try await client.fileData(config: config, path: homeTarget)
-                        }) {
-                            let homeBackup = Self.makeDataURL(data: homeOld, path: tpl.relativePath)
-                            try? await appState.performAdmin { client, config in
-                                try await client.uploadFile(
-                                    config: config,
-                                    path: homeTarget + stockSuffix,
-                                    dataURL: homeBackup,
-                                    overwrite: true
-                                )
-                            }
-                        }
-                        try? await appState.performAdmin { client, config in
-                            try await client.uploadFile(
-                                config: config,
-                                path: homeTarget,
-                                dataURL: dataURL,
-                                overwrite: true
-                            )
-                        }
-                    }
-                }
-                if existingData != nil {
-                    updated += 1
-                    recordLog(category: categoryTag, name: tpl.relativePath, status: .succeeded("已更新（旧版已备份）"))
                 } else {
-                    created += 1
-                    recordLog(category: categoryTag, name: tpl.relativePath, status: .succeeded("新建"))
+                    failed += 1
+                    recordLog(category: categoryTag, name: tpl.relativePath, status: .failed("写入失败"))
                 }
-            } catch {
-                failed += 1
-                let msg = (error as? HermesError)?.userMessage ?? error.localizedDescription
-                recordLog(category: categoryTag, name: tpl.relativePath, status: .failed(msg))
             }
             progressFraction = 0.68 + Double(idx + 1) / Double(max(1, total)) * 0.16
         }
 
-        if failed == 0 {
-            stepStates[.templates] = .succeeded(summary: "新建 \(created) · 更新 \(updated) · 保留 \(skipped)")
-        } else if created + updated + skipped == 0 {
+        let summary = "新建 \(created) · 升级 \(upgraded) · 已最新 \(alreadyCurrent)"
+            + (pending > 0 ? " · 待确认 \(pending)" : "")
+            + (failed > 0 ? " · 失败 \(failed)" : "")
+        if failed > 0 && created + upgraded + alreadyCurrent + pending == 0 {
             stepStates[.templates] = .failed(message: "全部 \(failed) 份文件写入失败")
+        } else if pending > 0 || failed > 0 {
+            stepStates[.templates] = .warning(summary: summary)
         } else {
-            stepStates[.templates] = .warning(summary: "成功 \(created + updated) · 保留 \(skipped) · 失败 \(failed)")
+            stepStates[.templates] = .succeeded(summary: summary)
         }
     }
 
@@ -819,6 +970,289 @@ final class QuickDeployStore {
             stepStates[.cron] = .failed(message: "全部 \(failed) 条定时任务创建失败")
         } else {
             stepStates[.cron] = .warning(summary: "新建 \(created) · 复用 \(skipped) · 失败 \(failed)")
+        }
+    }
+
+    // MARK: - 写服务器配置（底座提示词等，三档覆盖＋回读验证）
+
+    private func deployConfigStep(
+        kit: QuickDeployKitPackage,
+        appState: AppState
+    ) async {
+        stepStates[.config] = .running(detail: "正在读取服务器配置…")
+
+        var items: [QuickDeployConfigItem] = []
+        if let manifest = kit.deployConfig {
+            let systemPrompt = kit.templateFiles
+                .first { $0.relativePath == manifest.systemPromptTemplatePath }
+                .flatMap { String(data: $0.data, encoding: .utf8) }
+            items = manifest.resolvedItems(systemPromptContent: systemPrompt)
+        }
+        let domain = QuickDeployConfigAccess.normalizedPublicURL(publicDomain)
+        if let domain {
+            items.append(QuickDeployConfigItem(
+                keyPath: "dashboard.public_url",
+                label: "公网地址",
+                newValue: domain
+            ))
+        }
+        lastConfigItems = items
+
+        guard !items.isEmpty else {
+            stepStates[.config] = .skipped(
+                reason: kit.deployConfig == nil ? "包内无写配置清单" : "无可写配置项"
+            )
+            return
+        }
+
+        var raw: [String: JSONValue]
+        do {
+            raw = try await appState.performAdmin { client, config in
+                try await client.rawConfig(config: config)
+            }
+        } catch {
+            let msg = (error as? HermesError)?.userMessage ?? error.localizedDescription
+            stepStates[.config] = .failed(message: "读取服务器配置失败：\(msg)")
+            for item in items {
+                recordLog(category: "配置", name: item.label, status: .failed(msg))
+            }
+            return
+        }
+
+        var staged: [QuickDeployConfigItem] = []
+        var written = 0
+        var already = 0
+        var pending = 0
+        var failedItems = 0
+
+        for item in items {
+            currentProgressLabel = "写入配置 \(item.label)"
+            stepStates[.config] = .running(detail: currentProgressLabel)
+            let current = QuickDeployConfigAccess.value(in: raw, keyPath: item.keyPath)?.stringValue
+            let newHash = QuickDeployTierPlanner.sha256Hex(string: item.newValue)
+            let decision = QuickDeployTierPlanner.decide(
+                currentHash: current.map { QuickDeployTierPlanner.sha256Hex(string: $0) },
+                entry: managedMarker.config[item.keyPath],
+                newHash: newHash
+            )
+            switch decision {
+            case .fillMissing, .silentUpgrade:
+                QuickDeployConfigAccess.setValue(.string(item.newValue), in: &raw, keyPath: item.keyPath)
+                staged.append(item)
+            case .alreadyCurrent:
+                already += 1
+                managedMarker.config[item.keyPath] = QuickDeployManagedMarker.Entry(
+                    writtenHash: newHash
+                )
+                markerDirty = true
+                recordLog(category: "配置", name: item.label, status: .skipped("已是最新"))
+            case .needsUserDecision:
+                pending += 1
+                let change = QuickDeployPendingChange(
+                    target: .configKey(keyPath: item.keyPath),
+                    label: item.label,
+                    currentPreview: QuickDeployPendingChange.preview(of: current ?? ""),
+                    newPreview: QuickDeployPendingChange.preview(of: item.newValue),
+                    newHash: newHash
+                )
+                pendingChanges.append(change)
+                if let current {
+                    pendingCurrentHashes[change.id] = QuickDeployTierPlanner.sha256Hex(string: current)
+                }
+                recordLog(category: "配置", name: item.label, status: .skipped("你改过，待确认"))
+            }
+        }
+
+        if !staged.isEmpty {
+            do {
+                let toWrite = raw
+                try await appState.performAdmin { client, config in
+                    try await client.updateConfig(config: config, newConfig: toWrite)
+                }
+                // 回读逐项验证：写回执不算数，读回来对上才算已写入
+                let verified = try await appState.performAdmin { client, config in
+                    try await client.rawConfig(config: config)
+                }
+                for item in staged {
+                    let now = QuickDeployConfigAccess.value(
+                        in: verified, keyPath: item.keyPath
+                    )?.stringValue
+                    if now == item.newValue {
+                        written += 1
+                        managedMarker.config[item.keyPath] = QuickDeployManagedMarker.Entry(
+                            writtenHash: QuickDeployTierPlanner.sha256Hex(string: item.newValue)
+                        )
+                        markerDirty = true
+                        recordLog(category: "配置", name: item.label, status: .succeeded("已写入"))
+                    } else {
+                        failedItems += 1
+                        recordLog(category: "配置", name: item.label, status: .failed("回读不一致"))
+                    }
+                }
+            } catch {
+                let msg = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                failedItems += staged.count
+                for item in staged {
+                    recordLog(category: "配置", name: item.label, status: .failed(msg))
+                }
+            }
+        }
+
+        if domain == nil {
+            recordLog(
+                category: "配置",
+                name: "公网地址",
+                status: .skipped("未填：Notion 等 OAuth 连接器将无法完成授权")
+            )
+        }
+
+        let summary = "写入 \(written) · 已最新 \(already)"
+            + (pending > 0 ? " · 待确认 \(pending)" : "")
+            + (failedItems > 0 ? " · 失败 \(failedItems)" : "")
+        if failedItems > 0 && written + already + pending == 0 {
+            stepStates[.config] = .failed(message: "配置写入全部失败")
+        } else if pending > 0 || failedItems > 0 {
+            stepStates[.config] = .warning(summary: summary)
+        } else {
+            stepStates[.config] = .succeeded(summary: summary)
+        }
+        progressFraction = 0.98
+    }
+
+    // MARK: - 待确认项裁决落地（弹窗问完后执行）
+
+    /// choices：待确认项 id → 是否换成新版（缺省＝保留我的）。
+    /// 换版的走与部署相同的写入路径并回读验证；保留的只落指纹（keptHash），
+    /// 同一包版本下次不再问，包再升级仍会重新问。
+    func applyPendingDecisions(
+        _ choices: [String: Bool],
+        appState: AppState
+    ) async {
+        guard !pendingChanges.isEmpty, let kit = package else { return }
+        guard let workspaceRoot = capability.workspaceRoot else { return }
+        let changes = pendingChanges
+        var remaining: [QuickDeployPendingChange] = []
+        var replacedCount = 0
+        var keptCount = 0
+
+        // 配置项：合并成一次读-改-写，再回读验证
+        let configChanges = changes.filter {
+            if case .configKey = $0.target { return true }
+            return false
+        }
+        if !configChanges.isEmpty {
+            do {
+                var raw = try await appState.performAdmin { client, config in
+                    try await client.rawConfig(config: config)
+                }
+                var stagedItems: [QuickDeployConfigItem] = []
+                for change in configChanges {
+                    guard case .configKey(let keyPath) = change.target else { continue }
+                    if choices[change.id] == true,
+                       let item = lastConfigItems.first(where: { $0.keyPath == keyPath }) {
+                        QuickDeployConfigAccess.setValue(
+                            .string(item.newValue), in: &raw, keyPath: keyPath
+                        )
+                        stagedItems.append(item)
+                    }
+                }
+                if !stagedItems.isEmpty {
+                    let toWrite = raw
+                    try await appState.performAdmin { client, config in
+                        try await client.updateConfig(config: config, newConfig: toWrite)
+                    }
+                    let verified = try await appState.performAdmin { client, config in
+                        try await client.rawConfig(config: config)
+                    }
+                    for item in stagedItems {
+                        let now = QuickDeployConfigAccess.value(
+                            in: verified, keyPath: item.keyPath
+                        )?.stringValue
+                        if now == item.newValue {
+                            replacedCount += 1
+                            managedMarker.config[item.keyPath] = QuickDeployManagedMarker.Entry(
+                                writtenHash: QuickDeployTierPlanner.sha256Hex(string: item.newValue)
+                            )
+                            markerDirty = true
+                            recordLog(category: "配置", name: item.label, status: .succeeded("已按你的选择换成新版"))
+                        } else {
+                            if let change = configChanges.first(where: { $0.id == "config:\(item.keyPath)" }) {
+                                remaining.append(change)
+                            }
+                            recordLog(category: "配置", name: item.label, status: .failed("回读不一致"))
+                        }
+                    }
+                }
+                for change in configChanges where choices[change.id] != true {
+                    guard case .configKey(let keyPath) = change.target else { continue }
+                    keptCount += 1
+                    var entry = managedMarker.config[keyPath] ?? QuickDeployManagedMarker.Entry()
+                    entry.keptHash = pendingCurrentHashes[change.id]
+                    entry.keptAgainstHash = change.newHash
+                    managedMarker.config[keyPath] = entry
+                    markerDirty = true
+                    recordLog(category: "配置", name: change.label, status: .skipped("保留你的版本"))
+                }
+            } catch {
+                let msg = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                remaining.append(contentsOf: configChanges)
+                for change in configChanges {
+                    recordLog(category: "配置", name: change.label, status: .failed(msg))
+                }
+            }
+        }
+
+        // 文件项：逐份按选择落盘或落指纹
+        for change in changes {
+            guard case .templateFile(let relativePath) = change.target else { continue }
+            if choices[change.id] == true {
+                guard let tpl = kit.templateFiles.first(where: { $0.relativePath == relativePath })
+                else {
+                    remaining.append(change)
+                    continue
+                }
+                let targetPath = Self.joinPath(workspaceRoot, relativePath)
+                let existingData = try? await appState.performAdmin { client, config in
+                    try await client.fileData(config: config, path: targetPath)
+                }
+                let ok = await writeTemplateFile(
+                    tpl: tpl,
+                    workspaceRoot: workspaceRoot,
+                    existingData: existingData,
+                    appState: appState
+                )
+                if ok {
+                    replacedCount += 1
+                    managedMarker.files[relativePath] = QuickDeployManagedMarker.Entry(
+                        writtenHash: change.newHash
+                    )
+                    markerDirty = true
+                    recordLog(category: "模板", name: relativePath, status: .succeeded("已按你的选择换成新版"))
+                } else {
+                    remaining.append(change)
+                    recordLog(category: "模板", name: relativePath, status: .failed("写入失败"))
+                }
+            } else {
+                keptCount += 1
+                var entry = managedMarker.files[relativePath] ?? QuickDeployManagedMarker.Entry()
+                entry.keptHash = pendingCurrentHashes[change.id]
+                entry.keptAgainstHash = change.newHash
+                managedMarker.files[relativePath] = entry
+                markerDirty = true
+                recordLog(category: "模板", name: relativePath, status: .skipped("保留你的版本"))
+            }
+        }
+
+        pendingChanges = remaining
+        await saveManagedMarkerIfNeeded(workspaceRoot: workspaceRoot, kit: kit, appState: appState)
+        await probe(appState: appState)
+
+        if remaining.isEmpty {
+            notice = "待确认项已处理完：换成新版 \(replacedCount) 项，保留你的 \(keptCount) 项。"
+            Haptics.success()
+        } else {
+            notice = "仍有 \(remaining.count) 项处理失败，请看日志后重试部署。"
+            Haptics.error()
         }
     }
 
@@ -881,6 +1315,9 @@ struct QuickDeployView: View {
     @State private var store = QuickDeployStore()
     @State private var showingFileImporter = false
     @State private var showingLogSheet = false
+    @State private var showingPendingAlert = false
+    @State private var showingPendingSheet = false
+    @State private var pendingChoices: [String: Bool] = [:]
     @State private var toast: AppToast?
     @Namespace private var modeSliderNamespace
 
@@ -957,6 +1394,46 @@ struct QuickDeployView: View {
         }
         .sheet(isPresented: $showingLogSheet) {
             deployLogsSheet
+        }
+        // 待确认项：先走系统 .alert 一次问完（全换/全留/逐项决定）；
+        // 逐项决定才进 sheet——逐项开关＋新旧差异是长内容，系统 alert 装不下，
+        // 按 ConfirmAction 定版的长内容同意例外保留 sheet，并在此注明理由。
+        .alert(
+            "有 \(store.pendingChanges.count) 项你改过的内容",
+            isPresented: $showingPendingAlert
+        ) {
+            Button("全部换成新版") {
+                let all = Dictionary(
+                    uniqueKeysWithValues: store.pendingChanges.map { ($0.id, true) }
+                )
+                Task { await store.applyPendingDecisions(all, appState: appState) }
+            }
+            Button("全部保留我的") {
+                let all = Dictionary(
+                    uniqueKeysWithValues: store.pendingChanges.map { ($0.id, false) }
+                )
+                Task { await store.applyPendingDecisions(all, appState: appState) }
+            }
+            Button("逐项决定") {
+                pendingChoices = Dictionary(
+                    uniqueKeysWithValues: store.pendingChanges.map { ($0.id, false) }
+                )
+                showingPendingSheet = true
+            }
+            Button("稍后再说", role: .cancel) {}
+        } message: {
+            Text(
+                store.pendingChanges.map(\.label).joined(separator: "、")
+                    + "：这些内容与配置包新版不同，部署没有擅自覆盖。换成新版前会先备份你的旧版，可随时恢复；保留我的则本次不做任何改动。"
+            )
+        }
+        .sheet(isPresented: $showingPendingSheet) {
+            pendingDecisionsSheet
+        }
+        .onChange(of: store.pendingChanges) { _, changes in
+            if !changes.isEmpty, !store.isDeploying {
+                showingPendingAlert = true
+            }
         }
         .appToast($toast)
         .onChange(of: store.notice) { _, notice in
@@ -1170,6 +1647,27 @@ struct QuickDeployView: View {
                 badge: "\(totalCron) 条",
                 isOn: $store.includeCron
             )
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(symbol: "globe")
+                    Text("公网域名")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: 4)
+                    TextField("选填，如 hermes.example.com", text: $store.publicDomain)
+                        .font(.footnote)
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .disabled(store.isDeploying)
+                }
+                Text("用 Notion 等 OAuth 连接器才需要；不填将无法完成这类连接器的授权。")
+                    .font(.caption2)
+                    .foregroundStyle(Palette.inkSecondary)
+            }
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
         } header: {
             SettingsSectionHeader("安装范围")
         }
@@ -1260,6 +1758,28 @@ struct QuickDeployView: View {
             .disabled(!store.canDeploy)
             .padding(.vertical, 8)
 
+            if !store.pendingChanges.isEmpty {
+                Button {
+                    Haptics.selection()
+                    showingPendingAlert = true
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "questionmark.circle")
+                        Text("待确认变更")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        Text("\(store.pendingChanges.count) 项")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(Palette.warning)
+                        DisclosureChevron(font: .caption2.weight(.semibold))
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
             if !store.logs.isEmpty {
                 Button {
                     Haptics.selection()
@@ -1332,6 +1852,69 @@ struct QuickDeployView: View {
             }
             return "一键部署"
         }
+    }
+
+    // MARK: - 待确认项逐项决定 Sheet（长内容例外，理由见 body 处注释）
+
+    private var pendingDecisionsSheet: some View {
+        NavigationStack {
+            List {
+                ForEach(store.pendingChanges) { change in
+                    Section {
+                        Picker("处理方式", selection: pendingChoiceBinding(for: change)) {
+                            Text("保留我的").tag(false)
+                            Text("换成新版").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+
+                        DisclosureGroup("查看差异") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("你的版本")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Palette.inkSecondary)
+                                Text(change.currentPreview)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(Palette.ink)
+                                    .textSelection(.enabled)
+                                Text("配置包新版")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Palette.inkSecondary)
+                                Text(change.newPreview)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(Palette.ink)
+                                    .textSelection(.enabled)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    } header: {
+                        Text(change.label)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("逐项决定")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { showingPendingSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("应用") {
+                        showingPendingSheet = false
+                        let choices = pendingChoices
+                        Task { await store.applyPendingDecisions(choices, appState: appState) }
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func pendingChoiceBinding(for change: QuickDeployPendingChange) -> Binding<Bool> {
+        Binding(
+            get: { pendingChoices[change.id] ?? false },
+            set: { pendingChoices[change.id] = $0 }
+        )
     }
 
     // MARK: - 折叠日志 Sheet

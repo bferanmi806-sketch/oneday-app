@@ -276,6 +276,9 @@ public struct QuickDeployKitPackage: Sendable {
     public let skills: [QuickDeploySkillBundle]
     public let templateFiles: [QuickDeployTemplateFile]
     public let cronPresets: [QuickDeployCronPreset]
+    /// 写配置清单（config-templates/deploy-config.json）；旧包没有此文件时为 nil，
+    /// 部署的写配置步骤据此跳过（公网地址选填项仍可单独写）。
+    public let deployConfig: QuickDeployDeployConfig?
 
     public var coreSkills: [QuickDeploySkillBundle] {
         skills.filter(\.isCore)
@@ -298,6 +301,7 @@ public struct QuickDeployKitPackage: Sendable {
         var skillFilesByFolder: [String: [QuickDeploySkillBundle.FileItem]] = [:]
         var templates: [QuickDeployTemplateFile] = []
         var cronPresets: [QuickDeployCronPreset] = []
+        var deployConfig: QuickDeployDeployConfig?
         var versionLabel = "v4.0"
 
         for entry in strippedEntries {
@@ -343,6 +347,14 @@ public struct QuickDeployKitPackage: Sendable {
                 }
                 continue
             }
+
+            if entry.path == "config-templates/deploy-config.json" {
+                deployConfig = try? JSONDecoder().decode(
+                    QuickDeployDeployConfig.self,
+                    from: entry.data
+                )
+                continue
+            }
         }
 
         guard !skillFilesByFolder.isEmpty || !templates.isEmpty else {
@@ -366,7 +378,8 @@ public struct QuickDeployKitPackage: Sendable {
             archiveData: archiveData,
             skills: skills,
             templateFiles: templates.sorted { $0.relativePath < $1.relativePath },
-            cronPresets: cronPresets
+            cronPresets: cronPresets,
+            deployConfig: deployConfig
         )
     }
 
