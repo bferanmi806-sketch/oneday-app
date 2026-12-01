@@ -21,12 +21,13 @@
 ## 截图
 
 <p>
-  <img src="docs/shots/02-chat.png" width="250" alt="对话">
-  <img src="docs/shots/01-connect.png" width="250" alt="连接">
-  <img src="docs/shots/04-overview.png" width="250" alt="总览">
+  <img src="docs/shots/home.jpg" width="250" alt="对话">
+  <img src="docs/shots/feed.jpg" width="250" alt="动态">
+  <img src="docs/shots/ideas.jpg" width="250" alt="点子">
+  <img src="docs/shots/goals.jpg" width="250" alt="目标">
 </p>
 
-<sub>截图为 1.0.0：品牌欢迎、日轮对话、中枢、目标、设置。</sub>
+<sub>截图为 1.0.0（2026-12）：与天天对话、每日动态、点子、目标。共 12 张在 docs/shots/。</sub>
 
 ## 能力
 
