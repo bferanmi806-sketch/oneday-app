@@ -446,6 +446,8 @@ struct LedgerDetailView: View {
     /// parent_session_id 指回本会话的子会话，按开
     /// 始时刻编号，逐个拉 transcript 建步。拉不到
     /// 时分组为空、不影响 MAIN（缺口如实缺，不编造）
+    /// 数据源口径：列表服务端默认不带子会话，本处
+    /// 显式 includeChildren: true 才拿得到子会话行
     private func loadChildSessionSteps(
         mainSessionID: String
     ) async {
@@ -454,7 +456,7 @@ struct LedgerDetailView: View {
             let page = try await appState.performAdmin {
                 client, cfg in
                 try await client.serverSessions(
-                    config: cfg, limit: 100
+                    config: cfg, limit: 100, includeChildren: true
                 )
             }
             let children = page.sessions

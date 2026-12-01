@@ -306,10 +306,23 @@ extension HermesClient {
 
     // MARK: - 服务端会话
 
-    func serverSessions(config: ServerConfig, limit: Int) async throws -> SessionsPage {
-        try await getJSON(
+    /// 会话列表。includeChildren 默认 false＝服务端
+    /// 口径（列表默认 include_children=false）：返回投
+    /// 影虽含 parent_session_id，子会话本身不进列表。
+    /// 只有活动分组（SUBAGENT 步账）显式传 true 把子
+    /// 会话拉回来；其余调用点一律默认，不许多出子会话
+    func serverSessions(
+        config: ServerConfig, limit: Int, includeChildren: Bool = false
+    ) async throws -> SessionsPage {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if includeChildren {
+            query.append(
+                URLQueryItem(name: "include_children", value: "true")
+            )
+        }
+        return try await getJSON(
             config: config, path: "/api/sessions", endpoint: L10n.string("服务端会话"),
-            query: [URLQueryItem(name: "limit", value: String(limit))]
+            query: query
         )
     }
 
