@@ -169,11 +169,59 @@ public enum SessionTitleSanitizer: Sendable {
             || lower.hasPrefix("you are hermes")
     }
 
+    /// 路径形判定（可见漏出修复，2026-12-02，审
+    /// 计 L6）：CLI/Hermes 侧会话常以 cwd 为题
+    /// （如 `/Users/…/build/oneday-deploy291`），
+    /// 不是内容名、不许进标题位。判定口径与活动
+    /// 面 ActivityRunTitle.isPathLike（活动改造分
+    /// 支）逐项同源——两分支合并后须收敛为一处
+    /// 实现，不许漂移：以 `/`、`~/`、`file://`
+    /// 起头恒判路径；否则须是无空白单串、含 `/`，
+    /// 且（首段为已知根目录名／含 build、Sources、
+    /// src 段／末段带扩展名点号）任一成立
+    public static func isPathShapedTitle(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty else { return false }
+        if trimmed.hasPrefix("/")
+            || trimmed.hasPrefix("~/")
+            || trimmed.hasPrefix("file://") {
+            return true
+        }
+        if trimmed.contains(" ") || trimmed.contains("\n") {
+            return false
+        }
+        guard trimmed.contains("/") else { return false }
+        let segments = trimmed.split(separator: "/")
+        let knownRoots: Set<String> = [
+            "Users", "home", "opt", "var", "tmp", "Volumes",
+            "usr", "etc", "private",
+        ]
+        if let first = segments.first,
+           knownRoots.contains(String(first)) {
+            return true
+        }
+        if segments.contains("build")
+            || segments.contains("Sources")
+            || segments.contains("src") {
+            return true
+        }
+        if let last = segments.last,
+           last.contains("."), !last.hasPrefix(".") {
+            return true
+        }
+        return false
+    }
+
     public static func usableTitle(_ text: String?) -> String? {
         guard let text else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         guard !looksLikeInternalPrompt(trimmed) else { return nil }
+        // 路径形（cwd 当标题）不是内容名，拒收、
+        // 回落下一层（派生/人话名/未命名）
+        guard !isPathShapedTitle(trimmed) else { return nil }
         return trimmed
     }
 
@@ -314,9 +362,18 @@ public extension ServerSession {
     /// 首条用户消息 → 单行摘要：取首个非空行、压平
     /// 空白、剥行首 Markdown 标记，超 24 字截断加省略号。
     /// 空/纯空白返回 nil（调用方回落未命名会话）。
+    /// 可见漏出修复（2026-12-02，审计 L7）：派生前
+    /// 先过 user 规范化（SessionHistoryImport.
+    /// normalizedUserContent）——线格式首行可能是
+    /// 本机上下文块/提及指令头/引用块头等脚手架，
+    /// 不许直接当标题；规范化后取干净正文首行，
+    /// 纯脚手架消息（纯引用发送等）派生不出标题、
+    /// 回落未命名
     static func contentSummaryTitle(_ message: String?) -> String? {
         guard let message else { return nil }
-        let firstLine = message
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(message).text
+        let firstLine = normalized
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty }

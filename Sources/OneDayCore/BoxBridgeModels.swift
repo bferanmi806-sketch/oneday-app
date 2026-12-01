@@ -488,7 +488,8 @@ public enum CloudComputerMarker {
     )
 
     public static func split(in text: String) -> CloudComputerMarkerSplit {
-        guard text.contains("/live") || text.contains("[[cloud:") else {
+        guard text.contains("/live")
+            || text.lowercased().contains("[[cloud:") else {
             return CloudComputerMarkerSplit(text: text, targets: [])
         }
 
@@ -519,6 +520,18 @@ public enum CloudComputerMarker {
                 }
                 working = (working as NSString).replacingCharacters(in: match.range, with: "")
             }
+        }
+
+        // 可见漏出修复（2026-12-02，审计 L5 附带）：
+        // 未闭合的 `[[cloud:` 残段（流式截断/写坏，
+        // 闭合形已被上面正则全量消费）——从标记起
+        // 到行尾整段摘除，不让标记原文留在正文里
+        while let start = working.range(
+            of: "[[cloud:", options: .caseInsensitive
+        ) {
+            let lineEnd = working[start.lowerBound...]
+                .firstIndex(of: "\n") ?? working.endIndex
+            working.removeSubrange(start.lowerBound..<lineEnd)
         }
 
         if let regex = markdownLinkRegex {

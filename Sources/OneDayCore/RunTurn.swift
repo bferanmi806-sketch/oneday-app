@@ -658,6 +658,13 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
     /// 的标题摘句素材——账本是客户端唯一握有本轮原
     /// 话的地方。旧落盘账无此字段，解码缺省 nil
     public var userText: String?
+    /// 本轮带外指令（带外通道包，2026-12-02）：本
+    /// 机实时上下文块改走 runs 的 instructions 通道
+    /// 后，正文只剩原话——提交回执丢失同 key 重演时
+    /// 须同体带上本字段，模型才不丢本轮上下文。旧
+    /// 落盘账无此字段，解码缺省 nil（重演降级为无
+    /// 上下文，与从未注入等价、不出错）
+    public var instructions: String?
     public var submittedAt: Date
     public var stopRequested: Bool
     /// run 丢失对账累计（发送失败机制包·语义 7）：
@@ -674,6 +681,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         threadID: String, sessionID: String, runID: String?,
         idempotencyKey: String, userEntryID: String,
         userText: String? = nil,
+        instructions: String? = nil,
         submittedAt: Date, stopRequested: Bool = false,
         missingReconcileCount: Int = 0,
         firstMissingAt: Date? = nil
@@ -684,6 +692,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         self.idempotencyKey = idempotencyKey
         self.userEntryID = userEntryID
         self.userText = userText
+        self.instructions = instructions
         self.submittedAt = submittedAt
         self.stopRequested = stopRequested
         self.missingReconcileCount = missingReconcileCount
@@ -692,7 +701,8 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case threadID, sessionID, runID, idempotencyKey
-        case userEntryID, userText, submittedAt, stopRequested
+        case userEntryID, userText, instructions, submittedAt
+        case stopRequested
         case missingReconcileCount, firstMissingAt
     }
 
@@ -719,6 +729,9 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         )
         userText = try container.decodeIfPresent(
             String.self, forKey: .userText
+        )
+        instructions = try container.decodeIfPresent(
+            String.self, forKey: .instructions
         )
         submittedAt = try container.decode(
             Date.self, forKey: .submittedAt
@@ -747,6 +760,9 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         )
         try container.encode(userEntryID, forKey: .userEntryID)
         try container.encodeIfPresent(userText, forKey: .userText)
+        try container.encodeIfPresent(
+            instructions, forKey: .instructions
+        )
         try container.encode(submittedAt, forKey: .submittedAt)
         try container.encode(stopRequested, forKey: .stopRequested)
         try container.encode(

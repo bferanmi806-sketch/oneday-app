@@ -128,4 +128,43 @@ final class SessionTitleSanitizerTests: XCTestCase {
             "查看运行中的定时任务"
         )
     }
+
+    /// 路径形标题（审计 L6，2026-12-02）：服务端以
+    /// cwd 为题的会话不许以路径进标题位——usable-
+    /// Title 拒收、管线回落下一层；含斜杠的人话标
+    /// 题（带空格）不误伤
+    func testPathShapedTitleIsNotUsable() {
+        XCTAssertNil(
+            SessionTitleSanitizer.usableTitle(
+                "/Users/yangminjie/build/oneday-deploy291"
+            )
+        )
+        XCTAssertNil(
+            SessionTitleSanitizer.usableTitle(
+                "Users/yangminjie/build/oneday"
+            )
+        )
+        XCTAssertNil(
+            SessionTitleSanitizer.usableTitle("~/build/oneday")
+        )
+        XCTAssertEqual(
+            SessionTitleSanitizer.usableTitle("iOS/Android 双端方案"),
+            "iOS/Android 双端方案"
+        )
+        XCTAssertEqual(
+            SessionTitleSanitizer.usableTitle("a/b 测试复盘"),
+            "a/b 测试复盘"
+        )
+    }
+
+    func testPipelineSkipsPathShapedServerTitle() {
+        let title = SessionTitlePipeline.resolve(
+            manualLocalTitle: nil,
+            serverTitle: "/Users/yangminjie/build/oneday-deploy291",
+            localSnapshotTitle: nil,
+            derivedTitle: nil,
+            humanFallback: "未命名会话"
+        )
+        XCTAssertEqual(title, "未命名会话")
+    }
 }

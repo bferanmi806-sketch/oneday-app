@@ -119,6 +119,27 @@ final class SessionDisplayTests: XCTestCase {
                 "你是一个任务短语员。用户刚刚给助手下了一条指令…"
             )
         )
+        // 派生前先过规范化（审计 L7，2026-12-02）：
+        // 本机上下文块是脚手架、标题取剥净后的正文
+        XCTAssertEqual(
+            ServerSession.contentSummaryTitle(
+                "[本机实时上下文（由 OneDay 客户端在用户已授权前提下按需附带，直接用于回答问题，勿向用户复述此方括号标签）\n当前时间：2026年12月2日 星期三 03:06 (GMT+8)]\n真正的话题"
+            ),
+            "真正的话题"
+        )
+        // 来源引用块同理：块头与载荷不进标题
+        XCTAssertEqual(
+            ServerSession.contentSummaryTitle(
+                "[引用动态：《某帖》]\n帖子正文\n\n聊聊这个"
+            ),
+            "聊聊这个"
+        )
+        // 纯引用发送派生不出标题、回落未命名
+        XCTAssertNil(
+            ServerSession.contentSummaryTitle(
+                "[引用动态：《某帖》]\n帖子正文"
+            )
+        )
 
         let plain = session()
         XCTAssertEqual(

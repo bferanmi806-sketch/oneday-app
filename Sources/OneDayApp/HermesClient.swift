@@ -78,11 +78,15 @@ protocol HermesClientProtocol: Sendable {
     /// 立跑完，断线不取消）。sessionID 绑定既有服务
     /// 端会话（历史以 state.db 为准）；idempotencyKey
     /// 为本轮提交的幂等键（同 key＋同体重复提交＝重
-    /// 演原 run，不双跑）
+    /// 演原 run，不双跑）。instructions（带外通道，
+    /// 2026-12-02）：本轮系统级指令——服务端作
+    /// ephemeral_system_prompt 在 API 时拼进系统提
+    /// 示、不落会话存档；本机实时上下文块走此字段，
+    /// 正文 input 只留用户原话
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String
+        idempotencyKey: String, instructions: String?
     ) async throws -> RunSubmitResponse
     /// GET /v1/runs/{id}：run 状态轮询（终态带 out-
     /// put 全文）；404（记录过期/不存在）返回 nil，
@@ -2049,7 +2053,7 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String
+        idempotencyKey: String, instructions: String?
     ) async throws -> RunSubmitResponse {
         var request = URLRequest(url: config.endpoint("/v1/runs"))
         request.httpMethod = "POST"
@@ -2074,6 +2078,15 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             // 变，无能力探测开关
             "client_message_id": idempotencyKey,
         ]
+        // 带外指令（2026-12-02）：非空才带——旧服务
+        // 端忽略未知字段、行为不变；新服务端作
+        // ephemeral_system_prompt 本轮生效、不落档
+        if let instructions,
+           !instructions.trimmingCharacters(
+               in: .whitespacesAndNewlines
+           ).isEmpty {
+            payload["instructions"] = instructions
+        }
         // Hermes `_request_agent_overrides`：显式 provider 会当真上游渠道解析。
         // OneDay UI 的 "custom" 只表示「经网关」，不是真实 provider——带上去会在
         // /v1/runs 准入里炸掉（常见表现：HTTP 500 / storage 类错误）。

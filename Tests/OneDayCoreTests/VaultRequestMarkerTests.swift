@@ -79,16 +79,19 @@ final class VaultRequestMarkerTests: XCTestCase {
         XCTAssertEqual(result.text, input)
     }
 
-    // MARK: - 形态不对保留原文
+    // MARK: - 形态不对改判摘除（审计 L5，2026-12-02）
 
-    func testSplit_InvalidFormatPreserved() {
+    /// 改判：形似标记但非法的号旧口径原文保留——
+    /// 用户直接看到 `[[vreq:…` 原文。新口径＝整行
+    /// 摘除、不露原文（与 DeliveryMarker 同构）
+    func testSplit_InvalidFormatDropped() {
         let input = """
         [[vreq:vreq_short]]
         [[vreq:invalid_format123456789012]]
         """
         let result = VaultRequestMarker.split(in: input)
         XCTAssertTrue(result.requestIDs.isEmpty)
-        XCTAssertEqual(result.text, input.trimmingCharacters(in: .whitespacesAndNewlines))
+        XCTAssertEqual(result.text, "")
     }
 
     // MARK: - 无标记原文逐字

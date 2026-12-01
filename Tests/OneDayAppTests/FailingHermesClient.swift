@@ -72,7 +72,7 @@ struct FailingHermesClient: HermesClientProtocol {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String
+        idempotencyKey: String, instructions: String?
     ) async throws -> RunSubmitResponse {
         throw HermesError.unreachable("离线桩")
     }

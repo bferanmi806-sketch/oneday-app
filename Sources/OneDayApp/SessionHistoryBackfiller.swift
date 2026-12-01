@@ -40,7 +40,8 @@ enum SessionHistoryInserter {
         for item in items {
             let chatEntry = ChatEntry(
                 role: item.role, content: item.content,
-                thread: thread, toolCard: item.toolCard,
+                thread: thread, sourceQuote: item.sourceQuote,
+                toolCard: item.toolCard,
                 remoteImagePaths: item.imagePaths,
                 remoteFilePaths: item.fileRefs
             )
@@ -134,17 +135,60 @@ enum SessionHistoryInserter {
         entries: [ChatEntry], context: ModelContext
     ) -> Int {
         // ① 原地规范化（校验集＝本线程各行正文：被
-        // 引消息多半同线程在场）
+        // 引消息多半同线程在场）。可见漏出修复包
+        // （2026-12-02，审计 L1/L2）扩围：规范化口
+        // 径统一走 SessionHistoryImport.normalized-
+        // UserContent——消息引用拆槽之外，来源引用
+        // 块拆回来源槽位、提及指令头/本机上下文块
+        // 剥净正文（修复前落盘的带头/带块行就地回
+        // 正，不再把整块载荷当原话渲染）；附件路径
+        // 本地未持有时一并回填（与 heal 同口径）
         let knownQuoteTexts = Set(entries.map(\.content))
         for entry in entries
-        where entry.role == "user" && entry.quote == nil {
-            guard let parsed = MessageQuote.parse(
-                wireContent: entry.content,
-                knownQuoteTexts: knownQuoteTexts
-            ) else { continue }
-            entry.content = parsed.body
-            entry.quoteRole = parsed.quote.role
-            entry.quoteContent = parsed.quote.content
+        where entry.role == "user" && entry.quote == nil
+            && entry.sourceQuote == nil {
+            let normalized = SessionHistoryImport
+                .normalizedUserContent(
+                    entry.content,
+                    knownQuoteTexts: knownQuoteTexts
+                )
+            if let quote = normalized.quote {
+                entry.content = normalized.text
+                entry.quoteRole = quote.role
+                entry.quoteContent = quote.content
+            } else if let sourceQuote = normalized.sourceQuote {
+                entry.content = normalized.text
+                switch sourceQuote {
+                case .feed(let quote):
+                    entry.feedPostID = quote.postID
+                    entry.feedPostTitle = quote.title
+                    entry.feedPostBody = quote.body
+                    entry.feedPostSource = quote.sourceLine
+                case .idea(let quote):
+                    entry.ideaQuoteID = quote.ideaID
+                    entry.ideaQuoteTitle = quote.title
+                    entry.ideaQuoteBody = quote.body
+                case .file(let quote):
+                    entry.fileQuoteName = quote.name
+                    entry.fileQuotePath = quote.path
+                case .goal(let quote):
+                    entry.goalQuoteCategory = quote.category.rawValue
+                }
+            } else if normalized.text != entry.content {
+                entry.content = normalized.text
+            } else {
+                continue
+            }
+            if entry.remoteFilePaths.isEmpty,
+               !normalized.fileRefs.isEmpty {
+                entry.remoteFilePathsData =
+                    try? JSONEncoder().encode(normalized.fileRefs)
+            }
+            if entry.remoteImagePaths.isEmpty,
+               !normalized.imagePaths.isEmpty {
+                entry.remoteImagePathsData =
+                    try? JSONEncoder().encode(normalized.imagePaths)
+            }
         }
         // ② 同指纹合并＋删除被并条目
         var groups: [HistoryFingerprint: [ChatEntry]] = [:]

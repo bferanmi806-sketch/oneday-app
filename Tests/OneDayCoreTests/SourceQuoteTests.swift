@@ -354,4 +354,33 @@ final class SourceQuoteTests: XCTestCase {
             )
         )
     }
+
+    // MARK: - 线格式解回（审计 L2，2026-12-02）
+
+    /// parse 与 outgoingContent 互逆（点子族）：正文
+    /// 回原话、槽位回快照（线格式无 id，ideaID 空串）
+    func testParseInvertsIdeaOutgoingContent() {
+        let quote = IdeaQuote(idea: idea(), locale: zh)
+        let wire = IdeaQuote.outgoingContent(
+            userText: "先聊聊预算", ideaQuote: quote
+        )
+        let parsed = SourceQuote.parse(wireContent: wire)
+        XCTAssertEqual(parsed?.body, "先聊聊预算")
+        XCTAssertEqual(
+            parsed?.quote,
+            .idea(IdeaQuote(
+                ideaID: "", title: quote.title, body: quote.body
+            ))
+        )
+    }
+
+    /// 普通正文与消息引用块头不被来源引用解回误认
+    func testParseRejectsNonSourceContent() {
+        XCTAssertNil(SourceQuote.parse(wireContent: "普通正文"))
+        XCTAssertNil(
+            SourceQuote.parse(
+                wireContent: "[引用 Hermes 的消息]\n旧回复\n\n追问"
+            )
+        )
+    }
 }

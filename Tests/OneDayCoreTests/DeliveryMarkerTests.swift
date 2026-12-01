@@ -4,8 +4,10 @@ import XCTest
 
 /// §146 登记交付标记拆分钉测（规格 delivery-
 /// registry-spec-20261111 §4/§7）：摘行判据（独
-/// 立成行＋号形态合定版正则）与保留判据（坏号/
-/// 行内/围栏内一律原文不动）逐项钉死防漂移。
+/// 立成行＋号形态合定版正则）逐项钉死防漂移；
+/// 坏号口径于 2026-12-02 按审计 L5 改判（残段摘
+/// 除不露原文，见坏形态组），行内合法标记与围
+/// 栏内字面量仍原文不动。
 /// 与 §136 的分工也在本组钉：MEDIA 行不归本解
 /// 析管、两层串联后各摘各的。取数与降级在 App
 /// 层 DeliveryStore/AssistantDeliveryItem，不在
@@ -117,51 +119,60 @@ final class DeliveryMarkerTests: XCTestCase {
         XCTAssertEqual(mediaSplit.text, "截图和文件都在这：")
     }
 
-    // MARK: - 保留判据（坏形态一律原文不动）
+    // MARK: - 坏形态改判（审计 L5，2026-12-02）
 
-    /// 号短一位（19 位十六进制）：不是标记
-    func testShortIDStaysText() {
+    /// 改判总则：形似标记但非法的残段旧口径一律原
+    /// 文保留——用户直接看到内部登记号原文。新口
+    /// 径＝整段摘除、不露原文；不带标记前缀的形
+    /// （单括号）不是标记尝试、仍按正文保留
+
+    /// 号短一位（19 位十六进制）：残段摘除
+    func testShortIDDropped() {
         let line = "[[deliver:dlv_a6fc654739fd597ff86]]"
         let split = DeliveryMarker.split(in: line)
         XCTAssertEqual(split.deliveryIDs, [])
-        XCTAssertEqual(split.text, line)
+        XCTAssertEqual(split.text, "")
     }
 
-    /// 号长一位（21 位）：不是标记
-    func testLongIDStaysText() {
+    /// 号长一位（21 位）：残段摘除
+    func testLongIDDropped() {
         let line = "[[deliver:dlv_a6fc654739fd597ff8611]]"
         let split = DeliveryMarker.split(in: line)
         XCTAssertEqual(split.deliveryIDs, [])
-        XCTAssertEqual(split.text, line)
+        XCTAssertEqual(split.text, "")
     }
 
-    /// 大写十六进制：定版正则只认小写，不是标记
-    func testUppercaseIDStaysText() {
+    /// 大写十六进制：定版正则只认小写，残段摘除
+    func testUppercaseIDDropped() {
         let line = "[[deliver:dlv_A6FC654739FD597FF861]]"
         let split = DeliveryMarker.split(in: line)
         XCTAssertEqual(split.deliveryIDs, [])
-        XCTAssertEqual(split.text, line)
+        XCTAssertEqual(split.text, "")
     }
 
-    /// 非十六进制字符混入：不是标记
-    func testNonHexIDStaysText() {
+    /// 非十六进制字符混入：残段摘除
+    func testNonHexIDDropped() {
         let line = "[[deliver:dlv_g6fc654739fd597ff861]]"
         let split = DeliveryMarker.split(in: line)
         XCTAssertEqual(split.deliveryIDs, [])
-        XCTAssertEqual(split.text, line)
+        XCTAssertEqual(split.text, "")
     }
 
-    /// 缺 dlv_ 前缀/缺括号/单括号：都不是标记
-    func testMalformedMarkersStayText() {
+    /// 缺 dlv_ 前缀/缺收尾括号：残段摘除；单括号
+    /// 形不带标记前缀、不是标记尝试、原文保留
+    func testMalformedMarkersDroppedExceptNonMarker() {
         for line in [
             "[[deliver:a6fc654739fd597ff861aa]]",
             "[[deliver:\(trialID)]",
-            "[deliver:\(trialID)]",
         ] {
             let split = DeliveryMarker.split(in: line)
             XCTAssertEqual(split.deliveryIDs, [], line)
-            XCTAssertEqual(split.text, line, line)
+            XCTAssertEqual(split.text, "", line)
         }
+        let plain = "[deliver:\(trialID)]"
+        let split = DeliveryMarker.split(in: plain)
+        XCTAssertEqual(split.deliveryIDs, [])
+        XCTAssertEqual(split.text, plain)
     }
 
     func testInlineMarkerPreservesSurroundingText() {
@@ -190,8 +201,8 @@ final class DeliveryMarkerTests: XCTestCase {
         XCTAssertTrue(split.text.contains("[[deliver:\(docID)]]"))
     }
 
-    /// 坏号行与正文混排：坏行原文保留、好行照
-    /// 摘——一坏不连坐
+    /// 坏号行与正文混排：坏行按 L5 改判一并摘除、
+    /// 好行照摘——一坏不连坐、坏行不露原文
     func testBadLineDoesNotBlockGoodLine() {
         let split = DeliveryMarker.split(in: """
         [[deliver:dlv_123]]
@@ -199,8 +210,9 @@ final class DeliveryMarkerTests: XCTestCase {
         [[deliver:\(docID)]]
         """)
         XCTAssertEqual(split.deliveryIDs, [docID])
-        XCTAssertTrue(split.text.contains("[[deliver:dlv_123]]"))
+        XCTAssertFalse(split.text.contains("[[deliver:dlv_123]]"))
         XCTAssertFalse(split.text.contains(docID))
+        XCTAssertEqual(split.text, "")
     }
 
     /// 无标记消息：原文逐字返回（存量消息零扰动）

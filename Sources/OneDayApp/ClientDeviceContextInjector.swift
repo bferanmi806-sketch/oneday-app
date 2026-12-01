@@ -54,7 +54,16 @@ enum ClientDeviceContextInjector {
     }
 
     struct EnrichmentOutcome: Sendable {
+        /// 正文恒为用户原话（带外通道包，2026-12-02）：
+        /// 本机上下文不再拼进正文——正文要落服务端存
+        /// 档、要回读渲染，拼进去必然露在气泡里且与本
+        /// 地条目判同失败补出双份（真机截图实证）
         let outgoingText: String
+        /// 本机实时上下文块（方括号全文）：改走 runs
+        /// 提交的 instructions 带外通道（服务端作
+        /// ephemeral_system_prompt 本轮拼进系统提
+        /// 示、不落存档）；无注入时 nil
+        let contextBlock: String?
         /// 若用户此前在系统里拒绝了所需权限，返回一条温和引导文案（不阻塞发送）
         let deniedPermissionHint: String?
     }
@@ -151,7 +160,10 @@ enum ClientDeviceContextInjector {
         return false
     }
 
-    /// JIT 按需索权 + 组装出站上下文（UI 气泡仍显示用户原话）
+    /// JIT 按需索权 + 组装本机上下文：正文恒回用户
+    /// 原话，上下文块单独经 contextBlock 交发送链走
+    /// instructions 带外通道（UI 气泡与服务端存档
+    /// 都只见原话，模型经系统提示见上下文）
     static func enrichOutgoingText(
         _ rawText: String,
         sessionController: DeviceSessionController? = nil,
@@ -159,7 +171,10 @@ enum ClientDeviceContextInjector {
     ) async -> EnrichmentOutcome {
         let intent = detectIntent(in: rawText)
         guard intent.any else {
-            return EnrichmentOutcome(outgoingText: rawText, deniedPermissionHint: nil)
+            return EnrichmentOutcome(
+                outgoingText: rawText, contextBlock: nil,
+                deniedPermissionHint: nil
+            )
         }
 
         // 1. Just-In-Time 按需申请：仅当系统权限为 .notDetermined 时主动弹系统框，
@@ -250,16 +265,19 @@ enum ClientDeviceContextInjector {
         }
 
         guard lines.count > 1 else {
-            return EnrichmentOutcome(outgoingText: rawText, deniedPermissionHint: deniedHint)
+            return EnrichmentOutcome(
+                outgoingText: rawText, contextBlock: nil,
+                deniedPermissionHint: deniedHint
+            )
         }
 
-        let contextHeader = """
-        [本机实时上下文（由 OneDay 客户端在用户已授权前提下按需附带，直接用于回答问题，勿向用户复述此方括号标签）
-        \(lines.joined(separator: "\n"))]
-
-        """
+        // 块的组装走 Core 单一真源（DeviceContext-
+        // Block.compose）：块头行与存量剥离口径同出
+        // 一处——块内容与旧正文拼接口径逐字一致（同
+        // 内容、换通道），只是不再与原话拼接
         return EnrichmentOutcome(
-            outgoingText: contextHeader + rawText,
+            outgoingText: rawText,
+            contextBlock: DeviceContextBlock.compose(lines: lines),
             deniedPermissionHint: deniedHint
         )
     }
