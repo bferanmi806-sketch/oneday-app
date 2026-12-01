@@ -96,4 +96,69 @@ public struct StreamSegmentAssembler: Equatable {
             currentGate.offer(current)
         }
     }
+
+    /// 累积快照应用（2026-12-02 同轮去重包）：状态
+    /// 口 output／transcript 续屏给的是**整轮累积全
+    /// 文**，不是当前段文本。旧消费口把它整段
+    /// restore 成（sealed: []、current: 全文）——已
+    /// 封存段的身份被抹掉、全文重作打开段；下一道
+    /// 工具边界封段晋级时，晋级条目＝此前全部段＋
+    /// 新尾巴的累积全文，与先前已晋级的条目构成逐
+    /// 字前缀链——用户截图实证的「后一条＝前一条
+    /// 全文＋续写」重复气泡正是此环所产（服务端
+    /// transcript 本是逐行短消息、App 侧装配把行
+    /// 拼成了累积快照条目）。
+    ///
+    /// 本口径按段身份对账：快照须逐段含住已封存段
+    /// （按封存序、段间分隔容忍 ""／"\n"／"\n\n"
+    /// ——服务端累积拼接无分隔、本地合并口径用
+    /// "\n\n"，两侧都认）；含住 → 封存列原样保留、
+    /// 仅以剥除已封存前缀后的剩余部分替换当前段。
+    /// 任一段对不上（快照与本地已封存段分叉／快照
+    /// 短于已封存内容）→ 返回 false 且装配器一字
+    /// 不动，真相留给 transcript 逐行续屏收敛——
+    /// 绝不许再整段甩回装配器重造累积条目。无封存
+    /// 段时与旧 restore(sealed: [], current:) 同效。
+    @discardableResult
+    public mutating func applyCumulativeSnapshot(
+        _ snapshot: String
+    ) -> Bool {
+        let text = snapshot.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !text.isEmpty else { return false }
+        var rest = text[...]
+        for segment in sealedSegments {
+            rest = Self.consumeSeparator(rest)
+            guard rest.hasPrefix(segment) else {
+                return false
+            }
+            rest = rest.dropFirst(segment.count)
+        }
+        let remainder = String(
+            Self.consumeSeparator(rest)
+        )
+        currentGate.reset()
+        if !remainder.isEmpty {
+            currentGate.offer(remainder)
+        }
+        return true
+    }
+
+    /// 快照段间分隔消费：""（直拼）优先、其次
+    /// "\n\n"／"\n"——只在后续段能对上时才有意义，
+    /// 本函数只负责在段匹配前剥一层可能的分隔；
+    /// 直拼时返回原文。剥离次序取最长分隔优先于
+    /// 换行单字，防 "\n\n" 被剥成一层剩一层
+    private static func consumeSeparator(
+        _ text: Substring
+    ) -> Substring {
+        if text.hasPrefix("\n\n") {
+            return text.dropFirst(2)
+        }
+        if text.hasPrefix("\n") {
+            return text.dropFirst(1)
+        }
+        return text
+    }
 }

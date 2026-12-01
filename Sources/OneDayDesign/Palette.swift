@@ -1200,6 +1200,15 @@ public enum OneDayMetrics {
     /// 气泡靠边让位：对侧 Spacer 的最小让宽（用户泡左让/
     /// 助手泡右让同值，0.2.5 对齐口径）
     public static let bubbleSideInset: CGFloat = 44
+    /// 同轮同组气泡间距（2026-12-02 用户亲点）：同
+    /// 一轮内连续同侧气泡之间的小距——iMessage/微
+    /// 信同组气泡量级（梯队 spacingXS）；轮与轮之
+    /// 间（用户↔AI、跨 run）仍用 spacingL（24，现
+    /// 行 rowSpacing 喂入口径不变）。判定单源在
+    /// Core ChatRowGrouping，聊天列表布局只许读本
+    /// 令牌与 spacingL 两值组装逐行间距、不许散写
+    /// 第三个数
+    public static let chatGroupGap: CGFloat = spacingXS
     /// 助手正文段间额外距（§263：对齐 Muse 同机实测
     /// 16pt；消费单源＝MarkdownText.proseParagraphs 的
     /// 段后距，不再借间距梯队的 spacingSM）

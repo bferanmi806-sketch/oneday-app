@@ -3153,10 +3153,36 @@ struct ChatView: View {
         var seenEntryIDs: Set<UUID> = []
         if let thread = currentThread {
             let plan = renderPlan(for: thread)
+            // 同轮组间距（2026-12-02 用户亲点）：逐
+            // 行与紧邻上一行的间距档在行序组装处定
+            // ——判定单源 Core ChatRowGrouping，本处
+            // 只喂事实（角色/是否普通气泡/有无分
+            // 界）；非条目行（留痕组等）断组、其后
+            // 条目重新起算
+            var previousGapInput: ChatRowGapInput?
             for item in plan.items {
                 switch item {
                 case .entry(let entry):
                     seenEntryIDs.insert(entry.id)
+                    let gapInput = ChatRowGapInput(
+                        role: entry.role,
+                        isPlainBubble:
+                            (entry.role == "assistant"
+                                || entry.role == "user")
+                            && entry.toolCard == nil
+                            && !entry.isSystemAnchored
+                            && !entry.content
+                                .trimmingCharacters(
+                                    in: .whitespacesAndNewlines
+                                ).isEmpty,
+                        hasDivider:
+                            plan.dividers[entry.id] != nil
+                    )
+                    let gapKind = ChatRowGrouping.gapKind(
+                        previous: previousGapInput,
+                        current: gapInput
+                    )
+                    previousGapInput = gapInput
                     rows.append(
                         nativeEntryRow(
                             entry,
@@ -3169,10 +3195,12 @@ struct ChatView: View {
                                 for: entry, in: thread
                             ),
                             composer: composer,
-                            styleKey: styleKey
+                            styleKey: styleKey,
+                            gapKind: gapKind
                         )
                     )
                 case .traceGroup(let entries):
+                    previousGapInput = nil
                     for entry in entries {
                         seenEntryIDs.insert(entry.id)
                     }
@@ -3340,7 +3368,8 @@ struct ChatView: View {
         optionsCard: OptionsCardHeightInput? = nil,
         vaultCards: [VaultCardHeightInput] = [],
         composer: ChatNativeRowHeightComposer,
-        styleKey: String
+        styleKey: String,
+        gapKind: ChatRowGapKind = .turn
     ) -> ChatNativeRow {
         let settledKey = streamSettleMap.rowKey(for: entry.id)
         let key = settledKey ?? "entry-\(entry.id.uuidString)"
@@ -3521,9 +3550,14 @@ struct ChatView: View {
         // 字面、非命中行恒 "-"，查询/命中集一变命
         // 中行戳变重建（着色增减的唯一失效路）
         let findHL = findHighlightQuery(for: entry.id)
+        // 间距档折入行描述戳（2026-12-02 组间距
+        // 包）：前距由邻行决定、不入量测键（高与距
+        // 无关）——只入描述戳，邻行增删致档位翻转
+        // 时本行描述重建、布局匣间距账随之对账
         let stamp = "\(memoKey)|\(feedHeight)"
             + "|\(highlighted ? "1" : "0")|\(styleKey)"
             + "|F:\(findHL ?? "-")|U:\(showUnconfirmed ? "1" : "0")"
+            + "|G:\(gapKind == .group ? "g" : "t")"
         // §374 影子记账（开关开时）：本行验证基入
         // 追踪器账——快照取本趟已验证的 Products
         // （本行只验证一次的穿线纪律不变）、环境
@@ -3571,6 +3605,11 @@ struct ChatView: View {
                 // 高顶替）标临界——布局提供者对将入
                 // 视口的临界行就地量测给确定高
                 heightIsProvisional: !feedIsExact,
+                // 同组小距覆盖（2026-12-02 组间距
+                // 包）：turn 档传 nil＝布局匣默认轮
+                // 间距，间距值单源在 OneDayMetrics
+                gapBefore: gapKind == .group
+                    ? OneDayMetrics.chatGroupGap : nil,
                 nativeProse: prosePayload,
                 makeContextMenuData: menuEnabled ? { actionSheetData(for: entry) } : nil,
                 contextMenuAlignsTrailing: entry.role == "user" && !AsyncDelegationCallbackParser.isSystemCallback(entry.content),

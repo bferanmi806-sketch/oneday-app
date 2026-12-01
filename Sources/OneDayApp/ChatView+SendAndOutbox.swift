@@ -2193,7 +2193,21 @@ extension ChatView {
             let current = streamAssembler.mergedFullText
             if output.count > current.count {
                 noteLiveOrder(.text)
-                streamAssembler.restore(sealed: [], current: output)
+                // 2026-12-02 同轮去重包：output 是整
+                // 轮累积全文——旧口径整段 restore 成
+                // 打开段会抹掉已封存段身份，下一道边
+                // 界封段晋级即产「前条全文＋续写」的
+                // 累积重复条目（用户截图实证）。改走
+                // 装配器累积快照对账：已封存段作前缀
+                // 剥离、只换打开段；对不上（分叉）则
+                // 本拍不喂、装配保持，真相由 trans-
+                // cript 逐行续屏收敛
+                if !streamAssembler.applyCumulativeSnapshot(output) {
+                    ChatDiagTrace.record(
+                        "累积快照与已封存段分叉，本拍拒收"
+                            + " sealed=\(streamAssembler.sealedSegments.count)"
+                    )
+                }
                 offerStreamPublish()
                 if activeRunApproval == nil,
                    activeRunClarify == nil {
@@ -2265,7 +2279,13 @@ extension ChatView {
                 offerStreamPublish()
             } else {
                 noteLiveOrder(.text)
-                streamAssembler.restore(sealed: [], current: joined)
+                // 2026-12-02 同轮去重包：单段支的
+                // joined 同是整轮累积口径——装配器
+                // 已有封存段时整段 restore 同犯抹身
+                // 份的病，改走累积快照对账（无封存
+                // 段时与 restore 同效）；分叉拒收、
+                // 保持本地装配
+                _ = streamAssembler.applyCumulativeSnapshot(joined)
                 offerStreamPublish()
             }
             if activeRunApproval == nil,

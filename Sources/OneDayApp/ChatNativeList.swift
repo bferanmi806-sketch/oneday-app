@@ -545,6 +545,14 @@ struct ChatNativeRow {
     /// 述（描述的戳含高值、量测台回填后经发布代
     /// 次以新描述重喂，两路同值）
     let heightIsProvisional: Bool
+    /// 本行与紧邻上一行之间的间距覆盖（2026-12-02
+    /// 同轮组间距包）：nil＝用布局匣默认行距（轮间
+    /// 距，rowSpacing 喂入口径）；非 nil＝同轮同组
+    /// 小距（Core ChatRowGrouping 判定、ChatView 组
+    /// 装行序时逐行定档）。只活在布局层——不进行
+    /// 高（量测不含距）、不进 cell 呈现，布局匣按
+    /// 行键收账、两构造同读（见 gapBeforeByKey）
+    let gapBefore: CGFloat?
     /// 纯 UIKit 原生散文快路径载荷（非 nil 时 ChatNativeHostingCell
     /// 走纯 UIKit 渲染，零 UIHostingController / SwiftUI 拆建开销）
     let nativeProse: ChatNativeProsePayload?
@@ -559,6 +567,7 @@ struct ChatNativeRow {
         height: CGFloat = ChatNativeRowHeightComposer
             .fallbackHeight,
         heightIsProvisional: Bool = false,
+        gapBefore: CGFloat? = nil,
         nativeProse: ChatNativeProsePayload? = nil,
         makeContextMenuData: (() -> ChatRowActionSheetData)? = nil,
         contextMenuAlignsTrailing: Bool = false,
@@ -569,6 +578,7 @@ struct ChatNativeRow {
         self.revision = revision
         self.height = height
         self.heightIsProvisional = heightIsProvisional
+        self.gapBefore = gapBefore
         self.nativeProse = nativeProse
         self.makeContextMenuData = makeContextMenuData
         self.contextMenuAlignsTrailing = contextMenuAlignsTrailing
@@ -627,6 +637,23 @@ private final class ChatNativeLayoutBox {
     var topPadding: CGFloat = 16
     var bottomPadding: CGFloat = 8
     var rowSpacing: CGFloat = 24
+    /// 逐行前距账（2026-12-02 同轮组间距包）：行键
+    /// →本行与紧邻上一行的间距（只收同组小距覆盖；
+    /// 缺席＝rowSpacing 轮间距）。喂入侧每趟按行描
+    /// 述整表重建（syncGapLedger），与高度账同纪律
+    /// 按键存取；两布局构造同读 gapBefore(at:)——
+    /// 间距单源在此，不许构造侧各算一份
+    var gapBeforeByKey: [String: CGFloat] = [:]
+
+    /// 第 index 行（0 基）与上一行的间距：首行无
+    /// 前距回 0（顶距由 topPadding 承担）；余行读
+    /// 逐行账、缺席回默认行距
+    func gapBefore(at index: Int) -> CGFloat {
+        guard index > 0, index < rowOrder.count
+        else { return 0 }
+        return gapBeforeByKey[rowOrder[index]]
+            ?? rowSpacing
+    }
     /// §325：未物化区滚动几何的固定占位高——只此
     /// 一个常量、不再由行估算聚合派生（产物层估
     /// 算管线退役）。§329 后只余布局提供者越界
@@ -1792,8 +1819,14 @@ final class ChatRootViewController: UIViewController,
         section.contentInsets = NSDirectionalEdgeInsets(
             top: sectionIndex == 0 ? box.topPadding : 0,
             leading: box.horizontalPadding,
+            // 间距逐行账（2026-12-02 组间距包）：
+            // 本 section 底 inset 承「本行与下一行」
+            // 之距＝下一行的前距（同组小距/轮间距
+            // 由 gapBefore(at:) 单源定档）；末行回
+            // 底 padding。与单 section 构造逐值等价
             bottom: sectionIndex >= rowCount - 1
-                ? box.bottomPadding : box.rowSpacing,
+                ? box.bottomPadding
+                : box.gapBefore(at: sectionIndex + 1),
             trailing: box.horizontalPadding
         )
         return section
@@ -1804,11 +1837,14 @@ final class ChatRootViewController: UIViewController,
     /// ——单列、逐行确定高）：全体行同属 sec-
     /// tion 0，根组＝纵向组、逐行一 item（item
     /// 高＝.absolute(该行回喂高)），行距由
-    /// 根组 interItemSpacing 承担、顶/底/左右
-    /// inset 由 section contentInsets 承担，总
-    /// 几何与逐行 section 构造逐值等价（顶 top-
-    /// Padding＋Σ高＋rowSpacing×(n−1)＋底 bot-
-    /// tomPadding；H1 间距单源不变）。根组高取
+    /// 逐 item edgeSpacing.top 承逐行前距
+    /// （2026-12-02 组间距包：代旧根组统一
+    /// interItemSpacing——同组小距/轮间距两档
+    /// 靠逐行账、单源在布局匣 gapBefore(at:)）、
+    /// 顶/底/左右 inset 由 section content-
+    /// Insets 承担，总几何与逐行 section 构造
+    /// 逐值等价（顶 topPadding＋Σ高＋Σ前距＋
+    /// 底 bottomPadding；H1 间距单源不变）。根组高取
     /// 确值口径（步骤 0 探针 B 的 B1 档）：由同
     /// 一高度账求和得出——全链零估算，§329「按
     /// 构造拆除修正源」在根组一级同守（B2 粗估
@@ -1860,16 +1896,29 @@ final class ChatRootViewController: UIViewController,
                 widthDimension: .fractionalWidth(1),
                 heightDimension: .absolute(height)
             )
-            subitems.append(
-                NSCollectionLayoutItem(
-                    layoutSize: itemSize
-                )
+            let item = NSCollectionLayoutItem(
+                layoutSize: itemSize
             )
+            // 间距逐行账（2026-12-02 组间距包）：
+            // 组内统一 interItemSpacing 表达不了逐
+            // 行两档——改由逐 item 的 edgeSpacing
+            // .top 承本行前距（同组小距/轮间距由
+            // gapBefore(at:) 单源定档），根组不再
+            // 设 interItemSpacing；总高＝Σ高＋Σ前
+            // 距，与逐行 section 构造逐值等价
+            if index > 0 {
+                item.edgeSpacing =
+                    NSCollectionLayoutEdgeSpacing(
+                        leading: nil,
+                        top: .fixed(
+                            box.gapBefore(at: index)
+                        ),
+                        trailing: nil, bottom: nil
+                    )
+                contentHeight += box.gapBefore(at: index)
+            }
+            subitems.append(item)
             contentHeight += height
-        }
-        if rowCount > 1 {
-            contentHeight += box.rowSpacing
-                * CGFloat(rowCount - 1)
         }
         let rootSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1),
@@ -1878,11 +1927,6 @@ final class ChatRootViewController: UIViewController,
         let root = NSCollectionLayoutGroup.vertical(
             layoutSize: rootSize, subitems: subitems
         )
-        if rowCount > 1 {
-            root.interItemSpacing = .fixed(
-                box.rowSpacing
-            )
-        }
         let section = NSCollectionLayoutSection(
             group: root
         )
@@ -3142,6 +3186,31 @@ final class ChatRootViewController: UIViewController,
         return true
     }
 
+    /// 间距账整表落写（2026-12-02 组间距包，整笔
+    /// 路与增量路共用）：逐行前距只认行描述的
+    /// gapBefore 覆盖（同组小距），缺席不入账＝布
+    /// 局读口回默认轮间距。整表重建而非增量维护：
+    /// 一行的前距由其**前一行**决定，邻行增删会
+    /// 改本行前距而本行不在变更集内——增量维护
+    /// 必漏，整表对账才不留陈账（行数千级、字典
+    /// 写成本可忽略）。账变即几何变：同高度账口
+    /// 径记失效、归落定拍施工
+    private func writeGapLedgerFull(
+        rows newRows: [ChatNativeRow]
+    ) {
+        var ledger: [String: CGFloat] = [:]
+        for row in newRows {
+            if let gap = row.gapBefore {
+                ledger[row.key] = gap
+            }
+        }
+        guard ledger != layoutBox.gapBeforeByKey
+        else { return }
+        layoutBox.gapBeforeByKey = ledger
+        rememberPositionBeforeHeightChange()
+        pendingLayoutInvalidation = true
+    }
+
     /// 高度账整笔落写（§374.3，applyNow 与重建
     /// 路共用）：按键建账＋行序换现值；失效判据
     /// 只认高谱——临界标记变而高未变不单独触发
@@ -3168,6 +3237,7 @@ final class ChatRootViewController: UIViewController,
             layoutBox.orderedHeights != mergedHeights
         layoutBox.heightByKey = ledger
         layoutBox.rowOrder = newRows.map(\.key)
+        writeGapLedgerFull(rows: newRows)
         if heightsChanged {
             rememberPositionBeforeHeightChange()
             pendingLayoutInvalidation = true
@@ -3682,6 +3752,11 @@ final class ChatRootViewController: UIViewController,
             }
         }
         rows = newRows
+        // 间距账整表对账（2026-12-02 组间距包）：
+        // 增量路同走整表落写——邻行增删改的是不在
+        // 变更集内的行之前距，逐键维护必漏（见
+        // writeGapLedgerFull 注）
+        writeGapLedgerFull(rows: newRows)
         // 快照增量编辑（两构造分流）：单 sec-
         // tion 构造＝条目级编辑（删条目→锚定插
         // 条目→重构）；逐行 section 构造＝sec-

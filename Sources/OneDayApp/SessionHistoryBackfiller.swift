@@ -114,7 +114,8 @@ enum SessionHistoryInserter {
 
     /// 存量收敛（收敛包，2026-11-24）：修复前落盘的
     /// 线格式原文行在下一次回补时就地治，不等新数据
-    /// 触发。两步：
+    /// 触发。三步（③为 2026-12-02 同轮去重包增补：
+    /// 累积快照链收敛，判定见函数尾）：
     /// ①原地规范化：user 行、无引用槽位、正文能拆出
     /// 引用块的（修复前回补落的原文行），就地拆回
     /// （干净正文＋引用槽位）；单行无孪生也治——换
@@ -216,6 +217,65 @@ enum SessionHistoryInserter {
                 if keeper.reactions.isEmpty,
                    !duplicate.reactions.isEmpty {
                     keeper.applyReactions(duplicate.reactions)
+                }
+                context.delete(duplicate)
+                removed += 1
+            }
+        }
+        // ③ 累积快照链收敛（2026-12-02 同轮去重
+        // 包）：修复前流式期状态口累积快照逐拍晋
+        // 级落盘的「前条全文＋续写」条目对——指纹
+        // 不等、②收不了。判定单源在 Core Cumula-
+        // tiveEntryConverger（身份优先：已钉桩永
+        // 不删；未钉桩靠前缀链＋同轮＋相邻三条件
+        // 兜底），本处只喂事实（按 sortedEntries
+        // 同序：行号优先、次 createdAt）并执行删
+        // 除。被删条目的反应/思考若留存者缺，转
+        // 移给其后最近的留存助手条目（与②的转移
+        // 纪律同向：镜像不拼凑、缺者才接）
+        let ordered = entries.sorted { a, b in
+            switch (a.serverRowID, b.serverRowID) {
+            case let (x?, y?):
+                if x != y { return x < y }
+                return a.createdAt < b.createdAt
+            default:
+                return a.createdAt < b.createdAt
+            }
+        }
+        let facts = ordered.map { entry in
+            ConvergeEntryFact(
+                role: entry.role,
+                content: entry.content,
+                isPinned: entry.serverRowID != nil,
+                isAnchored: entry.isSystemAnchored,
+                hasToolCard: entry.toolCard != nil
+            )
+        }
+        let doomed = CumulativeEntryConverger
+            .indicesToDelete(facts)
+        if !doomed.isEmpty {
+            let doomedSet = Set(
+                doomed.map { ordered[$0].id }
+            )
+            for index in doomed.sorted() {
+                let duplicate = ordered[index]
+                let survivor = ordered[(index + 1)...]
+                    .first {
+                        $0.role == "assistant"
+                            && !doomedSet.contains($0.id)
+                    }
+                if let survivor {
+                    if survivor.reactions.isEmpty,
+                       !duplicate.reactions.isEmpty {
+                        survivor.applyReactions(
+                            duplicate.reactions
+                        )
+                    }
+                    if survivor.reasoning == nil,
+                       let reasoning = duplicate.reasoning,
+                       !reasoning.isEmpty {
+                        survivor.reasoning = reasoning
+                    }
                 }
                 context.delete(duplicate)
                 removed += 1
