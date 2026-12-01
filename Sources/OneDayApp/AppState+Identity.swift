@@ -363,6 +363,20 @@ extension AppState {
         previousName: String, replacedTitle: Bool
     ) async {}
 
+    /// 身份写穿失败的诊断留痕短码：只记错误类别、不
+    /// 嵌原文（§232 安全门同口径），供事后定案改名/
+    /// 换头像为何没推上服务端
+    private func identityPushFailureTag(_ error: Error) -> String {
+        guard let bridgeError = error as? IdentityBridgeError
+        else { return "other" }
+        switch bridgeError {
+        case .noKey: return "noKey"
+        case .unauthorized: return "unauthorized"
+        case .bridgeMissing: return "bridgeMissing"
+        case .failed: return "failed"
+        }
+    }
+
     /// 改名校验人话（与桥 _validate_new_name 的
     /// 拒绝文案同义，编辑器经 identityWriteErrorText 呈现）
     private static func agentNameWriteMessage(
@@ -385,9 +399,12 @@ extension AppState {
     // MARK: - 身份写穿（§253：App 改名/换头像直达服务端单真值）
     //
     // 写口共用口径：成功后以服务端回读/仓指针整份
-    // 替换缓存——App 不留第二真值。失败原样抛回编辑
-    // 器呈现（IdentityBridgeError 文案已过 §232 安全
-    // 门）。演示模式无真服务端：只动缓存演示、不发网
+    // 替换缓存——App 不留第二真值。本机同步校验失败
+    // 原样抛回编辑器呈现（IdentityBridgeError 文案
+    // 已过 §232 安全门）；后台写穿失败不回滚本机、
+    // 置待推标记＋诊断留痕，本机值作待推真源待刷新
+    // 链先推后读收口（2026-12-02，审计 8a）。演示
+    // 模式无真服务端：只动缓存演示、不发网
     // 络（与演示数据同性子）。改名面 §383 包一修订：
     // 改名走 Dashboard 直连写（校验与标题行手术在
     // Core、与桥规则同口径；留痕经桥 POST /traces
@@ -398,9 +415,13 @@ extension AppState {
     /// 回编辑器；合口径则本机先落名即完成，直连写＋
     /// 回读整链移出用户等待路径（原先编辑器要等档案
     /// 读→SOUL 读→SOUL 写→双源回读约 8 趟顺序往返
-    /// 才关页）。后台链内次序不变：写成后以服务端回
-    /// 读整份替换缓存；失败静默，本机名不回滚（后续
-    /// 身份刷新触发点仍会再对账）。
+    /// 才关页）。后台链内次序不变：写成且回读与刚写
+    /// 名一致才整份替换缓存落定；写失败/回读缺失/回
+    /// 读不一致一律置待推标记＋诊断留痕（2026-12-02
+    /// 接通，审计 8a）——本机名不回滚且自此为待推真
+    /// 源，后续身份刷新触发点走 adopt 先推后读收口，
+    /// 不许再被服务端旧值整份盖回（旧口径失败纯静默
+    /// 无标记，改名会悄悄变回去）。
     func renameAgent(to newName: String) async throws {
         if isDemo {
             agentProfileStore.applyName(newName, serverUpdatedAt: nil)
@@ -418,15 +439,28 @@ extension AppState {
         Task {
             do {
                 try await writeAgentNameDirect(validated)
-                if let fetched = await fetchResolvedIdentityName() {
-                    agentProfileStore.applyName(
-                        fetched.name,
-                        serverUpdatedAt: fetched.updatedAt
-                    )
-                }
             } catch {
-                // 直连写失败静默：本机名已生效，不回滚
+                agentProfileStore.markNamePushPending()
+                ChatDiagTrace.record(
+                    "identity-name-push-failed: "
+                        + identityPushFailureTag(error)
+                )
                 return
+            }
+            if let fetched = await fetchResolvedIdentityName(),
+               fetched.name == validated {
+                // 整链落定：顺手清掉历史待推（本次写穿
+                // 已把现行名推上并回读核实）
+                agentProfileStore.markNamePushed()
+                agentProfileStore.applyName(
+                    fetched.name,
+                    serverUpdatedAt: fetched.updatedAt
+                )
+            } else {
+                agentProfileStore.markNamePushPending()
+                ChatDiagTrace.record(
+                    "identity-name-readback-unverified"
+                )
             }
         }
     }
@@ -437,8 +471,11 @@ extension AppState {
     /// 读/写各含两趟工作区根解析＋一趟文件请求、再加
     /// 强制同步回读一轮）才熄「正在保存…」。现后台静
     /// 默跟进，链内次序与口径不变；失败不回滚本机、
-    /// 不再向编辑器抛网络类错误（后续同步触发点仍以
-    /// 仓指针再对账，与原语义一致）。
+    /// 不再向编辑器抛网络类错误，但置待推标记＋诊断
+    /// 留痕（2026-12-02 接通，审计 8a）——本机选择自
+    /// 此为待推真源，后续同步触发点 AgentAvatarSync
+    /// 先推后读、不被仓旧指针盖回（旧口径失败纯静默
+    /// 无标记，换头像会悄悄变回去）。
     func selectAvatarPreset(id: String) async throws {
         let resolved = AgentAvatarPreset.resolve(id: id).id
         agentProfileStore.applyAvatarFromSync(
@@ -456,7 +493,11 @@ extension AppState {
                 )
                 await syncAgentAvatarFromBridge(force: true)
             } catch {
-                // 写穿失败静默：本机已改好，不回滚
+                agentProfileStore.markAvatarPushPending()
+                ChatDiagTrace.record(
+                    "identity-avatar-preset-push-failed: "
+                        + identityPushFailureTag(error)
+                )
                 return
             }
         }
@@ -469,8 +510,12 @@ extension AppState {
     /// id 与仓内 id 不一致还会把刚传上去的图整张下
     /// 载回来）才熄「正在保存…」。现后台静默跟进，
     /// 链内次序与口径不变；失败不回滚本机、不再向
-    /// 编辑器抛网络类错误。图片读不了仍是本机同步
-    /// 校验、当场抛回编辑器。
+    /// 编辑器抛网络类错误，但置待推标记＋诊断留痕
+    /// （2026-12-02 接通，审计 8a）——本机图自此为待
+    /// 推真源（图字节已落盘缓存，待推重推取
+    /// cachedAvatarImageData），后续同步触发点先推
+    /// 后读、不被仓旧指针盖回。图片读不了仍是本机
+    /// 同步校验、当场抛回编辑器。
     func setCustomAvatar(imageData: Data) async throws {
         guard let jpeg = AgentProfileStore.preparedAvatarJPEG(
             from: imageData
@@ -494,7 +539,11 @@ extension AppState {
                 )
                 await syncAgentAvatarFromBridge(force: true)
             } catch {
-                // 写穿失败静默：本机已改好，不回滚
+                agentProfileStore.markAvatarPushPending()
+                ChatDiagTrace.record(
+                    "identity-avatar-image-push-failed: "
+                        + identityPushFailureTag(error)
+                )
                 return
             }
         }

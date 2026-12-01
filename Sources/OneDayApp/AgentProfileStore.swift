@@ -236,6 +236,19 @@ final class AgentProfileStore {
         )
     }
 
+    /// 后台写穿失败置待推（AppState 改名写链的失败口
+    /// 调用，2026-12-02 接通）：本机名自此为待推真
+    /// 源——刷新链（adoptFetchedIdentityName）先推后
+    /// 读、推失败不许以服务端旧值盖回；推成由刷新链
+    /// 或写链回读核实后 markNamePushed 清标
+    func markNamePushPending() {
+        guard !namePushPending else { return }
+        namePushPending = true
+        UserDefaults.standard.set(
+            true, forKey: Keys.namePushPending
+        )
+    }
+
     private func persistName() {
         let defaults = UserDefaults.standard
         if let nameCache,
@@ -307,6 +320,19 @@ final class AgentProfileStore {
         avatarPushPending = false
         UserDefaults.standard.set(
             false, forKey: Keys.avatarPushPending
+        )
+    }
+
+    /// 后台写穿失败置待推（AppState 换头像两口的失败
+    /// 口调用，2026-12-02 接通）：本机选择自此为待推
+    /// 真源——同步链（AgentAvatarSync）先推后读、推
+    /// 失败保留缓存原样不被仓旧指针盖回；推成由同步
+    /// 链 markAvatarPushed 清标
+    func markAvatarPushPending() {
+        guard !avatarPushPending else { return }
+        avatarPushPending = true
+        UserDefaults.standard.set(
+            true, forKey: Keys.avatarPushPending
         )
     }
 
