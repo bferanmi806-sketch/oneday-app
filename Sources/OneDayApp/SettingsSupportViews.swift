@@ -190,8 +190,20 @@ struct HelpView: View {
         }
     }
 
+    /// 未确认的状态变化（留底未读标记派生，与记录
+    /// 节红点同源）：横幅只由此驱动，用户确认后同消
+    private var unseenStatusChanges: [FeedbackStatusSync.Change] {
+        feedbackHistory.filter(\.hasUnseenStatusChange).map {
+            FeedbackStatusSync.Change(
+                ticketID: $0.ticketID, newStatus: $0.lastStatus
+            )
+        }
+    }
+
     var body: some View {
         List {
+            statusChangeBannerSection
+
             feedbackPrimarySection
 
             if !feedbackHistory.isEmpty {
@@ -212,6 +224,76 @@ struct HelpView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             feedbackHistory = FeedbackHistoryStore.load()
+        }
+        .task {
+            // 页面出现即刷新未关闭工单状态（2026-12-02
+            // 闭环最小版）：对账在 FeedbackStatusSync，
+            // 有推进才落盘；404/离线保持留底状态兜底
+            let outcome = await FeedbackStatusService.refresh(
+                entries: FeedbackHistoryStore.load()
+            )
+            feedbackHistory = outcome.entries
+        }
+    }
+
+    /// 状态变化横幅（降级送达面，2026-12-02 闭环最
+    /// 小版）：通知条目全由服务端简报下发、本机存档
+    /// 只留存桥条目、无本地落条入口（OverviewBridge-
+    /// Store.absorbIntoArchive 只吸收服务端条目），
+    /// 故不造平行通知系统——状态推进在此页顶横幅＋
+    /// 记录节红点送达，用户点「知道了」确认后同消
+    @ViewBuilder
+    private var statusChangeBannerSection: some View {
+        if !unseenStatusChanges.isEmpty {
+            Section {
+                ForEach(unseenStatusChanges, id: \.ticketID) { change in
+                    HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(
+                            symbol: change.newStatus == .fixed
+                                ? "checkmark.circle" : "archivebox"
+                        )
+                        .padding(.top, 2)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(change.newStatus == .fixed ? "反馈已修复" : "反馈已关闭")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text("\(change.ticketID) · \(change.newStatus.changeMessage)")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 4)
+                }
+                Button {
+                    acknowledgeStatusChanges()
+                } label: {
+                    Text("知道了")
+                        .font(.footnote.weight(.semibold))
+                }
+            } header: {
+                supportHeader("反馈状态更新")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+        }
+    }
+
+    private func acknowledgeStatusChanges() {
+        let acknowledged = FeedbackStatusSync.acknowledge(
+            entries: feedbackHistory
+        )
+        feedbackHistory = acknowledged
+        FeedbackHistoryStore.save(acknowledged)
+    }
+
+    private func statusBadgeColor(
+        _ status: FeedbackTicketStatus
+    ) -> Color {
+        switch status {
+        case .received: return Palette.inkSecondary
+        case .fixed: return Palette.successText
+        case .closed: return Palette.inkMuted
         }
     }
 
@@ -274,6 +356,12 @@ struct HelpView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Palette.fillTertiary, in: Capsule())
+                            Text(item.lastStatus.displayName)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(statusBadgeColor(item.lastStatus))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Palette.fillTertiary, in: Capsule())
                             Spacer(minLength: 0)
                             Text(item.submittedAt, style: .relative)
                                 .font(.caption2)
@@ -288,7 +376,19 @@ struct HelpView: View {
                 .padding(.vertical, 6)
             }
         } header: {
-            supportHeader("最近提交记录")
+            HStack(spacing: 6) {
+                supportHeader("最近提交记录")
+                if !unseenStatusChanges.isEmpty {
+                    Circle()
+                        .fill(Palette.danger)
+                        .frame(width: 7, height: 7)
+                    Text("\(unseenStatusChanges.count) 条状态更新")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.danger)
+                        .textCase(nil)
+                }
+                Spacer(minLength: 0)
+            }
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
