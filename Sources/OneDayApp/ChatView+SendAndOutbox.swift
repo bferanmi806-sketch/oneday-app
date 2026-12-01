@@ -2773,6 +2773,21 @@ extension ChatView {
                     }
                     activeRunApproval = nil
                 }
+                // 审批卡在屏对账（2026-12-02）：正式卡同样
+                // 要对账——回执丢失那回服务端其实已批准执
+                // 行、run 已越过等待态时，卡对应的 prompt
+                // 已不在 pending，自动退卡，不许僵尸卡滞
+                // 留屏上。快照无身份证据（判定 nil）不动卡
+                if let card = activeRunApproval,
+                   ApprovalReceiptReconcile.promptStillPending(
+                       promptRequestID: card.requestID,
+                       promptGeneration: card.executionGeneration,
+                       status: value
+                   ) == false {
+                    appState.clearHubLiveToolApproval(requestID: card.requestID)
+                    activeRunApproval = nil
+                    ChatDiagTrace.record("run_approval_card_retired_by_status: \(card.requestID)")
+                }
                 // 客户端工具恢复（照审批兜底同位）：重
                 // 进聊天时 run 若挂在 waiting_for_
                 // client_tool、events 缓冲又没重放
@@ -3768,6 +3783,20 @@ extension ChatView {
         }
     }
 
+    /// 审批回执提交的四种收尾（2026-12-02 对账口径）：
+    /// sent＝POST 明确成功；deliveredAfterReconcile＝
+    /// POST 回执丢失/报错，但对账实证服务端已无此
+    /// prompt（已记录并执行）——与 sent 同路收尾，
+    /// 不许再弹假失败；stillPending＝对账实证 prompt
+    /// 仍挂起，留卡重试；unconfirmed＝对账也查不到，
+    /// 留卡但文案明示未确认送达
+    private enum ApprovalSubmitOutcome {
+        case sent
+        case deliveredAfterReconcile
+        case stillPending(originalError: Error)
+        case unconfirmed(originalError: Error)
+    }
+
     /// 响应运行中等待审批的工具请求（POST /v1/runs/{id}/approval）
     func respondActiveRunApproval(
         runID: String, prompt: RunApprovalPrompt, choice: String
@@ -3780,21 +3809,27 @@ extension ChatView {
             requestID: prompt.requestID, decidedChoice: choice
         )
         Task {
-            do {
-                try await submitRunApprovalWithFallbacks(
-                    config: config,
-                    apiKey: apiKey,
-                    runID: runID,
-                    prompt: prompt,
-                    primaryChoice: choice
-                )
+            let outcome = await submitRunApprovalWithReconcile(
+                config: config,
+                apiKey: apiKey,
+                runID: runID,
+                prompt: prompt,
+                primaryChoice: choice
+            )
+            switch outcome {
+            case .sent, .deliveredAfterReconcile:
                 let label = choice == "deny" ? "已拒绝此操作" : "已批准继续执行"
                 showNotice(L10n.string(label), tier: .brief)
-            } catch {
+            case .stillPending(let originalError):
                 activeRunApproval = prompt
                 publishHubLiveToolApproval(prompt)
-                ChatDiagTrace.record("run_approval_failed: \(error.localizedDescription)")
+                ChatDiagTrace.record("run_approval_failed: \(originalError.localizedDescription)")
                 showNotice(L10n.string("审批响应发送失败，请重试"), tier: .brief)
+            case .unconfirmed(let originalError):
+                activeRunApproval = prompt
+                publishHubLiveToolApproval(prompt)
+                ChatDiagTrace.record("run_approval_unconfirmed: \(originalError.localizedDescription)")
+                showNotice(L10n.string("网络异常，未确认是否送达，请重试"), tier: .brief)
             }
         }
     }
@@ -3809,21 +3844,84 @@ extension ChatView {
         )
     }
 
-    private func submitRunApprovalWithFallbacks(
+    /// 审批回执提交＋失败对账（2026-12-02）：POST 失
+    /// 败不直接判失败——回执可能已在回程丢失而服务
+    /// 端已执行（用户真机实遇）。先看错误本身是否已
+    /// 证明 prompt 了结（approval_not_pending 等），
+    /// 否则查一次 run 状态按 ApprovalReceiptReconcile
+    /// 判定：已无此 prompt → 已送达收尾；仍 pending
+    /// → 真失败留卡；状态也查不到 → 未确认留卡
+    private func submitRunApprovalWithReconcile(
         config: ServerConfig,
         apiKey: String,
         runID: String,
         prompt: RunApprovalPrompt,
         primaryChoice: String
-    ) async throws {
+    ) async -> ApprovalSubmitOutcome {
         let effectiveRequestID = prompt.requestID.hasPrefix("fallback:")
             ? nil
             : prompt.requestID
-        let status = try? await appState.client.runStatus(
+        let preStatus = try? await appState.client.runStatus(
             config: config, apiKey: apiKey, runID: runID
         )
-        let requestID = effectiveRequestID ?? status?.approvalRequestID
-        let generation = prompt.executionGeneration ?? status?.approvalExecutionGeneration
+        let requestID = effectiveRequestID ?? preStatus?.approvalRequestID
+        let generation = prompt.executionGeneration ?? preStatus?.approvalExecutionGeneration
+        do {
+            try await postRunApprovalWithFallbacks(
+                config: config,
+                apiKey: apiKey,
+                runID: runID,
+                requestID: requestID,
+                generation: generation,
+                primaryChoice: primaryChoice
+            )
+            return .sent
+        } catch {
+            // 重试时服务端回「prompt 已不存在/已解
+            // 决」类错误：不是失败，是第一回已送达
+            if ApprovalReceiptReconcile.errorProvesResolved(error) {
+                ChatDiagTrace.record("run_approval_reconciled_by_error: \(error.localizedDescription)")
+                return .deliveredAfterReconcile
+            }
+            let lookup: ApprovalReceiptReconcile.StatusLookup
+            do {
+                if let fresh = try await appState.client.runStatus(
+                    config: config, apiKey: apiKey, runID: runID
+                ) {
+                    lookup = .some(fresh)
+                } else {
+                    lookup = .runGone
+                }
+            } catch {
+                lookup = .queryFailed
+            }
+            switch ApprovalReceiptReconcile.verdictAfterSendFailure(
+                promptRequestID: requestID,
+                promptGeneration: generation,
+                lookup: lookup
+            ) {
+            case .delivered:
+                ChatDiagTrace.record("run_approval_reconciled_by_status: \(error.localizedDescription)")
+                return .deliveredAfterReconcile
+            case .stillPending:
+                return .stillPending(originalError: error)
+            case .unconfirmed:
+                return .unconfirmed(originalError: error)
+            }
+        }
+    }
+
+    /// 审批回执 POST 本体（choice 候选回退口径不
+    /// 变：仅 400 换候选词重试，其余错误直接抛给上
+    /// 层对账）
+    private func postRunApprovalWithFallbacks(
+        config: ServerConfig,
+        apiKey: String,
+        runID: String,
+        requestID: String?,
+        generation: Int?,
+        primaryChoice: String
+    ) async throws {
         let choices = approvalChoiceCandidates(for: primaryChoice)
         var lastError: Error?
         for candidate in choices {
