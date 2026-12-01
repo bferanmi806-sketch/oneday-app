@@ -20,5 +20,6 @@ xcuserdata/
 # 日志与临时打包产物
 *.log
 *.ipa
+!releases/*.ipa
 *.bundle
 *.xcresult
