@@ -57,7 +57,9 @@ let project = Project(
                 "CFBundleShortVersionString": "1.0.2",
                 "CFBundleVersion": "293",
                 "ITSAppUsesNonExemptEncryption": false,
-                "OneDayFeedbackEndpointURL": "https://oneday-feedback-worker.sdwxgzh.workers.dev",
+                // 2026-12-02：反馈端点改走自有域名（inkroot.cn 在 Cloudflare，
+                // 自定义域直绑同一 Worker），改善国内可达性；提交与状态查询同源。
+                "OneDayFeedbackEndpointURL": "https://feedback.inkroot.cn",
                 "OneDayFeedbackEmail": "inkroot001@gmail.com",
                 // 实时活动（总表 163，DESIGN §385.3）：
                 // App 内发起的聊天运行进行态上锁屏/灵

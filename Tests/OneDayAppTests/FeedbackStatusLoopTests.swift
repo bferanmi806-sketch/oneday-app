@@ -159,4 +159,26 @@ final class FeedbackStatusLoopTests: XCTestCase {
         XCTAssertTrue(service.contains("\"feedback/status\"") || service.contains("feedback/status"))
         XCTAssertTrue(service.contains("appendingPathComponent(\"feedback/status\")"))
     }
+
+    /// 2026-12-02 改钉：反馈端点由 workers.dev 改走自有域名
+    /// feedback.inkroot.cn（用户亲批，改善国内可达性）。
+    /// 端点单源在 Project.swift 的 OneDayFeedbackEndpointURL，
+    /// 提交与状态查询都经 FeedbackEndpointConfig 同源派生，
+    /// 钉住域名防回漂到 workers.dev。
+    func testFeedbackEndpointUsesOwnDomain() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let project = try String(
+            contentsOf: root.appendingPathComponent("Project.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(project.contains(
+            "\"OneDayFeedbackEndpointURL\": \"https://feedback.inkroot.cn\""
+        ))
+        XCTAssertFalse(project.contains(
+            "\"OneDayFeedbackEndpointURL\": \"https://oneday-feedback-worker.sdwxgzh.workers.dev\""
+        ))
+    }
 }
