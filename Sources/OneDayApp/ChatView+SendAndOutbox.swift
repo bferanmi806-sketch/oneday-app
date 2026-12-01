@@ -3778,49 +3778,16 @@ extension ChatView {
     /// 程 await 挂起、不阻塞 UI），为的是仍在跑时
     /// 能经 showNotice 唯一口更正文案
     func requestBestEffortStopRun(runID: String?) {
-        guard let runID,
-              let config = appState.config,
-              let apiKey = appState.apiKey else { return }
-        let client = appState.client
-        Task {
-            for attempt in 1...ClientRunHangPolicy.stopRetryCount {
-                do {
-                    try await client.stopRun(
-                        config: config, apiKey: apiKey, runID: runID
-                    )
-                    return
-                } catch {
-                    if attempt < ClientRunHangPolicy.stopRetryCount {
-                        try? await Task.sleep(
-                            for: .seconds(ClientRunHangPolicy.stopRetryDelaySeconds)
-                        )
-                    }
-                }
-            }
-            let lookup = await fetchRunStatusLookup(
-                config: config, apiKey: apiKey, runID: runID
-            )
-            switch RunControlReceiptReconcile.stopVerdict(
-                lookup: lookup
-            ) {
-            case .confirmedStopped:
-                ChatDiagTrace.record(
-                    "run_stop_reconciled_stopped: \(runID)"
-                )
-            case .unconfirmed:
-                ChatDiagTrace.record(
-                    "run_stop_unconfirmed: \(runID)"
-                )
-            case .stillActive:
-                ChatDiagTrace.record(
-                    "run_stop_not_landed: \(runID)"
-                )
+        ChatSyncEngine.requestBestEffortStopRun(
+            appState: appState,
+            runID: runID,
+            onStillActive: {
                 showNotice(
                     L10n.string("未能停止，任务仍在生成"),
                     tier: .brief
                 )
             }
-        }
+        )
     }
 
     /// 向正在执行的 run 注入纠偏指令（POST /v1/runs/{id}/steer）
@@ -3957,26 +3924,10 @@ extension ChatView {
         apiKey: String,
         runID: String
     ) async -> RunControlReceiptReconcile.StatusLookup {
-        do {
-            if let fresh = try await appState.client.runStatus(
-                config: config, apiKey: apiKey, runID: runID
-            ) {
-                return .some(fresh)
-            }
-            return .runGone
-        } catch {
-            return .queryFailed
-        }
+        await ChatSyncEngine.fetchRunStatusLookup(appState: appState, runID: runID)
     }
 
-    /// run 控制面统一对账口（App 侧流程，2026-12
-    /// -02 收口）：判定实现唯一真源在 Core 的
-    /// RunControlReceiptReconcile，本口只负责流
-    /// 程——POST 本体由各面以闭包提供；失败先看
-    /// 错误码证明（终局码＝第一回已送达），否则查
-    /// 一次 run 状态交判定。traceTag 决定对账留
-    /// 痕前缀（run_approval/run_clarify），各面自
-    /// 己的失败/未确认留痕仍归各面
+    /// run 控制面统一对账口（委托至无头 ChatSyncEngine）
     private func submitRunControlWithReconcile(
         kind: RunControlPromptKind,
         traceTag: String,
@@ -3987,31 +3938,20 @@ extension ChatView {
         promptGeneration: Int?,
         post: () async throws -> Void
     ) async -> RunControlSendOutcome {
-        do {
-            try await post()
-            return .sent
-        } catch {
-            if RunControlReceiptReconcile.errorProvesResolved(error) {
-                ChatDiagTrace.record("\(traceTag)_reconciled_by_error: \(error.localizedDescription)")
-                return .deliveredAfterReconcile
-            }
-            let lookup = await fetchRunStatusLookup(
-                config: config, apiKey: apiKey, runID: runID
-            )
-            switch RunControlReceiptReconcile.verdictAfterSendFailure(
-                kind: kind,
-                promptRequestID: promptRequestID,
-                promptGeneration: promptGeneration,
-                lookup: lookup
-            ) {
-            case .delivered:
-                ChatDiagTrace.record("\(traceTag)_reconciled_by_status: \(error.localizedDescription)")
-                return .deliveredAfterReconcile
-            case .stillPending:
-                return .stillPending(originalError: error)
-            case .unconfirmed:
-                return .unconfirmed(originalError: error)
-            }
+        let outcome = await ChatSyncEngine.submitRunControlWithReconcile(
+            appState: appState,
+            kind: kind,
+            traceTag: traceTag,
+            runID: runID,
+            promptRequestID: promptRequestID,
+            promptGeneration: promptGeneration,
+            post: post
+        )
+        switch outcome {
+        case .sent: return .sent
+        case .deliveredAfterReconcile: return .deliveredAfterReconcile
+        case .stillPending(let err): return .stillPending(originalError: err)
+        case .unconfirmed(let err): return .unconfirmed(originalError: err)
         }
     }
 

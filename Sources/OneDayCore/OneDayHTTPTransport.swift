@@ -17,6 +17,7 @@ public final class OneDayHTTPTransport: Sendable {
 
     private let callbackState = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
     private let authRejectedState = OSAllocatedUnfairLock<(@Sendable (_ endpoint: String) -> Void)?>(initialState: nil)
+    private let diagnosticState = OSAllocatedUnfairLock<(@Sendable (_ line: String) -> Void)?>(initialState: nil)
     private static let logger = Logger(
         subsystem: "site.didichou.oneday",
         category: "network"
@@ -33,6 +34,12 @@ public final class OneDayHTTPTransport: Sendable {
     public var onGatewayAuthRejected: (@Sendable (_ endpoint: String) -> Void)? {
         get { authRejectedState.withLock { $0 } }
         set { authRejectedState.withLock { $0 = newValue } }
+    }
+
+    /// 端到端网络诊断回执（System 5: Observability）：非 2xx 与传输失败自动带 `rid=<X-Request-ID>` 上送诊断日志。
+    public var onNetworkDiagnostic: (@Sendable (_ line: String) -> Void)? {
+        get { diagnosticState.withLock { $0 } }
+        set { diagnosticState.withLock { $0 = newValue } }
     }
 
     public func notifyGatewayAuthRejected(endpoint: String) {
@@ -93,7 +100,9 @@ public final class OneDayHTTPTransport: Sendable {
             let (data, response) = try await activeSession.data(for: tracedRequest)
             guard let http = response as? HTTPURLResponse else {
                 OneDayTelemetry.endNetworkSpanFailed(span, errorDescription: "NonHTTPResponse")
-                Self.logger.error("HTTP non-response method=\(method, privacy: .public) path=\(path, privacy: .public) rid=\(requestID, privacy: .public)")
+                let diag = "HTTP non-response method=\(method) path=\(path) rid=\(requestID)"
+                Self.logger.error("\(diag, privacy: .public)")
+                diagnosticState.withLock { $0 }?(diag)
                 throw URLError(.badServerResponse)
             }
             let elapsed = startedAt.duration(to: .now)
@@ -101,9 +110,11 @@ public final class OneDayHTTPTransport: Sendable {
                 + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
             OneDayTelemetry.endNetworkSpan(span, statusCode: http.statusCode, durationMs: durationMs)
             if !(200...299).contains(http.statusCode) {
-                Self.logger.notice(
-                    "HTTP \(http.statusCode) \(method, privacy: .public) \(path, privacy: .public) \(durationMs)ms rid=\(requestID, privacy: .public)"
-                )
+                let diag = "HTTP \(http.statusCode) \(method) \(path) \(durationMs)ms rid=\(requestID)"
+                Self.logger.notice("\(diag, privacy: .public)")
+                if !(http.statusCode == 404 && path == "/api/hermes/update/receipt") {
+                    diagnosticState.withLock { $0 }?(diag)
+                }
             }
             if path != "/health" {
                 onTransportSuccess?()
@@ -111,9 +122,9 @@ public final class OneDayHTTPTransport: Sendable {
             return (data, http)
         } catch {
             OneDayTelemetry.endNetworkSpanFailed(span, errorDescription: String(describing: type(of: error)))
-            Self.logger.error(
-                "HTTP failed \(method, privacy: .public) \(path, privacy: .public) err=\(error.localizedDescription, privacy: .public) rid=\(requestID, privacy: .public)"
-            )
+            let diag = "HTTP failed \(method) \(path) err=\(error.localizedDescription) rid=\(requestID)"
+            Self.logger.error("\(diag, privacy: .public)")
+            diagnosticState.withLock { $0 }?(diag)
             throw error
         }
     }
@@ -413,4 +424,77 @@ public enum SyncState<Value: Sendable>: Sendable {
 @MainActor
 public protocol TenantResettable: AnyObject {
     func resetForServerSwitch()
+}
+
+// MARK: - 通用持久化幂等发件箱（System 4: DurableOutbox<Payload>）
+
+public struct DurableOutboxItem<Payload: Codable & Sendable>: Codable, Sendable {
+    public let id: String
+    public let payload: Payload
+    public let createdAt: TimeInterval
+    public var attempts: Int
+
+    public init(id: String, payload: Payload, createdAt: TimeInterval = Date().timeIntervalSince1970, attempts: Int = 0) {
+        self.id = id
+        self.payload = payload
+        self.createdAt = createdAt
+        self.attempts = attempts
+    }
+}
+
+/// 跨业务通用的服务器隔离持久化发件箱：
+/// 基于 `ScopedUserDefaults` + `OSAllocatedUnfairLock` 实现，支持幂等入箱、FIFO 出箱、容量封顶与切服自动清理。
+public final class DurableOutbox<Payload: Codable & Sendable>: @unchecked Sendable {
+    private let storageKey: String
+    private let capacity: Int
+    private let lock = OSAllocatedUnfairLock<Void>(initialState: ())
+
+    public init(storageKey: String, capacity: Int = 200) {
+        self.storageKey = storageKey
+        self.capacity = max(1, capacity)
+    }
+
+    @discardableResult
+    public func enqueue(id: String, payload: Payload) -> Bool {
+        lock.withLock { _ in
+            var items = loadAllUnlocked()
+            guard !items.contains(where: { $0.id == id }) else { return false }
+            items.append(DurableOutboxItem(id: id, payload: payload))
+            if items.count > capacity {
+                items.removeFirst(items.count - capacity)
+            }
+            saveAllUnlocked(items)
+            return true
+        }
+    }
+
+    public func pendingItems() -> [DurableOutboxItem<Payload>] {
+        lock.withLock { _ in loadAllUnlocked() }
+    }
+
+    public func remove(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        lock.withLock { _ in
+            saveAllUnlocked(loadAllUnlocked().filter { !ids.contains($0.id) })
+        }
+    }
+
+    public func clear() {
+        lock.withLock { _ in
+            ScopedUserDefaults.shared.removeObject(forKey: storageKey)
+        }
+    }
+
+    private func loadAllUnlocked() -> [DurableOutboxItem<Payload>] {
+        guard let data = ScopedUserDefaults.shared.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([DurableOutboxItem<Payload>].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    private func saveAllUnlocked(_ items: [DurableOutboxItem<Payload>]) {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        ScopedUserDefaults.shared.set(data, forKey: storageKey)
+    }
 }

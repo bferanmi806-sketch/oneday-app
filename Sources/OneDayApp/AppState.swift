@@ -963,6 +963,9 @@ final class AppState {
                 )
         }
         let signalBox = WeakAppStateBox(self)
+        OneDayNetworkTransport.shared.onNetworkDiagnostic = { line in
+            ChatDiagTrace.record(line)
+        }
         if let hermesClient = client as? HermesClient {
             hermesClient.onTransportSuccess = {
                 Task { @MainActor in

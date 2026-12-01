@@ -36,8 +36,7 @@ final class SessionTitleResolver {
         appState: AppState,
         budget: Int = 8
     ) async {
-        guard let config = appState.config else { return }
-        let client = appState.client
+        guard appState.config != nil else { return }
         // 提示词壳标题不算可用——仍拉首条 user，
         // 便于派生真标题或识别辅助会话并剔除
         let batch = Array(sessions.filter {
@@ -55,9 +54,11 @@ final class SessionTitleResolver {
             await withTaskGroup(of: (String, String?).self) { group in
                 for session in chunk {
                     group.addTask {
-                        let messages = try? await client.sessionMessages(
-                            config: config, id: session.id
-                        )
+                        let messages = try? await appState.performAdmin { client, cfg in
+                            try await client.sessionMessages(
+                                config: cfg, id: session.id
+                            )
+                        }
                         return (
                             session.id,
                             messages.flatMap {
@@ -89,8 +90,7 @@ final class SessionTitleResolver {
         appState: AppState,
         budget: Int = 16
     ) async {
-        guard let config = appState.config else { return }
-        let client = appState.client
+        guard appState.config != nil else { return }
         let batch = Array(sessions.filter {
             !resolvedIDs.contains($0.id)
                 && !inFlightIDs.contains($0.id)
@@ -102,9 +102,11 @@ final class SessionTitleResolver {
             await withTaskGroup(of: (String, String?).self) { group in
                 for session in chunk {
                     group.addTask {
-                        let messages = try? await client.sessionMessages(
-                            config: config, id: session.id
-                        )
+                        let messages = try? await appState.performAdmin { client, cfg in
+                            try await client.sessionMessages(
+                                config: cfg, id: session.id
+                            )
+                        }
                         return (
                             session.id,
                             messages.flatMap {

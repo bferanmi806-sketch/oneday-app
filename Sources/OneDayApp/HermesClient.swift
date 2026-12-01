@@ -1543,8 +1543,16 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         return HermesError.fromURLError(urlError)
     }
 
-    func dataRequest(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func dataRequest(
+        _ request: URLRequest,
+        retryIdempotent: Bool = true
+    ) async throws -> (Data, HTTPURLResponse) {
         do {
+            if retryIdempotent {
+                return try await OneDayNetworkTransport.shared.performHTTPWithRetry(
+                    request, using: session
+                )
+            }
             return try await OneDayNetworkTransport.shared.performHTTP(
                 request, using: session
             )
@@ -2157,7 +2165,7 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             "POST /v1/runs session=\(sessionID) model=\(model) "
                 + "provider=\(wireProvider ?? "nil") input=\(inputHint) key=\(keyHint)"
         )
-        let (data, http) = try await dataRequest(request)
+        let (data, http) = try await dataRequest(request, retryIdempotent: false)
         let bodyText = String(data: data, encoding: .utf8) ?? ""
         guard (200...299).contains(http.statusCode) else {
             let snippet = String(bodyText.prefix(600))

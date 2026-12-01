@@ -409,15 +409,14 @@ struct AuthSessionsView: View {
     }
 
     private func loadSessions() async {
-        guard let config = appState.config,
-              let token = await appState.effectiveBearerToken() else {
-            return
-        }
+        guard appState.config != nil else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
-            sessions = try await appState.client.listAuthSessions(config: config, apiKey: token)
+            sessions = try await appState.performGateway { client, config, apiKey in
+                try await client.listAuthSessions(config: config, apiKey: apiKey)
+            }
         } catch let error as HermesError {
             errorMessage = error.userMessage
         } catch {
@@ -447,12 +446,13 @@ struct AuthSessionsView: View {
         errorMessage = nil
         toast = nil
         Task {
-            guard let config = appState.config,
-                  let token = await appState.effectiveBearerToken() else { return }
+            guard appState.config != nil else { return }
             do {
-                _ = try await appState.client.revokeAuthSession(
-                    config: config, apiKey: token, sessionID: sessionID
-                )
+                _ = try await appState.performGateway { client, config, apiKey in
+                    try await client.revokeAuthSession(
+                        config: config, apiKey: apiKey, sessionID: sessionID
+                    )
+                }
                 if sessionID == appState.shortLivedTokenPair?.sessionID {
                     appState.clearShortLivedToken()
                 }
