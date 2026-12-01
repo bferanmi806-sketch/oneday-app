@@ -44,6 +44,12 @@ struct ChatView: View {
     @State var showSpawnResidentSheet = false
     @State var activeRunApproval: RunApprovalPrompt?
     @State var activeRunClarify: RunClarifyPrompt?
+    /// 客户端工具协议（2026-12-02 试点）：挂起中
+    /// 的本机数据现调请求——直播坞只读状态卡的数
+    /// 据源，执行由 clientToolExecutor 自动完成、
+    /// 不等点按（只读免审批口径，设计稿 §3.3）
+    @State var activeRunClientTool: RunClientToolPrompt?
+    @State var clientToolExecutor = ClientToolExecutor()
     /// （§502 退役：中枢 zoom 转场命名空间与源 ID
     /// ——呈现改交互式卡片转场后无共享元素源，见
     /// hubCover；ZoomTransitionPolicy 本体留给图
@@ -2473,6 +2479,7 @@ struct ChatView: View {
                 && (isStreaming || activeRunThreadID == currentThread?.id)
                 && (activeRunApproval != nil
                     || activeRunClarify != nil
+                    || activeRunClientTool != nil
                     || !userFacingLiveToolCards.isEmpty
                     || !queuedFollowUpMessages.isEmpty),
             liveRunDockView: {
@@ -2481,6 +2488,7 @@ struct ChatView: View {
                       (isStreaming || activeRunThreadID == currentThread?.id),
                       (activeRunApproval != nil
                         || activeRunClarify != nil
+                        || activeRunClientTool != nil
                         || !userFacingLiveToolCards.isEmpty
                         || !queuedFollowUpMessages.isEmpty) else { return nil }
                 let activeRunID = (activeRunThreadID ?? currentThread?.id)
@@ -2491,6 +2499,7 @@ struct ChatView: View {
                         canSteer: activeRunID != nil,
                         pendingApproval: activeRunApproval,
                         pendingClarify: activeRunClarify,
+                        pendingClientTool: activeRunClientTool,
                         onSteer: { text in
                             if let activeRunID {
                                 steerActiveRun(runID: activeRunID, text: text)

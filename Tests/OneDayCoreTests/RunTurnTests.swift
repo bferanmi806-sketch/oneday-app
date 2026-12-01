@@ -189,6 +189,7 @@ final class RunTurnTests: XCTestCase {
         XCTAssertTrue(RunStatusKind.queued.isActive)
         XCTAssertTrue(RunStatusKind.running.isActive)
         XCTAssertTrue(RunStatusKind.waitingForApproval.isActive)
+        XCTAssertTrue(RunStatusKind.waitingForClientTool.isActive)
         XCTAssertTrue(RunStatusKind.stopping.isActive)
         XCTAssertTrue(RunStatusKind.completed.isTerminal)
         XCTAssertTrue(RunStatusKind.failed.isTerminal)
@@ -218,7 +219,8 @@ final class RunTurnTests: XCTestCase {
         }
         // 活跃态（含停止中）→ 挂哨兵续跟，不落定
         for active: RunStatusKind in [
-            .queued, .running, .waitingForApproval, .stopping
+            .queued, .running, .waitingForApproval,
+            .waitingForClientTool, .stopping
         ] {
             XCTAssertEqual(
                 RunReconcileDecision.decide(status: active),

@@ -265,6 +265,33 @@ public enum ActivityContentLine {
             base = "更新了任务清单"
         case "clarify":
             base = "向你确认了一个问题"
+        case "device_location":
+            // 客户端工具（模型现调本机数据）：结果
+            // 带 label 时直说读到了哪里，取不到只说
+            // 读了位置，不编地名
+            if let label = resultString(
+                in: rawResult, key: "label"
+            ) {
+                base = "读取了你的位置（\(label)）"
+            } else {
+                base = "读取了你的位置"
+            }
+        case "device_calendar":
+            let days = (dict?["days_ahead"] as? NSNumber)?
+                .intValue ?? 4
+            base = "读取了你今起 \(days) 天的日历"
+            if let count = resultArrayCount(
+                in: rawResult, key: "events"
+            ) {
+                base += "，共 \(count) 条日程"
+            }
+        case "device_reminders":
+            base = "读取了你的提醒事项"
+            if let count = resultArrayCount(
+                in: rawResult, key: "items"
+            ) {
+                base += "，共 \(count) 条"
+            }
         default:
             if short.hasPrefix("skill") {
                 let name = ToolArguments.string(dict, "name")
@@ -470,6 +497,49 @@ public enum ActivityContentLine {
         }
         if let inner = dict["result"] as? String {
             return resultCount(in: inner)
+        }
+        return nil
+    }
+
+    /// 结果对象里取字符串字段（客户端工具结果的
+    /// label 等）：结果可能是内层 JSON 串（result
+    /// 键包一层），递归一层；取不到回 nil 不编
+    private static func resultString(
+        in rawResult: String?, key: String
+    ) -> String? {
+        guard let rawResult,
+              let data = rawResult.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(
+                  with: data
+              ),
+              let dict = object as? [String: Any]
+        else { return nil }
+        if let value = dict[key] as? String, !value.isEmpty {
+            return value
+        }
+        if let inner = dict["result"] as? String {
+            return resultString(in: inner, key: key)
+        }
+        return nil
+    }
+
+    /// 结果对象里取数组字段计数（客户端工具结果
+    /// 的 events/items）：同 resultString 的口径
+    private static func resultArrayCount(
+        in rawResult: String?, key: String
+    ) -> Int? {
+        guard let rawResult,
+              let data = rawResult.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(
+                  with: data
+              ),
+              let dict = object as? [String: Any]
+        else { return nil }
+        if let array = dict[key] as? [Any] {
+            return array.count
+        }
+        if let inner = dict["result"] as? String {
+            return resultArrayCount(in: inner, key: key)
         }
         return nil
     }
