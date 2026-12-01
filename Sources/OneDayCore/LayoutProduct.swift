@@ -236,6 +236,33 @@ public enum LayoutProductPlan {
         public var structuralSegmentCount: Int
     }
 
+    /// 宽类判定（2026-12-02 气泡限宽包，用户亲
+    /// 点）：助手消息含代码块/表格段或行内图标记
+    /// （`![`）时为「宽类」——正文气泡保持现行可
+    /// 用宽度（微信文件卡式例外：限的是纯正文气
+    /// 泡、不是结构化内容）；其余（散文/引用/任
+    /// 务清单/分隔线）为限宽类，气泡按 OneDay-
+    /// Metrics.bubbleMaxWidthFraction 封顶＋贴
+    /// 合。呈现（ChatView.bubble）、量测（Chat-
+    /// NativeRowHeight.markdownHeight）与产物宽
+    /// （LayoutProductService.textWidth）三面同
+    /// 读本判定、不许各自拼判据；行内图判据与
+    /// 原生散文载荷的既有 `![` 门同式
+    public static func hasWideSegments(
+        forAssistantText text: String
+    ) -> Bool {
+        if text.contains("![") { return true }
+        return MarkdownMessageAssembler
+            .segments(for: text)
+            .contains { segment in
+                switch segment {
+                case .code, .table: return true
+                case .prose, .quote, .taskList, .divider:
+                    return false
+                }
+            }
+    }
+
     /// 助手条目：渲染文本 → 呈现段 → 分类
     public static func plan(forAssistantText text: String) -> Plan {
         let segments = MarkdownMessageAssembler.segments(for: text)

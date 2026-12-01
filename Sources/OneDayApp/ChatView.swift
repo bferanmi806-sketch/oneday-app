@@ -4916,17 +4916,19 @@ struct ChatView: View {
             content: entry.content,
             remoteImagePaths: entry.remoteImagePaths
         )
+        let renderedText = ChatNativeRowHeightComposer
+            .assistantDisplayText(
+                entryID: entry.id, scans: scans
+            ) {
+                FileMetadataStore.shared
+                    .existence(for: $0) == .exists
+            }
         return cachedLayoutProduct(
             entryID: entry.id,
-            renderedText: ChatNativeRowHeightComposer
-                .assistantDisplayText(
-                    entryID: entry.id, scans: scans
-                ) {
-                    FileMetadataStore.shared
-                        .existence(for: $0) == .exists
-                },
+            renderedText: renderedText,
             width: LayoutProductService.textWidth(
-                isUser: false, screenWidth: screenWidth
+                isUser: false, screenWidth: screenWidth,
+                assistantText: renderedText
             ),
             style: style
         )
@@ -6627,9 +6629,23 @@ struct ChatView: View {
                         markdown: displayText,
                         inferredSingleProfile: inferredSingleSpecialistProfile(for: entry)
                     )
+                    // 气泡限宽分类（2026-12-02，用户亲
+                    // 点）：按整条 displayText 单判——与
+                    // 合成器 markdownHeight、产物宽
+                    // （LayoutProductService.textWidth）
+                    // 同一判定同一文本，三面不许分家；
+                    // 宽类（代码块/表格/行内图）保持全
+                    // 宽卡，纯正文封顶 80%＋贴合
+                    let capsProseWidth = !LayoutProductPlan
+                        .hasWideSegments(
+                            forAssistantText: displayText
+                        )
                     switch specialistLayout {
                     case .plain:
-                        assistantBubble(menuEntry: entry) {
+                        assistantBubble(
+                            menuEntry: entry,
+                            capsProseWidth: capsProseWidth
+                        ) {
                             MarkdownText(
                                 displayText,
                                 onSelectionChange: { active in
@@ -6649,7 +6665,10 @@ struct ChatView: View {
                     case .singleSpecialist(let name, let model, let bodyText):
                         VStack(alignment: .leading, spacing: 6) {
                             ChatSpecialistEyebrowView(name: name, model: model)
-                            assistantBubble(menuEntry: entry) {
+                            assistantBubble(
+                                menuEntry: entry,
+                                capsProseWidth: capsProseWidth
+                            ) {
                                 MarkdownText(
                                     bodyText,
                                     onSelectionChange: { active in
@@ -6668,7 +6687,10 @@ struct ChatView: View {
                     case .multiSpecialist(let specialists, let synthesis):
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                             ChatSpecialistPerspectivesDeckView(specialists: specialists)
-                            assistantBubble(menuEntry: entry) {
+                            assistantBubble(
+                                menuEntry: entry,
+                                capsProseWidth: capsProseWidth
+                            ) {
                                 MarkdownText(
                                     synthesis,
                                     onSelectionChange: { active in
@@ -7974,14 +7996,46 @@ struct ChatView: View {
     /// 紧凑距须改列表布局匣间距模型、属列表引擎领
     /// 地，本包明示缺件登记 §503（卡同宽同色成组
     /// 衔接先行）
+    /// 宽度口径（2026-12-02 气泡限宽包，用户亲
+    /// 点）：落定纯正文（capsProseWidth＝true，
+    /// 分类判定在 bubble() 按整条 displayText 单
+    /// 判、与量测/产物宽同一判定）改通行 IM 规
+    /// 矩——最大宽度＝对话区可用宽度×bubbleMax-
+    /// WidthFraction（80%）、短内容按内容贴合收
+    /// 缩、左对齐右侧留白；含代码块/表格/行内图
+    /// 的宽类消息与流式直播卡（menuEntry＝nil
+    /// 的唯一调用点 liveStreamingContent）维持
+    /// 全宽卡不变（流式呈现按亲令本包不动）。内
+    /// 边距/圆角/卡面令牌两形态同值、不借机改
+    /// 风格
     func assistantBubble<Content: View>(
         menuEntry: ChatEntry? = nil,
+        capsProseWidth: Bool = false,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
-        let base = content()
+        let padded = content()
             .padding(.horizontal, OneDayMetrics.bubblePaddingH)
             .padding(.vertical, OneDayMetrics.bubblePaddingV)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let framed: AnyView
+        if capsProseWidth {
+            framed = AnyView(
+                padded.frame(
+                    maxWidth: OneDayMetrics
+                        .assistantBubbleMaxWidth(
+                            screenWidth:
+                                UIScreen.main.bounds.width
+                        ),
+                    alignment: .leading
+                )
+            )
+        } else {
+            framed = AnyView(
+                padded.frame(
+                    maxWidth: .infinity, alignment: .leading
+                )
+            )
+        }
+        let base = framed
             .background {
                 RoundedRectangle(
                     cornerRadius:

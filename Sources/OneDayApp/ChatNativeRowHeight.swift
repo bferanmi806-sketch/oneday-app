@@ -43,8 +43,17 @@ struct ChatNativeRowHeightComposer {
     /// 列表内容宽（屏宽−左右 inset 40）
     let contentWidth: CGFloat
     /// 助手正文宽（屏宽×文宽占屏比，与气泡布局
-    /// 封顶同值，§263 单源）
+    /// 封顶同值，§263 单源）。2026-12-02 气泡限
+    /// 宽包后为「宽类」口径（代码块/表格/行内图
+    /// 消息与流式估算消费），见 assistantProse-
+    /// TextWidth
     let assistantTextWidth: CGFloat
+    /// 助手纯正文宽（2026-12-02 气泡限宽包，用
+    /// 户亲点）：限宽类消息的量测宽＝气泡封顶
+    /// 80% 后的内文宽，与呈现（ChatView.bubble
+    /// 的 capsProseWidth／原生散文 cell）同源
+    /// （OneDayMetrics.assistantProseTextWidth）
+    let assistantProseTextWidth: CGFloat
     let sizeCategory: UIContentSizeCategory
     let boldText: Bool
     let displayScale: CGFloat
@@ -88,6 +97,8 @@ struct ChatNativeRowHeightComposer {
             - horizontalPadding * 2
         self.assistantTextWidth = OneDayMetrics
             .assistantTextWidth(screenWidth: screenWidth)
+        self.assistantProseTextWidth = OneDayMetrics
+            .assistantProseTextWidth(screenWidth: screenWidth)
         self.sizeCategory = sizeCategory
         self.boldText = boldText
         self.displayScale = displayScale
@@ -116,6 +127,8 @@ struct ChatNativeRowHeightComposer {
             - horizontalPadding * 2
         self.assistantTextWidth = OneDayMetrics
             .assistantTextWidth(screenWidth: screenWidth)
+        self.assistantProseTextWidth = OneDayMetrics
+            .assistantProseTextWidth(screenWidth: screenWidth)
         self.sizeCategory = sizeCategory
         self.boldText = boldText
         self.displayScale = displayScale
@@ -648,7 +661,8 @@ struct ChatNativeRowHeightComposer {
         guard !renderedText.isEmpty else { return nil }
         let entryID = snapshot.id
         let width = LayoutProductService.textWidth(
-            isUser: isUser, screenWidth: screenWidth
+            isUser: isUser, screenWidth: screenWidth,
+            assistantText: renderedText
         )
         let style = LayoutStyleContext(
             sizeCategory: sizeCategory, boldText: boldText
@@ -1288,23 +1302,59 @@ struct ChatNativeRowHeightComposer {
 
     /// MarkdownText 本体高：段序列与呈现同一装配
     /// （MarkdownMessageAssembler.segments），段
-    /// 间 spacingSM——公式逐段见各分支注
+    /// 间 spacingSM——公式逐段见各分支注。
+    /// 2026-12-02 气泡限宽包（用户亲点）：量测宽
+    /// 按消息分类二分（LayoutProductPlan.hasWide-
+    /// Segments，与呈现/产物宽同一判定）——宽类
+    /// （代码块/表格/行内图）走 assistantText-
+    /// Width 全宽口径不变；限宽类（纯正文）走
+    /// assistantProseTextWidth（气泡封顶 80% 后
+    /// 的内文宽），与落定呈现逐值同宽
     func markdownHeight(_ text: String) -> CGFloat {
         guard !text.isEmpty else { return 0 }
+        let width = LayoutProductPlan.hasWideSegments(
+            forAssistantText: text
+        )
+            ? assistantTextWidth
+            : assistantProseTextWidth
+        return markdownHeight(text, width: width)
+    }
+
+    /// 全宽口径（流式直播估算专用）：流式直播卡
+    /// 按用户亲令维持现行全宽呈现（本包不许动流
+    /// 式），其估算高同走全宽口径、不随落定限宽
+    /// 类漂移——StreamingLiveText.estimatedHeight
+    /// 单读本口
+    func markdownHeightFullWidth(
+        _ text: String
+    ) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        return markdownHeight(
+            text, width: assistantTextWidth
+        )
+    }
+
+    private func markdownHeight(
+        _ text: String, width: CGFloat
+    ) -> CGFloat {
         // §335 预计算路：产物段高代量测的混合总高
         // 不入文本备忘——备忘只存全量量测确值，防
         // 预计算值冒充确值回喂后续确路（预计算与
-        // 确路同高是对拍验收项、非备忘共享项）
+        // 确路同高是对拍验收项、非备忘共享项）。
+        // 备忘键含实量宽：宽类/限宽类同文不同宽、
+        // 两值各自成账不串扰
         if productSegmentHeights != nil {
-            return markdownHeightUncached(text)
+            return markdownHeightUncached(
+                text, width: width
+            )
         }
-        return memoized("md", text, assistantTextWidth) {
-            markdownHeightUncached(text)
+        return memoized("md", text, width) {
+            markdownHeightUncached(text, width: width)
         }
     }
 
     private func markdownHeightUncached(
-        _ text: String
+        _ text: String, width: CGFloat
     ) -> CGFloat {
         let segments = MarkdownMessageAssembler
             .segments(for: text)
@@ -1317,9 +1367,11 @@ struct ChatNativeRowHeightComposer {
                 // 代量测（段下标与产物同源同位）；结
                 // 构段无产物、恒走公式
                 total += productSegmentHeights?[index]
-                    ?? segmentHeight(segment)
+                    ?? segmentHeight(segment, width: width)
             default:
-                total += segmentHeight(segment)
+                total += segmentHeight(
+                    segment, width: width
+                )
             }
         }
         total += OneDayMetrics.spacingSM
@@ -1328,9 +1380,9 @@ struct ChatNativeRowHeightComposer {
     }
 
     private func segmentHeight(
-        _ segment: MarkdownMessageSegment
+        _ segment: MarkdownMessageSegment,
+        width: CGFloat
     ) -> CGFloat {
-        let width = assistantTextWidth
         switch segment {
         case .prose(let paragraphs):
             // proseView：合并散文段单文本视图（拼

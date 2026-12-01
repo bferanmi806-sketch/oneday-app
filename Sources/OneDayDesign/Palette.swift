@@ -1214,11 +1214,47 @@ public enum OneDayMetrics {
     /// （卡内距）；@402 ＝ 330（§263 旧口径 309 系窄
     /// 列时代值、随 §503 改判）。气泡布局与量测喂入
     /// （LayoutProductService/ChatNativeRowHeight/
-    /// ChatView）同源消费本函数、不许再各自拼算
+    /// ChatView）同源消费本函数、不许再各自拼算。
+    /// 2026-12-02 气泡限宽包（用户亲点）后本值降为
+    /// 「宽类」口径：仅含代码块/表格/行内图的助手
+    /// 消息（LayoutProductPlan.hasWideSegments）与
+    /// 流式直播卡继续消费；纯正文消息改走
+    /// assistantProseTextWidth（限宽＋贴合）
     public static func assistantTextWidth(
         screenWidth: CGFloat
     ) -> CGFloat {
         screenWidth - pageGutter * 2 - bubblePaddingH * 2
+    }
+    /// 正文气泡限宽比（2026-12-02 用户亲点，通行
+    /// IM 气泡规矩）：助手纯正文气泡最大宽度＝对
+    /// 话区可用宽度（屏宽 − 2×pageGutter）×本比，
+    /// 内容不足时按内容贴合收缩、不再撑满。宽类
+    /// 内容（代码块/表格/行内图）与流式直播卡不
+    /// 受本比约束、保持现行可用宽度（微信文件卡
+    /// 式例外）。全仓气泡宽度只许读本令牌派生值
+    /// （assistantBubbleMaxWidth/assistantProse-
+    /// TextWidth 与原生散文 cell 的同名口径），不
+    /// 许散写比例字面量
+    public static let bubbleMaxWidthFraction: CGFloat = 0.8
+    /// 助手正文气泡最大宽度（限宽类）：对话区可
+    /// 用宽度 × bubbleMaxWidthFraction；@402 ＝
+    /// 362×0.8 ＝ 289.6
+    public static func assistantBubbleMaxWidth(
+        screenWidth: CGFloat
+    ) -> CGFloat {
+        (screenWidth - pageGutter * 2)
+            * bubbleMaxWidthFraction
+    }
+    /// 助手纯正文文宽（限宽类单源）：气泡最大宽
+    /// − 2×bubblePaddingH（卡内距）；@402 ＝
+    /// 289.6 − 32 ＝ 257.6。气泡布局与量测喂入
+    /// 同源消费本函数（口径分工见 assistantText-
+    /// Width 注：宽类走彼、纯正文走此）
+    public static func assistantProseTextWidth(
+        screenWidth: CGFloat
+    ) -> CGFloat {
+        assistantBubbleMaxWidth(screenWidth: screenWidth)
+            - bubblePaddingH * 2
     }
 
     // —— 梯外具名值（审查 T-4 收编：光学/手势/设备驱动）——

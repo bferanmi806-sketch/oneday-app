@@ -92,16 +92,39 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
+    /// 限宽类文宽（2026-12-02 气泡限宽包）：纯正
+    /// 文气泡封顶 80% 后的内文宽，与合成器
+    /// assistantProseTextWidth 同源
+    private var cappedTextW: CGFloat {
+        OneDayMetrics.assistantProseTextWidth(
+            screenWidth: screenW
+        )
+    }
+
+    /// 拟合文宽（与生产同一分类判定）：宽类（代
+    /// 码块/表格/行内图）＝textW 全宽；限宽类
+    /// （纯正文）＝cappedTextW
+    private func fitTextWidth(for text: String) -> CGFloat {
+        LayoutProductPlan.hasWideSegments(
+            forAssistantText: text
+        ) ? textW : cappedTextW
+    }
+
     /// 助手正文泡形态（assistantBubble 的高度相
     /// 关几何：正文宽封顶＋纵内距；染色/背景不影
-    /// 响高、不入拟合）
+    /// 响高、不入拟合）。2026-12-02 气泡限宽包改
+    /// 钉：拟合宽改走 fitTextWidth 分类口径——散
+    /// 文/引用/任务清单例自此在限宽文宽下与合成
+    /// 器对账（合成器 markdownHeight 同分类），
+    /// 代码/表格例仍全宽逐值不变
     private func assistantBubbleView(
         _ text: String
     ) -> AnyView {
         AnyView(
             MarkdownText(text)
                 .frame(
-                    width: textW, alignment: .leading
+                    width: fitTextWidth(for: text),
+                    alignment: .leading
                 )
                 .padding(
                     .vertical, OneDayMetrics.bubblePaddingV
@@ -117,7 +140,8 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         assertFit(
             name,
             view: assistantBubbleView(text),
-            width: textW + OneDayMetrics.bubblePaddingH * 2,
+            width: fitTextWidth(for: text)
+                + OneDayMetrics.bubblePaddingH * 2,
             expected: composer.markdownHeight(text)
                 + OneDayMetrics.bubblePaddingV * 2
         )

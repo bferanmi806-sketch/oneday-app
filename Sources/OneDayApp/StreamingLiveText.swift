@@ -216,8 +216,16 @@ struct StreamingLiveText: View {
         return text.unicodeScalars.allSatisfy { !markdownSpecials.contains($0) }
     }
 
-    // MARK: - 行高／块几何（与落定同口径）
+    // MARK: - 行高／块几何（流式全宽口径）
 
+    /// 估算宽口径注（2026-12-02 气泡限宽包）：落
+    /// 定正文量测已按消息分类二分（纯正文限宽、
+    /// 宽类全宽），但流式直播卡按用户亲令维持现
+    /// 行全宽呈现、本包不许动流式——估算若随落
+    /// 定限宽类走窄宽会与直播卡实宽分家，故本口
+    /// 恒走合成器全宽口径（markdownHeightFull-
+    /// Width），与直播卡呈现逐值同宽；落定换装
+    /// 后行高由落定口径接管
     static func estimatedHeight(
         for text: String,
         composer: ChatNativeRowHeightComposer
@@ -230,7 +238,7 @@ struct StreamingLiveText: View {
             : blocks.last(where: { $0.isTail })?.kind
         var total: CGFloat = 0
         for (index, part) in parts.enumerated() {
-            total += composer.markdownHeight(part.source)
+            total += composer.markdownHeightFullWidth(part.source)
             total += index == parts.count - 1 && tail.isEmpty
                 ? 0
                 : gapAfter(
@@ -239,7 +247,7 @@ struct StreamingLiveText: View {
                 )
         }
         if !tail.isEmpty {
-            total += composer.markdownHeight(tail)
+            total += composer.markdownHeightFullWidth(tail)
         }
         return total
     }

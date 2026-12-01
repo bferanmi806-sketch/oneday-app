@@ -750,6 +750,9 @@ private final class ChatNativeProseContentView: UIView,
     private var bubbleTopToTop: NSLayoutConstraint!
     private var userLeadingConstraint: NSLayoutConstraint!
     private var assistantLeadingConstraint: NSLayoutConstraint!
+    private var userTrailingConstraint: NSLayoutConstraint!
+    private var assistantTrailingConstraint: NSLayoutConstraint!
+    private var assistantWidthCapConstraint: NSLayoutConstraint!
     private var textLeadingConstraint: NSLayoutConstraint!
     private var textTrailingConstraint: NSLayoutConstraint!
     private var textTopConstraint: NSLayoutConstraint!
@@ -812,6 +815,24 @@ private final class ChatNativeProseContentView: UIView,
         assistantLeadingConstraint = bubbleView.leadingAnchor.constraint(
             equalTo: highlightView.leadingAnchor
         )
+        userTrailingConstraint = bubbleView.trailingAnchor.constraint(
+            equalTo: highlightView.trailingAnchor
+        )
+        // 助手侧右缘改让位（2026-12-02 气泡限宽
+        // 包，用户亲点）：不再钉死右缘——气泡宽由
+        // 文本内在宽驱动贴合，封顶走下方宽比约束
+        // （与用户侧「左让位＋右钉」的贴合机制镜像）
+        assistantTrailingConstraint = bubbleView.trailingAnchor.constraint(
+            lessThanOrEqualTo: highlightView.trailingAnchor
+        )
+        assistantWidthCapConstraint = bubbleView.widthAnchor.constraint(
+            lessThanOrEqualTo: highlightView.widthAnchor,
+            multiplier: OneDayMetrics.bubbleMaxWidthFraction
+        )
+        // 初始态＝用户侧右钉（与改前恒钉右缘的默
+        // 认布局同值）；apply 按载荷逐次切换两侧
+        // 约束组，恒一组在席、无歧义窗口
+        userTrailingConstraint.isActive = true
         textLeadingConstraint = textView.leadingAnchor.constraint(
             equalTo: bubbleView.leadingAnchor, constant: 16
         )
@@ -837,7 +858,6 @@ private final class ChatNativeProseContentView: UIView,
             dividerLabel.leadingAnchor.constraint(equalTo: highlightView.leadingAnchor),
             dividerLabel.trailingAnchor.constraint(equalTo: highlightView.trailingAnchor),
 
-            bubbleView.trailingAnchor.constraint(equalTo: highlightView.trailingAnchor),
             bubbleView.bottomAnchor.constraint(equalTo: highlightView.bottomAnchor),
 
             textLeadingConstraint,
@@ -870,7 +890,20 @@ private final class ChatNativeProseContentView: UIView,
         if isUserBubble {
             availableWidth = max(1, containerWidth - currentBubbleSideInset - currentBubblePaddingH * 2)
         } else {
-            availableWidth = max(1, containerWidth - currentBubblePaddingH * 2)
+            // 助手侧文本布局宽＝气泡封顶宽−内距
+            // （2026-12-02 气泡限宽包）：container-
+            // Width 即对话区可用宽度，×bubbleMax-
+            // WidthFraction 与 OneDayMetrics.assist-
+            // antProseTextWidth（屏宽口径）逐值同式
+            // ——合成器量测同宽、气泡按 TextKit 用
+            // 量宽贴合（usageBounds），短回复不再
+            // 撑满整行
+            availableWidth = max(
+                1,
+                containerWidth
+                    * OneDayMetrics.bubbleMaxWidthFraction
+                    - currentBubblePaddingH * 2
+            )
         }
         if !force && abs(availableWidth - lastMeasuredWidth) < 0.5 {
             // 仅同步视口，防 TextKit 2 复用后末行 fragment 未绘制
@@ -929,11 +962,17 @@ private final class ChatNativeProseContentView: UIView,
 
         if payload.isUser {
             assistantLeadingConstraint.isActive = false
+            assistantTrailingConstraint.isActive = false
+            assistantWidthCapConstraint.isActive = false
             userLeadingConstraint.constant = payload.bubbleSideInset
             userLeadingConstraint.isActive = true
+            userTrailingConstraint.isActive = true
         } else {
             userLeadingConstraint.isActive = false
+            userTrailingConstraint.isActive = false
             assistantLeadingConstraint.isActive = true
+            assistantTrailingConstraint.isActive = true
+            assistantWidthCapConstraint.isActive = true
         }
 
         bubbleView.backgroundColor = payload.bubbleFillColor
