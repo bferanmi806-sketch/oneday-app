@@ -35,7 +35,7 @@ struct BotRosterView: View {
             SettingsHeroCard(
                 symbol: "person.2.badge.gearshape.fill",
                 tint: Palette.tintLavenderInk,
-                title: "专家分身花名册",
+                title: "多智能体",
                 subtitle: "常驻分身，各自独立。",
                 statusText: profiles.isEmpty ? "加载中" : "\(profiles.count) 位常驻分身",
                 statusTone: profiles.isEmpty ? .neutral : .healthy
@@ -133,7 +133,7 @@ struct BotRosterView: View {
         .background(Palette.settingsBG)
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: filteredProfiles.map(\.name))
         .searchable(text: $searchText, prompt: Text("搜索分身名称或模型"))
-        .navigationTitle("专家分身花名册")
+        .navigationTitle("多智能体")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

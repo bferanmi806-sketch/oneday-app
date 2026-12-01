@@ -67,8 +67,9 @@ struct IdeasView: View {
             Group {
                 switch store.loadState {
                 case .loading:
-                    ProgressView()
+                    ListSkeletonPlaceholder(rows: 5, showsAvatar: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
                 case .notConnected(let message):
                     ContentUnavailableView {
                         Label("还没连上你的服务", systemImage: "link.badge.plus")
@@ -230,12 +231,24 @@ struct IdeasView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.top, OneDayMetrics.spacingS)
             .padding(.bottom, OneDayMetrics.spacingM)
+            .id("ideas-top")
     }
 
     @ViewBuilder
     private var readyContent: some View {
-        Group {
+        ScrollViewReader { proxy in
             readyContentBody
+                .onChange(of: appState.tabRetapTick) { _, _ in
+                    guard appState.tabRetapTarget == .ideas else { return }
+                    Haptics.selection()
+                    if selectedIdeaID != nil {
+                        selectedIdeaID = nil
+                    } else {
+                        withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                            proxy.scrollTo("ideas-top", anchor: .top)
+                        }
+                    }
+                }
         }
         // 删除回响（同类面口径：文件页/交付物页删成
         // 落小字明示）：回读确认删除后，页面底部明示
@@ -500,17 +513,19 @@ struct IdeaRowView: View {
     let idea: BridgeIdea
     let note: String?
 
-    private var leadEmoji: String {
-        IdeaEmoji.display(
-            emoji: idea.emoji, category: idea.category
-        )
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
-            Text(leadEmoji)
-                .font(.system(size: 44))
-                .frame(width: 52, height: 52)
+            // 对齐 iOS 26 HIG：用统一语义 SF Symbol 浅色圆角图标块替代系统大号 Emoji
+            Image(systemName: IdeaKicker.symbolName(for: idea.category))
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(IdeaKicker.foregroundColor(for: idea.category))
+                .frame(width: 40, height: 40)
+                .background(
+                    IdeaKicker.color(for: idea.category),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+                .padding(.top, 2)
                 .accessibilityHidden(true)
             VStack(
                 alignment: .leading, spacing: 6
@@ -1019,78 +1034,59 @@ struct IdeaDetailView: View {
 // MARK: - Kicker 字形块映射（§462）
 
 enum IdeaKicker {
-    /// 点子 kicker 字形名：统一轻盈分层符号体系，与全 App 图标重量一致
+    private struct Style {
+        let symbol: String
+        let background: Color
+        let foreground: Color
+    }
+
+    /// 开放式动态语义映射：覆盖默认分类并自动适配 Hermes 未来新增的任意分类标签
+    private static func resolveStyle(for category: String?) -> Style {
+        let key = (category ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        if key.isEmpty {
+            return Style(symbol: "lightbulb", background: Palette.fillSecondary, foreground: Palette.inkSecondary)
+        }
+        if key.contains("health") || key.contains("健康") || key.contains("运动") || key.contains("医疗") {
+            return Style(symbol: "heart.fill", background: Palette.tintGreen, foreground: Palette.tintGreenInk)
+        }
+        if key.contains("relation") || key.contains("人际") || key.contains("家庭") || key.contains("育儿") || key.contains("社交") {
+            return Style(symbol: "person.2.fill", background: Palette.tintLavender, foreground: Palette.tintLavenderInk)
+        }
+        if key.contains("finance") || key.contains("财务") || key.contains("投资") || key.contains("理财") || key.contains("副业") {
+            return Style(symbol: "banknote.fill", background: Palette.tintOrange, foreground: Palette.tintOrangeInk)
+        }
+        if key.contains("career") || key.contains("事业") || key.contains("工作") || key.contains("业务") {
+            return Style(symbol: "briefcase.fill", background: Palette.tintSky, foreground: Palette.tintSkyInk)
+        }
+        if key.contains("interest") || key.contains("兴趣") || key.contains("创作") || key.contains("设计") || key.contains("摄影") {
+            return Style(symbol: "sparkles", background: Palette.tintLavender, foreground: Palette.tintLavenderInk)
+        }
+        if key.contains("efficiency") || key.contains("效率") || key.contains("工具") || key.contains("自动化") {
+            return Style(symbol: "bolt.fill", background: Palette.primaryTint, foreground: Palette.primary)
+        }
+        if key.contains("learn") || key.contains("学习") || key.contains("阅读") || key.contains("研究") || key.contains("写作") {
+            return Style(symbol: "book.fill", background: Palette.tintSky, foreground: Palette.tintSkyInk)
+        }
+        if key.contains("code") || key.contains("开发") || key.contains("编程") || key.contains("技术") {
+            return Style(symbol: "chevron.left.forwardslash.chevron.right", background: Palette.tintSky, foreground: Palette.tintSkyInk)
+        }
+        if key.contains("travel") || key.contains("旅行") || key.contains("出行") {
+            return Style(symbol: "airplane", background: Palette.tintGreen, foreground: Palette.tintGreenInk)
+        }
+        return Style(symbol: "lightbulb.fill", background: Palette.fillSecondary, foreground: Palette.inkSecondary)
+    }
+
     static func symbolName(for category: String?) -> String {
-        guard let category = category?.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        ), !category.isEmpty else {
-            return "lightbulb"
-        }
-        switch category {
-        case "health", "健康":
-            return "heart"
-        case "relationships", "人际关系":
-            return "person.2"
-        case "finance", "财务":
-            return "dollarsign.circle"
-        case "career", "事业":
-            return "briefcase"
-        case "interest", "兴趣":
-            return "star"
-        case "efficiency", "效率提升":
-            return "bolt"
-        case "other", "其他":
-            return "lightbulb"
-        default:
-            return "lightbulb"
-        }
+        resolveStyle(for: category).symbol
     }
 
-    /// 点子 kicker 低饱和语义圆角底色（统一柔和浅底，消除纯色块突兀感）
     static func color(for category: String?) -> Color {
-        guard let category = category?.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        ), !category.isEmpty else {
-            return Palette.fillSecondary
-        }
-        switch category {
-        case "health", "健康":
-            return Palette.tintGreen
-        case "relationships", "人际关系":
-            return Palette.tintLavender
-        case "finance", "财务":
-            return Palette.tintOrange
-        case "career", "事业":
-            return Palette.tintSky
-        case "interest", "兴趣":
-            return Palette.tintSky
-        case "efficiency", "效率提升":
-            return Palette.primaryTint
-        case "other", "其他":
-            return Palette.fillSecondary
-        default:
-            return Palette.fillSecondary
-        }
+        resolveStyle(for: category).background
     }
 
-    /// 与柔和底色配套的同色系符号前景色
     static func foregroundColor(for category: String?) -> Color {
-        guard let category = category?.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        ), !category.isEmpty else {
-            return Palette.inkSecondary
-        }
-        switch category {
-        case "health", "健康":
-            return Palette.successText
-        case "relationships", "人际关系":
-            return .purple
-        case "finance", "财务":
-            return Palette.warningText
-        case "career", "事业", "interest", "兴趣", "efficiency", "效率提升":
-            return Palette.primary
-        default:
-            return Palette.inkSecondary
-        }
+        resolveStyle(for: category).foreground
     }
 }

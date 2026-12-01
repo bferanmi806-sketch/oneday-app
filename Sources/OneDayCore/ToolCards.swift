@@ -317,56 +317,106 @@ public enum ToolCardClassifier {
             ?? fallbackTitle(forToolName: name, locale: locale)
     }
 
-    /// 胶囊 / 灵动岛短状态词（大厂口径）：2–6 字，
-    /// 绝不带命令、路径或代码预览。
+    /// 胶囊 / 灵动岛短状态词（大厂口径）：精准动词 + 可选安全短对象，
+    /// 绝不泄出长命令行、完整路径或代码原文。
     public static func capsuleStatusPhrase(
-        forToolName name: String, locale: Locale = AppLocale.uiLocale
+        forToolName name: String,
+        preview: String = "",
+        locale: Locale = AppLocale.uiLocale
     ) -> String {
         let short = shortName(forToolName: name)
+        let verb: String
         switch short {
-        case "web_search", "tool_search", "contacts_search",
-             "location_search_places", "media_library_search":
-            return L10n.string("搜索中", locale: locale)
-        case "read_file", "files_read", "file_preview",
-             "browser_snapshot", "browser_get_content",
-             "browser_read", "browser_tabs":
-            return L10n.string("读取中", locale: locale)
+        case "web_search":
+            verb = L10n.string("搜索网页", locale: locale)
+        case "tool_search":
+            verb = L10n.string("查找工具", locale: locale)
+        case "contacts_search":
+            verb = L10n.string("查通讯录", locale: locale)
+        case "location_search_places", "location_current", "location_geocode":
+            verb = L10n.string("查询位置", locale: locale)
+        case "media_library_search", "media_playlists", "media_playlist_create",
+             "media_playback_control":
+            verb = L10n.string("处理媒体", locale: locale)
+        case "read_file", "files_read", "file_preview":
+            verb = L10n.string("读取文件", locale: locale)
         case "write_file", "files_write":
-            return L10n.string("写入中", locale: locale)
+            verb = L10n.string("修改文件", locale: locale)
         case "files_list":
-            return L10n.string("浏览文件", locale: locale)
-        case "terminal", "execute_code", "shell":
-            return L10n.string("调用工具", locale: locale)
+            verb = L10n.string("查看目录", locale: locale)
+        case "browser_snapshot", "browser_get_content",
+             "browser_read", "browser_tabs":
+            verb = L10n.string("读取网页", locale: locale)
         case "browser_navigate", "browser_click", "browser_type",
              "browser_back", "browser_forward", "browser_reload":
-            return L10n.string("浏览中", locale: locale)
+            verb = L10n.string("浏览网页", locale: locale)
+        case "terminal", "shell":
+            verb = L10n.string("运行命令", locale: locale)
+        case "execute_code":
+            verb = L10n.string("执行代码", locale: locale)
         case "vision_analyze", "screenshot", "computer_state",
              "camera_capture":
-            return L10n.string("看图中", locale: locale)
+            verb = L10n.string("分析画面", locale: locale)
         case "memory":
-            return L10n.string("整理记忆", locale: locale)
+            verb = L10n.string("检索记忆", locale: locale)
         case "skill_manage":
-            return L10n.string("调用技能", locale: locale)
+            verb = L10n.string("调用技能", locale: locale)
         case "todo", "kanban_complete", "clarify":
-            return L10n.string("整理任务", locale: locale)
+            verb = L10n.string("整理任务", locale: locale)
         case "computer_act", "box_view", "box_status", "box_list":
-            return L10n.string("操作电脑", locale: locale)
+            verb = L10n.string("操作电脑", locale: locale)
+        case "calendar_list_events", "calendar_create_event", "calendar_update_event":
+            verb = L10n.string("处理日程", locale: locale)
+        case "reminders_list", "reminders_create", "reminders_complete":
+            verb = L10n.string("处理提醒", locale: locale)
         default:
             switch category(forToolName: name) {
-            case .search: return L10n.string("搜索中", locale: locale)
-            case .file: return L10n.string("处理文件", locale: locale)
-            case .terminal: return L10n.string("调用工具", locale: locale)
-            case .browser: return L10n.string("浏览中", locale: locale)
-            case .vision: return L10n.string("看图中", locale: locale)
-            case .memory: return L10n.string("整理记忆", locale: locale)
-            case .skill: return L10n.string("调用技能", locale: locale)
-            case .desktop: return L10n.string("操作电脑", locale: locale)
-            case .task: return L10n.string("整理任务", locale: locale)
-            case .device: return L10n.string("使用设备", locale: locale)
-            case .connection: return L10n.string("连接中", locale: locale)
-            case .other: return L10n.string("调用工具", locale: locale)
+            case .search: verb = L10n.string("搜索信息", locale: locale)
+            case .file: verb = L10n.string("处理文件", locale: locale)
+            case .terminal: verb = L10n.string("运行命令", locale: locale)
+            case .browser: verb = L10n.string("浏览网页", locale: locale)
+            case .vision: verb = L10n.string("分析画面", locale: locale)
+            case .memory: verb = L10n.string("检索记忆", locale: locale)
+            case .skill: verb = L10n.string("调用技能", locale: locale)
+            case .desktop: verb = L10n.string("操作电脑", locale: locale)
+            case .task: verb = L10n.string("整理任务", locale: locale)
+            case .device: verb = L10n.string("调用设备", locale: locale)
+            case .connection: verb = L10n.string("连接服务", locale: locale)
+            case .other: verb = L10n.string("执行任务", locale: locale)
             }
         }
+        if let target = capsuleSafeTarget(forShortTool: short, preview: preview) {
+            return "\(verb) · \(target)"
+        }
+        return verb
+    }
+
+    /// 从工具 preview 提炼极简安全对象（域名或短文件名），拒绝命令行/参数/代码片段
+    private static func capsuleSafeTarget(
+        forShortTool short: String,
+        preview: String
+    ) -> String? {
+        let trimmed = preview.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        // 网页类：仅提取干净域名（如 github.com）
+        if short.hasPrefix("browser"),
+           let url = URL(string: trimmed),
+           let host = url.host,
+           !host.isEmpty {
+            let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            return cleanHost.count <= 14 ? cleanHost : String(cleanHost.prefix(13)) + "…"
+        }
+        // 文件类：仅提取短文件名（不含目录）
+        if short == "read_file" || short == "write_file"
+            || short == "files_read" || short == "files_write"
+            || short == "file_preview" {
+            let firstToken = trimmed.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+            let fileName = (firstToken as NSString).lastPathComponent
+            if !fileName.isEmpty, fileName.contains("."), !fileName.hasPrefix(".") {
+                return fileName.count <= 14 ? fileName : String(fileName.prefix(13)) + "…"
+            }
+        }
+        return nil
     }
 
     /// 直播期摘要净化（0.36.10）：events 的 preview 原

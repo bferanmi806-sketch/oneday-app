@@ -100,8 +100,9 @@ struct HubLedgerSection: View {
         Group {
             switch store.loadState {
             case .loading:
-                ProgressView()
+                ListSkeletonPlaceholder(rows: 5, showsAvatar: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, OneDayMetrics.hubGutter)
             case .unavailable(let message):
                 ContentUnavailableView {
                     Label("台账还没上线", systemImage: "list.bullet")

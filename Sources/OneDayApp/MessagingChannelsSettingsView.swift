@@ -231,11 +231,7 @@ struct MessagingChannelsSettingsView: View {
                 }
                 .accessibilityHidden(true)
         } else {
-            SettingsGradientBadge(
-                symbol: Self.fallbackSymbol(for: id),
-                tint: Self.fallbackTint(for: id),
-                size: 32
-            )
+            SettingsRowIcon(symbol: Self.fallbackSymbol(for: id))
         }
     }
 

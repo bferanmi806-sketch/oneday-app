@@ -1610,18 +1610,25 @@ extension ChatView {
             residentAgents: activeResidents
         )
         // 纯原生本机按需上下文注入（位置 / 日历 / 提醒）：
-        // 普通聊天 0ms 直发；命中本地意图且已授权时异步无痕注入，UI 气泡始终保持用户原话。
+        // 普通聊天 0ms 直发；命中本地意图且已授权时优先 0ms 读缓存/系统上次定位无痕注入，UI 气泡始终保持用户原话。
+        if !appState.isDemo {
+            ClientDeviceContextInjector.warmLocationCacheIfAuthorized()
+        }
         if !appState.isDemo, ClientDeviceContextInjector.needsEnrichment(for: text) {
             Task { @MainActor in
-                let enrichedText = await ClientDeviceContextInjector.enrichOutgoingText(
-                    baseOutgoingText
+                let outcome = await ClientDeviceContextInjector.enrichOutgoingText(
+                    baseOutgoingText,
+                    sessionController: appState.deviceSession
                 )
+                if let hint = outcome.deniedPermissionHint {
+                    showNotice(hint, tier: .brief)
+                }
                 let context = outgoingContext(
-                    of: thread, tailEntry: newEntry, text: enrichedText, quote: quote,
+                    of: thread, tailEntry: newEntry, text: outcome.outgoingText, quote: quote,
                     sourceQuote: combinedSourceQuote
                 )
                 launchTurn(
-                    thread: thread, userEntry: newEntry, text: enrichedText,
+                    thread: thread, userEntry: newEntry, text: outcome.outgoingText,
                     filePayloads: filePayloads, presetFilePaths: [],
                     seedSnapshot: seedSnapshot, context: context
                 )

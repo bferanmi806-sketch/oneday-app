@@ -417,6 +417,7 @@ struct CloudComputerActionCardView: View {
 
     @Environment(AppState.self) private var appState
     @State private var store = BoxBridgeStore()
+    @State private var showNativeDisplaySheet = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -480,17 +481,21 @@ struct CloudComputerActionCardView: View {
                     .strokeBorder(Palette.hairline, lineWidth: 0.5)
             }
 
-            if card.needsTakeover {
-                Button(action: onTakeover) {
-                    Text("接管")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(Palette.settingsBG, in: Capsule())
+            Button {
+                if store.status?.isRunning == true {
+                    onTakeover()
+                } else {
+                    showNativeDisplaySheet = true
                 }
-                .buttonStyle(.odPressable)
+            } label: {
+                Text(card.needsTakeover ? "接管" : "查看实时桌面")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(Palette.settingsBG, in: Capsule())
             }
+            .buttonStyle(.odPressable)
         }
         .padding(16)
         .background(
@@ -500,6 +505,16 @@ struct CloudComputerActionCardView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.75)
+        }
+        .sheet(isPresented: $showNativeDisplaySheet) {
+            NavigationStack {
+                NativeDisplayAndEventsView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") { showNativeDisplaySheet = false }
+                        }
+                    }
+            }
         }
         .task {
             await store.refreshStatus(appState: appState)

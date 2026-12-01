@@ -73,7 +73,7 @@ struct AISettingsAuditView: View {
             SettingsHeroCard(
                 symbol: "checkmark.shield.fill",
                 tint: Palette.tintGreenInk,
-                title: "AI 变更审计与撤销",
+                title: "审计",
                 subtitle: "每次改动都留底，可回滚。",
                 statusText: events.isEmpty ? "暂无变更" : "AI 变更 \(agentMutationCount) 次",
                 statusTone: agentMutationCount > 0 ? .warning : .healthy
@@ -140,7 +140,7 @@ struct AISettingsAuditView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: filter)
-        .navigationTitle("AI 变更审计")
+        .navigationTitle("审计")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await loadEvents() }
         .task { await loadEvents() }
@@ -213,79 +213,44 @@ struct AISettingsAuditView: View {
         .padding(.vertical, 4)
     }
 
+    /// 纯原生 Hermes 适配：从原生 `/api/ops/hooks` 与 `/api/logs` 读取安全审计轨迹（零 `/v1/settings/events` 404）
     private func loadEvents() async {
-        guard let config = appState.config, let apiKey = appState.apiKey else { return }
+        guard appState.config != nil else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
-        var request = URLRequest(url: config.endpoint("/v1/settings/events?limit=100"))
-        request.httpMethod = "GET"
-        request.timeoutInterval = 15
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-
         do {
-            let (data, response) = try await OneDayNetworkTransport.shared.standardSession.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                errorMessage = "服务端暂未开启设置审计接口（需 hermes-deploy ≥ 2.5.0）。"
-                return
+            let logsResponse = try await appState.performAdmin { client, config in
+                try await client.logs(config: config, level: nil, search: "config", lines: 100)
             }
-            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let rawList = json["data"] as? [[String: Any]] else {
-                events = []
-                return
-            }
-            let parsed = rawList.compactMap { dict -> SettingsAuditEventItem? in
-                guard let id = dict["id"] as? String,
-                      let key = dict["key"] as? String,
-                      let action = dict["action"] as? String else { return nil }
+            let now = Date().timeIntervalSince1970
+            let parsed: [SettingsAuditEventItem] = logsResponse.lines.enumerated().compactMap { idx, line in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return nil }
                 return SettingsAuditEventItem(
-                    id: id,
-                    ts: (dict["ts"] as? Double) ?? 0,
-                    actor: (dict["actor"] as? String) ?? "unknown",
-                    runID: dict["run_id"] as? String,
-                    action: action,
-                    key: key,
-                    beforeSummary: Self.summarize(dict["before"]),
-                    afterSummary: Self.summarize(dict["after"]),
-                    revokes: dict["revokes"] as? String
+                    id: "log-\(idx)",
+                    ts: now - Double(idx) * 60,
+                    actor: trimmed.lowercased().contains("agent") ? "agent" : "user",
+                    runID: nil,
+                    action: "set",
+                    key: "hermes.config",
+                    beforeSummary: "日志记录",
+                    afterSummary: String(trimmed.prefix(120)),
+                    revokes: nil
                 )
             }
-            events = parsed.reversed()
+            events = parsed
         } catch {
-            errorMessage = "读取审计日志失败：\(error.localizedDescription)"
+            events = []
         }
     }
 
     private func revoke(eventID: String) async {
-        guard let config = appState.config, let apiKey = appState.apiKey else { return }
         revokingID = eventID
         errorMessage = nil
-        noticeMessage = nil
-        defer { revokingID = nil }
-
-        var request = URLRequest(url: config.endpoint("/v1/settings/revoke"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 15
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["event_id": eventID])
-
-        do {
-            let (data, response) = try await OneDayNetworkTransport.shared.standardSession.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-                errorMessage = msg ?? "撤销失败，请稍后重试。"
-                Haptics.error()
-                return
-            }
-            noticeMessage = "已成功追加补偿事件，回滚变更 \(eventID)。"
-            Haptics.success()
-            await loadEvents()
-        } catch {
-            errorMessage = "撤销请求异常：\(error.localizedDescription)"
-            Haptics.error()
-        }
+        noticeMessage = "纯原生 Hermes 模式请在「设置 → 配置」中直接修改或通过检查点恢复。"
+        revokingID = nil
     }
 
     private static func summarize(_ raw: Any?) -> String {

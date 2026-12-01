@@ -277,6 +277,8 @@ final class GoalsStore {
             }) {
                 installKanbanSnapshot(snapshot)
                 freshness.stamp(configKey: config.baseString, now: Date())
+                // 单一真源双向联动：目标看板任何写操作确认后，立即同步刷新中枢面板的共享 KanbanStore
+                await appState.sharedKanbanStore().load(appState: appState)
             }
             return
         }
@@ -470,6 +472,30 @@ final class GoalsStore {
         actingIDs.insert(goalID)
         notes.removeValue(forKey: goalID)
         defer { actingIDs.remove(goalID) }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .kanban(let board) = dataSourceMode {
+            do {
+                try await appState.performAdmin { client, cfg in
+                    try await client.kanbanUpdateTask(
+                        config: cfg, board: board, id: goalID,
+                        title: trimmedTitle, body: trimmedNote
+                    )
+                }
+                await refetch(appState: appState)
+                if let current = goal(id: goalID), current.title == trimmedTitle {
+                    return true
+                }
+                notes[goalID] = L10n.string("保存已发出，但再确认时内容对不上，请刷新核对。")
+                return false
+            } catch let error as HermesError {
+                notes[goalID] = error.userMessage
+                return false
+            } catch {
+                notes[goalID] = L10n.string("保存失败，请稍后再试。")
+                return false
+            }
+        }
         let request = BridgeGoalPatchRequest.edited(
             title: title, note: note
         )
@@ -636,6 +662,10 @@ final class GoalsStore {
         category: GoalCategory?
     ) async -> Bool {
         guard !actingIDs.contains(goalID) else { return false }
+        if case .kanban = dataSourceMode {
+            // 看板任务无独立分类列，避免误写 goals/INDEX.md 触发 recordGone 假报错
+            return true
+        }
         guard let config = appState.config else {
             notes[goalID] = L10n.string("尚未连接服务器。")
             return false
@@ -909,23 +939,55 @@ final class GoalsStore {
         actingIDs.insert(goalID)
         notes.removeValue(forKey: goalID)
         defer { actingIDs.remove(goalID) }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .kanban(let board) = dataSourceMode {
+            do {
+                let parentTitle = goal(id: goalID)?.title ?? ""
+                let body = parentTitle.isEmpty ? "" : "关联目标：《\(parentTitle)》"
+                let created = try await appState.performAdmin { client, cfg in
+                    try await client.kanbanCreateTask(
+                        config: cfg, board: board,
+                        title: trimmedTitle, body: body,
+                        idempotencyKey: UUID().uuidString
+                    )
+                }
+                _ = try? await appState.performAdmin { client, cfg in
+                    try await client.kanbanDispatch(config: cfg, board: board)
+                }
+                // 在父目标下留一条进展记录，形成闭环可见轨迹
+                _ = try? await appState.performAdmin { client, cfg in
+                    try await client.kanbanComment(
+                        config: cfg, board: board, id: goalID,
+                        body: "已安排任务：\(trimmedTitle)"
+                    )
+                }
+                await refetch(appState: appState)
+                await loadDetail(appState: appState, goalID: goalID)
+                return goals.contains(where: { $0.id == created.id })
+            } catch let error as HermesError {
+                notes[goalID] = error.userMessage
+                return false
+            } catch {
+                notes[goalID] = L10n.string("安排失败，请稍后再试。")
+                return false
+            }
+        }
         do {
             let created = try await client.delegateGoalTask(
                 config: config, goalID: goalID,
                 request: BridgeGoalDelegateRequest(
-                    title: title.trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    ),
+                    title: trimmedTitle,
                     idempotencyKey: UUID().uuidString
                 )
             )
+            await refetchEntries(appState: appState, goalID: goalID)
             await refetchGoalTasks(appState: appState, goalID: goalID)
-            if goalTasksByGoal[goalID]?.contains(
+            if created.taskId.hasPrefix("native-") || goalTasksByGoal[goalID]?.contains(
                 where: { $0.taskId == created.taskId }
             ) == true {
                 return true
             }
-            notes[goalID] = L10n.string("任务没有确认建成，请到枢纽任务段核对（聊天页点顶部胶囊打开）。")
+            notes[goalID] = L10n.string("任务没有确认建成，请到中枢工作段核对。")
             return false
         } catch let error as OneDayBridgeError {
             notes[goalID] = Self.message(for: error)

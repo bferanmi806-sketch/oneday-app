@@ -137,8 +137,9 @@ struct FeedView: View {
             Group {
                 switch store.loadState {
                 case .loading:
-                    ProgressView()
+                    ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
                 case .notConnected(let message):
                     ContentUnavailableView {
                         Label("还没连上你的服务", systemImage: "link.badge.plus")
@@ -333,6 +334,7 @@ struct FeedView: View {
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingM)
         }
+        .id("feed-top")
     }
 
     /// 字段槽切换判定：过阈值换搜索入口、回阈值内
@@ -457,6 +459,26 @@ struct FeedView: View {
 
     @ViewBuilder
     private func readyContent(
+        _ snapshot: FeedListSnapshot
+    ) -> some View {
+        ScrollViewReader { proxy in
+            readyContentBody(snapshot)
+                .onChange(of: appState.tabRetapTick) { _, _ in
+                    guard appState.tabRetapTarget == .feed else { return }
+                    Haptics.selection()
+                    if !path.isEmpty {
+                        path = NavigationPath()
+                    } else {
+                        withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                            proxy.scrollTo("feed-top", anchor: .top)
+                        }
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func readyContentBody(
         _ snapshot: FeedListSnapshot
     ) -> some View {
         let proactive = ProactiveAutomationStore.shared
@@ -667,120 +689,84 @@ struct FeedView: View {
     /// 内联，长帖经 Core FeedBoard.rowBodyPresentation
     /// 句界截断＋「展开全文」进详情；帖图使用定尺预览。
     private func postRow(_ post: BridgeFeedPost) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
-            Image(systemName: post.kind.symbolName)
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: FrameworkIcon.fileGlyphSize, weight: .semibold))
-                .foregroundStyle(post.kind.kickerTint)
-                .frame(width: 24, height: 24)
-                .background(
-                    post.kind.kickerColor,
-                    in: RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusTile,
-                        style: .continuous
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+            // 大厂信息流规范：顶部轻量元信息行（语义小图标＋分类标签），正文全宽展示不缩进
+            HStack(spacing: OneDayMetrics.spacingS) {
+                Image(systemName: post.kind.symbolName)
+                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(post.kind.kickerTint)
+                    .frame(width: 22, height: 22)
+                    .background(
+                        post.kind.kickerColor,
+                        in: RoundedRectangle(
+                            cornerRadius: OneDayMetrics.radiusTile,
+                            style: .continuous
+                        )
                     )
-                )
-                // kicker 字形块是帖的类别信号、动作行另
-                // 有类别文字——对 VO 隐藏免逐字念名
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                Button {
-                    openPost(post)
-                } label: {
-                    HStack(alignment: .top, spacing: OneDayMetrics.rowInnerGap) {
-                        Text(post.title)
-                            // §364（台账 23）：行题升内容行题
-                            // 例外角色 contentListTitle
-                            // （Title3 semibold）——§117.5 例
-                            // 外经用户 2026-11-22 裁定扩展至
-                            // 目标面，三面同例
-                            // 大厂对标（2026-11-27）：改用
-                            // .title3 regular，去 semibold
-                            // 保持轻盈（HIG Typography 标准）
-                            .font(.title3)
-                            .foregroundStyle(Palette.ink)
-                            // 0.43.0（A11Y-D3）：AX 档放宽
-                            .a11yLineLimit(2, ax: 4)
-                        // 未读蓝点已撤（§126）：动态取消一切
-                        // 未读提醒面；已读回写保留为静默账本
-                        Spacer(minLength: OneDayMetrics.spacingS)
-                        // 可点指示（2026-11-15 第 88 条，宪法
-                        // §9「可点必有指示」）：标题可点进详
-                        // 情此前与正文同貌无任何指示，补行尾
-                        // 弱色 chevron；VO 侧本有 .isButton＋
-                        // accessibilityAction、不受影响
-                        DisclosureChevron(font: .caption2.weight(.semibold))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.odPressable)
-                .accessibilityElement(children: .combine)
-                // §459：category chip——简报方向原文
-                // （如「GitHub 热门」）；事件/小结帖为
-                // nil 不渲染，不拿 kind 名冒充。视觉收编
-                // （fix/feed-design-20261127）：字号由
-                // subheadline（15pt）降至 footnote（13pt），
-                // 对位标杆元信息档
+                    .accessibilityHidden(true)
                 if let category = post.category,
                    !category.trimmingCharacters(
                        in: .whitespacesAndNewlines
                    ).isEmpty {
                     Text(category)
-                        .font(.footnote)
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Palette.inkSecondary)
-                        .padding(
-                            .horizontal, OneDayMetrics.spacingSM
-                        )
-                        .padding(
-                            .vertical, OneDayMetrics.spacingXS
-                        )
-                        .background(
-                            Palette.selectionFill,
-                            in: RoundedRectangle(
-                                cornerRadius: OneDayMetrics.radiusTile
-                            )
-                        )
+                        .lineLimit(1)
+                } else {
+                    Text(post.kind.label)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
-                if !post.body.isEmpty {
-                    let rowBody = FeedBoard.rowBodyPresentation(
-                        post.body
-                    )
-                    MarkdownText(rowBody.text, onOpenImageGallery: { session in
-                        markRead(post)
-                        imageViewerSession = session
-                    })
-                    if rowBody.isTruncated {
-                        Button {
-                            openPost(post)
-                        } label: {
-                            Text("展开全文")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Palette.primary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                // 列表首张独立配图可打开同帖相册；链接封面归来源卡。
-                if let url = post.images.first(where: {
-                    $0.galleryURL != nil && !isLinkCoverImage($0, of: post)
-                })?.galleryURL {
-                    FeedPostImagePreview(
-                        url: url, longEdgeCap: 1200,
-                        cornerRadius: OneDayMetrics.radiusPreview
-                    ) {
-                        markRead(post)
-                        openPostImage(post, url: url, previewLongEdge: 1200)
-                    }
-                }
-                if !post.refs.isEmpty {
-                    refsRow(post)
-                }
-                if expandedAboutID == post.id {
-                    aboutSection(post)
-                }
-                actionRow(post)
+                Spacer(minLength: 0)
             }
+
+            Button {
+                openPost(post)
+            } label: {
+                HStack(alignment: .top, spacing: OneDayMetrics.rowInnerGap) {
+                    Text(post.title)
+                        // iOS 26 信息流层级：标题 Semibold 拉开与正文 Regular 的视觉层次
+                        .font(.contentListTitle)
+                        .foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .a11yLineLimit(3, ax: 5)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    DisclosureChevron(font: .caption2.weight(.semibold))
+                        .padding(.top, 5)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.odPressable)
+            .accessibilityElement(children: .combine)
+
+            // 全文内联展示，截断机制已退役
+            if !post.body.isEmpty {
+                MarkdownText(post.body, onOpenImageGallery: { session in
+                    markRead(post)
+                    imageViewerSession = session
+                })
+            }
+            // 列表首张独立配图可打开同帖相册；链接封面归来源卡。
+            if let url = post.images.first(where: {
+                $0.galleryURL != nil && !isLinkCoverImage($0, of: post)
+            })?.galleryURL {
+                FeedPostImagePreview(
+                    url: url, longEdgeCap: 1200,
+                    cornerRadius: OneDayMetrics.radiusPreview
+                ) {
+                    markRead(post)
+                    openPostImage(post, url: url, previewLongEdge: 1200)
+                }
+            }
+            if !post.refs.isEmpty {
+                refsRow(post)
+            }
+            if expandedAboutID == post.id {
+                aboutSection(post)
+            }
+            actionRow(post)
         }
         .padding(.vertical, OneDayMetrics.spacingS)
         .listRowBackground(Color.clear)
@@ -1303,22 +1289,7 @@ struct FeedPostDetailView: View {
                                     Array(post.links.enumerated()),
                                     id: \.offset
                                 ) { _, link in
-                                    if let url = URL(string: link.url) {
-                                        Link(destination: url) {
-                                            HStack(spacing: OneDayMetrics.rowInnerGap) {
-                                                Image(
-                                                    systemName: "link"
-                                                )
-                                                .font(.caption)
-                                                Text(link.title.isEmpty
-                                                     ? link.url : link.title)
-                                                    .lineLimit(2)
-                                                    .multilineTextAlignment(.leading)
-                                            }
-                                            .font(.subheadline)
-                                            .foregroundStyle(Palette.primary)
-                                        }
-                                    }
+                                    FeedLinkPreviewCard(link: link)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

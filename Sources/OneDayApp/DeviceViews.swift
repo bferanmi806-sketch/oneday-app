@@ -516,17 +516,24 @@ struct DeviceStatusHeader: View {
     /// 本地可验事实拼——系统权限、调用开关、设备
     /// 会话在线三件，与目录行状态字同源同口径，不
     /// 许再出现 App 验不了的服务端状态宣称
+    private var supportsNativeContextInjection: Bool {
+        source == .location || source == .calendar || source == .reminders
+    }
+
     private var channelNote: String {
         guard permission.isUsable else {
-            return "先在上方开好系统权限，智能体才有机会用这一件。"
+            return "系统权限未开：首次在聊天中问到相关内容时，OneDay 会按需自动向你申请，或在此直接开启。"
         }
         guard controller.agentCallEnabled[source] ?? false else {
-            return "调用开关已关：智能体问不到这一件，数据不会被调用。"
+            return "「允许智能体调用」开关已关：聊天发送时不会读取或附带本项数据。"
+        }
+        if supportsNativeContextInjection {
+            return "单一权限真源已就绪：聊天中问到附近、天气、路线、日程或提醒时，OneDay 会自动附带本机实时上下文，无需额外设备桥。"
         }
         if controller.sessionOnline {
             return "设备会话在线：智能体发来调用时，这台手机现读现回。"
         }
-        return "当前为纯原生 Hermes 模式或设备桥离线：本机权限仅用于 App 内本地查看，暂不支持服务端远程主动轮询调用。"
+        return "纯原生 Hermes 模式下本项仅用于 App 内本地查看与操作。"
     }
 
     var body: some View {
@@ -598,8 +605,10 @@ struct DeviceStatusHeader: View {
 
                 Section {
                     detailRow(
-                        "设备会话",
-                        controller.sessionOnline ? "在线" : "离线"
+                        supportsNativeContextInjection ? "连接方式" : "设备会话",
+                        supportsNativeContextInjection
+                            ? ((permission.isUsable && (controller.agentCallEnabled[source] ?? false)) ? "本机上下文直连 · 已就绪" : "未放行")
+                            : (controller.sessionOnline ? "在线" : "仅本机模式")
                     )
                     if let entry = controller.lastCallEntries[source] {
                         detailRow("最近调用", entry.summaryLine)
@@ -1501,19 +1510,16 @@ struct DevicePermissionsView: View {
             }
             Section {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    Text("设备会话")
+                    Text("本机上下文直连")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
-                    Text(controller.sessionOnline ? "在线" : "离线")
+                    Text("已启用")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(Palette.successText)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                // 0.36.10：旧句「还差服务器侧门面注册」
-                // 是 App 验不了的服务端状态、且已与事
-                // 实脱节，换本地可验口径
-                Text("会话只在 App 前台时活着；未连接时智能体叫不到这台手机，回到前台会自动恢复连接。")
+                Text("纯原生 Hermes 模式下无需反向设备桥：开启定位、日历或提醒权限后，在对话中问到附近、天气、日程或待办时会自动附带本机实时上下文。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             } header: {
@@ -1522,63 +1528,33 @@ struct DevicePermissionsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(deviceRowInsets)
 
-            // 数据同步总览（0.36.14）：五件副本各一行
-            // 状态字＋删除全部副本的总入口。§468 起
-            // 兼作逐数据集健康面（规格 A-1/A-4）：行
-            // 头健康点（绿/黄/红）、行尾失败原因优先
-            // 于状态字、行内「立即同步」只推这一件；
-            // 打开本页即回读刷新（下方 .task）
+            // 纯原生单一权限真源总览（替代已退役的旧设备桥副本同步区）
             Section {
-                ForEach(
-                    DeviceSyncDataset.allCases, id: \.self
-                ) { dataset in
-                    HStack(
-                        spacing: OneDayMetrics.spacingSM
-                    ) {
-                        healthDot(dataset)
-                        NavigationLink {
-                            DeviceDetailDestination(
-                                source: dataset.sourceID
-                            )
-                        } label: {
-                            HStack(
-                                spacing: OneDayMetrics.spacingSM
-                            ) {
-                                Text(dataset.label)
-                                    .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
-                                Spacer(
-                                    minLength: OneDayMetrics.spacingS
-                                )
-                                Text(healthLine(dataset))
-                                    .font(.footnote)
-                                    .foregroundStyle(
-                                        healthLineColor(dataset)
-                                    )
-                                    .lineLimit(1)
-                            }
+                ForEach([DeviceSourceID.location, .calendar, .reminders], id: \.self) { source in
+                    let perm = controller.permissions[source] ?? .notDetermined
+                    let allowed = perm.isUsable && (controller.agentCallEnabled[source] ?? false)
+                    NavigationLink {
+                        DeviceDetailDestination(source: source)
+                    } label: {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            Circle()
+                                .fill(allowed ? Palette.success : (perm.isUsable ? Palette.warning : Palette.inkMuted))
+                                .frame(width: 8, height: 8)
+                            Text(DeviceSourceDirectory.descriptor(source).name)
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                            Text(allowed ? "已就绪" : (perm.isUsable ? "开关已关" : perm.label))
+                                .font(.footnote)
+                                .foregroundStyle(allowed ? Palette.successText : Palette.inkSecondary)
                         }
-                        manualSyncButton(dataset)
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
-                    .frame(
-                        minHeight: OneDayMetrics
-                            .settingsRowHeight
-                    )
-                }
-                Button(role: .destructive) {
-                    showDeleteAllConfirm = true
-                } label: {
-                    Text("删除全部同步副本")
-                }
-                if let deleteAllNote {
-                    Text(deleteAllNote)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
                 }
             } header: {
-                headerText("数据同步")
+                headerText("对话上下文直连（单一真源）")
             } footer: {
-                Text("权限开着的件，整份清单自动同步一份在你自己的服务器上供智能体查；删副本只删服务器那一份，手机上的数据和系统权限都不动。权限还开着的话，下次打开 App 会自动重新同步回来。")
+                Text("本机数据永不整库上传副本。系统权限与「允许智能体调用」两道门同源联动；首次在聊天问到附近、日程或待办时会自动按需申请权限。")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(deviceRowInsets)
@@ -2408,8 +2384,17 @@ struct LocationDetailView: View {
                 let result = try await controller.dispatcher
                     .location.currentResult(LocationCurrentArgs())
                 if case .object(let object) = result {
-                    let place = object["placeName"]?.stringValue
-                        ?? object["address"]?.stringValue
+                    let placeName = object["placeName"]?.stringValue
+                    let address = object["address"]?.stringValue
+                    let lat = object["latitude"]?.numberValue
+                    let lon = object["longitude"]?.numberValue
+                    ClientDeviceContextInjector.recordResolvedLocation(
+                        placeName: placeName,
+                        address: address,
+                        latitude: lat,
+                        longitude: lon
+                    )
+                    let place = placeName ?? address
                     var accuracyText = ""
                     if case .number(let meters)? =
                         object["accuracyMeters"] {

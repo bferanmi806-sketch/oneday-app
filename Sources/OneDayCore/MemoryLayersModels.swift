@@ -31,6 +31,18 @@ public struct MemoryLayerSummary: Decodable, Equatable, Sendable, Identifiable {
         self.provenanceCoverage = try? c.decode(Double.self, forKey: .provenanceCoverage)
     }
 
+    public init(
+        layer: String, files: Int, entries: Int, bytes: Int,
+        newestMtime: String? = nil, provenanceCoverage: Double? = nil
+    ) {
+        self.layer = layer
+        self.files = files
+        self.entries = entries
+        self.bytes = bytes
+        self.newestMtime = newestMtime
+        self.provenanceCoverage = provenanceCoverage
+    }
+
     public var displayTitle: String {
         switch layer.lowercased() {
         case "core", "memory": return "核心长期记忆"
@@ -92,6 +104,20 @@ public struct MemorySearchHit: Decodable, Equatable, Sendable, Identifiable {
         self.snippet = (try? c.decode(String.self, forKey: .snippet)) ?? ""
         self.plain = (try? c.decode(Bool.self, forKey: .plain)) ?? false
     }
+
+    public init(
+        id: String, title: String, layer: String, file: String? = nil,
+        score: Double, recency: Double? = nil, snippet: String, plain: Bool = true
+    ) {
+        self.id = id
+        self.title = title
+        self.layer = layer
+        self.file = file
+        self.score = score
+        self.recency = recency
+        self.snippet = snippet
+        self.plain = plain
+    }
 }
 
 public struct MemorySearchResponse: Decodable, Equatable, Sendable {
@@ -135,6 +161,24 @@ public struct MemoryInsightItem: Decodable, Equatable, Sendable, Identifiable {
         self.src = try? c.decode(String.self, forKey: .src)
         self.first = try? c.decode(String.self, forKey: .first)
         self.last = try? c.decode(String.self, forKey: .last)
+    }
+
+    public init(
+        id: String, rule: String, scope: String = "general",
+        votesUp: Int = 0, votesDown: Int = 0, relapseCount: Int = 0,
+        status: String = "active", src: String? = nil,
+        first: String? = nil, last: String? = nil
+    ) {
+        self.id = id
+        self.rule = rule
+        self.scope = scope
+        self.votesUp = votesUp
+        self.votesDown = votesDown
+        self.relapseCount = relapseCount
+        self.status = status
+        self.src = src
+        self.first = first
+        self.last = last
     }
 
     public var statusLabel: String {

@@ -1594,6 +1594,11 @@ public struct BridgeDelivery: Decodable, Equatable, Sendable {
         public let thumb: Bool
         /// 封面快照在不在（图片 1080/文档纸面渲染等）
         public let cover: Bool
+
+        public init(thumb: Bool, cover: Bool) {
+            self.thumb = thumb
+            self.cover = cover
+        }
     }
 
     public enum Status: String, Decodable, Equatable, Sendable {
@@ -1614,6 +1619,27 @@ public struct BridgeDelivery: Decodable, Equatable, Sendable {
     public let sha256: String?
     public let registeredAt: String?
     public let cover: Cover
+
+    public init(
+        id: String, status: Status, name: String, path: String,
+        size: Int64, mime: String?, kind: String,
+        width: Int? = nil, height: Int? = nil,
+        sha256: String? = nil, registeredAt: String? = nil,
+        cover: Cover
+    ) {
+        self.id = id
+        self.status = status
+        self.name = name
+        self.path = path
+        self.size = size
+        self.mime = mime
+        self.kind = kind
+        self.width = width
+        self.height = height
+        self.sha256 = sha256
+        self.registeredAt = registeredAt
+        self.cover = cover
+    }
 
     /// 图片的实测像素尺寸（登记端点 Pillow 实测、
     /// 已校正 EXIF 方向）；非图片或未测得为 nil。

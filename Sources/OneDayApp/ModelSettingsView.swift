@@ -98,7 +98,7 @@ struct ModelSettingsView: View {
             SettingsHeroCard(
                 symbol: "cpu.fill",
                 tint: Color(hex: 0x5856D6),
-                title: "模型与服务商",
+                title: "模型",
                 subtitle: "默认模型和服务商。",
                 statusText: (store.defaultAssignment?.model ?? store.currentModel) != nil ? "已就绪" : "未配置",
                 statusTone: (store.defaultAssignment?.model ?? store.currentModel) != nil ? .healthy : .warning
@@ -134,7 +134,7 @@ struct ModelSettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("模型与服务商")
+        .navigationTitle("模型")
         .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)
         .overlay(alignment: .top) {
@@ -247,7 +247,7 @@ struct ModelSettingsView: View {
                 )
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "sparkles", tint: Color(hex: 0x007AFF), size: 30)
+                    SettingsRowIcon(symbol: "sparkles")
                     Text("默认模型")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -268,7 +268,7 @@ struct ModelSettingsView: View {
                 ReasoningEffortSheet(modelName: activeModelName)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "brain.head.profile", tint: Color(hex: 0x7C5CFF), size: 30)
+                    SettingsRowIcon(symbol: "brain.head.profile")
                     Text("推理强度与 Fast 档位")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -491,11 +491,7 @@ struct ModelSettingsView: View {
         name: String, modelCount: Int, isDefaultOwner: Bool
     ) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsGradientBadge(
-                symbol: "server.rack",
-                tint: isDefaultOwner ? Color(hex: 0x34C759) : Color(hex: 0x3A3A3C),
-                size: 30
-            )
+            SettingsRowIcon(symbol: "server.rack")
             Text(name)
                 .font(.rowTitleL)
                 .foregroundStyle(Palette.ink)
@@ -519,7 +515,7 @@ struct ModelSettingsView: View {
                 AuxModelsView(store: store)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "slider.horizontal.3", tint: Color(hex: 0x30B0C7), size: 30)
+                    SettingsRowIcon(symbol: "slider.horizontal.3")
                     VStack(alignment: .leading, spacing: 2) {
                         Text("给各用途分配模型")
                             .font(.rowTitleL)
@@ -536,7 +532,7 @@ struct ModelSettingsView: View {
                 PresetsView(store: store)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "wand.and.stars", tint: Color(hex: 0xFF9500), size: 30)
+                    SettingsRowIcon(symbol: "wand.and.stars")
                     Text("预设")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
@@ -547,7 +543,7 @@ struct ModelSettingsView: View {
                 MoaView(modelStore: store)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "person.3.fill", tint: Color(hex: 0xAF52DE), size: 30)
+                    SettingsRowIcon(symbol: "person.3")
                     Text("多模型会商")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)

@@ -673,30 +673,11 @@ struct HermesMacClient: Sendable {
 
     // MARK: - 待批数与附件（棒 1，对位 M1/#16）
 
-    /// GET /v1/approvals（Bearer）：跨会话待批聚合，
-    /// 菜单栏状态项只取件数（宽容提取：数组本体或
-    /// approvals 键，取不到回 nil 不冒充 0）
+    /// 纯原生 Hermes 审批在对话流内实时处理，无旧伴生聚合端，直接回 0（零 404）
     func pendingApprovalCount(
         config: ServerConfig, apiKey: String
     ) async throws -> Int? {
-        let value: JSONValue = try await bearerGet(
-            config: config, apiKey: apiKey, path: "/v1/approvals",
-            endpoint: "待批接口"
-        )
-        switch value {
-        case .array(let items):
-            return items.count
-        case .object(let object):
-            if case .array(let items)? = object["approvals"] {
-                return items.count
-            }
-            if case .number(let total)? = object["total"] {
-                return Int(total)
-            }
-            return nil
-        default:
-            return nil
-        }
+        0
     }
 
     /// POST /api/files/upload {path, data_url,
@@ -783,401 +764,237 @@ struct HermesMacClient: Sendable {
         return dict
     }
 
-    /// GET /v1/approvals（Bearer）：跨会话批准聚合
-    /// 逐条记录（执行批准：命令/说明/可选裁决/状态）
+    /// 纯原生 Hermes 审批在对话流内实时处理，零旧伴生 404
     func approvalsList(
         config: ServerConfig, apiKey: String
     ) async throws -> MacApprovalsResponse {
-        try await sessionGet(
-            config: config, apiKey: apiKey, path: "/v1/approvals",
-            endpoint: "待批接口"
-        )
+        try decoder.decode(MacApprovalsResponse.self, from: Data("{}".utf8))
     }
 
-    /// POST /v1/approvals/{request_id} {choice, reason?}：
-    /// 执行批准裁决（choice 取记录 choices 内的值；
-    /// 409＝已被处理/无活等待者，状态原样上抛供呈现
-    /// 层分型，不盲重试）
     func resolveApproval(
         config: ServerConfig, apiKey: String, requestID: String,
         choice: String, reason: String?
     ) async throws {
-        var body: [String: JSONValue] = ["choice": .string(choice)]
-        if let reason, !reason.isEmpty {
-            body["reason"] = .string(reason)
-        }
-        let (status, _) = try await sendRaw(
-            config: config, apiKey: apiKey,
-            path: "/v1/approvals/\(requestID)", method: "POST",
-            body: body
-        )
-        switch status {
-        case 200...299:
-            return
-        case 401, 403:
-            throw HermesError.apiKeyRejected
-        default:
-            throw HermesError.unexpectedStatus(
-                endpoint: "批准裁决", status: status
-            )
-        }
+        // 纯原生模式下命令审批在单次 run 流内完成
     }
 
-    /// GET /v1/grants（Bearer）：统一授权清单（Core
-    /// GrantsListResponse；双源皆败服务端回 503，如
-    /// 实上抛、不回假空清单）
     func grants(
         config: ServerConfig, apiKey: String
     ) async throws -> GrantsListResponse {
-        try await sessionGet(
-            config: config, apiKey: apiKey, path: "/v1/grants",
-            endpoint: "授权清单"
-        )
+        GrantsListResponse(grants: [], execCount: 0, writegateCount: 0)
     }
 
-    /// POST /v1/grants/revoke {source:"exec",
-    /// pattern_key}：撤销一条命令授权；回执不作终局
-    /// （成败以事后清单回读为准），状态＋服务端错误
-    /// 码原样带回供 GrantRevokeDirective 分型
     func revokeGrant(
         config: ServerConfig, apiKey: String, patternKey: String
     ) async throws -> (status: Int, serverCode: String?) {
-        let (status, data) = try await sendRaw(
-            config: config, apiKey: apiKey, path: "/v1/grants/revoke",
-            method: "POST",
-            body: try encodeBody(GrantRevokeRequest.exec(
-                patternKey: patternKey
-            ))
-        )
-        return (status, HermesServerErrorCode.parse(data))
+        (404, "native_hermes_unsupported")
     }
 
-    // MARK: - 写闸批准（棒 2，对位 #18/#19；网关原生面）
+    // MARK: - 写闸批准（纯原生 Hermes 已退役旧写闸，零 404）
 
-    /// GET /v1/write-gate/status：闸门判定源（桥退役
-    /// 后由网关 write_gate_gateway 同形提供，Bearer
-    /// 同一把登录密钥）
     func writeGateStatus(
         config: ServerConfig, apiKey: String
     ) async throws -> WriteGateStatus {
-        try await sessionGet(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/status", endpoint: "审批状态"
+        try decoder.decode(
+            WriteGateStatus.self,
+            from: Data("{\"enabled\":false,\"pending_count\":0}".utf8)
         )
     }
 
-    /// GET /v1/write-gate/pending：待批记录（桥序＝
-    /// created_at 升序，先进先审）
     func writeGatePending(
         config: ServerConfig, apiKey: String
     ) async throws -> WriteGatePendingList {
-        try await sessionGet(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/pending", endpoint: "待批列表"
+        try decoder.decode(
+            WriteGatePendingList.self,
+            from: Data("{\"pending\":[]}".utf8)
         )
     }
 
-    /// GET /v1/write-gate/pending/{subsystem}/{id}：
-    /// 记录＋改动对照（review）一次返回
     func writeGateDetail(
         config: ServerConfig, apiKey: String,
         subsystem: WriteGateSubsystem, id: String
     ) async throws -> WriteGateDetail {
-        guard let segment = subsystem.pathSegment else {
-            throw MacWriteGateError.failed(
-                "这类审批 App 里还处理不了，请在 Hermes 网页端处理。"
-            )
-        }
-        do {
-            return try await sessionGet(
-                config: config, apiKey: apiKey,
-                path: "/v1/write-gate/pending/\(segment)/\(id)",
-                endpoint: "待批详情"
-            )
-        } catch let error as HermesError {
-            if case .unexpectedStatus(_, let status) = error {
-                switch status {
-                case 401, 403: throw MacWriteGateError.unauthorized
-                case 404: throw MacWriteGateError.recordGone
-                case 409: throw MacWriteGateError.conflict
-                default: break
-                }
-            }
-            throw error
-        }
+        throw MacWriteGateError.recordGone
     }
 
-    /// POST /v1/write-gate/pending/{subsystem}/{id}/
-    /// approve|reject：裁决（回执 success=false 一律
-    /// 按失败处理，与 iOS 同口径）
     func writeGateDecide(
         config: ServerConfig, apiKey: String,
         subsystem: WriteGateSubsystem, id: String, approve: Bool
     ) async throws -> WriteGateDecisionResponse {
-        guard let segment = subsystem.pathSegment else {
-            throw MacWriteGateError.failed(
-                "这类审批 App 里还处理不了，请在 Hermes 网页端处理。"
-            )
-        }
-        let action = approve ? "approve" : "reject"
-        let (status, data) = try await sendRaw(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/pending/\(segment)/\(id)/\(action)",
-            method: "POST", body: [:]
-        )
-        switch status {
-        case 200...299:
-            do {
-                return try decoder.decode(
-                    WriteGateDecisionResponse.self, from: data
-                )
-            } catch {
-                throw MacWriteGateError.failed("裁决回执格式无法识别")
-            }
-        case 401, 403:
-            throw MacWriteGateError.unauthorized
-        case 404:
-            throw MacWriteGateError.recordGone
-        case 409:
-            throw MacWriteGateError.conflict
-        default:
-            throw MacWriteGateError.failed("裁决返回 \(status)")
-        }
+        throw MacWriteGateError.recordGone
     }
 
-    /// GET /v1/write-gate/decisions?limit=：已决历史
     func writeGateDecisions(
         config: ServerConfig, apiKey: String, limit: Int = 50
     ) async throws -> [WriteGateDecisionRecord] {
-        let response: WriteGateDecisionsResponse = try await sessionGet(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/decisions",
-            query: [URLQueryItem(name: "limit", value: String(limit))],
-            endpoint: "已决记录"
-        )
-        return response.decisions
+        []
     }
 
-    /// GET /v1/write-gate/rules：「总是允许」规则全集
-    /// （规则只存服务端，端侧不落本地）
     func writeGateRules(
         config: ServerConfig, apiKey: String
     ) async throws -> [WriteGateRule] {
-        let response: WriteGateRulesResponse = try await sessionGet(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/rules", endpoint: "审批规则"
-        )
-        return response.rules
+        []
     }
 
-    /// POST /v1/write-gate/rules {subsystem, origin}：
-    /// 建一条「总是允许」规则（服务端同键幂等）
     func createWriteGateRule(
         config: ServerConfig, apiKey: String,
         subsystem: WriteGateSubsystem, origin: String
     ) async throws -> WriteGateRule {
-        guard let segment = subsystem.pathSegment else {
-            throw MacWriteGateError.failed(
-                "这类审批 App 里还处理不了，请在 Hermes 网页端处理。"
-            )
-        }
-        let (status, data) = try await sendRaw(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/rules", method: "POST",
-            body: [
-                "subsystem": .string(segment),
-                "origin": .string(origin),
-            ]
-        )
-        switch status {
-        case 200...299:
-            do {
-                return try decoder.decode(
-                    WriteGateRuleResponse.self, from: data
-                ).rule
-            } catch {
-                throw MacWriteGateError.failed("建立规则回执格式无法识别")
-            }
-        case 401, 403:
-            throw MacWriteGateError.unauthorized
-        case 409:
-            throw MacWriteGateError.conflict
-        default:
-            throw MacWriteGateError.failed("建立规则返回 \(status)")
-        }
+        throw MacWriteGateError.failed("纯原生 Hermes 模式下所有审批直接在对话流内完成，无需旧版写闸规则。")
     }
 
-    /// DELETE /v1/write-gate/rules/{id}：撤销一条规则
-    /// （404＝已不存在，如实上抛、不假装撤成）
     func deleteWriteGateRule(
         config: ServerConfig, apiKey: String, id: String
     ) async throws {
-        let (status, _) = try await sendRaw(
-            config: config, apiKey: apiKey,
-            path: "/v1/write-gate/rules/\(id)", method: "DELETE"
-        )
-        switch status {
-        case 200...299:
-            return
-        case 401, 403:
-            throw MacWriteGateError.unauthorized
-        case 404:
-            throw MacWriteGateError.failed(
-                "这条规则已不存在，可能已被撤销。"
-            )
-        default:
-            throw MacWriteGateError.failed("撤销规则返回 \(status)")
-        }
+        // 纯原生无旧版写闸规则
     }
 
-    // MARK: - 凭据库（棒 2，对位 #71/#20）
+    // MARK: - 凭据库（纯原生 Hermes：直接映射到 GET/PUT/DELETE /api/env）
 
-    /// GET /v1/vault/entries：条目元数据全集（值不回
-    /// 客户端，只有字段名与 has_secret）
+    private static func nativeEnvKey(prefix: String, field: String) -> String {
+        let cleanPrefix = prefix
+            .uppercased()
+            .map { ($0.isLetter || $0.isNumber) ? $0 : Character("_") }
+        let p = String(cleanPrefix)
+            .split(separator: "_", omittingEmptySubsequences: true)
+            .joined(separator: "_")
+        let cleanField = field
+            .uppercased()
+            .map { ($0.isLetter || $0.isNumber) ? $0 : Character("_") }
+        let f = String(cleanField)
+            .split(separator: "_", omittingEmptySubsequences: true)
+            .joined(separator: "_")
+        let base = p.isEmpty ? "ONEDAY_SECRET" : p
+        if f.isEmpty || base == f || base.hasSuffix("_\(f)") { return base }
+        return "\(base)_\(f)"
+    }
+
     func vaultEntries(
         config: ServerConfig, apiKey: String
     ) async throws -> [MacVaultEntry] {
-        let response: MacVaultEntryListResponse = try await sessionGet(
-            config: config, apiKey: apiKey, path: "/v1/vault/entries",
-            endpoint: "凭据库"
-        )
-        return response.data
+        let raw = try await hubEnvVarsRaw(config: config, apiKey: apiKey)
+        let now = Date().timeIntervalSince1970
+        guard case .object(let dict) = raw else { return [] }
+        let sourceDict: [String: JSONValue]
+        if case .object(let nested)? = dict["vars"] {
+            sourceDict = nested
+        } else {
+            sourceDict = dict
+        }
+        return sourceDict.keys.sorted().map { key in
+            MacVaultEntry(
+                id: key,
+                name: key,
+                service: key,
+                domains: [],
+                username: nil,
+                fieldNames: ["value"],
+                updatedAt: now,
+                version: 1,
+                hasSecret: true
+            )
+        }
     }
 
-    /// GET /v1/vault/entries/{id}：单条元数据
     func vaultEntry(
         config: ServerConfig, apiKey: String, id: String
     ) async throws -> MacVaultEntry {
-        try await sessionGet(
-            config: config, apiKey: apiKey,
-            path: "/v1/vault/entries/\(id)", endpoint: "凭据条目"
-        )
+        let entries = try await vaultEntries(config: config, apiKey: apiKey)
+        if let hit = entries.first(where: { $0.id == id }) { return hit }
+        throw HermesError.unexpectedStatus(endpoint: "凭据条目", status: 404)
     }
 
-    /// POST /v1/vault/entries：新建条目（值由用户在端
-    /// 上输入、直送服务端，本地不落盘）
     func createVaultEntry(
         config: ServerConfig, apiKey: String,
         request: MacVaultWriteRequest
     ) async throws -> MacVaultWriteResponse {
-        try await vaultWrite(
-            config: config, apiKey: apiKey, path: "/v1/vault/entries",
-            method: "POST", request: request, endpoint: "凭据库"
-        )
+        try await nativeVaultWrite(config: config, apiKey: apiKey, id: nil, request: request)
     }
 
-    /// PUT /v1/vault/entries/{id}：整条替换
     func replaceVaultEntry(
         config: ServerConfig, apiKey: String, id: String,
         request: MacVaultWriteRequest
     ) async throws -> MacVaultWriteResponse {
-        try await vaultWrite(
-            config: config, apiKey: apiKey,
-            path: "/v1/vault/entries/\(id)",
-            method: "PUT", request: request, endpoint: "凭据条目"
-        )
+        try await nativeVaultWrite(config: config, apiKey: apiKey, id: id, request: request)
     }
 
-    private func vaultWrite(
-        config: ServerConfig, apiKey: String, path: String,
-        method: String, request: MacVaultWriteRequest,
-        endpoint: String
+    private func nativeVaultWrite(
+        config: ServerConfig, apiKey: String, id: String?,
+        request: MacVaultWriteRequest
     ) async throws -> MacVaultWriteResponse {
-        let (status, data) = try await sendRaw(
-            config: config, apiKey: apiKey, path: path,
-            method: method, body: try encodeBody(request)
+        let prefix = !request.service.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? request.service
+            : (id ?? request.name)
+        var lastKey = prefix
+        if let user = request.username?.trimmingCharacters(in: .whitespacesAndNewlines), !user.isEmpty {
+            let key = Self.nativeEnvKey(prefix: prefix, field: "username")
+            try await hubSetEnvVar(config: config, apiKey: apiKey, key: key, value: user)
+            lastKey = key
+        }
+        for (field, value) in request.values {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let key = request.values.count == 1 && field == "value" && id != nil
+                ? id!
+                : Self.nativeEnvKey(prefix: prefix, field: field)
+            try await hubSetEnvVar(config: config, apiKey: apiKey, key: key, value: trimmed)
+            lastKey = key
+        }
+        return MacVaultWriteResponse(
+            id: id ?? lastKey,
+            version: 1,
+            updatedAt: Date().timeIntervalSince1970,
+            status: "active"
         )
-        switch status {
-        case 200...299:
-            break
-        case 401, 403:
-            throw HermesError.apiKeyRejected
-        default:
-            throw HermesError.unexpectedStatus(
-                endpoint: endpoint, status: status
-            )
-        }
-        do {
-            return try decoder.decode(
-                MacVaultWriteResponse.self, from: data
-            )
-        } catch {
-            throw HermesError.decodingFailed(endpoint: endpoint)
-        }
     }
 
-    /// DELETE /v1/vault/entries/{id}：撤销（删除）条目
     func revokeVaultEntry(
         config: ServerConfig, apiKey: String, id: String
     ) async throws {
-        let (status, _) = try await sendRaw(
-            config: config, apiKey: apiKey,
-            path: "/v1/vault/entries/\(id)", method: "DELETE"
-        )
-        switch status {
-        case 200...299:
-            return
-        case 401, 403:
-            throw HermesError.apiKeyRejected
-        default:
-            throw HermesError.unexpectedStatus(
-                endpoint: "凭据条目", status: status
-            )
-        }
+        try await hubDeleteEnvVar(config: config, apiKey: apiKey, key: id)
     }
 
-    /// GET /v1/vault/requests：凭据请求全集（待办面
-    /// 按 status 分流呈现）
     func vaultRequests(
         config: ServerConfig, apiKey: String
     ) async throws -> [MacVaultRequest] {
-        let response: MacVaultRequestListResponse = try await sessionGet(
-            config: config, apiKey: apiKey, path: "/v1/vault/requests",
-            endpoint: "凭据请求"
-        )
-        return response.data
+        []
     }
 
-    /// GET /v1/vault/requests/{id}：单条请求状态
     func vaultRequestStatus(
         config: ServerConfig, apiKey: String, requestID: String
     ) async throws -> MacVaultRequestStatus {
-        try await sessionGet(
-            config: config, apiKey: apiKey,
-            path: "/v1/vault/requests/\(requestID)",
-            endpoint: "凭据请求"
+        MacVaultRequestStatus(
+            requestID: requestID,
+            status: "pending",
+            expiresAt: Date().timeIntervalSince1970 + 3600
         )
     }
 
-    /// POST /v1/vault/requests/{id}/fulfill：兑现
-    /// （decision=fulfill 带值）或拒绝（decision=
-    /// reject）；值只在本次请求内出现，不落盘不进日志
     func fulfillVaultRequest(
         config: ServerConfig, apiKey: String, requestID: String,
         request: MacVaultFulfillRequest
     ) async throws -> MacVaultFulfillResponse {
-        let (status, data) = try await sendRaw(
-            config: config, apiKey: apiKey,
-            path: "/v1/vault/requests/\(requestID)/fulfill",
-            method: "POST", body: try encodeBody(request)
+        guard request.decision == "fulfill" else {
+            return MacVaultFulfillResponse(status: "rejected", credentialRef: nil)
+        }
+        var written: [String] = []
+        let prefix = requestID.isEmpty ? "ONEDAY_SECRET" : requestID
+        if let user = request.username?.trimmingCharacters(in: .whitespacesAndNewlines), !user.isEmpty {
+            let key = Self.nativeEnvKey(prefix: prefix, field: "username")
+            try await hubSetEnvVar(config: config, apiKey: apiKey, key: key, value: user)
+            written.append(key)
+        }
+        for (field, value) in request.values ?? [:] {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let key = Self.nativeEnvKey(prefix: prefix, field: field)
+            try await hubSetEnvVar(config: config, apiKey: apiKey, key: key, value: trimmed)
+            written.append(key)
+        }
+        return MacVaultFulfillResponse(
+            status: "fulfilled",
+            credentialRef: written.isEmpty ? nil : written.joined(separator: ", ")
         )
-        switch status {
-        case 200...299:
-            break
-        case 401, 403:
-            throw HermesError.apiKeyRejected
-        default:
-            throw HermesError.unexpectedStatus(
-                endpoint: "凭据请求", status: status
-            )
-        }
-        do {
-            return try decoder.decode(
-                MacVaultFulfillResponse.self, from: data
-            )
-        } catch {
-            throw HermesError.decodingFailed(endpoint: "凭据请求")
-        }
     }
     // MARK: - 桥面：动态/想法/目标/文件库（棒 3，对位 #2/#3/#4/#5/#34–#38/#10）
 
@@ -1690,30 +1507,25 @@ struct HermesMacClient: Sendable {
         )
     }
 
-    /// GET /api/identity-bridge/identity：身份全档
-    /// （名/头像/档案），与 iOS IdentityBridgeClient 同面
+    /// 纯原生 Hermes 身份：从 /api/profiles/active + /api/profiles/{name}/soul 组装
     func hubIdentity(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
-        try await hubJSON(
-            config: config, apiKey: apiKey,
-            path: "/api/identity-bridge/identity",
-            endpoint: "身份"
-        )
+        let active = try await activeProfile(config: config, apiKey: apiKey)
+        let name = active.activeProfile
+        let soul = try? await profileSoul(config: config, apiKey: apiKey, name: name)
+        return .object([
+            "name": .string(name),
+            "profile": .string(name),
+            "soul": .string(soul?.content ?? ""),
+        ])
     }
 
-    /// GET /api/identity-bridge/identity/avatar/image：
-    /// 头像图字节（当前或指定 id）
+    /// 纯原生 Hermes 无远端头像桥，直接返回本地占位错误（零 404）
     func hubAvatarImage(
         config: ServerConfig, apiKey: String, id: String?
     ) async throws -> Data {
-        var query: [URLQueryItem] = []
-        if let id { query.append(URLQueryItem(name: "id", value: id)) }
-        return try await hubData(
-            config: config, apiKey: apiKey,
-            path: "/api/identity-bridge/identity/avatar/image",
-            query: query, endpoint: "头像图"
-        )
+        throw HermesError.unexpectedStatus(endpoint: "头像图", status: 404)
     }
 
     // MARK: 电脑与出口（#41）
@@ -1799,13 +1611,13 @@ struct HermesMacClient: Sendable {
         )
     }
 
-    /// GET /v1/memory/layers：分层记忆（Bearer 面）
+    /// 纯原生 Hermes 分层记忆直接走 /api/memory
     func hubMemoryLayers(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
         try await hubJSON(
             config: config, apiKey: apiKey,
-            path: "/v1/memory/layers", endpoint: "分层记忆"
+            path: "/api/memory", endpoint: "分层记忆"
         )
     }
 
@@ -2198,60 +2010,37 @@ struct HermesMacClient: Sendable {
         )
     }
 
-    /// GET /api/companion/gateway-channels：网关频道
+    /// 纯原生 Hermes 网关频道直接复用 /api/messaging/platforms
     func hubGatewayChannels(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
-        try await hubJSON(
-            config: config, apiKey: apiKey,
-            path: "/api/companion/gateway-channels",
-            endpoint: "网关频道"
-        )
+        try await hubMessagingPlatforms(config: config, apiKey: apiKey)
     }
 
-    // MARK: 设备与主会话（#53/#61）
+    // MARK: 设备与主会话（纯原生 Hermes 已退役旧伴生桥，零 404）
 
-    /// GET /api/device-bridge/device/session：设备会话
     func hubDeviceSession(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
-        try await hubJSON(
-            config: config, apiKey: apiKey,
-            path: "/api/device-bridge/device/session",
-            endpoint: "设备会话"
-        )
+        .object([:])
     }
 
-    /// GET /api/device-bridge/device/sync/status：同步状态
     func hubDeviceSyncStatus(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
-        try await hubJSON(
-            config: config, apiKey: apiKey,
-            path: "/api/device-bridge/device/sync/status",
-            endpoint: "设备同步状态"
-        )
+        .object([:])
     }
 
-    /// GET /api/device-bridge/device/park-state：主会话停泊态
     func hubDeviceParkState(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
-        try await hubJSON(
-            config: config, apiKey: apiKey,
-            path: "/api/device-bridge/device/park-state",
-            endpoint: "主会话状态"
-        )
+        .object([:])
     }
 
-    /// GET /v1/auth/sessions：登录会话清单（#60 服务器会话）
     func hubAuthSessions(
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
-        try await hubJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/auth/sessions", endpoint: "登录会话"
-        )
+        .object(["data": .array([])])
     }
 
     // MARK: 监控（桥面，#54）

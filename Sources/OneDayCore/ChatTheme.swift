@@ -302,6 +302,8 @@ public enum AppearanceStorageKeys {
     public static let chatUserBubbleOverride = "chatUserBubbleOverride"
     /// 自定义聊天背景色覆盖（hex 整数，未设＝跟随主题/背景档）
     public static let chatBackgroundColorOverride = "chatBackgroundColorOverride"
+    /// 自定义聊天字体颜色覆盖（hex 整数，未设＝跟随主题自动对比）
+    public static let chatTextColorOverride = "chatTextColorOverride"
     /// 独立的聊天背景形状/纹理（none / dots / grid / diagonal）
     public static let chatBackgroundPattern = "chatBackgroundPattern"
 }
@@ -455,6 +457,18 @@ public enum AppearancePreferences {
         _ hex: UInt32?, in defaults: UserDefaults = .standard
     ) {
         setHexOverride(hex, forKey: AppearanceStorageKeys.chatBackgroundColorOverride, in: defaults)
+    }
+
+    public static func textColorOverride(
+        in defaults: UserDefaults = .standard
+    ) -> UInt32? {
+        hexOverride(forKey: AppearanceStorageKeys.chatTextColorOverride, in: defaults)
+    }
+
+    public static func setTextColorOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatTextColorOverride, in: defaults)
     }
 
     public static func backgroundPatternOverride(

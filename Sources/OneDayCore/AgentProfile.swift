@@ -92,6 +92,13 @@ public struct AgentAvatarPreset: Equatable, Sendable, Identifiable {
     public static let all: [AgentAvatarPreset] = [
         AgentAvatarPreset(
             id: "yiriban",
+            displayName: "昼夜自动",
+            assetName: "YiribanDefault",
+            symbolName: nil,
+            wardrobeCategories: [.outfits]
+        ),
+        AgentAvatarPreset(
+            id: "yiriban-sun",
             displayName: "太阳",
             assetName: "YiribanDefault",
             symbolName: nil,

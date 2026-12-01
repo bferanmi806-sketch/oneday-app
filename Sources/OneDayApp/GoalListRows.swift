@@ -256,19 +256,13 @@ struct GoalIntroView: View {
         VStack(spacing: 0) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 22) {
-                    // 顶部居中腾讯蓝图标徽章 + 标题 + 一句话说明（对齐连接器底弹页）
+                    // 顶部居中语义主色图标徽章 + 标题 + 一句话说明（全站统一语义色）
                     VStack(spacing: 10) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                                .fill(Palette.primarySaturated)
                                 .frame(width: 56, height: 56)
-                                .shadow(color: Color(hex: 0x0052D9).opacity(0.24), radius: 10, y: 4)
+                                .shadow(color: Palette.primarySaturated.opacity(0.22), radius: 10, y: 4)
 
                             Image(systemName: category.symbolName)
                                 .font(.system(size: 24, weight: .semibold))
@@ -316,7 +310,7 @@ struct GoalIntroView: View {
                 .padding(.bottom, 16)
             }
 
-            // 底部固定双按钮：腾讯蓝渐变胶囊「开始吧」+「暂不创建」
+            // 底部固定双按钮：全站统一主色胶囊「开始吧」+「暂不创建」
             VStack(spacing: 10) {
                 Button {
                     Haptics.selection()
@@ -326,19 +320,12 @@ struct GoalIntroView: View {
                         Image(systemName: "bubble.left.fill")
                             .font(.system(size: 15, weight: .semibold))
                         Text("开始吧")
-                            .font(.body.weight(.semibold))
+                            .font(.headline)
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(
-                        LinearGradient(
-                            colors: [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        in: Capsule()
-                    )
+                    .frame(height: 50)
+                    .background(Palette.primarySaturated, in: Capsule())
                 }
                 .buttonStyle(.odPressable)
 
@@ -381,10 +368,11 @@ struct GoalGroupHeader: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Circle()
                 .fill(completed ? Palette.inkMuted : Palette.success)
-                .frame(width: 10, height: 10)
+                .frame(width: 8, height: 8)
+            // 与行题 contentListTitle (20pt Semibold) 拉开层级：分组头用次色 15pt Semibold
             Text(title)
-                .font(.groupHeader)
-                .foregroundStyle(Palette.bodyInk)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.inkSecondary)
         }
     }
 }

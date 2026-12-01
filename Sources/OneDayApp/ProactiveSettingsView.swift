@@ -579,7 +579,7 @@ struct ProactiveSettingsView: View {
             SettingsHeroCard(
                 symbol: "sparkles",
                 tint: Palette.primary,
-                title: "定时与主动提醒",
+                title: "主动提醒",
                 subtitle: "后台整理动态和点子。",
                 statusText: activeAutomationCount > 0 ? "运行中 \(activeAutomationCount)/2" : "未开启",
                 statusTone: activeAutomationCount > 0 ? .healthy : .neutral
@@ -662,7 +662,7 @@ struct ProactiveSettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("定时与主动提醒")
+        .navigationTitle("主动提醒")
         .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)
         .onChange(of: store.notice) { _, notice in

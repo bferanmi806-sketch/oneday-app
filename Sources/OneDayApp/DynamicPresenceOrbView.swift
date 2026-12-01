@@ -6,6 +6,8 @@ import OneDayCore
 /// - 夜间模式（深色外观）：同一套 3 款天体形状自动切为深空夜光态（静夜星海球壳 + 柔光天体）；
 /// - 完整支持 6 种任务状态动效（idle / connecting / working / creating / waiting / milestone）与 Reduce Motion。
 enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
+    /// 昼夜自动（默认）：浅色模式显示太阳、深色模式自动切换月亮
+    case auto
     /// 太阳（曜阳）：8 道圆润日芒公转 + 日核暖光呼吸
     case sun
     /// 月亮（静月）：弯月潮汐微摇 + 双伴星交替闪烁
@@ -15,17 +17,22 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
 
     static func resolve(presetID: String?) -> PresenceOrbPalette {
         switch presetID {
+        case nil, "yiriban", "yiriban-auto":
+            return .auto
+        case "yiriban-sun":
+            return .sun
         case "yiriban-moon", "yiriban-sleep", "yiriban-work":
             return .moon
         case "yiriban-star", "yiriban-focus", "yiriban-travel":
             return .star
         default:
-            return .sun
+            return .auto
         }
     }
 
     var title: String {
         switch self {
+        case .auto: return "昼夜自动"
         case .sun: return "太阳"
         case .moon: return "月亮"
         case .star: return "星星"
@@ -34,26 +41,27 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
 
     var motionCaption: String {
         switch self {
-        case .sun: return "日芒公转 · 昼夜自适应"
-        case .moon: return "潮汐微摇 · 昼夜自适应"
-        case .star: return "星芒呼吸 · 昼夜自适应"
+        case .auto: return "浅色太阳 · 深色月亮"
+        case .sun: return "日芒公转 · 浅深适配"
+        case .moon: return "潮汐微摇 · 浅深适配"
+        case .star: return "星芒呼吸 · 浅深适配"
         }
     }
 
     /// 夜间模式深空星海球壳渐变（仅在深色模式下呈现）
     var nightBackgroundGradient: [Color] {
         switch self {
+        case .auto, .moon:
+            return [
+                Color(red: 0.031, green: 0.149, blue: 0.424),
+                Color(red: 0.016, green: 0.098, blue: 0.298),
+                Color(red: 0.008, green: 0.055, blue: 0.180),
+            ]
         case .sun:
             return [
                 Color(red: 0.067, green: 0.255, blue: 0.620),
                 Color(red: 0.024, green: 0.145, blue: 0.420),
                 Color(red: 0.012, green: 0.082, blue: 0.235),
-            ]
-        case .moon:
-            return [
-                Color(red: 0.031, green: 0.149, blue: 0.424),
-                Color(red: 0.016, green: 0.098, blue: 0.298),
-                Color(red: 0.008, green: 0.055, blue: 0.180),
             ]
         case .star:
             return [
@@ -67,7 +75,7 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
     /// 环境光晕基色（白天暖金、夜间深蓝光晕由视图按 colorScheme 分流）
     var primaryGlow: Color {
         switch self {
-        case .sun: return Color(red: 1.000, green: 0.722, blue: 0.000) // #FFB800 暖阳金
+        case .auto, .sun: return Color(red: 1.000, green: 0.722, blue: 0.000) // #FFB800 暖阳金
         case .moon: return Color(red: 0.961, green: 0.686, blue: 0.098) // #F5AF19 暖月金
         case .star: return Color(red: 1.000, green: 0.757, blue: 0.145) // #FFC125 星芒金
         }
@@ -75,16 +83,16 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
 
     var nightGlow: Color {
         switch self {
+        case .auto, .moon: return Color(red: 0.149, green: 0.435, blue: 0.910)
         case .sun: return Color(red: 0.000, green: 0.322, blue: 0.851) // #0052D9 腾讯蓝
-        case .moon: return Color(red: 0.149, green: 0.435, blue: 0.910)
         case .star: return Color(red: 0.094, green: 0.451, blue: 0.961)
         }
     }
 
     var rimHighlight: Color {
         switch self {
+        case .auto, .moon: return Color(red: 0.725, green: 0.859, blue: 1.000)
         case .sun: return Color(red: 1.000, green: 0.847, blue: 0.380)
-        case .moon: return Color(red: 0.725, green: 0.859, blue: 1.000)
         case .star: return Color(red: 0.690, green: 0.863, blue: 1.000)
         }
     }
@@ -96,7 +104,7 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
 struct DynamicPresenceOrbView: View {
     let diameter: CGFloat
     var motion: BotAvatarMotionState = .idle
-    var palette: PresenceOrbPalette = .sun
+    var palette: PresenceOrbPalette = .auto
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -123,6 +131,14 @@ struct DynamicPresenceOrbView: View {
         case .light: return false
         case .system: return colorScheme == .dark
         }
+    }
+
+    /// 昼夜自动模式下：浅色呈现太阳，深色自动切换为月亮。
+    private var effectivePalette: PresenceOrbPalette {
+        if palette == .auto {
+            return isNight ? .moon : .sun
+        }
+        return palette
     }
 
     private func tone(day: Bool, white: Double) -> Color {
@@ -242,34 +258,36 @@ struct DynamicPresenceOrbView: View {
             }
         }
         .frame(width: diameter, height: diameter)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isNight)
         .onAppear { startAnimations() }
         .onChange(of: motion) { _, _ in restartAnimations() }
         .onChange(of: palette) { _, _ in restartAnimations() }
         .onChange(of: reduceMotion) { _, _ in restartAnimations() }
         .onChange(of: colorScheme) { _, _ in restartAnimations() }
+        .onChange(of: appearanceModeRaw) { _, _ in restartAnimations() }
         .accessibilityLabel(accessibilityStateLabel)
     }
 
-    // MARK: - 白天模式：完全透明底 + 暖金黄动态天体（无黑底、无圆壳）
+    // MARK: - 白天模式：通透柔白底盘 + 主题色动态天体（滑过深色气泡也绝不发灰变黑）
 
     private var dayModeTransparentHero: some View {
         ZStack {
-            // 极轻暖阳柔光（完全透明背景，仅在天体周围柔和衬托）
+            // 极轻柔光晕
             Circle()
                 .fill(
                     RadialGradient(
                         colors: [
-                            activeTint.opacity(0.20),
-                            activeTint.opacity(0.05),
+                            activeTint.opacity(0.22),
+                            activeTint.opacity(0.06),
                             .clear,
                         ],
                         center: .center,
-                        startRadius: diameter * 0.10,
-                        endRadius: diameter * 0.54
+                        startRadius: diameter * 0.24,
+                        endRadius: diameter * 0.58
                     )
                 )
-                .frame(width: diameter * 1.14, height: diameter * 1.14)
-                .scaleEffect(!reduceMotion && breathePhase ? 1.06 : 0.95)
+                .frame(width: diameter * 1.16, height: diameter * 1.16)
+                .scaleEffect(!reduceMotion && breathePhase ? 1.05 : 0.96)
                 .animation(
                     reduceMotion
                         ? nil
@@ -278,6 +296,35 @@ struct DynamicPresenceOrbView: View {
                 )
                 .accessibilityHidden(true)
 
+            // 浅色柔白珍珠底盘：保证顶栏气泡滑过头像背后时头像始终明亮通透、不发黑
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.96),
+                            Color(red: 0.955, green: 0.968, blue: 0.992).opacity(0.94),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: diameter, height: diameter)
+                .overlay {
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.9),
+                                    activeRim.opacity(0.22),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: max(0.8, diameter * 0.018)
+                        )
+                }
+                .shadow(color: Color.black.opacity(0.08), radius: max(2, diameter * 0.07), y: max(1, diameter * 0.03))
+
             // 连接态 / 创作态 / 等待态外扩细涟漪环
             if motion == .connecting || motion == .creating || motion == .waiting {
                 Circle()
@@ -285,8 +332,8 @@ struct DynamicPresenceOrbView: View {
                         activeRim.opacity(reduceMotion ? 0.55 : (ripplePhase ? 0.0 : 0.65)),
                         lineWidth: max(1.0, diameter * 0.028)
                     )
-                    .frame(width: diameter * 0.92, height: diameter * 0.92)
-                    .scaleEffect(reduceMotion ? 1.06 : (ripplePhase ? 1.24 : 0.92))
+                    .frame(width: diameter * 0.96, height: diameter * 0.96)
+                    .scaleEffect(reduceMotion ? 1.06 : (ripplePhase ? 1.24 : 0.96))
                     .animation(
                         reduceMotion
                             ? nil
@@ -297,8 +344,8 @@ struct DynamicPresenceOrbView: View {
                     .accessibilityHidden(true)
             }
 
-            // 透明底上的暖金黄天体主角（放大填充率，视觉饱满清晰）
-            celestialHero(scale: 1.22, goldenDayStyle: true)
+            // 柔白底盘上的动态天体主角
+            celestialHero(scale: 1.08, goldenDayStyle: true)
                 .scaleEffect(motion == .milestone && !reduceMotion && breathePhase ? 1.12 : 1.0)
                 .animation(
                     reduceMotion
@@ -508,8 +555,8 @@ struct DynamicPresenceOrbView: View {
     @ViewBuilder
     private func celestialHero(scale: CGFloat, goldenDayStyle: Bool) -> some View {
         let d = diameter * scale
-        switch palette {
-        case .sun:
+        switch effectivePalette {
+        case .auto, .sun:
             sunHero(d: d, goldenDayStyle: goldenDayStyle)
         case .moon:
             moonHero(d: d, goldenDayStyle: goldenDayStyle)

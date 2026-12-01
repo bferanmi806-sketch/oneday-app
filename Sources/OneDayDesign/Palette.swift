@@ -252,8 +252,16 @@ public enum Palette {
         return themedColor(light: pair.light, dark: pair.dark)
     }
 
-    /// AI 气泡内主正文色：基于实际解析后的 AI 气泡浅/暗底色按 WCAG 2.1 相对亮度自动选取纯黑/纯白高对比字色
+    /// AI 气泡内主正文色：优先尊重用户自定义聊天字体颜色（深色模式下对过暗色自动温和提亮保可读），
+    /// 未设自定义字色时按实际解析后的 AI 气泡浅/暗底色自动匹配 WCAG 2.1 高对比字色
     public static var aiBubbleText: Color {
+        if let override = AppearancePreferences.textColorOverride() {
+            let pair = resolvedAIBubbleHexPair
+            return themedColor(
+                light: adaptedTextHex(override, againstBackground: pair.light, forDark: false),
+                dark: adaptedTextHex(override, againstBackground: pair.dark, forDark: true)
+            )
+        }
         if AppearancePreferences.aiBubbleOverride() != nil {
             let pair = resolvedAIBubbleHexPair
             return themedColor(
@@ -266,6 +274,9 @@ public enum Palette {
 
     /// AI 气泡内次级文字色（引用/辅助说明）：与 aiBubbleText 同极性，确保 ≥ 4.5:1 清晰可读
     public static var aiBubbleSecondaryText: Color {
+        if AppearancePreferences.textColorOverride() != nil {
+            return aiBubbleText.opacity(0.68)
+        }
         if AppearancePreferences.aiBubbleOverride() != nil {
             let pair = resolvedAIBubbleHexPair
             return themedColor(
@@ -454,10 +465,18 @@ public enum Palette {
         return themedColor(light: pair.light, dark: pair.dark)
     }
 
-    /// 用户泡上的文字：自定义气泡色时按 WCAG 2.1 相对亮度自动在浅/深两档分别匹配最优黑/白字（恒 ≥ 4.5:1）
+    /// 用户泡上的文字：若用户设置了自定义字体颜色且与当前用户气泡底色对比度 ≥ 3.2:1，
+    /// 则同步生效；若与深色实心泡冲突，自动回落 WCAG 高对比字色防隐身
     public static var userBubbleText: Color {
+        let pair = resolvedUserBubbleHexPair
+        if let override = AppearancePreferences.textColorOverride() {
+            let lightContrast = wcagContrastRatio(override, pair.light)
+            let darkContrast = wcagContrastRatio(override, pair.dark)
+            let lightHex = lightContrast >= 3.2 ? override : wcagContrastInkHex(forBackgroundHex: pair.light)
+            let darkHex = darkContrast >= 3.2 ? override : wcagContrastInkHex(forBackgroundHex: pair.dark)
+            return themedColor(light: lightHex, dark: darkHex)
+        }
         if AppearancePreferences.userBubbleOverride() != nil {
-            let pair = resolvedUserBubbleHexPair
             return themedColor(
                 light: wcagContrastInkHex(forBackgroundHex: pair.light),
                 dark: wcagContrastInkHex(forBackgroundHex: pair.dark)
@@ -468,6 +487,28 @@ public enum Palette {
             light: theme.bubbleText(dark: false),
             dark: theme.bubbleText(dark: true)
         )
+    }
+
+    /// WCAG 2.1 两色对比度比值
+    public static func wcagContrastRatio(_ hexA: UInt32, _ hexB: UInt32) -> Double {
+        let l1 = wcagRelativeLuminance(of: hexA)
+        let l2 = wcagRelativeLuminance(of: hexB)
+        let hi = max(l1, l2)
+        let lo = min(l1, l2)
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
+    /// 自定义字体颜色在深/浅底色上的温和可读适配：保留色相，仅当对比度不足时按极性提亮或加深
+    private static func adaptedTextHex(_ hex: UInt32, againstBackground bgHex: UInt32, forDark dark: Bool) -> UInt32 {
+        if wcagContrastRatio(hex, bgHex) >= 3.5 {
+            return hex
+        }
+        let (h, s, _) = rgbToHSB(hex)
+        if dark {
+            return hsbToRGBHex(h: h, s: min(s, 0.45), b: 0.90)
+        } else {
+            return hsbToRGBHex(h: h, s: min(s, 0.75), b: 0.22)
+        }
     }
 
     /// WCAG 2.1 官方 sRGB 相对亮度（0.0 = 纯黑, 1.0 = 纯白）

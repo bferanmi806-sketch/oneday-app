@@ -162,8 +162,9 @@ struct AgentHubView: View {
             connected: true,
             grantsReadbackOK: false,
             approvalsReadbackOK: true,
-            boxConfigured:
-                KeychainStore.read(account: "box.mcp.key") != nil
+            // 纯原生 Hermes 宿主机默认自带原生桌面流 (/api/display/ws)、工作区文件 (/api/fs/*)
+            // 与实时终端 (/api/pty)，不再被旧 Simular Box 密钥门控挡住。
+            boxConfigured: true
         )
     }
     /// 分享名片懒生成载荷：点分享按钮时才离屏渲染名片图

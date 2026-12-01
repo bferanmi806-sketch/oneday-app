@@ -803,6 +803,7 @@ struct DeliverablesView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id("files-top")
                     // §363（S4）：急切 VStack 改 LazyVStack
                     // ——首建只建首屏行（骨架量测：1500 行
                     // 首建主线程卡顿 1799ms→51ms 量级，
@@ -829,6 +830,19 @@ struct DeliverablesView: View {
                 }
                 .padding(.top, OneDayMetrics.spacingXS)
                 .padding(.bottom, OneDayMetrics.spacingXL)
+            }
+            .onChange(of: appState.tabRetapTick) { _, _ in
+                guard appState.tabRetapTarget == .files else { return }
+                Haptics.selection()
+                if previewEntry != nil || systemFilesRoute != nil || viewerRoute != nil {
+                    previewEntry = nil
+                    systemFilesRoute = nil
+                    viewerRoute = nil
+                } else {
+                    withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo("files-top", anchor: .top)
+                    }
+                }
             }
             .refreshable {
                 await collect()
@@ -1013,6 +1027,7 @@ struct DeliverablesView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id("files-top")
                     LazyVGrid(
                         columns: Self.cardColumns,
                         spacing: OneDayMetrics.spacingM
@@ -1027,6 +1042,19 @@ struct DeliverablesView: View {
                 }
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingXL)
+            }
+            .onChange(of: appState.tabRetapTick) { _, _ in
+                guard appState.tabRetapTarget == .files else { return }
+                Haptics.selection()
+                if previewEntry != nil || systemFilesRoute != nil || viewerRoute != nil {
+                    previewEntry = nil
+                    systemFilesRoute = nil
+                    viewerRoute = nil
+                } else {
+                    withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo("files-top", anchor: .top)
+                    }
+                }
             }
             .refreshable {
                 await collect()

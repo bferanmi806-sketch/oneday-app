@@ -2,9 +2,8 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 通知设置面（大厂级 iOS 26 标准：顶部 Hero 摘要卡 + 分级提醒语义图标与标签 + 实时活动卡片）
+/// 通知设置（iOS 26 极简标准：线性无色图标 + 极简标题 + 触感反馈）
 struct NotificationSettingsView: View {
-    // 键与 NotificationTier.Category.preferenceKey 逐字一致
     @AppStorage("notify.category.approval.enabled")
     private var approvalEnabled = true
     @AppStorage("notify.category.runCompleted.enabled")
@@ -16,52 +15,31 @@ struct NotificationSettingsView: View {
     @AppStorage(RunLiveActivityCenter.enabledKey)
     private var liveActivityEnabled = true
 
-    private var enabledCategoryCount: Int {
-        [approvalEnabled, failureEnabled, runCompletedEnabled, systemEnabled].filter { $0 }.count
-    }
-
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "bell.badge.fill",
-                tint: Color(hex: 0xFF3B30),
-                title: "通知与实时活动",
-                subtitle: "审批、完成和异常。",
-                statusText: "已开 \(enabledCategoryCount)/4 项",
-                statusTone: enabledCategoryCount > 0 ? .healthy : .neutral
-            )
-
             Section {
                 categoryToggle(
                     category: .approval,
-                    symbol: "checkmark.shield.fill",
-                    color: Color(hex: 0xFF9500),
-                    subtitle: "需要你批准时通知",
+                    symbol: "checkmark.shield",
                     isOn: $approvalEnabled
                 )
                 categoryToggle(
                     category: .failure,
-                    symbol: "exclamationmark.triangle.fill",
-                    color: Color(hex: 0xFF3B30),
-                    subtitle: "出错或断线时通知",
+                    symbol: "exclamationmark.triangle",
                     isOn: $failureEnabled
                 )
                 categoryToggle(
                     category: .runCompleted,
-                    symbol: "checkmark.circle.fill",
-                    color: Color(hex: 0x34C759),
-                    subtitle: "长时间任务结束后通知",
+                    symbol: "checkmark.circle",
                     isOn: $runCompletedEnabled
                 )
                 categoryToggle(
                     category: .system,
-                    symbol: "gearshape.fill",
-                    color: Color(hex: 0x007AFF),
-                    subtitle: "服务状态变化",
+                    symbol: "gearshape",
                     isOn: $systemEnabled
                 )
             } header: {
-                SettingsSectionHeader("分类提醒")
+                SettingsSectionHeader("提醒")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -69,28 +47,16 @@ struct NotificationSettingsView: View {
             Section {
                 Toggle(isOn: $liveActivityEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(
-                            symbol: "platter.filled.top.iphone",
-                            tint: Color(hex: 0x5856D6),
-                            size: 30
-                        )
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("实时活动")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("锁屏与灵动岛实时展示进度")
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
+                        SettingsRowIcon(symbol: "platter.filled.top.iphone")
+                        Text("实时活动")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
                     }
                 }
-                .frame(minHeight: 54)
+                .tint(Palette.primary)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } header: {
-                SettingsSectionHeader("进行中任务")
-            } footer: {
-                Text("生成进行时在锁屏与灵动岛展示会话名和进度阶段（不暴露回复内容），完成后自动收起。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                SettingsSectionHeader("锁屏与灵动岛")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -111,33 +77,17 @@ struct NotificationSettingsView: View {
     private func categoryToggle(
         category: NotificationTier.Category,
         symbol: String,
-        color: Color,
-        subtitle: String,
         isOn: Binding<Bool>
     ) -> some View {
         Toggle(isOn: isOn) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsGradientBadge(symbol: symbol, tint: color, size: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(category.label())
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text(NotificationTier.tier(for: category).label())
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Palette.fillTertiary, in: Capsule())
-                    }
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(2)
-                }
+                SettingsRowIcon(symbol: symbol)
+                Text(category.label())
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
             }
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 56)
+        .tint(Palette.primary)
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 }

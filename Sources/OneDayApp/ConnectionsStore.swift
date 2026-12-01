@@ -251,6 +251,20 @@ final class ConnectionsStore {
         }
     }
 
+    /// 切换指定 SSH 主机为 Hermes 原生终端后端（PUT /api/config）
+    func activateSSHHostIfNeeded(id: String, appState: AppState) async {
+        guard let config = appState.config,
+              let conn = connections.first(where: { $0.id == id }),
+              conn.provider == "vps_ssh" || conn.provider == "vps_agent",
+              conn.configured == true else { return }
+        do {
+            try await client.activateSSHHost(config: config, connection: conn)
+            notice = L10n.format("已将 Hermes 终端后端切换至「%@」。", conn.name)
+        } catch {
+            notice = L10n.string("设为中枢已保存，但同步 SSH 终端配置失败，请稍后重试。")
+        }
+    }
+
     private func replace(_ connection: CompanionConnection) {
         let connection = sanitized(connection)
         if let index = connections.firstIndex(where: { $0.id == connection.id }) {

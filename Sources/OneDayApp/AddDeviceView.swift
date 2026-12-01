@@ -29,7 +29,7 @@ struct AddDeviceView: View {
             SettingsHeroCard(
                 symbol: "qrcode",
                 tint: Color(hex: 0x007AFF),
-                title: "扫码添加新设备",
+                title: "添加设备",
                 subtitle: "新设备扫码即可连接。",
                 statusText: phaseStatusText,
                 statusTone: phaseStatusTone
@@ -273,7 +273,7 @@ struct AuthSessionsView: View {
             SettingsHeroCard(
                 symbol: "key.radiowaves.forward",
                 tint: .indigo,
-                title: "登录会话与短时票据",
+                title: "登录会话",
                 subtitle: "短时票据，可单独撤销。",
                 statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "使用登录会话",
                 statusTone: appState.shortLivedTokenActive ? .healthy : .neutral
@@ -361,7 +361,7 @@ struct AuthSessionsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("登录会话与票据")
+        .navigationTitle("登录会话")
         .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)
         .refreshable {

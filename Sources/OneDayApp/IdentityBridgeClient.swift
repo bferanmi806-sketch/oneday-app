@@ -1,31 +1,26 @@
+import CryptoKit
 import Foundation
 import OneDayCore
 
-/// 身份桥错误：与总览桥同分法——没有钥匙/钥匙被拒是
-/// 「桥未连接」，其余失败如实报、不归因于钥匙。
+/// 身份与头像同步错误（纯原生工作区文件模式）
 enum IdentityBridgeError: Error, Sendable, Equatable {
     case noKey
     case unauthorized
-    /// 身份桥未开通（404）——调用方可负缓存，会话内不再重复探测
     case bridgeMissing
     case failed(String)
 }
 
-/// 头像仓状态（与伴生 identity_bridge 的 GET
-/// /identity/avatar 同形）：当前指针＋全量条目历史；
-/// 图片条目的字节本体走单独端点取，不塞进状态回执。
-struct IdentityAvatarState: Decodable, Sendable {
-    struct Item: Decodable, Sendable {
+/// 头像仓状态（跨 iPhone / Mac 同步，持久化于 Hermes 原生工作区 `oneday/avatar_state.json`）
+struct IdentityAvatarState: Codable, Sendable {
+    struct Item: Codable, Sendable {
         let id: String
         let kind: String
         let presetId: String?
         let contentType: String?
         let bytes: Int?
         let sha256: String?
-        let current: Bool
-        /// 条目写入时刻（epoch 秒，桥侧账；末写胜用）
+        var current: Bool
         let createdAt: Double?
-        /// 写入来源（ai/app…）：只留痕、不参与裁决
         let source: String?
 
         var createdAtDate: Date? {
@@ -33,25 +28,16 @@ struct IdentityAvatarState: Decodable, Sendable {
         }
     }
 
-    let currentId: String?
-    let items: [Item]
-    /// 当前指针最后一次被设定的时刻（epoch 秒）：设
-    /// 当前的那次写入（新增设当前/重选）落账；旧桥
-    /// 无此字段时为 nil，调用方以当前条目 createdAt
-    /// 兜底
-    let currentUpdatedAt: Double?
-    /// 设定当前指针的来源：只留痕、不参与裁决
-    let currentSource: String?
+    var currentId: String?
+    var items: [Item]
+    var currentUpdatedAt: Double?
+    var currentSource: String?
 
-    /// 当前条目：优先信条目自带的 current 标记，缺失
-    /// 时按 currentId 兜底查
     var currentItem: Item? {
         items.first(where: { $0.current })
             ?? items.first(where: { $0.id == currentId })
     }
 
-    /// AI 档的写入时刻（末写胜凭据）：指针时刻优先，
-    /// 缺失时回落当前条目的写入时刻，再缺失为 nil
     var currentUpdatedAtDate: Date? {
         if let currentUpdatedAt {
             return Date(timeIntervalSince1970: currentUpdatedAt)
@@ -60,138 +46,163 @@ struct IdentityAvatarState: Decodable, Sendable {
     }
 }
 
-
-/// 身份桥客户端（P1 身份包）：头像仓读面＋§253 起
-/// 的换头像写穿面（服务端单真值：校验、备份、留
-/// 痕全在桥侧收口）。App 改名已随 §383 包一迁
-/// Dashboard 直连写（Core 校验＋soul 直写＋留痕
-/// 自报），本类不再有改名写口；桥侧改名口只余
-/// AI 侧 MCP 工具与面板在用。路径挂当前服务器根下
-/// /api/identity-bridge，Bearer 只从 BridgeCredential
-/// 统一读（与全 App 桥客户端同口径，0.33.1）。
-/// C-10 收敛：连接/单钥/管线/文案走统一基座，本类只
-/// 留路径、DTO 与状态口径。
+/// 纯原生 Hermes 身份与头像同步客户端（零 `/api/identity-bridge` 404）：
+/// 直接通过官方原生 `/api/files` 读写工作区 `oneday/avatar_state.json` 与 `oneday/avatars/<id>.jpg`，
+/// 实现多端头像与预置身份的零伴生桥同步。
 final class IdentityBridgeClient: @unchecked Sendable {
-    private let base = BridgeClientBase<IdentityBridgeError>(
-        pathPrefix: "/api/identity-bridge", timeout: 15,
-        waitsForConnectivity: true,
-        noKey: .noKey, failed: IdentityBridgeError.failed
-    )
+    private let hermes: HermesClient
+
+    private static let stateRelativePath = "oneday/avatar_state.json"
+    private static let avatarDirRelativePath = "oneday/avatars"
+
+    init(hermes: HermesClient = HermesClient()) {
+        self.hermes = hermes
+    }
+
+    private func workspaceRoot(config: ServerConfig) async throws -> String {
+        do {
+            return try await HermesWorkspaceRoot.resolve(using: hermes, config: config)
+        } catch let err as HermesError {
+            throw mapError(err)
+        } catch {
+            throw IdentityBridgeError.failed(error.localizedDescription)
+        }
+    }
+
+    private func fullPath(root: String, relative: String) -> String {
+        let clean = relative.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return root.isEmpty ? clean : "\(root)/\(clean)"
+    }
+
+    private func mapError(_ error: HermesError) -> IdentityBridgeError {
+        switch error {
+        case .apiKeyRejected, .sessionExpired:
+            return .unauthorized
+        default:
+            return .failed(error.userMessage)
+        }
+    }
 
     func avatarState(config: ServerConfig) async throws -> IdentityAvatarState {
-        let data = try await get(
-            config: config, path: "/identity/avatar",
-            endpoint: L10n.string("头像仓")
-        )
-        return try base.decode(
-            data,
-            orThrow: IdentityBridgeError.failed(L10n.string("头像仓返回格式无法识别"))
-        )
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: Self.stateRelativePath)
+        guard let data = try? await hermes.fileData(config: config, path: path),
+              let state = try? JSONDecoder().decode(IdentityAvatarState.self, from: data)
+        else {
+            return IdentityAvatarState(
+                currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil
+            )
+        }
+        return state
     }
 
     func avatarImage(config: ServerConfig, id: String) async throws -> Data {
-        try await get(
-            config: config, path: "/identity/avatar/image?id=\(id)",
-            endpoint: L10n.string("头像图")
-        )
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: "\(Self.avatarDirRelativePath)/\(id).jpg")
+        do {
+            return try await hermes.fileData(config: config, path: path)
+        } catch let err as HermesError {
+            throw mapError(err)
+        } catch {
+            throw IdentityBridgeError.failed(error.localizedDescription)
+        }
     }
 
-    // MARK: - 写穿（§253：App 换头像直达服务端真值）
-    //
-    // 判读口径（§232 安全门）：2xx 过；401 未授权；
-    // 其余取服务端 error 文案先过 ServerErrorText.
-    // userSafe 才许带出，不过门/解不出落本类通用人
-    // 话（只报是哪件失败、带状态码定位），绝不露服
-    // 务端原文。
-
-    /// 预置头像写穿：POST /identity/avatar kind=preset
-    /// （append-only 新条目并设为当前；服务端回 201）
     func addAvatarPreset(
         config: ServerConfig, presetID: String
     ) async throws {
-        try await post(
-            config: config, path: "/identity/avatar",
-            body: [
-                "kind": "preset",
-                "presetId": presetID,
-                "source": "app-user",
-                "makeCurrent": true,
-            ],
-            endpoint: L10n.string("头像仓")
+        var state = (try? await avatarState(config: config))
+            ?? IdentityAvatarState(currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil)
+        let now = Date().timeIntervalSince1970
+        let newID = "preset-\(presetID)-\(Int(now * 1000))"
+        state.items = state.items.map { item in
+            var copy = item
+            copy.current = false
+            return copy
+        }
+        let item = IdentityAvatarState.Item(
+            id: newID,
+            kind: "preset",
+            presetId: presetID,
+            contentType: nil,
+            bytes: nil,
+            sha256: nil,
+            current: true,
+            createdAt: now,
+            source: "app-user"
         )
+        state.items.insert(item, at: 0)
+        if state.items.count > 20 {
+            state.items = Array(state.items.prefix(20))
+        }
+        state.currentId = newID
+        state.currentUpdatedAt = now
+        state.currentSource = "app-user"
+        try await saveState(config: config, state: state)
     }
 
-    /// 图片头像写穿：POST /identity/avatar imageBase64
-    /// （制备 JPEG 字节；服务端硬顶 2MB、魔数校验）
     func addAvatarImage(
         config: ServerConfig, imageData: Data
     ) async throws {
-        try await post(
-            config: config, path: "/identity/avatar",
-            body: [
-                "imageBase64": imageData.base64EncodedString(),
-                "source": "app-user",
-                "makeCurrent": true,
-            ],
-            endpoint: L10n.string("头像仓")
+        let root = try await workspaceRoot(config: config)
+        let now = Date().timeIntervalSince1970
+        let digest = SHA256.hash(data: imageData)
+        let shaHex = digest.compactMap { String(format: "%02x", $0) }.joined()
+        let newID = "img-\(shaHex.prefix(12))"
+
+        let imgPath = fullPath(root: root, relative: "\(Self.avatarDirRelativePath)/\(newID).jpg")
+        let dataURL = "data:image/jpeg;base64,\(imageData.base64EncodedString())"
+        do {
+            try await hermes.uploadFile(
+                config: config, path: imgPath, dataURL: dataURL, overwrite: true
+            )
+        } catch let err as HermesError {
+            throw mapError(err)
+        }
+
+        var state = (try? await avatarState(config: config))
+            ?? IdentityAvatarState(currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil)
+        state.items = state.items.map { item in
+            var copy = item
+            copy.current = false
+            return copy
+        }
+        let item = IdentityAvatarState.Item(
+            id: newID,
+            kind: "image",
+            presetId: nil,
+            contentType: "image/jpeg",
+            bytes: imageData.count,
+            sha256: shaHex,
+            current: true,
+            createdAt: now,
+            source: "app-user"
         )
+        state.items.insert(item, at: 0)
+        if state.items.count > 20 {
+            state.items = Array(state.items.prefix(20))
+        }
+        state.currentId = newID
+        state.currentUpdatedAt = now
+        state.currentSource = "app-user"
+        try await saveState(config: config, state: state)
     }
 
-    private func post(
-        config: ServerConfig, path: String,
-        body: [String: Any], endpoint: String
+    private func saveState(
+        config: ServerConfig, state: IdentityAvatarState
     ) async throws {
-        guard let bodyData = try? JSONSerialization.data(
-            withJSONObject: body
-        ) else {
-            throw IdentityBridgeError.failed(
-                L10n.format("%@保存失败。", endpoint)
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: Self.stateRelativePath)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(state)
+        let dataURL = "data:application/json;base64,\(data.base64EncodedString())"
+        do {
+            try await hermes.uploadFile(
+                config: config, path: path, dataURL: dataURL, overwrite: true
             )
+        } catch let err as HermesError {
+            throw mapError(err)
         }
-        let (data, http) = try await base.perform(
-            config: config, path: path, method: "POST",
-            bodyData: bodyData, endpoint: endpoint
-        )
-        if (200..<300).contains(http.statusCode) { return }
-        if http.statusCode == 401 {
-            throw IdentityBridgeError.unauthorized
-        }
-        if http.statusCode == 404 {
-            throw IdentityBridgeError.bridgeMissing
-        }
-        if let raw = base.serverMessage(data),
-           let safe = ServerErrorText.userSafe(raw) {
-            throw IdentityBridgeError.failed(safe)
-        }
-        throw IdentityBridgeError.failed(
-            L10n.format(
-                "%@保存失败（错误 %@）。", endpoint,
-                String(http.statusCode)
-            )
-        )
-    }
-
-    private func get(
-        config: ServerConfig, path: String, endpoint: String
-    ) async throws -> Data {
-        let request = try base.makeRequest(
-            config: config, path: path, method: "GET",
-            cachePolicy: .reloadIgnoringLocalCacheData
-        )
-        let (data, http) = try await base.data(
-            for: request, endpoint: endpoint
-        )
-        if http.statusCode == 401 {
-            throw IdentityBridgeError.unauthorized
-        }
-        if http.statusCode == 404 {
-            throw IdentityBridgeError.bridgeMissing
-        }
-        guard http.statusCode == 200 else {
-            throw IdentityBridgeError.failed(
-                L10n.format("%@返回 %@", endpoint, String(http.statusCode))
-            )
-        }
-        return data
     }
 }

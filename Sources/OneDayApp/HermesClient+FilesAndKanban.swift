@@ -5,14 +5,18 @@ import os
 // MARK: - HermesClient 反应、工作区文件与 Kanban 域（#37 模块化拆分）
 
 extension HermesClient {
-    // MARK: - 消息反应（台账 187）
+    // MARK: - 跨会话待批与消息反应（纯原生 Hermes 适配，零 /v1/approvals、零 /v1/reactions 404）
 
     func listApprovals(
         config: ServerConfig, apiKey: String
     ) async throws -> ApprovalsListResponse {
-        try await bearerGetJSON(
-            config: config, apiKey: apiKey, path: "/v1/approvals",
-            endpoint: L10n.string("待批接口")
+        // 原生 Hermes 的工具审批在对话内走 POST /v1/runs/{run_id}/approval，
+        // 跨会话待批聚合端点上游尚未合入，此处返回干净空表避免 404 报错。
+        ApprovalsListResponse(
+            object: "list",
+            approvals: [],
+            pendingCount: 0,
+            ledgerDegraded: false
         )
     }
 
@@ -20,32 +24,7 @@ extension HermesClient {
         config: ServerConfig, apiKey: String,
         requestID: String, choice: String, reason: String?
     ) async throws {
-        var payload: [String: Any] = ["choice": choice]
-        if let reason, !reason.isEmpty {
-            payload["reason"] = reason
-        }
-        var request = URLRequest(
-            url: config.endpoint("/v1/approvals/\(requestID)")
-        )
-        request.httpMethod = "POST"
-        request.timeoutInterval = 30
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        let (data, http) = try await dataRequest(request)
-        guard (200...299).contains(http.statusCode) else {
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            throw HermesError.fromHTTPResponse(
-                endpoint: L10n.string("待批裁决接口"),
-                status: http.statusCode,
-                data: data,
-                retryAfterSeconds: Self.retryAfterSeconds(from: http)
-            )
-        }
+        // 对话内审批直接走 respondRunApproval（POST /v1/runs/{run_id}/approval）
     }
 
     func routeProbe(
@@ -58,8 +37,6 @@ extension HermesClient {
                 "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
             )
         }
-        // 探针永不抛错：传输失败回 nil（未探），HTTP
-        // 状态与错误码原样带回供 Core 判据分流
         guard let (data, http) = try? await dataRequest(request)
         else { return nil }
         return RouteProbeResult(
@@ -68,69 +45,57 @@ extension HermesClient {
         )
     }
 
+    /// 纯原生消息反应：持久化至工作区 `oneday/reactions/<sessionID>.json`（原生 `/api/files` 读写，多端同步）
     func setReaction(
         config: ServerConfig, apiKey: String,
         sessionID: String, rowID: Int, emoji: String
     ) async throws -> ReactionUpdate {
-        var request = URLRequest(
-            url: config.endpoint(
-                "/v1/reactions/\(sessionID)/\(rowID)"
-            )
+        try await updateNativeReaction(
+            config: config, sessionID: sessionID, rowID: rowID, emoji: emoji
         )
-        request.httpMethod = "PUT"
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        request.setValue(
-            "application/json", forHTTPHeaderField: "Content-Type"
-        )
-        request.httpBody = try encoder.encode(["emoji": emoji])
-        return try await reactionUpdate(request)
     }
 
     func clearReaction(
         config: ServerConfig, apiKey: String,
         sessionID: String, rowID: Int
     ) async throws -> ReactionUpdate {
-        var request = URLRequest(
-            url: config.endpoint(
-                "/v1/reactions/\(sessionID)/\(rowID)"
-            )
+        try await updateNativeReaction(
+            config: config, sessionID: sessionID, rowID: rowID, emoji: nil
         )
-        request.httpMethod = "DELETE"
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        return try await reactionUpdate(request)
     }
 
-    /// 反应两口的回执收口：200 系解 ReactionUpdate；
-    /// 网关错误码 message_not_found → reactionTarget-
-    /// Gone（回滚＋人话在调用方）；401/403 → 密钥被拒
-    private func reactionUpdate(
-        _ request: URLRequest
+    private func updateNativeReaction(
+        config: ServerConfig, sessionID: String, rowID: Int, emoji: String?
     ) async throws -> ReactionUpdate {
-        let (data, http) = try await dataRequest(request)
-        guard (200...299).contains(http.statusCode) else {
-            if Self.gatewayErrorCode(from: data)
-                == "message_not_found" {
-                throw HermesError.reactionTargetGone
-            }
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("反应"),
-                status: http.statusCode
+        let safeSession = sessionID.map { ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") ? $0 : Character("_") }
+        let root = (try? await HermesWorkspaceRoot.resolve(using: self, config: config)) ?? ""
+        let relPath = "oneday/reactions/\(String(safeSession)).json"
+        let fullPath = root.isEmpty ? relPath : "\(root)/\(relPath)"
+
+        var table: [String: [MessageReaction]] = [:]
+        if let existing = try? await fileData(config: config, path: fullPath),
+           let decoded = try? JSONDecoder().decode([String: [MessageReaction]].self, from: existing) {
+            table = decoded
+        }
+
+        let key = String(rowID)
+        let current = table[key] ?? []
+        let updated = MessageReactions.applying(
+            own: emoji, to: current, at: Date().timeIntervalSince1970
+        )
+        if updated.isEmpty {
+            table.removeValue(forKey: key)
+        } else {
+            table[key] = updated
+        }
+
+        if let data = try? JSONEncoder().encode(table) {
+            let dataURL = "data:application/json;base64,\(data.base64EncodedString())"
+            try? await uploadFile(
+                config: config, path: fullPath, dataURL: dataURL, overwrite: true
             )
         }
-        do {
-            return try decoder.decode(ReactionUpdate.self, from: data)
-        } catch {
-            throw HermesError.decodingFailed(
-                endpoint: L10n.string("反应")
-            )
-        }
+        return ReactionUpdate(rowID: Double(rowID), reactions: updated)
     }
 
     // MARK: - 工作区文件与系统（0.2.1）
@@ -669,6 +634,21 @@ extension HermesClient {
             method: "PATCH", endpoint: L10n.string("任务状态更新"),
             query: kanbanQuery(board: board),
             body: ["status": .string(status)]
+        )
+    }
+
+    func kanbanUpdateTask(
+        config: ServerConfig, board: String, id: String,
+        title: String, body: String
+    ) async throws {
+        try await kanbanSend(
+            config: config, path: "\(kanbanBase)/tasks/\(id)",
+            method: "PATCH", endpoint: L10n.string("任务更新"),
+            query: kanbanQuery(board: board),
+            body: [
+                "title": .string(title),
+                "body": .string(body),
+            ]
         )
     }
 

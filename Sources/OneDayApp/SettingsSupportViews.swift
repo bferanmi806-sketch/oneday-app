@@ -192,22 +192,12 @@ struct HelpView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "questionmark.circle.fill",
-                tint: Color(hex: 0x30B0C7),
-                title: "帮助与反馈",
-                subtitle: "常见问题和反馈。",
-                statusText: OneDayVersionLabel.hero,
-                statusTone: .healthy
-            )
-
             feedbackPrimarySection
 
             if !feedbackHistory.isEmpty {
                 feedbackHistorySection
             }
 
-            faqSearchSection
             faqSection
             selfServiceSection
             communitySection
@@ -217,7 +207,8 @@ struct HelpView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("帮助与反馈")
+        .searchable(text: $faqQuery, prompt: Text("搜索问题"))
+        .navigationTitle("帮助")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             feedbackHistory = FeedbackHistoryStore.load()
@@ -228,34 +219,20 @@ struct HelpView: View {
         Section {
             NavigationLink(value: SettingsRoute.feedback(.bug)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Palette.primary.opacity(0.14))
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Palette.primary)
-                    }
-                    .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("提交意见反馈")
-                            .font(.rowTitleL.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
-                        Text("问题回报 · 可附截图与自动脱敏诊断")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    SettingsRowIcon(symbol: "paperplane")
+                    Text("提交反馈")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 10)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
 
             NavigationLink(value: SettingsRoute.feedback(.feature)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "lightbulb")
-                    Text("提一个功能想法")
+                    Text("功能建议")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
@@ -264,11 +241,7 @@ struct HelpView: View {
                 .contentShape(Rectangle())
             }
         } header: {
-            supportHeader("意见反馈")
-        } footer: {
-            Text("免登录提交；诊断信息自动脱敏，不含密钥与聊天记录。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            supportHeader("反馈")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -288,7 +261,7 @@ struct HelpView: View {
         Section {
             ForEach(feedbackHistory.prefix(5)) { item in
                 HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: item.category.symbol, tint: Palette.primary, size: 30)
+                    SettingsRowIcon(symbol: item.category.symbol)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -386,14 +359,9 @@ struct HelpView: View {
             NavigationLink(value: SettingsRoute.connectionSelfCheck) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "antenna.radiowaves.left.and.right")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("连接自检")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("域名、TLS 与网关连通性")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    Text("连接自检")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -402,21 +370,16 @@ struct HelpView: View {
             NavigationLink(value: SettingsRoute.healthCheck) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "stethoscope")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("体检与存档")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("服务状态检查并导出诊断报告")
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
+                    Text("体检")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
         } header: {
-            supportHeader("自助排查")
+            supportHeader("排查")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -424,47 +387,13 @@ struct HelpView: View {
 
     private var communitySection: some View {
         Section {
-            linkRow(
-                icon: "envelope.fill",
-                color: Color(hex: 0xFF9F0A),
-                title: "邮件联系",
-                subtitle: FeedbackEndpointConfig.supportEmail,
-                url: "mailto:\(FeedbackEndpointConfig.supportEmail)"
-            )
-            linkRow(
-                icon: "paperplane.fill",
-                color: Color(hex: 0x2AABEE),
-                title: "Telegram",
-                subtitle: "@threedog03",
-                url: "https://t.me/threedog03"
-            )
-            linkRow(
-                icon: "at",
-                color: Color(hex: 0x111111),
-                title: "X",
-                subtitle: "@inkroot001",
-                url: "https://x.com/inkroot001"
-            )
-            linkRow(
-                icon: "text.bubble.fill",
-                color: Color(hex: 0x007AFF),
-                title: "GitHub 公开议题",
-                subtitle: "yyyyymmmmm / oneday-app",
-                url: "https://github.com/yyyyymmmmm/oneday-app/issues"
-            )
-            linkRow(
-                icon: "book.closed.fill",
-                color: Color(hex: 0x5856D6),
-                title: "Hermes 官方文档",
-                subtitle: "NousResearch / hermes-agent",
-                url: "https://github.com/NousResearch/hermes-agent"
-            )
+            linkRow(icon: "envelope", color: Palette.ink, title: "邮件", subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
+            linkRow(icon: "paperplane", color: Palette.ink, title: "Telegram", subtitle: nil, url: "https://t.me/threedog03")
+            linkRow(icon: "at", color: Palette.ink, title: "X", subtitle: nil, url: "https://x.com/inkroot001")
+            linkRow(icon: "text.bubble", color: Palette.ink, title: "GitHub", subtitle: nil, url: "https://github.com/yyyyymmmmm/oneday-app/issues")
+            linkRow(icon: "book.closed", color: Palette.ink, title: "文档", subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
         } header: {
-            supportHeader("联系与社区")
-        } footer: {
-            Text("邮件、Telegram、X 可直接联系维护方；公开议题请勿粘贴密钥、服务器地址或个人数据。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            supportHeader("联系")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -474,7 +403,7 @@ struct HelpView: View {
         icon: String, color: Color, title: String, text: String
     ) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
-            SettingsGradientBadge(symbol: icon, tint: color, size: 30)
+            SettingsRowIcon(symbol: icon)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 Text(L10n.string(title))
@@ -496,25 +425,17 @@ struct HelpView: View {
     ) -> some View {
         Link(destination: URL(string: url)!) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.string(title))
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    if let subtitle {
-                        Text(L10n.string(subtitle))
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
-                    }
-                }
+                SettingsRowIcon(symbol: icon)
+                Text(L10n.string(title))
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
                 Spacer(minLength: OneDayMetrics.spacingS)
                 Image(systemName: "arrow.up.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkMuted)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 54)
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .contentShape(Rectangle())
         }
     }
@@ -588,31 +509,21 @@ struct AboutView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("关于 OneDay")
+        .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var heroSection: some View {
         Section {
             VStack(spacing: OneDayMetrics.spacingXS) {
-                ZStack {
-                    Circle()
-                        .fill(Palette.primary.opacity(0.08))
-                        .frame(width: 96, height: 96)
-                        .blur(radius: 10)
-                    AppIconView(size: 76, cornerRadius: 19)
-                        .shadow(color: .black.opacity(0.10), radius: 10, y: 4)
-                }
-                .padding(.bottom, 6)
+                AppIconView(size: 72, cornerRadius: 18)
+                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+                    .padding(.bottom, 6)
 
                 Text("OneDay")
                     .font(.title2.weight(.bold))
                     .tracking(-0.3)
                     .foregroundStyle(Palette.ink)
-
-                Text("把「总有一天」拉回今天")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
 
                 Button {
                     UIPasteboard.general.string = copyableVersionSummary
@@ -624,8 +535,8 @@ struct AboutView: View {
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        Text(versionCopied ? "已复制版本与系统信息" : OneDayVersionLabel.hero)
-                            .font(.caption.weight(.semibold).monospacedDigit())
+                        Text(versionCopied ? "已复制" : OneDayVersionLabel.hero)
+                            .font(.caption.weight(.medium).monospacedDigit())
                             .foregroundStyle(versionCopied ? Palette.successText : Palette.inkSecondary)
                         Image(systemName: versionCopied ? "checkmark" : "doc.on.doc")
                             .font(.caption2.weight(.semibold))
@@ -638,7 +549,7 @@ struct AboutView: View {
                 }
                 .buttonStyle(.plain)
                 .animation(.snappy(duration: 0.2), value: versionCopied)
-                .padding(.top, 6)
+                .padding(.top, 4)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
@@ -651,34 +562,34 @@ struct AboutView: View {
         Section {
             NavigationLink(value: SettingsRoute.feedback(.other)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "paperplane", tint: Palette.primary, size: 30)
+                    SettingsRowIcon(symbol: "paperplane")
                     Text("意见反馈")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
-                .frame(minHeight: 54)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
             NavigationLink(value: SettingsRoute.help) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "sparkles", tint: Color(hex: 0xFF9F0A), size: 30)
-                    Text("更新说明与帮助")
+                    SettingsRowIcon(symbol: "questionmark.circle")
+                    Text("帮助")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
-                .frame(minHeight: 54)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
             ShareLink(
                 item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!,
-                subject: Text("OneDay — 连接你的个人 Hermes 智能体"),
-                message: Text("推荐一款把「总有一天」拉回今天的原生 iOS 个人智能体客户端 OneDay：")
+                subject: Text("OneDay"),
+                message: Text("推荐原生 iOS 智能体客户端 OneDay：")
             ) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsGradientBadge(symbol: "square.and.arrow.up", tint: Palette.primary, size: 30)
-                    Text("分享 OneDay 给朋友")
+                    SettingsRowIcon(symbol: "square.and.arrow.up")
+                    Text("分享")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: OneDayMetrics.spacingS)
@@ -687,11 +598,11 @@ struct AboutView: View {
                         .foregroundStyle(Palette.inkMuted)
                         .accessibilityHidden(true)
                 }
-                .frame(minHeight: 54)
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
         } header: {
-            supportHeader("互动与支持")
+            supportHeader("支持")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -699,14 +610,10 @@ struct AboutView: View {
 
     private var legalSection: some View {
         Section {
-            legalRow(icon: "lock.shield.fill", color: Color(hex: 0x34C759), title: "隐私政策", route: .privacy)
-            legalRow(icon: "doc.text.fill", color: Color(hex: 0x007AFF), title: "用户协议", route: .terms)
+            legalRow(icon: "lock.shield", color: Palette.ink, title: "隐私政策", route: .privacy)
+            legalRow(icon: "doc.text", color: Palette.ink, title: "用户协议", route: .terms)
         } header: {
-            supportHeader("法律与隐私")
-        } footer: {
-            Text("无账号追踪、无广告 SDK，凭据仅存本机钥匙串，对话只在你与自有服务器间流转。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            supportHeader("条款")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -717,49 +624,24 @@ struct AboutView: View {
     ) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
+                SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
-            .frame(minHeight: 54)
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .contentShape(Rectangle())
         }
     }
 
     private var openSourceSection: some View {
         Section {
-            linkRow(
-                icon: "envelope.fill",
-                color: Color(hex: 0xFF9F0A),
-                title: "邮件联系",
-                url: "mailto:\(FeedbackEndpointConfig.supportEmail)"
-            )
-            linkRow(
-                icon: "paperplane.fill",
-                color: Color(hex: 0x2AABEE),
-                title: "Telegram · @threedog03",
-                url: "https://t.me/threedog03"
-            )
-            linkRow(
-                icon: "at",
-                color: Color(hex: 0x111111),
-                title: "X · @inkroot001",
-                url: "https://x.com/inkroot001"
-            )
-            linkRow(
-                icon: "chevron.left.forwardslash.chevron.right",
-                color: Color(hex: 0x2F3640),
-                title: "OneDay 开源项目",
-                url: "https://github.com/yyyyymmmmm/oneday-app"
-            )
-            linkRow(
-                icon: "cpu.fill",
-                color: Color(hex: 0x5856D6),
-                title: "Hermes 开源项目",
-                url: "https://github.com/NousResearch/hermes-agent"
-            )
+            linkRow(icon: "envelope", color: Palette.ink, title: "邮件", url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
+            linkRow(icon: "paperplane", color: Palette.ink, title: "Telegram", url: "https://t.me/threedog03")
+            linkRow(icon: "at", color: Palette.ink, title: "X", url: "https://x.com/inkroot001")
+            linkRow(icon: "chevron.left.forwardslash.chevron.right", color: Palette.ink, title: "OneDay 开源", url: "https://github.com/yyyyymmmmm/oneday-app")
+            linkRow(icon: "cpu", color: Palette.ink, title: "Hermes 开源", url: "https://github.com/NousResearch/hermes-agent")
         } header: {
             supportHeader("联系与开源")
         }
@@ -769,24 +651,19 @@ struct AboutView: View {
 
     private var creditsFooter: some View {
         Section {
-            VStack(spacing: 4) {
-                Text("由知和数智设计并维护")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                Text("© 2026 OneDay · Built for your own Hermes")
-                    .font(.caption2)
-                    .foregroundStyle(Palette.inkMuted)
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.vertical, 6)
-            .listRowBackground(Color.clear)
+            Text("© 2026 OneDay")
+                .font(.caption2)
+                .foregroundStyle(Palette.inkMuted)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 6)
+                .listRowBackground(Color.clear)
         }
     }
 
     private func linkRow(icon: String, color: Color, title: String, url: String) -> some View {
         Link(destination: URL(string: url)!) {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsGradientBadge(symbol: icon, tint: color, size: 30)
+                SettingsRowIcon(symbol: icon)
                 Text(L10n.string(title))
                     .font(.rowTitleL)
                     .foregroundStyle(Palette.ink)
@@ -796,7 +673,7 @@ struct AboutView: View {
                     .foregroundStyle(Palette.inkMuted)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 54)
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .contentShape(Rectangle())
         }
     }

@@ -3612,8 +3612,9 @@ struct ChatNativeRowHeightComposer {
                 )
             }
             slots.append(
-                textHeight
+                ceil(textHeight)
                     + OneDayMetrics.bubblePaddingV * 2
+                    + 2
             )
         }
         if !entry.remoteFilePaths.isEmpty {
@@ -3807,8 +3808,9 @@ struct ChatNativeRowHeightComposer {
                 && scans.cloudComputer.targets.isEmpty
                 && wholePathRef == nil) {
             slots.append(
-                markdownHeight(displayText)
+                ceil(markdownHeight(displayText))
                     + OneDayMetrics.bubblePaddingV * 2
+                    + 2
             )
         }
         let fileRefs = FileRefDetector

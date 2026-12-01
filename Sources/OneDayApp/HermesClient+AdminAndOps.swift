@@ -1081,274 +1081,96 @@ extension HermesClient {
         ))?.error?.code
     }
 
-    // MARK: - 设备认领（配对一期，台账 153/160）
+    // MARK: - 设备认领（纯原生 Hermes 已退役旧伴生认领端点，零 404）
 
     func issueEnrollmentCode(
         config: ServerConfig, apiKey: String
     ) async throws -> EnrollmentIssue {
-        var request = URLRequest(
-            url: config.endpoint("/v1/enrollment/codes")
+        throw HermesError.serverError(
+            endpoint: L10n.string("认领码"),
+            status: 404,
+            code: "native_hermes_unsupported"
         )
-        request.httpMethod = "POST"
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        let (data, http) = try await dataRequest(request)
-        guard http.statusCode == 200 else {
-            if Self.gatewayErrorCode(from: data)
-                == "enrollment_too_many_pending" {
-                throw HermesError.enrollmentTooManyPending
-            }
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("认领码"), status: http.statusCode
-            )
-        }
-        do {
-            return try decoder.decode(EnrollmentIssue.self, from: data)
-        } catch {
-            throw HermesError.decodingFailed(
-                endpoint: L10n.string("认领码")
-            )
-        }
     }
 
     func claimEnrollment(
         config: ServerConfig, code: String
     ) async throws -> EnrollmentClaim {
-        var request = URLRequest(
-            url: config.endpoint("/v1/enrollment/claim")
+        throw HermesError.serverError(
+            endpoint: L10n.string("认领"),
+            status: 404,
+            code: "native_hermes_unsupported"
         )
-        request.httpMethod = "POST"
-        request.setValue(
-            "application/json", forHTTPHeaderField: "Content-Type"
-        )
-        request.httpBody = try encoder.encode(["code": code])
-        let (data, http) = try await dataRequest(request)
-        guard (200...299).contains(http.statusCode) else {
-            switch Self.gatewayErrorCode(from: data) {
-            case "enrollment_code_expired":
-                throw HermesError.enrollmentCodeExpired
-            case "enrollment_locked":
-                throw HermesError.enrollmentLocked
-            case "enrollment_code_invalid":
-                throw HermesError.enrollmentCodeInvalid
-            default:
-                throw HermesError.unexpectedStatus(
-                    endpoint: L10n.string("认领"),
-                    status: http.statusCode
-                )
-            }
-        }
-        do {
-            return try decoder.decode(EnrollmentClaim.self, from: data)
-        } catch {
-            throw HermesError.decodingFailed(
-                endpoint: L10n.string("认领")
-            )
-        }
     }
 
-    // MARK: - 推送登记（总表 138，DESIGN §397）
+    // MARK: - 推送登记（纯原生 Hermes 无内置 APNs 网关，改走原生 /api/webhooks，此处不发 404）
 
     func registerPushToken(
         config: ServerConfig, apiKey: String,
         body: PushTokenRegistrationBody
     ) async throws -> PushTokenRegisteredResponse {
-        var request = URLRequest(
-            url: config.endpoint("/v1/push/tokens")
-        )
-        request.httpMethod = "POST"
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        request.setValue(
-            "application/json", forHTTPHeaderField: "Content-Type"
-        )
-        request.httpBody = try encoder.encode(body)
-        let (data, http) = try await dataRequest(request)
-        guard http.statusCode == 200 else {
-            if http.statusCode == 404 {
-                throw HermesError.pushEndpointNotReady
-            }
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("推送登记"),
-                status: http.statusCode
-            )
-        }
-        do {
-            return try decoder.decode(
-                PushTokenRegisteredResponse.self, from: data
-            )
-        } catch {
-            throw HermesError.decodingFailed(
-                endpoint: L10n.string("推送登记")
-            )
-        }
+        throw HermesError.pushEndpointNotReady
     }
 
-    // MARK: - 短时票据与会话管理（#1 短时票据）
+    // MARK: - 短时票据与会话管理（纯原生 Hermes 使用 Dashboard 会话 + API_SERVER_KEY，零 404）
 
     func exchangeShortLivedToken(
         config: ServerConfig, apiKey: String,
         deviceName: String?, appVersion: String?
     ) async throws -> ShortLivedTokenPair {
-        var body: [String: JSONValue] = [:]
-        if let deviceName, !deviceName.isEmpty {
-            body["device_name"] = .string(deviceName)
-        }
-        if let appVersion, !appVersion.isEmpty {
-            body["app_version"] = .string(appVersion)
-        }
-        return try await sendJSONDecoding(
-            config: config,
-            path: "/v1/auth/token",
-            method: "POST",
+        throw HermesError.serverError(
             endpoint: L10n.string("短时票据签发"),
-            body: body,
-            bearer: apiKey
+            status: 404,
+            code: "native_hermes_unsupported"
         )
     }
 
     func refreshShortLivedToken(
         config: ServerConfig, refreshToken: String
     ) async throws -> ShortLivedTokenPair {
-        try await sendJSONDecoding(
-            config: config,
-            path: "/v1/auth/refresh",
-            method: "POST",
+        throw HermesError.serverError(
             endpoint: L10n.string("短时票据刷新"),
-            body: ["refresh_token": .string(refreshToken)],
-            bearer: nil
+            status: 404,
+            code: "native_hermes_unsupported"
         )
     }
 
     func listAuthSessions(
         config: ServerConfig, apiKey: String
     ) async throws -> [AuthSessionSummary] {
-        let response: AuthSessionsListResponse = try await bearerGetJSON(
-            config: config,
-            apiKey: apiKey,
-            path: "/v1/auth/sessions",
-            endpoint: L10n.string("登录会话列表")
-        )
-        return response.data
+        []
     }
 
     func revokeAuthSession(
         config: ServerConfig, apiKey: String, sessionID: String
     ) async throws -> AuthRevokeReceipt {
-        var allowed = CharacterSet.urlPathAllowed
-        allowed.remove(charactersIn: "/?#")
-        let encoded = sessionID.addingPercentEncoding(withAllowedCharacters: allowed) ?? sessionID
-        var request = URLRequest(url: config.endpoint("/v1/auth/sessions/\(encoded)"))
-        request.httpMethod = "DELETE"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        let (data, http) = try await dataRequest(request)
-        guard (200...299).contains(http.statusCode) else {
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            throw HermesError.fromHTTPResponse(
-                endpoint: L10n.string("撤销登录会话"),
-                status: http.statusCode,
-                data: data,
-                retryAfterSeconds: Self.retryAfterSeconds(from: http)
-            )
-        }
-        do {
-            return try decoder.decode(AuthRevokeReceipt.self, from: data)
-        } catch {
-            throw HermesError.decodingFailed(endpoint: L10n.string("撤销登录会话"))
-        }
+        throw HermesError.serverError(
+            endpoint: L10n.string("撤销登录会话"),
+            status: 404,
+            code: "native_hermes_unsupported"
+        )
     }
 
-    // MARK: - 命令授权（批 5，DESIGN §355）
+    // MARK: - 命令授权（纯原生 Hermes 改走对话内原生 run 审批，零 404）
 
     func listGrants(
         config: ServerConfig, apiKey: String
     ) async throws -> GrantsListResponse {
-        var request = URLRequest(url: config.endpoint("/v1/grants"))
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
+        GrantsListResponse(
+            grants: [],
+            execCount: 0,
+            writegateCount: 0
         )
-        let (data, http) = try await dataRequest(request)
-        guard http.statusCode == 200 else {
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            // 503 grant_projection_unavailable 连码上行：
-            // 呈现层据码给「投影不可用」专属人话，不与
-            // 一般失败混同
-            if let code = Self.gatewayErrorCode(from: data) {
-                throw HermesError.serverError(
-                    endpoint: L10n.string("授权清单"),
-                    status: http.statusCode, code: code
-                )
-            }
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("授权清单"),
-                status: http.statusCode
-            )
-        }
-        do {
-            return try decoder.decode(
-                GrantsListResponse.self, from: data
-            )
-        } catch {
-            throw HermesError.decodingFailed(
-                endpoint: L10n.string("授权清单")
-            )
-        }
     }
 
     func revokeGrant(
         config: ServerConfig, apiKey: String, patternKey: String
     ) async throws -> GrantRevocationReceipt {
-        var request = URLRequest(
-            url: config.endpoint("/v1/grants/revoke")
+        throw HermesError.serverError(
+            endpoint: L10n.string("撤销授权"),
+            status: 404,
+            code: "native_hermes_unsupported"
         )
-        request.httpMethod = "POST"
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        request.setValue(
-            "application/json", forHTTPHeaderField: "Content-Type"
-        )
-        // 请求体组装走 Core 纯函数（单测把守形态）
-        request.httpBody = try encoder.encode(
-            GrantRevokeRequest.exec(patternKey: patternKey)
-        )
-        let (data, http) = try await dataRequest(request)
-        guard (200...299).contains(http.statusCode) else {
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            if let code = Self.gatewayErrorCode(from: data) {
-                throw HermesError.serverError(
-                    endpoint: L10n.string("撤销授权"),
-                    status: http.statusCode, code: code
-                )
-            }
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("撤销授权"),
-                status: http.statusCode
-            )
-        }
-        do {
-            return try decoder.decode(
-                GrantRevocationReceipt.self, from: data
-            )
-        } catch {
-            throw HermesError.decodingFailed(
-                endpoint: L10n.string("撤销授权")
-            )
-        }
     }
 
     // MARK: - 平台用户配对（H5，DESIGN §359）

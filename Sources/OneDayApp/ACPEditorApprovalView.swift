@@ -41,7 +41,7 @@ struct ACPEditorApprovalView: View {
             SettingsHeroCard(
                 symbol: "laptopcomputer.and.iphone",
                 tint: Palette.tintSkyInk,
-                title: "ACP 编辑器直连与远程审批",
+                title: "编辑器",
                 subtitle: "电脑上的编辑器来改代码时，在这里批准。",
                 statusText: acpEnabled ? "远程审批已开启" : "未启用",
                 statusTone: acpEnabled ? .healthy : .neutral
@@ -148,7 +148,7 @@ struct ACPEditorApprovalView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("ACP 编辑器直连")
+        .navigationTitle("编辑器")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadFromServer() }
         .refreshable { await loadFromServer() }

@@ -35,7 +35,7 @@ struct ToolsetsSettingsView: View {
             SettingsHeroCard(
                 symbol: "wrench.and.screwdriver.fill",
                 tint: Color(hex: 0x007AFF),
-                title: "工具集与终端后端",
+                title: "工具集",
                 subtitle: "工具开关和执行环境。",
                 statusText: store.list.map { "已开 \(enabledToolsetCount)/\($0.data.count)" },
                 statusTone: enabledToolsetCount > 0 ? .healthy : .neutral
@@ -59,7 +59,7 @@ struct ToolsetsSettingsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("工具")
+        .navigationTitle("工具集")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await store.load(appState: appState)
@@ -388,6 +388,12 @@ struct ToolsetDetailView: View {
     let store: ToolsetsStore
     let name: String
     @Environment(AppState.self) private var appState
+    @State private var envDrafts: [String: String] = [:]
+    @State private var savingEnv = false
+    @State private var runningPostSetup = false
+    @State private var grantingComputerUse = false
+    @State private var actionFeedback: String?
+    @State private var actionIsError = false
 
     private var row: ToolsetRow? {
         store.list?.row(named: name)
@@ -694,13 +700,10 @@ struct ToolsetDetailView: View {
         )
     }
 
-    /// 密钥状态段：汇总当前（或全部）provider 的 env
-    /// 状态行——只显已配置/未配置，不做录入入口
+    /// 密钥与初始化段：支持直写服务端工具集环境变量、一键初始化及电脑操控授权
     @ViewBuilder
     private var envSection: some View {
         if let panel = store.detail.panel {
-            // 同一密钥可能被多个 provider 声明，按键去重
-            // （先出现者为准）避免重复行
             var seen = Set<String>()
             let envVars = panel.providers
                 .flatMap(\.envVars)
@@ -708,50 +711,177 @@ struct ToolsetDetailView: View {
             if !envVars.isEmpty {
                 Section {
                     ForEach(envVars, id: \.key) { envVar in
-                        HStack(
-                            spacing: OneDayMetrics.spacingSM
-                        ) {
-                            VStack(
-                                alignment: .leading,
-                                spacing: OneDayMetrics
-                                    .spacingMicro
-                            ) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: OneDayMetrics.spacingSM) {
                                 Text(envVar.key)
-                                    .font(.footnote)
+                                    .font(.footnote.monospaced().weight(.medium))
                                     .foregroundStyle(Palette.ink)
-                                if !envVar.prompt.isEmpty {
-                                    Text(envVar.prompt)
-                                        .font(.caption)
-                                        .foregroundStyle(
-                                            Palette.inkMuted
-                                        )
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer(
-                                minLength: OneDayMetrics.spacingS
-                            )
-                            Text(envVar.isSet ? "已配置" : "未配置")
-                                .font(.caption)
-                                .foregroundStyle(
-                                    envVar.isSet
-                                        ? Palette.inkSecondary
-                                        : Palette.warningText
+                                Spacer()
+                                SettingsStatusPill(
+                                    text: envVar.isSet ? "已配置" : "未配置",
+                                    tone: envVar.isSet ? .healthy : .warning
                                 )
+                            }
+                            if !envVar.prompt.isEmpty {
+                                Text(envVar.prompt)
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkMuted)
+                                    .lineLimit(2)
+                            }
+                            SecureField(
+                                envVar.isSet ? "输入新值以覆盖（留空不变）" : "输入 \(envVar.key)",
+                                text: Binding(
+                                    get: { envDrafts[envVar.key] ?? "" },
+                                    set: { envDrafts[envVar.key] = $0 }
+                                )
+                            )
+                            .font(.callout.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(
-                            "\(envVar.key)，\(envVar.isSet ? "已配置" : "未配置")"
-                        )
+                        .padding(.vertical, 4)
                     }
+
+                    Button {
+                        Task { await saveEnvDrafts() }
+                    } label: {
+                        HStack(spacing: OneDayMetrics.spacingS) {
+                            if savingEnv {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                SettingsRowIcon(symbol: "key", color: Palette.primary)
+                            }
+                            Text(savingEnv ? "正在写入密钥…" : "保存已填写的密钥")
+                                .font(.rowTitleL.weight(.medium))
+                                .foregroundStyle(Palette.primary)
+                            Spacer()
+                        }
+                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    }
+                    .disabled(savingEnv || envDrafts.values.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
                 } header: {
-                    SettingsSectionHeader("密钥状态")
+                    SettingsSectionHeader("密钥配置")
                 } footer: {
-                    Text("仅展示配置状态；如需修改请在服务端环境变量配置后刷新。")
+                    Text("提交后直接写入服务端工具集环境，仅更新本次填写的项。")
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
+        }
+
+        Section {
+            Button {
+                Task { await triggerPostSetup() }
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    if runningPostSetup {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        SettingsRowIcon(symbol: "wand.and.stars")
+                    }
+                    Text(runningPostSetup ? "正在执行初始化…" : "执行工具集初始化 (Post-Setup)")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
+                }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            }
+            .disabled(runningPostSetup)
+
+            if name.lowercased().contains("computer") || name.lowercased().contains("desktop") || name.lowercased().contains("gui") {
+                Button {
+                    Task { await requestComputerUseGrant() }
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        if grantingComputerUse {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            SettingsRowIcon(symbol: "hand.raised", color: Palette.primary)
+                        }
+                        Text(grantingComputerUse ? "正在请求授权…" : "授予电脑操控权限 (Computer Use)")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.primary)
+                        Spacer()
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .disabled(grantingComputerUse)
+            }
+
+            if let actionFeedback {
+                SettingsInlineBanner(
+                    symbol: actionIsError ? "exclamationmark.triangle" : "checkmark.circle",
+                    message: actionFeedback,
+                    tone: actionIsError ? .error : .healthy
+                )
+                .padding(.vertical, 4)
+            }
+        } header: {
+            SettingsSectionHeader("初始化与权限")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private func saveEnvDrafts() async {
+        let payload = envDrafts.compactMapValues { raw -> String? in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        guard !payload.isEmpty else { return }
+        savingEnv = true
+        actionFeedback = nil
+        defer { savingEnv = false }
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.saveToolsetEnv(config: config, name: name, env: payload)
+            }
+            envDrafts = [:]
+            actionIsError = false
+            actionFeedback = "已保存 \(payload.count) 项工具集密钥"
+            Haptics.success()
+            await store.loadDetail(name: name, appState: appState)
+        } catch {
+            actionIsError = true
+            actionFeedback = error.localizedDescription
+            Haptics.error()
+        }
+    }
+
+    private func triggerPostSetup() async {
+        runningPostSetup = true
+        actionFeedback = nil
+        defer { runningPostSetup = false }
+        do {
+            let receipt = try await appState.performAdmin { client, config in
+                try await client.runToolsetPostSetup(config: config, name: name)
+            }
+            actionIsError = !receipt.ok
+            actionFeedback = receipt.message
+            Haptics.success()
+            await store.loadDetail(name: name, appState: appState)
+        } catch {
+            actionIsError = true
+            actionFeedback = error.localizedDescription
+            Haptics.error()
+        }
+    }
+
+    private func requestComputerUseGrant() async {
+        grantingComputerUse = true
+        actionFeedback = nil
+        defer { grantingComputerUse = false }
+        do {
+            let receipt = try await appState.performAdmin { client, config in
+                try await client.grantComputerUsePermissions(config: config)
+            }
+            actionIsError = !receipt.ok
+            actionFeedback = receipt.message
+            Haptics.success()
+        } catch {
+            actionIsError = true
+            actionFeedback = error.localizedDescription
+            Haptics.error()
         }
     }
 }

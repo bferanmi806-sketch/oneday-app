@@ -35,7 +35,7 @@ struct SecurityGuardrailsView: View {
             SettingsHeroCard(
                 symbol: "shield.checkered",
                 tint: Palette.tintGreenInk,
-                title: "安全护栏与风控",
+                title: "护栏",
                 subtitle: "风险审批和访问边界。",
                 statusText: modeLabel(for: approvalMode),
                 statusTone: approvalMode == "off" ? .warning : .healthy
@@ -220,7 +220,7 @@ struct SecurityGuardrailsView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: websitePolicy)
-        .navigationTitle("安全护栏与风控")
+        .navigationTitle("护栏")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadGuardrails() }
     }

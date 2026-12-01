@@ -97,10 +97,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 .trimmingCharacters(in: CharacterSet(charactersIn: "# \t"))
                 ?? (entry.name as NSString).deletingPathExtension
             let ts = entry.mtime ?? Date().timeIntervalSince1970
-            let readMark = UserDefaults.standard.double(forKey: "native.feed.read.\(entry.path)")
-            let likedMark = UserDefaults.standard.double(forKey: "native.feed.liked.\(entry.path)")
-            // 大厂口径：一天一份早报拆成「一条一个」短帖，
-            // 带图则挂上——不再整文件塞进一条长帖。
+            let frontmatterCategory = Self.extractBriefingFrontmatterCategory(trimmed)
+            // 大厂口径：一天一份早报拆成「一条一个」短帖，全文完整显示、不截断、不重复标题、卡面剥离链接行
             let items = Self.splitBriefingItems(
                 markdown: trimmed, fallbackTitle: fileTitle
             )
@@ -108,6 +106,14 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 let id = items.count == 1
                     ? entry.path
                     : "\(entry.path)#\(index)"
+                // 按条目 id 读取已读/点赞态（兼容单条旧文件级键，彻底修复多条简报刷新丢赞）
+                let itemRead = UserDefaults.standard.double(forKey: "native.feed.read.\(id)")
+                let legacyRead = items.count == 1 ? UserDefaults.standard.double(forKey: "native.feed.read.\(entry.path)") : 0
+                let readMark = itemRead > 0 ? itemRead : legacyRead
+                let itemLiked = UserDefaults.standard.double(forKey: "native.feed.liked.\(id)")
+                let legacyLiked = items.count == 1 ? UserDefaults.standard.double(forKey: "native.feed.liked.\(entry.path)") : 0
+                let likedMark = itemLiked > 0 ? itemLiked : legacyLiked
+                let resolvedCategory = item.category ?? frontmatterCategory ?? "每日早报"
                 posts.append(BridgeFeedPost(
                     id: id,
                     kind: .morning,
@@ -118,13 +124,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                     why: "来自 Hermes 原生工作区 briefings/\(entry.name)",
                     images: item.images,
                     sourceCard: nil,
-                    direction: "每日早报",
+                    direction: resolvedCategory,
                     createdAt: ts - Double(items.count - index) * 0.001,
                     expiresAt: nil,
                     readAt: readMark > 0 ? readMark : nil,
                     emoji: item.images.isEmpty ? "🌅" : "🖼️",
                     likedAt: likedMark > 0 ? likedMark : nil,
-                    category: "每日早报",
+                    category: resolvedCategory,
                     usefulness: nil,
                     eventKind: nil
                 ))
@@ -689,27 +695,89 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     private static let markdownLinkRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: #"\[([^\]]+)\]\((https?://[^\)]+)\)"#
     )
+    private static let bareURLRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"https?://[^\s\)\]>\"'，。；！？、]+"#
+    )
     private static let markdownImageRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: #"!\[[^\]]*\]\((https?://[^\s\)]+|/[^\s\)]+)\)"#
     )
+    /// 简报中应从卡面正文剥离的独立链接行前缀（链接本身会提前提取进 post.links，只在详情页呈现）
+    private static let sourceLinkLineRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"^(?:[-*>•]\s*)?(?:\*\*)?(?:原始链接|原文链接|来源链接|参考链接|原文|来源|链接)(?:\*\*)?\s*[：:]\s*.*$"#
+    )
 
     private static func extractMarkdownLinks(from text: String) -> [BridgeFeedLink] {
-        guard let regex = Self.markdownLinkRegex else {
-            return []
-        }
         let ns = text as NSString
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
         var seen = Set<String>()
         var result: [BridgeFeedLink] = []
-        for m in matches {
-            guard m.numberOfRanges >= 3 else { continue }
-            let title = ns.substring(with: m.range(at: 1))
-            let url = ns.substring(with: m.range(at: 2))
-            if seen.insert(url).inserted {
-                result.append(BridgeFeedLink(title: title, url: url))
+        if let regex = Self.markdownLinkRegex {
+            let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            for m in matches {
+                guard m.numberOfRanges >= 3 else { continue }
+                let title = ns.substring(with: m.range(at: 1))
+                let url = ns.substring(with: m.range(at: 2))
+                if seen.insert(url).inserted {
+                    result.append(BridgeFeedLink(title: title, url: url))
+                }
+            }
+        }
+        // 补齐裸 URL 提取（例如「原始链接：https://...」），确保剥离正文后详情页链接区完整可用
+        if let bareRegex = Self.bareURLRegex {
+            let matches = bareRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            for m in matches {
+                let url = ns.substring(with: m.range)
+                guard !url.isEmpty, seen.insert(url).inserted else { continue }
+                let host = URL(string: url)?.host(percentEncoded: false) ?? url
+                let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+                result.append(BridgeFeedLink(title: cleanHost, url: url))
             }
         }
         return result
+    }
+
+    /// 从正文中剥离「原始链接：https://…」等独立链接行及纯 URL 行，保证动态列表卡面无链接噪声
+    private static func stripSourceLinkLines(from body: String) -> String {
+        let lines = body.components(separatedBy: .newlines)
+        let kept = lines.filter { rawLine in
+            let t = rawLine.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { return true }
+            if let regex = Self.sourceLinkLineRegex {
+                let ns = t as NSString
+                if regex.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) != nil {
+                    return false
+                }
+            }
+            // 纯裸 URL 独占一行也一并剥离（链接已收进 post.links）
+            if t.hasPrefix("http://") || t.hasPrefix("https://"), !t.contains(" ") {
+                return false
+            }
+            return true
+        }
+        return kept.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 从 YAML frontmatter 提取动态分类（如 category / topic / direction），无则回落 nil
+    private static func extractBriefingFrontmatterCategory(_ markdown: String) -> String? {
+        let text = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("---") else { return nil }
+        let lines = text.components(separatedBy: .newlines)
+        guard lines.count > 2,
+              lines[0].trimmingCharacters(in: .whitespaces) == "---",
+              let close = lines.dropFirst().firstIndex(where: {
+                  $0.trimmingCharacters(in: .whitespaces) == "---"
+              }) else { return nil }
+        for raw in lines[1..<close] {
+            let t = raw.trimmingCharacters(in: .whitespaces)
+            for key in ["category:", "topic:", "direction:"] {
+                if t.lowercased().hasPrefix(key) {
+                    let val = String(t.dropFirst(key.count))
+                        .trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+                    if !val.isEmpty { return val }
+                }
+            }
+        }
+        return nil
     }
 
     private static func extractMarkdownImages(from text: String) -> [BridgeFeedImage] {
@@ -735,6 +803,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         let body: String
         let links: [BridgeFeedLink]
         let images: [BridgeFeedImage]
+        let category: String?
     }
 
     /// 把早报 Markdown 拆成短帖：优先 ## 小节，其次
@@ -820,13 +889,12 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                     of: #"^\d+[\.、]\s+"#,
                     options: .regularExpression
                 ) {
-                    title = String(trimmed[match.upperBound...])
-                        .trimmingCharacters(in: .whitespaces)
-                    if title.count > 42 {
-                        title = String(title.prefix(40)) + "…"
-                    }
-                    title = FeedBriefBoard.displayText(title)
-                    body = ([title] + lines.dropFirst())
+                    // 编号分支：首行独占标题，正文直接从第二行起，不再把标题拼回正文首行
+                    title = FeedBriefBoard.displayText(
+                        String(trimmed[match.upperBound...])
+                            .trimmingCharacters(in: .whitespaces)
+                    )
+                    body = lines.dropFirst()
                         .joined(separator: "\n")
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                 } else if chunks.count > 1, index == 0,
@@ -848,14 +916,17 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             if Self.briefingMetaKeywords.contains(where: { title.contains($0) }) {
                 return nil
             }
-            if body.isEmpty { body = title }
-            // 列表行只留短摘：过长截到约 4 行量级
-            let shortBody = shortenFeedBody(body, limit: 280)
+            // 先从完整段落提取链接与图片（含裸链「原始链接：https://…」），再从正文剥离链接行
+            let links = extractMarkdownLinks(from: body)
+            let images = extractMarkdownImages(from: body)
+            let cleanBody = stripSourceLinkLines(from: body)
+            // 全文保留，彻底退役 280 字截断
             return BriefingItem(
                 title: title,
-                body: shortBody,
-                links: extractMarkdownLinks(from: body),
-                images: extractMarkdownImages(from: body)
+                body: cleanBody,
+                links: links,
+                images: images,
+                category: nil
             )
         }
     }
@@ -899,22 +970,6 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             }
         }
         return chunks
-    }
-
-    private static func shortenFeedBody(
-        _ body: String, limit: Int
-    ) -> String {
-        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.count <= limit { return trimmed }
-        let end = trimmed.index(trimmed.startIndex, offsetBy: limit)
-        var cut = String(trimmed[..<end])
-        if let lastBreak = cut.lastIndex(where: {
-            $0.isNewline || $0 == "。" || $0 == "！" || $0 == "？"
-                || $0 == "." || $0 == "!" || $0 == "?"
-        }) {
-            cut = String(cut[...lastBreak])
-        }
-        return cut.trimmingCharacters(in: .whitespacesAndNewlines) + "…"
     }
 
     private static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {

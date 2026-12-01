@@ -2,9 +2,8 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 枢纽页电脑段：跟「当前可用／已选」那台云电脑，
-/// 不是写死 Box。设置 → 云电脑 登记名单；本段读同一
-/// 份 ConnectionsStore，切换后桌面／文件／终端都跟台。
+/// 枢纽页电脑段：默认直连当前 Hermes 宿主机（原生 `/api/display/ws` 桌面流 + `/api/fs/*` 文件 + `/api/pty` 终端），
+/// 同时支持一键切换「设置 → 云电脑与远程主机」中登记的托管云电脑（Simular Box）或 VPS/SSH 主机。
 struct HubBrowserSection: View {
     private enum Pane: String, CaseIterable, Identifiable {
         case desktop = "桌面"
@@ -27,7 +26,7 @@ struct HubBrowserSection: View {
     @State private var pane: Pane = .desktop
     @State private var boxStore = BoxBridgeStore()
     @State private var connectionsStore = ConnectionsStore()
-    @AppStorage(HubActiveComputer.storageKey) private var activeComputerID = ""
+    @AppStorage(HubActiveComputer.storageKey) private var activeComputerID = HubActiveComputer.nativeHostID
 
     private var computers: [CompanionConnection] {
         connectionsStore.cloudComputers
@@ -37,6 +36,10 @@ struct HubBrowserSection: View {
         HubActiveComputer.resolve(
             preferredID: activeComputerID, from: computers
         )
+    }
+
+    private var isNativeHostSelected: Bool {
+        selectedComputer == nil
     }
 
     private var selectedSupportsDesktop: Bool {
@@ -51,32 +54,47 @@ struct HubBrowserSection: View {
             }
             panePicker
             Group {
-                switch pane {
-                case .desktop:
-                    if selectedSupportsDesktop {
-                        BrowserFaceView(
-                            store: boxStore,
-                            managesLoop: true,
-                            showsStatusCard: true
-                        )
-                    } else {
-                        remoteHostDesktopPlaceholder
+                if isNativeHostSelected {
+                    switch pane {
+                    case .desktop:
+                        NativeDisplayAndEventsView()
+                    case .files:
+                        WorkspaceFilesBrowserView()
+                    case .terminal:
+                        HostPTYTerminalView()
                     }
-                case .files:
-                    if selectedSupportsDesktop {
-                        BoxFilesView()
-                    } else {
-                        remoteHostCapabilityNote(
-                            title: "这台主机暂不提供桌面文件浏览",
-                            detail: "托管云电脑才有桌面文件面。远程 VPS / 穿透节点请用终端或 SSH。"
-                        )
+                } else {
+                    switch pane {
+                    case .desktop:
+                        if selectedSupportsDesktop {
+                            BrowserFaceView(
+                                store: boxStore,
+                                managesLoop: true,
+                                showsStatusCard: true
+                            )
+                        } else {
+                            remoteHostDesktopPlaceholder
+                        }
+                    case .files:
+                        if selectedSupportsDesktop {
+                            BoxFilesView()
+                        } else {
+                            remoteHostCapabilityNote(
+                                title: "这台主机暂不提供桌面文件浏览",
+                                detail: "远程 SSH 主机请切到「终端」使用实时 PTY 终端，或切回「Hermes 宿主机」浏览工作区文件。"
+                            )
+                        }
+                    case .terminal:
+                        if selectedSupportsDesktop {
+                            BoxTerminalView()
+                        } else {
+                            HostPTYTerminalView()
+                        }
                     }
-                case .terminal:
-                    BoxTerminalView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(selectedComputer?.id ?? "none")
+            .id(selectedComputer?.id ?? HubActiveComputer.nativeHostID)
         }
         .task {
             await refreshComputersAndCredentials()
@@ -86,11 +104,12 @@ struct HubBrowserSection: View {
         }
     }
 
-    // MARK: - 当前电脑选择（多台时露出；一台只显示名）
+    // MARK: - 当前主机选择（始终首位提供内置 Hermes 宿主机）
 
     private var computerPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                nativeHostChip
                 ForEach(computers) { computer in
                     let selected = computer.id == selectedComputer?.id
                     Button {
@@ -152,6 +171,54 @@ struct HubBrowserSection: View {
         }
     }
 
+    private var nativeHostChip: some View {
+        let selected = isNativeHostSelected
+        let online = appState.config != nil
+        return Button {
+            guard !selected else { return }
+            Haptics.selection()
+            withAnimation(
+                MotionTokens.resolved(
+                    MotionTokens.selectionSpring,
+                    reduceMotion: reduceMotion
+                )
+            ) {
+                activeComputerID = HubActiveComputer.nativeHostID
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(online ? Palette.success : Palette.inkMuted)
+                    .frame(width: 7, height: 7)
+                Text("Hermes 宿主机")
+                    .font(.caption.weight(selected ? .semibold : .medium))
+                    .lineLimit(1)
+                Image(systemName: "display")
+                    .font(.caption2)
+                    .foregroundStyle(selected ? Palette.inkSecondary : Palette.inkMuted)
+            }
+            .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background {
+                if selected {
+                    Capsule().fill(Palette.selectionFill)
+                }
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        selected ? Palette.hairline : Palette.hairline.opacity(0.5),
+                        lineWidth: 0.75
+                    )
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.odPressable)
+        .accessibilityLabel("Hermes 宿主机")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var panePicker: some View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             ForEach(Pane.allCases) { item in
@@ -197,8 +264,8 @@ struct HubBrowserSection: View {
 
     private var remoteHostDesktopPlaceholder: some View {
         remoteHostCapabilityNote(
-            title: "这台是远程主机，没有实时桌面",
-            detail: "桌面接管只支持托管云电脑（Box）。请在上方切换到托管云电脑，或到「设置 → 云电脑」添加一台。"
+            title: "这台是远程 SSH 主机，没有实时桌面",
+            detail: "可切回「Hermes 宿主机」查看原生桌面流，或切到「终端」使用实时 PTY。"
         )
     }
 
@@ -217,20 +284,16 @@ struct HubBrowserSection: View {
                 .foregroundStyle(Palette.inkSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, OneDayMetrics.pageGutter)
-            if let box = computers.first(where: {
-                HubActiveComputer.supportsDesktopTakeover($0)
-            }) {
-                Button {
-                    Haptics.selection()
-                    activeComputerID = box.id
-                    pane = .desktop
-                } label: {
-                    Text("切换到「\(box.name.isEmpty ? box.providerWording : box.name)」")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .padding(.horizontal, OneDayMetrics.pageGutter)
+            Button {
+                Haptics.selection()
+                activeComputerID = HubActiveComputer.nativeHostID
+                pane = .desktop
+            } label: {
+                Text("切回「Hermes 宿主机」")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .padding(.horizontal, OneDayMetrics.pageGutter)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -239,18 +302,20 @@ struct HubBrowserSection: View {
 
     private func refreshComputersAndCredentials() async {
         await connectionsStore.load(appState: appState)
-        let resolved = HubActiveComputer.resolve(
+        guard let resolved = HubActiveComputer.resolve(
             preferredID: activeComputerID, from: computers
-        )
-        if let resolved, resolved.id != activeComputerID {
-            activeComputerID = resolved.id
+        ) else {
+            return
         }
-        if let resolved,
-           HubActiveComputer.supportsDesktopTakeover(resolved) {
+        if HubActiveComputer.supportsDesktopTakeover(resolved) {
             await connectionsStore.fetchBoxCredential(
                 id: resolved.id, appState: appState
             )
             await boxStore.refreshStatus(appState: appState)
+        } else {
+            await connectionsStore.activateSSHHostIfNeeded(
+                id: resolved.id, appState: appState
+            )
         }
     }
 }

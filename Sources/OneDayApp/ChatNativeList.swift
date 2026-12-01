@@ -754,6 +754,12 @@ private final class ChatNativeProseContentView: UIView,
     private var textTrailingConstraint: NSLayoutConstraint!
     private var textTopConstraint: NSLayoutConstraint!
     private var textBottomConstraint: NSLayoutConstraint!
+    private var textHeightConstraint: NSLayoutConstraint!
+
+    private var isUserBubble = false
+    private var currentBubblePaddingH: CGFloat = 16
+    private var currentBubbleSideInset: CGFloat = 44
+    private var lastMeasuredWidth: CGFloat = 0
 
     private var onSelectionChange: ((Bool) -> Void)?
     private var onOpenURL: ((URL) -> Void)?
@@ -783,6 +789,7 @@ private final class ChatNativeProseContentView: UIView,
         textView.isEditable = false
         textView.isSelectable = true
         textView.isScrollEnabled = false
+        textView.clipsToBounds = false
         textView.backgroundColor = .clear
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
@@ -817,6 +824,8 @@ private final class ChatNativeProseContentView: UIView,
         textBottomConstraint = textView.bottomAnchor.constraint(
             equalTo: bubbleView.bottomAnchor, constant: -12
         )
+        textHeightConstraint = textView.heightAnchor.constraint(greaterThanOrEqualToConstant: 20)
+        textHeightConstraint.priority = UILayoutPriority(999)
 
         NSLayoutConstraint.activate([
             highlightView.topAnchor.constraint(equalTo: topAnchor),
@@ -835,6 +844,7 @@ private final class ChatNativeProseContentView: UIView,
             textTrailingConstraint,
             textTopConstraint,
             textBottomConstraint,
+            textHeightConstraint,
         ])
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleSwipeReply(_:)))
@@ -848,10 +858,55 @@ private final class ChatNativeProseContentView: UIView,
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateTextLayoutIfNeeded(force: false)
+    }
+
+    private func updateTextLayoutIfNeeded(force: Bool) {
+        let containerWidth = bounds.width
+        guard containerWidth > 1 else { return }
+        let availableWidth: CGFloat
+        if isUserBubble {
+            availableWidth = max(1, containerWidth - currentBubbleSideInset - currentBubblePaddingH * 2)
+        } else {
+            availableWidth = max(1, containerWidth - currentBubblePaddingH * 2)
+        }
+        if !force && abs(availableWidth - lastMeasuredWidth) < 0.5 {
+            // 仅同步视口，防 TextKit 2 复用后末行 fragment 未绘制
+            textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            return
+        }
+        lastMeasuredWidth = availableWidth
+        textView.textContainer.size = CGSize(
+            width: availableWidth,
+            height: CGFloat.greatestFiniteMagnitude
+        )
+        var usageHeight: CGFloat = 0
+        if let layoutManager = textView.textLayoutManager,
+           let contentManager = layoutManager.textContentManager {
+            layoutManager.ensureLayout(for: contentManager.documentRange)
+            usageHeight = layoutManager.usageBoundsForTextContainer.height
+        }
+        let fittedHeight = textView.sizeThatFits(
+            CGSize(width: availableWidth, height: CGFloat.greatestFiniteMagnitude)
+        ).height
+        // +2pt 子像素安全余量：杜绝 TextKit 2 因 0.1~0.5pt 舍入差直接整行丢弃末行 fragment
+        let requiredHeight = ceil(max(fittedHeight, usageHeight)) + 2
+        if abs(textHeightConstraint.constant - requiredHeight) > 0.5 {
+            textHeightConstraint.constant = requiredHeight
+            textView.invalidateIntrinsicContentSize()
+        }
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
     func apply(_ payload: ChatNativeProsePayload) {
         onSelectionChange = payload.onSelectionChange
         onOpenURL = payload.onOpenURL
         onSwipeReply = payload.onSwipeReply
+        isUserBubble = payload.isUser
+        currentBubblePaddingH = payload.bubblePaddingH
+        currentBubbleSideInset = payload.bubbleSideInset
 
         highlightView.backgroundColor = payload.highlightBackgroundColor ?? .clear
         highlightView.layer.cornerRadius = payload.highlightCornerRadius
@@ -903,6 +958,7 @@ private final class ChatNativeProseContentView: UIView,
         if !textView.attributedText.isEqual(to: payload.attributedText) {
             textView.attributedText = payload.attributedText
         }
+        updateTextLayoutIfNeeded(force: true)
     }
 
     func prepareForReuse() {
@@ -910,6 +966,7 @@ private final class ChatNativeProseContentView: UIView,
         onOpenURL = nil
         onSwipeReply = nil
         swipeTriggered = false
+        lastMeasuredWidth = 0
         bubbleView.transform = .identity
         if textView.selectedRange.length > 0 {
             textView.selectedRange = NSRange(location: 0, length: 0)
@@ -1812,10 +1869,9 @@ final class ChatRootViewController: UIViewController,
         collectionView.keyboardDismissMode = .interactive
         collectionView.showsVerticalScrollIndicator = true
         collectionView.alwaysBounceVertical = true
-        // 边缘效果样式的 UIKit 直设（与 gen3 §260
-        // 同义同值：样式挂滚动视图本体的 edge
-        // effect、不自绘渐变——§173 红线）
-        collectionView.topEdgeEffect.style = .soft
+        // 顶缘改由 ChatView 的浅/深色自适应渐隐带承载，关闭 UIKit .soft 边缘效果，
+        // 避免透明 UICollectionView 上蓝色气泡滑过顶栏时把状态栏区域染成灰黑色。
+        collectionView.topEdgeEffect.isHidden = true
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
         // §302：位置引导线入本视图（top 常量待

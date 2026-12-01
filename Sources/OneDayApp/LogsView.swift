@@ -26,7 +26,7 @@ struct LogsView: View {
             SettingsHeroCard(
                 symbol: "doc.text.fill",
                 tint: Color(hex: 0x636366),
-                title: "系统日志",
+                title: "日志",
                 subtitle: "服务端运行日志。",
                 statusText: lines.isEmpty ? nil : "共 \(lines.count) 条",
                 statusTone: errorCount > 0 ? .warning : .healthy
@@ -119,7 +119,7 @@ struct LogsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("系统日志")
+        .navigationTitle("日志")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
             text: $search,

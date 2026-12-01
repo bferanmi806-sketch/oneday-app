@@ -14,6 +14,8 @@ struct GitWorktreeWorkbenchView: View {
     @State private var status: GitRepoStatus?
     @State private var files: [GitReviewFileItem] = []
     @State private var branches: [GitBranchItem] = []
+    @State private var baseBranches: [String] = []
+    @State private var ghAuth: GitGHAuthStatus?
     @State private var worktrees: [GitWorktreeItem] = []
     @State private var loading = false
     @State private var errorText: String?
@@ -29,7 +31,7 @@ struct GitWorktreeWorkbenchView: View {
             SettingsHeroCard(
                 symbol: "arrow.triangle.pull",
                 tint: Palette.tintSkyInk,
-                title: "Git 与 Worktree 工作台",
+                title: "Git",
                 subtitle: "变更、提交和工作树。",
                 statusText: status.map { $0.branch.isEmpty ? "已加载" : $0.branch } ?? "待加载",
                 statusTone: (status?.dirtyCount ?? 0) > 0 ? .warning : .healthy
@@ -47,6 +49,18 @@ struct GitWorktreeWorkbenchView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                }
+                if let ghAuth {
+                    HStack {
+                        Text("GitHub CLI")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                        Spacer()
+                        SettingsStatusPill(
+                            text: ghAuth.authenticated ? (ghAuth.username ?? "已登录") : "未登录",
+                            tone: ghAuth.authenticated ? .healthy : .neutral
+                        )
+                    }
                 }
             } header: {
                 SettingsSectionHeader("宿主机仓库路径")
@@ -94,7 +108,7 @@ struct GitWorktreeWorkbenchView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("Git 评审工作台")
+        .navigationTitle("Git")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -249,6 +263,10 @@ struct GitWorktreeWorkbenchView: View {
                     }
                 }
             }
+            if !baseBranches.isEmpty {
+                LabeledContent("可用基线分支", value: baseBranches.joined(separator: ", "))
+                    .font(.caption.monospaced())
+            }
         } header: {
             SettingsSectionHeader("本地与追踪分支")
         }
@@ -321,6 +339,12 @@ struct GitWorktreeWorkbenchView: View {
             worktrees = try await appState.performAdmin { client, config in
                 try await client.gitWorktrees(config: config, path: trimmed)
             }
+            baseBranches = (try? await appState.performAdmin { client, config in
+                try await client.gitBaseBranches(config: config, path: trimmed)
+            }) ?? []
+            ghAuth = try? await appState.performAdmin { client, config in
+                try await client.gitGHAuthStatus(config: config)
+            }
         } catch {
             errorText = error.localizedDescription
         }
@@ -328,11 +352,17 @@ struct GitWorktreeWorkbenchView: View {
 
     private func openDiff(_ file: GitReviewFileItem) async {
         do {
-            diffContent = try await appState.performAdmin { client, config in
+            var diff = try await appState.performAdmin { client, config in
                 try await client.gitReviewDiff(
                     config: config, path: repoPath, file: file.path, staged: file.staged
                 )
             }
+            if diff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                diff = (try? await appState.performAdmin { client, config in
+                    try await client.gitFileDiff(config: config, path: repoPath, file: file.path)
+                }) ?? ""
+            }
+            diffContent = diff
             diffTarget = file
         } catch {
             errorText = error.localizedDescription

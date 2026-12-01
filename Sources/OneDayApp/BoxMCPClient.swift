@@ -229,24 +229,32 @@ actor BoxMCPClient {
 final class BoxMCPClientFactory {
     private static var client: BoxMCPClient?
     private static var lastApiKey: String?
-    private static let mcpURL = URL(string: "https://mcp.box.simular.ai/mcp")!
+    private static var lastMCPURL: String?
+    private static let defaultMCPURL = "https://mcp.box.simular.ai/mcp"
 
-    /// 获取或创建客户端（凭据变更时会创建新实例）
+    /// 获取或创建客户端（凭据或自定义地址变更时会创建新实例）
     /// 钥匙从 Keychain 镜像取（Hermes 为准，Keychain 只作缓存）
     static func getClient() throws -> BoxMCPClient {
         guard let apiKey = KeychainStore.read(account: "box.mcp.key"),
               !apiKey.isEmpty else {
             throw BoxMCPError.noKey
         }
+        let rawURL = UserDefaults.standard.string(forKey: "box.mcp.url")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let urlString = (rawURL?.isEmpty == false) ? rawURL! : defaultMCPURL
+        guard let mcpURL = URL(string: urlString) else {
+            throw BoxMCPError.sessionFailed("Invalid Box MCP URL")
+        }
 
-        // 钥匙变更时重建客户端
-        if let existing = client, lastApiKey == apiKey {
+        // 钥匙或地址变更时重建客户端
+        if let existing = client, lastApiKey == apiKey, lastMCPURL == urlString {
             return existing
         }
 
         let newClient = BoxMCPClient(mcpURL: mcpURL, apiKey: apiKey)
         client = newClient
         lastApiKey = apiKey
+        lastMCPURL = urlString
         return newClient
     }
 
@@ -254,5 +262,6 @@ final class BoxMCPClientFactory {
     static func reset() {
         client = nil
         lastApiKey = nil
+        lastMCPURL = nil
     }
 }

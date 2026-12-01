@@ -33,13 +33,13 @@ let staging = ProcessInfo.processInfo.environment["TAB_ASSET_SVG_DIR"]
     ?? NSString(string: "~/build/tab-assets-svg").expandingTildeInPath
 let catalog = "App/Resources/Assets.xcassets"
 
-/// key、符号官名、官方导出 viewBox（pt）
+/// key、符号官名、官方导出 viewBox（pt，24pt 标准体 Regular）
 let specs: [(key: String, symbol: String, w: Double, h: Double)] = [
-    ("chat", "message", 22.61, 19.9504),
-    ("feed", "text.document", 16.5086, 20.8188),
-    ("ideas", "lightbulb", 13.1644, 23.1),
-    ("goals", "checklist", 21.935, 19.6953),
-    ("files", "tray", 27.7955, 19.5188),
+    ("chat", "message", 22.7147, 19.0081),
+    ("feed", "text.document", 16.4255, 20.932),
+    ("ideas", "lightbulb", 13.0679, 22.708),
+    ("goals", "checklist", 21.8856, 19.7267),
+    ("files", "tray", 23.0174, 16.6791),
 ]
 
 var failures = 0

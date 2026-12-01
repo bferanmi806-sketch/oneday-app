@@ -408,6 +408,7 @@ final class DeviceSyncController: PermissionSyncPerforming {
     /// 账；途中攒下的变更记号一并消费。整轮串行慢
     /// 工，异步自跑不挡界面
     func foregroundCheck(config: ServerConfig?) {
+        changeWatcher.registerPhotosObserverIfAuthorized()
         guard let config else { return }
         lastConfig = config
         foregroundTask?.cancel()
@@ -520,6 +521,9 @@ final class DeviceSyncController: PermissionSyncPerforming {
             permission = await DevicePermissions.requestAccess(
                 for: dataset.sourceID
             )
+        }
+        if dataset == .photos && permission.isUsable {
+            changeWatcher.registerPhotosObserverIfAuthorized()
         }
         await reportStateIfChanged(
             dataset: dataset, permission: permission, config: config

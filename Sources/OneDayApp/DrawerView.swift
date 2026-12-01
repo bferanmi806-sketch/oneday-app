@@ -627,13 +627,19 @@ struct DrawerView: View {
     /// Resolution）。钦定尚未落定时只切页签，
     /// ChatView 落点解析会以主线兜底
     private var drawerMainThreadRow: some View {
-        drawerNavRow(
+        let mainID = appState.sessionLedger.mainThreadID
+        let isSelected = drawerSelection == .main
+        let isRunning = mainID.map { appState.isThreadRunning($0) } ?? false
+        let hasUnread = !isSelected && (mainID.map { appState.isThreadUnread($0) } ?? false)
+        return drawerNavRow(
             symbol: TabBarSymbols.chat.normal,
             title: "主线聊天",
             // 0.36.7：本行在单一政策里是主线会话的
             // 代表行——只有「正在看主线」时带胶囊，
             // 不再是「人在聊天表面」的指示（§10.2）
-            selected: drawerSelection == .main
+            selected: isSelected,
+            isRunning: isRunning,
+            hasUnread: hasUnread
         ) {
             // 台账 147：延迟导航待办在位时整下忽
             // 略（OB 连点口径——关抽屉途中第二下
@@ -641,15 +647,8 @@ struct DrawerView: View {
             guard !appState.router.hasPendingDrawerNavigation
             else { return }
             onClose()
-            // 0.30.0（用户 12:56 录屏点名 Muse 模
-            // 型）：经线程选择通道直切钦定主线；
-            // 台账 147：线程切换改经延迟导航置位
-            // 口——关到近闭合才落真值跳页（落真值
-            // 时 ContentView 的 onChange 自会切格，
-            // 与旁聊行同一条路）；钦定尚未落定（无
-            // 主线 id）时无线程可延迟、仍即时只切
-            // 页签（旧口径兜底不变）
-            if let mainID = appState.sessionLedger.mainThreadID {
+            if let mainID {
+                appState.markThreadRead(mainID)
                 appState.router.stageDrawerThreadSelection(mainID)
             } else {
                 onSelectTab(.chat)
@@ -743,10 +742,60 @@ struct DrawerView: View {
                 .padding(.horizontal, OneDayMetrics.drawerInset)
                 .padding(.bottom, OneDayMetrics.spacingS)
         } else {
-            ForEach(rows) { row in
-                drawerSideRowView(row, titles: titles)
+            let grouped = groupSideRowsByTime(rows)
+            ForEach(grouped, id: \.bucket) { group in
+                Text(group.bucket.title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, OneDayMetrics.drawerInset)
+                    .padding(.top, OneDayMetrics.spacingS)
+                    .padding(.bottom, OneDayMetrics.spacingMicro)
+                ForEach(group.rows) { row in
+                    drawerSideRowView(row, titles: titles)
+                }
             }
         }
+        }
+    }
+
+    private enum SideTimeBucket: Int, CaseIterable {
+        case today = 0
+        case last7Days = 1
+        case earlier = 2
+
+        var title: String {
+            switch self {
+            case .today: return "今天"
+            case .last7Days: return "近 7 天"
+            case .earlier: return "更早"
+            }
+        }
+    }
+
+    private func groupSideRowsByTime(
+        _ rows: [DrawerSideRow]
+    ) -> [(bucket: SideTimeBucket, rows: [DrawerSideRow])] {
+        let calendar = Calendar.current
+        let now = Date()
+        let startOfToday = calendar.startOfDay(for: now)
+        let sevenDaysAgo = calendar.date(byAdding: .day, value: -6, to: startOfToday) ?? startOfToday
+        var buckets: [SideTimeBucket: [DrawerSideRow]] = [:]
+        for row in rows {
+            let date = row.activityAt
+            let bucket: SideTimeBucket
+            if date >= startOfToday {
+                bucket = .today
+            } else if date >= sevenDaysAgo {
+                bucket = .last7Days
+            } else {
+                bucket = .earlier
+            }
+            buckets[bucket, default: []].append(row)
+        }
+        return SideTimeBucket.allCases.compactMap { bucket in
+            guard let items = buckets[bucket], !items.isEmpty else { return nil }
+            return (bucket, items)
         }
     }
 
@@ -971,7 +1020,7 @@ struct DrawerView: View {
                         }
                     guard hit else { continue }
                 }
-                rows.append(.thread(thread))
+                rows.append(.thread(thread, activityAt: record.activityAt ?? thread.updatedAt))
             } else if let session = record.session {
                 if !query.isEmpty {
                     guard session.resolvedTitle(
@@ -979,7 +1028,7 @@ struct DrawerView: View {
                     ).localizedCaseInsensitiveContains(query)
                     else { continue }
                 }
-                rows.append(.unadopted(session))
+                rows.append(.unadopted(session, activityAt: record.activityAt ?? .distantPast))
             }
         }
         return rows
@@ -991,15 +1040,22 @@ struct DrawerView: View {
     /// 防撞），版式与点达各走自家分支（见 sideRows
     /// 与 drawerUnadoptedSideRow）
     private enum DrawerSideRow: Identifiable {
-        case thread(ChatThread)
-        case unadopted(ServerSession)
+        case thread(ChatThread, activityAt: Date)
+        case unadopted(ServerSession, activityAt: Date)
 
         var id: String {
             switch self {
-            case .thread(let thread):
+            case .thread(let thread, _):
                 return "local-\(thread.id.uuidString)"
-            case .unadopted(let session):
+            case .unadopted(let session, _):
                 return "server-\(session.id)"
+            }
+        }
+
+        var activityAt: Date {
+            switch self {
+            case .thread(_, let date), .unadopted(_, let date):
+                return date
             }
         }
     }
@@ -1011,9 +1067,9 @@ struct DrawerView: View {
         _ row: DrawerSideRow, titles: [UUID: String]
     ) -> some View {
         switch row {
-        case .thread(let thread):
+        case .thread(let thread, _):
             drawerSideThreadRow(thread, titles: titles)
-        case .unadopted(let session):
+        case .unadopted(let session, _):
             drawerUnadoptedSideRow(session)
         }
     }
@@ -1100,6 +1156,8 @@ struct DrawerView: View {
         // 0.36.7：当前位只认单一政策（§10.2）——正在
         // 看这条旁聊时胶囊只归本行、主线聊天行无胶囊
         let isCurrent = drawerSelection == .side(thread.id)
+        let isRunning = appState.isThreadRunning(thread.id)
+        let hasUnread = !isCurrent && appState.isThreadUnread(thread.id)
         return Button {
             // 台账 147：延迟导航待办在位时整下忽略
             // （OB 连点口径）；切换改经延迟置位口，
@@ -1107,6 +1165,7 @@ struct DrawerView: View {
             // 胶囊是抽屉内呈现、随点按即归位）
             guard !appState.router.hasPendingDrawerNavigation
             else { return }
+            appState.markThreadRead(thread.id)
             appState.router.stageDrawerThreadSelection(thread.id)
             // 0.36.7（§10.3 置位纪律）：导航动作显式
             // 写当前对象引用
@@ -1163,6 +1222,17 @@ struct DrawerView: View {
                         .foregroundStyle(Palette.inkSecondary)
                         .accessibilityHidden(true)
                 }
+                if isRunning {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(Palette.primary)
+                        .accessibilityHidden(true)
+                } else if hasUnread {
+                    Circle()
+                        .fill(Palette.primary)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
                 // 2026-11-22 抽屉量测对齐包：行尾时间
                 // 整段删除（用户亲令「对话边没有时
                 // 间」、对 Muse 旁聊行只有标题的形
@@ -1216,7 +1286,12 @@ struct DrawerView: View {
         // sibilityValue 补播报（标题的内容自读不受
         // 影响）；未置顶行值为空、不出声
         .accessibilityValue(
-            thread.isPinned ? L10n.string("已置顶") : ""
+            [
+                thread.isPinned ? L10n.string("已置顶") : nil,
+                isRunning ? L10n.string("正在生成") : (hasUnread ? L10n.string("有未读回复") : nil)
+            ]
+            .compactMap { $0 }
+            .joined(separator: "，")
         )
         .drawerRowContextMenu {
             Button {
@@ -1477,32 +1552,12 @@ struct DrawerView: View {
     /// 径「选中标题不加粗」随本令让位（仅抽屉内）
     private func drawerNavRow(
         symbol: String, title: String, selected: Bool,
+        isRunning: Bool = false, hasUnread: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: symbol)
-                    // 0.20.0 字阶（Muse 抽屉图推算）：
-                    // 图标约 27、行题 20 半粗、行高 58
-                    // （drawerRowHeight）——0.19.0 的
-                    // 19/body/47 偏小偏细一并让位
-                    // 0.22.0 字形定版（用户 00:29 并排图点
-                    // 名＋探针复量）：字重 regular→light 一
-                    // 档（27pt 紧致密度：message .267→
-                    // .217、list.bullet .352→.290、light-
-                    // bulb .328→.283、checklist .300→
-                    // .266）；符号经候选量测不换——目标位
-                    // 参考图的方框勾形（checkmark.square
-                    // .412）实测为候选最浓、否决，check-
-                    // list 同为框勾线家族且密度低一档；枢
-                    // 纽 list.bullet 无更轻的同义候选
-                    // （rectangle.stack .353 同档），细线
-                    // 感由字重达成（DESIGN-V4 §49）
-                    // 0.24.0（用户当日指令，口径变更）：
-                    // 字形 27 light→21 regular（令牌同改）
-                    // ——落 HIG 符号带 20–22、字重与文字同
-                    // 档；行题 title3 semibold→Body 17
-                    // regular（角色 rowTitleLSemi 退役）
                     .font(.system(
                         size: FrameworkIcon.drawerGlyphSize,
                         weight: .regular
@@ -1514,8 +1569,6 @@ struct DrawerView: View {
                     )
                     .accessibilityHidden(true)
                 Text(title)
-                    // §157③：常态 medium／选中 semibold
-                    // （抽屉局部角色，见函数头注）
                     .font(
                         selected
                             ? .drawerRowTitleCurrent
@@ -1524,6 +1577,17 @@ struct DrawerView: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if isRunning {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(Palette.primary)
+                        .accessibilityHidden(true)
+                } else if hasUnread {
+                    Circle()
+                        .fill(Palette.primary)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(minHeight: OneDayMetrics.drawerNavRowHeight)

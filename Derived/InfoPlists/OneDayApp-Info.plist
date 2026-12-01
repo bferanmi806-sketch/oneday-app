@@ -51,11 +51,11 @@
 		<true/>
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>OneDay 需要读取你的媒体库书目：只有智能体在对话里请你查歌、建歌单或控制播放时才会用到；只回歌曲与歌单的书目信息，音频文件不会离开手机。</string>
+	<string>OneDay 需要读取你的媒体库书目：只有智能体在对话里请��查歌、建歌单或控制播放时才会用到；只回歌曲与歌单的书目信息，音频文件不会离开手机。</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>OneDay 需要读取你的日历，仅在你询问日程安排时按需将近期日程附带给你的自托管 AI 助手，不会在后台上传或共享给第三方。</string>
+	<string>OneDay 需要读取你的日历，仅在你询问日程安排时按需将近期日程附带给你的自托管 AI 助手，不会在后台上传或共��给第三方。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>OneDay 需要使用相机：只有你在对话中主动拍照或由你确认的拍照请求时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不自动写入系统相册。</string>
+	<string>OneDay 需要使用相机：只有你在对话中主动拍照或���你确认的拍照请求时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不自动写入系统相册。</string>
 	<key>NSContactsUsageDescription</key>
 	<string>OneDay 需要读取你的通讯录，仅用于你主动查询联系人信息时在本机检索，数据不会上传给第三方。</string>
 	<key>NSFaceIDUsageDescription</key>

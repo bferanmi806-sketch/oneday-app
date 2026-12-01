@@ -66,7 +66,7 @@ struct ServerDetailView: View {
             SettingsHeroCard(
                 symbol: "server.rack",
                 tint: Color(hex: 0x3A3A3C),
-                title: "Hermes 服务器",
+                title: "服务器",
                 subtitle: appState.gatewayAuthIssueMessage
                     ?? (appState.config?.baseString ?? "尚未配置"),
                 statusText: heroStatusText,
@@ -112,11 +112,7 @@ struct ServerDetailView: View {
                     Task { await retest() }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(
-                            symbol: "bolt.horizontal.circle.fill",
-                            tint: Color(hex: 0x007AFF),
-                            size: 30
-                        )
+                        SettingsRowIcon(symbol: "bolt.horizontal.circle")
                         Text(isRetesting ? "正在测试并自动同步…" : "测试连接")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
@@ -318,7 +314,7 @@ struct ServerDetailView: View {
         ) {
             appState.disconnect()
         }
-        .navigationTitle("当前服务器")
+        .navigationTitle("服务器")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             hydrateFields()

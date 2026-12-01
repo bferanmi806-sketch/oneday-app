@@ -38,6 +38,14 @@ enum AgentRoute: Hashable {
     case localModels
     /// Bot Mode 具名专家分身花名册（Hermes v0.23.0 Bot Roster）
     case botRoster
+    /// 服务商 OAuth 登录、Nous Portal 与密钥一键验证
+    case providerOAuthPortal
+    /// Telegram / WhatsApp 向导配对与消息中继
+    case messagingOnboardingRelay
+    /// 服务器工作区与文本文件在线直读写
+    case workspaceFiles
+    /// 原生屏幕流 (/api/display/ws) 与实时事件总线 (/api/events)
+    case nativeDisplayEvents
     // 审批规则路由已退役（§493，D3 改判 §244）：规
     // 则页迁中枢审核段、由中枢内层栈直推，不再经设
     // 置页 AgentRoute 点达
@@ -185,7 +193,7 @@ extension SettingsRoute {
         case .mainSession: return .mainSession
         case .healthCheck: return .healthCheck
         case .connectionSelfCheck: return .connectionSelfCheck
-        case .voice: return .voice
+        case .voice: return nil
         case .notifications: return .notifications
         case .addDevice: return .addDevice
         case .pairingManagement: return .pairingManagement
@@ -199,6 +207,14 @@ extension SettingsRoute {
         case .hostPTY: return .agent(.hostPTY)
         case .botRoster: return .agent(.botRoster)
         case .quickDeploy: return .quickDeploy
+        case .providerOAuthPortal: return .agent(.providerOAuthPortal)
+        case .messagingOnboardingRelay: return .agent(.messagingOnboardingRelay)
+        case .workspaceFiles: return .agent(.workspaceFiles)
+        case .nativeDisplayEvents: return .agent(.nativeDisplayEvents)
+        case .localModels: return .agent(.localModels)
+        case .gitWorkbench: return .agent(.gitWorkbench)
+        case .customEndpoints: return .agent(.customEndpoints)
+        case .plugins: return .agent(.plugins)
     }
 }
 }

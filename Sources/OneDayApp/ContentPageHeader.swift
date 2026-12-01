@@ -25,7 +25,8 @@ struct ContentPageHeader<Trailing: View>: View {
             HStack(alignment: .top, spacing: 0) {
                 PageHeaderCircleButton(
                     symbol: "line.3.horizontal",
-                    label: "会话列表"
+                    label: appState.hasUnreadSideChats ? "会话列表，有未读回复" : "会话列表",
+                    showUnreadDot: appState.hasUnreadSideChats
                 ) {
                     appState.router.drawerPresented = true
                 }
@@ -42,24 +43,38 @@ struct ContentPageHeader<Trailing: View>: View {
 /// （与聊天顶栏左右钮同一 HeaderButtonSpec）
 struct PageHeaderCircleGlyph: View {
     let symbol: String
+    var showUnreadDot: Bool = false
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(
-                size: HeaderButtonSpec.glyphPointSize,
-                weight: .regular
-            ))
-            .foregroundStyle(Palette.ink)
-            .frame(
-                width: HeaderButtonSpec.diameter,
-                height: HeaderButtonSpec.diameter
-            )
-            .glassEffect(.regular, in: Circle())
-            .frame(
-                width: OneDayMetrics.minTapTarget,
-                height: OneDayMetrics.minTapTarget
-            )
-            .contentShape(Rectangle())
+        ZStack(alignment: .topTrailing) {
+            Image(systemName: symbol)
+                .font(.system(
+                    size: HeaderButtonSpec.glyphPointSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(Palette.ink)
+                .frame(
+                    width: HeaderButtonSpec.diameter,
+                    height: HeaderButtonSpec.diameter
+                )
+                .glassEffect(.regular, in: Circle())
+            if showUnreadDot {
+                Circle()
+                    .fill(Palette.primary)
+                    .frame(width: 8, height: 8)
+                    .overlay {
+                        Circle()
+                            .stroke(Palette.surface, lineWidth: 1.5)
+                    }
+                    .offset(x: -1, y: 1)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(
+            width: OneDayMetrics.minTapTarget,
+            height: OneDayMetrics.minTapTarget
+        )
+        .contentShape(Rectangle())
     }
 }
 
@@ -67,11 +82,12 @@ struct PageHeaderCircleGlyph: View {
 struct PageHeaderCircleButton: View {
     let symbol: String
     let label: String
+    var showUnreadDot: Bool = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            PageHeaderCircleGlyph(symbol: symbol)
+            PageHeaderCircleGlyph(symbol: symbol, showUnreadDot: showUnreadDot)
         }
         .buttonStyle(.odPressable)
         .accessibilityLabel(label)

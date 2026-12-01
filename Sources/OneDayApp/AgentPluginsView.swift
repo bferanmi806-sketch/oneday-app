@@ -56,7 +56,7 @@ struct AgentPluginsView: View {
             SettingsHeroCard(
                 symbol: "shippingbox",
                 tint: Palette.tintLavenderInk,
-                title: "插件市场",
+                title: "插件",
                 subtitle: "扩展能力，启停立即生效。",
                 statusText: installed.isEmpty ? nil : "已装 \(installed.count)",
                 statusTone: .healthy
@@ -105,7 +105,7 @@ struct AgentPluginsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("插件市场")
+        .navigationTitle("插件")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

@@ -22,11 +22,86 @@ struct CloudComputerListView: View {
             SettingsHeroCard(
                 symbol: "desktopcomputer",
                 tint: .blue,
-                title: "云电脑与远程主机",
-                subtitle: "托管电脑和远程主机。",
-                statusText: configuredCount > 0 ? "\(configuredCount) 台就绪" : "未配置",
-                statusTone: configuredCount > 0 ? .healthy : .neutral
+                title: "云电脑",
+                subtitle: "内置 Hermes 宿主机与外部远程主机。",
+                statusText: appState.config != nil
+                    ? "\(configuredCount + 1) 台就绪"
+                    : (configuredCount > 0 ? "\(configuredCount) 台就绪" : "未连接"),
+                statusTone: (appState.config != nil || configuredCount > 0) ? .healthy : .neutral
             )
+
+            Section {
+                NavigationLink {
+                    NativeDisplayAndEventsView()
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "display")
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text("当前 Hermes 宿主机")
+                                    .font(.rowTitleL)
+                                    .foregroundStyle(Palette.ink)
+                                if HubActiveComputer.isNativeHost(hubComputerID) {
+                                    Text("中枢")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(Palette.primary)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Palette.primaryTint, in: Capsule())
+                                }
+                            }
+                            Text("原生桌面流 (/api/display/ws) 与实时事件")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        Spacer()
+                        SettingsStatusPill(
+                            text: appState.config != nil ? "已连接" : "未连接",
+                            tone: appState.config != nil ? .healthy : .neutral
+                        )
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button("用于中枢") {
+                        Haptics.selection()
+                        hubComputerID = HubActiveComputer.nativeHostID
+                    }
+                    .tint(Palette.primary)
+                }
+
+                NavigationLink {
+                    WorkspaceFilesBrowserView()
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "folder")
+                        Text("宿主机工作区文件")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+
+                NavigationLink {
+                    HostPTYTerminalView()
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "terminal")
+                        Text("宿主机实时终端 (PTY)")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+            } header: {
+                SettingsSectionHeader("内置宿主机（原生直连）")
+            } footer: {
+                Text("无需配置 Simular Box 密钥；默认作为中枢「电脑」格的桌面、文件与终端来源。")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let error = store.loadError, store.cloudComputers.isEmpty {
                 Section {
@@ -123,7 +198,7 @@ struct CloudComputerListView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("云电脑与远程主机")
+        .navigationTitle("云电脑")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -347,6 +422,7 @@ struct CloudComputerDetailView: View {
                         Button {
                             Haptics.selection()
                             hubComputerID = connectionID
+                            Task { await store.activateSSHHostIfNeeded(id: connectionID, appState: appState) }
                         } label: {
                             Label("设为中枢电脑", systemImage: "checkmark.circle")
                                 .frame(maxWidth: .infinity)
@@ -788,30 +864,33 @@ struct CredentialFormView: View {
             } else if isVPS {
                 Picker("系统类型", selection: $osType) {
                     Text("Linux").tag("linux")
-                    Text("Windows").tag("windows")
+                    Text("Windows (OpenSSH)").tag("windows")
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: osType) { _, newOS in
                     if newOS == "windows" {
                         if username == "root" { username = "Administrator" }
-                        if portText == "22" && authType == "password" { portText = "5985" }
                     } else {
                         if username == "Administrator" { username = "root" }
-                        if portText == "5985" || portText == "3389" { portText = "22" }
                     }
                 }
 
-                TextField("主机 / IP（支持 NAT 域名）", text: $host)
+                TextField("主机 / IP（支持 NAT 域名或 Tailscale 100.x）", text: $host)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                 HStack(spacing: OneDayMetrics.spacingS) {
-                    TextField("端口（NAT 填映射端口）", text: $portText)
+                    TextField("SSH 端口（默认 22）", text: $portText)
                         .keyboardType(.numberPad)
                         .frame(width: 140)
                     TextField(osType == "windows" ? "用户名（Administrator）" : "用户名（root）", text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                }
+                if osType == "windows" {
+                    Text("纯原生 Hermes 通过标准 SSH 连接 Windows，请确保目标机已开启内置 OpenSSH Server（默认端口 22）。")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
 
                 Picker("认证方式", selection: $authType) {
@@ -819,13 +898,6 @@ struct CredentialFormView: View {
                     Text("密码").tag("password")
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: authType) { _, newAuth in
-                    if newAuth == "ssh_key", portText == "5985" || portText == "3389" {
-                        portText = "22"
-                    } else if newAuth == "password", osType == "windows", portText == "22" {
-                        portText = "5985"
-                    }
-                }
 
                 if authType == "ssh_key" {
                     Button {
@@ -1094,11 +1166,21 @@ struct AddComputerView: View {
                         )
                         providerRow(
                             value: "reverse_node",
-                            title: "内网穿透节点（无公网端口 NAT / 家用电脑）",
-                            detail: "生成一条配对命令在目标机器运行，主动反向回连、免开端口"
+                            title: "内网主机（Tailscale / Cloudflare Tunnel → SSH）",
+                            detail: "纯原生推荐方案：内网电脑安装 Tailscale 获取固定 100.x IP，再走标准 SSH 接入"
                         )
                     } header: {
                         Text("接入方式")
+                    }
+
+                    if provider == "reverse_node" {
+                        Section {
+                            Text("1. 在内网电脑与 Hermes 宿主机均安装 Tailscale（tailscale.com）并登录同一账号\n2. 在内网电脑开启 SSH 服务，复制它的 100.x.y.z 地址\n3. 点下方「下一步」，直接用该 100.x 地址与一键 Ed25519 密钥接入")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                        } header: {
+                            Text("内网免公网端口接入指引")
+                        }
                     }
 
                     if provider == "vps_ssh" || provider == "reverse_node" {
@@ -1132,7 +1214,7 @@ struct AddComputerView: View {
                             Task { await create() }
                         } label: {
                             HStack {
-                                Text(provider == "reverse_node" ? "生成配对命令" : "下一步：配置凭据")
+                                Text("下一步：配置凭据")
                                 Spacer()
                                 if isCreating { ProgressView() }
                             }

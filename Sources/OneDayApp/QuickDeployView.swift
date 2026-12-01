@@ -871,7 +871,7 @@ final class QuickDeployStore {
     }
 }
 
-// MARK: - 设置二级页：快速部署配置包（大厂级资产看板 + 档位联动数字 + 实时滚动部署日志 + 诚实三态结果）
+// MARK: - 设置二级页：部署包（iOS 26 大厂极简三段式：数字看板 + 精简配置 + 主按钮与折叠日志）
 
 struct QuickDeployView: View {
     @Environment(AppState.self) private var appState
@@ -880,16 +880,15 @@ struct QuickDeployView: View {
 
     @State private var store = QuickDeployStore()
     @State private var showingFileImporter = false
+    @State private var showingLogSheet = false
     @State private var toast: AppToast?
     @Namespace private var modeSliderNamespace
 
     var body: some View {
         List {
-            heroSection
-            liveInventoryDashboardSection
-            modeAndSourceSection
-            checklistSection
-            deployActionAndLiveLogSection
+            inventorySection
+            configSection
+            actionSection
 
             if store.needsTerminalFallback {
                 terminalFallbackSection
@@ -903,8 +902,62 @@ struct QuickDeployView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("快速部署配置包")
+        .navigationTitle("部署包")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        Haptics.selection()
+                        showingFileImporter = true
+                    } label: {
+                        Label(
+                            store.isCustomPackage ? "更换本地包" : "导入本地包",
+                            systemImage: "folder.badge.plus"
+                        )
+                    }
+                    .disabled(store.isDeploying)
+
+                    if store.isCustomPackage {
+                        Button {
+                            Haptics.selection()
+                            store.loadBundledPackage()
+                            Task { await store.probe(appState: appState) }
+                        } label: {
+                            Label("恢复官方包", systemImage: "arrow.uturn.backward")
+                        }
+                        .disabled(store.isDeploying)
+                    }
+
+                    Divider()
+
+                    Button {
+                        UIPasteboard.general.string = store.manualTerminalCommand
+                        Haptics.success()
+                        toast = .info("已复制终端命令")
+                    } label: {
+                        Label("复制终端命令", systemImage: "doc.on.doc")
+                    }
+
+                    if !store.logs.isEmpty {
+                        Button {
+                            Haptics.selection()
+                            showingLogSheet = true
+                        } label: {
+                            Label("查看日志（\(store.logs.count)）", systemImage: "list.bullet.rectangle")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(Palette.ink)
+                }
+                .accessibilityLabel("更多操作")
+            }
+        }
+        .sheet(isPresented: $showingLogSheet) {
+            deployLogsSheet
+        }
         .appToast($toast)
         .onChange(of: store.notice) { _, notice in
             guard let notice else { return }
@@ -932,73 +985,14 @@ struct QuickDeployView: View {
                     Task { await store.probe(appState: appState) }
                 }
             case .failure(let error):
-                toast = .error("读取文件失败：\(error.localizedDescription)")
+                toast = .error("读取失败：\(error.localizedDescription)")
             }
         }
     }
 
-    // MARK: - 顶部 Hero 状态头卡
+    // MARK: - 1. 资产数字看板（紧凑四格，无冗余脚注）
 
-    private var heroSection: some View {
-        SettingsHeroCard(
-            symbol: "shippingbox",
-            tint: Palette.primary,
-            title: store.package?.sourceName ?? "快速部署配置包",
-            subtitle: heroSubtitle,
-            statusText: heroStatusText,
-            statusTone: heroStatusTone
-        )
-    }
-
-    private var heroStatusText: String {
-        switch store.runOutcome {
-        case .running:
-            return "正在部署…"
-        case .allSucceeded:
-            return "部署完成"
-        case .partialFailure:
-            return "部分失败（\(store.failedCount)）"
-        case .allFailed:
-            return "部署失败"
-        case .idle:
-            if store.isProbing { return "盘点中…" }
-            if let snap = store.probeSnapshot, snap.isFullyDeployed(for: store.installMode) {
-                return "已就绪"
-            }
-            return store.capability.statusPillText
-        }
-    }
-
-    private var heroStatusTone: SettingsStatusTone {
-        switch store.runOutcome {
-        case .running: return .neutral
-        case .allSucceeded: return .healthy
-        case .partialFailure: return .warning
-        case .allFailed: return .error
-        case .idle:
-            if store.isProbing { return .neutral }
-            if let snap = store.probeSnapshot, snap.isFullyDeployed(for: store.installMode) {
-                return .healthy
-            }
-            return store.capability.statusTone
-        }
-    }
-
-    private var heroSubtitle: String {
-        switch store.capability {
-        case .workspaceOnlyDirectWrite:
-            return "提示词、模板与定时可直写；技能目录受隔离时会引导一步解压。"
-        case .disconnected:
-            return "请先连接 Hermes 服务器，再一键部署技能、系统提示词与定时任务。"
-        default:
-            let ver = store.package?.versionLabel ?? "v4.0"
-            return "当前套件 \(ver) · 已有记忆与个人记录自动跳过，绝不覆盖。"
-        }
-    }
-
-    // MARK: - 1. 服务端实时资产看板（精简 / 全量切换即时联动数字！）
-
-    private var liveInventoryDashboardSection: some View {
+    private var inventorySection: some View {
         let pkg = store.package
         let snap = store.probeSnapshot
         let targetSkills = store.installMode == .core
@@ -1019,269 +1013,198 @@ struct QuickDeployView: View {
 
         return Section {
             HStack(spacing: 0) {
-                inventoryTile(
-                    title: store.installMode == .core ? "核心技能" : "全量技能",
-                    installed: installedSkills,
-                    target: targetSkills
-                )
-                Divider().frame(height: 36)
-                inventoryTile(
-                    title: "提示词",
-                    installed: installedPrompts,
-                    target: totalPrompts
-                )
-                Divider().frame(height: 36)
-                inventoryTile(
-                    title: "模板",
-                    installed: installedTemplates,
-                    target: totalTemplates
-                )
-                Divider().frame(height: 36)
-                inventoryTile(
-                    title: "定时任务",
-                    installed: installedCron,
-                    target: totalCron
-                )
+                inventoryTile(title: "技能", installed: installedSkills, target: targetSkills)
+                Divider().frame(height: 32)
+                inventoryTile(title: "提示词", installed: installedPrompts, target: totalPrompts)
+                Divider().frame(height: 32)
+                inventoryTile(title: "模板", installed: installedTemplates, target: totalTemplates)
+                Divider().frame(height: 32)
+                inventoryTile(title: "定时", installed: installedCron, target: totalCron)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
             .animation(.snappy(duration: 0.24), value: store.installMode)
         } header: {
-            HStack {
-                SettingsSectionHeader("服务器当前资产 / 本次目标")
+            HStack(spacing: 8) {
+                SettingsSectionHeader(inventoryHeaderTitle)
                 Spacer()
                 if store.isProbing {
                     ProgressView().controlSize(.mini)
+                } else {
+                    SettingsStatusPill(text: statusPillText, tone: statusPillTone)
                 }
             }
-        } footer: {
-            Text("上方分子为当前服务器已装数量，分母为所选档位（\(store.installMode.title)）的目标数量；切换精简/全量即时联动。")
-                .font(.footnote)
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private var inventoryHeaderTitle: String {
+        if let ver = store.package?.versionLabel, !ver.isEmpty {
+            return store.isCustomPackage ? "本地包 · \(ver)" : "服务器资产 · \(ver)"
+        }
+        return "服务器资产"
+    }
+
+    private var statusPillText: String {
+        switch store.runOutcome {
+        case .running: return "部署中"
+        case .allSucceeded: return "已同步"
+        case .partialFailure: return "失败 \(store.failedCount)"
+        case .allFailed: return "部署失败"
+        case .idle:
+            if case .disconnected = store.capability { return "未连接" }
+            if let snap = store.probeSnapshot, snap.isFullyDeployed(for: store.installMode) {
+                return "已就绪"
+            }
+            return "待同步"
+        }
+    }
+
+    private var statusPillTone: SettingsStatusTone {
+        switch store.runOutcome {
+        case .running: return .neutral
+        case .allSucceeded: return .healthy
+        case .partialFailure: return .warning
+        case .allFailed: return .error
+        case .idle:
+            if case .disconnected = store.capability { return .neutral }
+            if let snap = store.probeSnapshot, snap.isFullyDeployed(for: store.installMode) {
+                return .healthy
+            }
+            return .neutral
+        }
     }
 
     private func inventoryTile(title: String, installed: Int?, target: Int) -> some View {
         let ready = (installed ?? 0) >= target && target > 0
         return VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 1.5) {
                 Text(installed.map(String.init) ?? "–")
                     .font(.title3.weight(.bold).monospacedDigit())
                     .foregroundStyle(ready ? Palette.successText : Palette.ink)
                     .contentTransition(.numericText())
                 Text("/\(target)")
-                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(Palette.inkSecondary)
                     .contentTransition(.numericText())
             }
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                if ready {
+                    Circle()
+                        .fill(Palette.success)
+                        .frame(width: 5, height: 5)
+                }
+                Text(title)
+                    .font(.caption2)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
         }
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - 2. 安装档位与配置包来源
+    // MARK: - 2. 档位与范围（极简单行，无双行罗列）
 
-    private var modeAndSourceSection: some View {
-        Section {
+    private var configSection: some View {
+        let coreCount = store.package?.coreSkills.count ?? 16
+        let totalSkills = store.package?.skills.count ?? 62
+        let totalTemplates = store.probeSnapshot?.totalTemplateCount
+            ?? (store.package?.templateFiles.count ?? 9)
+        let totalCron = store.probeSnapshot?.totalCronCount
+            ?? (store.package?.cronPresets.count ?? 5)
+
+        return Section {
             if let error = store.loadError {
                 InlineError(error)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 4) {
-                    ForEach(QuickDeployInstallMode.allCases) { mode in
-                        let selected = store.installMode == mode
-                        let count = mode == .core
-                            ? (store.package?.coreSkills.count ?? 16)
-                            : (store.package?.skills.count ?? 62)
-                        Button {
-                            guard store.installMode != mode else { return }
-                            Haptics.selection()
-                            withAnimation(.snappy(duration: 0.24)) {
-                                store.installMode = mode
-                            }
-                        } label: {
-                            Text("\(mode.title)（\(count)）")
-                                .font(.subheadline.weight(selected ? .semibold : .regular))
-                                .foregroundStyle(selected ? Palette.primary : Palette.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 36)
-                                .background {
-                                    if selected {
-                                        Capsule()
-                                            .fill(Palette.surface)
-                                            .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
-                                            .matchedGeometryEffect(id: "deployModePill", in: modeSliderNamespace)
-                                    }
+            HStack(spacing: 4) {
+                ForEach(QuickDeployInstallMode.allCases) { mode in
+                    let selected = store.installMode == mode
+                    let count = mode == .core ? coreCount : totalSkills
+                    Button {
+                        guard store.installMode != mode else { return }
+                        Haptics.selection()
+                        withAnimation(.snappy(duration: 0.24)) {
+                            store.installMode = mode
+                        }
+                    } label: {
+                        Text("\(mode.title) · \(count)")
+                            .font(.subheadline.weight(selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Palette.primary : Palette.inkSecondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .background {
+                                if selected {
+                                    Capsule()
+                                        .fill(Palette.surface)
+                                        .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
+                                        .matchedGeometryEffect(id: "deployModePill", in: modeSliderNamespace)
                                 }
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.isDeploying)
+                            }
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(store.isDeploying)
                 }
-                .padding(3)
-                .background(Palette.fillTertiary, in: Capsule())
+            }
+            .padding(3)
+            .background(Palette.fillTertiary, in: Capsule())
+            .padding(.vertical, 4)
 
-                Text(store.installMode.tokenHint)
-                    .font(.caption)
+            compactToggleRow(
+                symbol: "puzzlepiece.extension",
+                title: "技能包",
+                badge: "\(store.installMode == .core ? coreCount : totalSkills) 项",
+                isOn: $store.includeSkills
+            )
+            compactToggleRow(
+                symbol: "doc.text",
+                title: "提示词与模板",
+                badge: "\(totalTemplates) 份",
+                isOn: $store.includeTemplates
+            )
+            compactToggleRow(
+                symbol: "clock.arrow.2.circlepath",
+                title: "定时任务",
+                badge: "\(totalCron) 条",
+                isOn: $store.includeCron
+            )
+        } header: {
+            SettingsSectionHeader("安装范围")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private func compactToggleRow(
+        symbol: String,
+        title: String,
+        badge: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        Toggle(isOn: isOn) {
+            HStack(spacing: OneDayMetrics.spacingSM) {
+                SettingsRowIcon(symbol: symbol)
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Spacer(minLength: 4)
+                Text(badge)
+                    .font(.footnote.monospacedDigit())
                     .foregroundStyle(Palette.inkSecondary)
-                    .contentTransition(.opacity)
+                    .contentTransition(.numericText())
             }
-            .padding(.vertical, 6)
-
-            Button {
-                Haptics.selection()
-                showingFileImporter = true
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "folder.badge.plus")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.isCustomPackage ? "更换本地配置包 ZIP" : "导入本地自定义 ZIP")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        if let pkg = store.package {
-                            Text("当前：\(pkg.versionLabel) · \(pkg.formattedSize)")
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                    }
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    DisclosureChevron(font: .caption2.weight(.semibold))
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(store.isDeploying)
-
-            if store.isCustomPackage {
-                Button {
-                    Haptics.selection()
-                    store.loadBundledPackage()
-                    Task { await store.probe(appState: appState) }
-                } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "arrow.uturn.backward")
-                        Text("切回内置官方包")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
-                        Spacer()
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-                .buttonStyle(.plain)
-                .disabled(store.isDeploying)
-            }
-        } header: {
-            SettingsSectionHeader("安装档位与来源")
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .tint(Palette.primary)
+        .disabled(store.isDeploying)
+        .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
 
-    // MARK: - 3. 部署内容勾选
+    // MARK: - 3. 主动作 + 内联进度 + 折叠日志入口
 
-    private var checklistSection: some View {
+    private var actionSection: some View {
         Section {
-            Toggle(isOn: $store.includeSkills) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "puzzlepiece.extension")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("中文技能包")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text(skillsRowSubtitle)
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .contentTransition(.numericText())
-                    }
-                }
-            }
-            .tint(Palette.primary)
-            .disabled(store.isDeploying)
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-
-            Toggle(isOn: $store.includeTemplates) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "doc.text")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("系统提示词与工作区模板")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text(templatesRowSubtitle)
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                }
-            }
-            .tint(Palette.primary)
-            .disabled(store.isDeploying)
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-
-            Toggle(isOn: $store.includeCron) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "clock.arrow.2.circlepath")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("中文定时任务")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text(cronRowSubtitle)
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                }
-            }
-            .tint(Palette.primary)
-            .disabled(store.isDeploying)
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-        } header: {
-            SettingsSectionHeader("部署范围")
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private var skillsRowSubtitle: String {
-        let coreCount = store.package?.coreSkills.count ?? 16
-        let libraryCount = store.package?.librarySkills.count ?? 46
-        let totalCount = store.package?.skills.count ?? (coreCount + libraryCount)
-        return store.installMode == .core
-            ? "常驻 \(coreCount) 本 + 技能库 \(libraryCount) 本"
-            : "全部 \(totalCount) 本直接常驻"
-    }
-
-    private var templatesRowSubtitle: String {
-        if let snap = store.probeSnapshot {
-            return "提示词 \(snap.installedPromptCount)/\(snap.totalPromptCount) · 工作区模板 \(snap.installedWorkspaceTemplateCount)/\(snap.totalWorkspaceTemplateCount)"
-        }
-        return "SYSTEM_PROMPT、SOUL、AGENTS 与工作区模板"
-    }
-
-    private var cronRowSubtitle: String {
-        if let snap = store.probeSnapshot {
-            if snap.missingCronCount == 0 {
-                return "全部 \(snap.totalCronCount) 条已就位"
-            }
-            return "待新建 \(snap.missingCronCount)/\(snap.totalCronCount) 条（已有同类自动去重）"
-        }
-        return "早报、每日点子、晚间收口、记忆整理与周复盘"
-    }
-
-    // MARK: - 4. 一键部署按钮 + 实时自动滚动日志 + 诚实三态结果摘要
-
-    private var deployActionAndLiveLogSection: some View {
-        Section {
-            // 诚实结果总览横幅（仅在结束后展示，绝不混淆成功/部分失败/失败）
-            if store.hasCompletedRun {
-                outcomeSummaryBanner
-                    .padding(.vertical, 6)
-            }
-
-            // 进度条 + 当前阶段提示
             if store.isDeploying {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -1299,57 +1222,11 @@ struct QuickDeployView: View {
                         .animation(.snappy(duration: 0.2), value: store.progressFraction)
                 }
                 .padding(.vertical, 6)
+            } else if store.hasCompletedRun {
+                outcomeSummaryBanner
+                    .padding(.vertical, 4)
             }
 
-            // 实时自动滚动导入明细日志（每一项成功/跳过/失败清清楚楚）
-            if !store.logs.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        Text("实时导入日志")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.inkSecondary)
-                        Spacer()
-                        Label("\(store.succeededCount)", systemImage: "checkmark.circle.fill")
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(Palette.successText)
-                        Label("\(store.skippedCount)", systemImage: "minus.circle.fill")
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(Palette.inkSecondary)
-                        if store.failedCount > 0 {
-                            Label("\(store.failedCount)", systemImage: "xmark.circle.fill")
-                                .font(.caption2.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(Palette.danger)
-                        }
-                    }
-
-                    ScrollViewReader { proxy in
-                        ScrollView(.vertical, showsIndicators: true) {
-                            LazyVStack(alignment: .leading, spacing: 6) {
-                                ForEach(store.logs) { entry in
-                                    logRow(entry)
-                                        .id(entry.id)
-                                }
-                            }
-                            .padding(10)
-                        }
-                        .frame(height: 196)
-                        .background(
-                            Palette.settingsBG,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                        .onChange(of: store.logs.count) { _, _ in
-                            if let last = store.logs.last {
-                                withAnimation(.easeOut(duration: 0.18)) {
-                                    proxy.scrollTo(last.id, anchor: .bottom)
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-
-            // 腾讯蓝渐变主按钮
             Button {
                 Task { await store.deploy(appState: appState) }
             } label: {
@@ -1367,7 +1244,7 @@ struct QuickDeployView: View {
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
+                .frame(height: 48)
                 .background(
                     LinearGradient(
                         colors: store.canDeploy
@@ -1381,9 +1258,36 @@ struct QuickDeployView: View {
             }
             .buttonStyle(.plain)
             .disabled(!store.canDeploy)
-            .padding(.vertical, 10)
-        } header: {
-            SettingsSectionHeader("执行部署与实时日志")
+            .padding(.vertical, 8)
+
+            if !store.logs.isEmpty {
+                Button {
+                    Haptics.selection()
+                    showingLogSheet = true
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "list.bullet.rectangle")
+                        Text("查看日志")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        HStack(spacing: 8) {
+                            Text("成功 \(store.succeededCount)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Palette.successText)
+                            if store.failedCount > 0 {
+                                Text("失败 \(store.failedCount)")
+                                    .font(.caption.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(Palette.danger)
+                            }
+                        }
+                        DisclosureChevron(font: .caption2.weight(.semibold))
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -1395,24 +1299,75 @@ struct QuickDeployView: View {
         case .allSucceeded:
             SettingsInlineBanner(
                 symbol: "checkmark.seal.fill",
-                message: "全部部署成功：写入 \(store.succeededCount) 项，跳过已有 \(store.skippedCount) 项，0 失败。",
+                message: "已同步：写入 \(store.succeededCount) 项，跳过 \(store.skippedCount) 项",
                 tone: .healthy
             )
         case .partialFailure:
             SettingsInlineBanner(
                 symbol: "exclamationmark.triangle.fill",
-                message: "部分完成：成功 \(store.succeededCount) 项，跳过 \(store.skippedCount) 项，失败 \(store.failedCount) 项。上方日志已标红具体原因。",
+                message: "部分完成：成功 \(store.succeededCount) 项，失败 \(store.failedCount) 项",
                 tone: .warning
             )
         case .allFailed:
             SettingsInlineBanner(
                 symbol: "xmark.octagon.fill",
-                message: "部署失败：\(store.failedCount) 项均未成功写入。请检查服务器连接、文件写权限或查看上方标红日志。",
+                message: "部署失败（\(store.failedCount) 项），请点下方查看日志",
                 tone: .error
             )
         default:
             EmptyView()
         }
+    }
+
+    private var primaryButtonTitle: String {
+        if store.isDeploying { return "部署中…" }
+        switch store.runOutcome {
+        case .allFailed, .partialFailure:
+            return "重试失败项"
+        case .allSucceeded:
+            return "同步更新"
+        default:
+            if let snap = store.probeSnapshot, snap.isFullyDeployed(for: store.installMode) {
+                return "同步更新"
+            }
+            return "一键部署"
+        }
+    }
+
+    // MARK: - 折叠日志 Sheet
+
+    private var deployLogsSheet: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(store.logs) { entry in
+                        logRow(entry)
+                    }
+                } header: {
+                    HStack(spacing: 12) {
+                        Text("共 \(store.logs.count) 条")
+                        Spacer()
+                        Text("成功 \(store.succeededCount)")
+                            .foregroundStyle(Palette.successText)
+                        Text("跳过 \(store.skippedCount)")
+                        if store.failedCount > 0 {
+                            Text("失败 \(store.failedCount)")
+                                .foregroundStyle(Palette.danger)
+                        }
+                    }
+                    .font(.caption.monospacedDigit())
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("部署日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showingLogSheet = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     private func logRow(_ entry: QuickDeployLogEntry) -> some View {
@@ -1431,7 +1386,7 @@ struct QuickDeployView: View {
                 }
             }
             .font(.system(size: 13))
-            .padding(.top, 1)
+            .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -1469,22 +1424,7 @@ struct QuickDeployView: View {
         }
     }
 
-    private var primaryButtonTitle: String {
-        if store.isDeploying { return "正在部署到服务器…" }
-        switch store.runOutcome {
-        case .allFailed, .partialFailure:
-            return "重新部署并重试失败项"
-        case .allSucceeded:
-            return "再次校验并同步最新包"
-        default:
-            if let snap = store.probeSnapshot, snap.isFullyDeployed(for: store.installMode) {
-                return "重新校验并更新配置包"
-            }
-            return "一键部署（\(store.installMode.title)）"
-        }
-    }
-
-    // MARK: - 路线 B：技能目录受隔离时的终端收尾区
+    // MARK: - 技能目录受隔离时的极简收尾
 
     private var terminalFallbackSection: some View {
         Section {
@@ -1493,33 +1433,11 @@ struct QuickDeployView: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "bubble.left.and.sparkles")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("交给天天在对话中完成技能解压")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("自动发送解压安装指令，如弹出命令审批点一次允许即可")
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    DisclosureChevron(font: .caption2.weight(.semibold))
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                UIPasteboard.general.string = store.manualTerminalCommand
-                Haptics.success()
-                toast = .info("已复制宿主机安装命令")
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "doc.on.doc")
-                    Text("复制宿主机安装命令")
+                    Text("在对话中解压技能")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(Palette.ink)
                     Spacer()
+                    DisclosureChevron(font: .caption2.weight(.semibold))
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
@@ -1529,7 +1447,7 @@ struct QuickDeployView: View {
             NavigationLink(value: SettingsRoute.agent(.hostPTY)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "terminal")
-                    Text("打开宿主机终端粘贴执行")
+                    Text("打开宿主机终端")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer()
@@ -1537,15 +1455,13 @@ struct QuickDeployView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         } header: {
-            SettingsSectionHeader("完成技能目录收尾")
-        } footer: {
-            Text("技能目录受服务器隔离，压缩包已上传至工作区，任选一种方式完成解压。")
+            SettingsSectionHeader("技能收尾")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 5. 全部成功后的下一步闭环
+    // MARK: - 全部成功后的极简下一步
 
     private var completionSection: some View {
         Section {
@@ -1554,15 +1470,10 @@ struct QuickDeployView: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "sparkles")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("新开对话，初始化个人偏好")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("新会话生效，问 3 个轻问题即可完成冷启动")
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    Spacer(minLength: OneDayMetrics.spacingS)
+                    Text("初始化个人偏好")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
                     DisclosureChevron(font: .caption2.weight(.semibold))
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -1573,7 +1484,7 @@ struct QuickDeployView: View {
             NavigationLink(value: SettingsRoute.agent(.skills)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "puzzlepiece.extension")
-                    Text("前往技能页验收")
+                    Text("查看已装技能")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer()

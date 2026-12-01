@@ -444,6 +444,136 @@ final class AppState {
             drawerRefreshTick += 1
         }
     }
+
+    /// 侧边栏与旁聊的「生成中 + 未读蓝点」单一事实源（大厂标准）：
+    /// - 正在生成：行尾展示轻态旋转器；
+    /// - 后台已回未读：行尾 + 顶栏抽屉按钮右上角展示 7pt 主题蓝实心圆点（不用红点、不写数字）。
+    private(set) var runningThreadIDs: Set<UUID> = []
+    private(set) var unreadThreadIDs: Set<UUID> = []
+    private var backgroundRunWatchers: [UUID: Task<Void, Never>] = [:]
+
+    var hasUnreadSideChats: Bool {
+        !unreadThreadIDs.isEmpty
+    }
+
+    func isThreadRunning(_ id: UUID) -> Bool {
+        runningThreadIDs.contains(id)
+    }
+
+    func isThreadUnread(_ id: UUID) -> Bool {
+        unreadThreadIDs.contains(id)
+    }
+
+    func markThreadRunning(_ id: UUID) {
+        backgroundRunWatchers[id]?.cancel()
+        backgroundRunWatchers[id] = nil
+        runningThreadIDs.insert(id)
+        unreadThreadIDs.remove(id)
+    }
+
+    func clearThreadRunning(_ id: UUID) {
+        backgroundRunWatchers[id]?.cancel()
+        backgroundRunWatchers[id] = nil
+        runningThreadIDs.remove(id)
+    }
+
+    func finishThreadRun(
+        _ id: UUID,
+        currentVisibleThreadID: UUID?,
+        failed: Bool
+    ) {
+        backgroundRunWatchers[id]?.cancel()
+        backgroundRunWatchers[id] = nil
+        runningThreadIDs.remove(id)
+        if !failed, currentVisibleThreadID != id || router.drawerPresented {
+            unreadThreadIDs.insert(id)
+        }
+    }
+
+    func markThreadRead(_ id: UUID) {
+        unreadThreadIDs.remove(id)
+        // 用户切回该会话后由前台 consumeTask/resumeRunIfNeeded 接管，撤销后台哨兵
+        backgroundRunWatchers[id]?.cancel()
+        backgroundRunWatchers[id] = nil
+    }
+
+    /// 大厂后台流式哨兵：用户从正在生成的旁聊切走后，后台轻量轮询服务端 runStatus；
+    /// 一旦服务端完成即摘掉转圈并点亮侧边栏行尾 + 顶栏抽屉按钮的蓝色未读点，
+    /// 彻底根治「切走后旁聊永远转圈、点进去早就回完了、未读点不亮」的缺陷。
+    func watchBackgroundThreadRun(
+        threadID: UUID,
+        runID: String?,
+        sessionID: String?
+    ) {
+        backgroundRunWatchers[threadID]?.cancel()
+        backgroundRunWatchers[threadID] = nil
+        guard !isDemo,
+              let config,
+              let apiKey = self.apiKey,
+              let runID, !runID.isEmpty
+        else {
+            runningThreadIDs.remove(threadID)
+            return
+        }
+        runningThreadIDs.insert(threadID)
+        backgroundRunWatchers[threadID] = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.backgroundRunWatchers[threadID] = nil }
+            let deadline = Date().addingTimeInterval(300)
+            while !Task.isCancelled && Date() < deadline {
+                try? await Task.sleep(for: .seconds(2.5))
+                if Task.isCancelled { return }
+                // 若该线程已从 runLedger 摘除（例如被前台接管完成），直接收口
+                if self.runLedger.entry(forThreadID: threadID) == nil {
+                    self.runningThreadIDs.remove(threadID)
+                    return
+                }
+                do {
+                    let status = try await self.client.runStatus(
+                        config: config, apiKey: apiKey, runID: runID
+                    )
+                    switch status {
+                    case .some(let value) where value.status.isTerminal:
+                        let failed = value.status == .failed || value.status == .cancelled
+                        self.finishThreadRun(
+                            threadID,
+                            currentVisibleThreadID: nil,
+                            failed: failed
+                        )
+                        if !failed, sessionID != nil, threadID != self.sessionLedger.mainThreadID {
+                            self.noteLinkedSideChatTurnFinished()
+                        }
+                        return
+                    case .none:
+                        // 服务端 404 说明 run 缓冲已清理落库，转入已回未读态
+                        self.finishThreadRun(
+                            threadID,
+                            currentVisibleThreadID: nil,
+                            failed: false
+                        )
+                        return
+                    default:
+                        continue
+                    }
+                } catch {
+                    continue
+                }
+            }
+            self.runningThreadIDs.remove(threadID)
+        }
+    }
+
+    enum TabRetapTarget: String, Sendable {
+        case chat, feed, ideas, goals, files
+    }
+
+    private(set) var tabRetapTick = 0
+    private(set) var tabRetapTarget: TabRetapTarget?
+
+    func triggerTabRetap(_ target: TabRetapTarget) {
+        tabRetapTarget = target
+        tabRetapTick += 1
+    }
     /// 服务端默认模型（0.2.2 获取制）：自 /api/config 的 model 键
     /// 拉取，聊天页顶栏与抽屉身份块展示它；切换走 setDefaultModel
     var defaultModel: String?

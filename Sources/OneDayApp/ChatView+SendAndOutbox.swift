@@ -982,6 +982,7 @@ extension ChatView {
                 isDrivingRun = false
                 activeRunThreadID = nil
                 streamingText = nil
+                handoffActiveRunToBackground(previousThreadID: activeID)
                 // 切走时清掉旧会话审批/澄清，避免挡住新会话发送
                 if let id = activeRunApproval?.requestID {
                     appState.clearHubLiveToolApproval(requestID: id)
@@ -1051,6 +1052,7 @@ extension ChatView {
             runMachine.apply(.stopRequested)
         }
         activeRunThreadID = thread.id
+        appState.markThreadRunning(thread.id)
         lastEventSeq = -1
         terminalOutputHint = nil
         terminalStatusHint = nil
@@ -1729,6 +1731,7 @@ extension ChatView {
         }
         runMachine = RunTurnStateMachine()
         activeRunThreadID = thread.id
+        appState.markThreadRunning(thread.id)
         lastEventSeq = -1
         livePartialEntryIDs = []
         terminalOutputHint = nil
@@ -2088,7 +2091,9 @@ extension ChatView {
                     toolName: name, preview: preview
                 )
                 liveToolStack.append((id: id, phrase: phrase))
-                appState.liveActivityPhrase = phrase
+                appState.liveActivityPhrase = liveToolStack.count > 1
+                    ? "\(phrase) · \(liveToolStack.count)项"
+                    : phrase
             case .toolCompleted(
                 let id, let name, let preview, let failed
             ):
@@ -2097,20 +2102,15 @@ extension ChatView {
                     id: id, name: name, preview: preview,
                     failed: failed
                 )
-                // 大厂口径：工具间隙保留刚完成的具体
-                // 短语（运行命令 · …），不许退回笼统
-                // 「正在处理」——否则胶囊几乎总停在占位词
-                let finishedPhrase = liveToolStack
-                    .first(where: { $0.id == id })?.phrase
-                    ?? Self.liveToolActivityPhrase(
-                        toolName: name, preview: preview
-                    )
                 liveToolStack.removeAll { $0.id == id }
                 if let top = liveToolStack.last {
-                    appState.liveActivityPhrase = top.phrase
+                    appState.liveActivityPhrase = liveToolStack.count > 1
+                        ? "\(top.phrase) · \(liveToolStack.count)项"
+                        : top.phrase
                 } else if activeRunApproval == nil,
                           activeRunClarify == nil {
-                    appState.liveActivityPhrase = finishedPhrase
+                    // 工具一完成立刻切入「整理结果」，绝不滞留已结束的旧工具名
+                    appState.liveActivityPhrase = "整理结果"
                 }
                 // AI 刚改身份（改名／换头像／改 SOUL·IDENTITY）→ 立刻跟
                 if Self.isIdentityMutatingTool(name, preview: preview) {
@@ -2290,14 +2290,13 @@ extension ChatView {
         }
     }
 
-    /// 直播工具活动短语：胶囊只用短词（调用工具 /
-    /// 搜索中…），preview 再长也不进胶囊。
+    /// 直播工具活动短语：精准动词 + 可选安全短对象（域名/短文件名）。
     static func liveToolActivityPhrase(
         toolName: String, preview: String
     ) -> String {
-        _ = preview
-        return ToolCardClassifier.capsuleStatusPhrase(
-            forToolName: toolName
+        ToolCardClassifier.capsuleStatusPhrase(
+            forToolName: toolName,
+            preview: preview
         )
     }
 
@@ -3653,7 +3652,15 @@ extension ChatView {
         streamingText = nil
         reasoningStartedAt = nil
         sendTask = nil
+        let finishedThreadID = activeRunThreadID
         activeRunThreadID = nil
+        if let finishedThreadID {
+            appState.finishThreadRun(
+                finishedThreadID,
+                currentVisibleThreadID: currentThread?.id,
+                failed: failed
+            )
+        }
         // 胶囊名下活动短语同点清——不许等 driveRun
         // defer；否则落定后几分钟仍挂「正在回复」
         appState.liveActivityPhrase = nil
@@ -3954,11 +3961,26 @@ extension ChatView {
     /// 进线程/回前台时恢复未落定 run（杀进程/切后台/
     /// 预算耗尽遗留）：半截呈现回填＋对账落定。无账
     /// 本或驱动在途即返回
+    /// 切离正在生成的会话时，把该会话交接给 AppState 后台完成哨兵：
+    /// 服务端完成后自动停转圈并点亮侧边栏 + 抽屉按钮蓝点，绝不永久转圈。
+    func handoffActiveRunToBackground(previousThreadID: UUID) {
+        if let ledgerEntry = appState.runLedger.entry(forThreadID: previousThreadID) {
+            appState.watchBackgroundThreadRun(
+                threadID: previousThreadID,
+                runID: ledgerEntry.runID,
+                sessionID: ledgerEntry.sessionID
+            )
+        } else {
+            appState.clearThreadRunning(previousThreadID)
+        }
+    }
+
     func resumeRunIfNeeded() async {
         guard !appState.isDemo,
               scenePhase == .active,
               let thread = currentThread else { return }
-        // 切换到新会话或旁聊时，若其他会话正占着前台消费环，立即释放前台槽位
+        appState.markThreadRead(thread.id)
+        // 切换到新会话或旁聊时，若其他会话正占着前台消费环，立即释放前台槽位并交接后台哨兵
         if isDrivingRun, let activeID = activeRunThreadID, activeID != thread.id {
             consumeTask?.cancel()
             consumeTask = nil
@@ -3967,6 +3989,7 @@ extension ChatView {
             isDrivingRun = false
             activeRunThreadID = nil
             streamingText = nil
+            handoffActiveRunToBackground(previousThreadID: activeID)
             if let id = activeRunApproval?.requestID {
                 appState.clearHubLiveToolApproval(requestID: id)
             }
@@ -3974,10 +3997,14 @@ extension ChatView {
             activeRunClarify = nil
             appState.liveActivityPhrase = nil
         }
-        guard !isDrivingRun,
-              let entry = appState.runLedger.entry(
-                  forThreadID: thread.id
-              ) else { return }
+        guard !isDrivingRun else { return }
+        guard let entry = appState.runLedger.entry(
+            forThreadID: thread.id
+        ) else {
+            // 进入的会话已无未落定 run：立即清除可能残留的转圈状态
+            appState.clearThreadRunning(thread.id)
+            return
+        }
         await driveAcceptedTurn(thread: thread, entry: entry)
     }
 

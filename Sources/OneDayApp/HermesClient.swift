@@ -1000,6 +1000,11 @@ protocol HermesClientProtocol: Sendable {
     func kanbanPatchTaskStatus(
         config: ServerConfig, board: String, id: String, status: String
     ) async throws
+    /// PATCH /api/plugins/kanban/tasks/{id}?board= {title, body}
+    func kanbanUpdateTask(
+        config: ServerConfig, board: String, id: String,
+        title: String, body: String
+    ) async throws
     func kanbanAssignTask(
         config: ServerConfig, board: String, id: String, assignee: String
     ) async throws
@@ -1029,6 +1034,13 @@ extension HermesClientProtocol {
         baseURL: String?, apiKey: String?
     ) async throws {
         try await setMainModel(config: config, provider: provider, model: model)
+    }
+
+    func kanbanUpdateTask(
+        config: ServerConfig, board: String, id: String,
+        title: String, body: String
+    ) async throws {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("任务更新"), status: 501)
     }
 
     func kanbanAssignTask(
@@ -1829,11 +1841,41 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     func settingsRegistry(
         config: ServerConfig, apiKey: String
     ) async throws -> SettingsRegistryResponse {
-        try await bearerGetJSON(
-            config: config, apiKey: apiKey,
-            path: "/v1/settings/registry",
-            endpoint: L10n.string("设置注册表接口")
-        )
+        // 纯原生 Hermes 适配：基于原生 GET /api/config 构建动态设置快照，零 /v1/settings/registry 404
+        let raw = (try? await rawConfig(config: config)) ?? [:]
+        var records: [SettingsRegistryRecord] = []
+        if let approvals = raw["approvals"]?.objectValue,
+           let mode = approvals["mode"]?.stringValue {
+            records.append(SettingsRegistryRecord(
+                key: "approvals.mode",
+                type: .enumeration,
+                title: "工具审批策略",
+                summary: "Hermes 原生审批模式",
+                icon: "checkmark.shield",
+                surface: "security",
+                sort: 10,
+                options: ["smart", "manual", "off"],
+                defaultValue: .string("smart"),
+                value: .string(mode),
+                source: "server"
+            ))
+        }
+        if let term = raw["terminal"]?.objectValue,
+           let backend = term["backend"]?.stringValue {
+            records.append(SettingsRegistryRecord(
+                key: "terminal.backend",
+                type: .string,
+                title: "终端执行后端",
+                summary: "当前生效的终端后端",
+                icon: "terminal",
+                surface: "tools",
+                sort: 20,
+                defaultValue: .string("local"),
+                value: .string(backend),
+                source: "server"
+            ))
+        }
+        return SettingsRegistryResponse(version: 1, records: records)
     }
 
     func healthDetailed(
@@ -2513,95 +2555,167 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         return try await serverSession(config: config, id: newID)
     }
 
+    /// 纯原生崩溃日志归档：持久化至工作区 `oneday/crash_reports.json`（零 `/v1/diagnostics/crash-reports` 404）
     func uploadCrashReports(
         config: ServerConfig, apiKey: String, reports: [CrashReportRecord]
     ) async throws -> CrashReportsUploadReceipt {
-        struct UploadBody: Encodable {
-            let reports: [CrashReportRecord]
-        }
-        var request = URLRequest(
-            url: config.endpoint("/v1/diagnostics/crash-reports")
-        )
-        request.httpMethod = "POST"
-        request.timeoutInterval = 30
-        request.setValue(
-            "Bearer \(apiKey)", forHTTPHeaderField: "Authorization"
-        )
-        request.setValue(
-            "application/json", forHTTPHeaderField: "Content-Type"
-        )
+        guard !reports.isEmpty else { return CrashReportsUploadReceipt(accepted: 0, rejected: 0) }
+        let root = (try? await HermesWorkspaceRoot.resolve(using: self, config: config)) ?? ""
+        let path = root.isEmpty ? "oneday/crash_reports.json" : "\(root)/oneday/crash_reports.json"
         let isoEncoder = JSONEncoder()
         isoEncoder.dateEncodingStrategy = .iso8601
-        request.httpBody = try isoEncoder.encode(UploadBody(reports: reports))
-        let (data, http) = try await dataRequest(request)
-        guard (200...299).contains(http.statusCode) else {
-            if http.statusCode == 401 || http.statusCode == 403 {
-                throw HermesError.apiKeyRejected
-            }
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("崩溃上报接口"), status: http.statusCode
-            )
+        let isoDecoder = JSONDecoder()
+        isoDecoder.dateDecodingStrategy = .iso8601
+        var existing: [CrashReportRecord] = []
+        if let data = try? await fileData(config: config, path: path),
+           let decoded = try? isoDecoder.decode([CrashReportRecord].self, from: data) {
+            existing = decoded
         }
-        do {
-            return try decoder.decode(CrashReportsUploadReceipt.self, from: data)
-        } catch {
-            throw HermesError.decodingFailed(endpoint: L10n.string("崩溃上报接口"))
+        for r in reports.reversed() where !existing.contains(where: { $0.hasSameContent(as: r) }) {
+            existing.insert(r, at: 0)
         }
+        let trimmed = Array(existing.prefix(50))
+        if let encoded = try? isoEncoder.encode(trimmed) {
+            let dataURL = "data:application/json;base64,\(encoded.base64EncodedString())"
+            try await uploadFile(config: config, path: path, dataURL: dataURL, overwrite: true)
+        }
+        return CrashReportsUploadReceipt(accepted: reports.count, rejected: 0)
     }
 
     func listServerCrashReports(
         config: ServerConfig, apiKey: String, limit: Int
     ) async throws -> [ServerCrashReportItem] {
-        let response: ServerCrashReportsListResponse = try await getJSON(
-            config: config,
-            path: "/v1/diagnostics/crash-reports",
-            endpoint: L10n.string("崩溃上报列表"),
-            query: [URLQueryItem(name: "limit", value: String(limit))],
-            bearer: apiKey
-        )
-        return response.data
+        let root = (try? await HermesWorkspaceRoot.resolve(using: self, config: config)) ?? ""
+        let path = root.isEmpty ? "oneday/crash_reports.json" : "\(root)/oneday/crash_reports.json"
+        guard let data = try? await fileData(config: config, path: path),
+              let decoded = try? JSONDecoder().decode([ServerCrashReportItem].self, from: data)
+        else {
+            return []
+        }
+        return Array(decoded.prefix(max(1, limit)))
     }
 
+    /// 纯原生记忆分层：聚合原生 `GET /api/memory` + `GET /api/learning/graph`（零 `/v1/memory/layers` 404）
     func memoryLayers(
         config: ServerConfig, apiKey: String
     ) async throws -> [MemoryLayerSummary] {
-        let response: MemoryLayersResponse = try await bearerGetJSON(
-            config: config,
-            apiKey: apiKey,
-            path: "/v1/memory/layers",
-            endpoint: L10n.string("记忆分层接口")
-        )
-        return response.layers
+        let status = try? await memoryStatus(config: config)
+        let graph = (try? await learningGraph(config: config)) ?? .empty
+        let memCards = graph.memoryCards.filter { $0.source == "memory" }
+        let userCards = graph.memoryCards.filter { $0.source != "memory" }
+        let memBytes = Int(status?.builtinFiles["memory"] ?? Double(memCards.reduce(0) { $0 + $1.body.utf8.count }))
+        let userBytes = Int(status?.builtinFiles["user"] ?? Double(userCards.reduce(0) { $0 + $1.body.utf8.count }))
+        var layers: [MemoryLayerSummary] = [
+            MemoryLayerSummary(
+                layer: "memory",
+                files: memBytes > 0 || !memCards.isEmpty ? 1 : 0,
+                entries: memCards.count,
+                bytes: memBytes
+            ),
+            MemoryLayerSummary(
+                layer: "user",
+                files: userBytes > 0 || !userCards.isEmpty ? 1 : 0,
+                entries: userCards.count,
+                bytes: userBytes
+            ),
+            MemoryLayerSummary(
+                layer: "procedural",
+                files: graph.skillNodes.count,
+                entries: graph.skillNodes.count,
+                bytes: 0
+            ),
+        ]
+        layers = layers.filter { $0.entries > 0 || $0.bytes > 0 || $0.layer == "memory" || $0.layer == "user" }
+        return layers
     }
 
+    /// 纯原生记忆检索：检索原生学习图谱记忆卡 + 技能节点 + 原生会话全文搜索（零 `/v1/memory/search` 404）
     func searchLayeredMemory(
         config: ServerConfig, apiKey: String, query: String,
         limit: Int, mode: String
     ) async throws -> [MemorySearchHit] {
-        let response: MemorySearchResponse = try await getJSON(
-            config: config,
-            path: "/v1/memory/search",
-            endpoint: L10n.string("记忆语义检索"),
-            query: [
-                URLQueryItem(name: "q", value: query),
-                URLQueryItem(name: "limit", value: String(limit)),
-                URLQueryItem(name: "mode", value: mode),
-            ],
-            bearer: apiKey
-        )
-        return response.hits
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return [] }
+        let graph = (try? await learningGraph(config: config)) ?? .empty
+        var hits: [MemorySearchHit] = []
+        for (idx, card) in graph.memoryCards.enumerated() {
+            let titleMatch = card.title.lowercased().contains(needle)
+            let bodyMatch = card.body.lowercased().contains(needle)
+            guard titleMatch || bodyMatch else { continue }
+            hits.append(MemorySearchHit(
+                id: "mem:\(card.source):\(idx)",
+                title: card.title.isEmpty ? (card.source == "memory" ? "长期记忆" : "用户画像") : card.title,
+                layer: card.source == "memory" ? "memory" : "user",
+                file: card.source == "memory" ? "MEMORY.md" : "USER.md",
+                score: titleMatch ? 0.95 : 0.78,
+                recency: card.timestamp,
+                snippet: String(card.body.prefix(240)),
+                plain: true
+            ))
+        }
+        for node in graph.skillNodes where node.label.lowercased().contains(needle) {
+            hits.append(MemorySearchHit(
+                id: "skill:\(node.id)",
+                title: node.label,
+                layer: "procedural",
+                file: "SKILL.md",
+                score: 0.85,
+                recency: node.timestamp,
+                snippet: node.category ?? "已学习的技能",
+                plain: true
+            ))
+        }
+        if hits.count < limit,
+           let sessionHits = try? await searchSessions(config: config, query: query, limit: max(5, limit - hits.count)) {
+            for sh in sessionHits {
+                hits.append(MemorySearchHit(
+                    id: "session:\(sh.id)",
+                    title: sh.displayTitle,
+                    layer: "episodic",
+                    file: nil,
+                    score: 0.65,
+                    recency: nil,
+                    snippet: sh.snippet ?? "",
+                    plain: true
+                ))
+            }
+        }
+        return Array(hits.prefix(max(1, limit)))
     }
 
+    /// 纯原生记忆洞察：从原生 `GET /api/learning/graph` 映射已学技能与记忆条（零 `/v1/memory/insights` 404）
     func memoryInsights(
         config: ServerConfig, apiKey: String
     ) async throws -> [MemoryInsightItem] {
-        let response: MemoryInsightsResponse = try await bearerGetJSON(
-            config: config,
-            apiKey: apiKey,
-            path: "/v1/memory/insights",
-            endpoint: L10n.string("记忆洞察接口")
-        )
-        return response.insights
+        let graph = (try? await learningGraph(config: config)) ?? .empty
+        var items: [MemoryInsightItem] = []
+        for node in graph.skillNodes {
+            items.append(MemoryInsightItem(
+                id: "skill:\(node.id)",
+                rule: node.label,
+                scope: node.category ?? "skill",
+                votesUp: node.useCount,
+                votesDown: 0,
+                relapseCount: 0,
+                status: (node.state?.lowercased() == "archived") ? "retired" : "active",
+                src: node.createdBy ?? "learning_graph"
+            ))
+        }
+        for (idx, card) in graph.memoryCards.prefix(30).enumerated() {
+            let summary = card.title.isEmpty ? String(card.body.prefix(80)) : card.title
+            guard !summary.isEmpty else { continue }
+            items.append(MemoryInsightItem(
+                id: "card:\(card.source):\(idx)",
+                rule: summary,
+                scope: card.source,
+                votesUp: 1,
+                votesDown: 0,
+                relapseCount: 0,
+                status: "active",
+                src: card.source == "memory" ? "MEMORY.md" : "USER.md"
+            ))
+        }
+        return items
     }
 
     // MARK: - Cookie

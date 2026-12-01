@@ -195,6 +195,22 @@ public enum SettingsDestination: Equatable, Sendable {
     case botRoster
     /// 快速部署配置包（一键安装中文技能、人格模板与定时任务）
     case quickDeploy
+    /// 账号授权与 Nous Portal
+    case providerOAuthPortal
+    /// 频道向导配对与消息中继
+    case messagingOnboardingRelay
+    /// 工作区与宿主机文件直读写
+    case workspaceFiles
+    /// 原生桌面流与实时事件总线
+    case nativeDisplayEvents
+    /// 本地模型管理（GGUF 搜索与推理服务）
+    case localModels
+    /// Git 与 Worktree 评审工作台
+    case gitWorkbench
+    /// 自定义模型端点与多 Key 池
+    case customEndpoints
+    /// Agent 插件市场
+    case plugins
 }
 
 public struct SettingsCatalogEntry: Equatable, Sendable, Identifiable {
@@ -443,16 +459,7 @@ public enum SettingsCatalog {
             keywords: ["语言", "中文", "英文", "language", "locale"],
             destination: .language
         ),
-        // 语音（H2-a，台账 159）：台账 198 收敛 S13
-        // 归组再裁自服务器组维护尾段迁入本组——朗读
-        // 是回复呈现偏好、与外观同族，紧随外观行
-        SettingsCatalogEntry(
-            id: "voice", group: .preferences,
-            title: "语音",
-            summary: "回复朗读、自动朗读与音色",
-            keywords: ["语音", "朗读", "音色", "回复朗读", "voice", "speak", "tts"],
-            destination: .voice
-        ),
+        // 语音条目已随「不含语音」定案自搜索与浏览目录彻底下线
         // 通知（总表 162/163，DESIGN §385）：分级开
         // 关与实时活动同面，紧随语音行
         SettingsCatalogEntry(
@@ -577,6 +584,62 @@ public enum SettingsCatalog {
             summary: "一键部署中文技能、人格规矩模板与定时任务",
             keywords: ["快速部署", "部署", "配置包", "软圆", "开箱", "技能包", "hermes-kit", "deploy", "kit"],
             destination: .quickDeploy, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "providerOAuthPortal", group: .agent,
+            title: "账号授权与 Portal",
+            summary: "服务商 OAuth 登录、Nous Portal 状态与密钥连通性校验",
+            keywords: ["oauth", "portal", "nous", "授权", "登录", "校验", "api key"],
+            destination: .providerOAuthPortal, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "messagingOnboardingRelay", group: .preferences,
+            title: "频道配对与中继",
+            summary: "Telegram / WhatsApp 扫码配对与多账号消息中继",
+            keywords: ["配对", "中继", "relay", "onboarding", "telegram", "whatsapp", "二维码"],
+            destination: .messagingOnboardingRelay, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "workspaceFiles", group: .serverAndWorkspace,
+            title: "工作区文件",
+            summary: "浏览宿主机项目目录并在线读写文本文件",
+            keywords: ["工作区", "文件", "fs", "workspace", "目录", "编辑"],
+            destination: .workspaceFiles, showsInBrowse: false, segment: .workspace
+        ),
+        SettingsCatalogEntry(
+            id: "nativeDisplayEvents", group: .serverAndWorkspace,
+            title: "桌面流与实时事件",
+            summary: "直连 Hermes 原生桌面流 (/api/display/ws) 与事件总线",
+            keywords: ["桌面", "屏幕流", "display", "vnc", "rfb", "实时事件", "events"],
+            destination: .nativeDisplayEvents, showsInBrowse: false, segment: .workspace
+        ),
+        SettingsCatalogEntry(
+            id: "localModels", group: .serverAndWorkspace,
+            title: "本地模型",
+            summary: "管理本机 GGUF 模型、在线检索与显存调度",
+            keywords: ["本地模型", "gguf", "huggingface", "llama", "显存", "local models"],
+            destination: .localModels, showsInBrowse: false, segment: .workspace
+        ),
+        SettingsCatalogEntry(
+            id: "gitWorkbench", group: .serverAndWorkspace,
+            title: "Git 工作台",
+            summary: "查看仓库变更、Diff、分支与 Worktree",
+            keywords: ["git", "diff", "worktree", "分支", "提交", "github"],
+            destination: .gitWorkbench, showsInBrowse: false, segment: .workspace
+        ),
+        SettingsCatalogEntry(
+            id: "customEndpoints", group: .agent,
+            title: "自定义端点",
+            summary: "管理自定义 OpenAI 兼容端点与多 Key 凭据池",
+            keywords: ["端点", "endpoint", "pool", "多key", "自定义服务商"],
+            destination: .customEndpoints, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "plugins", group: .agent,
+            title: "插件",
+            summary: "管理 Hermes Agent 插件与扩展模块",
+            keywords: ["插件", "plugin", "plugins", "扩展"],
+            destination: .plugins, showsInBrowse: false
         ),
     ]
 

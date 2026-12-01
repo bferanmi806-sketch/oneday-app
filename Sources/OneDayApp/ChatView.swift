@@ -250,6 +250,8 @@ struct ChatView: View {
     var userBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
     var bgColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
+    var textColorOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatBackgroundPattern)
     var bgPatternRaw = "none"
     @AppStorage(AppearanceStorageKeys.appearanceMode)
@@ -338,6 +340,8 @@ struct ChatView: View {
     /// 令牌通道回到列表作用域执行；链接失败回滚删条
     /// 目的分支不递增、不贴底
     @State var sendPinToken = 0
+    /// 乐观发送宽限期刷新戳：仅当在途发送超过宽限期仍未确认时递增一次，揭示重试/取消控件
+    @State var unconfirmedGraceTick = 0
     /// （最后一条可见事实信号与最近可见集已于 §135
     /// 退役，发送空屏诊断 A 案：回底钮显隐改几何单
     /// 源派生，可见集只余 topVisibleEntryID 一职喂
@@ -2262,6 +2266,11 @@ struct ChatView: View {
                 + CFTimeInterval(DrawerSpringTiming.response)
                 + 0.08
         }
+        .onChange(of: appState.tabRetapTick) { _, _ in
+            guard appState.tabRetapTarget == .chat else { return }
+            Haptics.selection()
+            scrollToBottom(animated: true)
+        }
     }
 
     /// （顶部渐隐带 topFade 已于 0.4.0 删除，审计 §1.1／
@@ -2856,6 +2865,7 @@ struct ChatView: View {
         // §331：量测台发布代次入 body 依赖——后台
         // 量测回填缓存后 bump、本面以确定高重喂
         _ = rowMeasureDesk.publishedRevision
+        _ = unconfirmedGraceTick
         let fedRows = nativeRows()
         return ChatNativeListView(
             rows: fedRows,
@@ -2919,6 +2929,20 @@ struct ChatView: View {
             }
         )
         .ignoresSafeArea(edges: [.top, .bottom])
+        .overlay(alignment: .top) {
+            LinearGradient(
+                stops: [
+                    .init(color: Palette.chatSurface.opacity(0.96), location: 0.0),
+                    .init(color: Palette.chatSurface.opacity(0.76), location: 0.56),
+                    .init(color: Palette.chatSurface.opacity(0.0), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: max(108, nativeFedTopInset + 14))
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
         .overlay { topBarHostOverlay }
         .overlay(alignment: .top) { floatingToastOverlay }
         .onChange(of: currentThread?.sortedEntries.count) { _, _ in
@@ -2961,6 +2985,18 @@ struct ChatView: View {
             } else {
                 firstFrameSettle(for: id)
             }
+        }
+        // 乐观发送宽限期守卫（对齐 iMessage / 微信 / ChatGPT）：
+        // 正常 0.2~1s 确认的消息不闪任何重试条；仅当在途超过 6 秒仍未确认时才唤醒刷新
+        .task(id: earliestInFlightUnconfirmedEntry?.id) {
+            guard let entry = earliestInFlightUnconfirmedEntry else { return }
+            let elapsed = Date().timeIntervalSince(entry.createdAt)
+            let remaining = Self.unconfirmedSendGraceInterval - elapsed
+            if remaining > 0 {
+                try? await Task.sleep(for: .seconds(remaining))
+                guard !Task.isCancelled else { return }
+            }
+            unconfirmedGraceTick += 1
         }
         // §503：聊天文字大小档的环境覆盖（与量测 facets
         // 同读 dynamicTypeSize 计算口、单源不分叉）
@@ -3293,6 +3329,10 @@ struct ChatView: View {
             dividerText: dividerText,
             showsUnreadDivider: showsUnread
         )
+        let showUnconfirmed = shouldShowUnconfirmedControls(for: entry)
+        if entry.role == "user" {
+            baseRevision.addFlag(showUnconfirmed)
+        }
         // D4 (§349): the source set folds into the
         // shared base revision -- the measure key and
         // the row revision share this base, so a
@@ -3451,7 +3491,7 @@ struct ChatView: View {
         let findHL = findHighlightQuery(for: entry.id)
         let stamp = "\(memoKey)|\(feedHeight)"
             + "|\(highlighted ? "1" : "0")|\(styleKey)"
-            + "|F:\(findHL ?? "-")"
+            + "|F:\(findHL ?? "-")|U:\(showUnconfirmed ? "1" : "0")"
         // §374 影子记账（开关开时）：本行验证基入
         // 追踪器账——快照取本趟已验证的 Products
         // （本行只验证一次的穿线纪律不变）、环境
@@ -3570,12 +3610,12 @@ struct ChatView: View {
                   entry.remoteImagePaths.isEmpty,
                   entry.remoteFilePaths.isEmpty,
                   !entry.sendFailed,
-                  !entry.isUnconfirmedSend,
+                  !shouldShowUnconfirmedControls(for: entry),
                   !AsyncDelegationCallbackParser.isSystemCallback(entry.content)
             else { return nil }
 
             let rawAttributed: NSAttributedString
-            if userBubbleOverrideRaw < 0, let prebuilt = entrySegmentProducts(entry)?[0] {
+            if userBubbleOverrideRaw < 0, textColorOverrideRaw < 0, let prebuilt = entrySegmentProducts(entry)?[0] {
                 rawAttributed = prebuilt
             } else {
                 let para = InlineTextParagraph(
@@ -3607,7 +3647,7 @@ struct ChatView: View {
                 bubblePaddingV: OneDayMetrics.bubblePaddingV,
                 bubbleSideInset: OneDayMetrics.bubbleSideInset,
                 bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
-                bubbleOpacity: CGFloat(Self.userBubbleOpacity(isUnconfirmedSend: entry.isUnconfirmedSend)),
+                bubbleOpacity: CGFloat(Self.userBubbleOpacity(isUnconfirmedSend: shouldShowUnconfirmedControls(for: entry))),
                 highlightBackgroundColor: highlightBg,
                 highlightCornerRadius: OneDayMetrics.containerCorner,
                 onSelectionChange: { active in
@@ -3660,7 +3700,7 @@ struct ChatView: View {
         else { return nil }
 
         let rawAttributed: NSAttributedString
-        if aiBubbleOverrideRaw < 0, let prebuilt = entrySegmentProducts(entry)?[0] {
+        if aiBubbleOverrideRaw < 0, textColorOverrideRaw < 0, let prebuilt = entrySegmentProducts(entry)?[0] {
             rawAttributed = prebuilt
         } else {
             rawAttributed = SelectableInlineText.build(
@@ -4307,6 +4347,7 @@ struct ChatView: View {
             "\(aiBubbleOverrideRaw)",
             "\(userBubbleOverrideRaw)",
             "\(bgColorOverrideRaw)",
+            "\(textColorOverrideRaw)",
             bgPatternRaw,
             appearanceModeRaw,
             chatBackgroundRaw,
@@ -4535,8 +4576,27 @@ struct ChatView: View {
         return .none
     }
 
-    /// 用户泡体透明度：未确认 0.45、已确认 1
-    /// （§414 规格 5.3 的读数本体）
+    /// 乐观发送宽限期（秒）：对齐 iMessage / 微信 / ChatGPT 标准——
+    /// 正常发送前 6 秒内完全按乐观态呈现，不闪「未发送到服务器 / 重试 / 取消」或时钟图标；
+    /// 仅明确失败、离线停泊（isPendingSend）或卡住超 6 秒未确认时才显现。
+    static let unconfirmedSendGraceInterval: TimeInterval = 6.0
+
+    func shouldShowUnconfirmedControls(for entry: ChatEntry) -> Bool {
+        guard entry.isUnconfirmedSend else { return false }
+        if entry.isPendingSend { return true }
+        return Date().timeIntervalSince(entry.createdAt) >= Self.unconfirmedSendGraceInterval
+    }
+
+    var earliestInFlightUnconfirmedEntry: ChatEntry? {
+        currentThread?.sortedEntries.first {
+            $0.role == "user"
+                && $0.isUnconfirmedSend
+                && !$0.isPendingSend
+                && !$0.sendFailed
+        }
+    }
+
+    /// 用户泡体透明度：仅在超出宽限期仍未确认或离线停泊时降至 0.45，正常发送乐观态保持 1.0
     static func userBubbleOpacity(
         isUnconfirmedSend: Bool
     ) -> Double {
@@ -5867,7 +5927,7 @@ struct ChatView: View {
     ) -> some View {
         let markKind = Self.sendStateMarkKind(
             sendFailed: entry.sendFailed,
-            isUnconfirmedSend: entry.isUnconfirmedSend
+            isUnconfirmedSend: shouldShowUnconfirmedControls(for: entry)
         )
         if markKind == .clock {
             Button {
@@ -6201,12 +6261,12 @@ struct ChatView: View {
                             .opacity(
                                 Self.userBubbleOpacity(
                                     isUnconfirmedSend:
-                                        entry.isUnconfirmedSend
+                                        shouldShowUnconfirmedControls(for: entry)
                                 )
                             )
                             .animation(
                                 .easeInOut(duration: 0.2),
-                                value: entry.isUnconfirmedSend
+                                value: shouldShowUnconfirmedControls(for: entry)
                             )
                             .modifier(messageMenu(for: entry))
                     }
@@ -6245,7 +6305,7 @@ struct ChatView: View {
                     }
                     if entry.sendFailed {
                         failedStatusRow(for: entry)
-                    } else if entry.isUnconfirmedSend {
+                    } else if shouldShowUnconfirmedControls(for: entry) {
                         // 状态操作条不挂菜单修饰，避免抢点击
                         pendingStatusRow(for: entry)
                     }
@@ -6688,16 +6748,24 @@ struct ChatView: View {
                    let vaultBlock = appState.vaultRequestOverlay.block(
                        threadID: threadID, serverRowID: rowID
                    ) {
-                    VaultRequestCardView(block: vaultBlock)
-                        .modifier(messageMenu(for: entry))
+                    VaultRequestCardView(block: vaultBlock) { service, envKeys in
+                        let keysText = envKeys.joined(separator: ", ")
+                        input = "已将 \(service) 的安全凭据写入环境变量（\(keysText)），请执行 /reload 或直接读取对应环境变量继续刚才的任务。"
+                        send()
+                    }
+                    .modifier(messageMenu(for: entry))
                 }
                 let fallbackVaultIDs = scans.vaultRequest.requestIDs.filter {
                     !vaultCoveredRequestIDs.contains($0)
                 }
                 if !fallbackVaultIDs.isEmpty {
                     ForEach(fallbackVaultIDs, id: \.self) { reqID in
-                        VaultRequestCardView(requestID: reqID)
-                            .modifier(messageMenu(for: entry))
+                        VaultRequestCardView(requestID: reqID) { service, envKeys in
+                            let keysText = envKeys.joined(separator: ", ")
+                            input = "已将 \(service) 的安全凭据写入环境变量（\(keysText)），请执行 /reload 或直接读取对应环境变量继续刚才的任务。"
+                            send()
+                        }
+                        .modifier(messageMenu(for: entry))
                     }
                 }
                 // §441：选择框挂气泡下方随行滚动（与

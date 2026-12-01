@@ -268,6 +268,20 @@ struct GoalsView: View {
 
     @ViewBuilder
     private var readyContent: some View {
+        ScrollViewReader { proxy in
+            readyContentBody
+                .onChange(of: appState.tabRetapTick) { _, _ in
+                    guard appState.tabRetapTarget == .goals else { return }
+                    Haptics.selection()
+                    withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo("goals-top", anchor: .top)
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var readyContentBody: some View {
         if store.goals.isEmpty {
             categoryCreateFlow
         } else {
@@ -278,6 +292,7 @@ struct GoalsView: View {
                 ) {
                     GoalsPageTitle()
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .id("goals-top")
                     if !groups.active.isEmpty {
                         goalGroup(
                             // §485：段名「进行中」→

@@ -69,7 +69,7 @@ struct PairingManagementView: View {
             SettingsHeroCard(
                 symbol: "person.badge.key.fill",
                 tint: Color(hex: 0x5856D6),
-                title: "平台用户配对",
+                title: "配对",
                 subtitle: "审批外部平台的访问。",
                 statusText: pairingStatusSummary?.text,
                 statusTone: pairingStatusSummary?.tone ?? .neutral
@@ -94,7 +94,7 @@ struct PairingManagementView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("平台用户配对")
+        .navigationTitle("配对")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await store.load(

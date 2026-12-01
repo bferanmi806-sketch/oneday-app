@@ -177,7 +177,7 @@ struct ExternalSessionImportView: View {
             SettingsHeroCard(
                 symbol: "square.and.arrow.down.on.square.fill",
                 tint: Palette.tintLavenderInk,
-                title: "外部会话导入",
+                title: "导入",
                 subtitle: "导入其他产品的历史对话。",
                 statusText: parsedThreads.isEmpty ? "支持 JSON / JSONL / MD" : "已解析 \(parsedThreads.count) 条",
                 statusTone: parsedThreads.isEmpty ? .neutral : .healthy
@@ -304,7 +304,7 @@ struct ExternalSessionImportView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("外部会话导入")
+        .navigationTitle("导入")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(
             isPresented: $showFileImporter,

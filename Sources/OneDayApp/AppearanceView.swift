@@ -66,15 +66,31 @@ struct AppearanceView: View {
     private var userBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
     private var bgColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
+    private var textColorOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatBackgroundPattern)
     private var bgPatternRaw = "none"
 
     private enum AppearanceTab: String, CaseIterable, Identifiable {
-        case colors = "气泡与色彩"
+        case colors = "色彩"
         case surface = "背景与字体"
         var id: String { rawValue }
     }
     @State private var selectedTab: AppearanceTab = .colors
+
+    private enum ColorTargetKind: String, Identifiable {
+        case aiBubble, userBubble, accent, textColor, background
+        var id: String { rawValue }
+    }
+
+    private struct ColorPickerSheetState: Identifiable {
+        let kind: ColorTargetKind
+        let title: String
+        let initialHex: UInt32
+        var id: String { kind.rawValue }
+    }
+
+    @State private var activeColorPicker: ColorPickerSheetState?
 
     private enum PatternOption: String, CaseIterable, Identifiable {
         case none, dots, grid, diagonal
@@ -130,10 +146,19 @@ struct AppearanceView: View {
     private static let accentPresets: [ColorSwatch] = [
         .init(hex: 0x0052D9, name: "腾讯蓝"),
         .init(hex: 0x1677FF, name: "明澈蓝"),
-        .init(hex: 0x18181B, name: "极简石墨"),
-        .init(hex: 0x07C160, name: "松翠绿"),
-        .init(hex: 0xD97706, name: "琥珀金"),
-        .init(hex: 0x9F4A65, name: "玫瑰棕"),
+        .init(hex: 0x18181B, name: "石墨"),
+        .init(hex: 0x07C160, name: "松绿"),
+        .init(hex: 0xD97706, name: "琥珀"),
+        .init(hex: 0x9F4A65, name: "玫瑰"),
+    ]
+
+    private static let textColorPresets: [ColorSwatch] = [
+        .init(hex: 0x141416, name: "深墨"),
+        .init(hex: 0x2C3E50, name: "墨蓝"),
+        .init(hex: 0x3B2F2F, name: "暖咖"),
+        .init(hex: 0x1B4332, name: "森墨"),
+        .init(hex: 0x312E81, name: "靛青"),
+        .init(hex: 0x6B2148, name: "梅红"),
     ]
 
     private var textSizeTier: ChatTextSizeTier {
@@ -179,11 +204,12 @@ struct AppearanceView: View {
             || aiBubbleOverrideRaw >= 0
             || userBubbleOverrideRaw >= 0
             || bgColorOverrideRaw >= 0
+            || textColorOverrideRaw >= 0
             || bgPatternRaw != "none"
     }
 
     private var previewRenderKey: String {
-        "\(chatThemeID)|\(accentOverrideRaw)|\(aiBubbleOverrideRaw)|\(userBubbleOverrideRaw)|\(bgColorOverrideRaw)|\(bgPatternRaw)|\(chatBackgroundRaw)|\(chatTextSizeRaw)|\(appearanceModeRaw)|\(previewIsDark)"
+        "\(chatThemeID)|\(accentOverrideRaw)|\(aiBubbleOverrideRaw)|\(userBubbleOverrideRaw)|\(bgColorOverrideRaw)|\(textColorOverrideRaw)|\(bgPatternRaw)|\(chatBackgroundRaw)|\(chatTextSizeRaw)|\(appearanceModeRaw)|\(previewIsDark)"
     }
 
     var body: some View {
@@ -209,48 +235,62 @@ struct AppearanceView: View {
                     modeSection
                     themeSection
                     colorPaletteSection(
-                        title: "AI 气泡颜色",
-                        footer: "回复的底色。",
+                        kind: .aiBubble,
+                        title: "AI 气泡",
+                        footer: nil,
                         defaultHex: previewIsDark ? theme.aiCardDark : theme.aiCardLight,
                         presets: Self.aiBubblePresets,
                         overrideRaw: $aiBubbleOverrideRaw
                     )
                     colorPaletteSection(
-                        title: "用户气泡颜色",
-                        footer: "自己消息的底色。字色会跟着变。",
+                        kind: .userBubble,
+                        title: "我的气泡",
+                        footer: nil,
                         defaultHex: previewIsDark ? theme.bubbleDark : theme.bubbleLight,
                         presets: Self.userBubblePresets,
                         overrideRaw: $userBubbleOverrideRaw
                     )
                     colorPaletteSection(
-                        title: "全局强调色",
-                        footer: "按钮、链接和光标。",
+                        kind: .accent,
+                        title: "强调色",
+                        footer: nil,
                         defaultHex: previewIsDark ? theme.accentDark : theme.accentLight,
                         presets: Self.accentPresets,
                         overrideRaw: $accentOverrideRaw
                     )
                 case .surface:
                     colorPaletteSection(
-                        title: "聊天背景颜色",
-                        footer: "页面底色。",
+                        kind: .textColor,
+                        title: "字体颜色",
+                        footer: nil,
+                        defaultHex: previewIsDark ? 0xF2F2F7 : 0x141416,
+                        presets: Self.textColorPresets,
+                        overrideRaw: $textColorOverrideRaw
+                    )
+                    textSizeSection
+                    colorPaletteSection(
+                        kind: .background,
+                        title: "背景颜色",
+                        footer: nil,
                         defaultHex: previewIsDark ? theme.backgroundDark : theme.backgroundLight,
                         presets: Self.backgroundPresets,
                         overrideRaw: $bgColorOverrideRaw
                     )
                     patternSection
-                    textSizeSection
                 }
 
                 if hasAnyCustomOverride {
                     Section {
                         Button(role: .destructive) {
                             Haptics.selection()
-                            resetAllCustomizations()
+                            withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                                resetAllCustomizations()
+                            }
                         } label: {
                             HStack {
                                 Spacer()
-                                Text("恢复当前主题默认配色")
-                                    .font(.callout.weight(.medium))
+                                Text("恢复默认")
+                                    .font(.body.weight(.medium))
                                 Spacer()
                             }
                             .frame(minHeight: OneDayMetrics.minTapTarget)
@@ -269,6 +309,16 @@ struct AppearanceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: appearanceModeRaw) { _, raw in
             AppearanceWindowStyle.apply(raw)
+        }
+        .sheet(item: $activeColorPicker) { target in
+            NativeColorPickerSheet(
+                title: "\(target.title)颜色",
+                initialHex: target.initialHex,
+                onPick: { hex in
+                    applyCustomColor(hex, for: target.kind)
+                }
+            )
+            .ignoresSafeArea()
         }
     }
 
@@ -471,8 +521,9 @@ struct AppearanceView: View {
     // MARK: - 通用可自定义色盘行（跟随主题 + 精选色点 + 原生「更多」ColorPicker）
 
     private func colorPaletteSection(
+        kind: ColorTargetKind,
         title: String,
-        footer: String,
+        footer: String?,
         defaultHex: UInt32,
         presets: [ColorSwatch],
         overrideRaw: Binding<Int>
@@ -480,16 +531,6 @@ struct AppearanceView: View {
         let currentCustom = validHex(overrideRaw.wrappedValue)
         let isCustomPickerColor = currentCustom != nil
             && !presets.contains(where: { $0.hex == currentCustom })
-        let pickerColorBinding = Binding<Color>(
-            get: {
-                hexColor(currentCustom ?? defaultHex)
-            },
-            set: { newColor in
-                if let hex = Self.hexFromColor(newColor) {
-                    overrideRaw.wrappedValue = Int(hex)
-                }
-            }
-        )
 
         return Section {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -514,56 +555,62 @@ struct AppearanceView: View {
                         }
                     }
 
-                    // 3. 「更多」原生系统全色盘 ColorPicker（任意自定义颜色）
-                    VStack(spacing: 4) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    AngularGradient(
-                                        colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red],
-                                        center: .center
+                    // 3. 「更多」大厂标准：独立按钮弹出原生 UIColorPickerViewController，
+                    // 规避 List + 横向 ScrollView 内透明 ColorPicker 吞点击与高频拖动卡顿
+                    Button {
+                        Haptics.selection()
+                        activeColorPicker = ColorPickerSheetState(
+                            kind: kind,
+                            title: title,
+                            initialHex: currentCustom ?? defaultHex
+                        )
+                    } label: {
+                        VStack(spacing: 4) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        AngularGradient(
+                                            colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red],
+                                            center: .center
+                                        )
                                     )
-                                )
-                                .frame(width: 32, height: 32)
-                            if isCustomPickerColor, let customHex = currentCustom {
-                                Circle()
-                                    .fill(hexColor(customHex))
-                                    .frame(width: 24, height: 24)
-                                    .overlay {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(Self.isLightHex(customHex) ? .black : .white)
-                                    }
-                            } else {
-                                Circle()
-                                    .fill(Palette.surface)
-                                    .frame(width: 20, height: 20)
-                                Image(systemName: "plus")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Palette.ink)
+                                    .frame(width: 32, height: 32)
+                                if isCustomPickerColor, let customHex = currentCustom {
+                                    Circle()
+                                        .fill(hexColor(customHex))
+                                        .frame(width: 24, height: 24)
+                                        .overlay {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(Self.isLightHex(customHex) ? .black : .white)
+                                        }
+                                } else {
+                                    Circle()
+                                        .fill(Palette.surface)
+                                        .frame(width: 20, height: 20)
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(Palette.ink)
+                                }
                             }
-                            ColorPicker(
-                                "\(title)更多颜色",
-                                selection: pickerColorBinding,
-                                supportsOpacity: false
-                            )
-                            .labelsHidden()
-                            .opacity(0.02)
-                            .frame(width: 40, height: 40)
-                        }
-                        .frame(width: 38, height: 38)
-                        .overlay {
-                            if isCustomPickerColor {
-                                Circle()
-                                    .stroke(Palette.primary, lineWidth: 2.2)
-                                    .frame(width: 36, height: 36)
+                            .frame(width: 38, height: 38)
+                            .overlay {
+                                if isCustomPickerColor {
+                                    Circle()
+                                        .stroke(Palette.primary, lineWidth: 2.2)
+                                        .frame(width: 36, height: 36)
+                                }
                             }
-                        }
 
-                        Text("更多")
-                            .font(.caption2)
-                            .foregroundStyle(isCustomPickerColor ? Palette.primary : Palette.inkSecondary)
+                            Text("更多")
+                                .font(.caption2)
+                                .foregroundStyle(isCustomPickerColor ? Palette.primary : Palette.inkSecondary)
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(title)更多颜色")
                 }
                 .padding(.vertical, 6)
                 .padding(.trailing, 20)
@@ -572,9 +619,11 @@ struct AppearanceView: View {
         } header: {
             SettingsSectionHeader(title)
         } footer: {
-            Text(footer)
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            if let footer, !footer.isEmpty {
+                Text(footer)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+            }
         }
         .listRowBackground(Palette.surface)
     }
@@ -680,11 +729,7 @@ struct AppearanceView: View {
             }
             .padding(.vertical, OneDayMetrics.spacingXS)
         } header: {
-            SettingsSectionHeader("背景形状与纹理")
-        } footer: {
-            Text("可与上方任意背景颜色自由叠加，打造专属聊天画布。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            SettingsSectionHeader("背景纹理")
         }
         .listRowBackground(Palette.surface)
         .sensoryFeedback(.selection, trigger: bgPatternRaw)
@@ -702,11 +747,7 @@ struct AppearanceView: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } header: {
-            SettingsSectionHeader("聊天字体大小")
-        } footer: {
-            Text("仅调整聊天消息字体大小；选择「跟随系统」与 iOS 系统字号同步。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            SettingsSectionHeader("字体大小")
         }
         .listRowBackground(Palette.surface)
         .sensoryFeedback(.selection, trigger: chatTextSizeRaw)
@@ -714,11 +755,28 @@ struct AppearanceView: View {
 
     // MARK: - 工具
 
+    private func applyCustomColor(_ hex: UInt32, for kind: ColorTargetKind) {
+        let value = Int(hex)
+        switch kind {
+        case .aiBubble:
+            if aiBubbleOverrideRaw != value { aiBubbleOverrideRaw = value }
+        case .userBubble:
+            if userBubbleOverrideRaw != value { userBubbleOverrideRaw = value }
+        case .accent:
+            if accentOverrideRaw != value { accentOverrideRaw = value }
+        case .textColor:
+            if textColorOverrideRaw != value { textColorOverrideRaw = value }
+        case .background:
+            if bgColorOverrideRaw != value { bgColorOverrideRaw = value }
+        }
+    }
+
     private func resetAllCustomizations() {
         accentOverrideRaw = -1
         aiBubbleOverrideRaw = -1
         userBubbleOverrideRaw = -1
         bgColorOverrideRaw = -1
+        textColorOverrideRaw = -1
         bgPatternRaw = "none"
         chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
     }
@@ -740,8 +798,7 @@ struct AppearanceView: View {
         Palette.wcagContrastInkHex(forBackgroundHex: hex) == 0x141416
     }
 
-    private static func hexFromColor(_ color: Color) -> UInt32? {
-        let ui = UIColor(color)
+    static func hexFromUIColor(_ ui: UIColor) -> UInt32? {
         var r: CGFloat = 0
         var g: CGFloat = 0
         var b: CGFloat = 0
@@ -751,5 +808,63 @@ struct AppearanceView: View {
         let gi = UInt32(max(0, min(255, Int(round(g * 255)))))
         let bi = UInt32(max(0, min(255, Int(round(b * 255)))))
         return (ri << 16) | (gi << 8) | bi
+    }
+}
+
+/// 大厂标准原生取色弹窗：直接承载 UIKit `UIColorPickerViewController`，
+/// 规避 List + 横向 ScrollView 内透明 ColorPicker 吞点击，并对连续拖动做 80ms 节流避免主线程掉帧。
+private struct NativeColorPickerSheet: UIViewControllerRepresentable {
+    let title: String
+    let initialHex: UInt32
+    let onPick: (UInt32) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick)
+    }
+
+    func makeUIViewController(context: Context) -> UIColorPickerViewController {
+        let picker = UIColorPickerViewController()
+        picker.title = title
+        picker.supportsAlpha = false
+        picker.selectedColor = UIColor(
+            red: CGFloat((initialHex >> 16) & 0xFF) / 255.0,
+            green: CGFloat((initialHex >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(initialHex & 0xFF) / 255.0,
+            alpha: 1.0
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIColorPickerViewController, context: Context) {
+        context.coordinator.onPick = onPick
+    }
+
+    final class Coordinator: NSObject, UIColorPickerViewControllerDelegate {
+        var onPick: (UInt32) -> Void
+        private var lastEmitTime: CFTimeInterval = 0
+        private var lastHex: UInt32?
+
+        init(onPick: @escaping (UInt32) -> Void) {
+            self.onPick = onPick
+        }
+
+        func colorPickerViewController(_ viewController: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
+            guard let hex = AppearanceView.hexFromUIColor(color) else { return }
+            let now = CACurrentMediaTime()
+            if continuously {
+                guard now - lastEmitTime >= 0.08, hex != lastHex else { return }
+            }
+            lastEmitTime = now
+            lastHex = hex
+            onPick(hex)
+        }
+
+        func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
+            if let hex = AppearanceView.hexFromUIColor(viewController.selectedColor), hex != lastHex {
+                lastHex = hex
+                onPick(hex)
+            }
+        }
     }
 }

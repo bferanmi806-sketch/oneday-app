@@ -57,7 +57,7 @@ struct VoiceSettingsView: View {
             Section {
                 Toggle(isOn: $autoRead) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(symbol: "waveform", tint: Color(hex: 0x007AFF), size: 30)
+                        SettingsRowIcon(symbol: "waveform")
                         VStack(alignment: .leading, spacing: 2) {
                             Text("自动朗读新回复")
                                 .font(.rowTitleL)
@@ -73,7 +73,7 @@ struct VoiceSettingsView: View {
 
                 Toggle(isOn: $fullDuplexEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(symbol: "phone.wave.2.fill", tint: Color(hex: 0x34C759), size: 30)
+                        SettingsRowIcon(symbol: "phone.wave.2")
                         VStack(alignment: .leading, spacing: 2) {
                             Text("全双工语音通话")
                                 .font(.rowTitleL)
@@ -90,7 +90,7 @@ struct VoiceSettingsView: View {
                 if fullDuplexEnabled {
                     Toggle(isOn: $vadEnabled) {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsGradientBadge(symbol: "ear.badge.waveform", tint: Color(hex: 0x30B0C7), size: 30)
+                            SettingsRowIcon(symbol: "ear.badge.waveform")
                             Text("语音活动检测（VAD）")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
@@ -104,7 +104,7 @@ struct VoiceSettingsView: View {
                         Text("Deepgram 实时流").tag("deepgram")
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsGradientBadge(symbol: "mic.fill", tint: Color(hex: 0xFF9500), size: 30)
+                            SettingsRowIcon(symbol: "mic")
                             Text("语音识别")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
@@ -129,7 +129,7 @@ struct VoiceSettingsView: View {
                     }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(symbol: "person.wave.2.fill", tint: Color(hex: 0xAF52DE), size: 30)
+                        SettingsRowIcon(symbol: "person.wave.2")
                         Text("TTS 合成引擎")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
@@ -180,7 +180,7 @@ struct VoiceSettingsView: View {
                     )
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(symbol: "play.fill", tint: Color(hex: 0x007AFF), size: 30)
+                        SettingsRowIcon(symbol: "play")
                         Text("试听当前音色")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)

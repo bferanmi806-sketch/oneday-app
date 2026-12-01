@@ -174,11 +174,36 @@ struct HermesSlashCommand: Identifiable, Equatable {
         ),
     ]
 
+    /// 服务端动态发现的扩展命令（由技能目录 / 插件接口注入，自动与内置客户端指令合并去重）
+    @MainActor
+    private(set) static var dynamicCatalog: [HermesSlashCommand] = []
+
+    /// 注册服务端动态扩展命令（Hermes 新增技能或斜杠指令时直接生效，无需修改客户端代码）
+    @MainActor
+    static func registerDynamicCommands(_ commands: [HermesSlashCommand]) {
+        dynamicCatalog = commands
+    }
+
+    /// 合并后的完整指令表（内置客户端指令优先，动态扩展指令按 command 去重追加）
+    @MainActor
+    static var allCommands: [HermesSlashCommand] {
+        var seen = Set(catalog.map { $0.command.lowercased() })
+        var merged = catalog
+        for item in dynamicCatalog {
+            if seen.insert(item.command.lowercased()).inserted {
+                merged.append(item)
+            }
+        }
+        return merged
+    }
+
+    @MainActor
     static func matching(for rawInput: String) -> [HermesSlashCommand] {
+        let source = allCommands
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         if trimmed == "!" {
-            return catalog.filter { $0.id == "bang" }
+            return source.filter { $0.id == "bang" }
         }
         guard trimmed.hasPrefix("/"), !trimmed.contains("\n") else { return [] }
         let token = trimmed.split(separator: " ", maxSplits: 1).first.map(String.init) ?? trimmed
@@ -186,10 +211,10 @@ struct HermesSlashCommand: Identifiable, Equatable {
             return []
         }
         if token == "/" {
-            return catalog
+            return source
         }
         let needle = token.lowercased()
-        return catalog.filter {
+        return source.filter {
             $0.command.lowercased().hasPrefix(needle)
                 || $0.title.lowercased().contains(needle.dropFirst())
         }

@@ -75,11 +75,11 @@ final class TabBarTemplateAssetStructureTests: XCTestCase {
     /// 何，§405.5），且为模板渲染（吃 tint、不自带色）
     func testTabAssetsResolveInAppBundle() {
         let expected: [(String, CGSize)] = [
-            ("tab.chat", CGSize(width: 22.61, height: 19.9504)),
-            ("tab.feed", CGSize(width: 16.5086, height: 20.8188)),
-            ("tab.ideas", CGSize(width: 13.1644, height: 23.1)),
-            ("tab.goals", CGSize(width: 21.935, height: 19.6953)),
-            ("tab.files", CGSize(width: 27.7955, height: 19.5188)),
+            ("tab.chat", CGSize(width: 22.7147, height: 19.0081)),
+            ("tab.feed", CGSize(width: 16.4255, height: 20.932)),
+            ("tab.ideas", CGSize(width: 13.0679, height: 22.708)),
+            ("tab.goals", CGSize(width: 21.8856, height: 19.7267)),
+            ("tab.files", CGSize(width: 23.0174, height: 16.6791)),
         ]
         XCTAssertEqual(TabBarSymbols.all.map(\.asset), expected.map(\.0))
         for (name, size) in expected {
@@ -146,7 +146,7 @@ final class TabBarTemplateAssetStructureTests: XCTestCase {
             systemName: pair.normal
         )?.withConfiguration(
             UIImage.SymbolConfiguration(
-                pointSize: 24, weight: .light
+                pointSize: 24, weight: .regular
             )
         )
     }

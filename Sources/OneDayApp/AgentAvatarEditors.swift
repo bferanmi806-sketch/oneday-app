@@ -63,7 +63,7 @@ struct AgentAvatarEditorView: View {
 
     private let gridColumns = Array(
         repeating: GridItem(.flexible(), spacing: OneDayMetrics.spacingSM),
-        count: 3
+        count: 2
     )
 
     var body: some View {

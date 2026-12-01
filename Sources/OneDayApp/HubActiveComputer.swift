@@ -1,33 +1,27 @@
 import Foundation
 import OneDayCore
 
-/// 中枢「电脑」段当前选中的云电脑：设置页与中枢共用同一键。
-/// 大厂口径＝设置管名单／凭据，工作区跟「当前这台」；不许写死某一台。
+/// 中枢「电脑」段当前选中的主机：设置页与中枢共用同一键。
+/// 默认内置「Hermes 宿主机」（原生 `/api/display/ws` + `/api/fs/*` + `/api/pty`，零 Box 密钥开箱即用），
+/// 同时支持切换用户登记的托管云电脑（Simular Box）或 VPS/Tailscale SSH 主机。
 enum HubActiveComputer {
     static let storageKey = "hub.activeCloudComputerID"
+    static let nativeHostID = "__hermes_native_host__"
 
-    /// 从已登记列表里解析当前台：用户选择 → 在线托管 Box → 任意在线 → 列表首台
+    static func isNativeHost(_ preferredID: String) -> Bool {
+        preferredID.isEmpty || preferredID == nativeHostID
+    }
+
+    /// 从已登记列表里解析当前外部主机（若显式选中内置宿主机则返回 nil）
     static func resolve(
         preferredID: String,
         from computers: [CompanionConnection]
     ) -> CompanionConnection? {
-        guard !computers.isEmpty else { return nil }
-        if !preferredID.isEmpty,
-           let match = computers.first(where: { $0.id == preferredID }) {
+        guard !isNativeHost(preferredID), !computers.isEmpty else { return nil }
+        if let match = computers.first(where: { $0.id == preferredID }) {
             return match
         }
-        if let box = computers.first(where: {
-            $0.provider == "simular_box" && $0.isActive
-        }) {
-            return box
-        }
-        if let active = computers.first(where: \.isActive) {
-            return active
-        }
-        if let box = computers.first(where: { $0.provider == "simular_box" }) {
-            return box
-        }
-        return computers.first
+        return nil
     }
 
     static func supportsDesktopTakeover(_ computer: CompanionConnection) -> Bool {

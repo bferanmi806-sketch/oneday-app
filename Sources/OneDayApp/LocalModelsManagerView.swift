@@ -11,6 +11,15 @@ struct LocalModelsManagerView: View {
     @State private var status: LocalModelsStatusResponse?
     @State private var hardware: LocalModelsHardwareResponse?
     @State private var catalog: [LocalModelCatalogEntry] = []
+    @State private var jobs: [LocalModelJob] = []
+    @State private var searchQuery = ""
+    @State private var searchResults: [LocalModelSearchHit] = []
+    @State private var searching = false
+    @State private var selectedRepo: LocalModelSearchHit?
+    @State private var repoFiles: [LocalModelRepoFile] = []
+    @State private var loadingRepoFiles = false
+    @State private var showSideloadAlert = false
+    @State private var sideloadPath = ""
     @State private var loading = false
     @State private var busyID: String?
     @State private var errorText: String?
@@ -21,8 +30,8 @@ struct LocalModelsManagerView: View {
             SettingsHeroCard(
                 symbol: "cpu.fill",
                 tint: Palette.tintLavenderInk,
-                title: "本地模型管理",
-                subtitle: "本机模型和显存。",
+                title: "本地模型",
+                subtitle: "本机模型、GGUF 搜索与显存管理。",
                 statusText: (status?.serverRunning == true) ? "推理运行中" : "已停止",
                 statusTone: (status?.serverRunning == true) ? .healthy : .neutral
             )
@@ -46,17 +55,79 @@ struct LocalModelsManagerView: View {
             }
 
             hardwareAndServerSection
+            if !jobs.isEmpty {
+                jobsSection
+            }
             installedModelsSection
+            searchSection
             catalogSection
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("本地模型管理")
+        .navigationTitle("本地模型")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await loadAll() }
         .task { await loadAll() }
+        .sheet(item: $selectedRepo) { hit in
+            NavigationStack {
+                List {
+                    if loadingRepoFiles {
+                        SettingsInlineLoadingRow(message: "正在读取量化文件列表…")
+                    } else if repoFiles.isEmpty {
+                        Text("未找到可下载的 GGUF 文件。")
+                            .font(.rowSubtitle)
+                            .foregroundStyle(Palette.inkSecondary)
+                    } else {
+                        ForEach(repoFiles) { file in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(file.filename)
+                                        .font(.footnote.monospaced())
+                                        .foregroundStyle(Palette.ink)
+                                    HStack(spacing: 8) {
+                                        if let q = file.quantization, !q.isEmpty {
+                                            Text(q).font(.caption2.monospaced()).foregroundStyle(Palette.primary)
+                                        }
+                                        if let sz = file.sizeBytes {
+                                            Text(formatBytes(sz)).font(.caption2.monospaced()).foregroundStyle(Palette.inkSecondary)
+                                        }
+                                    }
+                                }
+                                Spacer()
+                                Button("下载") {
+                                    Task {
+                                        await downloadBrowsed(repo: hit.repo, filename: file.filename)
+                                        selectedRepo = nil
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle(hit.repo)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { selectedRepo = nil }
+                    }
+                }
+            }
+        }
+        .alert("侧载本地 GGUF 模型", isPresented: $showSideloadAlert) {
+            TextField("宿主机 .gguf 文件绝对路径", text: $sideloadPath)
+            Button("取消", role: .cancel) {}
+            Button("导入") {
+                let path = sideloadPath.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !path.isEmpty else { return }
+                Task { await sideloadModel(path: path) }
+            }
+        } message: {
+            Text("登记宿主机磁盘中已有的 GGUF 模型文件。")
+        }
     }
 
     private var hardwareAndServerSection: some View {
@@ -92,6 +163,27 @@ struct LocalModelsManagerView: View {
                         .buttonStyle(.bordered)
                         .disabled(busyID != nil)
                     }
+                }
+                .font(.caption.weight(.semibold))
+
+                HStack(spacing: 10) {
+                    Button("一键启航") {
+                        Task { await runQuickstart() }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(busyID != nil)
+
+                    Button("安装推理引擎") {
+                        Task { await installRuntime() }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(busyID != nil)
+
+                    Button("侧载 GGUF") {
+                        showSideloadAlert = true
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(busyID != nil)
                 }
                 .font(.caption.weight(.semibold))
             }
@@ -214,6 +306,90 @@ struct LocalModelsManagerView: View {
         .listRowBackground(Palette.surface)
     }
 
+    private var jobsSection: some View {
+        Section {
+            ForEach(jobs) { job in
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(job.label ?? job.id)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(job.status)
+                                .font(.caption2)
+                                .foregroundStyle(Palette.inkSecondary)
+                            if let p = job.progress {
+                                Text("\(Int(p * 100))%")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(Palette.primary)
+                            }
+                        }
+                        if let p = job.progress {
+                            ProgressView(value: p)
+                        }
+                    }
+                    Spacer()
+                    if job.status.lowercased() == "paused" {
+                        Button("继续") { Task { await resumeJob(job.id) } }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    } else if job.status.lowercased() == "running" || job.status.lowercased() == "downloading" {
+                        Button("暂停") { Task { await pauseJob(job.id) } }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
+                }
+            }
+        } header: {
+            SettingsSectionHeader("后台下载与安装任务")
+        }
+        .listRowBackground(Palette.surface)
+    }
+
+    private var searchSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                TextField("搜索 HuggingFace GGUF 模型（如 Qwen3）", text: $searchQuery)
+                    .font(.callout)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { Task { await performSearch() } }
+                Button(searching ? "搜索中" : "搜索") {
+                    Task { await performSearch() }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(searching || searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            ForEach(searchResults) { hit in
+                Button {
+                    Task { await openRepoFiles(hit) }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(hit.repo)
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(Palette.ink)
+                            if let dl = hit.downloads {
+                                Text("下载量 \(dl)")
+                                    .font(.caption2)
+                                    .foregroundStyle(Palette.inkSecondary)
+                            }
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
+            }
+        } header: {
+            SettingsSectionHeader("在线检索 GGUF 模型")
+        }
+        .listRowBackground(Palette.surface)
+    }
+
     private func loadAll() async {
         loading = true
         errorText = nil
@@ -229,9 +405,114 @@ struct LocalModelsManagerView: View {
             catalog = (try? await appState.performAdmin { client, config in
                 try await client.localModelsCatalog(config: config)
             }) ?? []
+            jobs = (try? await appState.performAdmin { client, config in
+                try await client.localModelJobs(config: config)
+            }) ?? []
         } catch {
             errorText = error.localizedDescription
         }
+    }
+
+    private func performSearch() async {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        searching = true
+        errorText = nil
+        defer { searching = false }
+        do {
+            searchResults = try await appState.performAdmin { client, config in
+                try await client.searchLocalModels(config: config, query: q)
+            }
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func openRepoFiles(_ hit: LocalModelSearchHit) async {
+        selectedRepo = hit
+        repoFiles = []
+        loadingRepoFiles = true
+        defer { loadingRepoFiles = false }
+        do {
+            repoFiles = try await appState.performAdmin { client, config in
+                try await client.localModelRepoFiles(config: config, repo: hit.repo)
+            }
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func downloadBrowsed(repo: String, filename: String) async {
+        busyID = filename
+        defer { busyID = nil }
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.downloadBrowsedLocalModel(config: config, repo: repo, filename: filename)
+            }
+            Haptics.success()
+            feedbackText = "已开始下载 \(filename)"
+            await loadAll()
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func pauseJob(_ id: String) async {
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.pauseLocalModelDownload(config: config, jobID: id)
+            }
+            await loadAll()
+        } catch { errorText = error.localizedDescription }
+    }
+
+    private func resumeJob(_ id: String) async {
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.resumeLocalModelDownload(config: config, jobID: id)
+            }
+            await loadAll()
+        } catch { errorText = error.localizedDescription }
+    }
+
+    private func runQuickstart() async {
+        busyID = "quickstart"
+        defer { busyID = nil }
+        do {
+            let res = try await appState.performAdmin { client, config in
+                try await client.quickstartLocalModels(config: config)
+            }
+            feedbackText = res.message ?? "本地模型一键启航已触发"
+            Haptics.success()
+            await loadAll()
+        } catch { errorText = error.localizedDescription }
+    }
+
+    private func installRuntime() async {
+        busyID = "runtime"
+        defer { busyID = nil }
+        do {
+            let res = try await appState.performAdmin { client, config in
+                try await client.installLocalModelRuntime(config: config)
+            }
+            feedbackText = res.message ?? "已触发本地推理引擎安装"
+            Haptics.success()
+            await loadAll()
+        } catch { errorText = error.localizedDescription }
+    }
+
+    private func sideloadModel(path: String) async {
+        busyID = "sideload"
+        defer { busyID = nil }
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.sideloadLocalModel(config: config, path: path)
+            }
+            feedbackText = "已登记本地模型：\(path)"
+            sideloadPath = ""
+            Haptics.success()
+            await loadAll()
+        } catch { errorText = error.localizedDescription }
     }
 
     private func toggleServer(start: Bool) async {

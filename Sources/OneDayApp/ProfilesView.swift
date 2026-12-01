@@ -55,7 +55,7 @@ struct ProfilesView: View {
             SettingsHeroCard(
                 symbol: "person.crop.circle.fill",
                 tint: Color(hex: 0x007AFF),
-                title: "人设与配置档案",
+                title: "档案",
                 subtitle: "不同场景用不同档案。",
                 statusText: activeName.map { "当前：\($0)" },
                 statusTone: activeName != nil ? .healthy : .neutral
@@ -126,7 +126,7 @@ struct ProfilesView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("配置档案")
+        .navigationTitle("档案")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

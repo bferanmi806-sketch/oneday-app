@@ -1,6 +1,6 @@
 import Foundation
 
-/// 凭据请求标记的拆分产出：正文（摘除标记行后）＋请求号（出现序、去重）
+/// 凭据请求标记的拆分产出：正文（摘除标记行后）＋请求号/自包含载荷（出现序、去重）
 public struct VaultRequestMarkerSplit: Equatable, Sendable {
     public let text: String
     public let requestIDs: [String]
@@ -11,27 +11,49 @@ public struct VaultRequestMarkerSplit: Equatable, Sendable {
     }
 }
 
-/// 助手正文里的凭据请求标记（聊天内凭据批准卡，补件 C 客户端半边）：
-/// 智能体请求凭据时，服务端工具回执带标记 `[[vreq:vreq_<24 位 URL-safe>]]`
-/// 独立成行放进回复；App 只认标记、按号向 /v1/vault/requests 取元数据渲染
-/// VaultRequestCard。本解析是呈现层的收口（与 DeliveryMarker / MediaMarker
-/// 同层、同纪律）：
-/// - 形态：整行（允许行首尾空白）恰好是一个标记、号形态合 `vreq_` + 24 位
-///   [A-Za-z0-9_-]（token_urlsafe(18) 产物）；
-///   号形态不对（位数错/非法字符/缺括号）的行一律不是标记、按原文保留——
-///   查无此号与形态不对都在 App 层落纯文本（解析权在端点，不在语法）；
-/// - 行内的有效标记同样摘除，保留周围正文。代码围栏内的行按字面保留；
-/// - 同号重复出现只取一次（呈现位取首现），与 DeliveryMarker 去重口径一致；
-/// - 摘行后的正文收拾与 DeliveryMarker 同法（三连换行压一空行、首尾修剪）；
-///   无标记时原文逐字返回，不动存量消息分毫。
+/// 纯原生自包含凭据请求载荷（JSON 形态：`[[vreq:{"service":"GitHub","domain":"github.com","fields":["username","password"]}]]`）
+public struct VaultInlinePayload: Codable, Equatable, Sendable {
+    public let id: String?
+    public let service: String
+    public let domain: String?
+    public let reason: String?
+    public let fields: [String]?
+    public let envPrefix: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, service, domain, reason, fields
+        case envPrefix = "env_prefix"
+    }
+}
+
+/// 助手正文里的凭据请求标记（纯原生 Hermes 密码卡协议）：
+/// 支持两种形态：
+/// 1. 纯原生自包含 JSON 标记：`[[vreq:{"service":"GitHub","domain":"github.com","fields":["username","password"]}]]`
+///    无需任何伴生服务端接口，App 直接解析 JSON 弹出「安全存储」密码卡并直写原生 `PUT /api/env`；
+/// 2. 兼容旧版请求号：`[[vreq:vreq_<24 位 URL-safe>]]` 或服务简写 `[[vreq:SERVICE_NAME]]`。
 public enum VaultRequestMarker {
     private static let prefix = "[[vreq:"
     private static let suffix = "]]"
 
-    /// 请求号形态判定：`vreq_` + 24 位 URL-safe 字符 [A-Za-z0-9_-]
+    /// 解析自包含 JSON 载荷（非 JSON 返回 nil）
+    public static func parseInlinePayload(_ raw: String) -> VaultInlinePayload? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("{"), trimmed.hasSuffix("}"),
+              let data = trimmed.data(using: .utf8)
+        else { return nil }
+        return try? JSONDecoder().decode(VaultInlinePayload.self, from: data)
+    }
+
+    /// 请求号/载荷形态判定：
+    /// - 自包含 JSON 对象 `{...}`（必须能解出 `service`）
+    /// - 兼容旧号 `vreq_` + 24 位 URL-safe 字符 `[A-Za-z0-9_-]`
     public static func isValidID(_ id: String) -> Bool {
-        guard id.hasPrefix("vreq_") else { return false }
-        let token = id.dropFirst(5)
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("{"), trimmed.hasSuffix("}") {
+            return parseInlinePayload(trimmed) != nil
+        }
+        guard trimmed.hasPrefix("vreq_") else { return false }
+        let token = trimmed.dropFirst(5)
         guard token.count == 24 else { return false }
         let allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
         return token.allSatisfy { allowed.contains($0) }
@@ -84,7 +106,6 @@ public enum VaultRequestMarker {
         )
     }
 
-    /// 提取行内嵌入的 `[[vreq:vreq_...]]` 标记，并返回摘除标记后的文本
     private static func extractInlineMarkers(
         in line: String
     ) -> (String, [String]) {
@@ -115,8 +136,6 @@ public enum VaultRequestMarker {
         return (cleaned, ids)
     }
 
-    /// 一行（已修剪）是否为可摘的凭据请求标记行：整行恰好是 `[[vreq:` +
-    /// 合形态请求号 + `]]`；任一不过回 nil（整行按原文保留）
     private static func markerID(in trimmedLine: String) -> String? {
         guard trimmedLine.hasPrefix(prefix),
               trimmedLine.hasSuffix(suffix)
@@ -127,8 +146,6 @@ public enum VaultRequestMarker {
         return isValidID(id) ? id : nil
     }
 
-    /// 摘行后的空行收拾（与 DeliveryMarker 同法）：三连以上换行压成一个空行，
-    /// 首尾空白与换行修剪——正文段落结构不因摘行变样
     private static func collapseBlankRuns(_ text: String) -> String {
         var result = text
         while result.contains("\n\n\n") {

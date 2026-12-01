@@ -175,7 +175,7 @@ struct DrawerContainer<Content: View>: UIViewControllerRepresentable {
         _ controller: DrawerContainerController, context: Context
     ) {
         apply(to: controller)
-        if controller.semanticPresented != presented {
+        if !controller.isDragging, controller.semanticPresented != presented {
             controller.setDrawer(presented, animated: true)
         }
     }
@@ -338,9 +338,10 @@ final class DrawerContainerController: UIViewController,
     /// 执行）与「开被顶替」（待办继续等关）
     private var animatorHeadingOpen = false
     // #27 已移除逐帧 CADisplayLink 轮询：改由 UIViewPropertyAnimator 起止回调与拖动期 applyOffset 直接上报进度
-    /// 手势会话：接管起点位移＋锁定段（nil＝未锁定）
+    /// 手势会话：接管起点位移＋锁定段（nil＝未锁定）＋拖动期护栏（屏蔽 SwiftUI 流式刷新抢状态）
     private var dragStartOffset: CGFloat = 0
     private var dragLockTranslation: CGFloat?
+    private(set) var isDragging = false
 
     private lazy var edgePan: UIPanGestureRecognizer = {
         let recognizer = UIPanGestureRecognizer(
@@ -350,6 +351,15 @@ final class DrawerContainerController: UIViewController,
         return recognizer
     }()
     private lazy var stripPan: UIPanGestureRecognizer = {
+        let recognizer = UIPanGestureRecognizer(
+            target: self, action: #selector(handlePan(_:))
+        )
+        recognizer.delegate = self
+        recognizer.isEnabled = false
+        return recognizer
+    }()
+    /// 开态抽屉区水平左滑关闭手势（带严格方向锁，不抢抽屉列表纵向滚动）
+    private lazy var drawerClosePan: UIPanGestureRecognizer = {
         let recognizer = UIPanGestureRecognizer(
             target: self, action: #selector(handlePan(_:))
         )
@@ -396,7 +406,10 @@ final class DrawerContainerController: UIViewController,
         // 时正常，无双份安全区）
 
         addChild(drawerHost)
+        // 键盘安全区隔离：抽屉关闭/起飞期间仅继承容器安全区（状态栏+Home条），屏蔽聊天页键盘安全区向隐藏抽屉宿主渗透，彻底杜绝底条漂浮到屏幕正中。
+        drawerHost.safeAreaRegions = [.container]
         drawerHost.view.backgroundColor = .clear
+        drawerHost.view.addGestureRecognizer(drawerClosePan)
         view.addSubview(drawerHost.view)
         drawerHost.didMove(toParent: self)
         drawerHost.view.isHidden = true
@@ -703,6 +716,9 @@ final class DrawerContainerController: UIViewController,
     func setDrawer(
         _ open: Bool, animated: Bool, velocityX: CGFloat = 0
     ) {
+        // 起飞前先隔离抽屉键盘安全区并同步收起键盘，防止键盘动画在飞行中段触发重排卡死
+        drawerHost.safeAreaRegions = [.container]
+        resignKeyboard()
         if open {
             if drawerRootRebuildCount == 0, travel > 0 {
                 rebuildDrawerRoot()
@@ -715,17 +731,15 @@ final class DrawerContainerController: UIViewController,
         onPresentedChange?(open)
         stripPan.isEnabled = open
         stripTap.isEnabled = open
+        drawerClosePan.isEnabled = open
         edgePan.isEnabled = !open
         let target = open ? travel : 0
         stopAnimatorCapturingPresentation()
         guard animated, !reduceMotion, travel > 0 else {
-            if open { resignKeyboard() }
             applyOffset(target)
             finishSettle(open: open)
             return
         }
-        // 大厂标准：动画起飞前对前景裁切层开启 GPU 光栅化，
-        // 飞行全程 GPU 仅搬运单张纹理，不逐帧重算聊天页 Liquid Glass 与复杂子树。
         setForegroundRasterized(true)
         let delta = target - offset
         var initialVelocity = CGVector.zero
@@ -748,29 +762,25 @@ final class DrawerContainerController: UIViewController,
             self?.applyOffset(target)
         }
         animator.addCompletion { [weak self] position in
-            guard let self, position == .end else { return }
-            self.animator = nil
-            self.finishSettle(open: open)
+            guard let self else { return }
+            if position == .end {
+                self.animator = nil
+                self.finishSettle(open: open)
+            } else {
+                self.setForegroundRasterized(false)
+            }
         }
         self.animator = animator
         animatorHeadingOpen = open
         startProgressSampling()
         animator.startAnimation()
-        // 将收键盘推迟到下一 RunLoop（动画已提交至 Render Server 后），
-        // 避免键盘 SafeArea 重排与抽屉起飞抢占第 1 帧主线程预算。
-        if open {
-            DispatchQueue.main.async { [weak self] in
-                self?.resignKeyboard()
-            }
-        }
     }
 
     private func finishSettle(open: Bool) {
         stopProgressSampling()
         setForegroundRasterized(false)
-        // 台账 147：落定回写终值进度——关落定的 0
-        // 是延迟导航的兜底 flush 事实（采样漏过阈
-        // 值时在此补达，判定在 Router/Core）
+        // 开态落定后恢复 .all，使抽屉内「搜索会话」聚焦时仍能正常避让键盘；关态锁定 [.container]
+        drawerHost.safeAreaRegions = open ? .all : [.container]
         onDrawerProgress?(
             DrawerMotion.progress(offset: offset, travel: travel)
         )
@@ -832,12 +842,9 @@ final class DrawerContainerController: UIViewController,
     private func stopAnimatorCapturingPresentation() {
         guard let animator, animator.isRunning else {
             self.animator = nil
+            setForegroundRasterized(false)
             return
         }
-        // 台账 147：被停的若是关动画——延迟导航待
-        // 办即刻执行（OB 口径：关被另一运动打断也
-        // 推、只推一次）；被停的是开动画则待办继
-        // 续等随后的关（点行本人在停后即下达关令）
         let interruptedClose = !animatorHeadingOpen
         animator.pauseAnimation()
         if let presentation = foreground.layer.presentation() {
@@ -846,13 +853,11 @@ final class DrawerContainerController: UIViewController,
         animator.stopAnimation(false)
         animator.finishAnimation(at: .current)
         self.animator = nil
+        setForegroundRasterized(false)
         stopProgressSampling()
         if interruptedClose {
             onDrawerCloseInterrupted?()
         }
-        // 呈现位回写走唯一呈现口（§313：transform 不
-        // 许有第二写点；animator 已清零、交互派生按
-        // 捕获位成立，随后 setDrawer/手势流程再行对账）
         applyOffset(offset)
     }
 
@@ -866,11 +871,14 @@ final class DrawerContainerController: UIViewController,
         let translation = recognizer.translation(in: view)
         switch recognizer.state {
         case .began:
+            isDragging = true
             stopAnimatorCapturingPresentation()
             setForegroundRasterized(true)
             dragStartOffset = offset
             dragLockTranslation = nil
             if recognizer === edgePan {
+                drawerHost.safeAreaRegions = [.container]
+                resignKeyboard()
                 if drawerRootRebuildCount == 0, travel > 0 {
                     rebuildDrawerRoot()
                 }
@@ -884,9 +892,6 @@ final class DrawerContainerController: UIViewController,
                 let dy = translation.y
                 guard DrawerMotion.isDirectionLocked(dx: dx, dy: dy)
                 else {
-                    // 纵向主导过锁定距：本手势让行（其
-                    // 下滚动面接不接得住这一下真机验，
-                    // 与旧壳 SwiftUI 口径同界）
                     if abs(dy) >= DrawerMotion.directionLockDistance,
                        abs(dy) > abs(dx)
                     {
@@ -905,6 +910,7 @@ final class DrawerContainerController: UIViewController,
             )
             applyOffset(target)
         case .ended:
+            isDragging = false
             let velocity = recognizer.velocity(in: view)
             let opens: Bool
             if dragLockTranslation != nil {
@@ -920,17 +926,14 @@ final class DrawerContainerController: UIViewController,
                 opens = semanticPresented
             }
             dragLockTranslation = nil
-            // 触感矩阵条件项（体验三件规格 §2.3／表 D
-            // 物理吸附）：手势拖拽吸附落位且状态真翻
-            // 转才补 impact .light 一次；回弹原态不响、
-            // 按钮开合不走本路（防腻清单：抽屉开合无
-            // 触感，只给手势吸附这一处例外）
             if opens != semanticPresented {
                 Haptics.impact(.light)
             }
             setDrawer(opens, animated: true, velocityX: velocity.x)
         case .cancelled, .failed:
+            isDragging = false
             dragLockTranslation = nil
+            setForegroundRasterized(false)
             setDrawer(semanticPresented, animated: true)
         default:
             break
@@ -951,6 +954,10 @@ final class DrawerContainerController: UIViewController,
     func gestureRecognizerShouldBegin(
         _ recognizer: UIGestureRecognizer
     ) -> Bool {
+        if recognizer === drawerClosePan, let pan = recognizer as? UIPanGestureRecognizer {
+            let v = pan.velocity(in: view)
+            return v.x < -20 && abs(v.x) > abs(v.y) * 1.2
+        }
         guard recognizer === edgePan else { return true }
         return DrawerMotion.allowsOpenGesture(scene: currentGestureScene())
     }

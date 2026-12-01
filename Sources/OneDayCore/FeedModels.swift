@@ -839,27 +839,17 @@ public enum FeedBoard {
         return .quiet
     }
 
-    /// 列表行正文呈现判定（0.47.0，§117）：行内恒渲
-    /// 全文——用户口径「动态的内容不需要点开」，行内
-    /// 截断自本包退役；本函数是该口径的唯一开关位，
-    /// 将来若给长帖加「收起」只许在此收口
-    /// 0.48.0（§122，用户 12:41/12:45 对尺改判）：短帖
-    /// 仍全文内联不变；长帖（超 rowBodyCharacterLimit）
-    /// 改句界截断＋「展开全文」进详情——本函数口径随
-    /// 之改为「本帖在行内是否全文」，判定与截断点统
-    /// 一走 rowBodyPresentation，不许在视图侧另算
+    /// 列表行正文呈现判定：用户新口径「列表卡正文恒全文
+    /// 显示，截断机制退役」——不再按字符数截断或挂「展开
+    /// 全文」，完整正文直接在列表卡内联展示。
     public static func rowShowsFullBody(_ post: BridgeFeedPost) -> Bool {
-        !rowBodyPresentation(post.body).isTruncated
+        true
     }
 
-    /// 行内正文上限（字符数，§122 定版）：对尺 Muse
-    /// 动态帖正文约 80–150 字全文铺——本阈值只作安全
-    /// 网（源头长度由桥侧生成面收紧），约当两倍余量；
-    /// 超限才截，阈值内一字不动
-    public static let rowBodyCharacterLimit = 300
+    /// 历史兼容常量（已不再触发截断，保留符号免破坏调用方）
+    public static let rowBodyCharacterLimit = Int.max
 
-    /// 行内正文呈现：全文或截断稿（截断稿止于句界、
-    /// 视图在其后挂「展开全文」入口进详情看全文）
+    /// 行内正文呈现：恒为全文、不截断
     public struct RowBodyPresentation: Equatable, Sendable {
         public let text: String
         public let isTruncated: Bool
@@ -870,46 +860,11 @@ public enum FeedBoard {
         }
     }
 
-    /// 行内正文截断（§122）：全文 Character 计数（多
-    /// 字节/emoji 安全）≤上限即原样；超限时在上限内找
-    /// 最后一个完整句界（。！？及后随空白的 .!?；与
-    /// 段落换行）截断——句界须落在上限后半段才采用
-    /// （太靠前的句界截完近乎空行，不如硬截），无合
-    /// 格句界则硬截上限字数＋省略号。截点若落在未闭
-    /// 合的代码围栏（```）内，回退到围栏开始之前，
-    /// 防半截围栏把余下全文染成代码块
+    /// 行内正文呈现（截断退役）：原样返回完整正文，isTruncated 恒为 false
     public static func rowBodyPresentation(
         _ body: String
     ) -> RowBodyPresentation {
-        guard body.count > rowBodyCharacterLimit else {
-            return RowBodyPresentation(text: body, isTruncated: false)
-        }
-        let limit = rowBodyCharacterLimit
-        let head = String(body.prefix(limit))
-        // 句界以字符偏移计（全文同一索引空间，不混用
-        // 前缀串的下标）：合格句界截断、无则硬截
-        var cutOffset: Int?
-        if let boundary = lastSentenceBoundary(in: body, limit: limit),
-           boundary >= limit / 2 {
-            cutOffset = boundary
-        }
-        var kept = cutOffset.map { String(body.prefix($0)) } ?? head
-        // 围栏守卫：保留段内 ``` 奇数个＝截在围栏里
-        let fenceCount = kept.components(separatedBy: "```").count - 1
-        if fenceCount % 2 == 1,
-           let fenceStart = kept.range(of: "```", options: .backwards) {
-            kept = String(kept[..<fenceStart.lowerBound])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if kept.isEmpty {
-                kept = head
-            }
-        }
-        if cutOffset != nil {
-            return RowBodyPresentation(text: kept, isTruncated: true)
-        }
-        return RowBodyPresentation(
-            text: kept + "…", isTruncated: true
-        )
+        RowBodyPresentation(text: body, isTruncated: false)
     }
 
     /// 句界扫描：返回上限内最后一个句末的保留字符数

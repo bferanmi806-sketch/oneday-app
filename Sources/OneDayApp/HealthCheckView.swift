@@ -28,6 +28,11 @@ struct HealthCheckView: View {
     @State private var pruningCheckpoints = false
     @State private var showPruneConfirm = false
     @State private var opsFeedback: String?
+    @State private var runningOpsAction: String?
+    @State private var opsDiagnosticOutput: String?
+    @State private var opsShareURL: String?
+    @State private var importArchivePath = ""
+    @State private var showImportAlert = false
 
     private var heroTone: SettingsStatusTone {
         if store.isRunning { return .neutral }
@@ -56,7 +61,7 @@ struct HealthCheckView: View {
             SettingsHeroCard(
                 symbol: "stethoscope",
                 tint: .mint,
-                title: "体检与存档",
+                title: "体检",
                 subtitle: "配置、安全和备份。",
                 statusText: heroStatusText,
                 statusTone: heroTone
@@ -68,12 +73,13 @@ struct HealthCheckView: View {
             identitySection
             archiveSection
             checkpointsSection
+            advancedOpsSection
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("体检与存档")
+        .navigationTitle("体检")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await archiveStore.loadCheckpointsIfNeeded(
@@ -1010,6 +1016,132 @@ struct HealthCheckView: View {
             await archiveStore.loadCheckpoints(appState: appState)
         } catch {
             opsFeedback = "清理失败：\(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - 原生高级运维与排障（prompt-size / dump / debug-share / config-migrate / import）
+
+    private var advancedOpsSection: some View {
+        Section {
+            opsActionRow(id: "prompt-size", symbol: "text.magnifyingglass", title: "分析系统提示词体积") {
+                try await appState.performAdmin { client, config in
+                    try await client.opsPromptSize(config: config)
+                }
+            }
+            opsActionRow(id: "dump", symbol: "doc.zipper", title: "生成排障导出包 (Dump)") {
+                try await appState.performAdmin { client, config in
+                    try await client.opsDump(config: config)
+                }
+            }
+            opsActionRow(id: "debug-share", symbol: "square.and.arrow.up", title: "生成脱敏排障分享链接") {
+                try await appState.performAdmin { client, config in
+                    try await client.opsDebugShare(config: config)
+                }
+            }
+            opsActionRow(id: "config-migrate", symbol: "arrow.triangle.2.circlepath", title: "执行配置自动迁移") {
+                try await appState.performAdmin { client, config in
+                    try await client.opsConfigMigrate(config: config)
+                }
+            }
+            Button {
+                showImportAlert = true
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    SettingsRowIcon(symbol: "tray.and.arrow.down")
+                    Text("从服务端存档路径恢复")
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
+                }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            }
+            .disabled(runningOpsAction != nil)
+            .alert("从存档恢复", isPresented: $showImportAlert) {
+                TextField("服务端 .zip 存档路径", text: $importArchivePath)
+                Button("取消", role: .cancel) {}
+                Button("开始恢复") {
+                    let target = importArchivePath.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !target.isEmpty else { return }
+                    Task {
+                        await runOpsTool(id: "import") {
+                            try await appState.performAdmin { client, config in
+                                try await client.opsImportArchive(config: config, archivePath: target)
+                            }
+                        }
+                    }
+                }
+            } message: {
+                Text("输入宿主机上的 Hermes 备份归档路径以执行恢复。")
+            }
+
+            if let opsShareURL, !opsShareURL.isEmpty {
+                SettingsValueRow(
+                    symbol: "link",
+                    tint: Palette.primary,
+                    title: "排障分享链接",
+                    value: opsShareURL,
+                    monospaced: true,
+                    copyable: true
+                )
+            }
+
+            if let opsDiagnosticOutput, !opsDiagnosticOutput.isEmpty {
+                Text(opsDiagnosticOutput)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Palette.inkSecondary)
+                    .textSelection(.enabled)
+                    .padding(.vertical, 4)
+            }
+        } header: {
+            sectionHeader("高级运维与排障")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(settingsRowInsets)
+    }
+
+    private func opsActionRow(
+        id: String,
+        symbol: String,
+        title: String,
+        work: @escaping () async throws -> OpsDiagnosticResult
+    ) -> some View {
+        Button {
+            Task { await runOpsTool(id: id, work: work) }
+        } label: {
+            HStack(spacing: OneDayMetrics.spacingS) {
+                if runningOpsAction == id {
+                    ProgressView().controlSize(.small)
+                        .frame(width: 28, height: 28)
+                } else {
+                    SettingsRowIcon(symbol: symbol)
+                }
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+            }
+            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+        }
+        .disabled(runningOpsAction != nil)
+    }
+
+    private func runOpsTool(
+        id: String,
+        work: () async throws -> OpsDiagnosticResult
+    ) async {
+        runningOpsAction = id
+        opsFeedback = nil
+        defer { runningOpsAction = nil }
+        do {
+            let res = try await work()
+            if let url = res.shareURL, !url.isEmpty { opsShareURL = url }
+            let detail = res.output ?? res.path ?? res.message ?? "操作已完成"
+            opsDiagnosticOutput = String(detail.prefix(1200))
+            opsFeedback = res.message ?? "已完成"
+            Haptics.success()
+        } catch {
+            opsFeedback = "操作失败：\(error.localizedDescription)"
+            Haptics.error()
         }
     }
 

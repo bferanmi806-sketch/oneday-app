@@ -22,6 +22,7 @@ final class DeviceChangeWatcher: NSObject,
 {
     var onChange: ((DeviceSyncDataset) -> Void)?
     private var tokens: [NSObjectProtocol] = []
+    private var photosObserverRegistered = false
 
     override init() {
         super.init()
@@ -40,6 +41,19 @@ final class DeviceChangeWatcher: NSObject,
         ) { [weak self] _ in
             self?.onChange?(.contacts)
         })
+        // 大厂标准（Apple HIG Just-In-Time）：
+        // PHPhotoLibrary.shared().register(_:) 在未授权(.notDetermined)时
+        // 会直接拉起系统相册弹窗，绝不可在 App 启动 init() 中无条件调用。
+        // 仅在用户已授权(.authorized / .limited)后才注册变更观察者。
+        registerPhotosObserverIfAuthorized()
+    }
+
+    /// 仅在相册权限已授权时补注册系统相册变更监听（幂等、线程安全）
+    func registerPhotosObserverIfAuthorized() {
+        guard !photosObserverRegistered else { return }
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard status == .authorized || status == .limited else { return }
+        photosObserverRegistered = true
         PHPhotoLibrary.shared().register(self)
     }
 
@@ -47,7 +61,9 @@ final class DeviceChangeWatcher: NSObject,
         for token in tokens {
             NotificationCenter.default.removeObserver(token)
         }
-        PHPhotoLibrary.shared().unregisterChangeObserver(self)
+        if photosObserverRegistered {
+            PHPhotoLibrary.shared().unregisterChangeObserver(self)
+        }
     }
 
     func photoLibraryDidChange(_ changeInstance: PHChange) {

@@ -114,23 +114,7 @@ final class ConnectionSelfCheckStore {
         ))
     }
 
-    /// 反应探针：取最近一条会话作探针目标（判据在
-    /// Core：405/200/message_not_found 的 404 都是在
-    /// 位实证）；没会话或取会话失败回 nil——该行显
-    /// 「暂无会话可探」，不假探
-    private nonisolated static func probeReactions(
-        client: HermesClientProtocol, config: ServerConfig,
-        apiKey: String
-    ) async -> SelfCheckFetch<RouteProbeResult>? {
-        guard let page = try? await client.serverSessions(
-            config: config, limit: 1
-        ), let session = page.sessions.first else { return nil }
-        let probe = await client.routeProbe(
-            config: config, apiKey: apiKey,
-            path: "/v1/reactions/\(session.id)/1"
-        )
-        return probe.map { .success($0) } ?? .failure(.unreachable)
-    }
+    /// 纯原生 Hermes 模式下已停用旧伴生 `/v1/reactions/*` 路由探针
 
     /// 取数一口：成败收成 SelfCheckFetch，失败按
     /// HermesError 分型（与呈现层共用同一口径）

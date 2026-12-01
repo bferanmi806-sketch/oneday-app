@@ -14,6 +14,8 @@ struct GatewayView: View {
     @State private var pendingAction: String?
     @State private var notice: String?
     @State private var isActing = false
+    @State private var migratePlan: GatewayMigratePlan?
+    @State private var checkingMigrate = false
 
     var body: some View {
         List {
@@ -24,7 +26,7 @@ struct GatewayView: View {
                 SettingsHeroCard(
                     symbol: "network",
                     tint: running ? Color(hex: 0x34C759) : Color(hex: 0xFF9500),
-                    title: "Hermes 网关",
+                    title: "网关",
                     subtitle: status.version.map { "服务端 v\($0) · \(status.platforms.count) 个接入平台" } ?? "管理宿主机网关生命周期与系统资源。",
                     statusText: stateWord(status),
                     statusTone: running ? .healthy : .warning
@@ -44,7 +46,7 @@ struct GatewayView: View {
 
                 Section {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsGradientBadge(symbol: "network", tint: running ? Color(hex: 0x34C759) : Color(hex: 0xFF9500), size: 30)
+                        SettingsRowIcon(symbol: "network")
                         Text("运行状态")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
@@ -112,7 +114,7 @@ struct GatewayView: View {
                         pendingAction = "restart"
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsGradientBadge(symbol: "arrow.clockwise", tint: Color(hex: 0x007AFF), size: 30)
+                            SettingsRowIcon(symbol: "arrow.clockwise")
                             Text("重启网关")
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
@@ -132,10 +134,9 @@ struct GatewayView: View {
                         }
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsGradientBadge(
-                                symbol: running ? "stop.fill" : "play.fill",
-                                tint: running ? Palette.danger : Color(hex: 0x34C759),
-                                size: 30
+                            SettingsRowIcon(
+                                symbol: running ? "stop.circle" : "play.circle",
+                                color: running ? Palette.danger : nil
                             )
                             Text(running ? "停止网关" : "启动网关")
                                 .font(.rowTitleL)
@@ -146,6 +147,55 @@ struct GatewayView: View {
                         .frame(minHeight: 54)
                     }
                     .disabled(isActing)
+
+                    Button {
+                        Haptics.selection()
+                        Task { await performDrain() }
+                    } label: {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsRowIcon(symbol: "hourglass")
+                            Text("优雅排空任务 (Drain)")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                            if isActing { ProgressView().controlSize(.small) }
+                        }
+                        .frame(minHeight: 54)
+                    }
+                    .disabled(isActing)
+
+                    Button {
+                        Haptics.selection()
+                        Task { await checkMigratePlan() }
+                    } label: {
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsRowIcon(symbol: "arrow.triangle.2.circlepath")
+                            Text("检查网关配置迁移计划")
+                                .font(.rowTitleL)
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                            if checkingMigrate { ProgressView().controlSize(.small) }
+                        }
+                        .frame(minHeight: 54)
+                    }
+                    .disabled(checkingMigrate || isActing)
+
+                    if let plan = migratePlan {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(plan.summary)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSecondary)
+                            if plan.needed {
+                                Button("立即执行网关迁移") {
+                                    Task { await runGatewayMigrate() }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.primary)
+                                .disabled(isActing)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
                 } header: {
                     SettingsSectionHeader("控制")
                 } footer: {
@@ -178,7 +228,7 @@ struct GatewayView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("网关状态")
+        .navigationTitle("网关")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
@@ -400,6 +450,51 @@ struct GatewayView: View {
             await load()
         } catch {
             notice = (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+            Haptics.error()
+        }
+    }
+
+    private func performDrain() async {
+        isActing = true
+        defer { isActing = false }
+        do {
+            let res = try await appState.performAdmin { client, config in
+                try await client.gatewayDrain(config: config)
+            }
+            notice = res.message ?? "已发送优雅排空指令，等待活跃任务完成后停止接收新任务。"
+            Haptics.success()
+            await load()
+        } catch {
+            notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
+            Haptics.error()
+        }
+    }
+
+    private func checkMigratePlan() async {
+        checkingMigrate = true
+        defer { checkingMigrate = false }
+        do {
+            migratePlan = try await appState.performAdmin { client, config in
+                try await client.gatewayMigratePlan(config: config)
+            }
+        } catch {
+            notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
+        }
+    }
+
+    private func runGatewayMigrate() async {
+        isActing = true
+        defer { isActing = false }
+        do {
+            let res = try await appState.performAdmin { client, config in
+                try await client.gatewayMigrate(config: config)
+            }
+            notice = res.message ?? "网关配置迁移已完成。"
+            migratePlan = nil
+            Haptics.success()
+            await load()
+        } catch {
+            notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
             Haptics.error()
         }
     }

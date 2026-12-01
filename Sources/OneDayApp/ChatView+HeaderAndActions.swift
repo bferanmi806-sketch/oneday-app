@@ -211,30 +211,43 @@ extension ChatView {
         .padding(.vertical, OneDayMetrics.spacingS)
     }
 
-    /// 左钮：汉堡（开抽屉）
+    /// 左钮：汉堡（开抽屉；有后台未读回复时右上角挂克制主题蓝点）
     var drawerButton: some View {
         Button {
             appState.router.drawerPresented = true
         } label: {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(
-                    size: HeaderButtonSpec.glyphPointSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(Palette.ink)
-                .frame(
-                    width: HeaderButtonSpec.diameter,
-                    height: HeaderButtonSpec.diameter
-                )
-                .glassEffect(.regular, in: Circle())
-                .frame(
-                    width: OneDayMetrics.minTapTarget,
-                    height: OneDayMetrics.minTapTarget
-                )
-                .contentShape(Rectangle())
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(
+                        size: HeaderButtonSpec.glyphPointSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(Palette.ink)
+                    .frame(
+                        width: HeaderButtonSpec.diameter,
+                        height: HeaderButtonSpec.diameter
+                    )
+                    .glassEffect(.regular, in: Circle())
+                if appState.hasUnreadSideChats {
+                    Circle()
+                        .fill(Palette.primary)
+                        .frame(width: 8, height: 8)
+                        .overlay {
+                            Circle()
+                                .stroke(Palette.surface, lineWidth: 1.5)
+                        }
+                        .offset(x: -1, y: 1)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(
+                width: OneDayMetrics.minTapTarget,
+                height: OneDayMetrics.minTapTarget
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.odPressable)
-        .accessibilityLabel("会话列表")
+        .accessibilityLabel(appState.hasUnreadSideChats ? "会话列表，有未读回复" : "会话列表")
         .accessibilityIdentifier("drawer.open")
     }
 
@@ -322,11 +335,13 @@ extension ChatView {
         let activity = inFlight
             ? (appState.capsuleActivityPhrase ?? assistantActivityStatus)
             : nil
+        let thinkingStart = (inFlight && activity == "思考中") ? reasoningStartedAt : nil
         return HubIdentityCapsule(
             displayName: appState.agentDisplayName,
             avatar: appState.agentAvatarImage,
             characterPresetID: appState.agentCharacterPresetID,
             liveActivityPhrase: activity,
+            thinkingStartedAt: thinkingStart,
             onOpenHub: { presentHub() },
             onFindInConversation: { findController.open() },
             onForkSession: currentThread?.serverSessionID != nil

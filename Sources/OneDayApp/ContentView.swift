@@ -407,8 +407,29 @@ struct ContentView: View {
         }
     }
 
+    private var tabSelectionBinding: Binding<MainTab> {
+        Binding(
+            get: { selection },
+            set: { newTab in
+                if newTab == selection {
+                    let target: AppState.TabRetapTarget
+                    switch newTab {
+                    case .chat: target = .chat
+                    case .feed: target = .feed
+                    case .ideas: target = .ideas
+                    case .goals: target = .goals
+                    case .files: target = .files
+                    }
+                    appState.triggerTabRetap(target)
+                } else {
+                    selection = newTab
+                }
+            }
+        )
+    }
+
     private var tabView: some View {
-        TabView(selection: $selection) {
+        TabView(selection: tabSelectionBinding) {
             // 0.32.0（2A/案甲＋）：.tint(.primary) 从 TabView
             // 根收进各格内容根——底栏条目由宿主以 TabView
             // 本层环境构建（0.4.3 变体锁同理），根 tint 会

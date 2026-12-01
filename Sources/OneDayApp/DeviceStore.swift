@@ -9,6 +9,13 @@ import OneDayCore
 enum DevicePreferences {
     private static let deviceIDKey = "device.session.deviceId"
 
+    /// 用户是否曾在 App 内显式拨动过该数据源的开关
+    static func hasExplicitAgentCallPreference(_ source: DeviceSourceID) -> Bool {
+        UserDefaults.standard.object(
+            forKey: "device.agentCall.\(source.rawValue)"
+        ) != nil
+    }
+
     static func agentCallEnabled(_ source: DeviceSourceID) -> Bool {
         UserDefaults.standard.bool(
             forKey: "device.agentCall.\(source.rawValue)"
@@ -224,6 +231,15 @@ final class DeviceSessionController {
                 )
                 changed = true
             }
+        }
+        // 定位权限对齐：只要用户在系统里已授权定位，且未在 App 内显式关闭过开关，
+        // 自动同步开启允许调用，消除「系统已给定位权限但 AI 仍不知道位置」的双重静默拦截。
+        if (fresh[.location]?.isUsable ?? false),
+           !DevicePreferences.hasExplicitAgentCallPreference(.location),
+           agentCallEnabled[.location] != true {
+            agentCallEnabled[.location] = true
+            DevicePreferences.setAgentCallEnabled(.location, true)
+            changed = true
         }
         if changed, machine.isOnline { beginRegister() }
     }

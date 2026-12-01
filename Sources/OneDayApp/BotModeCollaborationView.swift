@@ -40,7 +40,7 @@ struct BotModeCollaborationView: View {
             SettingsHeroCard(
                 symbol: "person.3.sequence.fill",
                 tint: Palette.tintLavenderInk,
-                title: "Bot Mode 多体协作",
+                title: "多体协作",
                 subtitle: "跨实例协作的房间授权。",
                 statusText: activeGrantToken.isEmpty ? "待签发" : "已持有票据",
                 statusTone: activeGrantToken.isEmpty ? .neutral : .healthy
@@ -184,7 +184,7 @@ struct BotModeCollaborationView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: selectedBotNames)
-        .navigationTitle("Bot Mode 多体协作")
+        .navigationTitle("多体协作")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadRosterProfiles() }
     }

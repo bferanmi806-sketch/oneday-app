@@ -23,7 +23,7 @@ struct CustomEndpointsAndPoolView: View {
             SettingsHeroCard(
                 symbol: "point.3.connected.trianglepath.dotted",
                 tint: Palette.tintSkyInk,
-                title: "自定义模型端点与凭据池",
+                title: "端点",
                 subtitle: "自建接口和多把密钥。",
                 statusText: selectedSegment == 0 ? "\(endpoints.count) 个端点" : "\(totalPoolKeys) 把密钥",
                 statusTone: .healthy
@@ -58,7 +58,7 @@ struct CustomEndpointsAndPoolView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("端点与凭据池")
+        .navigationTitle("端点")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

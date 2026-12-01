@@ -174,18 +174,16 @@ public struct GoalQuote: Equatable, Sendable {
     }
 
     /// 发往智能体的上下文正文：分类事实＋访谈约定＋
-    /// 落桥约定（分类带 rawValue、经 goals_create 建、
-    /// 门面强制 source=chat）。这是给智能体的事实陈
-    /// 述、不是用户口吻的代笔（与 IdeaQuote 块头同纪
-    /// 律：只作标识、不带第一人称）
+    /// 单一真源落盘约定（对齐原生 Hermes 看板插件或工作区 `goals/INDEX.md`，
+    /// 彻底移除已废弃的 `goals_create` 工具调用）
     public func contextBody(
         locale: Locale = AppLocale.uiLocale
     ) -> String {
         L10n.format(
-            "我想定一个「%@」方面的目标（分类：%@）。请在对话里陪我把这个目标聊定：想达成什么、怎么衡量、拆成哪些里程碑。聊定之后，请用 goals_create 把它建起来：category 用 %@，标题和备注按我们聊定的内容填。",
+            "我想定一个「%@」方面的目标（分类：%@）。请在对话里陪我把这个目标聊定：想达成什么、怎么衡量、本周最小行动是什么。聊定之后，如果当前环境已开启看板插件请直接建为看板任务，否则请同步写入工作区 goals/INDEX.md 表格中（所属领域填「%@」）。",
             locale: locale,
             category.title(locale: locale), category.rawValue,
-            category.rawValue
+            category.title(locale: locale)
         )
     }
 

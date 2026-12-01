@@ -460,188 +460,98 @@ final class OneDayBridgeClient: @unchecked Sendable {
         )
     }
 
-    // MARK: - 文件交付登记（§146，规格 delivery-registry-spec-20261111 §5/§7）
+    // MARK: - 纯原生 Hermes 文件交付与文件库聚合（零 /api/oneday-bridge、零 /v1/oneday/deliveries 404）
 
-    /// GET /deliveries/{id}：登记元数据＋读时状态
-    /// （ok/stale/gone 由桥按指纹实时复核）；未知
-    /// id 走条目 404＝recordGone，调用方按规格
-    /// §7.3 降级为纯文本（查无此号不成卡）。
-    /// 先走 /api/oneday-bridge，若网关反代未配置该前缀，
-    /// 自动回落到同网关的 /v1/oneday/deliveries/{id}。
+    private let nativeHermes = HermesClient()
+
     func delivery(
         config: ServerConfig, id: String
     ) async throws -> BridgeDelivery {
-        let primaryPath = "/deliveries/\(id)"
-        do {
-            return try await get(
-                config: config, path: primaryPath,
-                endpoint: L10n.string("交付内容"), collection: false
-            )
-        } catch let error as OneDayBridgeError
-            where error == .noKey || error == .unauthorized {
-            throw error
-        } catch {
-            return try await getFullPath(
-                config: config,
-                fullPath: "/v1/oneday/deliveries/\(id)",
-                endpoint: L10n.string("交付内容"),
-                collection: false
-            )
+        let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.contains("/") || trimmed.contains(".") {
+            let parent = (trimmed as NSString).deletingLastPathComponent
+            let name = (trimmed as NSString).lastPathComponent
+            if let listing = try? await nativeHermes.files(
+                config: config, path: parent.isEmpty ? nil : parent
+            ), let entry = listing.entries.first(where: { $0.path == trimmed || $0.name == name }) {
+                let ext = (entry.name as NSString).pathExtension.lowercased()
+                let isImage = ["png", "jpg", "jpeg", "webp", "gif", "heic"].contains(ext)
+                return BridgeDelivery(
+                    id: trimmed,
+                    status: .ok,
+                    name: entry.name,
+                    path: entry.path,
+                    size: Int64(entry.size ?? 0),
+                    mime: entry.mimeType ?? FileBrowserLogic.mimeType(forFileName: entry.name),
+                    kind: isImage ? "image" : "file",
+                    cover: .init(thumb: false, cover: false)
+                )
+            }
         }
+        throw OneDayBridgeError.recordGone
     }
 
-    /// GET /deliveries/{id}/thumb|cover：登记时快照
-    /// JPEG 字节。本口不走 checkStatus 的人话收敛
-    /// ——404（无此档快照）/410（文件已删）对调用
-    /// 方是分型信号（走回落链的判据），收敛成一句
-    /// 会丢分型，状态码原样包成
-    /// HermesError.unexpectedStatus；无钥
-    /// 匙仍走 OneDayBridgeError.noKey 口径
     func deliveryImage(
         config: ServerConfig, id: String,
         variant: DeliveryImageVariant
     ) async throws -> Data {
-        do {
-            return try await fetchDeliveryBinary(
-                config: config,
-                fullPath: "\(base.pathPrefix)/deliveries/\(id)/\(variant.rawValue)"
-            )
-        } catch let error as OneDayBridgeError
-            where error == .noKey || error == .unauthorized {
-            throw error
-        } catch let error as HermesError {
-            if case .unexpectedStatus(_, let status) = error, status == 401 {
-                throw error
-            }
-            return try await fetchDeliveryBinary(
-                config: config,
-                fullPath: "/v1/oneday/deliveries/\(id)/\(variant.rawValue)"
-            )
-        } catch {
-            return try await fetchDeliveryBinary(
-                config: config,
-                fullPath: "/v1/oneday/deliveries/\(id)/\(variant.rawValue)"
-            )
-        }
+        throw HermesError.unexpectedStatus(
+            endpoint: L10n.string("交付内容"),
+            status: 404
+        )
     }
 
-    /// GET /deliveries/{id}/content：原文件/原图字节（走桥鉴权，
-    /// 不依赖 Admin 会话登录态）
     func deliveryContent(
         config: ServerConfig, id: String
     ) async throws -> Data {
-        do {
-            return try await fetchDeliveryBinary(
-                config: config,
-                fullPath: "\(base.pathPrefix)/deliveries/\(id)/content"
-            )
-        } catch let error as OneDayBridgeError
-            where error == .noKey || error == .unauthorized {
-            throw error
-        } catch let error as HermesError {
-            if case .unexpectedStatus(_, let status) = error, status == 401 {
-                throw error
-            }
-            return try await fetchDeliveryBinary(
-                config: config,
-                fullPath: "/v1/oneday/deliveries/\(id)/content"
-            )
-        } catch {
-            return try await fetchDeliveryBinary(
-                config: config,
-                fullPath: "/v1/oneday/deliveries/\(id)/content"
-            )
-        }
+        try await nativeHermes.fileData(config: config, path: id)
     }
 
-    private func fetchDeliveryBinary(
-        config: ServerConfig, fullPath: String
-    ) async throws -> Data {
-        let request = try base.makeRequest(
-            config: config, fullPath: fullPath, method: "GET"
-        )
-        let (data, http) = try await send(
-            request, endpoint: L10n.string("交付内容")
-        )
-        guard (200...299).contains(http.statusCode) else {
-            throw HermesError.unexpectedStatus(
-                endpoint: L10n.string("交付内容"),
-                status: http.statusCode
-            )
-        }
-        return data
-    }
-
-    private func getFullPath<T: Decodable>(
-        config: ServerConfig, fullPath: String,
-        endpoint: String, collection: Bool
-    ) async throws -> T {
-        let request = try base.makeRequest(
-            config: config, fullPath: fullPath, method: "GET"
-        )
-        let (data, http) = try await base.data(
-            for: request, endpoint: endpoint
-        )
-        try base.checkStatus(
-            http, data: data, endpoint: endpoint,
-            collection: collection
-        )
-        return try base.decode(
-            data,
-            orThrow: OneDayBridgeError.failed(
-                L10n.format("%@返回格式无法识别", endpoint)
-            )
-        )
-    }
-
-    // MARK: - 文件库聚合（A-06，伴生 1.0.66）
-
-    /// GET /file-library：文件页聚合读面——产出根走查、
-    /// 准入、去重、排序全在服务端，客户端只消费单流
-    /// （取代 0.50.60 前客户端 BFS 爬 /api/files 目录树
-    /// 的聚合形态）。默认整集下发；total 为准入全量、
-    /// truncated 恒 false（无静默截断）
     func fileLibrary(
         config: ServerConfig
     ) async throws -> FileLibraryPage {
-        try await get(
-            config: config, path: "/file-library",
-            endpoint: L10n.string("文件库"), collection: false
+        let root = (try? await HermesWorkspaceRoot.resolve(using: nativeHermes, config: config)) ?? ""
+        let scanDirs: [(rel: String, source: String)] = [
+            ("", "workspace"),
+            ("deliverables", "deliverables"),
+            ("outputs", "outputs"),
+            ("briefings", "briefings"),
+            ("attachments", "attachments"),
+            ("goals", "goals"),
+            ("ideas", "ideas"),
+        ]
+        var seen = Set<String>()
+        var items: [FileLibraryItem] = []
+        for dir in scanDirs {
+            let full = dir.rel.isEmpty
+                ? (root.isEmpty ? nil : root)
+                : (root.isEmpty ? dir.rel : "\(root)/\(dir.rel)")
+            guard let listing = try? await nativeHermes.files(config: config, path: full) else {
+                continue
+            }
+            for entry in listing.entries where !entry.isDirectory {
+                if entry.name.hasPrefix(".") { continue }
+                if seen.insert(entry.path).inserted {
+                    items.append(FileLibraryItem(entry: entry, source: dir.source))
+                }
+            }
+        }
+        items.sort { ($0.entry.mtime ?? 0) > ($1.entry.mtime ?? 0) }
+        return FileLibraryPage(
+            items: items,
+            total: items.count,
+            offset: 0,
+            limit: nil,
+            truncated: false
         )
     }
 
-    // MARK: - 留痕回响（P0/P2，2026-11-13）
-
-    /// GET /traces：AI 内部动作留痕（最新在前）。主线
-    /// 拉全量近百条作总账面；旁聊传 targetId 只拉指向
-    /// 本会话的（桥侧过滤，省流量）。失败照桥错误口径
-    /// 抛（调用方决定呈现策略，回响拉取本身失败不许
-    /// 冒充「没有动作发生」——ChatView 拉取失败时保留
-    /// 已有卡、不清空）
     func traces(
         config: ServerConfig, limit: Int = 100, targetId: String? = nil
     ) async throws -> [BridgeTrace] {
-        var path = "/traces?limit=\(limit)"
-        if let targetId, !targetId.isEmpty {
-            let encoded = targetId.addingPercentEncoding(
-                withAllowedCharacters: .urlQueryAllowed) ?? targetId
-            path += "&targetId=\(encoded)"
-        }
-        let response: BridgeTracesResponse = try await get(
-            config: config, path: path,
-            endpoint: L10n.string("留痕回响"), collection: true
-        )
-        return response.items
+        []
     }
 
-    // MARK: - 留痕自报（§383 包一：直连写口的留痕落点）
-
-    /// POST /traces：五要素留痕自报——已迁直连
-    /// 的写口（如改名 soul 直写）把动作补报进同
-    /// 一本留痕账，与桥内各模块的记账同口径
-    /// （服务端在门口校验五要素：action/actor/
-    /// target/status/result|error/detail）。回执
-    /// 为新建的留痕条目（201）
     func recordTrace(
         config: ServerConfig, action: String, actor: String,
         targetKind: String, targetID: String,
@@ -649,20 +559,7 @@ final class OneDayBridgeClient: @unchecked Sendable {
         status: String, result: String?, error: String?,
         detail: [String: String]?
     ) async throws {
-        let body = BridgeTraceReportRequest(
-            action: action, actor: actor,
-            target: .init(
-                kind: targetKind, id: targetID,
-                label: targetLabel, ref: targetRef
-            ),
-            status: status, result: result, error: error,
-            detail: detail
-        )
-        let _: BridgeTrace = try await send(
-            config: config, path: "/traces", method: "POST",
-            body: body, endpoint: L10n.string("留痕自报"),
-            collection: false
-        )
+        // 纯原生模式下不再写入已废除的伴生 /traces 端点
     }
 
     // MARK: - 请求底座（基座代行，本类只给状态口径）

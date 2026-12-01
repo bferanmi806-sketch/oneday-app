@@ -30,7 +30,7 @@ struct ChatDiagnosticsView: View {
             SettingsHeroCard(
                 symbol: "doc.text.magnifyingglass",
                 tint: .indigo,
-                title: "聊天渲染诊断",
+                title: "诊断",
                 subtitle: "列表流畅度和本机诊断。"
             )
 
@@ -88,7 +88,7 @@ struct ChatDiagnosticsView: View {
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
-        .navigationTitle("聊天诊断")
+        .navigationTitle("诊断")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

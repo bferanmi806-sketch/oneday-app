@@ -16,6 +16,7 @@ struct VaultRequestCardView: View {
 
     private let initialBlock: MessageVaultRequest?
     private let requestID: String
+    private let onFulfilled: ((_ service: String, _ envKeys: [String]) -> Void)?
 
     @State private var resolvedBlock: MessageVaultRequest?
     @State private var phase: Phase
@@ -35,16 +36,24 @@ struct VaultRequestCardView: View {
         case gone
     }
 
-    init(block: MessageVaultRequest) {
+    init(
+        block: MessageVaultRequest,
+        onFulfilled: ((_ service: String, _ envKeys: [String]) -> Void)? = nil
+    ) {
         self.initialBlock = block
         self.requestID = block.requestID
+        self.onFulfilled = onFulfilled
         self._resolvedBlock = State(initialValue: block)
         self._phase = State(initialValue: Self.phaseFor(status: block.status))
     }
 
-    init(requestID: String) {
+    init(
+        requestID: String,
+        onFulfilled: ((_ service: String, _ envKeys: [String]) -> Void)? = nil
+    ) {
         self.initialBlock = nil
         self.requestID = requestID
+        self.onFulfilled = onFulfilled
         self._resolvedBlock = State(initialValue: nil)
         self._phase = State(initialValue: .loading)
     }
@@ -341,85 +350,107 @@ struct VaultRequestCardView: View {
         }
     }
 
-    private struct VaultStatusResponse: Decodable {
-        let id: String?
-        let requestID: String?
-        let service: String?
-        let domain: String?
-        let reason: String?
-        let fields: [String]?
-        let status: String?
+    /// 凭据提交成功通知（仅含环境变量名，绝不携带明文密码）
+    static let vaultFulfilledNotification = Notification.Name("OneDayVaultCredentialFulfilled")
 
-        enum CodingKeys: String, CodingKey {
-            case id, service, domain, reason, fields, status
-            case requestID = "request_id"
+    private static func fulfilledDefaultsKey(for id: String) -> String {
+        "native.vreq.fulfilled.\(id)"
+    }
+
+    private static func envPrefix(for request: MessageVaultRequest) -> String {
+        let raw = !request.service.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? request.service
+            : request.domain
+        let cleaned = raw
+            .uppercased()
+            .map { ($0.isLetter || $0.isNumber) ? $0 : Character("_") }
+        let collapsed = String(cleaned)
+            .split(separator: "_", omittingEmptySubsequences: true)
+            .joined(separator: "_")
+        return collapsed.isEmpty ? "ONEDAY_SECRET" : collapsed
+    }
+
+    private static func envKey(prefix: String, field: String) -> String {
+        let f = field
+            .uppercased()
+            .map { ($0.isLetter || $0.isNumber) ? $0 : Character("_") }
+        let cleanField = String(f)
+            .split(separator: "_", omittingEmptySubsequences: true)
+            .joined(separator: "_")
+        if cleanField.isEmpty { return prefix }
+        if prefix.hasSuffix("_\(cleanField)") || prefix == cleanField {
+            return prefix
         }
+        return "\(prefix)_\(cleanField)"
     }
 
-    private struct VaultFulfillBody: Encodable {
-        let decision: String
-        let values: [String: String]?
-        let username: String?
-    }
-
-    private struct VaultFulfillResponse: Decodable {
-        let credentialRef: String?
-        enum CodingKeys: String, CodingKey {
-            case credentialRef = "credential_ref"
-        }
-    }
-
+    /// 纯原生解析凭据请求：零 `/v1/vault/requests/*` 404 调用
     private func fetchRequestStatus() async {
-        guard let config = appState.config, let apiKey = appState.apiKey else {
-            phase = .gone
-            VaultRequestStatusStore.shared.record(id: requestID, .failed)
-            return
-        }
-        var req = URLRequest(url: config.endpoint("/v1/vault/requests/\(requestID)"))
-        req.httpMethod = "GET"
-        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        do {
-            let (data, http) = try await OneDayHTTPTransport.shared.performHTTP(req)
-            // 404＝号不存在（模型瞎写标记常见）；其余非 2xx 同 gone
-            guard (200...299).contains(http.statusCode) else {
-                phase = .gone
-                VaultRequestStatusStore.shared.record(
-                    id: requestID,
-                    http.statusCode == 404 ? .missing : .failed
-                )
-                return
-            }
-            let decoded = try JSONDecoder().decode(VaultStatusResponse.self, from: data)
-            let status = (decoded.status ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let effectiveStatus = status.isEmpty ? "pending" : status
-            let fields = decoded.fields?.isEmpty == false
-                ? (decoded.fields ?? ["username", "password"])
+        // 1. 优先解析纯原生自包含 JSON 标记 `[[vreq:{...}]]`
+        if let inline = VaultRequestMarker.parseInlinePayload(requestID) {
+            let effectiveID = inline.id ?? requestID
+            let fields = (inline.fields?.isEmpty == false)
+                ? inline.fields!
                 : ["username", "password"]
-            let service = (decoded.service ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
             let block = MessageVaultRequest(
-                requestID: decoded.requestID ?? decoded.id ?? requestID,
-                service: service.isEmpty ? "安全凭证" : service,
-                domain: decoded.domain ?? "",
-                reason: decoded.reason ?? "",
+                requestID: effectiveID,
+                service: inline.service.isEmpty ? "安全凭证" : inline.service,
+                domain: inline.domain ?? "",
+                reason: inline.reason ?? "",
                 fields: fields,
-                status: effectiveStatus
+                status: "pending"
             )
             resolvedBlock = block
-            phase = Self.phaseFor(status: effectiveStatus)
+            if let savedRef = UserDefaults.standard.string(
+                forKey: Self.fulfilledDefaultsKey(for: effectiveID)
+            ), !savedRef.isEmpty {
+                phase = .fulfilled(savedRef)
+            } else {
+                phase = .pending
+            }
             VaultRequestStatusStore.shared.record(id: requestID, .loaded(block))
-        } catch {
-            phase = .gone
-            VaultRequestStatusStore.shared.record(id: requestID, .failed)
+            return
         }
+
+        // 2. 兼容历史消息中的旧标记 `[[vreq:vreq_...]]`：本地状态回读或直接开放安全录入
+        if let savedRef = UserDefaults.standard.string(
+            forKey: Self.fulfilledDefaultsKey(for: requestID)
+        ), !savedRef.isEmpty {
+            let block = MessageVaultRequest(
+                requestID: requestID,
+                service: "安全凭证",
+                domain: "",
+                reason: "",
+                fields: ["username", "password"],
+                status: "fulfilled"
+            )
+            resolvedBlock = block
+            phase = .fulfilled(savedRef)
+            VaultRequestStatusStore.shared.record(id: requestID, .loaded(block))
+            return
+        }
+
+        let fallbackBlock = MessageVaultRequest(
+            requestID: requestID,
+            service: "安全凭证",
+            domain: "",
+            reason: "通过 Hermes 原生环境变量安全写入",
+            fields: ["username", "password"],
+            status: "pending"
+        )
+        resolvedBlock = fallbackBlock
+        phase = .pending
+        VaultRequestStatusStore.shared.record(id: requestID, .loaded(fallbackBlock))
     }
 
+    /// 纯原生提交：直接写入 Hermes 原生 `PUT /api/env`（~/.hermes/.env），可选镜像至 iOS Keychain，
+    /// 立刻清空内存明文，绝不把任何明文密码写入聊天记录。
     private func submit(request: MessageVaultRequest, decision: String) async {
         guard decision != "fulfill" || canFulfill(request) else {
             errorMessage = "请填写完整凭证。"
             return
         }
-        guard let config = appState.config, let apiKey = appState.apiKey else {
+        guard appState.config != nil else {
             errorMessage = "当前未连接到 Hermes 服务器。"
             return
         }
@@ -427,43 +458,59 @@ struct VaultRequestCardView: View {
         errorMessage = nil
         defer { isSubmitting = false }
 
-        var req = URLRequest(url: config.endpoint("/v1/vault/requests/\(request.requestID)/fulfill"))
-        req.httpMethod = "POST"
-        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if decision != "fulfill" {
+            fieldValues = [:]
+            revealedFields = []
+            phase = .rejected
+            return
+        }
 
         let trimmedValues = fieldValues.mapValues {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let body = VaultFulfillBody(
-            decision: decision,
-            values: decision == "fulfill" ? trimmedValues : nil,
-            username: decision == "fulfill"
-                ? (trimmedValues["username"]
-                    ?? trimmedValues["email"]
-                    ?? trimmedValues["account"]
-                    ?? trimmedValues["user"])
-                : nil
-        )
+        let inlinePrefix = VaultRequestMarker.parseInlinePayload(requestID)?.envPrefix?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = (inlinePrefix?.isEmpty == false)
+            ? inlinePrefix!.uppercased()
+            : Self.envPrefix(for: request)
 
+        var writtenKeys: [String] = []
         do {
-            req.httpBody = try JSONEncoder().encode(body)
-            let (data, http) = try await OneDayHTTPTransport.shared.performHTTP(req)
-            guard (200...299).contains(http.statusCode) else {
-                errorMessage = "提交失败，请检查网络或确认请求尚未过期。"
-                return
+            for field in request.fields {
+                guard let val = trimmedValues[field], !val.isEmpty else { continue }
+                let envKey = Self.envKey(prefix: prefix, field: field)
+                try await appState.performAdmin { client, config in
+                    try await client.setEnvVar(config: config, key: envKey, value: val)
+                }
+                if saveToVault {
+                    KeychainStore.save(val, account: "vault.\(envKey)")
+                }
+                writtenKeys.append(envKey)
             }
+            // 立刻清空内存明文
             fieldValues = [:]
             revealedFields = []
-            if decision == "fulfill" {
-                let decoded = try? JSONDecoder().decode(VaultFulfillResponse.self, from: data)
-                phase = .fulfilled(decoded?.credentialRef ?? "")
-                Haptics.success()
-            } else {
-                phase = .rejected
+            let ref = writtenKeys.joined(separator: ", ")
+            UserDefaults.standard.set(
+                ref, forKey: Self.fulfilledDefaultsKey(for: request.requestID)
+            )
+            phase = .fulfilled(ref)
+            Haptics.success()
+            NotificationCenter.default.post(
+                name: Self.vaultFulfilledNotification,
+                object: nil,
+                userInfo: [
+                    "requestID": request.requestID,
+                    "service": request.service,
+                    "envKeys": writtenKeys,
+                ]
+            )
+            if !writtenKeys.isEmpty {
+                onFulfilled?(request.service, writtenKeys)
             }
         } catch {
-            errorMessage = "提交没能发出，请稍后重试。"
+            errorMessage = (error as? HermesError)?.userMessage
+                ?? "写入 Hermes 环境变量失败，请检查网络连接后重试。"
         }
     }
 }

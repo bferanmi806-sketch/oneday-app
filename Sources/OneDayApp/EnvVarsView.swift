@@ -26,7 +26,7 @@ struct EnvVarsView: View {
             SettingsHeroCard(
                 symbol: "key.fill",
                 tint: Color(hex: 0xFF9F0A),
-                title: "安全凭证库",
+                title: "凭证库",
                 subtitle: "密钥只放在你的服务器上。",
                 statusText: entries.isEmpty ? nil : "已配置 \(setCount) 项",
                 statusTone: setCount > 0 ? .healthy : .neutral
@@ -97,7 +97,7 @@ struct EnvVarsView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
         .searchable(text: $searchText, prompt: Text("搜索凭证或密钥"))
-        .navigationTitle("安全凭证库")
+        .navigationTitle("凭证库")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -132,11 +132,7 @@ struct EnvVarsView: View {
 
     private func entryRow(_ entry: EnvVarEntry) -> some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsGradientBadge(
-                symbol: entry.isSet ? "key.fill" : "key",
-                tint: entry.isSet ? Color(hex: 0x34C759) : Color(hex: 0x8E8E93),
-                size: 30
-            )
+            SettingsRowIcon(symbol: "key")
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.key)
                     .font(.system(.callout, design: .monospaced).weight(.medium))

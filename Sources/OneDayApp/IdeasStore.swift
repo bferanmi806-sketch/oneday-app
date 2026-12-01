@@ -464,35 +464,29 @@ final class IdeasStore {
             notes[idea.id] = L10n.string("这个点子已经落地了。")
             return
         }
-        guard let config = appState.config else {
+        guard appState.config != nil else {
             notes[idea.id] = L10n.string("尚未连接服务器。")
             return
         }
         actingIDs.insert(idea.id)
         notes.removeValue(forKey: idea.id)
         defer { actingIDs.remove(idea.id) }
+        // 统一收口至 sharedGoalsStore（自动遵循看板真源或 Markdown 真源，并联动刷新面板）
+        let goalsStore = appState.sharedGoalsStore()
+        await goalsStore.loadIfNeeded(appState: appState)
+        let createdOK = await goalsStore.create(
+            appState: appState,
+            title: idea.title,
+            note: idea.detail,
+            category: GoalCategory.from(idea.category)
+        )
+        guard createdOK else {
+            notes[idea.id] = goalsStore.createError
+                ?? L10n.string("立为目标失败，请稍后再试。")
+            return
+        }
+        goals = goalsStore.goals
         do {
-            let created = try await client.createGoal(
-                config: config,
-                request: BridgeGoalCreateRequest.make(
-                    title: idea.title,
-                    note: idea.detail,
-                    category: GoalCategory.from(idea.category)
-                )
-            )
-            // 回读判据一：目标已在列表（服务端真源）
-            if let fetched = try? await client.goals(
-                config: config
-            ) {
-                goals = fetched
-            }
-            guard goals.contains(where: { $0.id == created.id })
-            else {
-                notes[idea.id] = L10n.string(
-                    "目标已提交，但回读列表里还没确认到，请刷新核对。"
-                )
-                return
-            }
             try await markAdopted(appState: appState, idea: idea)
         } catch is IdeaAdoptionUnconfirmed {
             // notes 已在回写段就地落字，不覆写
