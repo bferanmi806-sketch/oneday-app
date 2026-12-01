@@ -119,14 +119,18 @@ struct LedgerDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if chrome == .bottomSheet {
+                // 关闭钮走系统原生式 Button(role: .close)
+                // （2026-12-02 重影修复）：iOS 26 工具栏条目
+                // 由系统自动赋一层 Liquid Glass，旧写法再
+                // 手动叠 .buttonStyle(.glass)＋图标 36 帧，
+                // 两层玻璃错位成双圆重影（用户真机截图）；
+                // role 式由系统单层呈现 xmark 玻璃圆钮、
+                // 图标与尺寸都不自备，action 里保留显式
+                // dismiss() 与旧行为同路
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
+                    Button(role: .close) {
                         dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .frame(width: 36, height: 36)
                     }
-                    .buttonStyle(.glass)
                     .accessibilityLabel("关闭")
                 }
             }
