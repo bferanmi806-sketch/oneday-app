@@ -449,9 +449,63 @@ struct GatewayView: View {
             try? await Task.sleep(for: .seconds(3))
             await load()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+            // 回执不明（超时/瞬断/5xx）不许只凭本地
+            // 结果报失败：指令可能已执行、网关其实
+            // 正在重启——回读一次真实状态再定性
+            // （审计 9b）
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await reconcileGatewayAction(action, originalError: error)
+            } else {
+                notice = (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+                Haptics.error()
+            }
+        }
+    }
+
+    /// 回读网关真实状态（对账专用轻读，与 load()
+    /// 同一状态口；读不到返回 nil＝未确认）
+    private func readGatewayStatus() async -> ServerStatus? {
+        guard let config = appState.config else { return nil }
+        return try? await appState.client.status(config: config)
+    }
+
+    /// 网关动作回执对账（审计 9b）：等动作落稳后
+    /// 回读定性——证实已达成按已送达收尾，证实没
+    /// 达成才报失败，回读也失败只报未确认
+    private func reconcileGatewayAction(
+        _ action: String, originalError: Error
+    ) async {
+        try? await Task.sleep(for: .seconds(3))
+        let fresh = await readGatewayStatus()
+        if let fresh { status = fresh }
+        let readbackAction: GatewayActionReadback.Action
+        let label: String
+        switch action {
+        case "stop":
+            readbackAction = .stop
+            label = "停止"
+        case "restart":
+            readbackAction = .restart
+            label = "重启"
+        default:
+            readbackAction = .start
+            label = "启动"
+        }
+        switch GatewayActionReadback.verdict(
+            action: readbackAction, status: fresh
+        ) {
+        case .delivered:
+            notice = "\(label)指令已送达（回读确认）。"
+            Haptics.success()
+        case .notApplied:
+            notice = (originalError as? HermesError)?.userMessage
+                ?? "操作失败，请稍后再试。"
+            Haptics.error()
+        case .unconfirmed:
+            notice = "\(label)指令回执未确认，网关状态也没读到，请稍后下拉刷新核对。"
             Haptics.error()
         }
+        await load()
     }
 
     private func performDrain() async {
@@ -465,8 +519,30 @@ struct GatewayView: View {
             Haptics.success()
             await load()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
-            Haptics.error()
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                // 排空回执不明：回读状态词定性（审计
+                // 9b 同口径）——draining/stopped 为已
+                // 受理，running 为没生效，读不到未确认
+                let fresh = await readGatewayStatus()
+                if let fresh { status = fresh }
+                switch GatewayActionReadback.verdict(
+                    action: .drain, status: fresh
+                ) {
+                case .delivered:
+                    notice = "排空指令已送达（回读确认），等待活跃任务完成后停止接收新任务。"
+                    Haptics.success()
+                case .notApplied:
+                    notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                    Haptics.error()
+                case .unconfirmed:
+                    notice = "排空指令回执未确认，网关状态也没读到，请稍后下拉刷新核对。"
+                    Haptics.error()
+                }
+                await load()
+            } else {
+                notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                Haptics.error()
+            }
         }
     }
 
@@ -494,8 +570,32 @@ struct GatewayView: View {
             Haptics.success()
             await load()
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
-            Haptics.error()
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                // 迁移回执不明：回读计划定性（审计
+                // 9b 同口径）——needed 变 false 即迁
+                // 移已落，仍 true 是没落，读不到未确认
+                let plan = try? await appState.performAdmin {
+                    client, config in
+                    try await client.gatewayMigratePlan(config: config)
+                }
+                if let plan {
+                    migratePlan = plan
+                    if !plan.needed {
+                        notice = "网关配置迁移已完成（回读确认）。"
+                        Haptics.success()
+                    } else {
+                        notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                        Haptics.error()
+                    }
+                } else {
+                    notice = "迁移回执未确认，计划也没读回来，请稍后重新检查。"
+                    Haptics.error()
+                }
+                await load()
+            } else {
+                notice = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                Haptics.error()
+            }
         }
     }
 }

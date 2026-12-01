@@ -271,7 +271,76 @@ struct ProfileDetailEditSheet: View {
             await onSaved(summary)
             dismiss()
         } catch {
+            // 多步写中途回执不明：先回读档案名单逐
+            // 项定性（审计 9d 同族）——全落按成功收
+            // 尾，部分落逐项说清，没落才报失败，回
+            // 读也断报未确认
+            if ReceiptAmbiguity.isAmbiguous(error),
+               await reconcileSaveAllFailure() {
+                return
+            }
             inlineError = (error as? HermesError)?.userMessage ?? "保存分身配置失败，请重试。"
         }
+    }
+
+    /// saveAll 失败回读对账：返回 true＝已在本函
+    /// 数内收尾（全落→按成功关单；部分落/未确认
+    /// →inlineError 已落文案），false＝回读也没读
+    /// 到或一项没落，交回原失败文案
+    private func reconcileSaveAllFailure() async -> Bool {
+        let list = try? await appState.performAdmin { client, config in
+            try await client.profiles(config: config)
+        }
+        guard let list else {
+            inlineError = "保存回执未确认，档案名单也没读回来，请稍后核对。"
+            return true
+        }
+        var intended: [String] = []
+        var landed: [String] = []
+        if nameChanged {
+            intended.append("名称")
+            // 默认档案改名落 displayName、普通档案
+            // 落 name，两样都认已落
+            if list.contains(where: {
+                $0.name == trimmedName || $0.displayName == trimmedName
+            }) {
+                landed.append("名称")
+            }
+        }
+        // 简介/模型找本体：改名已落（普通档案）按
+        // 新名找，没落或默认档案按原名找
+        let item = list.first { $0.name == trimmedName }
+            ?? list.first { $0.name == profile.name }
+        let effectiveName = item?.name ?? profile.name
+        if descriptionChanged {
+            intended.append("简介")
+            if let item,
+               (item.description ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                == trimmedDescription {
+                landed.append("简介")
+            }
+        }
+        if modelChanged {
+            intended.append("专属模型")
+            if let item,
+               (item.model ?? "") == trimmedModel,
+               (item.provider ?? "") == trimmedProvider {
+                landed.append("专属模型")
+            }
+        }
+        if !intended.isEmpty, landed.count == intended.count {
+            let summary = "已更新分身「\(effectiveName)」的\(landed.joined(separator: "、"))。"
+            await onSaved(summary)
+            dismiss()
+            return true
+        }
+        if !landed.isEmpty {
+            let missing = intended.filter { !landed.contains($0) }
+            inlineError = "部分已保存（\(landed.joined(separator: "、"))），"
+                + "未确认（\(missing.joined(separator: "、"))），请核对后重试。"
+            return true
+        }
+        return false
     }
 }

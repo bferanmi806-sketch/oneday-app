@@ -474,44 +474,138 @@ struct VaultRequestCardView: View {
             ? inlinePrefix!.uppercased()
             : Self.envPrefix(for: request)
 
-        var writtenKeys: [String] = []
-        do {
-            for field in request.fields {
-                guard let val = trimmedValues[field], !val.isEmpty else { continue }
-                let envKey = Self.envKey(prefix: prefix, field: field)
-                try await appState.performAdmin { client, config in
-                    try await client.setEnvVar(config: config, key: envKey, value: val)
-                }
-                if saveToVault {
-                    KeychainStore.save(val, account: "vault.\(envKey)")
-                }
-                writtenKeys.append(envKey)
-            }
-            // 立刻清空内存明文
-            fieldValues = [:]
-            revealedFields = []
-            let ref = writtenKeys.joined(separator: ", ")
-            UserDefaults.standard.set(
-                ref, forKey: Self.fulfilledDefaultsKey(for: request.requestID)
-            )
-            phase = .fulfilled(ref)
-            Haptics.success()
-            NotificationCenter.default.post(
-                name: Self.vaultFulfilledNotification,
-                object: nil,
-                userInfo: [
-                    "requestID": request.requestID,
-                    "service": request.service,
-                    "envKeys": writtenKeys,
-                ]
-            )
-            if !writtenKeys.isEmpty {
-                onFulfilled?(request.service, writtenKeys)
-            }
-        } catch {
-            errorMessage = (error as? HermesError)?.userMessage
-                ?? "写入 Hermes 环境变量失败，请检查网络连接后重试。"
+        // 本次要写的 (envKey, value) 全集先定死，写
+        // 与核都对着这一份，不许写一半核一半
+        var intended: [(envKey: String, value: String)] = []
+        for field in request.fields {
+            guard let val = trimmedValues[field], !val.isEmpty else { continue }
+            intended.append((Self.envKey(prefix: prefix, field: field), val))
         }
+
+        // 逐字段写：单字段失败不中断其余字段——旧形
+        // 态串行 throw 中断，最后一字段回执丢失时呈
+        // 现失败而实际已写全，部分写成也只有一句通
+        // 用错误（审计 9c）。写完统一回读对账定性。
+        for item in intended {
+            // 单字段写失败不中断、不在此定性：回执
+            // 丢失时这一笔可能其实已落值，统一交回
+            // 读对账判
+            _ = try? await appState.performAdmin { client, config in
+                try await client.setEnvVar(
+                    config: config, key: item.envKey, value: item.value
+                )
+            }
+        }
+
+        // 写后回读（审计 9c）：GET /api/env 核存在
+        // 性＋脱敏指纹；目录里没有的键走 reveal 单
+        // 键兜底。明文只在内存比对，不回显、不入
+        // 日志。回读不一致按未确认处理并留痕，不
+        // 许冒充已 fulfilled。
+        let entries = try? await appState.performAdmin { client, config in
+            try await client.envVars(config: config)
+        }
+        var verifiedKeys: [String] = []
+        var mismatchKeys: [String] = []
+        var unconfirmedKeys: [String] = []
+        for item in intended {
+            switch await verifyEnvKey(
+                item.envKey, value: item.value, entries: entries
+            ) {
+            case .verified:
+                verifiedKeys.append(item.envKey)
+            case .mismatch:
+                mismatchKeys.append(item.envKey)
+            case .unconfirmed:
+                unconfirmedKeys.append(item.envKey)
+            }
+        }
+
+        // 已核实的键先镜像进 Keychain（与服务端已
+        // 落值一致）；未核实的保留输入待重试
+        if saveToVault {
+            for item in intended where verifiedKeys.contains(item.envKey) {
+                KeychainStore.save(item.value, account: "vault.\(item.envKey)")
+            }
+        }
+
+        guard mismatchKeys.isEmpty, unconfirmedKeys.isEmpty else {
+            ChatDiagTrace.record(
+                "vault_readback request=\(request.requestID) "
+                    + "verified=\(verifiedKeys.count) "
+                    + "mismatch=\(mismatchKeys.joined(separator: ",")) "
+                    + "unconfirmed=\(unconfirmedKeys.joined(separator: ","))"
+            )
+            var lines: [String] = []
+            if !verifiedKeys.isEmpty {
+                lines.append("已写入并核对：\(verifiedKeys.joined(separator: "、"))")
+            }
+            if !mismatchKeys.isEmpty {
+                lines.append("回读对不上：\(mismatchKeys.joined(separator: "、"))")
+            }
+            if !unconfirmedKeys.isEmpty {
+                lines.append("没核到（可能已写入）：\(unconfirmedKeys.joined(separator: "、"))")
+            }
+            errorMessage = "凭证写入未全部确认。\(lines.joined(separator: "；"))。"
+                + "请核对后重试，重复写入同一值不会产生副本。"
+            return
+        }
+
+        // 全核过才算 fulfilled（本地标记也只在此时
+        // 落）：立刻清空内存明文
+        let writtenKeys = verifiedKeys
+        fieldValues = [:]
+        revealedFields = []
+        let ref = writtenKeys.joined(separator: ", ")
+        UserDefaults.standard.set(
+            ref, forKey: Self.fulfilledDefaultsKey(for: request.requestID)
+        )
+        phase = .fulfilled(ref)
+        Haptics.success()
+        NotificationCenter.default.post(
+            name: Self.vaultFulfilledNotification,
+            object: nil,
+            userInfo: [
+                "requestID": request.requestID,
+                "service": request.service,
+                "envKeys": writtenKeys,
+            ]
+        )
+        if !writtenKeys.isEmpty {
+            onFulfilled?(request.service, writtenKeys)
+        }
+    }
+
+    /// 单键回读定性（本地三态：Core 的 KeyState 只
+    /// 管目录核对，reveal 兜底与「两路都断＝未确
+    /// 认」在本层收口）
+    private enum EnvKeyVerification {
+        case verified
+        case mismatch
+        case unconfirmed
+    }
+
+    private func verifyEnvKey(
+        _ envKey: String, value: String, entries: [EnvVarEntry]?
+    ) async -> EnvKeyVerification {
+        if let entries {
+            switch EnvWriteReadback.assess(
+                key: envKey, value: value, entries: entries
+            ) {
+            case .verified:
+                return .verified
+            case .mismatch:
+                return .mismatch
+            case .notInCatalog:
+                break
+            }
+        }
+        let revealed = try? await appState.performAdmin { client, config in
+            try await client.revealEnvVar(config: config, key: envKey)
+        }
+        guard let revealed else { return .unconfirmed }
+        return EnvWriteReadback.revealMatches(value: value, revealed: revealed)
+            ? .verified : .mismatch
     }
 }
 

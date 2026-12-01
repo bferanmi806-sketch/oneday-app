@@ -95,10 +95,35 @@ final class ServerInternalsStore {
                 setNote("服务端受理了，但回读对不上，先按服务端原样显示。", problem: true)
             }
         } catch let error as HermesError {
+            if await reconcileCuratorFailure(
+                ops: ops, paused: paused, error: error
+            ) {
+                return
+            }
             setNote(error.userMessage, problem: true)
         } catch {
+            if await reconcileCuratorFailure(
+                ops: ops, paused: paused, error: error
+            ) {
+                return
+            }
             setNote("操作失败，请稍后再试。", problem: true)
         }
+    }
+
+    /// 写失败回读定性（审计 9d 同族）：回执不明
+    /// 时回读策展状态，paused 已是目标值就是已
+    /// 生效，按成功注记收尾、不许冒充失败；回读
+    /// 也断或没生效返回 false，交回原失败注记
+    private func reconcileCuratorFailure(
+        ops: ServerInternalsOperations, paused: Bool, error: Error
+    ) async -> Bool {
+        guard ReceiptAmbiguity.isAmbiguous(error) else { return false }
+        guard let fresh = try? await ops.curatorStatus(),
+              fresh.paused == paused else { return false }
+        curator = fresh
+        setNote(paused ? "技能整理已暂停" : "技能整理已恢复", problem: false)
+        return true
     }
 
     /// 立即跑一次策展：先取当前档案名指名再触发；回执
