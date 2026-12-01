@@ -11,6 +11,7 @@ struct LogsView: View {
     @State private var search: String = ""
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var shareItem: FileShareItem?
 
     private let levels: [(value: String, label: String)] = [
         ("", "全部"), ("error", "错误"), ("warning", "警告"),
@@ -121,6 +122,31 @@ struct LogsView: View {
         .background(Palette.settingsBG)
         .navigationTitle("日志")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                // 2026-12-02：日志面此前没有任何出口
+                // （只能逐行看）——已加载行全文写成文
+                // 件走系统分享；导出前过 CrashReport-
+                // Privacy 同道清洗（路径/UUID/十六进
+                // 制地址），不裸奔外发
+                Button {
+                    let text = CrashReportPrivacy.scrub(
+                        lines.joined(separator: "\n")
+                    )
+                    shareItem = try? FileShareItem.write(
+                        data: Data(text.utf8),
+                        name: "server-logs.txt"
+                    )
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(lines.isEmpty)
+                .accessibilityLabel("导出日志全文")
+            }
+        }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
+        }
         .searchable(
             text: $search,
             placement: .navigationBarDrawer(displayMode: .always),

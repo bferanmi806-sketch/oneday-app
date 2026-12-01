@@ -31,6 +31,7 @@ struct DeviceSyncSection: View {
 
     @State private var showDeleteDialog = false
     @State private var actionNote: String?
+    @State private var shareItem: FileShareItem?
 
     /// 只挂在五个同步数据集的详情页上（调用点已限死）
     private var dataset: DeviceSyncDataset {
@@ -312,11 +313,85 @@ struct DeviceSyncSection: View {
                     "连续失败 \(backoff.failureCount) 次，下次可试 \(DeviceSyncPresentation.dayLabel(next, now: Date()))"
                 )
             }
+            // 2026-12-02 通则：诊断段与同步记录同属
+            // 诊断类文本——整段导出（诊断三行＋同步
+            // 记录全条）走文件分享，不再只能逐行看
+            Button {
+                shareItem = try? FileShareItem.write(
+                    data: Data(syncDiagnosticsText().utf8),
+                    name: "device-sync-diagnostics.txt"
+                )
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(Palette.primary)
+                    Text("导出诊断与同步记录")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.primary)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                }
+            }
+            .buttonStyle(.plain)
         } header: {
             syncSectionHeader("诊断")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(syncRowInsets)
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
+        }
+    }
+
+    /// 同步诊断全文（导出口）：诊断三行＋同步记录
+    /// 全条（时间＋事由，与屏上同源呈现函数）
+    private func syncDiagnosticsText() -> String {
+        var lines = ["OneDay 设备同步诊断"]
+        if let check = sync.lastSelfChecks[dataset] {
+            lines.append(
+                "最近自检：\(check.outcomeLine) · "
+                    + DeviceSyncPresentation.dayLabel(
+                        Date(timeIntervalSince1970: check.at), now: Date()
+                    )
+            )
+        } else {
+            lines.append("最近自检：还没有自检过")
+        }
+        if let receipt = sync.receipts[dataset] {
+            lines.append(
+                "同步基线：最近成功 "
+                    + DeviceSyncPresentation.dayLabel(
+                        Date(timeIntervalSince1970: receipt.syncedAt),
+                        now: Date()
+                    )
+            )
+        } else {
+            lines.append("同步基线：还没有成功同步过")
+        }
+        if let backoff = sync.backoffs[dataset],
+           backoff.failureCount > 0,
+           let next = backoff.nextAllowedAt, next > Date()
+        {
+            lines.append(
+                "全量退避：连续失败 \(backoff.failureCount) 次，下次可试 "
+                    + DeviceSyncPresentation.dayLabel(next, now: Date())
+            )
+        }
+        lines.append("")
+        lines.append("同步记录（\(logEntries.count) 条）")
+        for entry in logEntries {
+            lines.append(
+                DeviceSyncLogPresentation.timeText(
+                    for: entry, now: Date()
+                )
+                    + " "
+                    + DeviceSyncLogPresentation.line(
+                        for: entry, dataset: dataset
+                    )
+            )
+        }
+        return lines
+            .map { FeedbackDiagnosticSnapshot.scrub($0) }
+            .joined(separator: "\n")
     }
 
     private func diagnosisRow(

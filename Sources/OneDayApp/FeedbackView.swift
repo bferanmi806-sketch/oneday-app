@@ -30,6 +30,7 @@ struct FeedbackView: View {
     @State private var fallbackReason: String?
     @State private var reportCopied = false
     @State private var showMailComposer = false
+    @State private var diagnosticsShareItem: FileShareItem?
 
     @FocusState private var focusedField: Field?
 
@@ -102,9 +103,14 @@ struct FeedbackView: View {
                     category: category,
                     message: message,
                     contact: contact,
-                    diagnostics: includeDiagnostics ? diagnosticsSnapshot : nil
+                    diagnostics: includeDiagnostics ? diagnosticsSnapshot : nil,
+                    includesDiagnosticFiles: includeDiagnostics,
+                    omittedDiagnosticFilenames: includeDiagnostics
+                        ? FeedbackService.collectDiagnosticPackage()
+                            .omittedFilenames
+                        : []
                 ),
-                attachments: FeedbackService.encodeScreenshots(attachedImages)
+                attachments: mailAttachments()
             )
         }
         .animation(
@@ -374,7 +380,7 @@ struct FeedbackView: View {
                         Text("附带脱敏诊断摘要")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.ink)
-                        Text("仅包含版本号、机型、iOS 版本与脱敏诊断留痕，绝不包含服务器地址、密钥或聊天内容。")
+                        Text("仅包含版本号、机型、iOS 版本、脱敏诊断留痕与崩溃报告全文，绝不包含服务器地址、密钥或聊天内容。")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -622,12 +628,51 @@ struct FeedbackView: View {
             .navigationTitle("脱敏诊断预览")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    // 2026-12-02：预览不再只有屏上摘要可
+                    // 划选复制——摘要＋全部附件全文写成
+                    // 文件走系统分享，用户提交前就能把
+                    // 将要发出的全部内容完整带走核对
+                    Button {
+                        let text = FeedbackService.diagnosticsExportText(
+                            snapshot: diagnosticsSnapshot
+                        )
+                        diagnosticsShareItem = try? FileShareItem.write(
+                            data: Data(text.utf8),
+                            name: "feedback-diagnostics.txt"
+                        )
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("导出完整诊断")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { showDiagnosticsPreview = false }
                 }
             }
+            .sheet(item: $diagnosticsShareItem) { item in
+                FileShareSheet(url: item.url)
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// 邮件兜底附件：截图＋（附诊断时）诊断全文文件
+    /// （text/plain，与 Worker 提交同一批附件同源）
+    private func mailAttachments() -> [FeedbackImageAttachment] {
+        var attachments = FeedbackService.encodeScreenshots(attachedImages)
+        if includeDiagnostics {
+            attachments.append(contentsOf: FeedbackService
+                .collectDiagnosticPackage().files
+                .map {
+                    FeedbackImageAttachment(
+                        filename: $0.filename,
+                        mimeType: "text/plain",
+                        base64Data: $0.base64Data
+                    )
+                })
+        }
+        return attachments
     }
 
     // MARK: - 辅助方法

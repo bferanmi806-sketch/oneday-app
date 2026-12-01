@@ -1315,6 +1315,7 @@ struct QuickDeployView: View {
     @State private var store = QuickDeployStore()
     @State private var showingFileImporter = false
     @State private var showingLogSheet = false
+    @State private var deployLogShareItem: FileShareItem?
     @State private var showingPendingAlert = false
     @State private var showingPendingSheet = false
     @State private var pendingChoices: [String: Bool] = [:]
@@ -1945,12 +1946,54 @@ struct QuickDeployView: View {
             .navigationTitle("部署日志")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    // 2026-12-02 通则：部署日志也是诊
+                    // 断类文本——全条导出（分类/名称/结
+                    // 果/明细，失败原因原文）走文件分享
+                    Button {
+                        deployLogShareItem = try? FileShareItem.write(
+                            data: Data(deployLogText().utf8),
+                            name: "deploy-log.txt"
+                        )
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .disabled(store.logs.isEmpty)
+                    .accessibilityLabel("导出部署日志")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { showingLogSheet = false }
                 }
             }
+            .sheet(item: $deployLogShareItem) { item in
+                FileShareSheet(url: item.url)
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// 部署日志全文（导出口）：计数头＋逐条全字段，
+    /// 逐行过反馈同道脱敏门（失败原因可能夹带路径/
+    /// 地址形串）
+    private func deployLogText() -> String {
+        var lines = [
+            "OneDay 部署日志",
+            "共 \(store.logs.count) 条 · 成功 \(store.succeededCount)"
+                + " · 跳过 \(store.skippedCount) · 失败 \(store.failedCount)",
+            "",
+        ]
+        for entry in store.logs {
+            let tail: String
+            switch entry.status {
+            case .succeeded(let detail): tail = "成功 · \(detail)"
+            case .skipped(let reason): tail = "跳过 · \(reason)"
+            case .failed(let reason): tail = "失败 · \(reason)"
+            }
+            lines.append("[\(entry.category)] \(entry.name) — \(tail)")
+        }
+        return lines
+            .map { FeedbackDiagnosticSnapshot.scrub($0) }
+            .joined(separator: "\n")
     }
 
     private func logRow(_ entry: QuickDeployLogEntry) -> some View {

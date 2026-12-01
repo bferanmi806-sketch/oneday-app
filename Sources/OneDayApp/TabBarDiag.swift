@@ -637,6 +637,7 @@ struct TabBarDiagEnvProbe: View {
 struct TabBarDiagView: View {
     @State private var refreshTick = 0
     @State private var showClearConfirm = false
+    @State private var shareItem: FileShareItem?
 
     var body: some View {
         let _ = refreshTick
@@ -710,7 +711,14 @@ struct TabBarDiagView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                ShareLink(item: TabBarDiagStore.exportText()) {
+                // 2026-12-02：与其它诊断面同式改文件
+                // 分享（原纯文本 ShareLink 长文易被截）
+                Button {
+                    shareItem = try? FileShareItem.write(
+                        data: Data(TabBarDiagStore.exportText().utf8),
+                        name: "tabbar-diagnostics.txt"
+                    )
+                } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .disabled(payload == nil)
@@ -726,6 +734,9 @@ struct TabBarDiagView: View {
                 }
                 .disabled(payload == nil)
             }
+        }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
         }
         .confirmAlert(
             isPresented: $showClearConfirm,

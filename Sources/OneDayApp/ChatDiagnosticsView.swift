@@ -6,6 +6,7 @@ import SwiftUI
 struct ChatDiagnosticsView: View {
     @State private var refreshTick = 0
     @State private var showInternalSwitches = false
+    @State private var shareItem: FileShareItem?
 
     @AppStorage(ChatListIncrementalFeature.defaultsKey)
     private var chatListIncrementalEnabled = true
@@ -91,10 +92,47 @@ struct ChatDiagnosticsView: View {
         .navigationTitle("诊断")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // 2026-12-02：诊断面不再只有划选复制——
+                // 探针/量测台/留痕全量写成文件走系统
+                // 分享（留痕按留存顺序全量、逐行过反
+                // 馈同道脱敏门，与反馈附件同口径）
+                Button {
+                    shareItem = try? FileShareItem.write(
+                        data: Data(exportText().utf8),
+                        name: "chat-diagnostics.txt"
+                    )
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("导出诊断全文")
                 Button("刷新") { refreshTick += 1 }
             }
         }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
+        }
+    }
+
+    /// 导出全文：三段读数＋诊断留痕全量（留存上限
+    /// 20 条，见 ChatDiagTrace.cap——本机留多少导
+    /// 多少，不再在出口截断）
+    private func exportText() -> String {
+        var sections: [String] = [
+            "卡顿探针\n\(ChatLagProbe.summaryLine())",
+            "量测台\n\(ChatNativeRowMeasureDesk.backlogLine())",
+            "气泡解析\n\(bubbleLine())",
+        ]
+        let traces = ChatDiagTrace.snapshots
+        if traces.isEmpty {
+            sections.append("诊断留痕\n暂无留痕")
+        } else {
+            let scrubbed = traces
+                .map { FeedbackDiagnosticSnapshot.scrub($0) }
+                .joined(separator: "\n")
+            sections.append("诊断留痕（全量 \(traces.count) 条）\n\(scrubbed)")
+        }
+        return sections.joined(separator: "\n\n")
     }
 
     private var labSection: some View {

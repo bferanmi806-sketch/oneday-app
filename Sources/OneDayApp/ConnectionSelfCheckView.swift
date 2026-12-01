@@ -13,6 +13,7 @@ struct ConnectionSelfCheckView: View {
 
     @Environment(AppState.self) private var appState
     @State private var store = ConnectionSelfCheckStore()
+    @State private var shareItem: FileShareItem?
 
     private var resolvedTarget: Target? {
         if let target { return target }
@@ -96,12 +97,35 @@ struct ConnectionSelfCheckView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.settingsBG)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // 2026-12-02 通则：自检结果面补完整导
+                // 出口——全组全行（状态/实测值/原因）
+                // 写成文件走系统分享；导出不带服务器
+                // 地址（report 本就不含，行内值若夹
+                // 带 URL 形串由 FeedbackDiagnostic-
+                // Snapshot 同道脱敏门逐行清洗）
+                Button {
+                    if let report = store.report {
+                        shareItem = try? FileShareItem.write(
+                            data: Data(
+                                SelfCheckReportText.make(report).utf8
+                            ),
+                            name: "connection-self-check.txt"
+                        )
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(store.report == nil)
+                .accessibilityLabel("导出自检报告")
                 Button("重新自检") {
                     Task { await runNow(target: target) }
                 }
                 .disabled(store.isRunning)
             }
+        }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
         }
         .task {
             if store.report == nil {
@@ -215,5 +239,35 @@ struct ConnectionSelfCheckView: View {
         case .warn: return Palette.warningText
         case .off, .unprobed: return Palette.inkSecondary
         }
+    }
+}
+
+/// 自检报告全文组装（导出口与钉测共用单源）：全组
+/// 全行——标题/状态/实测值/原因齐全，逐行过反馈同
+/// 道脱敏门（行内值夹带 "://" 或 "@" 形串整词抹除）
+enum SelfCheckReportText {
+    static func make(_ report: SelfCheckReport) -> String {
+        var lines = [
+            "OneDay 连接自检报告",
+            "结论：\(report.overallWord)",
+            "",
+        ]
+        for group in report.groups {
+            lines.append("◆ \(group.title)")
+            for row in group.rows {
+                var line = "\(row.title)：\(row.status.word)"
+                if let value = row.value {
+                    line += " · \(value)"
+                }
+                if let reason = row.reason {
+                    line += " · \(reason)"
+                }
+                lines.append(line)
+            }
+            lines.append("")
+        }
+        return lines
+            .map { FeedbackDiagnosticSnapshot.scrub($0) }
+            .joined(separator: "\n")
     }
 }

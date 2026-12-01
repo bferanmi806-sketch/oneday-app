@@ -33,6 +33,7 @@ struct HealthCheckView: View {
     @State private var opsShareURL: String?
     @State private var importArchivePath = ""
     @State private var showImportAlert = false
+    @State private var shareItem: FileShareItem?
 
     private var heroTone: SettingsStatusTone {
         if store.isRunning { return .neutral }
@@ -81,6 +82,29 @@ struct HealthCheckView: View {
         .background(Palette.settingsBG)
         .navigationTitle("体检")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                // 2026-12-02 通则：诊断类文本面一律有
+                // 完整导出口——体检报告（结论＋自检全
+                // 项＋安全条目＋身份对账＋运维输出）写
+                // 成文件走系统分享，不再只能逐项看屏
+                Button {
+                    shareItem = try? FileShareItem.write(
+                        data: Data(healthReportText().utf8),
+                        name: "health-check-report.txt"
+                    )
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(savedSummary == nil && store.doctorRun == nil
+                    && store.auditRun == nil && store.identityRun == nil
+                    && opsDiagnosticOutput == nil)
+                .accessibilityLabel("导出体检报告")
+            }
+        }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
+        }
         .task {
             await archiveStore.loadCheckpointsIfNeeded(
                 appState: appState
@@ -147,6 +171,98 @@ struct HealthCheckView: View {
             .listRowInsets(settingsRowInsets)
         }
     }
+
+    /// 体检报告全文（导出口）：最近结论＋本轮三组
+    /// 全量明细（自检含通过项与明细行——屏上折叠只
+    /// 呈未通过项，导出不许跟着截断）＋运维输出。
+    /// 全文过 CrashReportPrivacy 同道清洗（doctor
+    /// 原文可能带服务器路径/地址）后才出门。
+    private func healthReportText() -> String {
+        var sections: [String] = ["OneDay 体检报告"]
+        if let summary = savedSummary {
+            var lines = [
+                "最近结论：\(summary.headline)",
+                "体检时间：\(Self.reportDateFormatter.string(from: summary.date))",
+            ]
+            if let doctor = summary.doctor {
+                lines.append("自检：\(doctor.headline)")
+            }
+            if let audit = summary.audit {
+                lines.append("安全：\(audit.headline)")
+            }
+            if let identity = summary.identity {
+                lines.append("身份：\(identity.headline)")
+            }
+            sections.append(lines.joined(separator: "\n"))
+        }
+        if let run = store.doctorRun {
+            var lines = [
+                "自检明细：\(run.headline)"
+                    + "（通过 \(run.passCount) · 注意 \(run.warnCount)"
+                    + " · 异常 \(run.failCount)）",
+            ]
+            if let reason = run.incompleteReason {
+                lines.append(reason)
+            }
+            for section in run.sections {
+                lines.append("")
+                lines.append("◆ \(section.displayTitle)")
+                for item in section.items {
+                    let mark: String
+                    switch item.level {
+                    case .pass: mark = "✓"
+                    case .warn: mark = "⚠"
+                    case .fail: mark = "✗"
+                    }
+                    lines.append("\(mark) \(item.text)")
+                    for detail in item.details {
+                        lines.append("  → \(detail)")
+                    }
+                }
+            }
+            if let errorLine = run.crashErrorLine {
+                lines.append("")
+                lines.append(errorLine)
+            }
+            sections.append(lines.joined(separator: "\n"))
+        }
+        if let run = store.auditRun {
+            var lines = [
+                "安全审计：共 \(run.totalFindings) 项"
+                    + (run.componentCount.map { "，涉及 \($0) 个组件" } ?? ""),
+            ]
+            for finding in run.findings {
+                lines.append(finding.rawLine)
+            }
+            sections.append(lines.joined(separator: "\n"))
+        }
+        if let run = store.identityRun {
+            var lines = ["身份对账：\(run.headline)"]
+            for item in run.items {
+                lines.append("\(item.title)：\(item.headline)")
+                if let note = item.authorityNote {
+                    lines.append("  \(note)")
+                }
+            }
+            if let profile = run.currentProfile {
+                lines.append("当前档案：\(profile)（以服务端为准）")
+            }
+            sections.append(lines.joined(separator: "\n"))
+        }
+        if let ops = opsDiagnosticOutput, !ops.isEmpty {
+            sections.append("高级运维输出\n\(ops)")
+        }
+        return CrashReportPrivacy.scrub(
+            sections.joined(separator: "\n\n")
+        )
+    }
+
+    private static let reportDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
 
     private func groupLine(
         name: String, summary: HealthGroupSummary

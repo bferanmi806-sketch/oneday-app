@@ -79,7 +79,10 @@ struct FeedbackDiagnosticSnapshot: Codable, Sendable, Equatable {
         self.generatedAtISO8601 = generatedAtISO8601
     }
 
-    private static func scrub(_ raw: String) -> String {
+    /// 脱敏清洗（快照构造与诊断附件组装共用同一道门，
+    /// 2026-12-02：附件全文同样过此门——含 "://" 或
+    /// "@" 的词整词替换，不许有第二套口径）
+    static func scrub(_ raw: String) -> String {
         raw.split(separator: " ", omittingEmptySubsequences: false).map { part -> String in
             let s = String(part)
             return (s.contains("://") || s.contains("@")) ? "[已脱敏]" : s
@@ -128,8 +131,18 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
     let contact: String?
     let diagnostics: FeedbackDiagnosticSnapshot?
     let screenshots: [FeedbackImageAttachment]
+    /// 诊断全文附件（2026-12-02）：Worker 契约键名
+    /// `diagnostic_files`（蛇形，与其余沿用驼峰的旧键
+    /// 并存——旧键是服务端既有解析口径，不许顺手改名）
+    let diagnosticFiles: [FeedbackDiagnosticFile]
     let clientPlatform: String
     let submittedAt: String
+
+    private enum CodingKeys: String, CodingKey {
+        case category, message, contact, diagnostics, screenshots
+        case diagnosticFiles = "diagnostic_files"
+        case clientPlatform, submittedAt
+    }
 
     init(
         category: FeedbackCategory,
@@ -137,6 +150,7 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
         contact: String?,
         diagnostics: FeedbackDiagnosticSnapshot?,
         screenshots: [FeedbackImageAttachment],
+        diagnosticFiles: [FeedbackDiagnosticFile] = [],
         clientPlatform: String = "iOS",
         submittedAt: String
     ) {
@@ -145,6 +159,7 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
         self.contact = contact
         self.diagnostics = diagnostics
         self.screenshots = screenshots
+        self.diagnosticFiles = diagnosticFiles
         self.clientPlatform = clientPlatform
         self.submittedAt = submittedAt
     }

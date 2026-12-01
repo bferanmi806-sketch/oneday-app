@@ -20,6 +20,7 @@ struct CrashReportsView: View {
     @State private var isLoadingServer = false
     @State private var isUploading = false
     @State private var toast: AppToast?
+    @State private var shareItem: FileShareItem?
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -145,10 +146,22 @@ struct CrashReportsView: View {
                 .disabled(records.isEmpty || isUploading || appState.config == nil || appState.isDemo)
                 .accessibilityLabel("上报到服务器")
 
-                ShareLink(item: CrashReportStore.shared.exportText()) {
+                // 2026-12-02：导出改走文件分享（原先是
+                // 纯文本 ShareLink，长报告在部分分享目
+                // 标里会被截断）——全文写成 .txt 文件走
+                // 系统分享单，与其他诊断面同式
+                Button {
+                    shareItem = try? FileShareItem.write(
+                        data: Data(
+                            CrashReportStore.shared.exportText().utf8
+                        ),
+                        name: "crash-reports.txt"
+                    )
+                } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .disabled(records.isEmpty)
+                .accessibilityLabel("导出崩溃报告全文")
 
                 Button {
                     refreshTick += 1
@@ -164,6 +177,9 @@ struct CrashReportsView: View {
                 }
                 .disabled(records.isEmpty)
             }
+        }
+        .sheet(item: $shareItem) { item in
+            FileShareSheet(url: item.url)
         }
         .confirmAlert(
             isPresented: $showClearConfirm,

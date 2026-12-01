@@ -35,7 +35,11 @@ enum FeedbackService {
             return "\(record.kind.rawValue): \(exc)\(code)"
         }
 
-        let recentTraces = Array(ChatDiagTrace.snapshots.suffix(10))
+        // 2026-12-02 改判：摘要不再只取最近 10 条——
+        // ChatDiagTrace 本机留存上限就是 20 条（见其
+        // cap），摘要与附件都按留存全量取，截断只许
+        // 发生在留存口径本身，不许在出口再砍一刀
+        let recentTraces = ChatDiagTrace.snapshots
 
         return FeedbackDiagnosticSnapshot(
             appVersion: shortVersion,
@@ -52,6 +56,80 @@ enum FeedbackService {
         )
     }
 
+    /// 崩溃文本渲染用的日期格式（与 CrashReportStore
+    /// .exportText 同式，附件与报告面导出同读感）
+    private static let crashTextFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+
+    /// 组装诊断全文附件（2026-12-02）：最近 3 份崩溃
+    /// 报告的全文＋聊天诊断留痕全量。如实说明：本机
+    /// CrashReportStore 存的是过隐私门的结构化记录
+    /// （白名单字段＋故障线程顶部符号），没有原始
+    /// .ips 文本——此处「全文」即记录的完整渲染
+    /// （displayText 全字段），是本机留存的最全形态。
+    /// 脱敏落点：崩溃记录构造时已过 CrashReport-
+    /// Privacy 门、此处再过同一道 scrub 兜底；留痕
+    /// 逐行过 FeedbackDiagnosticSnapshot.scrub（与
+    /// 摘要同一道门）。上限与截断明示由 Feedback-
+    /// DiagnosticPackage 单源裁决。
+    static func collectDiagnosticPackage()
+        -> FeedbackDiagnosticPackage.BuildResult
+    {
+        var entries: [(filename: String, text: String)] = []
+        let crashes = CrashReportStore.shared.all()
+        for (index, record) in crashes.prefix(3).enumerated() {
+            let text = CrashReportPrivacy.scrub(
+                record.displayText(dateFormatter: crashTextFormatter)
+            )
+            entries.append((filename: "crash-\(index + 1).txt", text: text))
+        }
+        let traces = ChatDiagTrace.snapshots
+        if !traces.isEmpty {
+            let text = traces
+                .map { FeedbackDiagnosticSnapshot.scrub($0) }
+                .joined(separator: "\n")
+            entries.append((filename: "chat-diag-traces.txt", text: text))
+        }
+        return FeedbackDiagnosticPackage.build(entries: entries)
+    }
+
+    /// 只取附件本体（预览导出/组包外的调用方用）
+    static func collectDiagnosticFiles() -> [FeedbackDiagnosticFile] {
+        collectDiagnosticPackage().files
+    }
+
+    /// 诊断面导出全文（反馈预览 sheet 分享口）：摘要
+    /// 正文＋每个附件的全文拼接，与提交附件同源同
+    /// 内容——用户在提交前就能把「将要发出的全部」
+    /// 完整导出核对，不再只有屏上摘要可复制。
+    static func diagnosticsExportText(
+        snapshot: FeedbackDiagnosticSnapshot?
+    ) -> String {
+        var sections: [String] = []
+        if let snapshot {
+            sections.append(snapshot.formattedPlainText)
+        }
+        let package = collectDiagnosticPackage()
+        for file in package.files {
+            if let text = file.decodedText {
+                sections.append("—— 附件 \(file.filename) ——\n\(text)")
+            }
+        }
+        if !package.omittedFilenames.isEmpty {
+            sections.append(
+                "以下诊断文件因体积上限未随反馈附上："
+                    + package.omittedFilenames.joined(separator: "、")
+            )
+        }
+        return sections.isEmpty
+            ? "暂无诊断信息"
+            : sections.joined(separator: "\n\n")
+    }
+
     /// 将用户选择的截图压缩至合适尺寸与体积（最长边 ≤ 1280pt，JPEG 0.72），避免 Worker 请求过大
     static func encodeScreenshots(_ images: [UIImage]) -> [FeedbackImageAttachment] {
         images.prefix(3).enumerated().compactMap { index, image in
@@ -65,12 +143,18 @@ enum FeedbackService {
         }
     }
 
-    /// 组装可复制或邮件发送的纯文本反馈摘要
+    /// 组装可复制或邮件发送的纯文本反馈摘要。
+    /// `includesDiagnosticFiles` 为真（邮件兜底真带了
+    /// 全文附件）时，正文在摘要后加一句指路——摘要
+    /// 只是索引，全文在附件里；复制兜底没带附件，
+    /// 不许写这句假指路。
     static func buildPlainTextReport(
         category: FeedbackCategory,
         message: String,
         contact: String?,
-        diagnostics: FeedbackDiagnosticSnapshot?
+        diagnostics: FeedbackDiagnosticSnapshot?,
+        includesDiagnosticFiles: Bool = false,
+        omittedDiagnosticFilenames: [String] = []
     ) -> String {
         var sections: [String] = [
             "【OneDay 反馈】\(category.title)",
@@ -85,6 +169,21 @@ enum FeedbackService {
             sections.append("")
             sections.append("—— 脱敏诊断信息 ——")
             sections.append(diagnostics.formattedPlainText)
+            if includesDiagnosticFiles {
+                sections.append("")
+                sections.append("完整日志见附件（崩溃报告全文与聊天诊断留痕全文）。")
+            }
+            if !omittedDiagnosticFilenames.isEmpty {
+                // 正文索引明示未附名单（2026-12-02 组包
+                // 约束）：装不下的文件不许无声消失，读
+                // 者须知道少了什么、去哪儿补看全文
+                sections.append("")
+                sections.append(
+                    "以下诊断文件因体积上限未附："
+                        + omittedDiagnosticFilenames.joined(separator: "、")
+                        + "（可在 App 内对应诊断面导出全文）。"
+                )
+            }
         }
         return sections.joined(separator: "\n")
     }
@@ -110,12 +209,16 @@ enum FeedbackService {
         }
 
         let attachments = encodeScreenshots(screenshots)
+        let diagnosticFiles = includeDiagnostics
+            ? collectDiagnosticPackage().files
+            : []
         let payload = FeedbackSubmissionPayload(
             category: category,
             message: trimmedMessage,
             contact: finalContact,
             diagnostics: diagnostics,
             screenshots: attachments,
+            diagnosticFiles: diagnosticFiles,
             submittedAt: SharedFormatterPool.shared.formatISO8601()
         )
 
