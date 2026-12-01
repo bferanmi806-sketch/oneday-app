@@ -19,6 +19,7 @@ final class BasicsStopgapTests: XCTestCase {
         case .runServiceUnavailable: return "service"
         case .runTimedOut: return "timeout"
         case .runNetworkInterrupted: return "network"
+        case .runInterrupted: return "interrupted"
         case .runFailedGeneric: return "generic"
         default: return "other"
         }
@@ -84,6 +85,39 @@ final class BasicsStopgapTests: XCTestCase {
                 errorText: nil, outputText: "生成中断：网络连接已断开"
             ),
             "network"
+        )
+    }
+
+    /// 打断档（口径 C）：服务端 interrupted 终态的
+    /// 固定句式 → runInterrupted，如实说被打断，不
+    /// 落「生成失败」也不甩锅网络；裸 interrupted
+    /// 不认（工具输出正文常见，防吞正文）
+    func testClassifierInterrupted() {
+        XCTAssertEqual(
+            classifyTag(
+                errorText: "Gateway shutdown interrupted the run.",
+                outputText: nil
+            ),
+            "interrupted"
+        )
+        XCTAssertEqual(
+            classifyTag(
+                errorText: nil,
+                outputText: "The gateway restarted before this run settled."
+            ),
+            "interrupted"
+        )
+        XCTAssertEqual(
+            classifyTag(
+                errorText: nil, outputText: "[Command interrupted]"
+            ),
+            "generic"
+        )
+        // HermesError 本档文案逐字钉（与 SendFailure
+        // Copy 同源对账在 SendFailureTests）
+        XCTAssertEqual(
+            HermesError.runInterrupted.userMessage,
+            "这一轮被打断了，没能完成。可以点「重新发送」再试。"
         )
     }
 

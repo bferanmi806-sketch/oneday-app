@@ -8030,10 +8030,20 @@ struct ChatView: View {
            Date().timeIntervalSince(last) < 4 {
             return
         }
+        // 在飞登记与 App 级拉尾共用一本（AppState.
+        // beginTailSync）：App 级正在拉本线程时本
+        // 口跳过——同一线程同时只许一轮尾对账
+        // （SessionHistoryBackfiller 防重入契约）
         let threadID = thread.id
+        guard appState.beginTailSync(threadID) else {
+            return
+        }
         lastTailSyncAt[threadID] = Date()
         tailSyncTasks[threadID] = Task {
-            defer { tailSyncTasks[threadID] = nil }
+            defer {
+                tailSyncTasks[threadID] = nil
+                appState.endTailSync(threadID)
+            }
             let backfiller = SessionHistoryBackfiller(appState: appState)
             _ = await backfiller.syncTail(
                 thread: thread, context: modelContext

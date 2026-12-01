@@ -114,6 +114,11 @@ public enum HermesError: Error, Sendable {
     case runTimedOut
     /// run 生成失败·网络断开
     case runNetworkInterrupted
+    /// run 被打断（服务端 interrupted 终态：网关重
+    /// 启/服务端中止——是这一轮被打断，不是服务器
+    /// 坏了、也不是用户网络断了；文案须如实说被打
+    /// 断，不许冒充失败/网络问题）
+    case runInterrupted
     /// run 生成失败·分型判不出（兜底档，与旧「生成
     /// 失败，请稍后再试。」同义但走人话层单源）
     case runFailedGeneric
@@ -257,6 +262,11 @@ public enum HermesError: Error, Sendable {
         case .runNetworkInterrupted:
             return L10n.string(
                 "网络断开了，生成没能完成。等网络恢复后再试。",
+                locale: locale
+            )
+        case .runInterrupted:
+            return L10n.string(
+                "这一轮被打断了，没能完成。可以点「重新发送」再试。",
                 locale: locale
             )
         case .runFailedGeneric:
@@ -497,7 +507,8 @@ extension HermesError {
              .speechProviderUnavailable, .reactionTargetGone,
              .modelNotUpstream,
              .runBillingExhausted, .runServiceUnavailable,
-             .runTimedOut, .pushEndpointNotReady:
+             .runTimedOut, .runInterrupted,
+             .pushEndpointNotReady:
             return .server
         case .invalidServerAddress, .cancelled, .demoLimitReached,
              .runFailedGeneric:

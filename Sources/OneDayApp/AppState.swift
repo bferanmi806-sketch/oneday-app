@@ -452,6 +452,59 @@ final class AppState {
     private(set) var unreadThreadIDs: Set<UUID> = []
     private var backgroundRunWatchers: [UUID: Task<Void, Never>] = [:]
 
+    /// App 级对账协调（同步归 App 不归页面）：前台
+    /// 驱动认领（线程集）——ChatView 的 reconcileRun
+    /// 在席期间登记，App 级对账整线程跳过，同一 run
+    /// 不许两处驱动；App 级落定认领（条目集）——数
+    /// 据层落定在途的条目，前台 driveAcceptedTurn
+    /// 据此跳过（见 AppState+RunReconcile）
+    private(set) var foregroundRunThreadIDs: Set<UUID> = []
+    private(set) var appSettlingEntryIDs: Set<String> = []
+    /// 后台哨兵见终态的回铃：RootView 观察本值触发
+    /// 一轮 App 级对账把成品落回本地（哨兵本体只翻
+    /// 标记、不落盘，落定归对账面）
+    private(set) var backgroundRunTerminalTick = 0
+    /// 尾对账在飞登记（线程集）：ChatView 的 sync-
+    /// TailIfIdle 与 App 级拉尾共用一本——同一线程
+    /// 同时只许一轮（SessionHistoryBackfiller 的防
+    /// 重入契约由调用方守）
+    private(set) var tailSyncInFlightThreadIDs: Set<UUID> = []
+    /// App 级对账整轮在飞闸（触发源三处：回前台/
+    /// 网络恢复/哨兵回铃——同拍并发只许一轮在跑）
+    var appRunReconcilePassInFlight = false
+
+    func claimForegroundRun(threadID: UUID) {
+        foregroundRunThreadIDs.insert(threadID)
+    }
+
+    func releaseForegroundRun(threadID: UUID) {
+        foregroundRunThreadIDs.remove(threadID)
+    }
+
+    func claimAppSettlingEntry(_ userEntryID: String) {
+        appSettlingEntryIDs.insert(userEntryID)
+    }
+
+    func releaseAppSettlingEntry(_ userEntryID: String) {
+        appSettlingEntryIDs.remove(userEntryID)
+    }
+
+    func noteBackgroundRunTerminal() {
+        backgroundRunTerminalTick += 1
+    }
+
+    /// 尾对账占位：已在飞回 false（调用方跳过本轮）
+    func beginTailSync(_ threadID: UUID) -> Bool {
+        guard !tailSyncInFlightThreadIDs.contains(threadID)
+        else { return false }
+        tailSyncInFlightThreadIDs.insert(threadID)
+        return true
+    }
+
+    func endTailSync(_ threadID: UUID) {
+        tailSyncInFlightThreadIDs.remove(threadID)
+    }
+
     var hasUnreadSideChats: Bool {
         !unreadThreadIDs.isEmpty
     }
@@ -543,6 +596,10 @@ final class AppState {
                         if !failed, sessionID != nil, threadID != self.sessionLedger.mainThreadID {
                             self.noteLinkedSideChatTurnFinished()
                         }
+                        // 回铃：终态已到，RootView 触发
+                        // App 级对账把成品落回本地（不
+                        // 等用户点进聊天页）
+                        self.noteBackgroundRunTerminal()
                         return
                     case .none:
                         // 服务端 404 说明 run 缓冲已清理落库，转入已回未读态
@@ -551,6 +608,9 @@ final class AppState {
                             currentVisibleThreadID: nil,
                             failed: false
                         )
+                        // 同上回铃：transcript 里应已有
+                        // 落定段，App 级对账据此落盘
+                        self.noteBackgroundRunTerminal()
                         return
                     default:
                         continue

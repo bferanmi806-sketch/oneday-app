@@ -198,6 +198,40 @@ final class RunTurnTests: XCTestCase {
         XCTAssertFalse(RunStatusKind.unknown.isActive)
     }
 
+    // App 级对账决策纯函数（同步上提 App 级）：
+    // 终态才落定、活跃只挂哨兵、404 查 transcript、
+    // 其余一律保持未知——不定性失败/中断
+    func testRunReconcileDecisionMapping() {
+        // 404（状态查不到）→ transcript 单独定性
+        XCTAssertEqual(
+            RunReconcileDecision.decide(status: nil),
+            .transcriptOrKeepUnknown
+        )
+        // 终态 → 落定
+        for terminal: RunStatusKind in [
+            .completed, .failed, .cancelled, .interrupted
+        ] {
+            XCTAssertEqual(
+                RunReconcileDecision.decide(status: terminal),
+                .settleTerminal, "\(terminal)"
+            )
+        }
+        // 活跃态（含停止中）→ 挂哨兵续跟，不落定
+        for active: RunStatusKind in [
+            .queued, .running, .waitingForApproval, .stopping
+        ] {
+            XCTAssertEqual(
+                RunReconcileDecision.decide(status: active),
+                .watchWhileRunning, "\(active)"
+            )
+        }
+        // 未知状态词 → 保持未知
+        XCTAssertEqual(
+            RunReconcileDecision.decide(status: .unknown),
+            .keepUnknown
+        )
+    }
+
     // MARK: - DTO 解码
 
     func testSubmitResponseDecoding() throws {

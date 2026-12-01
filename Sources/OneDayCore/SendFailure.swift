@@ -57,6 +57,10 @@ public enum SendFailureKind: String, Codable, CaseIterable,
     case runTimeout
     case runNetwork
     case runService
+    /// run 被打断（服务端 interrupted 终态：是被打
+    /// 断、不是生成失败——文案与定性都与 run 五档
+    /// 分家，不许冒充失败/网络）
+    case runInterrupted
     case runGeneric
     /// run 结果丢失终局（对账跨访问累计耗尽，语义 7）
     case runResultLost
@@ -74,8 +78,8 @@ public enum SendFailureKind: String, Codable, CaseIterable,
              .serverRejected, .businessRejected,
              .prepareFailed,
              .runBilling, .runTimeout, .runNetwork,
-             .runService, .runGeneric, .runResultLost,
-             .unknown:
+             .runService, .runInterrupted, .runGeneric,
+             .runResultLost, .unknown:
             return false
         }
     }
@@ -100,7 +104,8 @@ public enum SendFailureKind: String, Codable, CaseIterable,
     public var isRunFace: Bool {
         switch self {
         case .runBilling, .runTimeout, .runNetwork,
-             .runService, .runGeneric, .runResultLost:
+             .runService, .runInterrupted, .runGeneric,
+             .runResultLost:
             return true
         default:
             return false
@@ -133,7 +138,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
             return classify(status: status, code: code)
         case .runBillingExhausted, .runTimedOut,
              .runNetworkInterrupted, .runServiceUnavailable,
-             .runFailedGeneric:
+             .runInterrupted, .runFailedGeneric:
             return classify(run: error)
         default:
             return .unknown
@@ -154,6 +159,8 @@ public enum SendFailureKind: String, Codable, CaseIterable,
             return .runNetwork
         case .runServiceUnavailable:
             return .runService
+        case .runInterrupted:
+            return .runInterrupted
         case .runFailedGeneric:
             return .runGeneric
         default:
@@ -186,8 +193,8 @@ public enum SendFailureKind: String, Codable, CaseIterable,
 
 /// 失败文案单表（面×成因 → 人话）：发送链的失败
 /// 呈现只许从本表取词，不许调用点自拼整句（横扫
-/// P2/P5 关账点）。run 面五句与 HermesError 的
-/// run* 档现行人话逐字同源（那五档本就是分型后
+/// P2/P5 关账点）。run 面六句与 HermesError 的
+/// run* 档现行人话逐字同源（那六档本就是分型后
 /// 的人话层，两处同句不许漂移——钉测对账）。
 public enum SendFailureCopy {
     public static func message(
@@ -273,6 +280,11 @@ public enum SendFailureCopy {
         case .runService:
             return L10n.string(
                 "生成失败：服务器那边出了点问题，稍后再试。",
+                locale: locale
+            )
+        case .runInterrupted:
+            return L10n.string(
+                "这一轮被打断了，没能完成。可以点「重新发送」再试。",
                 locale: locale
             )
         case .runGeneric:
