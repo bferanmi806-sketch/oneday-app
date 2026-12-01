@@ -135,13 +135,24 @@ final class SessionHistoryImportTests: XCTestCase {
         XCTAssertEqual(normalized.quote?.content, "只有引用")
     }
 
-    /// 同族块头不误拆：动态引用块头不以「 的消息]」收尾
-    func testNormalizedUserContentLeavesFeedQuoteBlockAlone() {
+    /// 改判（2026-12-02，审计 L2）：旧版此测把「动
+    /// 态引用块不拆」钉成口径——正是漏出根源：回流
+    /// 的整块载荷直达气泡、引用槽位永远为空。新口
+    /// 径＝解回成（正文，来源引用槽位），与消息引用
+    /// 同构；线格式不含动态 id，槽位 id 以空串占位
+    func testNormalizedUserContentParsesFeedQuoteBlockBackToSlot() {
         let wire = "[引用动态：《某帖》]\n帖子正文\n\n我的看法"
         let normalized = SessionHistoryImport
             .normalizedUserContent(wire)
         XCTAssertNil(normalized.quote)
-        XCTAssertEqual(normalized.text, wire)
+        XCTAssertEqual(normalized.text, "我的看法")
+        XCTAssertEqual(
+            normalized.sourceQuote,
+            .feed(FeedPostQuote(
+                postID: "", title: "某帖",
+                body: "帖子正文", sourceLine: ""
+            ))
+        )
     }
 
     /// 无引用正文原样、quote 恒 nil（旧口径不回退）
@@ -207,6 +218,193 @@ final class SessionHistoryImportTests: XCTestCase {
         XCTAssertNil(
             MessageQuote.parse(wireContent: "[引用动态：《x》]\n正文")
         )
+    }
+
+    // MARK: - 来源引用块解回（审计 L2，2026-12-02）
+
+    /// 动态引用：正文含空行分段＋块尾来源行——解回
+    /// 时切法唯一（块尾来源行评分），正文逐字回原话
+    func testNormalizedUserContentParsesFeedQuoteWithSourceAndParagraphs() {
+        let quote = FeedPostQuote(
+            postID: "f_1", title: "标题帖",
+            body: "第一段\n\n第二段",
+            sourceLine: "出自动态《甲》"
+        )
+        let wire = FeedPostQuote.outgoingContent(
+            userText: "我的看法是", feedQuote: quote
+        )
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "我的看法是")
+        XCTAssertEqual(
+            normalized.sourceQuote,
+            .feed(FeedPostQuote(
+                postID: "", title: "标题帖",
+                body: "第一段\n\n第二段",
+                sourceLine: "出自动态《甲》"
+            ))
+        )
+    }
+
+    /// 点子引用解回：块头＋正文载荷＋亲笔正文
+    func testNormalizedUserContentParsesIdeaQuoteBlock() {
+        let wire = "[引用点子：《双11 清单》]\n给双十一列一份清单。\n\n先聊聊预算"
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "先聊聊预算")
+        XCTAssertEqual(
+            normalized.sourceQuote,
+            .idea(IdeaQuote(
+                ideaID: "", title: "双11 清单",
+                body: "给双十一列一份清单。"
+            ))
+        )
+    }
+
+    /// 文件引用解回：载荷是三行话术，文件名与路径
+    /// 从话术里提取回槽位
+    func testNormalizedUserContentParsesFileQuoteBlock() {
+        let quote = FileQuote(
+            name: "报销单.pdf",
+            path: "/opt/data/attachments/报销单.pdf"
+        )
+        let wire = FileQuote.outgoingContent(
+            userText: "帮我看看这个文件", fileQuote: quote
+        )
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "帮我看看这个文件")
+        XCTAssertEqual(
+            normalized.sourceQuote,
+            .file(FileQuote(
+                name: "报销单.pdf",
+                path: "/opt/data/attachments/报销单.pdf"
+            ))
+        )
+    }
+
+    /// 目标引用解回：块头类别＋上下文载荷
+    func testNormalizedUserContentParsesGoalQuoteBlock() {
+        let quote = GoalQuote(category: .health)
+        let wire = GoalQuote.outgoingContent(
+            userText: "聊聊这个目标", goalQuote: quote
+        )
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "聊聊这个目标")
+        XCTAssertEqual(
+            normalized.sourceQuote, .goal(GoalQuote(category: .health))
+        )
+    }
+
+    /// 富条目带来源引用槽位；纯引用发送不被空正文门吞掉
+    func testRichItemsCarriesSourceQuoteSlot() {
+        let wire = "[引用动态：《某帖》]\n帖子正文"
+        let items = SessionHistoryImport.richItems(from: [
+            SessionMessage(
+                id: 952, role: "user", content: wire,
+                timestamp: 1762000000, displayKind: nil
+            ),
+        ])
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].content, "")
+        XCTAssertEqual(
+            items[0].sourceQuote,
+            .feed(FeedPostQuote(
+                postID: "", title: "某帖",
+                body: "帖子正文", sourceLine: ""
+            ))
+        )
+    }
+
+    // MARK: - 提及协议头解回（审计 L1，2026-12-02）
+
+    /// 共享房间头（拼装格式与 ChatMentionPaletteView
+    /// 发送侧逐字同形）解回：只剩原话
+    func testNormalizedUserContentStripsRoomShareHeader() {
+        let wire = "[房间共享上下文协议｜当前常驻成员：主助手、@小天（调研）。所有成员共享本对话上下文流、互相可见彼此历史发言与结论；引用或承接其他成员产出时请直接衔接协作。]\n今天聊什么"
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "今天聊什么")
+    }
+
+    /// 共享头＋全员头两层叠加：两层都解回
+    func testNormalizedUserContentStripsStackedMentionHeaders() {
+        let wire = "[房间共享上下文协议｜当前常驻成员：主助手、@小天（调研）。所有成员共享本对话上下文流、互相可见彼此历史发言与结论；引用或承接其他成员产出时请直接衔接协作。]\n[多体协同指令：@全员｜已召集全部常驻专家分身（小天）并行分工。请使用 delegate_task 并行拆解，并在最终回复中严格按以下结构输出：每位分身独立一段，以 `### @分身名` 作为小标题署名陈述观点（彼此可见并可互相补充）；最后以 `### 综合结论` 作为小标题由你给出统一可执行结论。]\n大家看看"
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "大家看看")
+    }
+
+    /// 定向头解回
+    func testNormalizedUserContentStripsDirectedHeader() {
+        let wire = "[分身定向指令：用户点名召唤 @小天。请优先按该分身专长（必要时通过 delegate_task，并共享当前房间上下文）处理，并在回复首行以 `### @分身名` 署名汇报。]\n帮我查一下"
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, "帮我查一下")
+    }
+
+    /// 半截头（行未以 ] 收尾）不是完整协议头：原文不动
+    func testNormalizedUserContentKeepsHalfMentionHeader() {
+        let wire = "[房间共享上下文协议｜当前常驻成员：主助手\n今天聊什么"
+        let normalized = SessionHistoryImport
+            .normalizedUserContent(wire)
+        XCTAssertEqual(normalized.text, wire)
+    }
+
+    // MARK: - 判同用例（L1/L2：服务端行 vs 本地原话）
+
+    /// L1 判同：服务端行带提及协议头、本地条目只有
+    /// 原话——判同成功，缺失集为空（不再 heal 出
+    /// 重复气泡）
+    func testSettleMatchesServerRowWithMentionHeader() {
+        let wire = "[房间共享上下文协议｜当前常驻成员：主助手、@小天（调研）。所有成员共享本对话上下文流、互相可见彼此历史发言与结论；引用或承接其他成员产出时请直接衔接协作。]\n今天聊什么"
+        let messages = [
+            SessionMessage(
+                id: 11, role: "user", content: wire,
+                timestamp: 1_700_000_000, displayKind: nil
+            ),
+            SessionMessage(
+                id: 12, role: "assistant", content: "好，聊聊。",
+                timestamp: 1_700_000_060, displayKind: nil
+            ),
+        ]
+        let local = [
+            RunTranscriptLocalEntry(
+                role: "user", content: "今天聊什么",
+                at: Date(timeIntervalSince1970: 1_700_000_000)
+            ),
+        ]
+        let missing = RunTranscriptSettle.missingUserMessages(
+            in: messages, localUserEntries: local
+        )
+        XCTAssertTrue(missing.isEmpty)
+    }
+
+    /// L2 判同：服务端行带来源引用块、本地条目只有
+    /// 原话——判同成功，缺失集为空
+    func testSettleMatchesServerRowWithSourceQuoteBlock() {
+        let wire = "[引用动态：《某帖》]\n帖子正文\n\n我的看法"
+        let messages = [
+            SessionMessage(
+                id: 13, role: "user", content: wire,
+                timestamp: 1_700_000_100, displayKind: nil
+            ),
+            SessionMessage(
+                id: 14, role: "assistant", content: "收到。",
+                timestamp: 1_700_000_160, displayKind: nil
+            ),
+        ]
+        let local = [
+            RunTranscriptLocalEntry(
+                role: "user", content: "我的看法",
+                at: Date(timeIntervalSince1970: 1_700_000_100)
+            ),
+        ]
+        let missing = RunTranscriptSettle.missingUserMessages(
+            in: messages, localUserEntries: local
+        )
+        XCTAssertTrue(missing.isEmpty)
     }
 
 }

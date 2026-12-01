@@ -3038,6 +3038,7 @@ extension ChatView {
             let healed = ChatEntry(
                 role: "user", content: normalized.text,
                 thread: thread,
+                sourceQuote: normalized.sourceQuote,
                 remoteImagePaths: normalized.imagePaths,
                 remoteFilePaths: normalized.fileRefs
             )

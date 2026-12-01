@@ -77,6 +77,12 @@ public enum SessionHistoryImport {
         /// Entry.quoteRole/quoteContent，正文只存干
         /// 净正文；非 user 项与无引用项恒 nil
         public let quote: MessageQuote?
+        /// 可见漏出修复包（2026-12-02，审计 L2）：
+        /// user 消息正文首来源引用块拆出的槽位——
+        /// 落盘回填 ChatEntry 的来源引用字段组，正
+        /// 文只存干净正文；与 quote 同槽互斥；非
+        /// user 项与无来源引用项恒 nil
+        public let sourceQuote: SourceQuote?
 
         public init(
             role: String, content: String, date: Date?,
@@ -86,7 +92,8 @@ public enum SessionHistoryImport {
             reactions: [MessageReaction] = [],
             options: MessageOptions? = nil,
             vaultRequest: MessageVaultRequest? = nil,
-            quote: MessageQuote? = nil
+            quote: MessageQuote? = nil,
+            sourceQuote: SourceQuote? = nil
         ) {
             self.role = role
             self.content = content
@@ -99,6 +106,7 @@ public enum SessionHistoryImport {
             self.options = options
             self.vaultRequest = vaultRequest
             self.quote = quote
+            self.sourceQuote = sourceQuote
         }
     }
 
@@ -116,6 +124,14 @@ public enum SessionHistoryImport {
     /// runs 的 instructions 带外通道、正文只剩原
     /// 话，存量带块行在此剥净（判同随之成立、不再
     /// 补出双份，见 RunTranscriptSettle 配对口径）
+    /// 可见漏出修复包（2026-12-02，审计 L1/L2）补
+    /// 第五、六种：提及指令头（MentionDirective-
+    /// Header，旁聊房间头/@全员/@点名头拼在正文
+    /// 首）整行剥离；来源引用块（SourceQuote 线格
+    /// 式，点子/文件/动态/目标整块载荷拼在正文首）
+    /// 拆回来源引用槽位（sourceQuote）——两者此前
+    /// 无解回，带头/带块行与本地原话配对永不成立、
+    /// 被 heal 补成带脚手架的重复气泡
     public struct NormalizedUserContent: Equatable, Sendable {
         public let text: String
         public let imagePaths: [String]
@@ -125,15 +141,22 @@ public enum SessionHistoryImport {
         /// 「[引用 …]」线格式原文混进正文；无引用
         /// 恒 nil
         public let quote: MessageQuote?
+        /// 可见漏出修复包（2026-12-02，审计 L2）：
+        /// 正文首来源引用块拆出的槽位——与 quote
+        /// 同槽互斥（一发送至多一种引用，发送舱纪
+        /// 律）；无来源引用恒 nil
+        public let sourceQuote: SourceQuote?
 
         public init(
             text: String, imagePaths: [String], fileRefs: [String],
-            quote: MessageQuote? = nil
+            quote: MessageQuote? = nil,
+            sourceQuote: SourceQuote? = nil
         ) {
             self.text = text
             self.imagePaths = imagePaths
             self.fileRefs = fileRefs
             self.quote = quote
+            self.sourceQuote = sourceQuote
         }
 
         /// 附件路径全集（图片＋文件）——判同的路径集口径
@@ -145,9 +168,12 @@ public enum SessionHistoryImport {
     ) -> NormalizedUserContent {
         // 本机上下文块先剥（脚手架恒在正文首或引用块
         // 之后，剥离函数按行扫描、位置无关；无块原文
-        // 直通，不影响其余三种剥离的输入）
+        // 直通，不影响其余剥离的输入）；提及指令头
+        // 紧随其后剥（恒在正文最首、整行完整才剥）
         let attached = AttachedContextRef.parse(
-            DeviceContextBlock.stripping(from: content)
+            MentionDirectiveHeader.stripping(from:
+                DeviceContextBlock.stripping(from: content)
+            )
         )
         let imageParsed = AttachedImageRef.parse(attached.text)
         var imagePaths = attached.imagePaths
@@ -160,15 +186,36 @@ public enum SessionHistoryImport {
         // Content 拼在线格式首、落服务端历史后随回
         // 流进来；在此拆回（正文，引用槽位），不许
         // 再让线格式原文混进正文直进气泡
-        let parsed = MessageQuote.parse(
+        if let parsed = MessageQuote.parse(
             wireContent: imageParsed.text,
             knownQuoteTexts: knownQuoteTexts
-        )
+        ) {
+            return NormalizedUserContent(
+                text: parsed.body,
+                imagePaths: imagePaths,
+                fileRefs: attached.fileRefs,
+                quote: parsed.quote
+            )
+        }
+        // 可见漏出修复包（2026-12-02，审计 L2）：来
+        // 源引用块是第六种脚手架——发送时由 Source-
+        // Quote.outgoingContent 拼在线格式首，与消息
+        // 引用同槽互斥（消息引用不命中才试本族）；
+        // 在此拆回（正文，来源引用槽位）
+        if let sourceParsed = SourceQuote.parse(
+            wireContent: imageParsed.text
+        ) {
+            return NormalizedUserContent(
+                text: sourceParsed.body,
+                imagePaths: imagePaths,
+                fileRefs: attached.fileRefs,
+                sourceQuote: sourceParsed.quote
+            )
+        }
         return NormalizedUserContent(
-            text: parsed?.body ?? imageParsed.text,
+            text: imageParsed.text,
             imagePaths: imagePaths,
-            fileRefs: attached.fileRefs,
-            quote: parsed?.quote
+            fileRefs: attached.fileRefs
         )
     }
 
@@ -212,11 +259,13 @@ public enum SessionHistoryImport {
                     )
                     // 收敛包：纯引用发送（正文空、只有引
                     // 用块）拆后正文为空——引用在位即算可
-                    // 导入，不许被空正文门吞掉整条
+                    // 导入，不许被空正文门吞掉整条（来源
+                    // 引用同口径，审计 L2 补）
                     guard !normalized.text.isEmpty
                             || !normalized.imagePaths.isEmpty
                             || !normalized.fileRefs.isEmpty
                             || normalized.quote != nil
+                            || normalized.sourceQuote != nil
                     else { return nil }
                     return RichItem(
                         role: message.role,
@@ -231,7 +280,8 @@ public enum SessionHistoryImport {
                         reactions: message.reactions,
                         options: message.options,
                         vaultRequest: message.vaultRequest,
-                        quote: normalized.quote
+                        quote: normalized.quote,
+                        sourceQuote: normalized.sourceQuote
                     )
                 }
                 let parsed = AttachedImageRef.parse(message.content)

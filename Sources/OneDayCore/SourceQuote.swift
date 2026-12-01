@@ -241,3 +241,284 @@ public enum SourceQuote: Equatable, Sendable {
         }
     }
 }
+
+extension SourceQuote {
+    /// 解回候选语言集：发送侧组装的目标头与文件重
+    /// 发话术随发送时界面语言，解回逐一试匹配（与
+    /// FeedDiscussDraftCleanup 的存量判定同口径）
+    private static var parseCandidateLocales: [Locale] {
+        var locales = [AppLocale.uiLocale]
+        for locale in FeedDiscussDraftCleanup.candidateLocales
+        where !locales.contains(where: {
+            $0.identifier == locale.identifier
+        }) {
+            locales.append(locale)
+        }
+        return locales
+    }
+
+    /// outgoingContent 的逆运算（可见漏出审计 L2，
+    /// 2026-12-02）：把线格式「引用块＋\n\n＋正文」
+    /// 拆回（来源引用，正文）；纯引用块形（正文为
+    /// 空的发送）拆得正文为空串。历史导入/回补靠本
+    /// 函数把落进服务端历史的来源引用块还原成槽位
+    /// （见 SessionHistoryImport.normalizedUser-
+    /// Content），不再让整块载荷当用户原话直进气
+    /// 泡、也不再因配对不上被 heal 补成重复条目。
+    ///
+    /// 线格式不带引用 id：动态/点子的 id 无从复原，
+    /// 槽位以空 id 组装（呈现只需标题＋正文，与
+    /// ChatEntry 落盘组装同口径——回跳锚失效，但
+    /// 不虚构假 id）；文件路径从重发话术的原路径
+    /// 行按候选语言逐一试提取，提取不到为空串；
+    /// 目标分类由块头题按候选语言逐一试匹配。
+    ///
+    /// 切分歧义（与 MessageQuote.parse 同性质）：
+    /// 引用载荷与正文都可含空行。动态族有块尾标
+    /// 记（来源行恒为块的最后一行）时，优先取「块
+    /// 尾恰为来源行」的切法中最长的一条（真切法必
+    /// 比帖正文内部的伪来源行切法块更长）；目标族
+    /// 上下文正文是确定性组装、逐语言再生前缀命中
+    /// 定切点；其余沿 MessageQuote 口径取最后一个
+    /// 空行界（长载荷保全优先）。
+    public static func parse(
+        wireContent: String
+    ) -> (quote: SourceQuote, body: String)? {
+        // 无换行：只可能是裸块头（点子/动态空载荷
+        // 的纯引用发送），整段即块头
+        guard let firstNewline = wireContent.firstIndex(of: "\n")
+        else { return bareHeaderParse(wireContent) }
+        let header = String(wireContent[..<firstNewline])
+        let payload = String(
+            wireContent[wireContent.index(after: firstNewline)...]
+        )
+        if let title = bracketTitle(
+            header, prefix: "[引用动态：《"
+        ) {
+            return feedParse(title: title, payload: payload)
+        }
+        if let title = bracketTitle(
+            header, prefix: "[引用点子：《"
+        ) {
+            let (block, body) = splitBlockAndBody(payload)
+            return (.idea(IdeaQuote(
+                ideaID: "", title: title, body: block
+            )), body)
+        }
+        if let name = bracketTitle(
+            header, prefix: "[引用文件：《"
+        ) {
+            return fileParse(name: name, payload: payload)
+        }
+        if let category = goalCategory(forHeader: header) {
+            return goalParse(category: category, payload: payload)
+        }
+        return nil
+    }
+
+    /// 裸块头（无载荷、无正文的纯引用发送）
+    private static func bareHeaderParse(
+        _ content: String
+    ) -> (quote: SourceQuote, body: String)? {
+        if let title = bracketTitle(
+            content, prefix: "[引用动态：《"
+        ) {
+            return (.feed(FeedPostQuote(
+                postID: "", title: title, body: "",
+                sourceLine: ""
+            )), "")
+        }
+        if let title = bracketTitle(
+            content, prefix: "[引用点子：《"
+        ) {
+            return (.idea(IdeaQuote(
+                ideaID: "", title: title, body: ""
+            )), "")
+        }
+        return nil
+    }
+
+    /// 块头题提取：「[引用X：《题》]」→ 题；题非空
+    /// 才算命中（空题头不是发送侧会产出的形态）
+    private static func bracketTitle(
+        _ header: String, prefix: String
+    ) -> String? {
+        let suffix = "》]"
+        guard header.hasPrefix(prefix),
+              header.hasSuffix(suffix),
+              header.count > prefix.count + suffix.count
+        else { return nil }
+        return String(
+            header.dropFirst(prefix.count)
+                .dropLast(suffix.count)
+        )
+    }
+
+    /// 全部空行界切法（按出现序，块长递增）
+    private static func blockSplits(
+        _ payload: String
+    ) -> [(block: String, body: String)] {
+        var splits: [(block: String, body: String)] = []
+        var searchStart = payload.startIndex
+        while let range = payload.range(
+            of: "\n\n", range: searchStart..<payload.endIndex
+        ) {
+            splits.append((
+                block: String(payload[..<range.lowerBound]),
+                body: String(payload[range.upperBound...])
+            ))
+            searchStart = range.upperBound
+        }
+        return splits
+    }
+
+    /// 缺省切法（MessageQuote 口径）：最后一个空
+    /// 行界；无空行界时整段是块、正文为空
+    private static func splitBlockAndBody(
+        _ payload: String
+    ) -> (block: String, body: String) {
+        blockSplits(payload).last ?? (payload, "")
+    }
+
+    /// 动态族解回：块尾来源行标记在场时取最长成
+    /// 立切法（候选集含「不切」整段——纯引用发送
+    /// 的块尾来源行即真源行），否则缺省切法；块
+    /// 尾来源行摘回 sourceLine 槽位
+    private static func feedParse(
+        title: String, payload: String
+    ) -> (quote: SourceQuote, body: String) {
+        let splits = blockSplits(payload)
+        let marked = (splits + [(block: payload, body: "")])
+            .filter { sourceLineTail(of: $0.block) != nil }
+        let picked: (block: String, body: String)
+        if let best = marked.max(by: {
+            $0.block.count < $1.block.count
+        }) {
+            picked = best
+        } else if let last = splits.last {
+            picked = last
+        } else {
+            picked = (block: payload, body: "")
+        }
+        var quoteBody = picked.block
+        var sourceLine = ""
+        if let tail = sourceLineTail(of: quoteBody) {
+            sourceLine = tail.source
+            quoteBody = tail.rest
+        }
+        return (.feed(FeedPostQuote(
+            postID: "", title: title, body: quoteBody,
+            sourceLine: sourceLine
+        )), picked.body)
+    }
+
+    /// 块尾来源行（动态块组装口径：来源行恒为块
+    /// 的最后一行「（来源：X）」）：命中返回（来
+    /// 源，摘掉来源行后的块）；块只剩来源行时块
+    /// 为空串
+    private static func sourceLineTail(
+        of block: String
+    ) -> (source: String, rest: String)? {
+        let lastLine: String
+        let rest: String
+        if let lastNewline = block.lastIndex(of: "\n") {
+            lastLine = String(
+                block[block.index(after: lastNewline)...]
+            )
+            rest = String(block[..<lastNewline])
+        } else {
+            lastLine = block
+            rest = ""
+        }
+        let prefix = "（来源："
+        guard lastLine.hasPrefix(prefix),
+              lastLine.hasSuffix("）"),
+              lastLine.count > prefix.count + "）".count
+        else { return nil }
+        return (
+            String(lastLine.dropFirst(prefix.count)
+                .dropLast("）".count)),
+            rest
+        )
+    }
+
+    /// 文件族解回：载荷恒为重发话术三行（File-
+    /// ResendPrefill.make 的组装口径）＋可选的
+    /// 「\n\n＋用户正文」；不足三行不是发送侧会产
+    /// 出的形态、不拆（回 nil 保守处理）。原路径
+    /// 按候选语言再生话术逐一试提取
+    private static func fileParse(
+        name: String, payload: String
+    ) -> (quote: SourceQuote, body: String)? {
+        let lines = payload.components(separatedBy: "\n")
+        guard lines.count >= 3 else { return nil }
+        let prefillLines = Array(lines.prefix(3))
+        var path = ""
+        for locale in parseCandidateLocales {
+            let generated = FileResendPrefill.make(
+                name: name, path: "", locale: locale
+            ).components(separatedBy: "\n")
+            guard generated.count == 3,
+                  generated[0] == prefillLines[0],
+                  generated[2] == prefillLines[2],
+                  prefillLines[1].hasPrefix(generated[1])
+            else { continue }
+            path = String(
+                prefillLines[1].dropFirst(generated[1].count)
+            )
+            break
+        }
+        let prefillText = prefillLines.joined(separator: "\n")
+        let remainder = String(
+            payload.dropFirst(prefillText.count)
+        )
+        let body: String
+        if remainder.hasPrefix("\n\n") {
+            body = String(remainder.dropFirst(2))
+        } else if remainder.hasPrefix("\n") {
+            body = String(remainder.dropFirst(1))
+        } else {
+            body = remainder
+        }
+        return (.file(FileQuote(name: name, path: path)), body)
+    }
+
+    /// 目标族块头匹配：块头题随发送时界面语言，
+    /// 按候选语言逐一再生比对
+    private static func goalCategory(
+        forHeader header: String
+    ) -> GoalCategory? {
+        for category in GoalCategory.allCases {
+            for locale in parseCandidateLocales {
+                let title = GoalQuote(category: category)
+                    .title(locale: locale)
+                if header == "[\(title)]" { return category }
+            }
+        }
+        return nil
+    }
+
+    /// 目标族解回：上下文正文是确定性组装——按候
+    /// 选语言逐一再生、整段相等或「正文＋\n\n」前
+    /// 缀命中即定切点；再生全不命中（组装口径漂
+    /// 移）退回空行界缺省切法（分类槽位已由块头
+    /// 定死，不受切法影响）
+    private static func goalParse(
+        category: GoalCategory, payload: String
+    ) -> (quote: SourceQuote, body: String) {
+        let quote = GoalQuote(category: category)
+        for locale in parseCandidateLocales {
+            let context = quote.contextBody(locale: locale)
+            if payload == context {
+                return (.goal(quote), "")
+            }
+            if payload.hasPrefix(context + "\n\n") {
+                return (.goal(quote), String(
+                    payload.dropFirst(context.count + 2)
+                ))
+            }
+        }
+        let (_, body) = splitBlockAndBody(payload)
+        return (.goal(quote), body)
+    }
+}
