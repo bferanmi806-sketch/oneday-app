@@ -274,11 +274,23 @@ final class KanbanStore {
             await fetchBoard(
                 appState: appState, missingMeansUnprovisioned: false
             )
+            if detail?.task.id == task.id {
+                await loadDetail(appState: appState, id: task.id)
+            }
+            reconcileFailedNote(
+                action: action, taskID: task.id, error: error
+            )
             return
         } catch {
             notes[task.id] = L10n.string("动作发送失败，请稍后再试。")
             await fetchBoard(
                 appState: appState, missingMeansUnprovisioned: false
+            )
+            if detail?.task.id == task.id {
+                await loadDetail(appState: appState, id: task.id)
+            }
+            reconcileFailedNote(
+                action: action, taskID: task.id, error: error
             )
             return
         }
@@ -349,6 +361,23 @@ final class KanbanStore {
                 )
             }
             lastDecomposeSummary = receipt.summary
+        }
+    }
+
+    /// 失败注记回读复核（审计 9d 同族）：发送抛错
+    /// 但回执不明时，回板/回详情后的呈现态若已达
+    /// 预期，说明动作其实已生效——清掉失败注记，
+    /// 不许拿注记冒充失败。拆解走回执原文口径、
+    /// 答题空答是本地校验，两者都不复核
+    private func reconcileFailedNote(
+        action: KanbanAction, taskID: String, error: Error
+    ) {
+        guard action != .decompose else { return }
+        if let hermesError = error as? HermesError,
+           case .cancelled = hermesError { return }
+        guard ReceiptAmbiguity.isAmbiguous(error) else { return }
+        if isConfirmed(action: action, taskID: taskID) {
+            notes.removeValue(forKey: taskID)
         }
     }
 

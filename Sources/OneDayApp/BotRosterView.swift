@@ -360,17 +360,53 @@ private struct CreateSpecialistBotSheet: View {
         }
     }
 
+    /// 档案名单回读：名字在不在（nil＝名单没读到）
+    private func profileExists(_ name: String) async -> Bool? {
+        let list = try? await appState.performAdmin { client, config in
+            try await client.profiles(config: config)
+        }
+        guard let list else { return nil }
+        return list.contains { $0.name == name }
+    }
+
     private func create() async {
         isCreating = true
         errorMessage = nil
         defer { isCreating = false }
         do {
-            try await appState.performAdmin { client, config in
-                try await client.createProfile(
-                    config: config,
-                    name: trimmedName,
-                    cloneFrom: cloneFrom.isEmpty ? nil : cloneFrom
-                )
+            do {
+                try await appState.performAdmin { client, config in
+                    try await client.createProfile(
+                        config: config,
+                        name: trimmedName,
+                        cloneFrom: cloneFrom.isEmpty ? nil : cloneFrom
+                    )
+                }
+            } catch {
+                // 回执不明先回读名单定性（审计 9d
+                // 同族，与档案页建档同口径）：名字
+                // 已在名单里就是已建成
+                guard ReceiptAmbiguity.isAmbiguous(error) else {
+                    throw error
+                }
+                switch await profileExists(trimmedName) {
+                case .some(true):
+                    break
+                case .some(false):
+                    throw error
+                case .none:
+                    errorMessage = "创建回执未确认，档案名单也没读回来，请稍后核对。"
+                    Haptics.error()
+                    return
+                }
+            }
+            // 成功路径同样回读确认（与档案页建档同
+            // 口径：名字出现才算建成）；名单没读到
+            // 时 POST 回执在手，不拦
+            if await profileExists(trimmedName) == false {
+                errorMessage = "已提交创建，但档案名单里还没出现，请稍后核对。"
+                Haptics.error()
+                return
             }
             if enableAlwaysOnCron {
                 let prompt = cronPrompt.trimmingCharacters(in: .whitespacesAndNewlines)

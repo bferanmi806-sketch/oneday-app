@@ -330,7 +330,25 @@ struct ProfilesView: View {
             activeName = profile.name
             notice = "已切换到档案 \(profile.name)。"
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "切换失败，请稍后再试。"
+            // 回执不明先回读当前档案名定性（审计
+            // 9d 同族）：已切过去就是已生效
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                let active = try? await appState.performAdmin {
+                    client, config in
+                    try await client.activeProfileName(config: config)
+                }
+                if let active, active == profile.name {
+                    activeName = profile.name
+                    notice = "已切换到档案 \(profile.name)。"
+                } else if active != nil {
+                    notice = (error as? HermesError)?.userMessage
+                        ?? "切换失败，请稍后再试。"
+                } else {
+                    notice = "切换回执未确认，当前档案也没读回来，请稍后刷新核对。"
+                }
+            } else {
+                notice = (error as? HermesError)?.userMessage ?? "切换失败，请稍后再试。"
+            }
         }
     }
 
@@ -344,6 +362,20 @@ struct ProfilesView: View {
                 )
             }
         } catch {
+            // 回执不明先回读名单定性（审计 9d 同
+            // 族）：名字已在名单里就是已建成，不许
+            // 报失败让用户重建撞同名
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await load()
+                if profiles.contains(where: { $0.name == name }) {
+                    notice = "已新建档案 \(name)。"
+                    return true
+                }
+                if errorMessage != nil {
+                    notice = "创建回执未确认，名单也没读回来，请稍后刷新核对。"
+                    return false
+                }
+            }
             notice = (error as? HermesError)?.userMessage ?? "档案创建失败。"
             return false
         }
@@ -365,6 +397,25 @@ struct ProfilesView: View {
                 )
             }
         } catch {
+            // 回执不明先回读名单定性（审计 9d 同
+            // 族）：填了名按名核对；没填名无从核
+            // 对，只报未确认不报失败
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                if let name, !name.isEmpty {
+                    await load()
+                    if profiles.contains(where: { $0.name == name }) {
+                        notice = "已导入档案 \(name)。"
+                        return true
+                    }
+                    if errorMessage != nil {
+                        notice = "导入回执未确认，名单也没读回来，请稍后刷新核对。"
+                        return false
+                    }
+                } else {
+                    notice = "导入回执未确认，请在列表里核对新档案是否出现。"
+                    return false
+                }
+            }
             notice = (error as? HermesError)?.userMessage ?? "档案导入失败。"
             return false
         }
@@ -453,7 +504,20 @@ struct ProfilesView: View {
                 try await client.deleteProfile(config: config, name: profile.name)
             }
         } catch {
-            notice = (error as? HermesError)?.userMessage ?? "档案删除失败。"
+            // 回执不明先回读名单定性（审计 9d 同
+            // 族）：已从名单消失就是已删
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await load()
+                if errorMessage != nil {
+                    notice = "删除回执未确认，名单也没读回来，请稍后刷新核对。"
+                } else if !profiles.contains(where: { $0.name == profile.name }) {
+                    notice = "已删除档案 \(profile.name)。"
+                } else {
+                    notice = (error as? HermesError)?.userMessage ?? "档案删除失败。"
+                }
+            } else {
+                notice = (error as? HermesError)?.userMessage ?? "档案删除失败。"
+            }
             return
         }
         await load()

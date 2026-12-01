@@ -392,9 +392,28 @@ struct CronJobsView: View {
             await store.refresh()
             toast = .info(job.enabled ? "已暂停「\(job.title)」" : "已恢复「\(job.title)」")
         } catch {
-            toast = .error(
-                (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
-            )
+            // 回执不明先回读名单定性（审计 9d 同
+            // 族）：开关已翻到目标值就是已生效，不
+            // 许冒充失败
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await store.refresh()
+                if store.loadFailed {
+                    toast = .error("操作回执未确认，名单也没刷新出来，请下拉刷新核对。")
+                } else if let fresh = store.jobs.first(where: { $0.id == job.id }) {
+                    toast = fresh.enabled != job.enabled
+                        ? .info(job.enabled ? "已暂停「\(job.title)」" : "已恢复「\(job.title)」")
+                        : .error(
+                            (error as? HermesError)?.userMessage
+                                ?? "操作失败，请稍后再试。"
+                        )
+                } else {
+                    toast = .error("操作回执未确认，请下拉刷新核对。")
+                }
+            } else {
+                toast = .error(
+                    (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+                )
+            }
         }
     }
 
@@ -406,9 +425,26 @@ struct CronJobsView: View {
             await store.refresh()
             toast = .info("已触发「\(job.title)」")
         } catch {
-            toast = .error(
-                (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
-            )
+            // 触发回执不明：回读 lastRunAt 变了即证
+            // 明这一轮真跑过，按已触发收尾
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await store.refresh()
+                if store.loadFailed {
+                    toast = .error("触发回执未确认，名单也没刷新出来，请下拉刷新核对。")
+                } else if let fresh = store.jobs.first(where: { $0.id == job.id }),
+                          fresh.lastRunAt != job.lastRunAt {
+                    toast = .info("已触发「\(job.title)」")
+                } else {
+                    toast = .error(
+                        (error as? HermesError)?.userMessage
+                            ?? "触发失败，请稍后再试。"
+                    )
+                }
+            } else {
+                toast = .error(
+                    (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
+                )
+            }
         }
     }
 
@@ -421,9 +457,24 @@ struct CronJobsView: View {
             await store.refresh()
             toast = .info("已删除「\(job.title)」")
         } catch {
-            toast = .error(
-                (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
-            )
+            // 删除回执不明：回读名单里已消失即已删
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await store.refresh()
+                if store.loadFailed {
+                    toast = .error("删除回执未确认，名单也没刷新出来，请下拉刷新核对。")
+                } else if !store.jobs.contains(where: { $0.id == job.id }) {
+                    toast = .info("已删除「\(job.title)」")
+                } else {
+                    toast = .error(
+                        (error as? HermesError)?.userMessage
+                            ?? "删除失败，请稍后再试。"
+                    )
+                }
+            } else {
+                toast = .error(
+                    (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
+                )
+            }
         }
     }
 
@@ -856,6 +907,7 @@ struct CronJobDetailView: View {
     }
 
     private func togglePause() async {
+        let wasEnabled = current.enabled
         do {
             if current.enabled {
                 try await appState.performAdmin { client, config in
@@ -868,15 +920,31 @@ struct CronJobDetailView: View {
             }
             await reloadJob()
         } catch {
-            toast = .error(
-                (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
-            )
+            // 回执不明先回读定性（审计 9d 同族）：
+            // 开关已翻到目标值即已生效，静默按成功
+            // 收尾（与本面成功路径同为无 toast）
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await reloadJob()
+                if appState.sharedCronStore().loadFailed {
+                    toast = .error("操作回执未确认，任务也没刷新出来，请返回列表核对。")
+                } else if current.enabled == wasEnabled {
+                    toast = .error(
+                        (error as? HermesError)?.userMessage
+                            ?? "操作失败，请稍后再试。"
+                    )
+                }
+            } else {
+                toast = .error(
+                    (error as? HermesError)?.userMessage ?? "操作失败，请稍后再试。"
+                )
+            }
         }
     }
 
     private func trigger() async {
         isTriggering = true
         defer { isTriggering = false }
+        let previousRunAt = current.lastRunAt
         do {
             try await appState.performAdmin { client, config in
                 try await client.triggerCronJob(config: config, id: current.id)
@@ -885,9 +953,26 @@ struct CronJobDetailView: View {
             await loadRuns()
             await reloadJob()
         } catch {
-            toast = .error(
-                (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
-            )
+            // 触发回执不明：回读 lastRunAt 变了即
+            // 证明真跑过，按已触发收尾
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await reloadJob()
+                if appState.sharedCronStore().loadFailed {
+                    toast = .error("触发回执未确认，任务也没刷新出来，请返回列表核对。")
+                } else if current.lastRunAt != previousRunAt {
+                    toast = .info("已触发并执行完成。")
+                    await loadRuns()
+                } else {
+                    toast = .error(
+                        (error as? HermesError)?.userMessage
+                            ?? "触发失败，请稍后再试。"
+                    )
+                }
+            } else {
+                toast = .error(
+                    (error as? HermesError)?.userMessage ?? "触发失败，请稍后再试。"
+                )
+            }
         }
     }
 
@@ -914,9 +999,27 @@ struct CronJobDetailView: View {
             onChange()
             dismiss()
         } catch {
-            toast = .error(
-                (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
-            )
+            // 删除回执不明：回读名单里已消失即已删，
+            // 按删除成功收尾
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                let store = appState.sharedCronStore()
+                await store.refresh()
+                if store.loadFailed {
+                    toast = .error("删除回执未确认，名单也没刷新出来，请返回列表核对。")
+                } else if !store.jobs.contains(where: { $0.id == current.id }) {
+                    onChange()
+                    dismiss()
+                } else {
+                    toast = .error(
+                        (error as? HermesError)?.userMessage
+                            ?? "删除失败，请稍后再试。"
+                    )
+                }
+            } else {
+                toast = .error(
+                    (error as? HermesError)?.userMessage ?? "删除失败，请稍后再试。"
+                )
+            }
         }
     }
 }
@@ -1161,22 +1264,10 @@ struct CronJobFormView: View {
         let trimmedSchedule = schedule.trimmingCharacters(in: .whitespaces)
         do {
             if let job {
-                var updates: [String: JSONValue] = [
-                    "prompt": .string(trimmedPrompt),
-                    "schedule": .string(trimmedSchedule),
-                ]
-                updates["name"] = .string(trimmedName)
-                // 投递目标改了才带（清空回默认的语义服务端
-                // 未定，只许改到具体目标、不许假装能清空）
-                if !selectedDeliver.isEmpty,
-                   selectedDeliver != (job.deliver ?? "") {
-                    updates["deliver"] = .string(selectedDeliver)
-                }
-                try await appState.performAdmin { client, config in
-                    try await client.updateCronJob(
-                        config: config, id: job.id, updates: updates
-                    )
-                }
+                guard await saveEdit(
+                    job: job, name: trimmedName,
+                    prompt: trimmedPrompt, schedule: trimmedSchedule
+                ) else { return }
             } else {
                 let created = try await appState.performAdmin {
                     client, config in
@@ -1195,6 +1286,123 @@ struct CronJobFormView: View {
             dismiss()
         } catch {
             errorMessage = (error as? HermesError)?.userMessage ?? "保存失败，请稍后再试。"
+        }
+    }
+
+    /// 编辑保存（审计 9d）：PUT 后回读该 job 核对
+    /// 关键字段（名称/指令/计划/投递/开关），对不
+    /// 上不报成功；PUT 回执不明时先回读定性——已
+    /// 落值按成功收尾，没落才报失败，回读也断报
+    /// 未确认。返回 true＝可按保存成功收尾（错误
+    /// 文案已就地落 errorMessage）。
+    private func saveEdit(
+        job: CronJob, name trimmedName: String,
+        prompt trimmedPrompt: String, schedule trimmedSchedule: String
+    ) async -> Bool {
+        var updates: [String: JSONValue] = [
+            "prompt": .string(trimmedPrompt),
+            "schedule": .string(trimmedSchedule),
+        ]
+        updates["name"] = .string(trimmedName)
+        // 投递目标改了才带（清空回默认的语义服务端
+        // 未定，只许改到具体目标、不许假装能清空）
+        let deliverChanged = !selectedDeliver.isEmpty
+            && selectedDeliver != (job.deliver ?? "")
+        if deliverChanged {
+            updates["deliver"] = .string(selectedDeliver)
+        }
+        let expected = CronEditReadback.Expected(
+            name: trimmedName, prompt: trimmedPrompt,
+            schedule: trimmedSchedule,
+            deliver: deliverChanged ? selectedDeliver : nil,
+            enabled: job.enabled
+        )
+
+        var updateError: Error?
+        do {
+            try await appState.performAdmin { client, config in
+                try await client.updateCronJob(
+                    config: config, id: job.id, updates: updates
+                )
+            }
+        } catch {
+            updateError = error
+        }
+        let readback = await verifyEditedJob(id: job.id, expected: expected)
+
+        if let updateError {
+            guard ReceiptAmbiguity.isAmbiguous(updateError) else {
+                errorMessage = (updateError as? HermesError)?.userMessage
+                    ?? "保存失败，请稍后再试。"
+                return false
+            }
+            switch readback {
+            case .verified:
+                // 回执丢了但值已落：按保存成功收尾
+                return true
+            case .assessment(let assessment):
+                errorMessage = "保存没确认成功："
+                    + ((updateError as? HermesError)?.userMessage ?? "请求失败")
+                    + "；回读显示未更新的字段："
+                    + assessment.mismatched.map { cronFieldLabel($0) }
+                        .joined(separator: "、")
+                    + "，请核对后重试。"
+                return false
+            case .readFailed:
+                errorMessage = "保存回执未确认，回读也没读到，请回列表核对任务是否已更新。"
+                return false
+            }
+        }
+
+        switch readback {
+        case .verified, .readFailed:
+            // readFailed 时 PUT 的 2xx 回执在手，不
+            // 拿回读断链拦保存结论；列表重进会再读
+            return true
+        case .assessment(let assessment):
+            errorMessage = "已提交保存，但回读对不上（"
+                + assessment.mismatched.map { cronFieldLabel($0) }
+                    .joined(separator: "、")
+                + "），请回列表核对后再试。"
+            return false
+        }
+    }
+
+    private enum EditReadback {
+        case verified
+        case assessment(CronEditReadback.Assessment)
+        case readFailed
+    }
+
+    /// 回读编辑结果：名单拉到且核对过才谈对不
+    /// 上；只有「判不了」的字段（如计划被存成无
+    /// 表达式对象）而无对不上时按已核过收尾，不
+    /// 拿服务端存储形态差异冒充保存失败
+    private func verifyEditedJob(
+        id: String, expected: CronEditReadback.Expected
+    ) async -> EditReadback {
+        let jobs = try? await appState.performAdmin { client, config in
+            try await client.cronJobs(config: config)
+        }
+        guard let jobs else { return .readFailed }
+        let assessment = CronEditReadback.assess(
+            expected: expected,
+            actual: jobs.first { $0.id == id }
+        )
+        if assessment.isVerified || assessment.mismatched.isEmpty {
+            return .verified
+        }
+        return .assessment(assessment)
+    }
+
+    private func cronFieldLabel(_ field: CronEditReadback.Field) -> String {
+        switch field {
+        case .name: return "名称"
+        case .prompt: return "指令"
+        case .schedule: return "计划"
+        case .deliver: return "投递目标"
+        case .enabled: return "开关"
+        case .jobMissing: return "任务已不存在"
         }
     }
 

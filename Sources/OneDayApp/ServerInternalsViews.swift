@@ -332,7 +332,24 @@ struct OpsHooksView: View {
             Haptics.success()
             await store.loadHooks(ops: ops)
         } catch {
-            mutationError = error.localizedDescription
+            // 删除回执不明先回读名单定性（审计
+            // 9d 同族）：钩子已从名单消失就是已删
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await store.loadHooks(ops: ops)
+                if store.hooksFailed {
+                    mutationError = "删除回执未确认，钩子名单也没读回来，请下拉刷新核对。"
+                } else if store.hooks?.hooks.contains(where: {
+                    $0.event == hook.event && $0.command == hook.command
+                        && $0.matcher == hook.matcher
+                }) != true {
+                    mutationError = nil
+                    Haptics.success()
+                } else {
+                    mutationError = error.localizedDescription
+                }
+            } else {
+                mutationError = error.localizedDescription
+            }
         }
     }
 }
@@ -426,7 +443,33 @@ private struct AddOpsHookSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            // 新增回执不明先回读名单定性（审计
+            // 9d 同族）：同事件＋同命令已在名单里
+            // 就是已建成
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                let page = try? await appState.performAdmin { client, config in
+                    try await client.opsHooks(config: config)
+                }
+                let trimmedEvent = event
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedCommand = command
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let page {
+                    if page.hooks.contains(where: {
+                        $0.event == trimmedEvent && $0.command == trimmedCommand
+                    }) {
+                        Haptics.success()
+                        await onSaved()
+                        dismiss()
+                    } else {
+                        errorText = error.localizedDescription
+                    }
+                } else {
+                    errorText = "保存回执未确认，钩子名单也没读回来，请稍后核对。"
+                }
+            } else {
+                errorText = error.localizedDescription
+            }
         }
     }
 }

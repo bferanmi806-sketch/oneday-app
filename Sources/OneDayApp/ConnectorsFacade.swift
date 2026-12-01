@@ -255,10 +255,30 @@ final class ConnectorsFacade {
             }
             testResults.removeValue(forKey: server.name)
         } catch {
-            if let current = servers.firstIndex(where: { $0.id == server.id }) {
-                servers[current] = original
+            // 回执不明先回读名单定性（审计 9d 同
+            // 族）：服务端已是目标值就是已生效，不
+            // 回滚、不报失败；证实没生效或回读失败
+            // 才回滚本地乐观值，后者文案改未确认
+            if ReceiptAmbiguity.isAmbiguous(error) {
+                await loadServers(appState: appState)
+                if serversError == nil,
+                   let fresh = servers.first(where: { $0.id == server.id }),
+                   fresh.enabled == newValue {
+                    testResults.removeValue(forKey: server.name)
+                    return
+                }
+                if let current = servers.firstIndex(where: { $0.id == server.id }) {
+                    servers[current] = original
+                }
+                notice = serversError != nil
+                    ? "开关回执未确认，名单也没读回来，请下拉刷新核对。"
+                    : ((error as? HermesError)?.userMessage ?? "开关切换失败。")
+            } else {
+                if let current = servers.firstIndex(where: { $0.id == server.id }) {
+                    servers[current] = original
+                }
+                notice = (error as? HermesError)?.userMessage ?? "开关切换失败。"
             }
-            notice = (error as? HermesError)?.userMessage ?? "开关切换失败。"
         }
     }
 
