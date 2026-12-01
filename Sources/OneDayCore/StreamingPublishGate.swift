@@ -3,24 +3,50 @@ import Foundation
 /// 流式发布门（§494）：装配器只管精确累积，本门把
 /// 累积全文按拍发布为呈现快照。
 ///
-/// 节流口径（2026-11-30 学 OpenBot）：
+/// 节流口径（2026-11-30 学 OpenBot；2026-12-02
+/// 流式体感小修修订两处，见下）：
 /// - 本门只做「正文进呈现」的轻节流（护 Markdown
 ///   重切成本），慢感主责在视图词级 reveal
 /// - 32ms 一拍（对齐 OpenBot STREAM_WORD_INTERVAL）
-/// - CJK 一字一拍、拉丁遇空格切、单拍 ≤4 字
-/// - 积压 ≥180 才跳尾窗（留 100 字继续滴）——比
-///   旧 96/40 更少整段追上
+/// - CJK 至多 3 字一拍（2026-12-02 由一字一拍
+///   放宽，见 cjkStep）、拉丁遇空格切、单拍 ≤4 字
+/// - 积压 ≥600 才跳尾窗（2026-12-02 由 180 抬
+///   高，见 charThreshold）；尾窗按时间预算留
+///   （见 keepTail），不再写死字数——快模型下
+///   不再整段瞬间亮相
 /// - 首拍只发首组字，禁止首拍全量甩出
 ///
 /// 不变量：已发布恒为全文前缀；flush 后与全文逐字
 /// 相等；非追加形态整门重置后按首拍重发。
 public struct StreamingPublishGate: Equatable {
-    public static let charThreshold = 180
+    /// 积压跳尾窗阈值（字）：2026-12-02 流式体感
+    /// 小修由 180 抬高到 600——按最慢滴速（CJK
+    /// 3 字/拍≈94 字/秒）折算，积压自然排空需
+    /// 约 6 秒以上才允许跳，不再动辄整段追上
+    public static let charThreshold = 600
     public static let intervalThreshold: TimeInterval = 0.032
     public static let minInterval: TimeInterval = 0.032
     public static let maxStep = 4
-    private static let backlogSkipThreshold = 180
-    private static let keepTail = 100
+    /// CJK 单拍步长（字）：2026-12-02 由 1 放宽
+    /// 到 3，尖端滴速约 31→94 字/秒；StreamWord-
+    /// Reveal 的 CJK 词步与本值同源对齐（同文件）
+    public static let cjkStep = 3
+    private static let backlogSkipThreshold = charThreshold
+    /// 跳尾窗的时间预算（秒）：跳完保留的未发布
+    /// 尾巴按最慢滴速折算本秒数（见 keepTail），
+    /// 尖端继续滴约 2 秒、不整段瞬间亮相
+    private static let skipTailSeconds: TimeInterval = 2
+    /// 保留尾窗（字）：时间预算派生＝最慢滴速
+    /// （cjkStep 字/拍）× skipTailSeconds，向上
+    /// 取整（现值 3/0.032×2＝187.5→188 字）；
+    /// CJK 是最慢口径，拉丁词步滴速更快、同尾
+    /// 窗体感只会更短
+    private static var keepTail: Int {
+        Int(
+            (Double(cjkStep) / intervalThreshold
+                * skipTailSeconds).rounded(.up)
+        )
+    }
 
     /// 当前已发布快照（呈现侧唯一读口）
     public private(set) var publishedText = ""
@@ -100,6 +126,8 @@ public struct StreamingPublishGate: Equatable {
 
         // OpenBot waiting.size > 10 → skip：大段突发
         // 跳到尾窗附近，尖端继续滴、前面瞬间追上
+        // （阈值与尾窗口径 2026-12-02 修订，见
+        // charThreshold／keepTail 注释）
         if backlog >= Self.backlogSkipThreshold {
             let targetCount = max(
                 publishedText.count + Self.maxStep,
@@ -124,6 +152,7 @@ public struct StreamingPublishGate: Equatable {
     ) -> String.Index {
         var idx = start
         var stepped = 0
+        var cjkStepped = 0
         let limit = min(
             Self.maxStep,
             text.distance(from: start, to: text.endIndex)
@@ -135,10 +164,12 @@ public struct StreamingPublishGate: Equatable {
             if ch.isWhitespace || ch.isNewline {
                 break
             }
-            // CJK 一字一拍——中文尖端更接近「在写」
+            // CJK 至多 cjkStep 字一拍（2026-12-02
+            // 前为一字一拍）——中文尖端更接近「在写」
             if let scalar = ch.unicodeScalars.first,
                scalar.value >= 0x4E00 && scalar.value <= 0x9FFF {
-                break
+                cjkStepped += 1
+                if cjkStepped >= Self.cjkStep { break }
             }
         }
         return idx
@@ -163,7 +194,10 @@ public struct StreamingPublishGate: Equatable {
 ///   STREAM_WORD_INTERVAL_MS 对齐）
 /// - 等待词数 >10 时 skip 到只留 10 词在尖端
 ///   （对齐 waiting.size > 10 → skip）
-/// - CJK 一字一词；拉丁按空白切词——中文产品优先
+/// - CJK 至多 3 字一词（2026-12-02 由一字一词
+///   放宽，与发布门 cjkStep 同源对齐：只改门不
+///   改本处，reveal 立成新瓶颈、其积压 skip 反
+///   制造跳变）；拉丁按空白切词——中文产品优先
 ///   「尖端在写」体感
 public struct StreamWordReveal: Equatable, Sendable {
     public static let intervalMs = 32
@@ -246,6 +280,15 @@ public struct StreamWordReveal: Equatable, Sendable {
         let first = text[idx]
         idx = text.index(after: idx)
         if isCJK(first) {
+            // CJK 一词至多 cjkStep 字（2026-12-02
+            // 前为一字一词，与发布门同源对齐）
+            var cjkCount = 1
+            while idx < text.endIndex,
+                  cjkCount < StreamingPublishGate.cjkStep,
+                  isCJK(text[idx]) {
+                idx = text.index(after: idx)
+                cjkCount += 1
+            }
             return text.distance(from: text.startIndex, to: idx)
         }
         while idx < text.endIndex {

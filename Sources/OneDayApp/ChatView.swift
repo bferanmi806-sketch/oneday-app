@@ -4504,13 +4504,22 @@ struct ChatView: View {
 
     // MARK: - §494 发布接线（流式状态隔离治本改造）
 
-    /// 流式高度桶：仅当换行数或字符跨约 2 行阶梯变化时才通知集合视图更新尾行高度，
-    /// 避免每个 token 都触发整表布局失效。
+    /// 流式高度桶步长（字）：桶保留（整表布局失效
+    /// 成本仍在，不逐拍同步），步长 2026-12-02 流
+    /// 式体感小修由 40 降到 8——40 字≈2 行一跳是
+    /// 「一坨一坨」主犯（调查报告 20261202）；限宽
+    /// 行宽约 16 字/行，8 字≈半行，行高至多滞后
+    /// 半行同步、不再整行阶梯跳
+    private static let liveHeightBucketStep = 8
+
+    /// 流式高度桶：仅当换行数或字符跨桶步长阶梯
+    /// 变化时才通知集合视图更新尾行高度，避免每
+    /// 个 token 都触发整表布局失效。
     private static func liveHeightBucket(_ text: String) -> Int {
         let newlines = text.reduce(into: 0) { count, ch in
             if ch == "\n" { count += 1 }
         }
-        return newlines + (text.count / 40)
+        return newlines + (text.count / Self.liveHeightBucketStep)
     }
 
     /// 发布快照上屏单点：高频增量直写 liveStreamStore 局部刷新尾行；
