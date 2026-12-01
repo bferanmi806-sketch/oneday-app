@@ -34,6 +34,12 @@ final class BridgeScript: @unchecked Sendable {
     var feedBriefResult: BridgeBriefDoc?
     var ideasList: [BridgeIdea] = []
     var goalsList: [BridgeGoal] = []
+    /// 三集合读抛错开关（缓存优先钉测，2026-12-02）：
+    /// 设了则对应集合读先抛此错（出演弱网读失败），
+    /// 供「失败保旧内容／诚实失败态」断言
+    var feedPostsError: OneDayBridgeError?
+    var ideasError: OneDayBridgeError?
+    var goalsError: OneDayBridgeError?
     var entriesByGoal: [String: [BridgeGoalEntry]] = [:]
     private var createdIdeaSeq = 0
     private var createdGoalSeq = 0
@@ -75,6 +81,7 @@ struct ScriptedBridgeClient: OneDayBridgeClientProtocol {
 
     func feedPosts(config: ServerConfig) async throws -> [BridgeFeedPost] {
         script.feedPostsCount += 1
+        if let error = script.feedPostsError { throw error }
         return script.feedPostsResult
     }
 
@@ -124,6 +131,7 @@ struct ScriptedBridgeClient: OneDayBridgeClientProtocol {
 
     func ideas(config: ServerConfig) async throws -> [BridgeIdea] {
         script.ideasCount += 1
+        if let error = script.ideasError { throw error }
         return script.ideasList
     }
 
@@ -158,6 +166,7 @@ struct ScriptedBridgeClient: OneDayBridgeClientProtocol {
 
     func goals(config: ServerConfig) async throws -> [BridgeGoal] {
         script.goalsCount += 1
+        if let error = script.goalsError { throw error }
         return script.goalsList
     }
 

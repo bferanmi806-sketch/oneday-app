@@ -628,6 +628,18 @@ struct FeedView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     }
+                    // 新鲜度提示（缓存优先，2026-12-02）：
+                    // 内容来自落盘种子或刷新失败保旧时，
+                    // 列表顶一行小字交代「上次更新」；与
+                    // 服务端对齐后自动消失
+                    if let notice = store.staleNoticeText {
+                        Text(notice)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
                 }
                 if isSearching, snapshot.visiblePosts.isEmpty {
                     Section {

@@ -43,6 +43,101 @@ final class FeedStore {
     private var freshness = FreshnessGate(
         ttl: FreshnessGate.standardListTTL
     )
+
+    // MARK: - 落盘快照（缓存优先，2026-12-02）
+
+    /// 快照文件（照 LibraryListStore 先例可注入，钉
+    /// 测以临时文件隔离）
+    private let snapshotFileURL: URL
+    /// 内存内容所属的连接配置键；与快照载荷的键对
+    /// 不上即弃用（换服不串读）
+    private(set) var contentConfigKey: String?
+    /// 当前内容的服务端拉取时刻（落盘种子取载荷的
+    /// savedAt）；新鲜度提示的「上次更新」据此
+    private(set) var contentUpdatedAt: Date?
+    /// 有内容时最近一轮刷新失败（保旧呈现＋新鲜度
+    /// 提示带网络异常字样）
+    private(set) var lastRefreshFailed = false
+    /// 本会话内容来自落盘种子、尚未成功刷新过：呈
+    /// 现先行、新鲜度提示在刷新成功前一直挂着
+    private var seededFromCache = false
+    /// 已为哪个键播过种（换键重播、同学不重复播）
+    private var cacheSeededForKey: String?
+
+    /// 新鲜度提示行（视图列表顶一行小字）：有内容
+    /// 且内容未与服务端对齐时非 nil
+    var staleNoticeText: String? {
+        guard !posts.isEmpty,
+              seededFromCache || lastRefreshFailed,
+              let contentUpdatedAt
+        else { return nil }
+        return ContentFreshnessText.line(
+            updatedAt: contentUpdatedAt,
+            refreshFailed: lastRefreshFailed
+        )
+    }
+
+    nonisolated static var defaultSnapshotFileURL: URL {
+        ContentSnapshotFile.fileURL("FeedListSnapshot-v1.json")
+    }
+
+    /// 服务器已无会话时删掉落盘快照（防下次冷启把
+    /// 已清服务端的内容当种子复活）
+    static func removeSnapshot() {
+        ContentSnapshotFile.remove(
+            from: defaultSnapshotFileURL
+        )
+    }
+
+    /// 播种（stale 半边，照 LibraryListStore 口径）：
+    /// 同步完成、无网络——load 入口首行调用，网络返
+    /// 回前内容已在屏。换键先清外来货；载荷键不符
+    /// 弃用；解码失败按无快照处理
+    private func seedFromCacheIfNeeded(configKey: String) {
+        guard cacheSeededForKey != configKey else { return }
+        cacheSeededForKey = configKey
+        if contentConfigKey != configKey {
+            posts = []
+            generation = nil
+            contentConfigKey = nil
+            contentUpdatedAt = nil
+            lastRefreshFailed = false
+            seededFromCache = false
+        }
+        guard posts.isEmpty,
+              let payload = ContentSnapshotFile.load(
+                  FeedListCachePayload.self,
+                  from: snapshotFileURL
+              ),
+              payload.configKey == configKey
+        else { return }
+        // 空载荷不算种子：不装、不翻态（无缓存＋拉
+        // 取失败必须落诚实失败态，见状态机口径）
+        guard !payload.posts.isEmpty else { return }
+        installLoadedPosts(payload.posts.map(\.post))
+        generation = payload.generation?.generation
+        contentConfigKey = configKey
+        contentUpdatedAt = payload.savedAt
+        seededFromCache = true
+        if loadState != .ready { loadState = .ready }
+    }
+
+    /// 整份覆写快照（savedAt＝内容拉取时刻，本地乐
+    /// 观变更回写不推进）；无归属键不动磁盘
+    private func persistSnapshot() {
+        guard let contentConfigKey else { return }
+        let payload = FeedListCachePayload(
+            configKey: contentConfigKey,
+            savedAt: contentUpdatedAt ?? Date(),
+            posts: posts.map(FeedPostCacheDTO.init),
+            generation: generation.map(
+                FeedGenerationCacheDTO.init
+            )
+        )
+        ContentSnapshotFile.save(
+            payload, to: snapshotFileURL
+        )
+    }
     /// 点赞在飞集（FA-1）：同帖连点防竞态——在飞期
     /// 间再点直接忽略，等回执落定后才接受下一次
     private var likeInFlight: Set<String> = []
@@ -83,6 +178,9 @@ final class FeedStore {
             || key.hasPrefix("native.feed.liked.") {
             defaults.removeObject(forKey: key)
         }
+        // 落盘内容快照同清（缓存优先包）：服务端既
+        // 已无会话，旧内容不许再作种子上屏
+        removeSnapshot()
     }
 
     /// 内存投影丢掉，下一轮 load 按服务端重拉
@@ -99,10 +197,22 @@ final class FeedStore {
         }
         freshness = FreshnessGate(ttl: FreshnessGate.standardListTTL)
         loadState = .loading
+        // 落盘快照一并作废（本机投影既已按服务端真
+        // 源丢弃，种子不得把旧内容再带回来）
+        ContentSnapshotFile.remove(from: snapshotFileURL)
+        contentConfigKey = nil
+        contentUpdatedAt = nil
+        lastRefreshFailed = false
+        seededFromCache = false
+        cacheSeededForKey = nil
     }
 
-    init(client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient()) {
+    init(
+        client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient(),
+        snapshotFileURL: URL = FeedStore.defaultSnapshotFileURL
+    ) {
         self.client = client
+        self.snapshotFileURL = snapshotFileURL
         if let saved = UserDefaults.standard.stringArray(
             forKey: Self.seedDeletedKey
         ) {
@@ -167,27 +277,57 @@ final class FeedStore {
             loadState = .failed(L10n.string("尚未连接服务器。"))
             return
         }
+        // 缓存优先：先以落盘种子上屏（有内容即
+        // .ready），网络结果回来再换新——弱网冷启不
+        // 再整屏报错／空白
+        seedFromCacheIfNeeded(configKey: config.baseString)
         loadInFlight = true
         defer { loadInFlight = false }
         do {
-            installLoadedPosts(
-                try await client.feedPosts(config: config)
+            let fetched = try await client.feedPosts(
+                config: config
             )
+            if fetched.isEmpty, !posts.isEmpty {
+                // 路径甲兜底（Store 侧第二道防线）：
+                // 已持有内容时空结果不整表覆写——工
+                // 作区文件并发写回的撕裂读、客户端假
+                // 空都可能给出空表；保旧内容＋标新鲜
+                // 度，服务端真删的帖随下轮非空结果或
+                // 写后回读收敛
+                lastRefreshFailed = true
+            } else {
+                installLoadedPosts(fetched)
+                contentConfigKey = config.baseString
+                contentUpdatedAt = now
+                lastRefreshFailed = false
+                seededFromCache = false
+                freshness.stamp(
+                    configKey: config.baseString, now: now
+                )
+                // §208 包 3：名单到手即扫存量旧预填草稿
+                // ——逐字再生核验须拿原帖，本点是最早能
+                // 严格核验的时点；清扫幂等、逐字不符一
+                // 字不动（判定与留痕在 SideChatStore）
+                appState.sideChats.purgeLegacyFeedDiscussDrafts(
+                    posts: posts,
+                    links: appState.sessionLedger.feedDiscussPostIDs
+                )
+            }
             loadState = .ready
-            freshness.stamp(configKey: config.baseString, now: now)
-            // §208 包 3：名单到手即扫存量旧预填草稿
-            // ——逐字再生核验须拿原帖，本点是最早能
-            // 严格核验的时点；清扫幂等、逐字不符一
-            // 字不动（判定与留痕在 SideChatStore）
-            appState.sideChats.purgeLegacyFeedDiscussDrafts(
-                posts: posts,
-                links: appState.sessionLedger.feedDiscussPostIDs
-            )
         } catch let error as OneDayBridgeError {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                // 有内容（含种子）：保旧不翻态，只标
+                // 新鲜度——网络失败不再把有内容的面
+                // 打回错误态
+                lastRefreshFailed = true
+                return
+            }
             loadState = GoalsStore.state(for: error)
         } catch {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = .failed(L10n.string("动态没读出来，可能是网络或服务暂时没响应"))
         }
         // 附带面：账面失败只降级胶囊/空态口径，帖子照常
@@ -196,6 +336,8 @@ final class FeedStore {
         ) {
             generation = fetched
         }
+        // 本轮结果（帖子＋账面）整份回写快照
+        persistSnapshot()
         // 简报同为附带面：失败只降级简报行（单读口径
         // 与编辑器共用 loadBrief，§473 件一）
         await loadBrief(appState: appState)
@@ -256,6 +398,7 @@ final class FeedStore {
                 config: config
             ) {
                 generation = gen
+                persistSnapshot()
             }
             return true
         } catch let error as OneDayBridgeError {
@@ -278,6 +421,7 @@ final class FeedStore {
                 config: config
             ) {
                 generation = gen
+                persistSnapshot()
             }
             return true
         } catch let error as OneDayBridgeError {
@@ -318,17 +462,22 @@ final class FeedStore {
                 ? $0.withLikedAt(liked ? ts : nil)
                 : $0
         }
+        // 快照同步回写：冷启种子不得把已翻的心带回
+        // 旧态（savedAt 不推进，见 persistSnapshot）
+        persistSnapshot()
     }
 
     /// 回执落定（整帖替换，桥的最终形态为准）
     func settlePost(_ settled: BridgeFeedPost) {
         posts = posts.map { $0.id == settled.id ? settled : $0 }
+        persistSnapshot()
     }
 
     /// 失败恢复（以动作前的原帖整帖放回，呈现回到点
     /// 按前；帖已被新名单换掉时不强插）
     func restorePost(_ original: BridgeFeedPost) {
         posts = posts.map { $0.id == original.id ? original : $0 }
+        persistSnapshot()
     }
 
     func clearLikeNotice() {

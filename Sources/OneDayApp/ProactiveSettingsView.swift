@@ -200,6 +200,76 @@ final class ProactiveAutomationStore {
     private(set) var notice: String?
     private(set) var errorText: String?
 
+    // MARK: - job 快照落盘（路径乙，2026-12-02）
+
+    /// job 内存值所属的连接配置键；与快照键不符即
+    /// 弃用（换服不串读）
+    private var jobsConfigKey: String?
+    /// 快照里的 job 拉取时刻；isEnabled 只认「成功
+    /// 拉到／落盘种到」的 job，失败沿用上次值、不
+    /// 回落默认 false
+    private(set) var jobsSnapshotAt: Date?
+    /// 快照文件（可注入，钉测以临时文件隔离）
+    var snapshotFileURL: URL =
+        ProactiveAutomationStore.defaultSnapshotFileURL
+
+    nonisolated static var defaultSnapshotFileURL: URL {
+        ContentSnapshotFile.fileURL(
+            "ProactiveJobsSnapshot-v1.json"
+        )
+    }
+
+    /// 播种：refresh 入口（未连接守卫之前）调用，
+    /// 使弱网／未连时 isEnabled 也沿用上次落盘值；
+    /// 换键先清外来货、键不符弃用、解码失败按无快
+    /// 照处理
+    func seedJobsIfNeeded(configKey: String?) {
+        guard let configKey,
+              jobsConfigKey != configKey
+        else { return }
+        jobsConfigKey = configKey
+        feedJob = nil
+        ideasJob = nil
+        optimisticEnabled = [:]
+        jobsSnapshotAt = nil
+        guard let payload = ContentSnapshotFile.load(
+            ProactiveJobsCachePayload.self,
+            from: snapshotFileURL
+        ), payload.configKey == configKey else { return }
+        feedJob = payload.feedJob?.job
+        ideasJob = payload.ideasJob?.job
+        optimisticEnabled = Dictionary(
+            uniqueKeysWithValues: payload.optimisticEnabled
+                .compactMap { key, value in
+                    ProactiveFeatureKind(
+                        rawValue: key
+                    ).map { ($0, value) }
+                }
+        )
+        jobsSnapshotAt = payload.savedAt
+    }
+
+    /// 整份覆写 job 快照（savedAt＝job 拉取时刻）；
+    /// 无归属键不动磁盘
+    func persistJobsSnapshot(configKey: String?) {
+        guard let configKey else { return }
+        jobsConfigKey = configKey
+        let payload = ProactiveJobsCachePayload(
+            configKey: configKey,
+            savedAt: jobsSnapshotAt ?? Date(),
+            feedJob: feedJob.map(CronJobCacheDTO.init),
+            ideasJob: ideasJob.map(CronJobCacheDTO.init),
+            optimisticEnabled: Dictionary(
+                uniqueKeysWithValues: optimisticEnabled.map {
+                    ($0.key.rawValue, $0.value)
+                }
+            )
+        )
+        ContentSnapshotFile.save(
+            payload, to: snapshotFileURL
+        )
+    }
+
     /// 兼容旧调用方
     var isMutating: Bool { !togglingKinds.isEmpty }
     var feedEnabled: Bool { isEnabled(.feed) }
@@ -283,6 +353,12 @@ final class ProactiveAutomationStore {
     }
 
     func refresh(appState: AppState) async {
+        // 路径乙：先播种落盘 job——未连接／演示守卫
+        // 之前执行，isEnabled 在弱网冷启也沿用上次
+        // 成功值，不许回落默认 false 冒充「未开启」
+        seedJobsIfNeeded(
+            configKey: appState.config?.baseString
+        )
         guard appState.phase == .connected else { return }
         if appState.isDemo { return }
         isLoading = true
@@ -318,6 +394,13 @@ final class ProactiveAutomationStore {
             }
             lastRefreshedAt = Date()
             errorText = nil
+            // 只有成功拉取才许更新落盘状态（含 job
+            // 为 nil 的真未开启结论）；失败分支不动
+            // job 与快照
+            jobsSnapshotAt = Date()
+            persistJobsSnapshot(
+                configKey: appState.config?.baseString
+            )
         } catch {
             errorText = (error as? HermesError)?.userMessage ?? "读取定时任务状态失败，请稍后重试。"
         }
@@ -375,6 +458,12 @@ final class ProactiveAutomationStore {
             notice = triggerImmediately
                 ? "「\(kind.title)」已开启，正在后台为你生成第一轮内容。"
                 : "「\(kind.title)」已开启（\(scheduleSummary(for: kind))）。"
+            // 开启结论落盘（路径乙）：冷启弱网时开关
+            // 沿用此值，不回落默认 false
+            jobsSnapshotAt = Date()
+            persistJobsSnapshot(
+                configKey: appState.config?.baseString
+            )
             Haptics.success()
 
             // 与后台生成彻底解耦：立即并行回读真实任务列表
@@ -400,6 +489,10 @@ final class ProactiveAutomationStore {
         }
         guard let existing = job(for: kind) else {
             optimisticEnabled[kind] = false
+            // 无 job 的关闭结论同样落盘（路径乙）
+            persistJobsSnapshot(
+                configKey: appState.config?.baseString
+            )
             return
         }
         togglingKinds.insert(kind)
@@ -412,10 +505,20 @@ final class ProactiveAutomationStore {
                 try await client.pauseCronJob(config: config, id: existing.id)
             }
             notice = "已暂停「\(kind.title)」，历史记录均已保留。"
+            // 暂停结论落盘（路径乙）
+            jobsSnapshotAt = Date()
+            persistJobsSnapshot(
+                configKey: appState.config?.baseString
+            )
             Haptics.success()
             Task { await self.refresh(appState: appState) }
         } catch {
             optimisticEnabled[kind] = true
+            // 回滚后的开启态同样落盘，不许冷启读到
+            // 假暂停
+            persistJobsSnapshot(
+                configKey: appState.config?.baseString
+            )
             errorText = (error as? HermesError)?.userMessage ?? "暂停失败，请稍后重试。"
             Haptics.error()
         }

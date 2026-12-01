@@ -293,6 +293,15 @@ struct GoalsView: View {
                     GoalsPageTitle()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id("goals-top")
+                    // 新鲜度提示（缓存优先，2026-12-02）：
+                    // 内容来自落盘种子或刷新失败保旧时，
+                    // 页顶一行小字交代「上次更新」；与服
+                    // 务端对齐后自动消失
+                    if let notice = store.staleNoticeText {
+                        Text(notice)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
                     if !groups.active.isEmpty {
                         goalGroup(
                             // §485：段名「进行中」→

@@ -1668,6 +1668,12 @@ final class AppState {
             FilePinStore.shared.clearAll()
             FileOpenHistoryStore.clearPersisted()
             FeedStore.clearPersistedMarks()
+            // 三面内容快照同清（缓存优先包）：服务
+            // 端既已无会话，点子／目标的落盘内容不许
+            // 再作种子上屏（动态的已在
+            // clearPersistedMarks 内一并删）
+            IdeasStore.removeSnapshot()
+            GoalsStore.removeSnapshot()
             serverTruthGeneration += 1
         } else if didPurgeLocalSessions {
             serverTruthGeneration += 1

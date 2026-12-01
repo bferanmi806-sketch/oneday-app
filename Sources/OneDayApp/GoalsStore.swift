@@ -79,8 +79,127 @@ final class GoalsStore {
         ttl: FreshnessGate.standardListTTL
     )
 
-    init(client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient()) {
+    // MARK: - 落盘快照（缓存优先，2026-12-02）
+
+    /// 快照文件（可注入，钉测以临时文件隔离）
+    private let snapshotFileURL: URL
+    /// 内存内容所属的连接配置键；与快照键不符即弃
+    /// 用（换服不串读）
+    private(set) var contentConfigKey: String?
+    /// 当前内容的服务端拉取时刻（新鲜度提示据此）
+    private(set) var contentUpdatedAt: Date?
+    /// 有内容时最近一轮刷新失败（保旧＋新鲜度提示）
+    private(set) var lastRefreshFailed = false
+    /// 本会话内容来自落盘种子、尚未成功刷新过
+    private var seededFromCache = false
+    /// 已为哪个键播过种
+    private var cacheSeededForKey: String?
+
+    /// 新鲜度提示行（视图列表顶一行小字）：有内容
+    /// 且未与服务端对齐时非 nil
+    var staleNoticeText: String? {
+        guard !goals.isEmpty,
+              seededFromCache || lastRefreshFailed,
+              let contentUpdatedAt
+        else { return nil }
+        return ContentFreshnessText.line(
+            updatedAt: contentUpdatedAt,
+            refreshFailed: lastRefreshFailed
+        )
+    }
+
+    nonisolated static var defaultSnapshotFileURL: URL {
+        ContentSnapshotFile.fileURL("GoalListSnapshot-v1.json")
+    }
+
+    /// 服务器已无会话时删掉落盘快照（防旧内容复活）
+    static func removeSnapshot() {
+        ContentSnapshotFile.remove(
+            from: defaultSnapshotFileURL
+        )
+    }
+
+    /// 快照里的数据源模式串（看板模式连 board slug
+    /// 一并记，种子对账用）
+    private var dataSourceModeTag: String {
+        switch dataSourceMode {
+        case .kanban(let board): return "kanban:\(board)"
+        case .markdown: return "markdown"
+        case .unknown: return "unknown"
+        }
+    }
+
+    /// 播种（stale 半边）：load 入口首行调用，网络
+    /// 返回前内容已在屏；换键先清外来货、键不符弃
+    /// 用、解码失败按无快照处理。模式一并还原（看
+    /// 板模式连 board 与名单一起回，协商口径不靠
+    /// 猜）
+    private func seedFromCacheIfNeeded(configKey: String) {
+        guard cacheSeededForKey != configKey else { return }
+        cacheSeededForKey = configKey
+        if contentConfigKey != configKey {
+            goals = []
+            kanbanTasksByID = [:]
+            dataSourceMode = .unknown
+            contentConfigKey = nil
+            contentUpdatedAt = nil
+            lastRefreshFailed = false
+            seededFromCache = false
+        }
+        guard goals.isEmpty,
+              let payload = ContentSnapshotFile.load(
+                  GoalListCachePayload.self,
+                  from: snapshotFileURL
+              ),
+              payload.configKey == configKey
+        else { return }
+        // 空载荷不算种子：不装、不翻态（无缓存＋拉
+        // 取失败必须落诚实失败态，见状态机口径）
+        guard !payload.goals.isEmpty else { return }
+        if payload.dataSourceMode.hasPrefix("kanban:") {
+            let board = String(
+                payload.dataSourceMode.dropFirst("kanban:".count)
+            )
+            dataSourceMode = .kanban(board: board)
+            activeBoardSlug = payload.activeBoardSlug
+        } else if payload.dataSourceMode == "markdown" {
+            dataSourceMode = .markdown
+        } else {
+            return
+        }
+        availableBoards = payload.availableBoards
+        installLoadedGoals(payload.goals.map(\.goal))
+        contentConfigKey = configKey
+        contentUpdatedAt = payload.savedAt
+        seededFromCache = true
+        if loadState != .ready { loadState = .ready }
+    }
+
+    /// 整份覆写快照（目标名单＋数据源模式同批）；
+    /// 无归属键或模式未协商出结果时不动磁盘
+    private func persistSnapshot() {
+        guard let contentConfigKey,
+              dataSourceMode != .unknown
+        else { return }
+        let payload = GoalListCachePayload(
+            configKey: contentConfigKey,
+            savedAt: contentUpdatedAt ?? Date(),
+            goals: goals.map(GoalCacheDTO.init),
+            dataSourceMode: dataSourceModeTag,
+            activeBoardSlug: activeBoardSlug,
+            availableBoards: availableBoards
+        )
+        ContentSnapshotFile.save(
+            payload, to: snapshotFileURL
+        )
+    }
+
+    init(
+        client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient(),
+        snapshotFileURL: URL = GoalsStore.defaultSnapshotFileURL
+    ) {
         self.client = client
+        self.snapshotFileURL = snapshotFileURL
     }
 
     func goal(id: String) -> BridgeGoal? {
@@ -123,6 +242,9 @@ final class GoalsStore {
             loadState = .failed(L10n.string("尚未连接服务器。"))
             return
         }
+        // 缓存优先：先以落盘种子上屏，网络结果回来
+        // 再换新——弱网冷启不再整屏报错／空白
+        seedFromCacheIfNeeded(configKey: config.baseString)
         loadInFlight = true
         defer { loadInFlight = false }
 
@@ -132,17 +254,38 @@ final class GoalsStore {
 
         do {
             let loaded = try await client.goals(config: config)
+            if loaded.isEmpty, !goals.isEmpty {
+                // 路径甲兜底：已持有内容时空结果不整
+                // 表覆写、模式也不翻（撕裂读／假空防
+                // 线，与动态／点子同式）；保旧内容＋
+                // 标新鲜度，未归类附带面照常刷新
+                lastRefreshFailed = true
+                loadState = .ready
+                await refreshUngrouped(appState: appState)
+                return
+            }
             dataSourceMode = .markdown
             kanbanTasksByID = [:]
             installLoadedGoals(loaded)
             loadState = .ready
+            contentConfigKey = config.baseString
+            contentUpdatedAt = now
+            lastRefreshFailed = false
+            seededFromCache = false
             freshness.stamp(configKey: config.baseString, now: now)
+            persistSnapshot()
             await refreshUngrouped(appState: appState)
         } catch let error as OneDayBridgeError {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = Self.state(for: error)
         } catch {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = .failed(L10n.string("目标没读出来，可能是网络或服务暂时没响应"))
         }
     }
@@ -168,14 +311,31 @@ final class GoalsStore {
             let snapshot = try await appState.performAdmin { client, cfg in
                 try await client.kanbanBoard(config: cfg, board: targetBoard)
             }
+            if snapshot.tasks.isEmpty, !goals.isEmpty,
+               contentConfigKey == config.baseString {
+                // 路径甲兜底（看板口同式）：已持有内
+                // 容时空快照不整表覆写、模式不翻——
+                // 保旧内容＋标新鲜度，本轮按已处理收
+                lastRefreshFailed = true
+                loadState = .ready
+                return true
+            }
             activeBoardSlug = targetBoard
             dataSourceMode = .kanban(board: targetBoard)
             installKanbanSnapshot(snapshot)
             loadState = .ready
+            contentConfigKey = config.baseString
+            contentUpdatedAt = now
+            lastRefreshFailed = false
+            seededFromCache = false
             freshness.stamp(configKey: config.baseString, now: now)
+            persistSnapshot()
             return true
         } catch {
             if case .kanban = dataSourceMode, loadState == .ready {
+                // 已有看板内容（含种子）：保旧不回落，
+                // 只标新鲜度
+                lastRefreshFailed = true
                 return true
             }
             return false
@@ -276,7 +436,12 @@ final class GoalsStore {
                 try await client.kanbanBoard(config: cfg, board: board)
             }) {
                 installKanbanSnapshot(snapshot)
+                contentConfigKey = config.baseString
+                contentUpdatedAt = Date()
+                lastRefreshFailed = false
+                seededFromCache = false
                 freshness.stamp(configKey: config.baseString, now: Date())
+                persistSnapshot()
                 // 单一真源双向联动：目标看板任何写操作确认后，立即同步刷新中枢面板的共享 KanbanStore
                 await appState.sharedKanbanStore().load(appState: appState)
             }
@@ -284,9 +449,14 @@ final class GoalsStore {
         }
         if let fetched = try? await client.goals(config: config) {
             installLoadedGoals(fetched)
+            contentConfigKey = config.baseString
+            contentUpdatedAt = Date()
+            lastRefreshFailed = false
+            seededFromCache = false
             freshness.stamp(
                 configKey: config.baseString, now: Date()
             )
+            persistSnapshot()
         }
     }
 
@@ -320,6 +490,8 @@ final class GoalsStore {
                 .filter { goalFingerprints[$0.id] != ($0.entriesFingerprint ?? "") }
                 .map(\.id)
             installKanbanSnapshot(snapshot)
+            contentUpdatedAt = Date()
+            persistSnapshot()
             for gid in changedIDs where detailLoadedIDs.contains(gid) {
                 await loadDetail(appState: appState, goalID: gid)
             }
@@ -340,6 +512,8 @@ final class GoalsStore {
             }
             .map(\.id)
         installLoadedGoals(fetched)
+        contentUpdatedAt = Date()
+        persistSnapshot()
         for gid in changedIDs where detailLoadedIDs.contains(gid) {
             await refetchEntries(appState: appState, goalID: gid)
         }
@@ -350,6 +524,9 @@ final class GoalsStore {
     /// 用）；名单里没有该 id 时不动
     func applyGoal(_ goal: BridgeGoal) {
         goals = goals.map { $0.id == goal.id ? goal : $0 }
+        // 快照同步回写：冷启种子不得把已流转的状态
+        // 带回旧态
+        persistSnapshot()
     }
 
     static func state(for error: OneDayBridgeError) -> LoadState {

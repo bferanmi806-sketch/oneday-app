@@ -38,6 +38,41 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         return String(data: data, encoding: .utf8)
     }
 
+    /// 文件读三态（路径甲修复，2026-12-02）：旧 readText
+    /// 以 try? 把超时／断网／404 全收敛成 nil，集合读
+    /// 拿 nil 当「文件不存在＝空」回成功——弱网下三面
+    /// 被假空整表覆写、空态还误判「从未生产」。集合
+    /// 读一律走本口分清三态：服务端明确 404 才是真
+    /// 不存在，其余失败必须抛错给 Store 保旧内容
+    private enum WorkspaceTextRead {
+        case found(String)
+        /// 服务端明确回 404：文件真不存在
+        case missing
+        /// 网络／超时／其它状态码：读失败
+        case failed
+    }
+
+    private func readTextOutcome(
+        config: ServerConfig, path: String
+    ) async -> WorkspaceTextRead {
+        do {
+            let data = try await hermes.fileData(
+                config: config, path: path
+            )
+            return .found(
+                String(data: data, encoding: .utf8) ?? ""
+            )
+        } catch let error as HermesError {
+            if case .unexpectedStatus(_, let status) = error,
+               status == 404 {
+                return .missing
+            }
+            return .failed
+        } catch {
+            return .failed
+        }
+    }
+
     private func writeText(config: ServerConfig, relativePath: String, content: String) async throws {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: relativePath)
@@ -79,8 +114,25 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func feedPosts(config: ServerConfig) async throws -> [BridgeFeedPost] {
         let root = try await workspaceRoot(config: config)
         let dir = fullPath(root: root, relative: "briefings")
-        guard let listing = try? await hermes.files(config: config, path: dir) else {
-            return []
+        // 路径甲：目录列表读失败必须抛错（Store 据此
+        // 保旧内容）；只有服务端明确 404（目录真不存
+        // 在）才算真空。旧口径 try? 吞错回 [] 是弱网
+        // 假空覆写的源头
+        let listing: FilesListing
+        do {
+            listing = try await hermes.files(
+                config: config, path: dir
+            )
+        } catch let error as HermesError {
+            if case .unexpectedStatus(_, let status) = error,
+               status == 404 {
+                return []
+            }
+            throw mapError(error)
+        } catch {
+            throw OneDayBridgeError.failed(
+                error.localizedDescription
+            )
         }
         let mdFiles = listing.entries
             .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
@@ -89,7 +141,22 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
         var posts: [BridgeFeedPost] = []
         for entry in mdFiles {
-            guard let text = await readText(config: config, path: entry.path) else { continue }
+            // 逐文件三态：列表后被删（404）跳过；读失
+            // 败整轮抛错——不许拿半份名单冒充全量
+            // （Store 会保留旧内容＋标新鲜度）
+            let text: String
+            switch await readTextOutcome(
+                config: config, path: entry.path
+            ) {
+            case .found(let content):
+                text = content
+            case .missing:
+                continue
+            case .failed:
+                throw OneDayBridgeError.failed(
+                    L10n.string("动态没读出来，可能是网络或服务暂时没响应")
+                )
+            }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
             let lines = trimmed.components(separatedBy: .newlines)
@@ -145,7 +212,27 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         // 不再拿当前时刻冒充刚生成过
         let root = try await workspaceRoot(config: config)
         let dir = fullPath(root: root, relative: "briefings")
-        let listing = try? await hermes.files(config: config, path: dir)
+        // 路径甲：账面同口径——列表读失败抛错（Store
+        // try? 降级保留旧账面）；404（目录真不存在）
+        // 才回「没有账面」。旧 try? 吞错会把失败冒充
+        // 「从未生产」、覆写掉已拉到的真账面
+        let listing: FilesListing?
+        do {
+            listing = try await hermes.files(
+                config: config, path: dir
+            )
+        } catch let error as HermesError {
+            if case .unexpectedStatus(_, let status) = error,
+               status == 404 {
+                listing = nil
+            } else {
+                throw mapError(error)
+            }
+        } catch {
+            throw OneDayBridgeError.failed(
+                error.localizedDescription
+            )
+        }
         let lastRunAt = listing?.entries
             .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
             .compactMap { $0.mtime }
@@ -174,7 +261,23 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func feedBrief(config: ServerConfig) async throws -> BridgeBriefDoc {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: "PROACTIVE_PREFERENCES.md")
-        let content = await readText(config: config, path: path) ?? ""
+        // 路径甲：读失败抛错（loadBrief 据此保留存量
+        // 全文）；只有文件真不存在（404）才是空简报。
+        // 旧 ?? "" 会把弱网失败冒充空简报整替编辑器
+        // 存量
+        let content: String
+        switch await readTextOutcome(
+            config: config, path: path
+        ) {
+        case .found(let text):
+            content = text
+        case .missing:
+            content = ""
+        case .failed:
+            throw OneDayBridgeError.failed(
+                L10n.string("简报没读出来，可能是网络或服务暂时没响应")
+            )
+        }
         return BridgeBriefDoc(
             brief: content,
             interest: content,
@@ -312,10 +415,20 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func ideas(config: ServerConfig) async throws -> [BridgeIdea] {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: "ideas/INBOX.md")
-        guard let content = await readText(config: config, path: path) else {
+        // 路径甲：读失败抛错、404 才回真空（见
+        // readTextOutcome 口径）
+        switch await readTextOutcome(
+            config: config, path: path
+        ) {
+        case .found(let content):
+            return Self.parseIdeasMarkdown(content)
+        case .missing:
             return []
+        case .failed:
+            throw OneDayBridgeError.failed(
+                L10n.string("点子没读出来，可能是网络或服务暂时没响应")
+            )
         }
-        return Self.parseIdeasMarkdown(content)
     }
 
     func generateIdeas(config: ServerConfig) async throws {
@@ -425,7 +538,22 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: "ideas/INBOX.md")
         var lastRunAt: Double? = nil
-        if let content = await readText(config: config, path: path),
+        // 路径甲：账面读失败抛错（Store try? 保留旧
+        // 账面）；404／无日期行才回「没有账面」
+        let content: String?
+        switch await readTextOutcome(
+            config: config, path: path
+        ) {
+        case .found(let text):
+            content = text
+        case .missing:
+            content = nil
+        case .failed:
+            throw OneDayBridgeError.failed(
+                L10n.string("点子没读出来，可能是网络或服务暂时没响应")
+            )
+        }
+        if let content,
            let regex = try? NSRegularExpression(
                pattern: #"\[(\d{4}-\d{2}-\d{2})\]"#
            ) {
@@ -453,10 +581,20 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func goals(config: ServerConfig) async throws -> [BridgeGoal] {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: "goals/INDEX.md")
-        guard let content = await readText(config: config, path: path) else {
+        // 路径甲：读失败抛错、404 才回真空（见
+        // readTextOutcome 口径）
+        switch await readTextOutcome(
+            config: config, path: path
+        ) {
+        case .found(let content):
+            return Self.parseGoalsMarkdown(content)
+        case .missing:
             return []
+        case .failed:
+            throw OneDayBridgeError.failed(
+                L10n.string("目标没读出来，可能是网络或服务暂时没响应")
+            )
         }
-        return Self.parseGoalsMarkdown(content)
     }
 
     func createGoal(

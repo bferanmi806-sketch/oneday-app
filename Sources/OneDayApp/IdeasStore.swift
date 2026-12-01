@@ -50,8 +50,105 @@ final class IdeasStore {
         ttl: FreshnessGate.standardListTTL
     )
 
-    init(client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient()) {
+    // MARK: - 落盘快照（缓存优先，2026-12-02）
+
+    /// 快照文件（可注入，钉测以临时文件隔离）
+    private let snapshotFileURL: URL
+    /// 内存内容所属的连接配置键；与快照键不符即弃
+    /// 用（换服不串读）
+    private(set) var contentConfigKey: String?
+    /// 当前内容的服务端拉取时刻（新鲜度提示据此）
+    private(set) var contentUpdatedAt: Date?
+    /// 有内容时最近一轮刷新失败（保旧＋新鲜度提示）
+    private(set) var lastRefreshFailed = false
+    /// 本会话内容来自落盘种子、尚未成功刷新过
+    private var seededFromCache = false
+    /// 已为哪个键播过种
+    private var cacheSeededForKey: String?
+
+    /// 新鲜度提示行（视图列表顶一行小字）：有内容
+    /// 且未与服务端对齐时非 nil
+    var staleNoticeText: String? {
+        guard !ideas.isEmpty,
+              seededFromCache || lastRefreshFailed,
+              let contentUpdatedAt
+        else { return nil }
+        return ContentFreshnessText.line(
+            updatedAt: contentUpdatedAt,
+            refreshFailed: lastRefreshFailed
+        )
+    }
+
+    nonisolated static var defaultSnapshotFileURL: URL {
+        ContentSnapshotFile.fileURL("IdeaListSnapshot-v1.json")
+    }
+
+    /// 服务器已无会话时删掉落盘快照（防旧内容复活）
+    static func removeSnapshot() {
+        ContentSnapshotFile.remove(
+            from: defaultSnapshotFileURL
+        )
+    }
+
+    /// 播种（stale 半边）：load 入口首行调用，网络
+    /// 返回前内容已在屏；换键先清外来货、键不符弃
+    /// 用、解码失败按无快照处理
+    private func seedFromCacheIfNeeded(configKey: String) {
+        guard cacheSeededForKey != configKey else { return }
+        cacheSeededForKey = configKey
+        if contentConfigKey != configKey {
+            ideas = []
+            goals = []
+            generationInfo = nil
+            refreshCategorySections()
+            contentConfigKey = nil
+            contentUpdatedAt = nil
+            lastRefreshFailed = false
+            seededFromCache = false
+        }
+        guard ideas.isEmpty,
+              let payload = ContentSnapshotFile.load(
+                  IdeaListCachePayload.self,
+                  from: snapshotFileURL
+              ),
+              payload.configKey == configKey
+        else { return }
+        // 空载荷不算种子：不装、不翻态（无缓存＋拉
+        // 取失败必须落诚实失败态，见状态机口径）
+        guard !payload.ideas.isEmpty else { return }
+        installLoadedIdeas(payload.ideas.map(\.idea))
+        goals = payload.goals.map(\.goal)
+        generationInfo = payload.generationInfo?.info
+        contentConfigKey = configKey
+        contentUpdatedAt = payload.savedAt
+        seededFromCache = true
+        if loadState != .ready { loadState = .ready }
+    }
+
+    /// 整份覆写快照（点子本体＋附带目标列表＋生成
+    /// 账面同批）；无归属键不动磁盘
+    private func persistSnapshot() {
+        guard let contentConfigKey else { return }
+        let payload = IdeaListCachePayload(
+            configKey: contentConfigKey,
+            savedAt: contentUpdatedAt ?? Date(),
+            ideas: ideas.map(IdeaCacheDTO.init),
+            goals: goals.map(GoalCacheDTO.init),
+            generationInfo: generationInfo.map(
+                GenerationInfoCacheDTO.init
+            )
+        )
+        ContentSnapshotFile.save(
+            payload, to: snapshotFileURL
+        )
+    }
+
+    init(
+        client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient(),
+        snapshotFileURL: URL = IdeasStore.defaultSnapshotFileURL
+    ) {
         self.client = client
+        self.snapshotFileURL = snapshotFileURL
     }
 
     // MARK: - 呈现口径（收口在 Core IdeaBoard）
@@ -163,27 +260,50 @@ final class IdeasStore {
             loadState = .failed(L10n.string("尚未连接服务器。"))
             return
         }
+        // 缓存优先：先以落盘种子上屏，网络结果回来
+        // 再换新——弱网冷启不再整屏报错／空白
+        seedFromCacheIfNeeded(configKey: config.baseString)
         loadInFlight = true
         defer { loadInFlight = false }
         do {
-            installLoadedIdeas(
-                try await client.ideas(config: config)
+            let fetched = try await client.ideas(
+                config: config
             )
+            if fetched.isEmpty, !ideas.isEmpty {
+                // 路径甲兜底：已持有内容时空结果不整
+                // 表覆写（撕裂读／假空防线，与动态同
+                // 式）；保旧内容＋标新鲜度
+                lastRefreshFailed = true
+            } else {
+                installLoadedIdeas(fetched)
+                contentConfigKey = config.baseString
+                contentUpdatedAt = now
+                lastRefreshFailed = false
+                seededFromCache = false
+                freshness.stamp(
+                    configKey: config.baseString, now: now
+                )
+                // §219：名单到手即扫 §219 前的旧点子预填
+                // 存量（逐字再生须拿原点子，这是最早能严
+                // 格核验的时点；判定从严、亲笔零误伤，
+                // 与 FeedStore 的动态清扫同式）
+                appState.sideChats.purgeLegacyIdeaDrafts(
+                    ideas: ideas,
+                    links: appState.sessionLedger.ideaThreadIDs
+                )
+            }
             loadState = .ready
-            freshness.stamp(configKey: config.baseString, now: now)
-            // §219：名单到手即扫 §219 前的旧点子预填
-            // 存量（逐字再生须拿原点子，这是最早能严
-            // 格核验的时点；判定从严、亲笔零误伤，
-            // 与 FeedStore 的动态清扫同式）
-            appState.sideChats.purgeLegacyIdeaDrafts(
-                ideas: ideas,
-                links: appState.sessionLedger.ideaThreadIDs
-            )
         } catch let error as OneDayBridgeError {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = GoalsStore.state(for: error)
         } catch {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = .failed(L10n.string("点子没读出来，可能是网络或服务暂时没响应"))
         }
         // 附带面：目标列表与生成账面，失败只降级对应呈现
@@ -195,6 +315,8 @@ final class IdeasStore {
         ) {
             generationInfo = fetched
         }
+        // 本轮结果（点子＋附带面）整份回写快照
+        persistSnapshot()
     }
 
     /// 静默回读（写动作确认专用）：失败不翻态、不动旧数
@@ -202,6 +324,10 @@ final class IdeasStore {
         guard let config = appState.config else { return }
         if let fetched = try? await client.ideas(config: config) {
             installLoadedIdeas(fetched)
+            contentConfigKey = config.baseString
+            contentUpdatedAt = Date()
+            lastRefreshFailed = false
+            seededFromCache = false
             // 写后回读即全量现值：落账新鲜度（回读本身
             // 不经门、不许被门跳过，§367.4）
             freshness.stamp(
@@ -216,6 +342,7 @@ final class IdeasStore {
         ) {
             generationInfo = fetched
         }
+        persistSnapshot()
     }
 
     // MARK: - 新建（POST→回读确认出现才算完成）
@@ -321,6 +448,9 @@ final class IdeasStore {
         ) else { return nil }
         let removed = ideas.remove(at: index)
         refreshCategorySections()
+        // 快照同步回写：冷启种子不得把已忽略的卡带
+        // 回来（服务端回读未落定前以本地离场为准）
+        persistSnapshot()
         return removed
     }
 
@@ -331,6 +461,7 @@ final class IdeasStore {
         else { return }
         ideas.append(idea)
         refreshCategorySections()
+        persistSnapshot()
     }
 
     /// 低风险动作：不弹确认；**卡当拍先离场**，后台
