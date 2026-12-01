@@ -108,7 +108,14 @@ public enum SessionHistoryImport {
     /// 文件路径）。收敛包（2026-11-24）补第三种剥离：
     /// 正文首的引用块（MessageQuote 线格式）拆回引用
     /// 槽位（quote），不再混在正文里。导入、对账补
-    /// 缺、对账判同三处同走本口径，不许各写一份
+    /// 缺、对账判同三处同走本口径，不许各写一份。
+    /// 带外通道包（2026-12-02）补第四种剥离：本机实
+    /// 时上下文块（DeviceContextBlock）——旧口径注
+    /// 入器把时间/位置/日历/提醒方括号块拼进正文发
+    /// 出、服务端原样落档的存量形态；新发送已改走
+    /// runs 的 instructions 带外通道、正文只剩原
+    /// 话，存量带块行在此剥净（判同随之成立、不再
+    /// 补出双份，见 RunTranscriptSettle 配对口径）
     public struct NormalizedUserContent: Equatable, Sendable {
         public let text: String
         public let imagePaths: [String]
@@ -136,7 +143,12 @@ public enum SessionHistoryImport {
     public static func normalizedUserContent(
         _ content: String, knownQuoteTexts: Set<String> = []
     ) -> NormalizedUserContent {
-        let attached = AttachedContextRef.parse(content)
+        // 本机上下文块先剥（脚手架恒在正文首或引用块
+        // 之后，剥离函数按行扫描、位置无关；无块原文
+        // 直通，不影响其余三种剥离的输入）
+        let attached = AttachedContextRef.parse(
+            DeviceContextBlock.stripping(from: content)
+        )
         let imageParsed = AttachedImageRef.parse(attached.text)
         var imagePaths = attached.imagePaths
         for path in imageParsed.paths
