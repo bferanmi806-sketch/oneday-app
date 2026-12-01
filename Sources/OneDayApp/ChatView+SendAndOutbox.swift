@@ -1033,6 +1033,13 @@ extension ChatView {
     func driveAcceptedTurn(
         thread: ChatThread, entry: RunLedgerEntry
     ) async {
+        // App 级对账正在数据层落定本轮：前台不接
+        // 驱（双驱会同轮双落）——直接返回，消费环
+        // 见账仍在即停环，落定摘账后下次触发续驱
+        // 后轮（见 AppState+RunReconcile 分工注）
+        guard !appState.appSettlingEntryIDs.contains(
+            entry.userEntryID
+        ) else { return }
         runMachine = RunTurnStateMachine()
         if entry.runID != nil {
             runMachine.apply(.submitAccepted)
@@ -1158,39 +1165,6 @@ extension ChatView {
         kickSubmitPump(thread: thread)
     }
 
-    /// §451（App-4）落定锚解析：条目已钉 server-
-    /// RowID 直用；未钉（本进程新发条目落定前恒未
-    /// 钉）走 Core 配对图按本地序位查（与落定补缺
-    /// 同一配对、判同口径单源）。解析不到回 nil，
-    /// 由 settleRunFromTranscript 按在账轮数裁决
-    /// （多轮并存时不许走无锚口径）
-    func transcriptAnchorRowID(
-        thread: ChatThread, entry: RunLedgerEntry,
-        messages: [SessionMessage]
-    ) -> Int? {
-        guard let userEntry = thread.entries.first(
-            where: { $0.id.uuidString == entry.userEntryID }
-        ) else { return nil }
-        if let pinned = userEntry.serverRowID {
-            return pinned
-        }
-        let localUsers = thread.entries.filter {
-            $0.role == "user"
-        }
-        guard let position = localUsers.firstIndex(
-            where: { $0.id == userEntry.id }
-        ) else { return nil }
-        let pairs = RunTranscriptSettle.pairedRowIDs(
-            messages: messages,
-            localUserEntries: localUsers.map {
-                (content: $0.content,
-                 createdAt: $0.createdAt,
-                 filePaths: $0.remoteFilePaths,
-                 imagePaths: $0.remoteImagePaths)
-            }
-        )
-        return pairs[position]
-    }
 
     /// §451（App-6）：已受理未执行谓词——账本在
     /// 席、有 runID、且不是本线程最早未落定条（队
@@ -2239,7 +2213,7 @@ extension ChatView {
                     config: cfg, id: entry.sessionID
                 )
             }) else { return }
-        let anchorRowID = transcriptAnchorRowID(
+        let anchorRowID = appState.transcriptAnchorRowID(
             thread: thread, entry: entry, messages: messages
         )
         let settled = RunTranscriptSettle.settle(
@@ -2467,6 +2441,28 @@ extension ChatView {
         thread: ChatThread, entry: inout RunLedgerEntry,
         demoMode: Bool
     ) async {
+        // App 级对账分工认领：本线程在前台驱动在
+        // 席期间登记，App 级对账整线程跳过——同一
+        // run 不许两处驱动（认领释放走 defer，覆盖
+        // 全部出口）
+        appState.claimForegroundRun(threadID: thread.id)
+        defer {
+            appState.releaseForegroundRun(
+                threadID: thread.id
+            )
+        }
+        // 账本在席复核：本轮排队期间 App 级对账可
+        // 能已落定摘账——账已摘即本轮已有着落，前
+        // 台不重复落定（防同轮双落）；两条调用路径
+        // （driveRun/driveAcceptedTurn）在本函数之
+        // 前都已 upsert 入账，在席是常态
+        guard let entryID = UUID(
+                  uuidString: entry.userEntryID
+              ),
+              appState.runLedger.entry(
+                  forUserEntryID: entryID
+              ) != nil
+        else { return }
         guard let config = appState.config,
               let apiKey = appState.apiKey else { return }
         if runMachine.phase == .unknown {
@@ -2911,9 +2907,9 @@ extension ChatView {
         // 缺——存档有、本地缺的 user 条目补回（定
         // 案与口径见 healMissingUserEntries），补完
         // 再走既有落定，助手条目不归此路补造
-        healMissingUserEntries(
+        appState.healMissingUserEntries(
             thread: thread, sessionID: entry.sessionID,
-            messages: messages
+            messages: messages, context: modelContext
         )
         // §451（App-4 硬门）：落定提取改锚本轮
         // serverRowID——多轮已受理时旧「末条 user
@@ -2922,7 +2918,7 @@ extension ChatView {
         // 走无锚口径：本轮按未落定回对账重试（终态
         // 证据在席时对账自会转状态合成落定兜底——
         // 那条路按 runID 取数、不串段）
-        let anchorRowID = transcriptAnchorRowID(
+        let anchorRowID = appState.transcriptAnchorRowID(
             thread: thread, entry: entry, messages: messages
         )
         if anchorRowID == nil,
@@ -2957,102 +2953,6 @@ extension ChatView {
         return true
     }
 
-    /// 落定对账补缺（0.36.29，题 B 自愈）：新建旁聊
-    /// 首发出现过「服务端存档完好、本地线程只剩助
-    /// 手回复」的首句消失——静态审计已排除发送/落
-    /// 盘/导入/落定四链的删除与过滤路径，剩余嫌疑
-    /// 在新建＋切换＋首发同瞬间的本地时序缝（未证
-    /// 死，定案等级中）。修法不赌竞态细节：以已拉
-    /// 取的 transcript 为锚，Core 对账判缺（内容＋
-    /// 时间窗、只认 user 条目），缺的补回呈现层；
-    /// 发送链与落盘删除面一律不动。补缺发生时记
-    /// 一条诊断读数（会话 id＋补回条数）留证，供
-    /// 后续升格定案
-    func healMissingUserEntries(
-        thread: ChatThread, sessionID: String,
-        messages: [SessionMessage]
-    ) {
-        let localUsers = thread.entries
-            .filter { $0.role == "user" }
-            .map {
-                (content: $0.content, createdAt: $0.createdAt,
-                 filePaths: $0.remoteFilePaths,
-                 imagePaths: $0.remoteImagePaths)
-            }
-        let reconcile = RunTranscriptSettle.reconcileUserMessages(
-            messages: messages, localUserEntries: localUsers
-        )
-        // §121 题二 a（对账回填）：配上对但本地条目缺
-        // 服务端附件路径的，把路径集回填落盘——发送
-        // 回填（sendTask）管新消息，本路管存量（发送
-        // 回填上线前已发的消息在本线程下一次落定自
-        // 动补牌）。定位键＝规范正文＋createdAt（与
-        // Core 配对同锚）；回填只补缺字段、不动正文
-        if !reconcile.pathBackfills.isEmpty {
-            var backfilled = 0
-            for backfill in reconcile.pathBackfills {
-                guard let entry = thread.entries.first(where: {
-                    $0.role == "user"
-                        && $0.createdAt == backfill.createdAt
-                        && SessionHistoryImport
-                            .normalizedUserContent($0.content)
-                            .text.trimmingCharacters(
-                                in: .whitespacesAndNewlines
-                            ) == backfill.text
-                }) else { continue }
-                if !backfill.filePaths.isEmpty,
-                   entry.remoteFilePaths.isEmpty {
-                    entry.remoteFilePathsData =
-                        try? JSONEncoder().encode(backfill.filePaths)
-                    backfilled += 1
-                }
-                if !backfill.imagePaths.isEmpty,
-                   entry.remoteImagePaths.isEmpty {
-                    entry.remoteImagePathsData =
-                        try? JSONEncoder().encode(backfill.imagePaths)
-                    backfilled += 1
-                }
-            }
-            if backfilled > 0 {
-                try? modelContext.save()
-                ChatDiagTrace.record(
-                    "落定回填附件路径 session=\(sessionID) fields=\(backfilled)"
-                )
-            }
-        }
-        let missing = reconcile.missing
-        guard !missing.isEmpty else { return }
-        for message in missing {
-            // 0.46.1（§116）：补回也走规范化——展开块
-            // 还原成干净正文＋附件路径落盘，不把给模型
-            // 的脚手架原文补进气泡
-            let normalized = SessionHistoryImport
-                .normalizedUserContent(message.content)
-            let healed = ChatEntry(
-                role: "user", content: normalized.text,
-                thread: thread,
-                remoteImagePaths: normalized.imagePaths,
-                remoteFilePaths: normalized.fileRefs
-            )
-            // 时刻以服务端存档为准（排序锚）；存档
-            // 无时刻时保留插入时刻（落定助手条目随
-            // 后以当前时刻落位，相对序仍成立）
-            if let date = message.date {
-                healed.createdAt = date
-            }
-            // 台账 187：补回条目出自服务端行——同点
-            // 钉桩＋镜像（与导入落盘同口径）
-            if message.id > 0 {
-                healed.serverRowID = Int(exactly: message.id)
-            }
-            healed.applyReactions(message.reactions)
-            modelContext.insert(healed)
-        }
-        try? modelContext.save()
-        ChatDiagTrace.record(
-            "落定补缺 session=\(sessionID) healed=\(missing.count)"
-        )
-    }
 
     /// 状态 output 合成落定（transcript 迟迟不落或演
     /// 示态）：终局文本取状态/事件 output，工具卡用
@@ -3188,12 +3088,17 @@ extension ChatView {
             // 基础止血包（P5/P2）：同状态合成落定——
             // 原文（终态回执＋段失败文本）只作分型输
             // 入，界面只呈现人话档；用户条目挂失败标
-            // 记、点标记重发
-            let failure = RunFailureClassifier.classify(
-                errorText: terminalStatusHint?.error,
-                outputText: terminalStatusHint?.output
-                    ?? settled.failureText
-            )
+            // 记、点标记重发。服务端明示 interrupted
+            // 终态优先于文本分型——是被打断，不是
+            // 生成失败（文案口径见 SendFailure 六档）
+            let failure: HermesError =
+                runMachine.terminalKind == .interrupted
+                ? .runInterrupted
+                : RunFailureClassifier.classify(
+                    errorText: terminalStatusHint?.error,
+                    outputText: terminalStatusHint?.output
+                        ?? settled.failureText
+                )
             ChatDiagTrace.record(
                 "run 失败分型（落定）kind=\(failure)"
                     + " run=\(entry.runID ?? "-")"

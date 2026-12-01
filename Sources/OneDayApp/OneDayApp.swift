@@ -450,6 +450,15 @@ struct RootView: View {
                     await appState.bootstrapSessionCredentialsIfNeeded()
                     await appState.refreshIdentitySurfaces()
                     await reconcileSessionsAfterConnectIfNeeded()
+                    // App 级对账（同步归 App 不归页
+                    // 面）：停在任何页面回前台都先把
+                    // 全部未落定 run 落定＋拉尾，不
+                    // 等用户点进聊天页（驱动本体见
+                    // AppState+RunReconcile）
+                    await appState
+                        .reconcileAllRunsAtAppLevel(
+                            context: modelContext
+                        )
                 }
             } else if newPhase == .background {
                 ChatSaveCoalescer.shared.flushNow(
@@ -471,6 +480,26 @@ struct RootView: View {
             // 密码重登 / 换票成功：服务端可能已重建，立刻对账清幽灵旁聊
             Task { await reconcileSessionsAfterConnectIfNeeded() }
         }
+        // App 级对账触发二：网络路径恢复/切换——离
+        // 线期间无证据的未落定 run 即刻续对账（与回
+        // 前台同一入口，信号只做触发器不预判成败）
+        .onChange(of: appState.networkPathEpoch) { _, _ in
+            Task {
+                await appState.reconcileAllRunsAtAppLevel(
+                    context: modelContext
+                )
+            }
+        }
+        // App 级对账触发三：后台哨兵见终态回铃——
+        // 用户停在其他页面时 run 在服务端跑完，成
+        // 品即刻落回本地（点进聊天页前已在）
+        .onChange(of: appState.backgroundRunTerminalTick) { _, _ in
+            Task {
+                await appState.reconcileAllRunsAtAppLevel(
+                    context: modelContext
+                )
+            }
+        }
         .onChange(of: appState.pendingServerSwitchPurgeToken) { _, _ in
             purgeLocalChatsIfServerSwitched()
         }
@@ -478,6 +507,11 @@ struct RootView: View {
             purgeLocalChatsIfServerSwitched()
             await appState.refreshIdentitySurfaces()
             await reconcileSessionsAfterConnectIfNeeded()
+            // 冷启同拍：杀进程遗留的未落定 run 在启
+            // 动面就对账落定（不等回前台事件）
+            await appState.reconcileAllRunsAtAppLevel(
+                context: modelContext
+            )
             if appState.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }
