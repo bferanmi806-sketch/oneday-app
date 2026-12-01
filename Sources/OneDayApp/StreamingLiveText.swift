@@ -45,23 +45,26 @@ struct StreamingLiveStoreView: View {
 }
 
 /// §494 流式正文块级呈现：已闭合块走落定同路
-/// MarkdownText；尾块散文学 OpenBot——词级 reveal
-/// （尖端淡入、积压 >10 词 skip），结构/Markdown
-/// 尾块仍整块 MarkdownText。
+/// MarkdownText；尾块散文走纯文本＋尖端淡入
+/// （纯装饰——2026-12-02 换代：pacing 已收敛
+/// 到 Core 匀速队列单点，旧词级 reveal 状态机
+/// 整件退役），结构/Markdown 尾块仍整块
+/// MarkdownText。
 struct StreamingLiveText: View {
     let text: String
     /// 入场计划（首批／Reduce Motion＝直显全量）
     let entrancePlan: StreamingEntrance.Plan
-    /// 发布代次：变化即门控又推了一截目标正文
+    /// 发布代次：变化即队列又推了一截目标正文
     let publishGeneration: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var reveal = StreamWordReveal()
-    /// 已稳定墨色前缀（不含正在淡入的词）
+    /// 上一拍的尾块原文（新增后缀淡入的比对基线）
+    @State private var prevTail = ""
+    /// 已稳定墨色前缀（不含正在淡入的后缀）
     @State private var stablePrefix = ""
     @State private var fadingWord = ""
     @State private var fadeOpacity: Double = 1
-    @State private var revealTask: Task<Void, Never>?
+    @State private var fadeTask: Task<Void, Never>?
 
     var body: some View {
         let blocks = StreamingBlockSegmenter.blocks(for: text)
@@ -92,22 +95,22 @@ struct StreamingLiveText: View {
                 tailView(for: tail)
             }
         }
-        .onAppear { syncRevealTarget(tail) }
+        .onAppear { syncTailFade(tail) }
         .onChange(of: publishGeneration) { _, _ in
-            syncRevealTarget(tail)
+            syncTailFade(tail)
         }
         .onChange(of: text) { _, _ in
-            syncRevealTarget(tail)
+            syncTailFade(tail)
         }
         .onDisappear {
-            revealTask?.cancel()
-            revealTask = nil
+            fadeTask?.cancel()
+            fadeTask = nil
         }
     }
 
     @ViewBuilder
     private func tailView(for tail: String) -> some View {
-        if usesWordReveal(tail) {
+        if usesTipFade(tail) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(stablePrefix)
                     .foregroundStyle(Palette.bodyInk)
@@ -121,93 +124,54 @@ struct StreamingLiveText: View {
         }
     }
 
-    /// 散文尾块且未开 Reduce Motion 时走词级揭示
-    private func usesWordReveal(_ tail: String) -> Bool {
+    /// 散文尾块且未开 Reduce Motion 时走尖端淡入
+    private func usesTipFade(_ tail: String) -> Bool {
         !reduceMotion && Self.isPlainProse(tail)
     }
 
-    private func syncRevealTarget(_ tail: String) {
-        guard usesWordReveal(tail) else {
-            revealTask?.cancel()
-            revealTask = nil
-            reveal.reset()
-            stablePrefix = ""
+    /// 尖端淡入同步（2026-12-02 换代）：尾块相对
+    /// 上一拍仅前缀生长、且新增后缀 ≤12 字时，
+    /// 后缀走 150ms 淡入、余皆稳墨；首现/换段/
+    /// 整段直显/大跳一律全量稳住不淡。淡入在此
+    /// 只是装饰——推进速率由 Core 匀速队列单点
+    /// 裁定，本视图不再持有任何 pacing 状态机
+    private func syncTailFade(_ tail: String) {
+        let previous = prevTail
+        prevTail = tail
+        guard usesTipFade(tail),
+              entrancePlan != .instant,
+              tail != previous,
+              !previous.isEmpty,
+              tail.hasPrefix(previous)
+        else {
+            stablePrefix = tail
+            fadingWord = ""
+            fadeOpacity = 1
+            fadeTask?.cancel()
+            fadeTask = nil
+            return
+        }
+        let suffix = String(tail.dropFirst(previous.count))
+        guard !suffix.isEmpty, suffix.count <= 12 else {
+            stablePrefix = tail
             fadingWord = ""
             fadeOpacity = 1
             return
         }
-        reveal.setTarget(tail)
-        // 首批／instant：整段直显，不排队淡入
-        if entrancePlan == .instant {
-            reveal.flush()
-            stablePrefix = reveal.revealed
-            fadingWord = ""
+        stablePrefix = previous
+        fadingWord = suffix
+        fadeOpacity = 0.05
+        withAnimation(
+            .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+        ) {
             fadeOpacity = 1
-            revealTask?.cancel()
-            revealTask = nil
-            return
         }
-        // 已追上目标：只对齐稳定前缀
-        if !reveal.hasPending {
-            stablePrefix = reveal.revealed
+        fadeTask?.cancel()
+        fadeTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            if Task.isCancelled { return }
+            stablePrefix = tail
             fadingWord = ""
-            fadeOpacity = 1
-            return
-        }
-        ensureRevealLoop()
-    }
-
-    private func ensureRevealLoop() {
-        guard revealTask == nil else { return }
-        revealTask = Task { @MainActor in
-            while !Task.isCancelled {
-                if !reveal.hasPending {
-                    stablePrefix = reveal.revealed
-                    fadingWord = ""
-                    fadeOpacity = 1
-                    try? await Task.sleep(
-                        for: .milliseconds(StreamWordReveal.intervalMs)
-                    )
-                    continue
-                }
-                let before = reveal.revealed
-                guard reveal.tick() else {
-                    try? await Task.sleep(
-                        for: .milliseconds(StreamWordReveal.intervalMs)
-                    )
-                    continue
-                }
-                let advanced = String(
-                    reveal.revealed.dropFirst(before.count)
-                )
-                if advanced.isEmpty {
-                    stablePrefix = reveal.revealed
-                    continue
-                }
-                // 大跳（skip 积压多词）：不淡入，直接稳住
-                if advanced.count > 4 {
-                    stablePrefix = reveal.revealed
-                    fadingWord = ""
-                    fadeOpacity = 1
-                } else {
-                    stablePrefix = before
-                    fadingWord = advanced
-                    fadeOpacity = 0.05
-                    withAnimation(
-                        .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
-                    ) {
-                        fadeOpacity = 1
-                    }
-                    try? await Task.sleep(for: .milliseconds(150))
-                    if Task.isCancelled { break }
-                    stablePrefix = reveal.revealed
-                    fadingWord = ""
-                }
-                try? await Task.sleep(
-                    for: .milliseconds(StreamWordReveal.intervalMs)
-                )
-            }
-            revealTask = nil
         }
     }
 

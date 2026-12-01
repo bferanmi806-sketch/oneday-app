@@ -2245,10 +2245,12 @@ extension ChatView {
                         promoteSealedSegmentToTimeline(part)
                     }
                 }
-                streamPublishGate.reset()
+                streamQueue.reset()
+                pendingSealText = nil
+                pendingSealDeadline = 0
                 noteLiveOrder(.text)
                 noteStreamPublish(
-                    streamPublishGate.offer(
+                    streamQueue.offer(
                         open, now: Date().timeIntervalSince1970
                     )
                 )
@@ -2282,16 +2284,78 @@ extension ChatView {
 
     /// 封段（第 93 条）：工具边界到达时把当前正文段
     /// 在装配器内定稿入封存列——liveOrder 的 .text
-    /// 工具边界封段：当前段定稿后立刻落成独立助
-    /// 理泡（大厂「一条一条出来」），发布门归零等
-    /// 下一段从空起步——不再把封存全文 flush 回
-    /// 同一直播泡。当前段为空时装配器无段可封。
+    /// 工具边界封段：当前段定稿后落成独立助理泡
+    /// （大厂「一条一条出来」），队列归零等下一段
+    /// 从空起步。当前段为空时装配器无段可封。
+    ///
+    /// 2026-12-02 匀速队列换代：旧制封段把段内未
+    /// 发布余量随晋级整块亮相（调查三门之一）。
+    /// 新制分两路——队列已显尽（已显与封段全文
+    /// 逐字一致）走原同步晋级；尚有积压则挂起封
+    /// 段：队列进 drain 在直播行原位排空（目标
+    /// 0.35s、硬截止 0.8s），排空后才晋级，晋级
+    /// 文本与屏幕已显逐字一致、零跳变。
     func sealStreamSegment() {
         guard let sealed = streamAssembler
             .sealCurrentSegment()
         else { return }
+        // 前段 drain 尚未完成又逢新封段（工具连发
+        // 之间只夹短句）：前段先强制完成，新段再
+        // 按同一口径判路，不许两段同挂
+        if pendingSealText != nil {
+            completePendingSealIfReady(force: true)
+        }
+        if streamQueue.publishedText == sealed {
+            finishSealedSegmentPromotion(sealed)
+            return
+        }
+        if !streamQueue.hasUnpublished,
+           streamQueue.publishedText.isEmpty {
+            // 本段未曾入队（前段 drain 占用期新段
+            // 只入装配器）：整段喂入队列走 drain，
+            // 不许整段空降成泡
+            noteStreamPublish(
+                streamQueue.offer(
+                    sealed, now: Date().timeIntervalSince1970
+                )
+            )
+        }
+        pendingSealText = sealed
+        pendingSealDeadline = Date()
+            .timeIntervalSince1970 + 0.8
+        streamQueue.beginDrain()
+    }
+
+    /// 挂起封段完成判读（心跳拍/增量拍/封段拍
+    /// 各查一次）：队列排空（已显与封段全文逐
+    /// 字一致）即晋级；未排空时只有 force 或硬
+    /// 截止到点才 flush 余量后晋级——晋级前屏
+    /// 幕已呈全文，落泡零跳变
+    func completePendingSealIfReady(
+        force: Bool = false
+    ) {
+        guard let sealed = pendingSealText else { return }
+        if streamQueue.hasUnpublished {
+            let deadlineHit = Date()
+                .timeIntervalSince1970 >= pendingSealDeadline
+            guard force || deadlineHit else { return }
+            _ = streamQueue.flush()
+            noteStreamPublish(
+                streamQueue.publishedText,
+                forceLayoutSync: true
+            )
+        }
+        pendingSealText = nil
+        pendingSealDeadline = 0
+        finishSealedSegmentPromotion(sealed)
+    }
+
+    /// 封段晋级收尾（同步/排空/强制三路共用）：
+    /// 封存段落成独立助理泡、队列与直播快照归
+    /// 零、liveOrder 的 .text 标记换 .sealedText
+    func finishSealedSegmentPromotion(_ sealed: String) {
         promoteSealedSegmentToTimeline(sealed)
-        streamPublishGate.reset()
+        streamQueue.reset()
         liveStreamStore.reset()
         livePublishedText = ""
         livePublishGeneration += 1
@@ -3495,7 +3559,11 @@ extension ChatView {
         }
         livePartialEntryIDs = ids
         // 打开段已落盘成半截条目，清直播快照防双份
-        streamPublishGate.reset()
+        // （挂起封段同清：本段改由落盘条目接管呈现，
+        // 不许 drain 完成后再晋级一份）
+        streamQueue.reset()
+        pendingSealText = nil
+        pendingSealDeadline = 0
         liveStreamStore.reset()
         livePublishedText = ""
     }

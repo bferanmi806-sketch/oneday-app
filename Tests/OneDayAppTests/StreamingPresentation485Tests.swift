@@ -2,13 +2,14 @@ import XCTest
 @testable import OneDayApp
 import OneDayCore
 
-/// §494（2026-11-24）流式呈现接线钉：发布门与
-/// 聊天页的接线点逐点钉死——增量同点喂门／封
-/// 段·终态·断流三拍全量发布／直播行四守卫与
-/// 流式行键／落定收尾整清／driveRun 武装与心
-/// 跳／呈现视图只走块级切分不复活逐词元件。
+/// §494（2026-11-24）流式呈现接线钉：匀速队
+/// 列（2026-12-02 换代，原发布门）与聊天页的
+/// 接线点逐点钉死——增量同点喂队列／封段·终
+/// 态·断流三拍落定／直播行四守卫与流式行键／
+/// 落定收尾整清／driveRun 武装与心跳／呈现视
+/// 图只走块级切分不复活逐词元件。
 /// 数据面行为钉在 Core 两套（StreamingBlock-
-/// ProductTests／StreamingPublishGateTests）
+/// ProductTests／StreamingSmoothQueueTests）
 final class StreamingPresentation485Tests: XCTestCase {
 
     // MARK: - 源码读取（与 ChatSimplifiedModelPinTests 同路）
@@ -63,7 +64,7 @@ final class StreamingPresentation485Tests: XCTestCase {
 
     // MARK: - 接线钉
 
-    /// 增量路径：装配器入账与发布门喂入必须同
+    /// 增量路径：装配器入账与队列喂入必须同
     /// 点（followRunEvents 的 delta 分支内）
     func testDeltaPathFeedsPublishGate() throws {
         let follow = try segment(
@@ -74,10 +75,10 @@ final class StreamingPresentation485Tests: XCTestCase {
         XCTAssertTrue(follow.contains("streamAssembler.offer(delta)"))
         XCTAssertTrue(
             follow.contains("offerStreamPublish()"),
-            "delta 分支须同点喂发布门")
+            "delta 分支须同点喂队列")
     }
 
-    /// 全量发布三拍：封段（sealStreamSegment 本
+    /// 全量落定三拍：封段（sealStreamSegment 本
     /// 体）＋终态＋断流落盘前（同在 followRun-
     /// Events 本体内、共 ≥2 处）
     func testSealAndTerminalAndStreamLostFlush() throws {
@@ -90,6 +91,12 @@ final class StreamingPresentation485Tests: XCTestCase {
         // 发布门 flush——现行机制为装配器封段后整段
         // 直提时间线（promoteSealedSegmentToTimeline）
         // ＋发布门复位，全量落定语义不变、路径换代
+        // 2026-12-02 再改判（匀速队列换代）：封段分
+        // 两路——已显尽走同步直提；尚有积压挂起
+        // pendingSeal 由队列 drain 排空后经
+        // finishSealedSegmentPromotion 晋级，段内
+        // 令牌同段在席（晋级与队列复位在收尾函数
+        // 内、位于本段范围内）
         XCTAssertTrue(
             seal.contains("sealCurrentSegment()"),
             "封段拍须先由装配器封段")
@@ -97,8 +104,8 @@ final class StreamingPresentation485Tests: XCTestCase {
             seal.contains("promoteSealedSegmentToTimeline"),
             "封段拍须整段直提时间线（全量落定）")
         XCTAssertTrue(
-            seal.contains("streamPublishGate.reset()"),
-            "封段拍须复位发布门")
+            seal.contains("streamQueue.reset()"),
+            "封段晋级收尾须复位匀速队列")
         let follow = try segment(
             chatView,
             from: "func followRunEvents(",
@@ -218,7 +225,7 @@ final class StreamingPresentation485Tests: XCTestCase {
             "新发轮须武装直播行")
         XCTAssertTrue(
             drive.contains("tickStreamPublish()"),
-            "心跳须在 driveRun 期驱动发布门排空")
+            "心跳须在 driveRun 期驱动队列排空")
     }
 
     /// 呈现视图：只走块级切分、逐词元件不复活
