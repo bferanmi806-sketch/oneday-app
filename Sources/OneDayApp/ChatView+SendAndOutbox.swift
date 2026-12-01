@@ -1952,8 +1952,7 @@ extension ChatView {
     func followRunEvents(
         thread: ChatThread, entry: RunLedgerEntry,
         demoMode: Bool,
-        hangBudgetSeconds: TimeInterval = ClientRunHangPolicy.followWindowSeconds,
-        onProgress: (() -> Void)? = nil
+        hangBudgetSeconds: TimeInterval = ClientRunHangPolicy.followWindowSeconds
     ) async -> FollowEventsOutcome {
         guard hangBudgetSeconds > 0 else { return .endedIdle }
 
@@ -1963,8 +1962,7 @@ extension ChatView {
             await self.consumeRunEvents(
                 thread: thread,
                 entry: entry,
-                demoMode: demoMode,
-                onProgress: onProgress
+                demoMode: demoMode
             )
         }
         let watchdog = Task { @MainActor in
@@ -1979,8 +1977,7 @@ extension ChatView {
     /// events 消费本体（可供 hang 预算任务取消）
     private func consumeRunEvents(
         thread: ChatThread, entry: RunLedgerEntry,
-        demoMode: Bool,
-        onProgress: (() -> Void)?
+        demoMode: Bool
     ) async -> FollowEventsOutcome {
         // §449.9：无更好短语时才占位「处理中」——重挂
         // 订阅不许把「回复中／同步中」打回笼统词
@@ -2012,7 +2009,6 @@ extension ChatView {
             case .contentDelta(let delta),
                  .interim(let delta):
                 if !delta.isEmpty {
-                    onProgress?()
                     // 0.36.10：正文首达记位（事件序编排）
                     // 第 93 条：封段后 .text 标记已被换成
                     // .sealedText，新段首增量在此重新记位
@@ -2035,7 +2031,6 @@ extension ChatView {
                     }
                 }
             case .reasoningPreview(let text):
-                onProgress?()
                 if reasoningStartedAt == nil {
                     reasoningStartedAt = Date()
                 }
@@ -2050,7 +2045,6 @@ extension ChatView {
                     appState.liveActivityPhrase = "思考中"
                 }
             case .toolStarted(let id, let name, let preview):
-                onProgress?()
                 // 第 93 条：工具开始＝服务端段边界——
                 // 先封当前正文段再落卡，卡后的新段增量
                 // 进新缓冲，不许再拼回本段
@@ -2071,7 +2065,6 @@ extension ChatView {
             case .toolCompleted(
                 let id, let name, let preview, let failed
             ):
-                onProgress?()
                 completeLiveToolCard(
                     id: id, name: name, preview: preview,
                     failed: failed
@@ -2093,27 +2086,22 @@ extension ChatView {
                     }
                 }
             case .approvalRequest(let prompt):
-                onProgress?()
                 activeRunApproval = prompt
                 publishHubLiveToolApproval(prompt)
                 appState.liveActivityPhrase = "等待确认"
                 Haptics.impact(.medium)
             case .approvalResponded:
-                onProgress?()
                 if let id = activeRunApproval?.requestID {
                     appState.clearHubLiveToolApproval(requestID: id)
                 }
                 activeRunApproval = nil
             case .clarifyRequest(let prompt):
-                onProgress?()
                 activeRunClarify = prompt
                 appState.liveActivityPhrase = "等待选择"
                 Haptics.impact(.light)
             case .clarifyResponded:
-                onProgress?()
                 activeRunClarify = nil
             case .terminal(let kind, let output):
-                onProgress?()
                 appState.liveActivityPhrase = nil
                 if let id = activeRunApproval?.requestID {
                     appState.clearHubLiveToolApproval(requestID: id)
@@ -2487,45 +2475,17 @@ extension ChatView {
         /// events 缓冲连续不可用次数：≥2 改走快照轮询，
         /// 停止每 2 秒空转重挂 SSE（大厂口径）
         var consecutiveBufferMisses = 0
-        // 等待提示 watch（287 件四）：生成归服务端，
-        // 客户端只是窗口——本地长时间无进度只出一次
-        // 软提示，永不判死/标失败/发 stop/摘账本；
-        // 对账循环头先拉服务端状态与 transcript，服
+        // 对账循环（287 件四）：生成归服务端，客户
+        // 端只是窗口——永不判死/标失败/发 stop/摘账
+        // 本；循环头先拉服务端状态与 transcript，服
         // 务端跑完就摆完整答案、在跑就继续跟随（回
         // 前台先对账自此是代码事实而非注释）。真丢
-        // 失的 run 仍由下方 missing 累计＋600s 期限
-        // 一套裁决，不归本 watch 管
-        let hangWatchStartedAt = Date()
-        var hangLastProgressAt: Date?
-        var hangHintShown = false
-        func noteHangProgress() {
-            hangLastProgressAt = Date()
-        }
-        func hangHintDue() -> Bool {
-            // 等用户审批/澄清不算无进度
-            if activeRunApproval != nil || activeRunClarify != nil {
-                noteHangProgress()
-                return false
-            }
-            if runMachine.stopRequested || entry.stopRequested {
-                return false
-            }
-            return ClientRunHangPolicy.hintDue(
-                watchStartedAt: hangWatchStartedAt,
-                lastProgressAt: hangLastProgressAt
-            )
-        }
-        func maybeShowHangHint() {
-            guard !hangHintShown, hangHintDue() else { return }
-            hangHintShown = true
-            showNotice(
-                L10n.string("服务端还在生成，暂时没有新进度"),
-                tier: .brief
-            )
-        }
+        // 失的 run 由下方 missing 累计＋600s 期限一
+        // 套裁决。原「长时间无进度出一次软提示」已
+        // 按用户 2026-12-02 亲令删除（提示没有必
+        // 要），其进度时刻记录与判定一并摘除
         while !runMachine.isSettled {
             if Task.isCancelled { return }
-            maybeShowHangHint()
             // runID 缺失（受理回执丢失/提交窗口被杀）：
             // 同 key 重演取回——服务端幂等保证不双跑
             if entry.runID == nil {
@@ -2695,7 +2655,6 @@ extension ChatView {
                         publishHubLiveToolApproval(prompt)
                     }
                     appState.liveActivityPhrase = "等待确认"
-                    noteHangProgress()
                 } else if activeRunApproval?.requestID.hasPrefix("fallback:") == true {
                     // 状态脱离 waiting 后，清理仅兜底生成的审批卡，避免滞留。
                     if let id = activeRunApproval?.requestID {
@@ -2704,21 +2663,13 @@ extension ChatView {
                     activeRunApproval = nil
                 }
                 // 大厂口径：状态口先喂快照（有 output 立刻出字）
-                let beforeSnap = streamAssembler.mergedFullText.count
                 applyActiveRunStatusSnapshot(value)
-                if streamAssembler.mergedFullText.count > beforeSnap {
-                    noteHangProgress()
-                }
                 if consecutiveBufferMisses >= 2 {
                     // 缓冲已确认没了：停空转 SSE，改拉
                     // transcript + 状态快照
-                    let beforeSync = streamAssembler.mergedFullText.count
                     await syncActiveRunFromTranscript(
                         thread: thread, entry: entry
                     )
-                    if streamAssembler.mergedFullText.count > beforeSync {
-                        noteHangProgress()
-                    }
                     if activeRunApproval == nil,
                        activeRunClarify == nil,
                        (appState.liveActivityPhrase == nil
@@ -2734,24 +2685,17 @@ extension ChatView {
                     thread: thread, entry: entry,
                     demoMode: demoMode,
                     hangBudgetSeconds: ClientRunHangPolicy
-                        .followWindowSeconds,
-                    onProgress: { noteHangProgress() }
+                        .followWindowSeconds
                 )
-                maybeShowHangHint()
                 if runMachine.terminalKind != nil { continue }
                 switch outcome {
                 case .received:
                     consecutiveBufferMisses = 0
-                    noteHangProgress()
                 case .bufferUnavailable, .endedIdle:
                     consecutiveBufferMisses += 1
-                    let beforeSync = streamAssembler.mergedFullText.count
                     await syncActiveRunFromTranscript(
                         thread: thread, entry: entry
                     )
-                    if streamAssembler.mergedFullText.count > beforeSync {
-                        noteHangProgress()
-                    }
                     applyActiveRunStatusSnapshot(value)
                 }
                 let backoff = consecutiveBufferMisses >= 2
