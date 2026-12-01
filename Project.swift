@@ -15,8 +15,8 @@ let project = Project(
     settings: .settings(base: [
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1",
-        "MARKETING_VERSION": "1.0.1",
-        "CURRENT_PROJECT_VERSION": "292",
+        "MARKETING_VERSION": "1.0.2",
+        "CURRENT_PROJECT_VERSION": "293",
     ]),
     targets: [
         .target(
@@ -54,8 +54,8 @@ let project = Project(
                 // 版本号直写 Info.plist（沿礼记 v4.4 实证口径）：Tuist 默认
                 // 模板不把工程设置的 MARKETING_VERSION 展开进 plist，
                 // 只写字面量才进包。
-                "CFBundleShortVersionString": "1.0.1",
-                "CFBundleVersion": "292",
+                "CFBundleShortVersionString": "1.0.2",
+                "CFBundleVersion": "293",
                 "ITSAppUsesNonExemptEncryption": false,
                 "OneDayFeedbackEndpointURL": "https://oneday-feedback-worker.sdwxgzh.workers.dev",
                 "OneDayFeedbackEmail": "inkroot001@gmail.com",
@@ -174,8 +174,8 @@ let project = Project(
             deploymentTargets: macOS26,
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "OneDay",
-                "CFBundleShortVersionString": "1.0.1",
-                "CFBundleVersion": "292",
+                "CFBundleShortVersionString": "1.0.2",
+                "CFBundleVersion": "293",
                 "ITSAppUsesNonExemptEncryption": false,
                 // 与 iOS 同口径：允许连接局域网内的自建
                 // 服务器（http）；公网仍走 https
@@ -200,8 +200,8 @@ let project = Project(
             bundleId: "site.didichou.oneday.widgets",
             deploymentTargets: iOS26,
             infoPlist: .extendingDefault(with: [
-                "CFBundleShortVersionString": "1.0.1",
-                "CFBundleVersion": "292",
+                "CFBundleShortVersionString": "1.0.2",
+                "CFBundleVersion": "293",
                 "NSExtension": [
                     "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                 ],
