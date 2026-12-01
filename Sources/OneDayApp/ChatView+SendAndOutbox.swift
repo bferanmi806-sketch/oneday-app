@@ -873,10 +873,14 @@ extension ChatView {
                     clearPendingDeliveryMark(entry: userEntry)
                     return .accepted
                 case .unknown:
-                    // 判不出成因（P1-1）：只许再试 1
-                    // 次，耗尽同走结果未知交对账——旧
-                    // 口径非 HermesError 一律判瞬态全额
-                    // 重试，把未知错误当网络抖动
+                    // 结果未知（P1-1＋2026-12-02 审计
+                    // 补洞）：成因判不出与回执不明（解
+                    // 码失败/5xx，run 可能已建成）同
+                    // 走此支——只许再试 1 次，耗尽同走
+                    // 结果未知交对账。旧口径非 Hermes-
+                    // Error 一律判瞬态全额重试，把未知
+                    // 错误当网络抖动；回执不明两形旧
+                    // 口径直落 .rejected 摘账标失败
                     unknownAttempts += 1
                     if unknownAttempts
                         <= RunSubmitRetry.maxUnknownRetries {

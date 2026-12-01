@@ -284,6 +284,26 @@ public enum HermesError: Error, Sendable {
         return false
     }
 
+    /// 提交回执是否不明（2026-12-02 回执对账审计第
+    /// 1 条补洞）：解码失败＝服务端已回 2xx、受理事
+    /// 实成立，只是回执体解不开；5xx（serverError/
+    /// unexpectedStatus）＝准入链路半途炸、run 可能
+    /// 已建成。两形都判不出 run 建没建成，只许作
+    /// 「结果未知」证据，不许作拒绝证据。发送提交
+    /// 分型（RunSubmitRetry.classify）单源消费；4xx
+    /// 与鉴权类不在此列——那是服务端明确拒绝
+    public var isSubmitReceiptUnclear: Bool {
+        switch self {
+        case .decodingFailed:
+            return true
+        case .serverError(_, let status, _),
+             .unexpectedStatus(_, let status):
+            return (500...599).contains(status)
+        default:
+            return false
+        }
+    }
+
     /// 是否朗读未开通（H2-a）：可用性精修的真值信号
     public var isSpeechProviderUnavailable: Bool {
         if case .speechProviderUnavailable = self { return true }
