@@ -1235,10 +1235,11 @@ public enum OneDayMetrics {
     /// （assistantBubbleMaxWidth/assistantProse-
     /// TextWidth 与原生散文 cell 的同名口径），不
     /// 许散写比例字面量
-    public static let bubbleMaxWidthFraction: CGFloat = 0.8
+    public static let bubbleMaxWidthFraction: CGFloat = 0.75
     /// 助手正文气泡最大宽度（限宽类）：对话区可
     /// 用宽度 × bubbleMaxWidthFraction；@402 ＝
-    /// 362×0.8 ＝ 289.6
+    /// 362×0.75 ＝ 271.5（2026-12-02 用户亲定改
+    /// 微信口径 75%，原自定 80% 作废）
     public static func assistantBubbleMaxWidth(
         screenWidth: CGFloat
     ) -> CGFloat {
@@ -1247,7 +1248,7 @@ public enum OneDayMetrics {
     }
     /// 助手纯正文文宽（限宽类单源）：气泡最大宽
     /// − 2×bubblePaddingH（卡内距）；@402 ＝
-    /// 289.6 − 32 ＝ 257.6。气泡布局与量测喂入
+    /// 271.5 − 32 ＝ 239.5。气泡布局与量测喂入
     /// 同源消费本函数（口径分工见 assistantText-
     /// Width 注：宽类走彼、纯正文走此）
     public static func assistantProseTextWidth(

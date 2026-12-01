@@ -210,8 +210,9 @@ final class ChatTypeScaleAlignTests: XCTestCase {
         // 文宽按消息分类二分（LayoutProductPlan.has-
         // WideSegments）——宽类（含代码块）仍走全宽
         // 330；纯正文改走限宽口径 assistantProseText-
-        // Width＝(402−40)×0.8−32＝257.6（气泡封顶
-        // 80%＋贴合）。textWidth 新增 assistantText
+        // Width＝(402−40)×0.75−32＝239.5（气泡封顶
+        // 75%＋贴合；2026-12-02 用户亲定改微信口
+        // 径 75%，原自定 80% 作废）。textWidth 新增 assistantText
         // 入参即为此分工
         XCTAssertEqual(
             LayoutProductService.textWidth(
@@ -225,7 +226,7 @@ final class ChatTypeScaleAlignTests: XCTestCase {
                 isUser: false, screenWidth: 402,
                 assistantText: "订好了，9:05 发车，提前 40 分钟到站就行。"
             ),
-            257.6, accuracy: 0.5
+            239.5, accuracy: 0.5
         )
         // 用户泡宽度旧账逐值不变（402−16×2−44＝326）
         XCTAssertEqual(
