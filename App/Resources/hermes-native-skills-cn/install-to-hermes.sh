@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Hermes 原生中文技能与全套配置包 v4.0 一键安装脚本
 # 特点：安全幂等，绝不覆盖用户已有的记忆、灵感与偏好文件！
-# - 身份与规矩四件（SOUL.md、AGENTS.md、IDENTITY.md、SYSTEM_PROMPT.md）先备份为
-#   <名>.stock-YYYYMMDD 再覆盖，且 SOUL.md 正确落位至 $HERMES_HOME/SOUL.md（Hermes Layer 1 真实加载口）；
+# - 身份与规矩四件（SOUL.md、AGENTS.md、IDENTITY.md、SYSTEM_PROMPT.md）走三档覆盖：部署会在
+#   $HERMES_HOME/.oneday-kit-managed.json 记下亲手写入内容的指纹（SHA-256）；重装时现值与指纹一致
+#   （包的旧版、你没改过）才静默升级，你改过的一律跳过并提示，覆盖前留 <名>.stock-YYYYMMDD 备份；
+#   SOUL.md 正确落位至 $HERMES_HOME/SOUL.md（Hermes Layer 1 真实加载口）；
 # - 技能递归拷贝完整目录（含 references/schemas.md），默认 16 本核心常驻 + 46 本进技能库，--full 为 62 本全量常驻；
-# - 自动补齐 ~/.hermes/config.yaml 的 tool_search.enabled=true 与 agent.system_prompt（不覆盖用户已有自定义值）。
+# - 自动补齐 ~/.hermes/config.yaml 的 tool_search.enabled=true、agent.system_prompt、
+#   agent.coding_context=off 与 platform_hints.api_server.replace（同走三档，不覆盖你改过的值）。
 #
 # 用法：
 #   ./install-to-hermes.sh                                      # 默认：16 本核心常驻 + 46 本进技能库 + 初始化工作区
@@ -161,26 +164,87 @@ copy_if_missing() {
   fi
 }
 
+# ===== 部署指纹标记（与 App 一键部署同格式：.oneday-kit-managed.json）=====
+KIT_MARKER="$DATA_DIR/.oneday-kit-managed.json"
+KIT_VERSION_LABEL="$(grep -m1 -oE 'v[0-9]+\.[0-9]+(\.[0-9]+)?' "$SCRIPT_DIR/CHANGELOG.md" 2>/dev/null || echo 'v4.0')"
+
+kit_sha256() {
+  python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"
+}
+
+# 用法：kit_marker_get files|config <key> <field> → 值（无则空）
+kit_marker_get() {
+  python3 - "$KIT_MARKER" "$1" "$2" "$3" <<'PYEOF' 2>/dev/null || true
+import json, sys
+try:
+    m = json.load(open(sys.argv[1], encoding="utf-8"))
+    print(((m.get(sys.argv[2]) or {}).get(sys.argv[3]) or {}).get(sys.argv[4]) or "")
+except Exception:
+    print("")
+PYEOF
+}
+
+# 用法：kit_marker_put files|config <key> <field> <value>
+kit_marker_put() {
+  python3 - "$KIT_MARKER" "$1" "$2" "$3" "$4" "$KIT_VERSION_LABEL" <<'PYEOF' || true
+import json, sys
+path, kind, key, field, value, ver = sys.argv[1:7]
+try:
+    m = json.load(open(path, encoding="utf-8"))
+except Exception:
+    m = {}
+m.setdefault("config", {})
+m.setdefault("files", {})
+m["kitVersion"] = ver
+m[kind].setdefault(key, {})[field] = value
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(m, f, ensure_ascii=False, indent=2, sort_keys=True)
+PYEOF
+}
+
+# 三档覆盖：缺失→装；已是新版→跳过；与指纹一致（包旧版没改过）→备份后升级；
+# 其余（你改过）→跳过并提示，KIT_FORCE=1 可强行覆盖（仍留备份）。
 install_identity_file() {
   local src="$1"
   local dst="$2"
   local stamp
   stamp="$(date +%Y%m%d)"
+  local rel="${dst#$DATA_DIR/}"
   if [ "$DRY_RUN" = true ]; then
     if [ -f "$dst" ]; then
-      echo "  [将备份并覆盖] $dst（原文件先备份为 $dst.stock-$stamp）"
+      echo "  [三档判定后处理] $dst（包旧版将备份升级、你改过的将跳过保留）"
     else
       echo "  [将创建] $dst"
     fi
     return
   fi
   mkdir -p "$(dirname "$dst")"
-  if [ -f "$dst" ]; then
-    cp "$dst" "$dst.stock-$stamp"
-    echo "  💾 已备份原文件：$dst.stock-$stamp"
+  local src_hash
+  src_hash="$(kit_sha256 "$src")"
+  if [ ! -f "$dst" ]; then
+    cp "$src" "$dst"
+    kit_marker_put files "$rel" writtenHash "$src_hash"
+    echo "  ✅ 已部署身份/规矩文件：$dst"
+    return
   fi
-  cp "$src" "$dst"
-  echo "  ✅ 已部署身份/规矩文件：$dst"
+  local cur_hash
+  cur_hash="$(kit_sha256 "$dst")"
+  if [ "$cur_hash" = "$src_hash" ]; then
+    kit_marker_put files "$rel" writtenHash "$src_hash"
+    echo "  ⏭️  已是最新，跳过：$dst"
+    return
+  fi
+  local written_hash
+  written_hash="$(kit_marker_get files "$rel" writtenHash)"
+  if [ "$cur_hash" = "$written_hash" ] || [ "${KIT_FORCE:-}" = "1" ]; then
+    cp "$dst" "$dst.stock-$stamp"
+    cp "$src" "$dst"
+    kit_marker_put files "$rel" writtenHash "$src_hash"
+    echo "  ✅ 已升级身份/规矩文件（原版备份为 $dst.stock-$stamp）：$dst"
+    return
+  fi
+  echo "  ⚠️  跳过你改过的文件（保留你的版本）：$dst"
+  echo "      新版在 $src；确认要换可先自行备份，或设 KIT_FORCE=1 重跑。"
 }
 
 if [ "$SKILLS_ONLY" = false ]; then
@@ -229,31 +293,89 @@ apply_recommended_config() {
     echo "  ℹ️ 未找到 $cfg，跳过配置自动补齐（Hermes 首启生成后可重跑本脚本补齐）"
     return 0
   fi
-  python3 - "$cfg" "$prompt_file" <<'PYEOF' || true
-import re, sys
-cfg_path, prompt_path = sys.argv[1], sys.argv[2]
+  python3 - "$cfg" "$prompt_file" "$KIT_MARKER" "$SRC_TEMPLATES/deploy-config.json" "$KIT_VERSION_LABEL" <<'PYEOF' || true
+import hashlib, json, re, sys
+cfg_path, prompt_path, marker_path, deploy_path, kit_ver = sys.argv[1:6]
 text = open(cfg_path, encoding="utf-8").read()
-changed = []
+changed, notes = [], []
+
+def sha(s):
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+try:
+    marker = json.load(open(marker_path, encoding="utf-8"))
+except Exception:
+    marker = {}
+marker.setdefault("config", {})
+marker.setdefault("files", {})
+marker["kitVersion"] = kit_ver
 
 if not re.search(r"^tool_search\s*:", text, re.MULTILINE):
     text = text.rstrip() + "\n\ntool_search:\n  enabled: true\n"
     changed.append("tool_search.enabled=true")
 
-if not re.search(r"^\s*system_prompt\s*:", text, re.MULTILINE):
-    prompt_body = open(prompt_path, encoding="utf-8").read().strip()
-    indented = "\n".join("    " + ln if ln else "" for ln in prompt_body.splitlines())
-    block = f"  system_prompt: |\n{indented}\n"
-    if re.search(r"^agent\s*:\s*$", text, re.MULTILINE):
-        text = re.sub(r"(^agent\s*:\s*\n)", r"\1" + block, text, count=1, flags=re.MULTILINE)
+# agent.system_prompt：三档——缺失补；与指纹一致（包旧版）静默升级；改过则保留并提示
+prompt_body = open(prompt_path, encoding="utf-8").read().strip()
+new_hash = sha(prompt_body)
+indented = "\n".join("    " + ln if ln else "" for ln in prompt_body.splitlines())
+new_block = "  system_prompt: |\n" + indented + "\n"
+block_re = re.compile(r"^  system_prompt: \|\n((?:(?:    .*)?\n)+)", re.MULTILINE)
+m = block_re.search(text)
+if m:
+    cur_body = "\n".join(
+        (ln[4:] if ln.startswith("    ") else ln) for ln in m.group(1).splitlines()
+    ).strip()
+    cur_hash = sha(cur_body)
+    entry = marker["config"].get("agent.system_prompt") or {}
+    if cur_hash == new_hash:
+        entry.setdefault("writtenHash", new_hash)
+        marker["config"]["agent.system_prompt"] = entry
+    elif entry.get("writtenHash") == cur_hash:
+        text = text[:m.start()] + new_block + text[m.end():]
+        marker["config"]["agent.system_prompt"] = {"writtenHash": new_hash}
+        changed.append("agent.system_prompt 已升级到新版")
     else:
-        text = text.rstrip() + "\n\nagent:\n" + block
+        notes.append("agent.system_prompt 你改过，已保留你的版本（新版底座未覆盖）")
+elif not re.search(r"^\s*system_prompt\s*:", text, re.MULTILINE):
+    if re.search(r"^agent\s*:\s*$", text, re.MULTILINE):
+        text = re.sub(r"(^agent\s*:\s*\n)", r"\1" + new_block, text, count=1, flags=re.MULTILINE)
+    else:
+        text = text.rstrip() + "\n\nagent:\n" + new_block
+    marker["config"]["agent.system_prompt"] = {"writtenHash": new_hash}
     changed.append("agent.system_prompt (SYSTEM_PROMPT.md)")
-
-if changed:
-    open(cfg_path, "w", encoding="utf-8").write(text)
-    print("  ✅ 已自动补齐 config.yaml：" + "、".join(changed))
 else:
-    print("  ℹ️ config.yaml 已有 tool_search 与 system_prompt，保留你的现有配置不覆盖")
+    notes.append("agent.system_prompt 已有自定义值（非块格式），已保留不覆盖")
+
+# agent.coding_context=off：只补缺失
+if not re.search(r"^\s*coding_context\s*:", text, re.MULTILINE):
+    if re.search(r"^agent\s*:\s*$", text, re.MULTILINE):
+        text = re.sub(r"(^agent\s*:\s*\n)", r"\1  coding_context: off\n", text, count=1, flags=re.MULTILINE)
+        marker["config"]["agent.coding_context"] = {"writtenHash": sha("off")}
+        changed.append("agent.coding_context=off（关闭本体编程代理段）")
+
+# platform_hints.api_server.replace：只补缺失，文本取自包内 deploy-config.json
+if not re.search(r"^platform_hints\s*:", text, re.MULTILINE):
+    replace_text = None
+    try:
+        dc = json.load(open(deploy_path, encoding="utf-8"))
+        replace_text = dc["platform_hints"]["api_server"]["replace"]
+    except Exception:
+        pass
+    if replace_text:
+        ind = "\n".join("      " + ln if ln else "" for ln in replace_text.strip().splitlines())
+        text = text.rstrip() + "\n\nplatform_hints:\n  api_server:\n    replace: |\n" + ind + "\n"
+        marker["config"]["platform_hints.api_server.replace"] = {"writtenHash": sha(replace_text.strip())}
+        changed.append("platform_hints.api_server.replace（平台提示覆盖）")
+
+open(cfg_path, "w", encoding="utf-8").write(text)
+with open(marker_path, "w", encoding="utf-8") as f:
+    json.dump(marker, f, ensure_ascii=False, indent=2, sort_keys=True)
+if changed:
+    print("  ✅ 已自动补齐/升级 config.yaml：" + "、".join(changed))
+else:
+    print("  ℹ️ config.yaml 关键项已齐，保留你的现有配置不覆盖")
+for n in notes:
+    print("  ⚠️  " + n)
 PYEOF
 }
 
@@ -428,6 +550,7 @@ else
   echo "  1. 重启 Hermes 网关使新 SOUL.md、agent.system_prompt 与技能目录生效。"
   echo "  2. 打开 OneDay →「设置 → 技能」，确认 16 本核心常驻技能（含 Muse-聊天卡片）已就位。"
   echo "  3. 打开 OneDay →「对话」，直接开始与天天协作。"
+  echo "  4. 如需 Notion 等 OAuth 连接器：在 config.yaml 里补 dashboard.public_url 为你的公网域名（如 https://hermes.example.com），否则授权回调会落到局域网地址被拒。"
   echo ""
   if [ "$GATE_CHECKED" = true ] && [ "$GATE_COUNT" -gt 0 ]; then
     echo "🚪 开门清单（还差以下 $GATE_COUNT 项，OneDay 才能从外部连上这台 Hermes）："
