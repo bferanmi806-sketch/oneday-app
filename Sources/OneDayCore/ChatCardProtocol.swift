@@ -877,6 +877,23 @@ public enum ChatCardCodec {
                 }
                 continue
             }
+            if let failed = consumeFailedCardMarker(
+                lines: lines, start: i
+            ) {
+                // 可见漏出修复（2026-12-02，审计 L3）：
+                // 以 `[[card:` 起行但全部解析器都不认
+                // （未知 kind／半截／坏 JSON）——整段
+                // 按协议残段摘除，宁缺毋滥，不让原始
+                // JSON 直显进气泡；收尾后的正文尾巴
+                // 保留成一行（与跨行标记同口径）
+                let trailing = failed.trailing?
+                    .trimmingCharacters(in: .whitespaces) ?? ""
+                if !trailing.isEmpty {
+                    kept.append(trailing)
+                }
+                i += failed.consumed
+                continue
+            }
             kept.append(lines[i])
             i += 1
         }
@@ -960,6 +977,83 @@ public enum ChatCardCodec {
         )
         if inner.contains("|") { return nil }
         return ChatCardKind.parse(inner)
+    }
+
+    /// 解析失败标记的残段消费（可见漏出修复，
+    /// 2026-12-02，审计 L3）：一行以 `[[card:` 起头
+    /// 但单行/跨行/kind-only 三个解析器都不认（未
+    /// 知 kind、JSON 坏损、流式半截）时，按协议残
+    /// 段整段摘除——返回（消耗行数，`]]` 之后的正
+    /// 文尾巴）；不是标记起头行回 nil（正文不动）。
+    /// 口径与既有解析器对齐：跨行残段的搜寻上限同
+    /// 为 40 行；kind-only 形（整行即标记、无 `|`）
+    /// 后跟的 JSON 块与合法 kind 的既有消费同法
+    /// （逐行攒到 JSON 成立或 40 行、残片不回填）。
+    private static func consumeFailedCardMarker(
+        lines: [String], start: Int
+    ) -> (consumed: Int, trailing: String?)? {
+        let first = lines[start]
+            .trimmingCharacters(in: .whitespaces)
+        guard first.hasPrefix(lineMarkerPrefix) else {
+            return nil
+        }
+        if let close = first.range(of: "]]") {
+            let trailing = String(first[close.upperBound...])
+                .trimmingCharacters(in: .whitespaces)
+            // 内联形（带 `|`）或标记后带正文尾巴：残
+            // 段就在本行内，摘本行、尾巴保留
+            if first.contains("|") || !trailing.isEmpty {
+                return (1, trailing.isEmpty ? nil : trailing)
+            }
+            // kind-only 形：标记独占一行，后跟 JSON
+            // 块——与合法 kind 的消费同法整段摘除
+            var j = start + 1
+            var jsonLines: [String] = []
+            while j < lines.count {
+                let next = lines[j]
+                    .trimmingCharacters(in: .whitespaces)
+                if next.hasPrefix(lineMarkerPrefix) { break }
+                jsonLines.append(lines[j])
+                let joined = jsonLines.joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if joined.hasPrefix("{"),
+                   (try? JSONSerialization.jsonObject(
+                       with: Data(joined.utf8)
+                   )) != nil {
+                    j += 1
+                    break
+                }
+                j += 1
+                if jsonLines.count > 40 { break }
+            }
+            return (j - start, nil)
+        }
+        // 本行无 `]]` 收尾：带 `|` 是跨行标记的半截
+        // 残段——逐行摘到首个带 `]]` 的行为止（尾巴
+        // 保留），40 行封顶，新标记行不吞
+        if first.contains("|") {
+            var j = start + 1
+            while j < lines.count, j - start <= 40 {
+                let line = lines[j]
+                if line.trimmingCharacters(in: .whitespaces)
+                    .hasPrefix(lineMarkerPrefix) {
+                    break
+                }
+                if let close = line.range(of: "]]") {
+                    let trailing = String(line[close.upperBound...])
+                        .trimmingCharacters(in: .whitespaces)
+                    return (
+                        j - start + 1,
+                        trailing.isEmpty ? nil : trailing
+                    )
+                }
+                j += 1
+            }
+            return (j - start, nil)
+        }
+        // 无 `|` 又无收尾：只是半截的标记起头行，
+        // 摘本行即可，后续行按正文各自处理
+        return (1, nil)
     }
 }
 

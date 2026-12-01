@@ -72,6 +72,68 @@ final class ChatCardProtocolTests: XCTestCase {
         XCTAssertTrue(stripped.contains("后文"))
     }
 
+    // MARK: - 坏损标记兜底剥离（审计 L3，2026-12-02）
+
+    /// 未知 kind 单行：解析器不认——兜底摘除整段，
+    /// 原始 JSON 不直显，前后文都在
+    func testStripCardMarkersUnknownKindInline() {
+        let content = """
+        前文
+        [[card:weather|{"temp": 3}]]
+        后文
+        """
+        let stripped = ChatCardCodec.strippingCardMarkers(from: content)
+        XCTAssertFalse(stripped.contains("[[card:"))
+        XCTAssertFalse(stripped.contains("temp"))
+        XCTAssertTrue(stripped.contains("前文"))
+        XCTAssertTrue(stripped.contains("后文"))
+    }
+
+    /// 未知 kind 跨行 JSON：整块摘除
+    func testStripCardMarkersUnknownKindMultiline() {
+        let content = """
+        前文
+        [[card:weather|
+        {"temp": 3,
+        "unit": "c"}]]
+        后文
+        """
+        let stripped = ChatCardCodec.strippingCardMarkers(from: content)
+        XCTAssertFalse(stripped.contains("[[card:"))
+        XCTAssertFalse(stripped.contains("temp"))
+        XCTAssertTrue(stripped.contains("前文"))
+        XCTAssertTrue(stripped.contains("后文"))
+    }
+
+    /// 半截标记（流式截断、无收尾）挂在文末：从标
+    /// 记起摘到文末，前文保留
+    func testStripCardMarkersTruncatedAtEnd() {
+        let content = "前文\n[[card:list|{\"title\":\"T\",\"rows\":[{\"kind\":\"plain\""
+        let stripped = ChatCardCodec.strippingCardMarkers(from: content)
+        XCTAssertEqual(stripped, "前文")
+    }
+
+    /// 未知 kind-only 头＋独立 JSON 块：头与块一并摘除
+    func testStripCardMarkersUnknownKindOnlyWithJSONBlock() {
+        let content = """
+        [[card:weather]]
+        {"temp": 3}
+        后文
+        """
+        let stripped = ChatCardCodec.strippingCardMarkers(from: content)
+        XCTAssertFalse(stripped.contains("[[card:"))
+        XCTAssertFalse(stripped.contains("temp"))
+        XCTAssertTrue(stripped.contains("后文"))
+    }
+
+    /// 坏损单行带尾巴正文：标记摘除、尾巴保留
+    func testStripCardMarkersBadMarkerKeepsTrailingProse() {
+        let content = "[[card:weather|{\"temp\":3}]] 这是后续说明"
+        let stripped = ChatCardCodec.strippingCardMarkers(from: content)
+        XCTAssertFalse(stripped.contains("[[card:"))
+        XCTAssertTrue(stripped.contains("这是后续说明"))
+    }
+
     func testHTMLSizeGate() {
         let huge = String(repeating: "x", count: ChatHTMLCard.maxBytes + 10)
         let card = ChatHTMLCard(html: huge)
