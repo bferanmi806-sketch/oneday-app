@@ -356,7 +356,7 @@ public enum PushReadiness {
 
 /// 推送点按落点：payload 自定义键 kind＋业务 id（批
 /// 4b §4.2 定版）——approval 带 request_id、run 带
-/// session_id；本地通知（notify_post／分级提醒）不带
+/// session_id；本地通知（分级提醒）不带
 /// 这些键，一律 .none（打开 App 即可，不假装有落点）
 public enum PushNotificationRoute: Equatable, Sendable {
     case approval(requestID: String?)

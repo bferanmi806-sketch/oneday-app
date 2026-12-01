@@ -403,9 +403,10 @@ final class DevicePermissionCoordinator {
             forKey: Self.storageKey
         ),
         let decoded = try? JSONDecoder().decode(
-            [PermissionCard].self, from: data
+            [LossyDecodableElement<PermissionCard>].self, from: data
         ) else { return }
-        cards = decoded
+        // 已删除数据源的旧卡只丢该张，活源卡照常恢复
+        cards = decoded.compactMap(\.value)
     }
 
     private func persist() {

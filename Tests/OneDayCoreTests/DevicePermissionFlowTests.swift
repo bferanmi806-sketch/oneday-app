@@ -12,28 +12,28 @@ final class DevicePermissionFlowTests: XCTestCase {
 
     func testAskParseValid() {
         let ask = PermissionAskRequest.parse(arguments: [
-            "source": .string("contacts"),
-            "tool": .string("contacts_search"),
+            "source": .string("calendar"),
+            "tool": .string("calendar_list_events"),
             "resumeToken": .string("park-0123abcd"),
         ])
-        XCTAssertEqual(ask?.source, .contacts)
-        XCTAssertEqual(ask?.tool, "contacts_search")
+        XCTAssertEqual(ask?.source, .calendar)
+        XCTAssertEqual(ask?.tool, "calendar_list_events")
         XCTAssertEqual(ask?.resumeToken, "park-0123abcd")
     }
 
     func testAskParseRejectsBrokenPayloads() {
         XCTAssertNil(PermissionAskRequest.parse(arguments: [
-            "source": .string("contacts"),
-            "tool": .string("contacts_search"),
+            "source": .string("calendar"),
+            "tool": .string("calendar_list_events"),
         ]), "缺 token 不成卡")
         XCTAssertNil(PermissionAskRequest.parse(arguments: [
-            "source": .string("contacts"),
-            "tool": .string("contacts_search"),
+            "source": .string("calendar"),
+            "tool": .string("calendar_list_events"),
             "resumeToken": .string(""),
         ]), "空 token 不成卡")
         XCTAssertNil(PermissionAskRequest.parse(arguments: [
             "source": .string("no_such_source"),
-            "tool": .string("contacts_search"),
+            "tool": .string("calendar_list_events"),
             "resumeToken": .string("park-0123abcd"),
         ]), "未知数据源不成卡")
     }
@@ -65,8 +65,8 @@ final class DevicePermissionFlowTests: XCTestCase {
         XCTAssertEqual(switchOff?.initialPhase, .switchOff)
 
         let sync = PermissionNotice.parse(arguments: [
-            "source": .string("contacts"),
-            "tool": .string("contacts_count"),
+            "source": .string("calendar"),
+            "tool": .string("calendar_count"),
             "resumeToken": .string("park-ccCC"),
             "blockerLayer": .string("permission"),
             "state": .string("revoked"),
@@ -90,7 +90,7 @@ final class DevicePermissionFlowTests: XCTestCase {
 
     func testCardExpiry() {
         let card = PermissionCard(
-            id: "park-1", source: .contacts, tool: "contacts_count",
+            id: "park-1", source: .calendar, tool: "calendar_count",
             layer: .permission, isSyncQuery: true, phase: .blocked,
             createdAt: 1_000
         )
@@ -110,8 +110,8 @@ final class DevicePermissionFlowTests: XCTestCase {
 
     func testCardDatesPreferBridgeParkTimes() {
         let ask = PermissionAskRequest.parse(arguments: [
-            "source": .string("contacts"),
-            "tool": .string("contacts_search"),
+            "source": .string("calendar"),
+            "tool": .string("calendar_list_events"),
             "resumeToken": .string("park-0123abcd"),
             "parkedAt": .number(2_000),
             "expiresAt": .number(2_000 + 24 * 3600),
@@ -121,8 +121,8 @@ final class DevicePermissionFlowTests: XCTestCase {
         XCTAssertEqual(dates?.expiresAt, 2_000 + 24 * 3600)
 
         let legacy = PermissionAskRequest.parse(arguments: [
-            "source": .string("contacts"),
-            "tool": .string("contacts_search"),
+            "source": .string("calendar"),
+            "tool": .string("calendar_list_events"),
             "resumeToken": .string("park-0123abcd"),
         ])
         let fallback = legacy?.cardDates(now: 9_999)
@@ -157,7 +157,7 @@ final class DevicePermissionFlowTests: XCTestCase {
         // 旧持久化（无 askUnanswered 键）必须解得回来，
         // 不许把在途卡整表丢掉
         let legacyJSON = """
-        [{"id":"park-3","source":"contacts","tool":"contacts_count",\
+        [{"id":"park-3","source":"calendar","tool":"calendar_count",\
         "layer":"permission","isSyncQuery":true,"phase":"blocked",\
         "createdAt":1000,"expiresAt":87400,"resultSummary":null,\
         "failureNote":null}]
@@ -181,8 +181,8 @@ final class DevicePermissionFlowTests: XCTestCase {
         let alive = PermissionParkState.parse(body: .object([
             "ok": .bool(true), "exists": .bool(true),
             "park": .object([
-                "source": .string("contacts"),
-                "tool": .string("contacts_search"),
+                "source": .string("calendar"),
+                "tool": .string("calendar_list_events"),
                 "blockerLayer": .string("permission"),
                 "kind": .string("sync"),
                 "createdAt": .number(2_000),
@@ -191,7 +191,7 @@ final class DevicePermissionFlowTests: XCTestCase {
             ]),
         ]))
         XCTAssertEqual(alive?.exists, true)
-        XCTAssertEqual(alive?.source, .contacts)
+        XCTAssertEqual(alive?.source, .calendar)
         XCTAssertEqual(alive?.isSyncQuery, true)
         XCTAssertEqual(alive?.expiresAt, 88_400)
         XCTAssertEqual(alive?.askOutcome, .unanswered)
@@ -207,8 +207,8 @@ final class DevicePermissionFlowTests: XCTestCase {
         let now: TimeInterval = 10_000
         func card(_ phase: PermissionCardPhase) -> PermissionCard {
             PermissionCard(
-                id: "park-9", source: .contacts,
-                tool: "contacts_search", layer: .permission,
+                id: "park-9", source: .calendar,
+                tool: "calendar_list_events", layer: .permission,
                 isSyncQuery: false, phase: phase, createdAt: 1_000
             )
         }
@@ -218,12 +218,12 @@ final class DevicePermissionFlowTests: XCTestCase {
             askOutcome: nil
         )
         let alive = PermissionParkState(
-            exists: true, source: .contacts, tool: "contacts_search",
+            exists: true, source: .calendar, tool: "calendar_list_events",
             layer: .permission, isSyncQuery: false,
             createdAt: 2_000, expiresAt: 88_400, askOutcome: nil
         )
         let stale = PermissionParkState(
-            exists: true, source: .contacts, tool: "contacts_search",
+            exists: true, source: .calendar, tool: "calendar_list_events",
             layer: .permission, isSyncQuery: false,
             createdAt: 100, expiresAt: 9_999, askOutcome: nil
         )
@@ -263,19 +263,18 @@ final class DevicePermissionFlowTests: XCTestCase {
 
     func testRegistrationExtras() {
         let map = DeviceRegistrationExtras.agentCallMap(
-            agentCallEnabled: [.contacts: true, .calendar: false]
+            agentCallEnabled: [.calendar: true, .reminders: false]
         )
         XCTAssertEqual(map.count, DeviceSourceID.allCases.count)
-        XCTAssertEqual(map["contacts"], true)
-        XCTAssertEqual(map["calendar"], false)
+        XCTAssertEqual(map["calendar"], true)
+        XCTAssertEqual(map["reminders"], false)
         XCTAssertEqual(
-            map["photos"], false, "未给的件默认关（与既有口径同）"
+            map["location"], false, "未给的件默认关（与既有口径同）"
         )
-        // 健康已于 275 剔除出名册（签名方式下权益不可
-        // 得、无执行器、从未接通）：映射里不许再有
-        // health 键——原钉取 health 验默认关，名册既
-        // 删、改以 photos 验同口径并加本钉防回潮
+        // 健康已于 275 剔除出名册、其余 14 源已于
+        // 2026-12-02 整批删除：映射里不许再有它们的键
         XCTAssertNil(map["health"])
+        XCTAssertNil(map["contacts"])
         XCTAssertEqual(
             DeviceRegistrationExtras.capabilities,
             ["permission_ask_v1"]

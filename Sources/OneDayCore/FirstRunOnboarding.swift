@@ -5,14 +5,13 @@ import Foundation
 /// 流程顺序：
 /// 1. 模型配置与连通性实测（前置第 1 步：自动识别网页端已配好的模型；新配服务商自动设为默认）
 /// 2. 权限预热（逐项单屏＋进度条，授权或拒绝均平滑推进，绝不卡死）
-///    日历 → 待办提醒 → 位置 → 照片 → 通知
+///    日历 → 待办提醒 → 位置 → 通知（照片步已随照片数据源于 2026-12-02 删除）
 /// 3. 后台预热生成首条问候，进入「初次见面」旁聊即刻呈现
 public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatable {
     case modelSetup
     case calendar
     case reminders
     case location
-    case photos
     case notifications
 
     public var id: String { rawValue }
@@ -28,8 +27,10 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
         case .calendar: return .calendar
         case .reminders: return .reminders
         case .location: return .location
-        case .photos: return .photos
-        case .notifications: return .notifications
+        // 通知步是 App 自身的推送权限、不是设备数据
+        // 源（旧 .notifications 数据源已删），走
+        // NotificationPermissionGate，不映射数据源
+        case .notifications: return nil
         case .modelSetup: return nil
         }
     }
@@ -40,7 +41,6 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
         case .calendar: return "calendar"
         case .reminders: return "checklist"
         case .location: return "location"
-        case .photos: return "photo.on.rectangle"
         case .notifications: return "bell"
         case .modelSetup: return "cpu"
         }
@@ -55,8 +55,6 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
             return L10n.string("待办与提醒", locale: locale)
         case .location:
             return L10n.string("位置", locale: locale)
-        case .photos:
-            return L10n.string("照片", locale: locale)
         case .notifications:
             return L10n.string("通知", locale: locale)
         case .modelSetup:
@@ -79,8 +77,6 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
             return L10n.format("让 %@ 记住你还没忙完的事", locale: locale, name)
         case .location:
             return L10n.format("让 %@ 知道你所在的城市语境", locale: locale, name)
-        case .photos:
-            return L10n.format("需要时让 %@ 读懂你的相册瞬间", locale: locale, name)
         case .notifications:
             return L10n.format("重要事情完成时，让 %@ 及时叫你", locale: locale, name)
         case .modelSetup:
@@ -104,11 +100,6 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
         case .location:
             return L10n.string(
                 "仅在使用时读取大致城市与周边位置，用来提供更贴合你当下的生活与出行建议。",
-                locale: locale
-            )
-        case .photos:
-            return L10n.string(
-                "仅在你主动提及或授权整理时读取相册元数据，原图绝不自动上传。",
                 locale: locale
             )
         case .notifications:
@@ -164,19 +155,6 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
                     symbol: "hand.raised",
                     title: L10n.string("仅在使用 App 期间按需读取", locale: locale),
                     detail: L10n.string("不后台持续追踪你的行踪。", locale: locale)
-                ),
-            ]
-        case .photos:
-            return [
-                GuidePermissionUse(
-                    symbol: "sparkles.rectangle.stack",
-                    title: L10n.string("理解你的视觉记录", locale: locale),
-                    detail: L10n.string("帮你更快找到截图、票据或近期生活照片。", locale: locale)
-                ),
-                GuidePermissionUse(
-                    symbol: "lock.shield",
-                    title: L10n.string("最小化读取原则", locale: locale),
-                    detail: L10n.string("可以选择「部分照片」或直接跳过，完全由你决定。", locale: locale)
                 ),
             ]
         case .notifications:

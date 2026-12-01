@@ -2,12 +2,13 @@ import XCTest
 @testable import OneDayCore
 
 /// 同步制闸（0.36.14）：①数据集名册与桥逐字对齐、
-/// 映射与节流 ②通讯录指纹稳定且对变化敏感 ③五件
-/// 记录 JSON 键名与伴生 _materialize 契约逐字对齐
-/// （漂移即红）④日历窗口/提醒聚合/步数日计划的纯
-/// 算术 ⑤前台计划器与批次切分 ⑥状态回执两种形状
-/// 解码 ⑦呈现文案（新鲜度与状态段，与桥 freshness
-/// 同措辞）
+/// 映射与节流 ②日历/提醒记录 JSON 键名与伴生
+/// _materialize 契约逐字对齐（漂移即红）③日历窗
+/// 口/提醒聚合的纯算术 ④前台计划器与批次切分
+/// ⑤状态回执两种形状解码 ⑥呈现文案（新鲜度与
+/// 状态段，与桥 freshness 同措辞）。
+/// （2026-12-02：通讯录/照片/步数三数据集随数据源
+/// 收敛删除，本闸只剩日历/提醒两件。）
 final class DeviceSyncTests: XCTestCase {
 
     private var utc: Calendar {
@@ -31,115 +32,33 @@ final class DeviceSyncTests: XCTestCase {
     func testDatasetRosterMatchesBridge() {
         XCTAssertEqual(
             DeviceSyncDataset.allCases.map(\.bridgeName),
-            ["contacts", "calendar", "reminders", "photos", "motion"],
-            "与伴生 DATASETS 逐字一致、序一致"
+            ["calendar", "reminders"],
+            "与伴生 DATASETS 逐字一致、序一致（2026-12-02 随数据源收敛）"
         )
         XCTAssertEqual(
             DeviceSyncDataset.allCases.map { $0.label(locale: Locale(identifier: "zh-Hans")) },
-            ["通讯录", "日历", "提醒事项", "照片", "步数"]
+            ["日历", "提醒事项"]
         )
         for dataset in DeviceSyncDataset.allCases {
             XCTAssertEqual(
                 DeviceSyncDataset.fromSource(dataset.sourceID), dataset
             )
         }
-        // 非数据集源恒 nil（健康/家庭源已于 275 剔除，
-        // 以相机/本人确认两件在场源代钉）
-        XCTAssertNil(DeviceSyncDataset.fromSource(.camera))
-        XCTAssertNil(DeviceSyncDataset.fromSource(.biometric))
+        // 非数据集源恒 nil（定位不是同步数据集）
+        XCTAssertNil(DeviceSyncDataset.fromSource(.location))
     }
 
     func testDatasetThrottle() {
-        XCTAssertEqual(DeviceSyncDataset.contacts.throttleSeconds, 900)
         XCTAssertEqual(DeviceSyncDataset.calendar.throttleSeconds, 900)
         XCTAssertEqual(DeviceSyncDataset.reminders.throttleSeconds, 900)
-        XCTAssertEqual(DeviceSyncDataset.photos.throttleSeconds, 900)
-        XCTAssertEqual(DeviceSyncDataset.motion.throttleSeconds, 3600)
     }
 
-    // MARK: - 通讯录指纹
 
-    private func sampleRecord(
-        phones: [SyncLabeledValue]? = nil,
-        emails: [SyncLabeledValue]? = nil
-    ) -> SyncContactRecord {
-        SyncContactRecord(
-            id: "c1", displayName: "张三", familyName: "张",
-            givenName: "三", organization: "知和数智",
-            phones: phones ?? [
-                SyncLabeledValue(label: "手机", value: "138 0000 0000"),
-                SyncLabeledValue(label: "工作", value: "029-88888888"),
-            ],
-            emails: emails ?? [
-                SyncLabeledValue(label: "个人", value: "A@Example.com"),
-            ],
-            groups: ["家人"]
-        )
-    }
 
-    func testFingerprintStableAndOrderInsensitive() {
-        let a = sampleRecord()
-        let b = sampleRecord(
-            phones: [
-                SyncLabeledValue(label: "工作", value: "029-88888888"),
-                SyncLabeledValue(label: "手机", value: "138 0000 0000"),
-            ],
-            emails: [
-                SyncLabeledValue(label: "个人", value: "a@example.com"),
-            ]
-        )
-        XCTAssertEqual(a.fingerprint, b.fingerprint)
-        XCTAssertEqual(a.fingerprint.count, 64, "SHA-256 hex")
-        XCTAssertEqual(a.manifestEntry.id, "c1")
-        XCTAssertEqual(a.manifestEntry.fingerprint, a.fingerprint)
-    }
 
-    func testFingerprintSensitiveToChanges() {
-        let base = sampleRecord()
-        let changedPhone = sampleRecord(phones: [
-            SyncLabeledValue(label: "手机", value: "139 0000 0000"),
-            SyncLabeledValue(label: "工作", value: "029-88888888"),
-        ])
-        XCTAssertNotEqual(base.fingerprint, changedPhone.fingerprint)
-        let changedLabel = sampleRecord(phones: [
-            SyncLabeledValue(label: "住宅", value: "138 0000 0000"),
-            SyncLabeledValue(label: "工作", value: "029-88888888"),
-        ])
-        XCTAssertNotEqual(
-            base.fingerprint, changedLabel.fingerprint,
-            "只改标签也算有变（宁可多传不许漏变）"
-        )
-    }
 
     // MARK: - 记录 JSON 契约
 
-    func testContactRecordJSONContract() {
-        let json = sampleRecord().json
-        XCTAssertEqual(
-            Set(json.keys),
-            [
-                "id", "displayName", "familyName", "givenName",
-                "organization", "phones", "emails", "groups",
-                "fingerprint",
-            ]
-        )
-        guard case .array(let phones)? = json["phones"],
-              case .object(let first)? = phones.first else {
-            return XCTFail("phones 形状不对")
-        }
-        XCTAssertEqual(Set(first.keys), ["label", "value"])
-        // 最小化红线：备注/地址/生日/头像键永不出现
-        for banned in ["notes", "address", "birthday", "image"] {
-            XCTAssertNil(json[banned], banned)
-        }
-        let bare = SyncContactRecord(
-            id: "c2", displayName: "李四", familyName: nil,
-            givenName: nil, organization: nil,
-            phones: [], emails: [], groups: []
-        )
-        XCTAssertNil(bare.json["familyName"])
-        XCTAssertNil(bare.json["organization"])
-    }
 
     func testCalendarRecordJSONContract() {
         let record = SyncCalendarRecord(
@@ -215,39 +134,7 @@ final class DeviceSyncTests: XCTestCase {
         )
     }
 
-    func testPhotoRecordJSONContract() {
-        let record = SyncPhotoRecord(
-            assetId: "A1", createdAt: date(2026, 10, 1, 8, 30),
-            mediaType: "photo", subtype: "screenshot",
-            width: 1179, height: 2556, durationSec: nil,
-            isFavorite: true, albumName: nil, hasLocation: false
-        )
-        XCTAssertEqual(
-            Set(record.json.keys),
-            [
-                "assetId", "createdAt", "mediaType", "subtype",
-                "width", "height", "isFavorite", "hasLocation",
-            ],
-            "albumName/durationSec 为空不出现；坐标键永不出现"
-        )
-        XCTAssertNil(record.json["location"])
-        XCTAssertNil(record.json["latitude"])
-    }
 
-    func testMotionRecordJSONContract() {
-        let record = SyncMotionDayRecord(
-            date: "2026-11-10", steps: 8432,
-            distanceM: 5120.5, flights: 6
-        )
-        XCTAssertEqual(record.json["source"], .string("手机计步"))
-        XCTAssertEqual(record.json["steps"], .number(8432))
-        let bare = SyncMotionDayRecord(
-            date: "2026-11-09", steps: 0,
-            distanceM: nil, flights: nil
-        )
-        XCTAssertNil(bare.json["distanceM"])
-        XCTAssertNil(bare.json["flights"])
-    }
 
     // MARK: - 窗口与日计划
 
@@ -261,22 +148,6 @@ final class DeviceSyncTests: XCTestCase {
         )
     }
 
-    func testMotionDayRanges() {
-        let now = date(2026, 11, 10, 15, 30)
-        let ranges = SyncMotionPlan.dayRanges(
-            now: now, calendar: utc
-        )
-        XCTAssertEqual(ranges.count, 7)
-        XCTAssertEqual(ranges.first?.day, "2026-11-04")
-        XCTAssertEqual(ranges.last?.day, "2026-11-10")
-        XCTAssertEqual(ranges.last?.start, date(2026, 11, 10))
-        for index in 1..<ranges.count {
-            XCTAssertEqual(
-                ranges[index].start, ranges[index - 1].end,
-                "逐日区间首尾相接、不重不漏"
-            )
-        }
-    }
 
     // MARK: - 计划器与批次
 
@@ -286,7 +157,7 @@ final class DeviceSyncTests: XCTestCase {
         // 参与判定（blockedSwitchOff 已退役）
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .contacts, permissionUsable: false,
+                dataset: .calendar, permissionUsable: false,
                 lastSuccessAt: nil,
                 pendingWrite: false, now: now
             ),
@@ -294,7 +165,7 @@ final class DeviceSyncTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .contacts, permissionUsable: true,
+                dataset: .calendar, permissionUsable: true,
                 lastSuccessAt: nil,
                 pendingWrite: false, now: now
             ),
@@ -302,7 +173,7 @@ final class DeviceSyncTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .contacts, permissionUsable: true,
+                dataset: .calendar, permissionUsable: true,
                 lastSuccessAt: date(2026, 11, 10, 11, 50),
                 pendingWrite: false, now: now
             ),
@@ -310,7 +181,7 @@ final class DeviceSyncTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .contacts, permissionUsable: true,
+                dataset: .calendar, permissionUsable: true,
                 lastSuccessAt: date(2026, 11, 10, 11, 50),
                 pendingWrite: true, now: now
             ),
@@ -318,19 +189,19 @@ final class DeviceSyncTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .motion, permissionUsable: true,
-                lastSuccessAt: date(2026, 11, 10, 11, 30),
+                dataset: .reminders, permissionUsable: true,
+                lastSuccessAt: date(2026, 11, 10, 11, 50),
                 pendingWrite: false, now: now
             ),
-            .skipThrottled, "步数节流 1 小时：30 分钟前跳过"
+            .skipThrottled, "提醒同为 15 分钟节流：10 分钟前跳过"
         )
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .motion, permissionUsable: true,
-                lastSuccessAt: date(2026, 11, 10, 10, 59),
+                dataset: .reminders, permissionUsable: true,
+                lastSuccessAt: date(2026, 11, 10, 11, 44),
                 pendingWrite: false, now: now
             ),
-            .sync, "步数满 1 小时到期"
+            .sync, "提醒满 15 分钟到期"
         )
     }
 
@@ -339,7 +210,7 @@ final class DeviceSyncTests: XCTestCase {
         // 系统变更记号在手：节流期内也立即对账
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .contacts, permissionUsable: true,
+                dataset: .calendar, permissionUsable: true,
                 lastSuccessAt: date(2026, 11, 10, 11, 59),
                 pendingWrite: false, changePending: true, now: now
             ),
@@ -348,18 +219,17 @@ final class DeviceSyncTests: XCTestCase {
         // 变更记号不越权限门
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .contacts, permissionUsable: false,
+                dataset: .calendar, permissionUsable: false,
                 lastSuccessAt: nil,
                 pendingWrite: false, changePending: true, now: now
             ),
             .blockedPermission
         )
-        // 步数没有系统变更通知：changePending 恒假、
-        // 仍走 1 小时节流（此处只钉判据形状）
+        // 无变更记号时仍走节流（此处只钉判据形状）
         XCTAssertEqual(
             DeviceSyncPlanner.foregroundDecision(
-                dataset: .motion, permissionUsable: true,
-                lastSuccessAt: date(2026, 11, 10, 11, 30),
+                dataset: .reminders, permissionUsable: true,
+                lastSuccessAt: date(2026, 11, 10, 11, 50),
                 pendingWrite: false, changePending: false, now: now
             ),
             .skipThrottled
@@ -384,23 +254,14 @@ final class DeviceSyncTests: XCTestCase {
     func testStatusDecodeSyncedShape() {
         let body = """
         {"datasets": {
-          "contacts": {
-            "dataset": "contacts", "label": "通讯录",
-            "synced": true,
-            "synced_at": "2026-11-10T09:41:00.500000+08:00",
-            "freshness": "数据截至今天 09:41，约 20 分钟前同步",
-            "expired": false, "item_count": 156,
-            "auth_range": "full", "permission_state": "granted",
-            "pending_write": true, "syncing": false,
-            "last_error": null
-          },
           "calendar": {
             "dataset": "calendar", "label": "日历",
             "synced": true,
-            "synced_at": "2026-11-10T09:40:00+08:00",
-            "freshness": "x", "expired": true, "item_count": 42,
+            "synced_at": "2026-11-10T09:41:00.500000+08:00",
+            "freshness": "数据截至今天 09:41，约 20 分钟前同步",
+            "expired": true, "item_count": 42,
             "auth_range": "full", "permission_state": "granted",
-            "pending_write": false, "syncing": false,
+            "pending_write": true, "syncing": false,
             "last_error": null,
             "coverage": {
               "start": "2026-10-11T00:00:00+08:00",
@@ -416,26 +277,16 @@ final class DeviceSyncTests: XCTestCase {
             "pending_write": false, "syncing": false,
             "last_error": null,
             "aggregates": {"today_completed": 3, "overdue_at_sync": 2}
-          },
-          "photos": {
-            "dataset": "photos", "label": "照片",
-            "synced": false, "item_count": 0,
-            "permission_state": null, "pending_write": false
-          },
-          "motion": {
-            "dataset": "motion", "label": "步数",
-            "synced": false, "item_count": 0,
-            "permission_state": null, "pending_write": false
           }
         }}
         """
         let decoded = DeviceSyncStatusResponse.decode(Data(body.utf8))
-        XCTAssertEqual(decoded.count, 5)
-        let contacts = decoded[.contacts]
-        XCTAssertEqual(contacts?.itemCount, 156)
-        XCTAssertEqual(contacts?.pendingWrite, true)
-        XCTAssertNotNil(contacts?.syncedAt)
-        XCTAssertEqual(contacts?.freshness, "数据截至今天 09:41，约 20 分钟前同步")
+        XCTAssertEqual(decoded.count, 2)
+        let calendar = decoded[.calendar]
+        XCTAssertEqual(calendar?.itemCount, 42)
+        XCTAssertEqual(calendar?.pendingWrite, true)
+        XCTAssertNotNil(calendar?.syncedAt)
+        XCTAssertEqual(calendar?.freshness, "数据截至今天 09:41，约 20 分钟前同步")
         XCTAssertEqual(decoded[.calendar]?.expired, true)
         XCTAssertEqual(
             decoded[.calendar]?.coverageStart, "2026-10-11T00:00:00+08:00"
@@ -443,8 +294,6 @@ final class DeviceSyncTests: XCTestCase {
         XCTAssertEqual(decoded[.reminders]?.reminderTodayCompleted, 3)
         XCTAssertEqual(decoded[.reminders]?.reminderOverdueAtSync, 2)
         XCTAssertEqual(decoded[.reminders]?.isRevoked, true)
-        XCTAssertEqual(decoded[.photos]?.synced, false)
-        XCTAssertNil(decoded[.photos]?.syncedAt)
     }
 
     func testStatusDecodeGarbageIsEmpty() {
@@ -512,20 +361,20 @@ final class DeviceSyncTests: XCTestCase {
         // 0.36.18：没有副本时只报权限侧事实
         XCTAssertEqual(
             DeviceSyncPresentation.segment(
-                dataset: .contacts, status: nil,
+                dataset: .calendar, status: nil,
                 authorized: false, now: now, calendar: utc, locale: Locale(identifier: "zh-Hans")
             ),
             "未授权"
         )
         XCTAssertEqual(
             DeviceSyncPresentation.segment(
-                dataset: .contacts, status: nil,
+                dataset: .calendar, status: nil,
                 authorized: true, now: now, calendar: utc, locale: Locale(identifier: "zh-Hans")
             ),
             "还没有同步"
         )
         let status = DeviceSyncDatasetStatus(
-            dataset: .contacts, synced: true,
+            dataset: .calendar, synced: true,
             syncedAt: date(2026, 11, 10, 9, 41),
             freshness: nil, expired: false, itemCount: 156,
             authRange: "full", permissionState: "granted",
@@ -535,7 +384,7 @@ final class DeviceSyncTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceSyncPresentation.segment(
-                dataset: .contacts, status: status,
+                dataset: .calendar, status: status,
                 authorized: true, now: now, calendar: utc, locale: Locale(identifier: "zh-Hans")
             ),
             "已同步 156 人 · 今天 09:41"
@@ -544,7 +393,7 @@ final class DeviceSyncTests: XCTestCase {
         // 销记号，段文跟着如实标——不许因本地未授
         // 权就把已存在的副本说成没有
         let revoked = DeviceSyncDatasetStatus(
-            dataset: .contacts, synced: true,
+            dataset: .calendar, synced: true,
             syncedAt: date(2026, 11, 10, 9, 41),
             freshness: nil, expired: false, itemCount: 156,
             authRange: "full", permissionState: "revoked",
@@ -554,7 +403,7 @@ final class DeviceSyncTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceSyncPresentation.segment(
-                dataset: .contacts, status: revoked,
+                dataset: .calendar, status: revoked,
                 authorized: false, now: now, calendar: utc, locale: Locale(identifier: "zh-Hans")
             ),
             "已同步 156 人 · 今天 09:41 · 权限已撤销"
@@ -667,7 +516,7 @@ final class DeviceSyncTests: XCTestCase {
                     at: at, kind: kind, added: added,
                     total: total, reason: reason
                 ),
-                dataset: .contacts,
+                dataset: .calendar,
                 locale: Locale(identifier: "zh-Hans")
             )
         }

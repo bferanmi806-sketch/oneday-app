@@ -4,10 +4,11 @@ import OneDayCore
 
 /// §380 结构钉测：文件预览 QuickLook 单轨的形态
 /// 把守——①§271 退役的自研阅读轨符号零回潮；
-/// ②QLPreviewController 构造点只许两处（共用组
-/// 件 QuickLookPreview＋例外 E2 设备工具呈现
-/// 桥）；③盒文件预览资格门＋分享兜底在场（R1）；
-/// ④设备工具 preview 资格门在场（R2）
+/// ②QLPreviewController 构造点只许一处（共用组
+/// 件 QuickLookPreview；原例外 E2 设备工具呈现
+/// 桥随 files 数据源于 2026-12-02 删除，构造点
+/// 收敛为一处）；③盒文件预览资格门＋分享兜底
+/// 在场（R1）
 final class FilePreviewSingleTrackStructureTests: XCTestCase {
 
     private func repoRoot() -> URL {
@@ -75,7 +76,7 @@ final class FilePreviewSingleTrackStructureTests: XCTestCase {
         }
     }
 
-    /// ②QLPreviewController 构造点只许两处文件
+    /// ②QLPreviewController 构造点只许一处文件
     func testQLPreviewControllerConstructionSitesAreOnlyTwo() throws {
         var sites: Set<String> = []
         for url in allSourceFiles() {
@@ -86,7 +87,7 @@ final class FilePreviewSingleTrackStructureTests: XCTestCase {
         }
         XCTAssertEqual(
             sites,
-            ["RichContentViews.swift", "DeviceEverydayExecutors.swift"],
+            ["RichContentViews.swift"],
             "QL 构造点漂移：\(sites)"
         )
     }
@@ -108,14 +109,4 @@ final class FilePreviewSingleTrackStructureTests: XCTestCase {
         )
     }
 
-    /// ④设备工具 preview 资格门在场（R2）
-    func testDevicePreviewHasQualificationGate() throws {
-        let text = try source(
-            "Sources/OneDayApp/DeviceEverydayExecutors.swift"
-        )
-        XCTAssertTrue(
-            text.contains("QLPreviewController.canPreview"),
-            "FilePresenceEngine.preview 缺 QL 资格门"
-        )
-    }
 }

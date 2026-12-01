@@ -151,21 +151,12 @@ public enum ToolCardClassifier {
         }
         // Box 桌面系（截图/接管/状态/桌面内 shell）归电脑卡
         if lower.hasPrefix("mcp__box__") { return .desktop }
-        // 手机设备系（0.36.10）：须排在 search 之前——
-        // contacts_search 含 search 字样、归设备不归搜索
+        // 手机设备系（0.36.10；2026-12-02 随数据源收
+        // 敛）：须排在 search 之前——设备工具含 search
+        // 字样时归设备不归搜索。现只剩日历/提醒/定位
         if short.hasPrefix("calendar_") || short.hasPrefix("reminders_")
-            || short.hasPrefix("contacts_") || short.hasPrefix("device_")
-            || short.hasPrefix("clipboard_") || short.hasPrefix("files_")
-            || short.hasPrefix("alarm_") || short.hasPrefix("notify_")
-            || short.hasPrefix("open_")
-            || short.hasPrefix("camera_") || short.hasPrefix("auth_")
-            // 批四日常面：前缀五组＋无前缀四件逐名
-            // （file_preview/file_print 须抢在下方
-            // contains("file") 的文件类之前落设备类）
-            || short.hasPrefix("location_") || short.hasPrefix("media_")
-            || short.hasPrefix("compose_") || short.hasPrefix("shortcut_")
-            || short == "call_start" || short == "share_sheet"
-            || short == "file_preview" || short == "file_print" {
+            || short.hasPrefix("device_")
+            || short.hasPrefix("location_") {
             return .device
         }
         // 连接管理系（0.36.10，诊断 D3-3 盲区补齐）
@@ -226,34 +217,9 @@ public enum ToolCardClassifier {
         case "reminders_list": return L10n.string("查看提醒事项", locale: locale)
         case "reminders_create": return L10n.string("新建提醒", locale: locale)
         case "reminders_complete": return L10n.string("完成提醒", locale: locale)
-        case "contacts_search": return L10n.string("查通讯录", locale: locale)
-        case "clipboard_get": return L10n.string("读取剪贴板", locale: locale)
-        case "clipboard_set": return L10n.string("写入剪贴板", locale: locale)
-        case "files_list": return L10n.string("查看文件列表", locale: locale)
-        case "files_read": return L10n.string("读取文件", locale: locale)
-        case "files_write": return L10n.string("写入文件", locale: locale)
-        case "alarm_set": return L10n.string("设定闹钟", locale: locale)
-        case "alarm_list": return L10n.string("查看闹钟", locale: locale)
-        case "alarm_cancel": return L10n.string("取消闹钟", locale: locale)
-        case "notify_post": return L10n.string("发送本地通知", locale: locale)
-        case "open_target": return L10n.string("打开指定页面", locale: locale)
-        case "camera_capture": return L10n.string("拍照", locale: locale)
-        case "auth_biometric": return L10n.string("本人确认", locale: locale)
         case "location_current": return L10n.string("查看当前位置", locale: locale)
         case "location_search_places": return L10n.string("搜索附近地点", locale: locale)
         case "location_geocode": return L10n.string("地址坐标换算", locale: locale)
-        case "media_library_search": return L10n.string("搜索媒体库", locale: locale)
-        case "media_playlists": return L10n.string("查看歌单", locale: locale)
-        case "media_playlist_create": return L10n.string("新建歌单", locale: locale)
-        case "media_playback_control": return L10n.string("控制音乐播放", locale: locale)
-        case "call_start": return L10n.string("拨打电话", locale: locale)
-        case "compose_sms": return L10n.string("写短信", locale: locale)
-        case "compose_email": return L10n.string("写邮件", locale: locale)
-        case "share_sheet": return L10n.string("分享内容", locale: locale)
-        case "shortcut_run": return L10n.string("运行快捷指令", locale: locale)
-        case "device_info": return L10n.string("查看设备信息", locale: locale)
-        case "file_preview": return L10n.string("预览文件", locale: locale)
-        case "file_print": return L10n.string("打印文件", locale: locale)
         case "web_search": return L10n.string("联网搜索", locale: locale)
         case "tool_describe": return L10n.string("查阅工具说明", locale: locale)
         case "tool_call": return L10n.string("调用工具", locale: locale)
@@ -331,19 +297,12 @@ public enum ToolCardClassifier {
             verb = L10n.string("搜索网页", locale: locale)
         case "tool_search":
             verb = L10n.string("查找工具", locale: locale)
-        case "contacts_search":
-            verb = L10n.string("查通讯录", locale: locale)
         case "location_search_places", "location_current", "location_geocode":
             verb = L10n.string("查询位置", locale: locale)
-        case "media_library_search", "media_playlists", "media_playlist_create",
-             "media_playback_control":
-            verb = L10n.string("处理媒体", locale: locale)
-        case "read_file", "files_read", "file_preview":
+        case "read_file":
             verb = L10n.string("读取文件", locale: locale)
-        case "write_file", "files_write":
+        case "write_file":
             verb = L10n.string("修改文件", locale: locale)
-        case "files_list":
-            verb = L10n.string("查看目录", locale: locale)
         case "browser_snapshot", "browser_get_content",
              "browser_read", "browser_tabs":
             verb = L10n.string("读取网页", locale: locale)
@@ -354,8 +313,7 @@ public enum ToolCardClassifier {
             verb = L10n.string("运行命令", locale: locale)
         case "execute_code":
             verb = L10n.string("执行代码", locale: locale)
-        case "vision_analyze", "screenshot", "computer_state",
-             "camera_capture":
+        case "vision_analyze", "screenshot", "computer_state":
             verb = L10n.string("分析画面", locale: locale)
         case "memory":
             verb = L10n.string("检索记忆", locale: locale)
@@ -407,9 +365,7 @@ public enum ToolCardClassifier {
             return cleanHost.count <= 14 ? cleanHost : String(cleanHost.prefix(13)) + "…"
         }
         // 文件类：仅提取短文件名（不含目录）
-        if short == "read_file" || short == "write_file"
-            || short == "files_read" || short == "files_write"
-            || short == "file_preview" {
+        if short == "read_file" || short == "write_file" {
             let firstToken = trimmed.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
             let fileName = (firstToken as NSString).lastPathComponent
             if !fileName.isEmpty, fileName.contains("."), !fileName.hasPrefix(".") {
