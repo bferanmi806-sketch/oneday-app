@@ -47,11 +47,19 @@ final class OnboardingTests: XCTestCase {
             ).kind,
             .credentialRejected
         )
+        // 2026-12-02 错误分型细化：密钥被拒独立成型，
+        // 与账号密码被拒分面（用户亲令错误必须说清）。
         XCTAssertEqual(
             OnboardingFailure.classify(
                 step: .credentialValid, error: HermesError.apiKeyRejected
             ).kind,
-            .credentialRejected
+            .apiKeyRejected
+        )
+        XCTAssertEqual(
+            OnboardingFailure.classify(
+                step: .credentialValid, error: HermesError.loginRateLimited
+            ).kind,
+            .rateLimited
         )
     }
 
@@ -91,11 +99,11 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(classified, original)
     }
 
-    /// 五型的标题互不相同（失败面按型分面、不许五型一面）
+    /// 七型的标题互不相同（失败面按型分面、不许七型一面）
     func testFailureHeadlinesDifferPerKind() {
         let kinds: [OnboardingFailureKind] = [
             .invalidAddress, .unreachable, .credentialRejected,
-            .keyUnavailable, .other,
+            .apiKeyRejected, .rateLimited, .keyUnavailable, .other,
         ]
         let headlines = kinds.map {
             OnboardingFailure(step: .serviceInfo, kind: $0)

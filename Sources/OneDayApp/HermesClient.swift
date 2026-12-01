@@ -259,6 +259,12 @@ protocol HermesClientProtocol: Sendable {
     /// 建旁聊真会话：同上，import 落行并可带 model 锁。
     /// **不带 title**——服务端两段式标题须由首轮内容自生。
     func createLinkedServerSession(config: ServerConfig, apiKey: String, id: String, model: String) async throws -> ServerSession
+    /// 网关直建会话行（Bearer 打网关 `POST /api/sessions`，属主
+    /// 自家写口）：Dashboard import 是独占维护操作、网关运行中
+    /// 被 Hermes 拒绝（503 owner_unavailable，源码
+    /// gateway/runtime_ownership.py）时的回退路。只落行（可带
+    /// model 锁），不带种子——种子仍走 import／后台同步。
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws
     /// 种子导入（0.27.0）：POST /api/sessions/import
     /// （Dashboard 面 cookie 通道）一次落会话行＋全
     /// 量历史消息——带会话头的发送历史以服务端为

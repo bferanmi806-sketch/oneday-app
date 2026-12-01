@@ -521,6 +521,7 @@ struct DemoHermesClient: HermesClientProtocol {
     }
 
     func createServerSession(config: ServerConfig, apiKey: String, id: String?, title: String?) async throws -> ServerSession { throw HermesError.demoLimitReached }
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws { throw HermesError.demoLimitReached }
 
     /// 演示建会话（0.21.0 旧注作废）：0.27.0 起无头
     /// 回退整类删除、链接失败整轮不发——演示若继续

@@ -402,6 +402,25 @@ extension HermesClient {
         return try await serverSession(config: config, id: id)
     }
 
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        // 网关面 Bearer 直建：POST /api/sessions 是网关（档案属主）
+        // 自家写口，不经 Dashboard 的独占维护门——import 吃
+        // 503 owner_unavailable 时的回退路（2026-12-02 原装
+        // Hermes 实测确诊）。body 与建会话同形：带 model 走
+        // 旁聊形 {id, model, require_model_lock:true}（不带
+        // title，标题自生）；无 model 走主线形 {id, title}。
+        let body: [String: JSONValue]
+        if let model {
+            body = SideChatLink.linkedCreateSessionBody(id: id, model: model)
+        } else {
+            body = SideChatLink.createSessionBody(id: id, title: title)
+        }
+        try await sendJSON(
+            config: config, path: "/api/sessions", method: "POST",
+            endpoint: L10n.string("网关建会话"), body: body, bearer: apiKey
+        )
+    }
+
     func importServerSession(
         config: ServerConfig, requestID: String,
         expectedRevision: Int, sessionBody: [String: JSONValue]

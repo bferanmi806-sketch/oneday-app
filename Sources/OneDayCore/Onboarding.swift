@@ -29,12 +29,19 @@ public enum OnboardingFailureKind: String, Sendable, Equatable {
     case invalidAddress
     /// 服务器无响应：连不上／超时／健康检查不过
     case unreachable
-    /// 凭据被拒：账号密码不对，或密钥无效
+    /// 凭据被拒：账号或密码不对（密码登录）
     case credentialRejected
+    /// 密钥被拒：API 密钥无效（密钥登录）
+    case apiKeyRejected
+    /// 登录被限频：短时间内尝试太多次（HTTP 429）
+    case rateLimited
     /// 密码验证已过，但服务器未能完成登录对接
     /// （实现上 /api/env/reveal 取不到 API_SERVER_KEY）——
-    /// 密码一步制整链的诚实降级点，不许假装连上；
-    /// 对用户只说「登录未完成」，不提密钥。
+    /// 密码一步制整链的诚实降级点，不许假装连上。
+    /// 2026-12-02 用户亲令改口径：错误必须如实说清是哪
+    /// 一种错——本型对用户明说「密码没错、卡在换钥」并
+    /// 给出路（改用密钥登录／把钥匙补进 .env），不再用
+    /// 「登录未完成」含糊带过（旧口径作废）。
     case keyUnavailable
     /// 其余失败（如实呈现，不编造原因）
     case other
@@ -66,8 +73,12 @@ public struct OnboardingFailure: Error, Sendable, Equatable {
             // notSentOffline（§414 增补分型）：保形同
             // 落——拆分前经 transientNetwork 归本型
             kind = .unreachable
-        case .loginRejected, .apiKeyRejected:
+        case .loginRejected:
             kind = .credentialRejected
+        case .apiKeyRejected:
+            kind = .apiKeyRejected
+        case .loginRateLimited:
+            kind = .rateLimited
         case .cancelled:
             kind = .other
         default:
@@ -92,13 +103,17 @@ public struct OnboardingFailure: Error, Sendable, Equatable {
     public func headline(locale: Locale = AppLocale.uiLocale) -> String {
         switch kind {
         case .invalidAddress:
-            return L10n.string("地址看起来不对", locale: locale)
+            return L10n.string("地址格式不对", locale: locale)
         case .unreachable:
-            return L10n.string("找不到这台服务器", locale: locale)
+            return L10n.string("连不上服务器", locale: locale)
         case .credentialRejected:
-            return L10n.string("凭据未通过验证", locale: locale)
+            return L10n.string("账号或密码不对", locale: locale)
+        case .apiKeyRejected:
+            return L10n.string("密钥无效", locale: locale)
+        case .rateLimited:
+            return L10n.string("尝试太多次了", locale: locale)
         case .keyUnavailable:
-            return L10n.string("登录未完成", locale: locale)
+            return L10n.string("密码没错，但登录没完成", locale: locale)
         case .other:
             return L10n.string("连接没成功", locale: locale)
         }
@@ -114,22 +129,32 @@ public struct OnboardingFailure: Error, Sendable, Equatable {
             )
         case .unreachable:
             return L10n.string(
-                "请确认地址正确、服务器已启动，并且当前网络可以访问。企业网络或代理可能拦截请求。",
+                "服务器没有回应。请确认地址正确、服务器正在运行，并且手机网络能访问它。公司网络或代理可能拦截连接。",
                 locale: locale
             )
         case .credentialRejected:
             return L10n.string(
-                "请确认填的凭据与服务器上的一致，是否已被撤销或改过，然后重试。",
+                "服务器拒绝了这组账号密码。请检查后重试：注意大小写；密码最近改过的话，请用新密码。",
+                locale: locale
+            )
+        case .apiKeyRejected:
+            return L10n.string(
+                "这把 API 密钥没通过验证。请确认复制完整、开头结尾没有多余空格，或换一把有效的密钥。",
+                locale: locale
+            )
+        case .rateLimited:
+            return L10n.string(
+                "服务器暂时拒绝登录，请等一分钟再试。连续输错密码也会触发这个限制。",
                 locale: locale
             )
         case .keyUnavailable:
             return L10n.string(
-                "密码已通过，但服务器未能完成登录对接。请重试；仍不行请检查服务器是否已正确配置，或联系管理员。",
+                "密码已验证通过，但服务器没能把网关钥匙交给 App。常见原因是这台 Hermes 只用环境变量部署，它的 .env 文件里没有 API_SERVER_KEY。你可以返回改用「密钥登录」，或把钥匙补进服务器的 .env 后重试。",
                 locale: locale
             )
         case .other:
             return L10n.string(
-                "可以重试一次；还不行就修改连接信息，或看看连接帮助。",
+                "可以重试一次；还不行就修改连接信息，或看看连接帮助。错误细节可在「连接自检」里查看。",
                 locale: locale
             )
         }
