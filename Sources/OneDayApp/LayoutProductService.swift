@@ -175,17 +175,27 @@ final class LayoutProductService: @unchecked Sendable {
     /// （ChatView.carrierRowEstimate 的缓存直读）共用
     /// 本处，两处同键同宽、不许各算一份。用户泡沿旧
     /// 账（屏宽−气泡内边距×2−侧让位，宽度口径不动）；
-    /// 助手正文＝屏宽×文宽占屏比（与气泡布局封顶同
-    /// 值，assistantBubble 消费 assistantTextWidth-
-    /// Fraction）
+    /// 助手正文 2026-12-02 气泡限宽包起按宽类二分
+    /// （LayoutProductPlan.hasWideSegments，用户亲
+    /// 点）：宽类（代码块/表格/行内图）＝assistant-
+    /// TextWidth 全宽口径不变；限宽类（纯正文）＝
+    /// assistantProseTextWidth（气泡封顶 80% 后的
+    /// 内文宽）。assistantText 只在助手支消费、用
+    /// 户支忽略
     static func textWidth(
-        isUser: Bool, screenWidth: CGFloat
+        isUser: Bool, screenWidth: CGFloat,
+        assistantText: String = ""
     ) -> CGFloat {
-        isUser
-            ? screenWidth
+        if isUser {
+            return screenWidth
                 - OneDayMetrics.bubblePaddingH * 2
                 - OneDayMetrics.bubbleSideInset
-            : OneDayMetrics.assistantTextWidth(screenWidth: screenWidth)
+        }
+        return LayoutProductPlan.hasWideSegments(
+            forAssistantText: assistantText
+        )
+            ? OneDayMetrics.assistantTextWidth(screenWidth: screenWidth)
+            : OneDayMetrics.assistantProseTextWidth(screenWidth: screenWidth)
     }
 
     func preheat(
@@ -198,7 +208,9 @@ final class LayoutProductService: @unchecked Sendable {
         Task.detached(priority: .utility) { [self] in
             for entry in capped {
                 let width = Self.textWidth(
-                    isUser: entry.isUser, screenWidth: screenWidth
+                    isUser: entry.isUser,
+                    screenWidth: screenWidth,
+                    assistantText: entry.renderedText
                 )
                 let key = LayoutProductKey(
                     entryID: entry.entryID,

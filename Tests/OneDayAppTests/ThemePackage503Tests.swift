@@ -19,17 +19,33 @@ final class ThemePackage503Tests: XCTestCase {
         )
     }
 
-    /// AI 全宽卡：assistantBubble 满宽承载＋卡面走
-    /// Palette.bubbleFill（主题 aiCard 读口）；§263
-    /// 窄列几何（列宽封顶/左缘占屏比）在 ChatView
-    /// 不许残留
+    /// AI 气泡宽度规矩：§503 的全宽卡口径于
+    /// 2026-12-02 气泡限宽包被用户亲点改判——落
+    /// 定纯正文气泡改通行 IM 规矩（封顶对话区
+    /// 80%＋贴合，capsProseWidth 支路＋分类单源
+    /// hasWideSegments）；宽类消息与流式直播卡
+    /// 保持满宽承载（.frame(maxWidth: .infinity)
+    /// 支路不许消失）；卡面仍走 Palette.bubble-
+    /// Fill（主题 aiCard 读口）；§263 窄列几何
+    /// （左缘占屏比）在 ChatView 不许残留
     func testAssistantCardIsFullWidth503() throws {
         let chat = try sourceText("Sources/OneDayApp/ChatView.swift")
         XCTAssertTrue(chat.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
+        XCTAssertTrue(chat.contains("capsProseWidth"))
+        XCTAssertTrue(chat.contains("hasWideSegments"))
+        XCTAssertTrue(chat.contains("assistantBubbleMaxWidth"))
         XCTAssertTrue(chat.contains("Palette.bubbleFill"))
         XCTAssertFalse(chat.contains("assistantTextWidthFraction"))
         XCTAssertFalse(chat.contains("assistantTextLeadingFraction"))
         XCTAssertFalse(chat.contains("columnCap"))
+        // 限宽单源：比例与派生宽只许在 OneDayMetrics
+        let metrics = try sourceText("Sources/OneDayDesign/Palette.swift")
+        XCTAssertTrue(metrics.contains("bubbleMaxWidthFraction"))
+        XCTAssertTrue(metrics.contains("assistantProseTextWidth"))
+        // 原生散文 cell 同规矩：封顶约束＋让位右缘
+        let native = try sourceText("Sources/OneDayApp/ChatNativeList.swift")
+        XCTAssertTrue(native.contains("assistantWidthCapConstraint"))
+        XCTAssertTrue(native.contains("bubbleMaxWidthFraction"))
     }
 
     /// 文宽单源：量测三面同读 OneDayMetrics.

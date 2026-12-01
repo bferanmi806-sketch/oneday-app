@@ -106,9 +106,13 @@ final class Chat190RemainderTests: XCTestCase {
         let style = LayoutStyleContext(
             sizeCategory: .large, boldText: false
         )
+        // 2026-12-02 气泡限宽包：textWidth 助手支新
+        // 增 assistantText 分类入参——本文含代码块
+        // （宽类），宽度逐值不变（全宽口径）
         let width = LayoutProductService.textWidth(
             isUser: false,
-            screenWidth: UIScreen.main.bounds.width
+            screenWidth: UIScreen.main.bounds.width,
+            assistantText: text
         )
         let entryID = UUID()
         let product = await Task.detached {

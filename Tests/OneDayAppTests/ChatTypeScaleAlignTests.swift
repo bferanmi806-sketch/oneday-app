@@ -197,7 +197,7 @@ final class ChatTypeScaleAlignTests: XCTestCase {
         XCTAssertEqual(oneLine, floor, accuracy: 0.75)
     }
 
-    // MARK: - 文宽：助手按占屏比、用户旧账不动
+    // MARK: - 文宽：助手按宽类二分、用户旧账不动
 
     func testAssistantColumnGeometryValues() {
         // 清扫改钉（2026-11-30 归因亲验）：§503 助手面
@@ -206,11 +206,26 @@ final class ChatTypeScaleAlignTests: XCTestCase {
         // ＝330（§263 窄列 309 与比例口径 0.769 随 §503
         // 改判，Palette 令牌注在册）；左缘占屏比令牌降
         // 为沿革档案、无布局消费方，不再入钉
+        // 气泡限宽改钉（2026-12-02，用户亲点）：助手
+        // 文宽按消息分类二分（LayoutProductPlan.has-
+        // WideSegments）——宽类（含代码块）仍走全宽
+        // 330；纯正文改走限宽口径 assistantProseText-
+        // Width＝(402−40)×0.8−32＝257.6（气泡封顶
+        // 80%＋贴合）。textWidth 新增 assistantText
+        // 入参即为此分工
         XCTAssertEqual(
             LayoutProductService.textWidth(
-                isUser: false, screenWidth: 402
+                isUser: false, screenWidth: 402,
+                assistantText: "结论如下：\n\n```swift\nlet x = 1\n```"
             ),
             330, accuracy: 0.5
+        )
+        XCTAssertEqual(
+            LayoutProductService.textWidth(
+                isUser: false, screenWidth: 402,
+                assistantText: "订好了，9:05 发车，提前 40 分钟到站就行。"
+            ),
+            257.6, accuracy: 0.5
         )
         // 用户泡宽度旧账逐值不变（402−16×2−44＝326）
         XCTAssertEqual(
@@ -220,11 +235,23 @@ final class ChatTypeScaleAlignTests: XCTestCase {
             326, accuracy: 0.01
         )
         // 固定内距口径非写死 402：换屏宽同式缩放
+        // （宽类全宽式／限宽类封顶式各验一值）
         XCTAssertEqual(
             LayoutProductService.textWidth(
-                isUser: false, screenWidth: 430
+                isUser: false, screenWidth: 430,
+                assistantText: "结论如下：\n\n```swift\nlet x = 1\n```"
             ),
             430 - 2 * OneDayMetrics.pageGutter
+                - 2 * OneDayMetrics.bubblePaddingH,
+            accuracy: 0.5
+        )
+        XCTAssertEqual(
+            LayoutProductService.textWidth(
+                isUser: false, screenWidth: 430,
+                assistantText: "纯正文一行。"
+            ),
+            (430 - 2 * OneDayMetrics.pageGutter)
+                * OneDayMetrics.bubbleMaxWidthFraction
                 - 2 * OneDayMetrics.bubblePaddingH,
             accuracy: 0.5
         )
