@@ -638,20 +638,33 @@ final class AgentProfileStore {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return nil }
         let side = min(size.width, size.height)
-        let square = UIGraphicsImageRenderer(
-            size: CGSize(width: side, height: side)
-        ).image { _ in
-            image.draw(in: CGRect(
-                x: (side - size.width) / 2,
-                y: (side - size.height) / 2,
-                width: size.width, height: size.height
-            ))
+        guard side > 512 else {
+            return UIGraphicsImageRenderer(
+                size: CGSize(width: side, height: side)
+            ).image { _ in
+                image.draw(in: CGRect(
+                    x: (side - size.width) / 2,
+                    y: (side - size.height) / 2,
+                    width: size.width, height: size.height
+                ))
+            }
         }
-        guard side > 512 else { return square }
+        // 迟钝治理：原先先按原图边长物化整幅方形位图
+        // （如 3024×3024）再压到 512，全程主线程同步、
+        // 纯属浪费。现按同一居中裁方口径直接等比画进
+        // 512 画布，产物同为 512×512 居中裁方图。
+        let scale = 512 / side
+        let scaled = CGSize(
+            width: size.width * scale, height: size.height * scale
+        )
         return UIGraphicsImageRenderer(
             size: CGSize(width: 512, height: 512)
         ).image { _ in
-            square.draw(in: CGRect(x: 0, y: 0, width: 512, height: 512))
+            image.draw(in: CGRect(
+                x: (512 - scaled.width) / 2,
+                y: (512 - scaled.height) / 2,
+                width: scaled.width, height: scaled.height
+            ))
         }
     }
 

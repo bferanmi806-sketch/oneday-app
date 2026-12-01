@@ -394,23 +394,51 @@ extension AppState {
     // 自报补账）；换头像仍走服务端既有窄口写穿。
 
     /// App 改名（§253 立口、§383 包一迁 Dashboard 直连写）
+    /// 迟钝治理：校验是本机纯函数、不合口径仍当场抛
+    /// 回编辑器；合口径则本机先落名即完成，直连写＋
+    /// 回读整链移出用户等待路径（原先编辑器要等档案
+    /// 读→SOUL 读→SOUL 写→双源回读约 8 趟顺序往返
+    /// 才关页）。后台链内次序不变：写成后以服务端回
+    /// 读整份替换缓存；失败静默，本机名不回滚（后续
+    /// 身份刷新触发点仍会再对账）。
     func renameAgent(to newName: String) async throws {
         if isDemo {
             agentProfileStore.applyName(newName, serverUpdatedAt: nil)
             return
         }
-        try await writeAgentNameDirect(newName)
-        if let fetched = await fetchResolvedIdentityName() {
-            agentProfileStore.applyName(
-                fetched.name, serverUpdatedAt: fetched.updatedAt
+        let validated: String
+        do {
+            validated = try AgentName.validatedNewName(newName)
+        } catch let error as AgentNameWriteError {
+            throw IdentityBridgeError.failed(
+                Self.agentNameWriteMessage(error)
             )
-        } else {
-            agentProfileStore.applyName(newName, serverUpdatedAt: nil)
+        }
+        agentProfileStore.applyName(validated, serverUpdatedAt: nil)
+        Task {
+            do {
+                try await writeAgentNameDirect(validated)
+                if let fetched = await fetchResolvedIdentityName() {
+                    agentProfileStore.applyName(
+                        fetched.name,
+                        serverUpdatedAt: fetched.updatedAt
+                    )
+                }
+            } catch {
+                // 直连写失败静默：本机名已生效，不回滚
+                return
+            }
         }
     }
 
-    /// 换预置头像：本机立刻生效；有身份桥则写穿 Hermes
-    /// 并回读。无桥不挡用户改形象（本地为回落真源）。
+    /// 换预置头像：本机立刻生效即完成；写穿 Hermes＋
+    /// 回读整链移出用户等待路径（迟钝治理）：原先编辑
+    /// 器要等约 9 趟顺序往返（addAvatarPreset 的状态
+    /// 读/写各含两趟工作区根解析＋一趟文件请求、再加
+    /// 强制同步回读一轮）才熄「正在保存…」。现后台静
+    /// 默跟进，链内次序与口径不变；失败不回滚本机、
+    /// 不再向编辑器抛网络类错误（后续同步触发点仍以
+    /// 仓指针再对账，与原语义一致）。
     func selectAvatarPreset(id: String) async throws {
         let resolved = AgentAvatarPreset.resolve(id: id).id
         agentProfileStore.applyAvatarFromSync(
@@ -421,22 +449,28 @@ extension AppState {
             imageData: nil
         )
         guard let config, !isDemo else { return }
-        do {
-            try await IdentityBridgeClient().addAvatarPreset(
-                config: config, presetID: resolved
-            )
-            await syncAgentAvatarFromBridge(force: true)
-        } catch IdentityBridgeError.noKey {
-            return
-        } catch IdentityBridgeError.unauthorized {
-            throw IdentityBridgeError.unauthorized
-        } catch {
-            // 仓未部署／网络失败：本机已改好，不回滚
-            return
+        Task {
+            do {
+                try await IdentityBridgeClient().addAvatarPreset(
+                    config: config, presetID: resolved
+                )
+                await syncAgentAvatarFromBridge(force: true)
+            } catch {
+                // 写穿失败静默：本机已改好，不回滚
+                return
+            }
         }
     }
 
-    /// 换图片头像：本机立刻生效；有身份桥则写穿 Hermes。
+    /// 换图片头像：本机立刻生效即完成；写穿＋回读整
+    /// 链移出用户等待路径（迟钝治理）：原先编辑器要
+    /// 等约 15 趟顺序往返（传图→读状态→写状态，每
+    /// 步各含两趟工作区根解析；强制同步因本机条目
+    /// id 与仓内 id 不一致还会把刚传上去的图整张下
+    /// 载回来）才熄「正在保存…」。现后台静默跟进，
+    /// 链内次序与口径不变；失败不回滚本机、不再向
+    /// 编辑器抛网络类错误。图片读不了仍是本机同步
+    /// 校验、当场抛回编辑器。
     func setCustomAvatar(imageData: Data) async throws {
         guard let jpeg = AgentProfileStore.preparedAvatarJPEG(
             from: imageData
@@ -453,17 +487,16 @@ extension AppState {
             imageData: jpeg
         )
         guard let config, !isDemo else { return }
-        do {
-            try await IdentityBridgeClient().addAvatarImage(
-                config: config, imageData: jpeg
-            )
-            await syncAgentAvatarFromBridge(force: true)
-        } catch IdentityBridgeError.noKey {
-            return
-        } catch IdentityBridgeError.unauthorized {
-            throw IdentityBridgeError.unauthorized
-        } catch {
-            return
+        Task {
+            do {
+                try await IdentityBridgeClient().addAvatarImage(
+                    config: config, imageData: jpeg
+                )
+                await syncAgentAvatarFromBridge(force: true)
+            } catch {
+                // 写穿失败静默：本机已改好，不回滚
+                return
+            }
         }
     }
 
