@@ -28,6 +28,9 @@ struct FeedbackView: View {
     @State private var submittedTicketID: String?
     @State private var ticketCopied = false
     @State private var fallbackReason: String?
+    /// 已发出但未确认送达（2026-12-02 幂等）：与明确
+    /// 失败分开呈现——不是没发出去，是回执没回来
+    @State private var unconfirmedNotice: String?
     @State private var reportCopied = false
     @State private var showMailComposer = false
     @State private var diagnosticsShareItem: FileShareItem?
@@ -129,6 +132,15 @@ struct FeedbackView: View {
                 screenshotsSection
                 contactSection
                 diagnosticsSection
+
+                if let unconfirmedNotice {
+                    SettingsInlineBanner(
+                        symbol: "paperplane.circle.fill",
+                        message: unconfirmedNotice,
+                        tone: .neutral
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
 
                 if let fallbackReason {
                     fallbackCard(reason: fallbackReason)
@@ -239,6 +251,9 @@ struct FeedbackView: View {
                         }
                         if fallbackReason != nil {
                             fallbackReason = nil
+                        }
+                        if unconfirmedNotice != nil {
+                            unconfirmedNotice = nil
                         }
                     }
             }
@@ -709,6 +724,7 @@ struct FeedbackView: View {
         guard canSubmit else { return }
         isSubmitting = true
         fallbackReason = nil
+        unconfirmedNotice = nil
         let result = await FeedbackService.submit(
             category: category,
             message: message,
@@ -726,6 +742,15 @@ struct FeedbackView: View {
                 MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion)
             ) {
                 submittedTicketID = ticketID
+            }
+        case .unconfirmed:
+            // 不报失败：已存进提交记录，联网后打开帮助
+            // 页会自动对账确认，也可在记录里一键重发
+            Haptics.warning()
+            withAnimation(
+                MotionTokens.resolved(.snappy(duration: 0.24), reduceMotion: reduceMotion)
+            ) {
+                unconfirmedNotice = "已提交，但网络异常，暂时没能确认服务器是否收到。已保存到「设置 → 帮助 → 最近提交记录」：联网后会自动确认，也可以一键重发——重复提交不会产生两张工单。"
             }
         case .fallbackRequired(let reason):
             Haptics.warning()

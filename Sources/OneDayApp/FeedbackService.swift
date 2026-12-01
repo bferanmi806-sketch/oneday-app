@@ -188,7 +188,13 @@ enum FeedbackService {
         return sections.joined(separator: "\n")
     }
 
-    /// 提交反馈至 Cloudflare Worker；若尚未配置端点或网络异常，返回 `.fallbackRequired`
+    /// 提交反馈至 Cloudflare Worker（2026-12-02 幂等）：
+    /// 先生成客户端提交 id 并**先落留底**（pending），
+    /// 再发送；回执丢失/超时不直接报死——按提交 id 查
+    /// 一次服务端，查到已收即转正，查不到落「未确认
+    /// 送达」保留同 id 重发（Worker 按 id 去重，重发
+    /// 不会双单）。端点未配置时什么都没发出、不留底，
+    /// 仍走原兜底口径
     static func submit(
         category: FeedbackCategory,
         message: String,
@@ -208,6 +214,7 @@ enum FeedbackService {
             )
         }
 
+        let clientSubmissionID = UUID().uuidString
         let attachments = encodeScreenshots(screenshots)
         let diagnosticFiles = includeDiagnostics
             ? collectDiagnosticPackage().files
@@ -219,8 +226,87 @@ enum FeedbackService {
             diagnostics: diagnostics,
             screenshots: attachments,
             diagnosticFiles: diagnosticFiles,
+            clientSubmissionID: clientSubmissionID,
             submittedAt: SharedFormatterPool.shared.formatISO8601()
         )
+
+        // 先留底后发送：工单号先占位，条目 id＝客户端
+        // 提交 id（确认换真号时 id 不变，状态流转靠它）
+        let pendingEntry = FeedbackHistoryEntry(
+            ticketID: fallbackTicketID(),
+            category: category,
+            excerpt: String(trimmedMessage.prefix(64)),
+            includedDiagnostics: includeDiagnostics,
+            screenshotCount: attachments.count,
+            id: clientSubmissionID,
+            clientSubmissionID: clientSubmissionID,
+            deliveryState: .pending,
+            resendMessage: trimmedMessage,
+            resendContact: finalContact
+        )
+        FeedbackHistoryStore.upsert(pendingEntry)
+
+        return await deliver(
+            payload: payload, entry: pendingEntry, endpointURL: endpointURL
+        )
+    }
+
+    /// 同 id 重发（帮助页「未确认送达」条目的一键重
+    /// 发）：载荷重建——正文/联系方式取留底原文，诊
+    /// 断按当前状态重新采集（留痕本就讲时效）；截图
+    /// 不重发（原提交若已达，截图已在服务端；若未
+    /// 达，正文与诊断足以成单）。提交 id 与原单相同，
+    /// Worker 去重保证不双单
+    static func resend(
+        entry: FeedbackHistoryEntry,
+        appState: AppState
+    ) async -> FeedbackSubmissionResult {
+        guard let clientSubmissionID = entry.clientSubmissionID,
+              let message = entry.resendMessage
+        else {
+            return .fallbackRequired(reason: "这条记录缺少重发所需的信息，无法重发。")
+        }
+        guard let endpointURL = FeedbackEndpointConfig.endpointURL else {
+            return .fallbackRequired(
+                reason: "尚未配置云端反馈接收地址，可直接通过系统邮件或 GitHub 提交，或先复制脱敏报告。"
+            )
+        }
+        let diagnostics = entry.includedDiagnostics
+            ? collectDiagnostics(appState: appState)
+            : nil
+        let diagnosticFiles = entry.includedDiagnostics
+            ? collectDiagnosticPackage().files
+            : []
+        let payload = FeedbackSubmissionPayload(
+            category: entry.category,
+            message: message,
+            contact: entry.resendContact,
+            diagnostics: diagnostics,
+            screenshots: [],
+            diagnosticFiles: diagnosticFiles,
+            clientSubmissionID: clientSubmissionID,
+            submittedAt: SharedFormatterPool.shared.formatISO8601()
+        )
+        var pending = entry
+        pending.deliveryState = .pending
+        FeedbackHistoryStore.upsert(pending)
+        return await deliver(
+            payload: payload, entry: pending, endpointURL: endpointURL
+        )
+    }
+
+    /// 发送＋对账＋留底流转（submit 与 resend 共用）：
+    /// 尝试结果三分（回执/明确拒绝/未知），未知或回
+    /// 执没带工单号时按客户端提交 id 查一次，判定全
+    /// 在 FeedbackDeliveryReconcile（纯函数可测）
+    private static func deliver(
+        payload: FeedbackSubmissionPayload,
+        entry: FeedbackHistoryEntry,
+        endpointURL: URL
+    ) async -> FeedbackSubmissionResult {
+        guard let clientSubmissionID = entry.clientSubmissionID else {
+            return .fallbackRequired(reason: "这条记录缺少提交 id，无法确认送达。")
+        }
 
         var request = URLRequest(url: endpointURL)
         request.httpMethod = "POST"
@@ -231,38 +317,93 @@ enum FeedbackService {
             request.setValue(token, forHTTPHeaderField: "X-OneDay-Feedback-Token")
         }
 
+        let attempt: FeedbackDeliveryReconcile.Attempt
         do {
             request.httpBody = try JSONEncoder().encode(payload)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                return .fallbackRequired(reason: "反馈服务响应异常，请改用下方备用方式提交。")
-            }
-            guard (200...299).contains(http.statusCode) else {
-                let decoded = try? JSONDecoder().decode(WorkerResponse.self, from: data)
-                let errMsg = decoded?.error ?? "服务返回状态码 \(http.statusCode)"
-                return .fallbackRequired(reason: "提交未成功（\(errMsg)），你可以重试或使用下方备用方式。")
-            }
-
-            let decoded = try? JSONDecoder().decode(WorkerResponse.self, from: data)
-            let ticketID = decoded?.ticket_id?.isEmpty == false
-                ? decoded!.ticket_id!
-                : fallbackTicketID()
-
-            let excerpt = String(trimmedMessage.prefix(64))
-            FeedbackHistoryStore.append(
-                FeedbackHistoryEntry(
-                    ticketID: ticketID,
-                    category: category,
-                    excerpt: excerpt,
-                    includedDiagnostics: includeDiagnostics,
-                    screenshotCount: attachments.count
+                // 非 HTTP 响应：无从定性，按结果未知对账
+                return await reconcile(
+                    attempt: .unknown, entry: entry,
+                    clientSubmissionID: clientSubmissionID,
+                    endpointURL: endpointURL
                 )
-            )
-            return .submitted(ticketID: ticketID)
+            }
+            let decoded = try? JSONDecoder().decode(WorkerResponse.self, from: data)
+            if (200...299).contains(http.statusCode) {
+                let ticketID = decoded?.ticket_id?.isEmpty == false
+                    ? decoded!.ticket_id!
+                    : nil
+                attempt = .responded(ticketID: ticketID)
+            } else if (400...499).contains(http.statusCode) {
+                // 4xx＝服务端明确没建单（校验/鉴权），
+                // 留底不该留、按原口径报原因走兜底
+                let errMsg = decoded?.error ?? "服务返回状态码 \(http.statusCode)"
+                attempt = .rejected(
+                    reason: "提交未成功（\(errMsg)），你可以重试或使用下方备用方式。"
+                )
+            } else {
+                attempt = .unknown
+            }
         } catch {
-            return .fallbackRequired(
-                reason: "网络连接失败（\(error.localizedDescription)），已保留你填写的内容，可重试或使用下方备用方式。"
-            )
+            // 超时/断网：回执可能在半路丢了、工单可能
+            // 已经建成——不当失败，先对账再定性
+            attempt = .unknown
+        }
+        return await reconcile(
+            attempt: attempt, entry: entry,
+            clientSubmissionID: clientSubmissionID,
+            endpointURL: endpointURL
+        )
+    }
+
+    /// 对账与留底流转：需要时按客户端提交 id 查一次
+    /// 服务端（命中还带回工单当前状态），再按判定表
+    /// 落三条出口——转正／删留底走兜底／标未确认
+    private static func reconcile(
+        attempt: FeedbackDeliveryReconcile.Attempt,
+        entry: FeedbackHistoryEntry,
+        clientSubmissionID: String,
+        endpointURL: URL
+    ) async -> FeedbackSubmissionResult {
+        var lookup: FeedbackDeliveryReconcile.Lookup = .failed
+        var resolvedStatus: FeedbackTicketStatus?
+        let needsLookup: Bool
+        switch attempt {
+        case .responded(let ticketID): needsLookup = ticketID == nil
+        case .rejected: needsLookup = false
+        case .unknown: needsLookup = true
+        }
+        if needsLookup {
+            switch await FeedbackStatusClient.fetchByClientID(
+                clientSubmissionID: clientSubmissionID, baseURL: endpointURL
+            ) {
+            case .found(let resolution):
+                lookup = .found(ticketID: resolution.ticketID)
+                resolvedStatus = resolution.status
+            case .notFound:
+                lookup = .notFound
+            case .failed:
+                lookup = .failed
+            }
+        }
+
+        switch FeedbackDeliveryReconcile.decide(attempt: attempt, lookup: lookup) {
+        case .confirmed(let ticketID):
+            var confirmed = entry
+            confirmed.ticketID = ticketID
+            confirmed.deliveryState = .confirmed
+            if let resolvedStatus { confirmed.lastStatus = resolvedStatus }
+            FeedbackHistoryStore.upsert(confirmed)
+            return .submitted(ticketID: ticketID)
+        case .removeAndFallback(let reason):
+            FeedbackHistoryStore.remove(id: entry.id)
+            return .fallbackRequired(reason: reason)
+        case .unconfirmed:
+            var unconfirmed = entry
+            unconfirmed.deliveryState = .unconfirmed
+            FeedbackHistoryStore.upsert(unconfirmed)
+            return .unconfirmed(clientSubmissionID: clientSubmissionID)
         }
     }
 
