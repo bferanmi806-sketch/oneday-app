@@ -459,6 +459,9 @@ struct RootView: View {
                         .reconcileAllRunsAtAppLevel(
                             context: modelContext
                         )
+                    // 口味待发箱同拍补投（2026-12-02）：
+                    // 断网积压的点赞信号回前台即落账
+                    await appState.flushTasteSignalOutboxIfNeeded()
                 }
             } else if newPhase == .background {
                 ChatSaveCoalescer.shared.flushNow(
@@ -512,6 +515,8 @@ struct RootView: View {
             await appState.reconcileAllRunsAtAppLevel(
                 context: modelContext
             )
+            // 冷启同拍：待发箱里杀进程遗留的口味信号一并补投
+            await appState.flushTasteSignalOutboxIfNeeded()
             if appState.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }

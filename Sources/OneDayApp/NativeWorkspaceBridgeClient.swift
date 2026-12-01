@@ -77,6 +77,10 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     // MARK: - 动态（briefings/*.md + PROACTIVE_PREFERENCES.md）
 
     func feedPosts(config: ServerConfig) async throws -> [BridgeFeedPost] {
+        // 口味待发箱搭车补投：进动态面/下拉刷新先把积压
+        // 信号投一轮（fire-and-forget，不拖读路径、不污染
+        // 其成败）；投递环本体见 flushTasteSignalOutbox
+        Task { await flushTasteSignalOutbox(config: config) }
         let root = try await workspaceRoot(config: config)
         let dir = fullPath(root: root, relative: "briefings")
         guard let listing = try? await hermes.files(config: config, path: dir) else {
@@ -243,7 +247,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         let all = try await feedPosts(config: config)
         let hit = all.first(where: { $0.id == id })
         // C4 口味回路：点赞/取消同步落工作区口味账 taste/signals.md
-        // （生成技能每轮先读）；写账失败不挡点赞主流程
+        // （生成技能每轮先读）；信号先入待发箱再投递（2026-12-02
+        // 可靠性治理），投递失败留箱重试、不挡点赞主流程、不静默丢
         await appendTasteSignal(
             config: config, action: liked ? "点赞" : "取消点赞",
             post: hit, fallbackID: id, note: nil
@@ -262,7 +267,12 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     /// 追加一条口味信号，一行一条、人可读：
     /// `- [YYYY-MM-DD HH:mm] <动作> ｜ 主题：<主题> ｜ 帖子：<标题> ｜ 出处：<简报文件>[ ｜ 用户原话：<note>]`
-    /// 文件不存在先写表头；写失败静默（内部 try?），不挡主流程
+    /// 可靠性口径（2026-12-02，审计 7c 治理）：信号先落本地
+    /// 待发箱（TasteSignalOutboxStore）再触发投递，呈现照旧
+    /// 乐观；投递失败留箱重试、绝不静默丢——旧形态整文件
+    /// 读-改-写末端 try? 吞错，点赞看着成功、信号可能从未
+    /// 落账（假成功）。本函数只渲染＋入箱＋即投，永不抛错、
+    /// 不挡点赞主流程
     private func appendTasteSignal(
         config: ServerConfig,
         action: String,
@@ -270,13 +280,6 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         fallbackID: String,
         note: String?
     ) async {
-        let root = (try? await workspaceRoot(config: config)) ?? ""
-        let readPath = fullPath(root: root, relative: Self.tasteSignalsPath)
-        var content = await readText(config: config, path: readPath) ?? ""
-        if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            content = "# 口味信号（OneDay 客户端自动追加，生成技能每轮先读）\n\n"
-        }
-        if !content.hasSuffix("\n") { content += "\n" }
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm"
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -288,10 +291,59 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         if let note, !note.isEmpty {
             line += " ｜ 用户原话：\(note)"
         }
-        content += line + "\n"
-        try? await writeText(
-            config: config, relativePath: Self.tasteSignalsPath, content: content
-        )
+        TasteSignalOutboxStore.shared.enqueue(TasteSignalEntry(
+            id: UUID().uuidString,
+            serverKey: config.baseString,
+            line: line,
+            createdAt: Date().timeIntervalSince1970
+        ))
+        await flushTasteSignalOutbox(config: config)
+    }
+
+    /// 待发箱投递（全局协调器串行化，永不抛错）：触发点＝
+    /// 入箱即投、进动态面（feedPosts 搭车）、回前台/冷启
+    /// （AppState.flushTasteSignalOutboxIfNeeded）。投递按
+    /// 信号 id 在文件内去重（标记收敛），写失败留箱等下个
+    /// 触发点，失败只进诊断留痕、不弹窗
+    func flushTasteSignalOutbox(config: ServerConfig) async {
+        await TasteSignalFlushCoordinator.shared.requestFlush {
+            await TasteSignalDelivery.drain(
+                store: TasteSignalOutboxStore.shared,
+                serverKey: config.baseString,
+                read: {
+                    try await self.readTasteSignalsFile(config: config)
+                },
+                write: { content in
+                    try await self.writeText(
+                        config: config,
+                        relativePath: Self.tasteSignalsPath,
+                        content: content
+                    )
+                }
+            )
+        }
+    }
+
+    /// 投递专用读：404 → nil（文件确不存在，投递环据此从
+    /// 表头新建）；其余失败一律抛错——读失败绝不当空文件
+    /// 处理，否则写回会盖掉账上已有信号（与缓存审计路径
+    /// 甲同戒）。与 readText 的吞错口径分开，只供投递环用
+    private func readTasteSignalsFile(
+        config: ServerConfig
+    ) async throws -> String? {
+        let root = try await workspaceRoot(config: config)
+        let path = fullPath(root: root, relative: Self.tasteSignalsPath)
+        do {
+            let data = try await hermes.fileData(config: config, path: path)
+            return String(data: data, encoding: .utf8) ?? ""
+        } catch let err as HermesError {
+            if case .unexpectedStatus(_, let status) = err, status == 404 {
+                return nil
+            }
+            throw mapError(err)
+        } catch {
+            throw OneDayBridgeError.failed(error.localizedDescription)
+        }
     }
 
     /// 讨论信号（C4 写端）：老桥走 POST /feed/{id}/signal，
