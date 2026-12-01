@@ -114,7 +114,7 @@ final class LedgerStore {
         defer { loadInFlight = false }
         do {
             let page = try await appState.performAdmin { client, config in
-                try await client.serverSessions(config: config, limit: 30)
+                try await client.serverSessions(config: config, limit: 30, includeChildren: false)
             }
             // 标题员/短语员会话自带可用标题，标题补齐
             // 口径轮不到它们——先无条件补首条消息，
@@ -174,9 +174,9 @@ final class LedgerStore {
             // 让位、不双行
             await refreshTurnItems(appState: appState)
             var combined = mapped
-            let pageSessionIDs = Set(page.sessions.map(\.id))
+            let pageSessionIDs = Set(page.sessions.map { $0.id })
             let bridgedRunIDs = Set(
-                turnItemsByID.values.compactMap(\.runId)
+                turnItemsByID.values.compactMap { $0.runId }
             )
             for turnItem in turnItemsByID.values {
                 let sid = turnItem.sessionId ?? ""

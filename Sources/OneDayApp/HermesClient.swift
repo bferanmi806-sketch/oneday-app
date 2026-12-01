@@ -263,7 +263,7 @@ protocol HermesClientProtocol: Sendable {
     func cronDeliveryTargets(config: ServerConfig) async throws -> [CronDeliveryTarget]
 
     /// GET /api/sessions?limit=
-    func serverSessions(config: ServerConfig, limit: Int) async throws -> SessionsPage
+    func serverSessions(config: ServerConfig, limit: Int, includeChildren: Bool) async throws -> SessionsPage
     /// GET /api/sessions/{id}
     func serverSession(config: ServerConfig, id: String) async throws -> ServerSession
     /// 建会话：公网统一 Dashboard `POST /api/sessions/import`

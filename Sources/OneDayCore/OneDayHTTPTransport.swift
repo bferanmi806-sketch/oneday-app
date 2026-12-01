@@ -269,7 +269,7 @@ public final class ServerStorageScope: Sendable {
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let legacyReportCards = appSupport.appendingPathComponent("ReportCards")
         if fm.fileExists(atPath: legacyReportCards.path) {
-            try? fm.removeItem(atPath: legacyReportCards)
+            try? fm.removeItem(atPath: legacyReportCards.path)
         }
     }
 }

@@ -258,7 +258,7 @@ struct CountingKanbanLearningClient: HermesClientProtocol {
         throw HermesError.unreachable("离线桩")
     }
 
-    func serverSessions(config: ServerConfig, limit: Int) async throws -> SessionsPage {
+    func serverSessions(config: ServerConfig, limit: Int, includeChildren: Bool) async throws -> SessionsPage {
         throw HermesError.unreachable("离线桩")
     }
 

@@ -42,4 +42,10 @@ struct FreshnessGate: Equatable {
         lastLoadedAt = now
         loadedConfigKey = configKey
     }
+
+    /// 主动失效：清空本次配置下的成功载入账，令下次读取强制全量刷新。
+    mutating func invalidate() {
+        lastLoadedAt = nil
+        loadedConfigKey = nil
+    }
 }

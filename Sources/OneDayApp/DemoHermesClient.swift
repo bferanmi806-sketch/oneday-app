@@ -394,7 +394,7 @@ struct DemoHermesClient: HermesClientProtocol {
     /// 数据总口径一致
     private static let sessionWrites = DemoSessionWriteStore()
 
-    func serverSessions(config: ServerConfig, limit: Int) async throws -> SessionsPage {
+    func serverSessions(config: ServerConfig, limit: Int, includeChildren: Bool) async throws -> SessionsPage {
         decode(
             SessionsPage.self,
             demoSessionsJSON(limit: limit, offset: 0, archived: "exclude")

@@ -450,7 +450,7 @@ struct RootView: View {
                     await appState.runLifecycleOrchestrationPass(
                         trigger: "sceneActive",
                         modelContext: modelContext
-                    ) { _ in
+                    ) {
                         await reconcileSessionsAfterConnectIfNeeded()
                     }
                 }
@@ -502,7 +502,7 @@ struct RootView: View {
             await appState.runLifecycleOrchestrationPass(
                 trigger: "coldLaunch",
                 modelContext: modelContext
-            ) { _ in
+            ) {
                 await reconcileSessionsAfterConnectIfNeeded()
             }
             if appState.isDemo {

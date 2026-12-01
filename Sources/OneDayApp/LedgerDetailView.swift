@@ -463,12 +463,14 @@ struct LedgerDetailView: View {
                     config: cfg, limit: 100, includeChildren: true
                 )
             }
-            let children = page.sessions
-                .filter { $0.parentSessionID == mainSessionID }
-                .sorted {
-                    ($0.startedAt ?? .infinity)
-                        < ($1.startedAt ?? .infinity)
-                }
+            let childSessions = page.sessions.filter {
+                $0.parentSessionID == mainSessionID
+            }
+            let children = childSessions.sorted { lhs, rhs in
+                let lhsStart = lhs.startedAt ?? .infinity
+                let rhsStart = rhs.startedAt ?? .infinity
+                return lhsStart < rhsStart
+            }
             var inputs: [(
                 sessionID: String, startedAt: Double?,
                 steps: [ActivityStepRecord]

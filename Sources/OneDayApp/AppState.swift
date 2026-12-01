@@ -2156,15 +2156,15 @@ import SwiftData
 
 extension AppState {
     /// 集中式服务器能力快照与单飞刷新（System 6: CapabilityRegistry）
-    private static var capabilityCacheLock: [String: ServerCapabilities] = [:]
+    private static var capabilityCacheLock: [String: CapabilitiesResponse] = [:]
 
-    func cachedCapabilities(for baseURL: String?) -> ServerCapabilities? {
+    func cachedCapabilities(for baseURL: String?) -> CapabilitiesResponse? {
         guard let baseURL, !baseURL.isEmpty else { return nil }
         return Self.capabilityCacheLock[Self.normalizedServerKey(baseURL)]
     }
 
     @discardableResult
-    func refreshCapabilitiesRegistryIfNeeded(force: Bool = false) async -> ServerCapabilities? {
+    func refreshCapabilitiesRegistryIfNeeded(force: Bool = false) async -> CapabilitiesResponse? {
         guard !isDemo, phase == .connected, let config else { return nil }
         let key = Self.normalizedServerKey(config.baseString)
         if !force, let cached = Self.capabilityCacheLock[key] {
@@ -2190,7 +2190,7 @@ extension AppState {
     func runLifecycleOrchestrationPass(
         trigger: String,
         modelContext: ModelContext,
-        reconcileSessions: ((ModelContext) async -> Void)? = nil
+        reconcileSessions: ( () async -> Void)? = nil
     ) async {
         guard phase == .connected else { return }
         ChatDiagTrace.record("LifecycleCoordinator pass trigger=\(trigger)")
@@ -2198,7 +2198,7 @@ extension AppState {
         _ = await refreshCapabilitiesRegistryIfNeeded()
         await refreshIdentitySurfaces()
         if let reconcileSessions {
-            await reconcileSessions(modelContext)
+            await reconcileSessions()
         }
         await reconcileAllRunsAtAppLevel(context: modelContext)
         await flushTasteSignalOutboxIfNeeded()
