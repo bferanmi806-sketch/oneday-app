@@ -279,7 +279,8 @@ final class LedgerStore {
             sessionId: session.id,
             runId: nil,
             correctedBy: nil,
-            history: []
+            history: [],
+            detailSummary: session.lastActivityDescription
         )
     }
 

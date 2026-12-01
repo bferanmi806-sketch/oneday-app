@@ -466,30 +466,34 @@ struct ChatLiveRunDockView: View {
         } else if let terminal = TerminalExecutionParser.parse(from: card) {
             TerminalExecutionCardView(card: terminal)
         } else {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                if card.result == nil {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Image(systemName: card.resultFailed ? "xmark.circle.fill" : "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(card.resultFailed ? Palette.danger : Palette.success)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(card.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                    if !card.summary.isEmpty {
-                        Text(card.summary)
-                            .font(.caption2)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
+            LiveActivityStepRow(card: card)
+        }
+    }
+
+    /// 直播步一行（活动规格新卡面，与活动页共用
+    /// ActivityStepRowView）：首见时刻由本行 state
+    /// 钉住——events 通道不带步时刻，落定后活动页
+    /// 以 transcript 的真实时刻重建
+    private struct LiveActivityStepRow: View {
+        let card: ToolCard
+        @State private var firstSeenAt = Date()
+
+        var body: some View {
+            ActivityStepRowView(
+                record: ActivityStepFactory.record(
+                    from: card, sessionID: "",
+                    startedAt: firstSeenAt.timeIntervalSince1970
+                ),
+                isLast: true, showsRail: false
+            )
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .background(
+                Palette.pageBG,
+                in: RoundedRectangle(
+                    cornerRadius: 9, style: .continuous
+                )
+            )
         }
     }
 
