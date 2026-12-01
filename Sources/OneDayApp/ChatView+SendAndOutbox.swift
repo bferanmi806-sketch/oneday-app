@@ -2101,6 +2101,22 @@ extension ChatView {
                 Haptics.impact(.light)
             case .clarifyResponded:
                 activeRunClarify = nil
+            case .clientToolRequest(let prompt):
+                // 客户端工具现调：只读自动执行、不等
+                // 点按；状态卡负责让用户看见在读什么。
+                // 同 requestID 重放（重挂回放）不重跑
+                // ——执行器按 requestID 幂等
+                if activeRunClientTool?.requestID != prompt.requestID {
+                    activeRunClientTool = prompt
+                    appState.liveActivityPhrase = "读取本机数据"
+                    if let runID = entry.runID {
+                        executeActiveRunClientTool(
+                            runID: runID, prompt: prompt
+                        )
+                    }
+                }
+            case .clientToolResponded:
+                activeRunClientTool = nil
             case .terminal(let kind, let output):
                 appState.liveActivityPhrase = nil
                 if let id = activeRunApproval?.requestID {
@@ -2108,6 +2124,7 @@ extension ChatView {
                 }
                 activeRunApproval = nil
                 activeRunClarify = nil
+                activeRunClientTool = nil
                 terminalOutputHint = output
                 // §494：终态拍全量发布——对账落定
                 // 前直播行先呈全文（与装配器兜底逐
@@ -2149,6 +2166,7 @@ extension ChatView {
         switch status {
         case .queued: return "排队中"
         case .waitingForApproval: return "等待确认"
+        case .waitingForClientTool: return "读取本机数据"
         case .stopping: return "停止中"
         case .running: return "同步中"
         default: return "处理中"
@@ -2661,6 +2679,22 @@ extension ChatView {
                         appState.clearHubLiveToolApproval(requestID: id)
                     }
                     activeRunApproval = nil
+                }
+                // 客户端工具恢复（照审批兜底同位）：重
+                // 进聊天时 run 若挂在 waiting_for_
+                // client_tool、events 缓冲又没重放
+                // client_tool.request，从 GET run 的
+                // pending_controls 找回挂起请求直接执
+                // 行，不让模型干等到超时。执行器按
+                // requestID 幂等，与事件路双达不双跑
+                if value.status == .waitingForClientTool,
+                   let prompt = value.clientToolPrompt,
+                   activeRunClientTool?.requestID != prompt.requestID {
+                    activeRunClientTool = prompt
+                    appState.liveActivityPhrase = "读取本机数据"
+                    executeActiveRunClientTool(
+                        runID: runID, prompt: prompt
+                    )
                 }
                 // 大厂口径：状态口先喂快照（有 output 立刻出字）
                 applyActiveRunStatusSnapshot(value)
@@ -3768,6 +3802,55 @@ extension ChatView {
                 activeRunClarify = prompt
                 ChatDiagTrace.record("run_clarify_failed: \(error.localizedDescription)")
                 showNotice(L10n.string("答复发送失败，请重试"), tier: .brief)
+            }
+        }
+    }
+
+    /// 执行挂起中的客户端工具请求并经答复门回结果
+    /// （POST /v1/runs/{id}/client-tool）：本地执行
+    /// 在 ClientToolExecutor（权限单一真源＋共用取
+    /// 数层＋去重），本口只管投递——结果只进 tool
+    /// result，绝不拼正文/走发送通道（设计稿 §3.4
+    /// 红线）。答复失败不重跑执行：服务端挂起会自
+    /// 行超时收尾，迟到答复命中 already_resolved
+    /// 由服务端静默处理
+    func executeActiveRunClientTool(
+        runID: String, prompt: RunClientToolPrompt
+    ) {
+        guard let config = appState.config,
+              let apiKey = appState.apiKey else { return }
+        Task {
+            let outcome = await clientToolExecutor.execute(
+                prompt: prompt, runID: runID,
+                sessionController: appState.deviceSession
+            )
+            do {
+                switch outcome {
+                case .result(let object):
+                    try await appState.client.respondRunClientTool(
+                        config: config, apiKey: apiKey,
+                        runID: runID,
+                        requestID: prompt.requestID,
+                        executionGeneration: prompt.executionGeneration,
+                        result: object, error: nil
+                    )
+                case .error(let code):
+                    try await appState.client.respondRunClientTool(
+                        config: config, apiKey: apiKey,
+                        runID: runID,
+                        requestID: prompt.requestID,
+                        executionGeneration: prompt.executionGeneration,
+                        result: nil, error: code
+                    )
+                }
+            } catch {
+                ChatDiagTrace.record(
+                    "run_client_tool_respond_failed: "
+                        + error.localizedDescription
+                )
+            }
+            if activeRunClientTool?.requestID == prompt.requestID {
+                activeRunClientTool = nil
             }
         }
     }

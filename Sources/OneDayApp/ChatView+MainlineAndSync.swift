@@ -1618,11 +1618,39 @@ extension ChatView {
         if !appState.isDemo {
             ClientDeviceContextInjector.warmLocationCacheIfAuthorized()
         }
-        if !appState.isDemo, ClientDeviceContextInjector.needsEnrichment(for: text) {
+        // 客户端工具分流（2026-12-02 用户亲定「客
+        // 户端优先调用，没有则注入」）：本轮想要的
+        // 类目里、被该服务器 accepted 的只走现调
+        // （模型运行中经 client_tool 来取），注入整
+        // 体跳过对应类目——不双发、不附带；未
+        // accepted（含能力未知/原装不支持）才走注
+        // 入回落。判定材料＝能力缓存的实测回执账
+        // （ClientToolCapabilityStore），未知按空集
+        // ＝全量注入，与原装行为逐字一致
+        let clientToolRouting: ClientToolRouting = {
+            let intent = ClientDeviceContextInjector.detectIntent(
+                in: text
+            )
+            var wanted: Set<DeviceSourceID> = []
+            if intent.location { wanted.insert(.location) }
+            if intent.calendar { wanted.insert(.calendar) }
+            if intent.reminders { wanted.insert(.reminders) }
+            let accepted = appState.isDemo
+                ? Set<String>()
+                : ClientToolCapabilityStore.shared.acceptedTools(
+                    serverKey: appState.config?.baseString
+                ) ?? []
+            return ClientToolRouting.decide(
+                wanted: wanted, acceptedTools: accepted
+            )
+        }()
+        let injectionExclusions = clientToolRouting.callOnlySources
+        if !appState.isDemo, ClientDeviceContextInjector.needsEnrichment(for: text, excluding: injectionExclusions) {
             Task { @MainActor in
                 let outcome = await ClientDeviceContextInjector.enrichOutgoingText(
                     baseOutgoingText,
-                    sessionController: appState.deviceSession
+                    sessionController: appState.deviceSession,
+                    excluding: injectionExclusions
                 )
                 if let hint = outcome.deniedPermissionHint {
                     showNotice(hint, tier: .brief)

@@ -124,6 +124,17 @@ protocol HermesClientProtocol: Sendable {
         config: ServerConfig, apiKey: String, runID: String,
         requestID: String, answer: String, executionGeneration: Int?
     ) async throws
+    /// POST /v1/runs/{id}/client-tool：回客户端工具
+    /// 请求的结果（客户端工具协议，设计稿 §1.2）——
+    /// body 键集合严格等于 {request_id, execution_
+    /// generation, result} 或 {request_id, execution_
+    /// generation, error}，二者恰带其一。结果只进
+    /// tool result，不走发送通道
+    func respondRunClientTool(
+        config: ServerConfig, apiKey: String, runID: String,
+        requestID: String, executionGeneration: Int?,
+        result: [String: JSONValue]?, error: String?
+    ) async throws
     /// 分支克隆：Dashboard 读消息 + import 新会话（cookie）。
     /// 不走网关 `POST …/fork`（公网常 404）。
     func forkServerSession(
@@ -1106,6 +1117,14 @@ extension HermesClientProtocol {
         throw HermesError.unexpectedStatus(endpoint: L10n.string("运行澄清接口"), status: 501)
     }
 
+    func respondRunClientTool(
+        config: ServerConfig, apiKey: String, runID: String,
+        requestID: String, executionGeneration: Int?,
+        result: [String: JSONValue]?, error: String?
+    ) async throws {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("客户端工具答复接口"), status: 501)
+    }
+
     func forkServerSession(
         config: ServerConfig, apiKey: String, id: String, title: String?
     ) async throws -> ServerSession {
@@ -1711,7 +1730,14 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             throw HermesError.healthCheckFailed(status: http.statusCode)
         }
         do {
-            return try decoder.decode(HealthResponse.self, from: data)
+            let health = try decoder.decode(HealthResponse.self, from: data)
+            // 客户端工具能力缓存的版本信标：服务器
+            // 换版后旧 accepted 结论作废（设计稿
+            // §3.1），下一轮回执重新落账
+            ClientToolCapabilityStore.shared.noteServerVersion(
+                health.version, serverKey: config.baseString
+            )
+            return health
         } catch {
             throw HermesError.decodingFailed(endpoint: L10n.string("健康检查"))
         }
@@ -2077,6 +2103,14 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             // id 回原 run；旧服务端忽略未知字段、行为不
             // 变，无能力探测开关
             "client_message_id": idempotencyKey,
+            // 客户端工具协议声明（2026-12-02 试点，
+            // 设计稿 §1.3）：只传工具名、不传 schema；
+            // 原装服务端忽略未知字段、行为不变，增
+            // 强版回 202 带 client_tools.accepted 子
+            // 集——回执落能力缓存（下方 decode 后），
+            // 发送链据此分流（accepted 的类目只走现
+            // 调、未 accepted 才注入）
+            "client_tools": ClientToolDeclaration.payload,
         ]
         // 带外指令（2026-12-02）：非空才带——旧服务
         // 端忽略未知字段、行为不变；新服务端作
@@ -2159,6 +2193,13 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             let decoded = try decoder.decode(
                 RunSubmitResponse.self, from: data
             )
+            // 客户端工具能力落账：回执带 accepted＝
+            // 支持（含空集），字段缺席（nil）＝不支
+            // 持——分流判定只认这本实测账，不猜
+            ClientToolCapabilityStore.shared.recordSubmitReceipt(
+                serverKey: config.baseString,
+                accepted: decoded.clientToolsAccepted
+            )
             ChatDiagTrace.record(
                 "发送成功 HTTP \(http.statusCode) run_id=\(decoded.runID) "
                     + "status=\(decoded.statusRaw)"
@@ -2224,7 +2265,8 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
                     approvalCommand: recovered.command,
                     approvalDescription: recovered.description,
                     approvalChoices: recovered.choices,
-                    approvalExecutionGeneration: recovered.executionGeneration
+                    approvalExecutionGeneration: recovered.executionGeneration,
+                    pendingControls: decoded.pendingControls
                 )
             }
             return decoded
@@ -2529,6 +2571,58 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
             }
             throw HermesError.fromHTTPResponse(
                 endpoint: L10n.string("运行澄清接口"),
+                status: http.statusCode,
+                data: data,
+                retryAfterSeconds: Self.retryAfterSeconds(from: http)
+            )
+        }
+    }
+
+    func respondRunClientTool(
+        config: ServerConfig, apiKey: String, runID: String,
+        requestID: String, executionGeneration: Int?,
+        result: [String: JSONValue]?, error: String?
+    ) async throws {
+        // authority 路径的严格形状（设计稿 §1.2）：
+        // body 键集合恰为 {request_id, execution_
+        // generation, result|error}——result 与
+        // error 恰带其一，不许多带、不少带
+        var payload: [String: Any] = [
+            "request_id": requestID,
+            "execution_generation": executionGeneration ?? NSNull(),
+        ]
+        if let result {
+            // JSONValue 对象 → 基础 JSON 对象（往返
+            // 一次序列化，保证线上形状与执行器产物
+            // 逐字一致、不夹 Swift 侧类型）
+            let encoded = try JSONEncoder().encode(
+                JSONValue.object(result)
+            )
+            guard let object = try JSONSerialization.jsonObject(
+                with: encoded
+            ) as? [String: Any] else {
+                throw HermesError.decodingFailed(
+                    endpoint: L10n.string("客户端工具答复接口")
+                )
+            }
+            payload["result"] = object
+        } else {
+            payload["error"] = error
+                ?? ClientToolErrorCode.executionFailed
+        }
+        var request = URLRequest(url: config.endpoint("/v1/runs/\(runID)/client-tool"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, http) = try await dataRequest(request)
+        guard (200...299).contains(http.statusCode) else {
+            if http.statusCode == 401 || http.statusCode == 403 {
+                throw HermesError.apiKeyRejected
+            }
+            throw HermesError.fromHTTPResponse(
+                endpoint: L10n.string("客户端工具答复接口"),
                 status: http.statusCode,
                 data: data,
                 retryAfterSeconds: Self.retryAfterSeconds(from: http)

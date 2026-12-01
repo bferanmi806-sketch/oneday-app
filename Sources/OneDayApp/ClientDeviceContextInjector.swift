@@ -1,4 +1,3 @@
-import CoreLocation
 import Foundation
 import OneDayCore
 
@@ -7,19 +6,13 @@ import OneDayCore
 ///    彻底消灭「连接器开关归死桥、聊天注入绕开关」的双账割裂。
 /// 2. Just-In-Time（用到才问，启动绝不弹窗）：聊天命中位置 / 日历 / 提醒意图且系统权限为
 ///    `.notDetermined` 时，直接在当前发送链路拉起系统授权窗；用户点允许后自动打开对应真源开关并立刻附带上下文。
-/// 3. 0ms 瞬取缓存：15 分钟位置缓存 + `CLLocationManager.location` 系统上次坐标兜底 + 后台静默刷新，
-///    坐标与地理编码解耦，绝不因冷启动超时静默吞掉坐标。
+/// 3. 取数走共用层 ClientDeviceDataProvider（与客户端工具执行器同一份实现与
+///    上限）：本类只管意图判定、权限门与文本组装，不再自备取数机理。
+/// 4. 分流（客户端工具协议，2026-12-02 用户亲定「优先调用、没有则注入」）：
+///    被服务端 accepted 的类目由发送链经 excluding 排除出注入——只走现调、
+///    不双发；未 accepted 的类目才落到这里注入。
 @MainActor
 enum ClientDeviceContextInjector {
-
-    private struct CachedLocation {
-        let label: String
-        let fetchedAt: Date
-    }
-
-    private static var cachedLocation: CachedLocation?
-    private static let locationCacheTTL: TimeInterval = 900 // 15 分钟缓存
-    private static var warmUpInFlight = false
 
     private static let locationKeywords: [String] = [
         "我在哪", "在哪儿", "在哪里", "在哪个", "哪座城市", "哪个城市", "城市", "位置", "坐标",
@@ -89,6 +82,7 @@ enum ClientDeviceContextInjector {
     }
 
     /// 供「定位详情页」或前台预热回写已解析的真实位置，切回聊天后 0ms 瞬用
+    /// （缓存本体在共用取数层，本口只转发）
     static func recordResolvedLocation(
         placeName: String?,
         address: String?,
@@ -96,38 +90,44 @@ enum ClientDeviceContextInjector {
         longitude: Double?,
         at date: Date = Date()
     ) {
-        var parts: [String] = []
-        if let address, !address.isEmpty {
-            parts.append(address)
-        } else if let placeName, !placeName.isEmpty {
-            parts.append(placeName)
-        }
-        if let latitude, let longitude {
-            parts.append(String(format: "%.4f, %.4f", latitude, longitude))
-        }
-        guard !parts.isEmpty else { return }
-        cachedLocation = CachedLocation(label: parts.joined(separator: " | "), fetchedAt: date)
+        ClientDeviceDataProvider.recordResolvedLocation(
+            placeName: placeName, address: address,
+            latitude: latitude, longitude: longitude, at: date
+        )
     }
 
     /// 静默预热位置缓存（仅当单一真源已放行时触发，绝不在未授权时弹窗）
     static func warmLocationCacheIfAuthorized() {
         guard isAllowedBySingleTruth(.location) else { return }
-        let now = Date()
-        if let cached = cachedLocation, now.timeIntervalSince(cached.fetchedAt) < locationCacheTTL {
-            return
-        }
-        guard !warmUpInFlight else { return }
-        warmUpInFlight = true
-        Task { @MainActor in
-            defer { warmUpInFlight = false }
-            if let fetched = await fetchBoundedLocation(timeoutMs: 4500), !fetched.isEmpty {
-                cachedLocation = CachedLocation(label: fetched, fetchedAt: Date())
-            }
-        }
+        ClientDeviceDataProvider.warmLocationCache()
     }
 
     static var latestCachedLocationSummary: String? {
-        cachedLocation?.label
+        ClientDeviceDataProvider.latestCachedLocationLabel
+    }
+
+    /// 按需索权共用口（注入器与客户端工具执行器同
+    /// 一条 JIT 纪律）：系统权限未决定时才发那一次
+    /// 请求，获准后同步打开单一真源开关；已决定
+    /// （含已拒绝/受限）绝不重走异步请求、只回读
+    /// 现状态。返回索权后的系统状态
+    static func requestAccessIfUndetermined(
+        for source: DeviceSourceID,
+        sessionController: DeviceSessionController? = nil
+    ) async -> DevicePermissionState {
+        var state = systemState(for: source)
+        guard state == .notDetermined else { return state }
+        if let sessionController {
+            await sessionController.requestAccess(for: source)
+        } else {
+            await requestDirectSystemAccess(for: source)
+        }
+        state = systemState(for: source)
+        if state.isUsable {
+            DevicePreferences.setAgentCallEnabled(source, true)
+            sessionController?.setAgentCallEnabled(source, true)
+        }
+        return state
     }
 
     static func detectIntent(in text: String) -> Intent {
@@ -142,8 +142,12 @@ enum ClientDeviceContextInjector {
         )
     }
 
-    /// 快速判定本次发送是否需要走异步链路（包括：已授权读取 OR 首次按需 JIT 弹窗索权）
-    static func needsEnrichment(for text: String) -> Bool {
+    /// 快速判定本次发送是否需要走异步链路（包括：已授权读取 OR 首次按需 JIT 弹窗索权）。
+    /// excluding＝本轮已被服务端 accepted 的类目（走现调、不注入）：判定与组装
+    /// 同步排除，不许 accepted 后仍附带注入（优先调用口径）
+    static func needsEnrichment(
+        for text: String, excluding: Set<DeviceSourceID> = []
+    ) -> Bool {
         let intent = detectIntent(in: text)
         guard intent.any else { return false }
         let candidates: [(Bool, DeviceSourceID)] = [
@@ -151,7 +155,8 @@ enum ClientDeviceContextInjector {
             (intent.calendar, .calendar),
             (intent.reminders, .reminders),
         ]
-        for (wanted, source) in candidates where wanted {
+        for (wanted, source) in candidates
+        where wanted && !excluding.contains(source) {
             let state = systemState(for: source)
             if state == .notDetermined { return true } // JIT 按需索权
             if isAllowedBySingleTruth(source) { return true }
@@ -167,7 +172,8 @@ enum ClientDeviceContextInjector {
     static func enrichOutgoingText(
         _ rawText: String,
         sessionController: DeviceSessionController? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        excluding: Set<DeviceSourceID> = []
     ) async -> EnrichmentOutcome {
         let intent = detectIntent(in: rawText)
         guard intent.any else {
@@ -179,27 +185,18 @@ enum ClientDeviceContextInjector {
 
         // 1. Just-In-Time 按需申请：仅当系统权限为 .notDetermined 时主动弹系统框，
         // 用户允许后自动同步打开统一真源开关（DevicePreferences + DeviceSessionController），一次到位。
+        // 已被 accepted 的类目（excluding）不索权、不组装——本轮只走现调。
         let requestedSources: [DeviceSourceID] = [
             intent.location ? .location : nil,
             intent.calendar ? .calendar : nil,
             intent.reminders ? .reminders : nil,
-        ].compactMap { $0 }
+        ].compactMap { $0 }.filter { !excluding.contains($0) }
 
         var deniedNames: [String] = []
         for source in requestedSources {
-            var state = systemState(for: source)
-            if state == .notDetermined {
-                if let sessionController {
-                    await sessionController.requestAccess(for: source)
-                } else {
-                    await requestDirectSystemAccess(for: source)
-                }
-                state = systemState(for: source)
-                if state.isUsable {
-                    DevicePreferences.setAgentCallEnabled(source, true)
-                    sessionController?.setAgentCallEnabled(source, true)
-                }
-            }
+            let state = await requestAccessIfUndetermined(
+                for: source, sessionController: sessionController
+            )
             if state == .denied || state == .restricted {
                 deniedNames.append(DeviceSourceDirectory.descriptor(source).name)
             }
@@ -218,26 +215,29 @@ enum ClientDeviceContextInjector {
         let tz = TimeZone.current.abbreviation() ?? TimeZone.current.identifier
         lines.append("当前时间：\(fmt.string(from: now))（\(tz)）")
 
-        // 3. 位置（严格过单一真源）
-        if intent.location && isAllowedBySingleTruth(.location) {
-            if let loc = await resolveLocation(now: now) {
-                lines.append("当前位置：\(loc)")
+        // 3. 位置（严格过单一真源；取数走共用层）
+        if intent.location && !excluding.contains(.location)
+            && isAllowedBySingleTruth(.location) {
+            if let loc = await ClientDeviceDataProvider.locationData(
+                now: now
+            ) {
+                lines.append("当前位置：\(loc.label)")
             }
         }
 
-        // 4. 日历（严格过单一真源）
-        if intent.calendar && isAllowedBySingleTruth(.calendar) {
-            let cal = Calendar.current
-            let start = cal.startOfDay(for: now)
-            let end = cal.date(byAdding: .day, value: 4, to: start) ?? now
-            let events = EventKitEngine().events(from: start, to: end)
+        // 4. 日历（严格过单一真源；上限与现调同口径：今起 4 天/8 条）
+        if intent.calendar && !excluding.contains(.calendar)
+            && isAllowedBySingleTruth(.calendar) {
+            let events = ClientDeviceDataProvider.calendarEvents(
+                daysAhead: 4, limit: 8, now: now
+            )
             if events.isEmpty {
                 lines.append("近期日历（今起 4 天）：暂无已排定日程")
             } else {
                 let evFmt = DateFormatter()
                 evFmt.locale = Locale(identifier: "zh_CN")
                 evFmt.dateFormat = "M月d日 HH:mm"
-                let items = events.prefix(8).map { ev -> String in
+                let items = events.map { ev -> String in
                     let timeStr = ev.isAllDay ? "全天" : evFmt.string(from: ev.start)
                     if let place = ev.location, !place.isEmpty {
                         return "- \(timeStr) \(ev.title)（\(place)）"
@@ -248,16 +248,16 @@ enum ClientDeviceContextInjector {
             }
         }
 
-        // 5. 提醒事项（严格过单一真源）
-        if intent.reminders && isAllowedBySingleTruth(.reminders) {
-            let items = await EventKitEngine().reminderItems()
-            let incomplete = items.filter { !$0.isCompleted }.sorted {
-                ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture)
-            }
+        // 5. 提醒事项（严格过单一真源；上限与现调同口径：未完成 8 条）
+        if intent.reminders && !excluding.contains(.reminders)
+            && isAllowedBySingleTruth(.reminders) {
+            let incomplete = await ClientDeviceDataProvider.reminders(
+                includeCompleted: false, limit: 8
+            )
             if incomplete.isEmpty {
                 lines.append("未完成待办提醒：暂无")
             } else {
-                let list = incomplete.prefix(8).map { item -> String in
+                let list = incomplete.map { item -> String in
                     item.isOverdue ? "- [已过期] \(item.title)" : "- \(item.title)"
                 }
                 lines.append("未完成待办提醒：\n" + list.joined(separator: "\n"))
@@ -295,106 +295,8 @@ enum ClientDeviceContextInjector {
         }
     }
 
-    private static func resolveLocation(now: Date) async -> String? {
-        if let cached = cachedLocation,
-           now.timeIntervalSince(cached.fetchedAt) < locationCacheTTL {
-            return cached.label
-        }
-        let lastKnown = CLLocationManager().location
-        if let lastKnown, now.timeIntervalSince(lastKnown.timestamp) < 3600 {
-            let quickLabel = await formatLocationWithBoundedGeocode(lastKnown, geocodeTimeoutMs: 1200)
-            cachedLocation = CachedLocation(label: quickLabel, fetchedAt: now)
-            warmLocationCacheIfAuthorized()
-            return quickLabel
-        }
-        let fetched = await fetchBoundedLocation(timeoutMs: 4000)
-        if let fetched, !fetched.isEmpty {
-            cachedLocation = CachedLocation(label: fetched, fetchedAt: now)
-            return fetched
-        }
-        if let lastKnown {
-            let fallbackLabel = await formatLocationWithBoundedGeocode(lastKnown, geocodeTimeoutMs: 1000)
-            cachedLocation = CachedLocation(label: fallbackLabel, fetchedAt: now)
-            return fallbackLabel
-        }
-        return cachedLocation?.label
-    }
-
-    private static func formatLocationWithBoundedGeocode(
-        _ location: CLLocation,
-        geocodeTimeoutMs: Int
-    ) async -> String {
-        let lat = location.coordinate.latitude
-        let lon = location.coordinate.longitude
-        // 坐标带精度（大厂上下文口径：lat/lng 之外给
-        // accuracy，模型才知道这点可信到什么粒度）
-        let coordText = location.horizontalAccuracy >= 0
-            ? String(
-                format: "%.4f, %.4f（精度约 %.0f 米）",
-                lat, lon, location.horizontalAccuracy
-            )
-            : String(format: "%.4f, %.4f", lat, lon)
-
-        let place: String? = await withTaskGroup(of: String?.self) { group in
-            group.addTask {
-                let geocoder = CLGeocoder()
-                guard let marks = try? await geocoder.reverseGeocodeLocation(location),
-                      let mark = marks.first else { return nil }
-                let addr = [
-                    mark.administrativeArea, mark.locality,
-                    mark.subLocality, mark.thoroughfare, mark.subThoroughfare,
-                ]
-                .compactMap { $0 }
-                .filter { !$0.isEmpty }
-                .joined()
-                if !addr.isEmpty { return addr }
-                if let name = mark.name, !name.isEmpty { return name }
-                return nil
-            }
-            group.addTask {
-                try? await Task.sleep(for: .milliseconds(geocodeTimeoutMs))
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-
-        if let place, !place.isEmpty {
-            return "\(place) | \(coordText)"
-        }
-        return coordText
-    }
-
-    private static func fetchBoundedLocation(timeoutMs: Int) async -> String? {
-        await withTaskGroup(of: String?.self) { group in
-            group.addTask {
-                let engine = LocationEngine()
-                guard let result = try? await engine.currentResult(
-                    LocationCurrentArgs()
-                ),
-                case .object(let dict) = result else {
-                    return nil
-                }
-                var parts: [String] = []
-                if let address = dict["address"]?.stringValue, !address.isEmpty {
-                    parts.append(address)
-                } else if let place = dict["placeName"]?.stringValue, !place.isEmpty {
-                    parts.append(place)
-                }
-                if let lat = dict["latitude"]?.numberValue,
-                   let lon = dict["longitude"]?.numberValue {
-                    parts.append(String(format: "%.4f, %.4f", lat, lon))
-                }
-                return parts.isEmpty ? nil : parts.joined(separator: " | ")
-            }
-            group.addTask {
-                try? await Task.sleep(for: .milliseconds(timeoutMs))
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-    }
+    // 定位取数（缓存/上次坐标/现读三级）已整段迁
+    // 入 ClientDeviceDataProvider（与执行器共用），
+    // 本类经 provider.locationData 取标签，不再自
+    // 备机理——见 provider 文件头注
 }
