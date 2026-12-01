@@ -31,6 +31,15 @@ public struct VaultInlinePayload: Codable, Equatable, Sendable {
 /// 1. 纯原生自包含 JSON 标记：`[[vreq:{"service":"GitHub","domain":"github.com","fields":["username","password"]}]]`
 ///    无需任何伴生服务端接口，App 直接解析 JSON 弹出「安全存储」密码卡并直写原生 `PUT /api/env`；
 /// 2. 兼容旧版请求号：`[[vreq:vreq_<24 位 URL-safe>]]` 或服务简写 `[[vreq:SERVICE_NAME]]`。
+///
+/// 可见漏出修复（2026-12-02，审计 L5）改判：形
+/// 似标记但非法的残段（坏号/坏 JSON/半截），旧
+/// 口径按原文保留——用户直接看到 `[[vreq:…` 原
+/// 文。改判为整段摘除、不露原文。「形似」判定
+/// 从严：残段须是机器形态（原串无空白，或以
+/// `{` 起头的 JSON 载荷形），带空白的人话提及
+/// 不是残段、按正文保留；代码围栏内一律字面
+/// 保留（同旧口径）。
 public enum VaultRequestMarker {
     private static let prefix = "[[vreq:"
     private static let suffix = "]]"
@@ -72,6 +81,7 @@ public enum VaultRequestMarker {
         var ids: [String] = []
         var seen: Set<String> = []
         var inFence = false
+        var changed = false
         for line in text.components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
@@ -83,12 +93,23 @@ public enum VaultRequestMarker {
                 if seen.insert(id).inserted {
                     ids.append(id)
                 }
+                changed = true
+                continue
+            }
+            if !inFence, isMarkerAttemptLine(trimmed) {
+                // 整行是形似标记但非法：整行摘除
+                // （审计 L5 改判）
+                changed = true
                 continue
             }
             if !inFence, line.contains(prefix) {
-                let (cleaned, inlineIDs) = extractInlineMarkers(in: line)
+                let (cleaned, inlineIDs, removedDebris) =
+                    extractInlineMarkers(in: line)
                 for id in inlineIDs where seen.insert(id).inserted {
                     ids.append(id)
+                }
+                if !inlineIDs.isEmpty || removedDebris {
+                    changed = true
                 }
                 if !cleaned.isEmpty {
                     kept.append(cleaned)
@@ -97,7 +118,7 @@ public enum VaultRequestMarker {
             }
             kept.append(line)
         }
-        guard !ids.isEmpty else {
+        guard changed else {
             return VaultRequestMarkerSplit(text: text, requestIDs: [])
         }
         return VaultRequestMarkerSplit(
@@ -106,20 +127,60 @@ public enum VaultRequestMarker {
         )
     }
 
+    /// 整行（已修剪）是否形似标记：以标记前缀起
+    /// 头、其后是机器形态残段（见 isMarkerDebris）
+    private static func isMarkerAttemptLine(
+        _ trimmedLine: String
+    ) -> Bool {
+        guard trimmedLine.hasPrefix(prefix) else { return false }
+        return isMarkerDebris(
+            String(trimmedLine.dropFirst(prefix.count))
+        )
+    }
+
+    /// 形似标记残段的判定：协议号/载荷是机器形态
+    /// ——原串无空白的串，或以 `{` 起头的 JSON 载
+    /// 荷形（JSON 内部可含空白）；带空白的人话提
+    /// 及不是残段、按正文保留（不误伤正文）
+    private static func isMarkerDebris(_ candidate: String) -> Bool {
+        if candidate.trimmingCharacters(in: .whitespaces)
+            .hasPrefix("{") {
+            return true
+        }
+        return !candidate.isEmpty
+            && !candidate.contains(where: { $0.isWhitespace })
+    }
+
+    /// 提取行内嵌入的 `[[vreq:...]]` 标记，并返回摘除标记后的文本；
+    /// 形似但非法的残段（坏号/坏 JSON/半截）一并摘除（审计 L5 改判，removedDebris 标记）
     private static func extractInlineMarkers(
         in line: String
-    ) -> (String, [String]) {
+    ) -> (String, [String], Bool) {
         var result = ""
         var ids: [String] = []
+        var removedDebris = false
         var cursor = line.startIndex
         while cursor < line.endIndex {
             guard let start = line.range(
                 of: prefix, range: cursor..<line.endIndex
-            ),
-            let end = line.range(
-                of: suffix, range: start.upperBound..<line.endIndex
             ) else {
                 result.append(contentsOf: line[cursor...])
+                break
+            }
+            guard let end = line.range(
+                of: suffix, range: start.upperBound..<line.endIndex
+            ) else {
+                // 无收尾：半截标记——残段形似才摘到
+                // 行尾，人话提及按正文保留
+                let rest = String(line[start.upperBound...])
+                if isMarkerDebris(rest) {
+                    result.append(
+                        contentsOf: line[cursor..<start.lowerBound]
+                    )
+                    removedDebris = true
+                } else {
+                    result.append(contentsOf: line[cursor...])
+                }
                 break
             }
             let candidate = String(line[start.upperBound..<end.lowerBound])
@@ -127,13 +188,17 @@ public enum VaultRequestMarker {
                 result.append(contentsOf: line[cursor..<start.lowerBound])
                 ids.append(candidate)
                 cursor = end.upperBound
+            } else if isMarkerDebris(candidate) {
+                result.append(contentsOf: line[cursor..<start.lowerBound])
+                removedDebris = true
+                cursor = end.upperBound
             } else {
                 result.append(contentsOf: line[cursor..<start.upperBound])
                 cursor = start.upperBound
             }
         }
         let cleaned = result.trimmingCharacters(in: .whitespaces)
-        return (cleaned, ids)
+        return (cleaned, ids, removedDebris)
     }
 
     private static func markerID(in trimmedLine: String) -> String? {
