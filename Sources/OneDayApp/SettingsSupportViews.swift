@@ -143,9 +143,12 @@ private func supportHeader(_ title: String) -> some View {
 /// 大厂级「帮助与反馈」页：顶部原生反馈主入口 + 我的反馈记录回执 +
 /// 可折叠常见问题手风琴 + 一键自助诊断入口 + 社区与版本更新说明
 struct HelpView: View {
+    @Environment(AppState.self) private var appState
     @State private var expandedFAQIDs: Set<String> = []
     @State private var feedbackHistory: [FeedbackHistoryEntry] = []
     @State private var faqQuery = ""
+    /// 正在重发的留底条目 id（防重复点＋行内进度）
+    @State private var resendingEntryIDs: Set<String> = []
 
     private struct FAQItem: Identifiable {
         let id: String
@@ -287,6 +290,17 @@ struct HelpView: View {
         FeedbackHistoryStore.save(acknowledged)
     }
 
+    /// 未确认送达条目的同 id 重发（2026-12-02 幂等）：
+    /// 流转全在 FeedbackService（留底已由其 upsert 更
+    /// 新），这里只回读留底刷新列表——重发确认后该行
+    /// 换真工单号，仍未确认则保留重发钮
+    private func resendFeedback(_ item: FeedbackHistoryEntry) async {
+        resendingEntryIDs.insert(item.id)
+        _ = await FeedbackService.resend(entry: item, appState: appState)
+        resendingEntryIDs.remove(item.id)
+        feedbackHistory = FeedbackHistoryStore.load()
+    }
+
     private func statusBadgeColor(
         _ status: FeedbackTicketStatus
     ) -> Color {
@@ -356,12 +370,28 @@ struct HelpView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Palette.fillTertiary, in: Capsule())
-                            Text(item.lastStatus.displayName)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(statusBadgeColor(item.lastStatus))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Palette.fillTertiary, in: Capsule())
+                            if item.deliveryState == .confirmed {
+                                Text(item.lastStatus.displayName)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(statusBadgeColor(item.lastStatus))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Palette.fillTertiary, in: Capsule())
+                            } else {
+                                // 未确认送达/确认中：送达状态
+                                // 优先于工单状态（工单号还是
+                                // 占位、状态无从谈起）
+                                Text(item.deliveryState.displayName)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(
+                                        item.deliveryState == .unconfirmed
+                                            ? Palette.danger
+                                            : Palette.inkSecondary
+                                    )
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Palette.fillTertiary, in: Capsule())
+                            }
                             Spacer(minLength: 0)
                             Text(item.submittedAt, style: .relative)
                                 .font(.caption2)
@@ -371,6 +401,28 @@ struct HelpView: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(2)
+                        if item.canResend {
+                            HStack(spacing: 8) {
+                                Button {
+                                    Task { await resendFeedback(item) }
+                                } label: {
+                                    if resendingEntryIDs.contains(item.id) {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    } else {
+                                        Text("一键重发")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(resendingEntryIDs.contains(item.id))
+                                Text("用原提交编号重发，不会重复建单")
+                                    .font(.caption2)
+                                    .foregroundStyle(Palette.inkMuted)
+                            }
+                            .padding(.top, 2)
+                        }
                     }
                 }
                 .padding(.vertical, 6)

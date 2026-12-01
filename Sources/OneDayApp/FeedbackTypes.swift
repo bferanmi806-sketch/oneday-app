@@ -135,12 +135,20 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
     /// `diagnostic_files`（蛇形，与其余沿用驼峰的旧键
     /// 并存——旧键是服务端既有解析口径，不许顺手改名）
     let diagnosticFiles: [FeedbackDiagnosticFile]
+    /// 客户端提交 id（2026-12-02 幂等）：提交前本机
+    /// 生成的 UUID，Worker 以它建幂等键——同 id 重发
+    /// 只回原工单号、不重复建单；超时后按它查服务端
+    /// 状态对账。契约键名 `client_submission_id`（蛇形，
+    /// 与 diagnostic_files 同例）。旧端点忽略未知字段，
+    /// 不带 id 时（nil）编码直接省略、行为与旧版一致
+    let clientSubmissionID: String?
     let clientPlatform: String
     let submittedAt: String
 
     private enum CodingKeys: String, CodingKey {
         case category, message, contact, diagnostics, screenshots
         case diagnosticFiles = "diagnostic_files"
+        case clientSubmissionID = "client_submission_id"
         case clientPlatform, submittedAt
     }
 
@@ -151,6 +159,7 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
         diagnostics: FeedbackDiagnosticSnapshot?,
         screenshots: [FeedbackImageAttachment],
         diagnosticFiles: [FeedbackDiagnosticFile] = [],
+        clientSubmissionID: String? = nil,
         clientPlatform: String = "iOS",
         submittedAt: String
     ) {
@@ -160,6 +169,7 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
         self.diagnostics = diagnostics
         self.screenshots = screenshots
         self.diagnosticFiles = diagnosticFiles
+        self.clientSubmissionID = clientSubmissionID
         self.clientPlatform = clientPlatform
         self.submittedAt = submittedAt
     }
@@ -167,7 +177,32 @@ struct FeedbackSubmissionPayload: Codable, Sendable {
 
 enum FeedbackSubmissionResult: Sendable, Equatable {
     case submitted(ticketID: String)
+    /// 已发出但未能确认服务端是否收到（超时/断网且
+    /// 按客户端提交 id 对账也无结果）：留底保留为
+    /// 「未确认送达」，可同 id 重发、不会双单——不许
+    /// 与「明确被拒」混作 fallback 报死
+    case unconfirmed(clientSubmissionID: String)
     case fallbackRequired(reason: String)
+}
+
+/// 反馈留底的送达状态（2026-12-02 幂等）：留底在
+/// 发送前先落一条 pending；服务端确认（回执带工单
+/// 号，或按客户端提交 id 查到已收）转 confirmed；
+/// 发出后对账无果落 unconfirmed（未确认送达，保留
+/// 同 id 重发）。旧版留底只在成功时写、出生即
+/// confirmed，解码兜底同此
+enum FeedbackDeliveryState: String, Codable, Sendable, Equatable, CaseIterable {
+    case pending
+    case confirmed
+    case unconfirmed
+
+    var displayName: String {
+        switch self {
+        case .pending: return "确认中"
+        case .confirmed: return "已送达"
+        case .unconfirmed: return "未确认送达"
+        }
+    }
 }
 
 enum FeedbackEndpointConfig {
@@ -234,7 +269,10 @@ enum FeedbackTicketStatus: String, Codable, Sendable, Equatable, CaseIterable {
 
 struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
     let id: String
-    let ticketID: String
+    /// 服务端工单号；确认前为本机占位号（fallback 形
+    /// 式），确认时换成真号——故为 var，且条目身份
+    /// 不靠它（新条目 id＝客户端提交 id，跨确认稳定）
+    var ticketID: String
     let category: FeedbackCategory
     let excerpt: String
     let includedDiagnostics: Bool
@@ -247,6 +285,21 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
     /// 状态已推进但用户还没在反馈记录页确认过
     /// （红点/横幅的未读标记；确认后清零，不重复报）
     var hasUnseenStatusChange: Bool
+    /// 客户端提交 id（2026-12-02 幂等）：提交前生成、
+    /// 随载荷发给 Worker 建幂等键；超时对账与同 id
+    /// 重发都靠它。旧版留底无此字段（解码为 nil，
+    /// 这类条目出生即 confirmed、无从对账也不需要）
+    let clientSubmissionID: String?
+    /// 送达状态（2026-12-02 幂等）：见
+    /// FeedbackDeliveryState；旧版留底解码兜底
+    /// confirmed（它们只在提交成功时才写）
+    var deliveryState: FeedbackDeliveryState
+    /// 重发所需的正文全文与联系方式（excerpt 只有
+    /// 64 字、不够重发）：仅本机留底、从不展示；
+    /// 旧版留底无此字段（nil，这类条目不可重发，
+    /// 但它们本就已 confirmed、无需重发）
+    let resendMessage: String?
+    let resendContact: String?
 
     init(
         ticketID: String,
@@ -256,9 +309,14 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
         screenshotCount: Int,
         submittedAt: Date = Date(),
         lastStatus: FeedbackTicketStatus = .received,
-        hasUnseenStatusChange: Bool = false
+        hasUnseenStatusChange: Bool = false,
+        id: String? = nil,
+        clientSubmissionID: String? = nil,
+        deliveryState: FeedbackDeliveryState = .confirmed,
+        resendMessage: String? = nil,
+        resendContact: String? = nil
     ) {
-        self.id = ticketID
+        self.id = id ?? ticketID
         self.ticketID = ticketID
         self.category = category
         self.excerpt = excerpt
@@ -267,12 +325,18 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
         self.submittedAt = submittedAt
         self.lastStatus = lastStatus
         self.hasUnseenStatusChange = hasUnseenStatusChange
+        self.clientSubmissionID = clientSubmissionID
+        self.deliveryState = deliveryState
+        self.resendMessage = resendMessage
+        self.resendContact = resendContact
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, ticketID, category, excerpt
         case includedDiagnostics, screenshotCount, submittedAt
         case lastStatus, hasUnseenStatusChange
+        case clientSubmissionID, deliveryState
+        case resendMessage, resendContact
     }
 
     init(from decoder: Decoder) throws {
@@ -290,6 +354,26 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
         hasUnseenStatusChange = try container.decodeIfPresent(
             Bool.self, forKey: .hasUnseenStatusChange
         ) ?? false
+        clientSubmissionID = try container.decodeIfPresent(
+            String.self, forKey: .clientSubmissionID
+        )
+        deliveryState = try container.decodeIfPresent(
+            FeedbackDeliveryState.self, forKey: .deliveryState
+        ) ?? .confirmed
+        resendMessage = try container.decodeIfPresent(
+            String.self, forKey: .resendMessage
+        )
+        resendContact = try container.decodeIfPresent(
+            String.self, forKey: .resendContact
+        )
+    }
+
+    /// 是否可同 id 重发：未确认送达且留有提交 id 与
+    /// 正文（服务端按 id 去重，重发不会双单）
+    var canResend: Bool {
+        deliveryState == .unconfirmed
+            && clientSubmissionID != nil
+            && resendMessage != nil
     }
 }
 
@@ -311,6 +395,27 @@ enum FeedbackHistoryStore {
         if current.count > maxEntries {
             current = Array(current.prefix(maxEntries))
         }
+        save(current)
+    }
+
+    /// 按条目 id 整条替换（无则插到最前）：幂等提交的
+    /// 留底状态流转专用——同一条留底从 pending 到
+    /// confirmed 换真工单号时 id 不变（＝客户端提交
+    /// id），不许靠 ticketID 匹配（确认前后它会变）
+    static func upsert(_ entry: FeedbackHistoryEntry) {
+        var current = load()
+        if let index = current.firstIndex(where: { $0.id == entry.id }) {
+            current[index] = entry
+        } else {
+            current.insert(entry, at: 0)
+        }
+        save(current)
+    }
+
+    /// 按条目 id 删除（服务端明确拒绝、留底不该留时用）
+    static func remove(id: String) {
+        var current = load()
+        current.removeAll { $0.id == id }
         save(current)
     }
 
