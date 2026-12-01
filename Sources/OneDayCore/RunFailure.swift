@@ -15,7 +15,8 @@ import Foundation
 /// 满天飞」。状态码按数字边界匹配（防 15000 这类
 /// 数字串误伤）；裸 connection 不认（太宽，会吞服
 /// 务端连接池类错误）。判定顺序有意义：欠费（402
-/// 最具体）→ 超时 → 网络 → 服务端 → 兜底。
+/// 最具体）→ 超时 → 打断（服务端 interrupted 终
+/// 态的固定句式）→ 网络 → 服务端 → 兜底。
 public enum RunFailureClassifier {
 
     /// 终态回执（状态 output＋error 两字段）→ 人话档
@@ -33,6 +34,9 @@ public enum RunFailureClassifier {
         }
         if matches(haystack, timeoutSignatures) {
             return .runTimedOut
+        }
+        if matches(haystack, interruptSignatures) {
+            return .runInterrupted
         }
         if matches(haystack, networkSignatures) {
             return .runNetworkInterrupted
@@ -76,6 +80,18 @@ public enum RunFailureClassifier {
     /// 超时档
     private static let timeoutSignatures = [
         "timed out", "timeout", "超时",
+    ]
+
+    /// 打断档：只认服务端 interrupted 终态的固定句
+    /// 式（Hermes 网关自产原文形态稳定："Gateway
+    /// shutdown interrupted the run." / "The gateway
+    /// restarted before this run settled."）；裸
+    /// interrupted 不认（太宽，会吞工具输出里的
+    /// [Command interrupted] 类正文）
+    private static let interruptSignatures = [
+        "interrupted the run", "run interrupted",
+        "gateway restarted", "server interrupted",
+        "被打断", "被中断", "网关重启",
     ]
 
     /// 网络档：只认成词的断开表述

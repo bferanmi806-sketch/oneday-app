@@ -606,6 +606,41 @@ public struct RunTurnStateMachine: Sendable, Equatable {
     }
 }
 
+// MARK: - App 级对账决策
+
+/// App 级对账的单轮决策（纯函数）：回前台/网络恢
+/// 复时对账本里全部未落定 run 逐条定动作——与前
+/// 台 reconcileRun 的落定语义同源（状态只报命运、
+/// transcript 才是成品），但 App 级无「访问」概念：
+/// 查不到/无证据一律保持未知，不记 missing 访问、
+/// 不下终局裁决（那归前台对账的跨访问累计），更
+/// 不许据此定性失败/中断。查询抛错＝无证据，由调
+/// 用方直接按 .keepUnknown 处理、不经本函数。
+public enum RunReconcileDecision: Sendable, Equatable {
+    /// 服务端终态已定：transcript 落定；段缺失时
+    /// 再按状态合成兜底（失败判失败、completed 有
+    /// output 才合成、interrupted/cancelled 静默关账）
+    case settleTerminal
+    /// 仍在生成：挂后台哨兵续跟，落定等终态到达
+    case watchWhileRunning
+    /// 状态记录查不到（404）：先 transcript 定性，
+    /// 无段保持未知（账本保留、下次触发续查）
+    case transcriptOrKeepUnknown
+    /// 未知状态词：无证据，保持未知
+    case keepUnknown
+
+    public static func decide(
+        status: RunStatusKind?
+    ) -> RunReconcileDecision {
+        guard let status else {
+            return .transcriptOrKeepUnknown
+        }
+        if status.isTerminal { return .settleTerminal }
+        if status.isActive { return .watchWhileRunning }
+        return .keepUnknown
+    }
+}
+
 // MARK: - 待对账账本
 
 /// 一轮未落定 run 的持久记账（杀进程可恢复）：提交
