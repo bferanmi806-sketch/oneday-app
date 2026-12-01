@@ -441,18 +441,18 @@ final class RichContentTests: XCTestCase {
             , locale: Locale(identifier: "zh-Hans")),
             "管理连接"
         )
-        // contacts_search 含 search 字样也归设备
+        // location_search_places 含 search 字样也归设备
         XCTAssertEqual(
             ToolCardClassifier.category(
-                forToolName: "contacts_search"
+                forToolName: "location_search_places"
             ),
             .device
         )
         XCTAssertEqual(
             ToolCardClassifier.title(
-                forToolName: "contacts_search", arguments: "{}"
+                forToolName: "location_search_places", arguments: "{}"
             , locale: Locale(identifier: "zh-Hans")),
-            "查通讯录"
+            "搜索附近地点"
         )
         XCTAssertEqual(
             ToolCardClassifier.title(
@@ -486,115 +486,17 @@ final class RichContentTests: XCTestCase {
         )
     }
 
-    /// 设备扩容批一：剪贴板/文件五工具同归设备类，
-    /// 标题各有中文映射（files_read 不许被通用
-    /// file 类吞掉——它是手机里的文件，不是服务端
-    /// 文件工具 read_file）
-    func testClassifierDeviceExpansionTools() {
-        for name in [
-            "clipboard_get", "clipboard_set",
-            "files_list", "files_read", "files_write",
-        ] {
-            XCTAssertEqual(
-                ToolCardClassifier.category(forToolName: name),
-                .device, name
-            )
-        }
-        let titles: [(String, String)] = [
-            ("clipboard_get", "读取剪贴板"),
-            ("clipboard_set", "写入剪贴板"),
-            ("files_list", "查看文件列表"),
-            ("files_read", "读取文件"),
-            ("files_write", "写入文件"),
-        ]
-        for (name, expected) in titles {
-            XCTAssertEqual(
-                ToolCardClassifier.title(
-                    forToolName: name, arguments: "{}",
-                    locale: Locale(identifier: "zh-Hans")
-                ),
-                expected, name
-            )
-        }
-    }
 
-    /// 设备扩容批二：闹钟/通知/打开五工具同归设备
-    /// 类，标题各有中文映射（open_target 不许落到通
-    /// 用回落标题上去）
-    func testClassifierDeviceActionTools() {
-        for name in [
-            "alarm_set", "alarm_list", "alarm_cancel",
-            "notify_post", "open_target",
-        ] {
-            XCTAssertEqual(
-                ToolCardClassifier.category(forToolName: name),
-                .device, name
-            )
-        }
-        let titles: [(String, String)] = [
-            ("alarm_set", "设定闹钟"),
-            ("alarm_list", "查看闹钟"),
-            ("alarm_cancel", "取消闹钟"),
-            ("notify_post", "发送本地通知"),
-            ("open_target", "打开指定页面"),
-        ]
-        for (name, expected) in titles {
-            XCTAssertEqual(
-                ToolCardClassifier.title(
-                    forToolName: name, arguments: "{}",
-                    locale: Locale(identifier: "zh-Hans")
-                ),
-                expected, name
-            )
-        }
-    }
 
-    /// 设备扩容批三：在场交互两工具同归设备类，
-    /// 标题各有中文映射（识别/翻译/端上智能三工具
-    /// 已于 275 剔除；服务端看图工具仍归视觉类）
-    func testClassifierDevicePresenceTools() {
-        for name in [
-            "camera_capture", "auth_biometric",
-        ] {
-            XCTAssertEqual(
-                ToolCardClassifier.category(forToolName: name),
-                .device, name
-            )
-        }
-        // 服务端看图工具仍归视觉类、不被设备分支误收
-        XCTAssertEqual(
-            ToolCardClassifier.category(forToolName: "vision_analyze"),
-            .vision
-        )
-        let titles: [(String, String)] = [
-            ("camera_capture", "拍照"),
-            ("auth_biometric", "本人确认"),
-        ]
-        for (name, expected) in titles {
-            XCTAssertEqual(
-                ToolCardClassifier.title(
-                    forToolName: name, arguments: "{}",
-                    locale: Locale(identifier: "zh-Hans")
-                ),
-                expected, name
-            )
-        }
-    }
 
-    /// 设备扩容批四：日常面十五工具同归设备类（特
-    /// 别是 file_preview/file_print——名字含 file，
-    /// 不许被下方的文件类按 contains 抢走；call_
-    /// start/share_sheet 无设备前缀、逐名归类），
-    /// 标题各有中文映射
+    /// 设备日常面（2026-12-02 随数据源收敛）：只剩
+    /// 定位三工具同归设备类，标题各有中文映射；其余
+    /// 批四工具（媒体/撰写/快捷指令/设备信息/文件呈
+    /// 现）已随数据源整批删除
     func testClassifierDeviceEverydayTools() {
         for name in [
             "location_current", "location_search_places",
             "location_geocode",
-            "media_library_search", "media_playlists",
-            "media_playlist_create", "media_playback_control",
-            "call_start", "compose_sms", "compose_email",
-            "share_sheet", "shortcut_run", "device_info",
-            "file_preview", "file_print",
         ] {
             XCTAssertEqual(
                 ToolCardClassifier.category(forToolName: name),
@@ -610,18 +512,6 @@ final class RichContentTests: XCTestCase {
             ("location_current", "查看当前位置"),
             ("location_search_places", "搜索附近地点"),
             ("location_geocode", "地址坐标换算"),
-            ("media_library_search", "搜索媒体库"),
-            ("media_playlists", "查看歌单"),
-            ("media_playlist_create", "新建歌单"),
-            ("media_playback_control", "控制音乐播放"),
-            ("call_start", "拨打电话"),
-            ("compose_sms", "写短信"),
-            ("compose_email", "写邮件"),
-            ("share_sheet", "分享内容"),
-            ("shortcut_run", "运行快捷指令"),
-            ("device_info", "查看设备信息"),
-            ("file_preview", "预览文件"),
-            ("file_print", "打印文件"),
         ]
         for (name, expected) in titles {
             XCTAssertEqual(

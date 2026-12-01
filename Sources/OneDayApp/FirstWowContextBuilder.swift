@@ -14,7 +14,6 @@ enum FirstWowContextBuilder {
         let reminderLines: [String]
         let overdueReminderCount: Int
         let locationLine: String?
-        let photoSummaryLine: String?
     }
 
     /// 采集已授权的轻量本机上下文（严格有界超时，避免阻塞首聊进入）
@@ -23,7 +22,6 @@ enum FirstWowContextBuilder {
         var calendarLines: [String] = []
         var reminderLines: [String] = []
         var overdueCount = 0
-        var photoSummaryLine: String?
 
         let now = Date()
         let cal = Calendar.current
@@ -67,23 +65,14 @@ enum FirstWowContextBuilder {
             }
         }
 
-        // 3. 照片（仅轻量统计元数据，绝不读取原图字节）
-        if DevicePermissions.photosState().isUsable {
-            granted.append("照片")
-            let summary = PhotosEngine().localSummary()
-            if summary.total > 0 {
-                photoSummaryLine = "相册共有 \(summary.photos) 张照片、\(summary.videos) 段视频"
-            }
-        }
-
-        // 4. 位置（已授权时做一次 3.5 秒有界逆地理，查不到安静跳过）
+        // 3. 位置（已授权时做一次 3.5 秒有界逆地理，查不到安静跳过）
         var locationLine: String?
         if LocationEngine.systemState().isUsable {
             granted.append("位置")
             locationLine = await quickCityLabel()
         }
 
-        // 5. 通知
+        // 4. 通知
         if await NotificationPermissionGate.currentState().isUsable {
             granted.append("通知")
         }
@@ -93,8 +82,7 @@ enum FirstWowContextBuilder {
             calendarLines: calendarLines,
             reminderLines: reminderLines,
             overdueReminderCount: overdueCount,
-            locationLine: locationLine,
-            photoSummaryLine: photoSummaryLine
+            locationLine: locationLine
         )
     }
 
@@ -129,9 +117,6 @@ enum FirstWowContextBuilder {
             contextSections.append(header + "\n" + snapshot.reminderLines.joined(separator: "\n"))
         } else if snapshot.grantedSources.contains("待办提醒") {
             contextSections.append("未完成的待办提醒：目前全部清空。")
-        }
-        if let photoSummary = snapshot.photoSummaryLine, !photoSummary.isEmpty {
-            contextSections.append("相册概况：\(photoSummary)")
         }
 
         let contextBlock: String

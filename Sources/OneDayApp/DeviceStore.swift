@@ -47,11 +47,15 @@ enum DeviceCallLogStore {
     static func entries() -> [DeviceSourceID: DeviceCallLogEntry] {
         guard let data = UserDefaults.standard.data(forKey: key),
               let raw = try? JSONDecoder().decode(
-                [String: DeviceCallLogEntry].self, from: data
+                [String: LossyDecodableElement<DeviceCallLogEntry>].self,
+                from: data
               ) else { return [:] }
         var mapped: [DeviceSourceID: DeviceCallLogEntry] = [:]
-        for (name, entry) in raw {
-            if let source = DeviceSourceID(rawValue: name) {
+        for (name, lossy) in raw {
+            // 键或记录本体任一是已删除数据源的旧值：
+            // 只丢该条，活源记录照常读回（2026-12-02）
+            if let source = DeviceSourceID(rawValue: name),
+               let entry = lossy.value {
                 mapped[source] = entry
             }
         }
@@ -91,36 +95,7 @@ final class DeviceSessionController {
     private(set) var agentCallEnabled: [DeviceSourceID: Bool] = [
         .calendar: DevicePreferences.agentCallEnabled(.calendar),
         .reminders: DevicePreferences.agentCallEnabled(.reminders),
-        .contacts: DevicePreferences.agentCallEnabled(.contacts),
-        .photos: DevicePreferences.agentCallEnabled(.photos),
-        .motion: DevicePreferences.agentCallEnabled(.motion),
-        // 剪贴板/文件无系统权限：开关不与权限对齐
-        // （没有权限可对齐），保持用户亲手拨的独立
-        // 开关、默认关
-        .clipboard: DevicePreferences.agentCallEnabled(.clipboard),
-        .files: DevicePreferences.agentCallEnabled(.files),
-        // 批二三件：闹钟/通知有真系统权限（开关与权
-        // 限分开，与日历等现调件同）；打开目标无系
-        // 统权限、开关即唯一的门（与剪贴板同）
-        .alarm: DevicePreferences.agentCallEnabled(.alarm),
-        .notifications: DevicePreferences
-            .agentCallEnabled(.notifications),
-        .opener: DevicePreferences.agentCallEnabled(.opener),
-        // 批三两件：相机有真系统权限（开关与权限分
-        // 开，与闹钟同）；本人确认无系统权限、开关
-        // 即唯一的门（与剪贴板同）
-        .camera: DevicePreferences.agentCallEnabled(.camera),
-        .biometric: DevicePreferences.agentCallEnabled(.biometric),
-        // 批四五件：定位/媒体库有真系统权限（开关与
-        // 权限分开，与相机同）；拨号与撰写/快捷指
-        // 令/设备信息无系统权限、开关即唯一的门
-        // （与剪贴板同）
         .location: DevicePreferences.agentCallEnabled(.location),
-        .media: DevicePreferences.agentCallEnabled(.media),
-        .compose: DevicePreferences.agentCallEnabled(.compose),
-        .shortcuts: DevicePreferences.agentCallEnabled(.shortcuts),
-        .deviceinfo: DevicePreferences
-            .agentCallEnabled(.deviceinfo),
     ]
     /// 设备会话是否在线（通道态，非「智能体可调
     /// 用」）：由状态机相位派生、单一事实源。历史
@@ -273,25 +248,8 @@ final class DeviceSessionController {
             _ = await dispatcher.events.requestCalendarAccess()
         case .reminders:
             _ = await dispatcher.events.requestRemindersAccess()
-        case .contacts:
-            _ = await dispatcher.contacts.requestAccess()
-        case .photos:
-            _ = await DevicePermissions.requestPhotosAccess()
-        case .motion:
-            _ = await DevicePermissions.requestMotionAccess()
-        case .alarm:
-            _ = await dispatcher.alarms.requestAccess()
-        case .notifications:
-            _ = await dispatcher.notifications.requestAccess()
-        case .camera:
-            _ = await dispatcher.camera.requestAccess()
         case .location:
             _ = await dispatcher.location.requestAccess()
-        case .media:
-            _ = await dispatcher.media.requestAccess()
-        case .clipboard, .files, .opener, .biometric,
-             .compose, .shortcuts, .deviceinfo:
-            break // 无系统权限可申请：开关即唯一的门
         }
     }
 

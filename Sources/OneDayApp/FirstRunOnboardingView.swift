@@ -17,6 +17,10 @@ struct FirstRunOnboardingView: View {
 
     @State private var machine = FirstRunOnboardingMachine()
     @State private var permissionStates: [DeviceSourceID: DevicePermissionState] = [:]
+    /// 通知步的权限状态单存：通知是 App 自身推送权
+    /// 限、不是设备数据源（旧 .notifications 数据源
+    /// 已于 2026-12-02 删除），不进 permissionStates
+    @State private var notificationPermissionState: DevicePermissionState = .notDetermined
     @State private var isRequestingPermission = false
     /// 刚授权成功时的瞬时绿色对勾庆祝态
     @State private var justGrantedStep: FirstRunStep?
@@ -752,19 +756,20 @@ struct FirstRunOnboardingView: View {
     }
 
     private func currentPermissionState(for step: FirstRunStep) -> DevicePermissionState {
+        if step == .notifications { return notificationPermissionState }
         guard let source = step.deviceSourceID else { return .notApplicable }
         return permissionStates[source] ?? .notDetermined
     }
 
     private func refreshAllPermissionStates() async {
-        var states = DevicePermissions.currentStates()
-        states[.notifications] = await NotificationPermissionGate.currentState()
-        permissionStates = states
+        permissionStates = DevicePermissions.currentStates()
+        notificationPermissionState = await NotificationPermissionGate.currentState()
     }
 
     private func handlePermissionPrimaryTap(for step: FirstRunStep) async {
         guard !isRequestingPermission else { return }
-        guard let source = step.deviceSourceID else {
+        // 通知步无数据源：走 App 自身推送权限口
+        if step != .notifications, step.deviceSourceID == nil {
             advanceStep()
             return
         }
@@ -774,12 +779,15 @@ struct FirstRunOnboardingView: View {
             isRequestingPermission = true
             defer { isRequestingPermission = false }
             let after: DevicePermissionState
-            if source == .notifications {
+            if step == .notifications {
                 after = await NotificationPermissionGate.requestAccess()
-            } else {
+                notificationPermissionState = after
+            } else if let source = step.deviceSourceID {
                 after = await DevicePermissions.requestAccess(for: source)
+                permissionStates[source] = after
+            } else {
+                after = before
             }
-            permissionStates[source] = after
             if after.isUsable {
                 Haptics.success()
                 withAnimation(MotionTokens.resolved(.snappy(duration: 0.25), reduceMotion: reduceMotion)) {

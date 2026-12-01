@@ -73,14 +73,6 @@ final class DeviceBridgeClient: @unchecked Sendable {
         Data("{\"datasets\":{}}".utf8)
     }
 
-    func syncManifest(
-        config: ServerConfig, entries: [ContactManifestEntry]
-    ) async throws -> (
-        changed: [String], removed: [String], currentTotal: Int
-    ) {
-        (changed: [], removed: [], currentTotal: 0)
-    }
-
     func syncBatch(
         config: ServerConfig, dataset: DeviceSyncDataset,
         batchId: String, records: [[String: JSONValue]],

@@ -1,62 +1,22 @@
-import AlarmKit
-import Contacts
 import EventKit
 import Foundation
 import OneDayCore
 import SwiftUI
-import UserNotifications
 #if canImport(UIKit)
 import UIKit
 #endif
 
-/// 系统权限翻译层：EK/CN 的授权状态逐件翻成 Core
-/// 的 DevicePermissionState（呈现与注册载荷只认这
-/// 一套枚举）。健康/家庭未接线、从未申请，如实
-/// 报 notDetermined——不许拿别件的授权冒充。
+/// 系统权限翻译层：EK/CoreLocation 的授权状态逐件
+/// 翻成 Core 的 DevicePermissionState（呈现与注册载
+/// 荷只认这一套枚举）。名册只剩日历/提醒/定位三件
+/// （2026-12-02 收敛，其余 14 源已整批删除）。
 enum DevicePermissions {
     static func currentStates() -> [DeviceSourceID: DevicePermissionState] {
         [
             .calendar: calendarState(),
             .reminders: remindersState(),
-            .contacts: contactsState(),
-            // 照片/步数状态函数在 DeviceSyncExecutors
-            // （PhotoKit/CoreMotion 翻译层同文件）
-            .photos: photosState(),
-            .motion: motionState(),
-            // 剪贴板/沙盒文件（设备扩容批一）：iOS 没
-            // 有这两件的系统权限，如实报 notApplicable
-            // ——不许拿 granted 冒充系统已授权；能不能
-            // 调用只看「允许智能体调用」开关
-            .clipboard: .notApplicable,
-            .files: .notApplicable,
-            // 闹钟/通知/打开目标（设备扩容批二）：
-            // 闹钟走 AlarmKit 同步 authorizationState
-            // 现读；通知没有同步读状态的 API，报最近
-            // 一次刷新的缓存值（进前台/进页/执行前都
-            // 会刷新，执行判门以刷新后的真状态为准）；
-            // 打开目标没有系统权限，如实 notApplicable
-            .alarm: AlarmEngine.systemState(),
-            .notifications: NotificationEngine.cachedState,
-            .opener: .notApplicable,
-            // 在场交互（设备扩容批三）：相机走
-            // AVCaptureDevice 同步授权状态现读；本人
-            // 确认的同意在每次调用时由系统当面给出，
-            // 没有可开关的系统权限，如实报
-            // notApplicable（识别/翻译/端上智能已于
-            // 275 整批剔除）
-            .camera: CameraEngine.systemState(),
-            .biometric: .notApplicable,
-            // 日常面五件（设备扩容批四）：定位走
-            // CoreLocation 同步 authorizationStatus
-            // 现读、媒体库走 MPMediaLibrary 同步授权
-            // 状态现读（两件都是真权限键）；拨号与
-            // 撰写/快捷指令/设备信息没有系统权限可
-            // 开关，如实报 notApplicable
+            // 定位走 CoreLocation 同步 authorizationStatus 现读
             .location: LocationEngine.systemState(),
-            .media: MediaEngine.systemState(),
-            .compose: .notApplicable,
-            .shortcuts: .notApplicable,
-            .deviceinfo: .notApplicable,
         ]
     }
 
@@ -81,16 +41,6 @@ enum DevicePermissions {
         }
     }
 
-    static func contactsState() -> DevicePermissionState {
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized: return .granted
-        case .limited: return .limited
-        case .denied: return .denied
-        case .restricted: return .restricted
-        case .notDetermined: return .notDetermined
-        @unknown default: return .notDetermined
-        }
-    }
 }
 
 // MARK: - 呈现层条目（详情页 L1 本地读的形状）
@@ -122,27 +72,6 @@ struct DeviceReminderItem: Identifiable, Sendable {
     }
 }
 
-struct DeviceContactItem: Identifiable, Sendable {
-    let id: String
-    let name: String
-    let phones: [String]
-    let emails: [String]
-    let organization: String?
-}
-
-/// 沙盒文件条目（文件详情页本地浏览用）：path 是
-/// 相对 Documents 根的规范路径，既是身份也是定位
-struct DeviceFileItem: Identifiable, Sendable {
-    let name: String
-    let path: String
-    let isDirectory: Bool
-    let sizeBytes: Int64
-    let modifiedAt: Date
-
-    var id: String { path }
-}
-
-
 // MARK: - 设备能力插件协议（#39：按权限域插件化）
 
 protocol DeviceCapabilityPlugin: Sendable {
@@ -159,32 +88,7 @@ protocol DeviceCapabilityPlugin: Sendable {
 /// 对象 id、落 UserDefaults，不存内容。
 final class DeviceToolDispatcher: @unchecked Sendable {
     let events = EventKitEngine()
-    let contacts = ContactsEngine()
-    let clipboard = ClipboardEngine()
-    let files = SandboxFilesEngine()
-    let alarms = AlarmEngine()
-    let notifications = NotificationEngine()
-    let opener = OpenTargetEngine()
-    // 批三引擎：相机要共用同一个沙盒文件引擎（产
-    // 物落盘同一条边界），在 init 里以已建好的
-    // files 注入；本人确认无状态依赖、直接内联建
-    // （识别/翻译/端上模型三引擎已随 275 剔除批删）
-    let camera: CameraEngine
-    let biometric = BiometricEngine()
-    // 批四引擎：定位/媒体库/撰写/快捷指令/设备信息
-    // 无跨引擎状态依赖、直接内联建；文件呈现要共用
-    // 同一个沙盒文件引擎，在 init 里注入
     let location = LocationEngine()
-    let media = MediaEngine()
-    let compose = ComposeEngine()
-    let shortcuts = ShortcutEngine()
-    let deviceInfo = DeviceInfoEngine()
-    let filePresence: FilePresenceEngine
-
-    init() {
-        camera = CameraEngine(files: files)
-        filePresence = FilePresenceEngine()
-    }
 
     private static let ledgerKey = "device.writeKeyLedger.v1"
 
@@ -224,42 +128,6 @@ final class DeviceToolDispatcher: @unchecked Sendable {
                 if let reminder = events.reminderObjectByID(objectID) {
                     result["reminder"] = .object(reminder)
                 }
-            case "files_write":
-                // 回放只带文件元数据（还在不在、多大），
-                // 不重读内容——内容不该在回放里再过境
-                if let item = files.item(relativePath: objectID) {
-                    result["file"] = .object(
-                        SandboxFilesEngine.fileObject(item)
-                    )
-                }
-            case "alarm_set":
-                // 回放带闹钟当前回读（还在册才有），
-                // 不重设第二个闹钟
-                if let object = alarms.alarmObject(id: objectID) {
-                    result["alarm"] = .object(object)
-                }
-            case "alarm_cancel":
-                // 回放时复核目标确实已不在系统列表
-                result["stillAbsent"] = .bool(
-                    alarms.alarmObject(id: objectID) == nil
-                )
-            case "camera_capture":
-                // 回放只带已存图片的回读元数据（还在
-                // 不在、多大），不重拍第二张——取景框
-                // 绝不因重发再弹
-                if let item = files.item(relativePath: objectID) {
-                    result["file"] = .object(
-                        SandboxFilesEngine.fileObject(item)
-                    )
-                }
-            case "media_playlist_create":
-                // 回放带歌单当前回读（还在才有），不
-                // 再建第二个同名歌单
-                if let playlist = media.playlistObjectByID(
-                    objectID
-                ) {
-                    result["playlist"] = .object(playlist)
-                }
             default:
                 break
             }
@@ -282,15 +150,10 @@ final class DeviceToolDispatcher: @unchecked Sendable {
         // 判门逐调现读（§244 G9）：注册快照会旧（用户
         // 在设置里改完权限、快照还没随重注册刷新时最
         // 明显），判门一律以执行这一刻的真状态为准；
-        // 入参快照只在现读缺项时兜底。通知无同步读法，
-        // 保留既有异步现读覆写
+        // 入参快照只在现读缺项时兜底
         var permissions = DevicePermissions.currentStates()
         for (key, value) in permissionsSnapshotFallback {
             if permissions[key] == nil { permissions[key] = value }
-        }
-        if source == .notifications {
-            permissions[.notifications] =
-                await NotificationEngine.readSystemState()
         }
         // 执行时复查：注册只是快照，当下为准
         let state = permissions[source] ?? .notDetermined
@@ -335,59 +198,6 @@ final class DeviceToolDispatcher: @unchecked Sendable {
                         id: args.reminderID, completed: true
                     )
                 }
-            case "contacts_search":
-                let args = try ContactsSearchArgs.parse(call.arguments)
-                return (try contacts.search(args), nil)
-            case "clipboard_get":
-                return (clipboard.getResult(), nil)
-            case "clipboard_set":
-                let args = try ClipboardSetArgs.parse(call.arguments)
-                return try writeWithLedger(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try clipboard.setClipboard(args) }
-            case "files_list":
-                let args = try FilesListArgs.parse(call.arguments)
-                return (try files.listResult(args), nil)
-            case "files_read":
-                let args = try FilesReadArgs.parse(call.arguments)
-                return (try files.readResult(args), nil)
-            case "files_write":
-                let args = try FilesWriteArgs.parse(call.arguments)
-                return try writeWithLedger(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try files.writeFile(args) }
-            case "alarm_set":
-                let args = try AlarmSetArgs.parse(call.arguments)
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await alarms.setAlarm(args) }
-            case "alarm_list":
-                return (alarms.listResult(), nil)
-            case "alarm_cancel":
-                let args = try AlarmCancelArgs.parse(call.arguments)
-                return try writeWithLedger(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try alarms.cancelAlarm(args) }
-            case "notify_post":
-                let args = try NotifyPostArgs.parse(call.arguments)
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await notifications.post(args) }
-            case "open_target":
-                let args = try OpenTargetArgs.parse(call.arguments)
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await opener.open(args) }
-            case "camera_capture":
-                let args = try CameraCaptureArgs.parse(call.arguments)
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await camera.capturePhoto(args) }
-            case "auth_biometric":
-                // 本人确认不走账本（每次必真问一次，
-                // 见 DeviceToolSpec 批三注记）
-                let args = try BiometricAuthArgs.parse(call.arguments)
-                return (try await biometric.confirm(args), nil)
             case "location_current":
                 let args = try LocationCurrentArgs.parse(
                     call.arguments
@@ -406,78 +216,6 @@ final class DeviceToolDispatcher: @unchecked Sendable {
                     call.arguments
                 )
                 return (try await location.geocodeResult(args), nil)
-            case "media_library_search":
-                let args = try MediaLibrarySearchArgs.parse(
-                    call.arguments
-                )
-                return (try media.searchResult(args), nil)
-            case "media_playlists":
-                let args = try MediaPlaylistsArgs.parse(
-                    call.arguments
-                )
-                return (try media.playlistsResult(args), nil)
-            case "media_playlist_create":
-                let args = try MediaPlaylistCreateArgs.parse(
-                    call.arguments
-                )
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await media.createPlaylist(args) }
-            case "media_playback_control":
-                let args = try MediaPlaybackControlArgs.parse(
-                    call.arguments
-                )
-                return try await writeWithLedgerAsync(
-                    key: args.idempotencyKey, tool: call.tool
-                ) { try await media.playbackControl(args) }
-            case "call_start":
-                // 撰写四件不走账本（把面交到用户手上
-                // 不是状态写入，见 DeviceToolSpec 批
-                // 四注记）
-                let args = try CallStartArgs.parse(call.arguments)
-                return (try await compose.startCall(args), nil)
-            case "compose_sms":
-                let args = try ComposeSMSArgs.parse(call.arguments)
-                return (try await compose.composeSMS(args), nil)
-            case "compose_email":
-                let args = try ComposeEmailArgs.parse(
-                    call.arguments
-                )
-                return (try await compose.composeEmail(args), nil)
-            case "share_sheet":
-                let args = try ShareSheetArgs.parse(call.arguments)
-                return (
-                    try await compose.share(args, files: files),
-                    nil
-                )
-            case "shortcut_run":
-                // 快捷指令不走账本（每次都要真跑一
-                // 次，回放旧回执等于骗它跑过了）
-                let args = try ShortcutRunArgs.parse(
-                    call.arguments
-                )
-                return (try await shortcuts.run(args), nil)
-            case "device_info":
-                let args = try DeviceInfoArgs.parse(call.arguments)
-                return (await deviceInfo.infoResult(args), nil)
-            case "file_preview":
-                let args = try FilePreviewArgs.parse(
-                    call.arguments
-                )
-                return (
-                    try await filePresence.preview(
-                        args, files: files
-                    ),
-                    nil
-                )
-            case "file_print":
-                let args = try FilePrintArgs.parse(call.arguments)
-                return (
-                    try await filePresence.print(
-                        args, files: files
-                    ),
-                    nil
-                )
             default:
                 return (nil, .toolUnavailable("工具 \(call.tool) 尚未接线"))
             }
@@ -530,5 +268,28 @@ final class DeviceToolDispatcher: @unchecked Sendable {
             objectID: objectID, now: now
         ))
         return (result, nil)
+    }
+}
+
+/// 统一权限请求口（同步引擎用；按件分发，已决定直
+/// 接回读现态、不发请求——授权铁律：先同步读当前
+/// 状态，只有真未决定才发那一次请求）
+extension DevicePermissions {
+    static func requestAccess(
+        for source: DeviceSourceID
+    ) async -> DevicePermissionState {
+        switch source {
+        case .calendar:
+            let engine = EventKitEngine()
+            return await engine.requestCalendarAccess()
+        case .reminders:
+            let engine = EventKitEngine()
+            return await engine.requestRemindersAccess()
+        case .location:
+            // 定位授权走引擎的过门落法（同步读现
+            // 态、只有未决定才发那一次请求）
+            let engine = LocationEngine()
+            return await engine.requestAccess()
+        }
     }
 }

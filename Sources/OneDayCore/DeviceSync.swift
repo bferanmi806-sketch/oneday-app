@@ -1,45 +1,37 @@
-import CryptoKit
 import Foundation
 
 /// 本地数据同步制（0.36.14，规格 device-sync-design-
-/// 20261110.md 定版）：记录型五件（通讯录/日历/提醒/
-/// 照片/步数）把最小化副本同步到用户自己的伴生服务，
-/// 智能体查库回答。本文件只放纯逻辑：数据集名册（与
-/// 伴生 device_sync.DATASETS 逐字对齐）、通讯录清单
-/// 指纹、五件记录的 JSON 契约形状（键名与伴生
+/// 20261110.md 定版；2026-12-02 数据集收敛）：记录
+/// 型两件（日历/提醒）把最小化副本同步到用户自己的
+/// 伴生服务，智能体查库回答。原五件中的通讯录/照
+/// 片/步数三件已随数据源整批删除。本文件只放纯逻
+/// 辑：数据集名册（与伴生 device_sync.DATASETS 逐字
+/// 对齐）、两件记录的 JSON 契约形状（键名与伴生
 /// _materialize 逐字对齐、钉测防漂移）、日历窗口、
 /// 提醒聚合、节流/前台计划、批次切分、状态回执解码
-/// 与呈现文案。框架读取（Contacts/EventKit/PhotoKit/
-/// CoreMotion）与网络在 App 层。
+/// 与呈现文案。框架读取（EventKit）与网络在 App 层。
 ///
 /// 红线口径：新鲜度必须明示——副本答案永远带同步时
 /// 刻；权限撤销＝完全停供（2026-11-10 21:58 拍板，
 /// 桥侧 REVOKED_SERVES_COPY=False 定死，App 侧只如
-/// 实上报与呈现）；照片只同步元数据索引，不含原图
-/// 与坐标（同日拍板：授权了就给全量索引）。
+/// 实上报与呈现）。
 
 // MARK: - 数据集名册
 
 public enum DeviceSyncDataset: String, CaseIterable, Identifiable, Sendable, Codable {
-    case contacts
     case calendar
     case reminders
-    case photos
-    case motion
 
     public var id: String { rawValue }
 
     /// 桥 dataset 名（与 DATASETS 逐字一致）
     public var bridgeName: String { rawValue }
 
-    /// 对应的连接器数据源（五件都是已接线数据源）
+    /// 对应的连接器数据源（两件都是已接线数据源）
     public var sourceID: DeviceSourceID {
         switch self {
-        case .contacts: return .contacts
         case .calendar: return .calendar
         case .reminders: return .reminders
-        case .photos: return .photos
-        case .motion: return .motion
         }
     }
 
@@ -47,15 +39,9 @@ public enum DeviceSyncDataset: String, CaseIterable, Identifiable, Sendable, Cod
         _ source: DeviceSourceID
     ) -> DeviceSyncDataset? {
         switch source {
-        case .contacts: return .contacts
         case .calendar: return .calendar
         case .reminders: return .reminders
-        case .photos: return .photos
-        case .motion: return .motion
-        case .clipboard, .files,
-             .alarm, .notifications, .opener,
-             .camera, .biometric, .location, .media, .compose,
-             .shortcuts, .deviceinfo: return nil
+        case .location: return nil
         }
     }
 
@@ -69,11 +55,8 @@ public enum DeviceSyncDataset: String, CaseIterable, Identifiable, Sendable, Cod
     /// 非协议匹配
     public func label(locale: Locale) -> String {
         switch self {
-        case .contacts: return L10n.string("通讯录", locale: locale)
         case .calendar: return L10n.string("日历", locale: locale)
         case .reminders: return L10n.string("提醒事项", locale: locale)
-        case .photos: return L10n.string("照片", locale: locale)
-        case .motion: return L10n.string("步数", locale: locale)
         }
     }
 
@@ -84,142 +67,17 @@ public enum DeviceSyncDataset: String, CaseIterable, Identifiable, Sendable, Cod
     /// 语言；呈现函数把自己的 locale 透传到这里）
     public func countUnit(locale: Locale) -> String {
         switch self {
-        case .contacts: return L10n.string("人", locale: locale)
         case .calendar: return L10n.string("条", locale: locale)
         case .reminders: return L10n.string("项", locale: locale)
-        case .photos: return L10n.string("项", locale: locale)
-        case .motion: return L10n.string("天", locale: locale)
         }
     }
 
-    /// 前台增量节流下限（规格 §3.2）：记录型 15 分
-    /// 钟、步数 1 小时（日聚合变化慢）
+    /// 前台增量节流下限（规格 §3.2）：记录型 15 分钟
     public var throttleSeconds: TimeInterval {
         switch self {
-        case .motion: return 3600
-        case .contacts, .calendar, .reminders, .photos:
+        case .calendar, .reminders:
             return 15 * 60
         }
-    }
-}
-
-// MARK: - 通讯录指纹与清单（规格 §3.3 清单比对）
-
-/// 联系人关键字段指纹：姓名/公司/电话/邮箱规整后排
-/// 序拼接再 SHA-256。同输入必同输出（跨启动稳定）；
-/// 任一关键字段变了指纹必变。标签随值一并入纹——
-/// 只改标签也算有变，宁可多传一条不许漏变。
-public enum ContactFingerprint {
-    public static func make(
-        displayName: String, familyName: String?,
-        givenName: String?, organization: String?,
-        phones: [SyncLabeledValue], emails: [SyncLabeledValue]
-    ) -> String {
-        func trimmed(_ value: String?) -> String {
-            (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        let phonePart = phones
-            .map { "\(trimmed($0.label))=\(trimmed($0.value))" }
-            .sorted()
-            .joined(separator: ",")
-        let emailPart = emails
-            .map { "\(trimmed($0.label))=\(trimmed($0.value).lowercased())" }
-            .sorted()
-            .joined(separator: ",")
-        let canonical = [
-            trimmed(displayName), trimmed(familyName),
-            trimmed(givenName), trimmed(organization),
-            phonePart, emailPart,
-        ].joined(separator: "\u{1E}")
-        let digest = SHA256.hash(data: Data(canonical.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
-    }
-}
-
-/// 带标签的值（电话/邮箱）：键名 label/value 与伴
-/// 生查库侧消费口径逐字一致
-public struct SyncLabeledValue: Equatable, Sendable {
-    public let label: String
-    public let value: String
-
-    public init(label: String, value: String) {
-        self.label = label
-        self.value = value
-    }
-
-    public var json: [String: JSONValue] {
-        ["label": .string(label), "value": .string(value)]
-    }
-}
-
-/// 清单条目（送 /device/sync/manifest 比对的轻量行）
-public struct ContactManifestEntry: Equatable, Sendable {
-    public let id: String
-    public let fingerprint: String
-
-    public init(id: String, fingerprint: String) {
-        self.id = id
-        self.fingerprint = fingerprint
-    }
-
-    public var json: [String: JSONValue] {
-        ["id": .string(id), "fingerprint": .string(fingerprint)]
-    }
-}
-
-/// 通讯录同步记录（字段最小化，规格 §2.2：备注/地
-/// 址/生日/头像永不进副本）
-public struct SyncContactRecord: Equatable, Sendable {
-    public let id: String
-    public let displayName: String
-    public let familyName: String?
-    public let givenName: String?
-    public let organization: String?
-    public let phones: [SyncLabeledValue]
-    public let emails: [SyncLabeledValue]
-    public let groups: [String]
-
-    public init(
-        id: String, displayName: String, familyName: String?,
-        givenName: String?, organization: String?,
-        phones: [SyncLabeledValue], emails: [SyncLabeledValue],
-        groups: [String]
-    ) {
-        self.id = id
-        self.displayName = displayName
-        self.familyName = familyName
-        self.givenName = givenName
-        self.organization = organization
-        self.phones = phones
-        self.emails = emails
-        self.groups = groups
-    }
-
-    public var fingerprint: String {
-        ContactFingerprint.make(
-            displayName: displayName, familyName: familyName,
-            givenName: givenName, organization: organization,
-            phones: phones, emails: emails
-        )
-    }
-
-    public var manifestEntry: ContactManifestEntry {
-        ContactManifestEntry(id: id, fingerprint: fingerprint)
-    }
-
-    public var json: [String: JSONValue] {
-        var object: [String: JSONValue] = [
-            "id": .string(id),
-            "displayName": .string(displayName),
-            "phones": .array(phones.map { .object($0.json) }),
-            "emails": .array(emails.map { .object($0.json) }),
-            "groups": .array(groups.map { .string($0) }),
-            "fingerprint": .string(fingerprint),
-        ]
-        if let familyName { object["familyName"] = .string(familyName) }
-        if let givenName { object["givenName"] = .string(givenName) }
-        if let organization { object["organization"] = .string(organization) }
-        return object
     }
 }
 
@@ -372,124 +230,6 @@ public struct SyncReminderAggregates: Equatable, Sendable {
             "todayCompleted": .number(Double(todayCompleted)),
             "overdueCount": .number(Double(overdueCount)),
         ]
-    }
-}
-
-// MARK: - 照片索引记录（规格 §2.2 全量元数据索引）
-
-/// 照片同步记录（一行一个资产的元数据；原图、缩略
-/// 图与经纬度永不进副本——hasLocation 只记有/无）
-public struct SyncPhotoRecord: Equatable, Sendable {
-    public let assetId: String
-    public let createdAt: Date
-    /// "photo" / "video"（伴生按月统计以 video 分桶，
-    /// 其余计照片）
-    public let mediaType: String
-    /// 如 "screenshot" / "livePhoto"，无则 nil
-    public let subtype: String?
-    public let width: Int
-    public let height: Int
-    public let durationSec: Double?
-    public let isFavorite: Bool
-    public let albumName: String?
-    public let hasLocation: Bool
-
-    public init(
-        assetId: String, createdAt: Date, mediaType: String,
-        subtype: String?, width: Int, height: Int,
-        durationSec: Double?, isFavorite: Bool,
-        albumName: String?, hasLocation: Bool
-    ) {
-        self.assetId = assetId
-        self.createdAt = createdAt
-        self.mediaType = mediaType
-        self.subtype = subtype
-        self.width = width
-        self.height = height
-        self.durationSec = durationSec
-        self.isFavorite = isFavorite
-        self.albumName = albumName
-        self.hasLocation = hasLocation
-    }
-
-    public var json: [String: JSONValue] {
-        var object: [String: JSONValue] = [
-            "assetId": .string(assetId),
-            "createdAt": .string(DeviceISO8601.format(createdAt)),
-            "mediaType": .string(mediaType),
-            "width": .number(Double(width)),
-            "height": .number(Double(height)),
-            "isFavorite": .bool(isFavorite),
-            "hasLocation": .bool(hasLocation),
-        ]
-        if let subtype { object["subtype"] = .string(subtype) }
-        if let durationSec {
-            object["durationSec"] = .number(durationSec)
-        }
-        if let albumName { object["albumName"] = .string(albumName) }
-        return object
-    }
-}
-
-// MARK: - 步数日聚合记录（规格 §3.4 按日合并）
-
-public struct SyncMotionDayRecord: Equatable, Sendable {
-    /// 本地日期 "yyyy-MM-dd"
-    public let date: String
-    public let steps: Int
-    public let distanceM: Double?
-    public let flights: Int?
-
-    public init(
-        date: String, steps: Int,
-        distanceM: Double?, flights: Int?
-    ) {
-        self.date = date
-        self.steps = steps
-        self.distanceM = distanceM
-        self.flights = flights
-    }
-
-    public var json: [String: JSONValue] {
-        var object: [String: JSONValue] = [
-            "date": .string(date),
-            "steps": .number(Double(steps)),
-            "source": .string("手机计步"),
-        ]
-        if let distanceM { object["distanceM"] = .number(distanceM) }
-        if let flights { object["flights"] = .number(Double(flights)) }
-        return object
-    }
-}
-
-/// 步数同步计划：最近 N 天（含今天）的逐日区间，
-/// 按日期升序（旧→今）。手机计步自身只留最近约
-/// 7 天，副本靠历次合并攒长历史
-public enum SyncMotionPlan {
-    public static let dayCount = 7
-
-    public static func dayRanges(
-        now: Date, days: Int = dayCount,
-        calendar: Calendar = .current
-    ) -> [(day: String, start: Date, end: Date)] {
-        let today = calendar.startOfDay(for: now)
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        var ranges: [(day: String, start: Date, end: Date)] = []
-        for offset in stride(from: days - 1, through: 0, by: -1) {
-            guard let start = calendar.date(
-                byAdding: .day, value: -offset, to: today
-            ), let end = calendar.date(
-                byAdding: .day, value: 1, to: start
-            ) else { continue }
-            ranges.append((
-                day: formatter.string(from: start),
-                start: start, end: end
-            ))
-        }
-        return ranges
     }
 }
 

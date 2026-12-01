@@ -9,7 +9,8 @@ import SwiftUI
 /// 一参（五件带标记的详情页在 sheet 里下拉手势归
 /// 关闭、不被下拉刷新截走；导航呈现恒 false）。
 /// （识别/翻译/端上智能/健康/家庭五源已于 275 整批
-/// 剔除，名册与本映射同步摘净。）
+/// 剔除；其余 14 源已于 2026-12-02 整批删除，名册
+/// 只剩日历/提醒/定位三件，本映射同步摘净。）
 struct DeviceDetailDestination: View {
     let source: DeviceSourceID
     var inSheet = false
@@ -18,21 +19,7 @@ struct DeviceDetailDestination: View {
         switch source {
         case .calendar: CalendarDetailView(inSheet: inSheet)
         case .reminders: RemindersDetailView(inSheet: inSheet)
-        case .contacts: ContactsDetailView(inSheet: inSheet)
-        case .photos: PhotosDetailView(inSheet: inSheet)
-        case .motion: MotionDetailView(inSheet: inSheet)
-        case .clipboard: ClipboardDetailView()
-        case .files: FilesDetailView()
-        case .alarm: AlarmDetailView()
-        case .notifications: NotificationsDetailView()
-        case .opener: OpenTargetDetailView()
-        case .camera: CameraDetailView()
-        case .biometric: BiometricDetailView()
         case .location: LocationDetailView()
-        case .media: MediaDetailView()
-        case .compose: ComposeDetailView()
-        case .shortcuts: ShortcutsDetailView()
-        case .deviceinfo: DeviceInfoDetailView()
         }
     }
 }

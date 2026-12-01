@@ -93,17 +93,6 @@ extension DevicePreferences {
         defaults.set(data, forKey: syncKey(dataset, "log"))
     }
 
-    /// 通讯录「整本重灌」标记：桥在范围变化时回
-    /// reimport_required 时落下，下一轮同步整本传、
-    /// 成功即清
-    static func contactsForceFull() -> Bool {
-        defaults.bool(forKey: "device.sync.contacts.forceFull")
-    }
-
-    static func setContactsForceFull(_ on: Bool) {
-        defaults.set(on, forKey: "device.sync.contacts.forceFull")
-    }
-
     /// 最近一次前台自检结论（§468，规格 A-6）：
     /// 逐数据集一条，健康面诊断行回读它——自检
     /// 不再只在内存里过一遍
@@ -207,21 +196,18 @@ final class DeviceSyncController: PermissionSyncPerforming {
     private(set) var backoffs:
         [DeviceSyncDataset: FullResyncBackoff] = [:]
 
-    /// 恒全量重推的数据集（退避只管这三件；通讯
-    /// 录是清单增量、步数是合并，失败重试自有节流）
+    /// 恒全量重推的数据集（退避只管这两件）
     private static let fullResyncDatasets: Set<DeviceSyncDataset> = [
-        .calendar, .reminders, .photos,
+        .calendar, .reminders,
     ]
     /// lastErrors 里哪几条是自检写的权限账（非权
     /// 限轮次要把自己写的旧账收走，不靠字符串比对）
     private var permissionBlockedMarks: Set<DeviceSyncDataset> = []
 
     private let client = DeviceBridgeClient()
-    let photosEngine = PhotosEngine()
-    let motionEngine = MotionEngine()
 
     /// 由 AppState 接线（与设备会话共用同一分发器
-    /// 的引擎：日历/提醒/通讯录读走它）
+    /// 的引擎：日历/提醒读走它）
     var dispatcher: DeviceToolDispatcher?
 
     private var foregroundTask: Task<Void, Never>?
@@ -408,7 +394,6 @@ final class DeviceSyncController: PermissionSyncPerforming {
     /// 账；途中攒下的变更记号一并消费。整轮串行慢
     /// 工，异步自跑不挡界面
     func foregroundCheck(config: ServerConfig?) {
-        changeWatcher.registerPhotosObserverIfAuthorized()
         guard let config else { return }
         lastConfig = config
         foregroundTask?.cancel()
@@ -522,9 +507,6 @@ final class DeviceSyncController: PermissionSyncPerforming {
                 for: dataset.sourceID
             )
         }
-        if dataset == .photos && permission.isUsable {
-            changeWatcher.registerPhotosObserverIfAuthorized()
-        }
         await reportStateIfChanged(
             dataset: dataset, permission: permission, config: config
         )
@@ -601,9 +583,6 @@ final class DeviceSyncController: PermissionSyncPerforming {
                 permission: "granted", range: receipt.authRange,
                 for: dataset
             )
-            if dataset == .contacts {
-                DevicePreferences.setContactsForceFull(false)
-            }
             recordBackoffSuccess(dataset)
             lastErrors[dataset] = nil
             appendLog(
@@ -704,39 +683,12 @@ final class DeviceSyncController: PermissionSyncPerforming {
     }
 
     /// 逐件组装待传记录（策略对照规格 §4）：
-    /// 通讯录＝清单比对增量（副本空/范围变→整本）；
-    /// 日历＝窗口整换；提醒＝未完成全量＋聚合；
-    /// 照片＝整本索引；步数＝近 7 天按日（合并）
+    /// 日历＝窗口整换；提醒＝未完成全量＋聚合
     private func assemble(
         dataset: DeviceSyncDataset, config: ServerConfig,
         dispatcher: DeviceToolDispatcher
     ) async throws -> Assembled {
         switch dataset {
-        case .contacts:
-            let snapshot = try dispatcher.contacts.syncSnapshot()
-            progress[.contacts] = L10n.string("正在和服务器上的副本比对清单…")
-            let manifest = try await client.syncManifest(
-                config: config, entries: snapshot.entries
-            )
-            if manifest.currentTotal == 0
-                || DevicePreferences.contactsForceFull()
-            {
-                // 副本为空或授权范围变了：整本传
-                return Assembled(
-                    records: snapshot.records.map(\.json),
-                    mode: "full", coverage: nil, aggregates: nil,
-                    removedIds: nil
-                )
-            }
-            let changed = Set(manifest.changed)
-            let delta = snapshot.records.filter {
-                changed.contains($0.id)
-            }
-            return Assembled(
-                records: delta.map(\.json), mode: "incremental",
-                coverage: nil, aggregates: nil,
-                removedIds: manifest.removed
-            )
         case .calendar:
             let bounds = SyncCalendarWindow.bounds(now: Date())
             let records = dispatcher.events.syncOccurrences(
@@ -758,18 +710,6 @@ final class DeviceSyncController: PermissionSyncPerforming {
                 coverage: nil,
                 aggregates: snapshot.aggregates.json,
                 removedIds: nil
-            )
-        case .photos:
-            let records = photosEngine.collectRecords()
-            return Assembled(
-                records: records.map(\.json), mode: "full",
-                coverage: nil, aggregates: nil, removedIds: nil
-            )
-        case .motion:
-            let records = await motionEngine.recentDays()
-            return Assembled(
-                records: records.map(\.json), mode: "merge",
-                coverage: nil, aggregates: nil, removedIds: nil
             )
         }
     }
@@ -838,9 +778,6 @@ final class DeviceSyncController: PermissionSyncPerforming {
                     ? .permissionRevoked : .permissionRestored
             )
         }
-        if reimport, dataset == .contacts {
-            DevicePreferences.setContactsForceFull(true)
-        }
     }
 
     // MARK: - 删除副本
@@ -861,7 +798,7 @@ final class DeviceSyncController: PermissionSyncPerforming {
         return true
     }
 
-    /// 删全部五件副本（总览页入口）
+    /// 删全部副本（总览页入口）
     @discardableResult
     func deleteAllCopies(config: ServerConfig?) async -> Bool {
         guard let config else { return false }
@@ -878,32 +815,18 @@ final class DeviceSyncController: PermissionSyncPerforming {
 
     // MARK: - 范围口径
 
-    /// 授权范围：只有通讯录/照片有「部分」形态（系
-    /// 统受限授权＝用户勾选子集），余件完整
+    /// 授权范围：日历/提醒无「部分」形态，恒完整
     static func authRange(
         for dataset: DeviceSyncDataset,
         permission: DevicePermissionState
     ) -> String {
-        switch dataset {
-        case .contacts, .photos:
-            return permission == .limited ? "limited" : "full"
-        case .calendar, .reminders, .motion:
-            return "full"
-        }
+        return "full"
     }
 
     static func rangeNote(
         for dataset: DeviceSyncDataset,
         permission: DevicePermissionState
     ) -> String? {
-        guard permission == .limited else { return nil }
-        switch dataset {
-        case .contacts:
-            return L10n.string("这是用户在系统里勾选的部分联系人，不是全部")
-        case .photos:
-            return L10n.string("这是用户在系统里勾选的部分照片，不是全部")
-        case .calendar, .reminders, .motion:
-            return nil
-        }
+        return nil
     }
 }

@@ -7549,8 +7549,8 @@ struct ChatView: View {
     }
 
     /// §440：key window 的安全区 insets（浮排视口
-    /// 单源）。取路与 DeviceTopmostPresenter 同
-    /// （connectedScenes→keyWindow）；浮排根
+    /// 单源）。取路＝connectedScenes→keyWindow；
+    /// 浮排根
     /// GeometryReader 的 safeAreaInsets 因根挂
     /// ignoresSafeArea 恒为零、不可作数
     static var keyWindowSafeAreaInsets: EdgeInsets {
