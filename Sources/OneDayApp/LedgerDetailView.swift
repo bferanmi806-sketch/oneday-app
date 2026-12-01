@@ -69,6 +69,11 @@ struct LedgerDetailView: View {
     @State private var isRetryingSteps = false
     /// 台账真步空时：从会话 transcript 抽工具卡当步骤
     @State private var sessionToolCards: [ToolCard] = []
+    /// 活动步整份档案（2026-12-02 新卡面数据源）：主
+    /// 会话步账＋子会话分组（SUBAGENT 编号）
+    @State private var sessionStepRecords: [ActivityStepRecord] = []
+    @State private var childStepGroups: [ActivityStepGroup] = []
+    @State private var selectedStep: ActivityStepRecord?
     @State private var sessionStepsLoading = false
     /// 会话问答原文（287 件二）与会话本体不在标记：
     /// 「记录已不在」只许在会话本体也 404 时出现，
@@ -146,14 +151,25 @@ struct LedgerDetailView: View {
             }
             .fullscreenPopBridge()
         }
+        .sheet(item: $selectedStep) { record in
+            NavigationStack {
+                ActivityStepDetailView(record: record)
+            }
+            .fullscreenPopBridge()
+        }
     }
 
-    /// 展示题：人话标题优先（与枢纽列表同口径）
+    /// 展示题：人话标题优先；服务端拿路径（cwd）充
+    /// 数时不许上卡——回落用户本轮原话（ActivityRun-
+    /// Title 收口，2026-12-02）
     private var displayTitle: String {
-        let human = current.titleHuman?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let human, !human.isEmpty { return human }
-        return current.title
+        ActivityRunTitle.displayTitle(
+            rawTitle: current.titleHuman ?? current.title,
+            summary: current.summary,
+            firstUserText: sessionQA.first {
+                $0.role == "user"
+            }?.text
+        )
     }
 
     /// 副题：人话摘要 / 列表副题拼装
@@ -412,6 +428,74 @@ struct LedgerDetailView: View {
             return !short.hasPrefix("session_")
                 && short != "todo"
         }
+        // 活动步整份档案（新卡面）：与工具卡同源
+        // transcript 重建，过滤口径一致
+        sessionStepRecords = ActivityStepFactory.records(
+            from: messages, sessionID: sessionID
+        ).filter { record in
+            let short = ToolCardClassifier.shortName(
+                forToolName: record.toolName
+            ).lowercased()
+            return !short.hasPrefix("session_")
+                && short != "todo"
+        }
+        await loadChildSessionSteps(mainSessionID: sessionID)
+    }
+
+    /// 子会话步账（SUBAGENT 分组）：会话列表里
+    /// parent_session_id 指回本会话的子会话，按开
+    /// 始时刻编号，逐个拉 transcript 建步。拉不到
+    /// 时分组为空、不影响 MAIN（缺口如实缺，不编造）
+    /// 数据源口径：列表服务端默认不带子会话，本处
+    /// 显式 includeChildren: true 才拿得到子会话行
+    private func loadChildSessionSteps(
+        mainSessionID: String
+    ) async {
+        guard !appState.isDemo else { return }
+        do {
+            let page = try await appState.performAdmin {
+                client, cfg in
+                try await client.serverSessions(
+                    config: cfg, limit: 100, includeChildren: true
+                )
+            }
+            let children = page.sessions
+                .filter { $0.parentSessionID == mainSessionID }
+                .sorted {
+                    ($0.startedAt ?? .infinity)
+                        < ($1.startedAt ?? .infinity)
+                }
+            var inputs: [(
+                sessionID: String, startedAt: Double?,
+                steps: [ActivityStepRecord]
+            )] = []
+            for child in children.prefix(6) {
+                let childMessages = try? await appState
+                    .performAdmin { client, cfg in
+                        try await client.sessionMessages(
+                            config: cfg, id: child.id
+                        )
+                    }
+                let steps = ActivityStepFactory.records(
+                    from: childMessages ?? [],
+                    sessionID: child.id,
+                    parentSessionID: mainSessionID
+                )
+                inputs.append((
+                    sessionID: child.id,
+                    startedAt: child.startedAt,
+                    steps: steps
+                ))
+            }
+            let groups = ActivityGrouping.groups(
+                mainSessionID: mainSessionID,
+                mainSteps: sessionStepRecords,
+                children: inputs
+            )
+            childStepGroups = Array(groups.dropFirst())
+        } catch {
+            childStepGroups = []
+        }
     }
 
     /// 页首总结段（服务端 2.25.0）：条目自带
@@ -564,7 +648,8 @@ struct LedgerDetailView: View {
                 if current.status.isActive,
                    let elapsed = LedgerBoard.durationText(
                        for: current, serverNow: serverNow
-                   ) {
+                   ),
+                   displaySubtitle?.contains(elapsed) != true {
                     Text(elapsed)
                         .font(.caption)
                         .monospacedDigit()
@@ -622,6 +707,20 @@ struct LedgerDetailView: View {
         distinctFrom subtitle: String?,
         serverNow: Double
     ) -> String? {
+        // 会话条目总结段回落链（2026-12-02 规格）：
+        // 本轮最终助手回复要点 → 服务端会话的
+        // last_activity_description（合成条目时入
+        // detailSummary）；两者皆无则不显这一段
+        if current.origin == "hermes_native",
+           let reply = ActivityRunSummary.make(
+               finalAssistantText: sessionQA.last {
+                   $0.role == "assistant"
+               }?.text,
+               lastActivityDescription: current.detailSummary
+           ) {
+            if let subtitle, reply == subtitle { return nil }
+            return reply
+        }
         if let paragraph = summaryParagraph {
             if let subtitle, paragraph == subtitle { return nil }
             return paragraph
@@ -636,7 +735,9 @@ struct LedgerDetailView: View {
     /// history → 空态。会话现场优先于空文案。
     @ViewBuilder
     private func stepsBlock(serverNow: Double) -> some View {
-        if let rows = threadStepRows(serverNow: serverNow) {
+        if !sessionStepRecords.isEmpty || !childStepGroups.isEmpty {
+            activityStepsContent
+        } else if let rows = threadStepRows(serverNow: serverNow) {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                 segmentLabel("MAIN")
                 threadStepsContent(rows)
@@ -702,6 +803,71 @@ struct LedgerDetailView: View {
         }
     }
 
+    /// 活动步新卡面（整份档案，2026-12-02）：MAIN
+    /// 组＋SUBAGENT 分组，行点开进详情页整份档案
+    private var activityStepsContent: some View {
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+            segmentLabel("MAIN")
+            activityMainSteps
+            ForEach(childStepGroups) { group in
+                segmentLabel(group.label)
+                if group.steps.isEmpty {
+                    stepsFallbackNote("这个分身会话暂无工具步骤。")
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(
+                            Array(group.steps.enumerated()),
+                            id: \.element.id
+                        ) { index, record in
+                            activityStepButton(
+                                record,
+                                isLast: index == group.steps.count - 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var activityMainSteps: some View {
+        let keepTail = 4
+        let hidden = max(0, sessionStepRecords.count - keepTail)
+        let shown: [ActivityStepRecord] = {
+            if showEarlierSteps || hidden == 0 {
+                return sessionStepRecords
+            }
+            return Array(sessionStepRecords.suffix(keepTail))
+        }()
+        return VStack(alignment: .leading, spacing: 0) {
+            if hidden > 0, !showEarlierSteps {
+                earlierStepsButton(count: hidden)
+            }
+            ForEach(
+                Array(shown.enumerated()), id: \.element.id
+            ) { index, record in
+                activityStepButton(
+                    record, isLast: index == shown.count - 1
+                )
+            }
+        }
+    }
+
+    private func activityStepButton(
+        _ record: ActivityStepRecord, isLast: Bool
+    ) -> some View {
+        Button {
+            selectedStep = record
+        } label: {
+            ActivityStepRowView(
+                record: record, isLast: isLast, showsRail: true,
+                bottomSpacing: isLast ? 0 : OneDayMetrics.spacingSM
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     /// 问答原文呈现（287 件二）：零工具会话的实据
     /// 就是问与答本身，不编步、不误报记录不在
     private func sessionQAContent(
@@ -754,9 +920,6 @@ struct LedgerDetailView: View {
                         ))
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
                 }
                 if !subtitle.isEmpty, subtitle != title {
                     Text(subtitle)
@@ -1018,7 +1181,8 @@ struct LedgerDetailView: View {
         .padding(.bottom, OneDayMetrics.spacingS)
     }
 
-    /// Muse 真步行：绿勾时间线 + 步名 + 描述副行 + chevron
+    /// Muse 真步行：绿勾时间线 + 步名 + 描述副行
+    /// （2026-12-02：假 chevron 已删——点不开的箭头不许上卡）
     private func threadStepRow(
         _ row: LedgerThreadStepRow, isLast: Bool
     ) -> some View {
@@ -1047,9 +1211,6 @@ struct LedgerDetailView: View {
                         )
                         .foregroundStyle(Palette.ink)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
                 }
                 if let note = row.note, !note.isEmpty {
                     Text(note)
@@ -1165,7 +1326,7 @@ struct LedgerDetailView: View {
     /// 缺哪件省哪件，不单开节、不重复页首摘要
     private func metaLine(serverNow: Double) -> some View {
         var parts: [String] = []
-        parts.append("来源 \(LedgerText.sourceWord(current.source))")
+        // 「来源 …」行已删（2026-12-02 规格：活动卡删尽噪音）
         parts.append(
             "开始 \(DisplayDate.dateTime(Date(timeIntervalSince1970: current.startedAt)))"
         )

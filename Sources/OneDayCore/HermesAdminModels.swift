@@ -624,6 +624,18 @@ public struct ServerSession: Sendable, Identifiable {
     /// §204.6）——详情 GET 回行带 runtime_generation、
     /// 列表投影不带，故同为可选、不带默认值（同上）
     public let runtimeGeneration: Int?
+    /// 父会话 id（子会话/分身会话回指主会话，活动分
+    /// 组 SUBAGENT 编号的数据源，2026-12-02）：主会
+    /// 话为 nil；服务端 state.db sessions 本体字段，
+    /// 列表投影带不带以服务端为准，缺失即 nil 不编造
+    public let parentSessionID: String?
+    /// 服务端最近活动描述（活动卡总结段的兜底数据
+    /// 源，2026-12-02）：缺失即 nil
+    public let lastActivityDescription: String?
+    /// 会话工作目录（CLI 会话以 cwd 为题的来源）：
+    /// 仅作溯源，呈现层不拿它充标题（见 Activity-
+    /// RunTitle）
+    public let sessionCwd: String?
 
     enum CodingKeys: String, CodingKey {
         case id, source, model, profile
@@ -642,6 +654,9 @@ public struct ServerSession: Sendable, Identifiable {
         case outputTokens = "output_tokens"
         case runtimeRevision = "runtime_revision"
         case runtimeGeneration = "runtime_generation"
+        case parentSessionID = "parent_session_id"
+        case lastActivityDescription = "last_activity_description"
+        case sessionCwd = "cwd"
     }
 
     /// 开始时间（epoch 量级归一：>1e11 视为毫秒）
@@ -689,6 +704,9 @@ extension ServerSession: Decodable {
         outputTokens = try container.decodeIfPresent(Double.self, forKey: .outputTokens)
         runtimeRevision = try container.decodeIfPresent(Int.self, forKey: .runtimeRevision)
         runtimeGeneration = try container.decodeIfPresent(Int.self, forKey: .runtimeGeneration)
+        parentSessionID = try container.decodeIfPresent(String.self, forKey: .parentSessionID)
+        lastActivityDescription = try container.decodeIfPresent(String.self, forKey: .lastActivityDescription)
+        sessionCwd = try container.decodeIfPresent(String.self, forKey: .sessionCwd)
     }
 
     /// Bool 或 0/1 数字都解；键缺失/为 null/异形回 nil
