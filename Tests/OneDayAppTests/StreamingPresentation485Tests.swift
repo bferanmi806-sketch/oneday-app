@@ -157,6 +157,43 @@ final class StreamingPresentation485Tests: XCTestCase {
         }
     }
 
+    /// 流式限宽接线（2026-12-02 流式限宽包改
+    /// 钉，用户亲令「流式可以动，不动就还是那
+    /// 么宽」）：呈现与估算同读分类单源——直播
+    /// 卡按已发布快照单判 hasWideSegments 传
+    /// capsProseWidth；估算高整段单判后以 wide
+    /// 钉死段片宽；恒全宽旧口（markdownHeight-
+    /// FullWidth）两文件不许残留
+    func testLiveWidthFollowsSettledClassification() throws {
+        let content = try segment(
+            chatView,
+            from: "func liveStreamingContent(",
+            to: "static func liveHeightBucket"
+        )
+        for token in [
+            "capsProseWidth",
+            "hasWideSegments",
+            "forAssistantText: livePublishedText",
+        ] {
+            XCTAssertTrue(
+                content.contains(token),
+                "直播卡限宽接线缺 \(token)")
+        }
+        let liveText = try source(
+            "Sources/OneDayApp/StreamingLiveText.swift")
+        XCTAssertTrue(liveText.contains("hasWideSegments"))
+        XCTAssertTrue(liveText.contains("wide: wide"))
+        XCTAssertFalse(
+            liveText.contains("markdownHeightFullWidth"),
+            "流式恒全宽估算口不许复活")
+        let heights = try source(
+            "Sources/OneDayApp/ChatNativeRowHeight.swift")
+        XCTAssertTrue(heights.contains("wide: Bool"))
+        XCTAssertFalse(
+            heights.contains("markdownHeightFullWidth"),
+            "流式恒全宽估算口不许复活")
+    }
+
     /// 落定收尾：发布态整清与在飞旗同点（全部
     /// 落定出口共用 finishRunPresentation）
     func testFinishClearsPresentation() throws {

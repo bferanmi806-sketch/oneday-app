@@ -4479,8 +4479,25 @@ struct ChatView: View {
 
     /// 直播行视图：由尾行局部订阅 liveStreamStore，
     /// 32ms/50ms 逐字流式增量仅刷新尾行气泡，不再触发父级 ChatView.body 全页重算。
+    /// 宽度口径（2026-12-02 流式限宽包，用户亲
+    /// 令）：与落定同一分类单判——按已发布快照
+    /// （livePublishedText，与直播行估算高同一
+    /// 输入）判 hasWideSegments：纯正文传 caps-
+    /// ProseWidth＝true 封顶 80%＋贴合，宽类（代
+    /// 码块/表格/行内图，含流式中途才闭合的围
+    /// 栏）保持全宽；分类随布局同步拍（高度桶跃
+    /// 迁）重判，与估算高同拍翻转、落定换装同值
+    /// 不跳变。不读 liveStreamStore.text 逐字判
+    /// ——本视图按行构建求值、逐字刷新只在尾行
+    /// 局部订阅内发生，快照口径才是呈现与估算
+    /// 的共同拍点
     func liveStreamingContent() -> some View {
-        assistantBubble {
+        assistantBubble(
+            capsProseWidth: !LayoutProductPlan
+                .hasWideSegments(
+                    forAssistantText: livePublishedText
+                )
+        ) {
             StreamingLiveStoreView(store: liveStreamStore)
         }
     }
@@ -8021,11 +8038,13 @@ struct ChatView: View {
     /// 矩——最大宽度＝对话区可用宽度×bubbleMax-
     /// WidthFraction（80%）、短内容按内容贴合收
     /// 缩、左对齐右侧留白；含代码块/表格/行内图
-    /// 的宽类消息与流式直播卡（menuEntry＝nil
-    /// 的唯一调用点 liveStreamingContent）维持
-    /// 全宽卡不变（流式呈现按亲令本包不动）。内
-    /// 边距/圆角/卡面令牌两形态同值、不借机改
-    /// 风格
+    /// 的宽类消息维持全宽卡。同日流式限宽包（用
+    /// 户亲令「流式可以动」）续改：流式直播卡
+    /// （menuEntry＝nil 的唯一调用点 liveStream-
+    /// ingContent）同读本参数——按已发布快照单
+    /// 判分类，纯正文流式期即封顶 80%、宽类全
+    /// 宽，与落定同判同值、换装不跳变。内边距/
+    /// 圆角/卡面令牌两形态同值、不借机改风格
     func assistantBubble<Content: View>(
         menuEntry: ChatEntry? = nil,
         capsProseWidth: Bool = false,

@@ -45,8 +45,8 @@ struct ChatNativeRowHeightComposer {
     /// 助手正文宽（屏宽×文宽占屏比，与气泡布局
     /// 封顶同值，§263 单源）。2026-12-02 气泡限
     /// 宽包后为「宽类」口径（代码块/表格/行内图
-    /// 消息与流式估算消费），见 assistantProse-
-    /// TextWidth
+    /// 消息消费；流式估算按整段分类二分、宽类
+    /// 时同读本值），见 assistantProseTextWidth
     let assistantTextWidth: CGFloat
     /// 助手纯正文宽（2026-12-02 气泡限宽包，用
     /// 户亲点）：限宽类消息的量测宽＝气泡封顶
@@ -1309,28 +1309,38 @@ struct ChatNativeRowHeightComposer {
     /// （代码块/表格/行内图）走 assistantText-
     /// Width 全宽口径不变；限宽类（纯正文）走
     /// assistantProseTextWidth（气泡封顶 80% 后
-    /// 的内文宽），与落定呈现逐值同宽
+    /// 的内文宽），与落定呈现逐值同宽。分类在本
+    /// 入口按入参文本自判后转 (wide:) 口，宽度
+    /// 派生只此一处
     func markdownHeight(_ text: String) -> CGFloat {
         guard !text.isEmpty else { return 0 }
-        let width = LayoutProductPlan.hasWideSegments(
-            forAssistantText: text
+        return markdownHeight(
+            text,
+            wide: LayoutProductPlan.hasWideSegments(
+                forAssistantText: text
+            )
         )
-            ? assistantTextWidth
-            : assistantProseTextWidth
-        return markdownHeight(text, width: width)
     }
 
-    /// 全宽口径（流式直播估算专用）：流式直播卡
-    /// 按用户亲令维持现行全宽呈现（本包不许动流
-    /// 式），其估算高同走全宽口径、不随落定限宽
-    /// 类漂移——StreamingLiveText.estimatedHeight
-    /// 单读本口
-    func markdownHeightFullWidth(
-        _ text: String
+    /// 整段单判口径（流式直播估算专用，2026-12-
+    /// 02 流式限宽包，用户亲令流式同限宽）：段
+    /// 片量测的宽不许按段片自身分类——整段在飞
+    /// 文本由调用方（StreamingLiveText.estimated-
+    /// Height）单判 hasWideSegments 后以 wide 入
+    /// 参钉死，闭合块与尾块一律从之，与流式呈
+    /// 现（liveStreamingContent 按同一已发布快
+    /// 照单判 capsProseWidth）同源同值、落定换
+    /// 装不跳变。前身 markdownHeightFull-
+    /// Width（流式恒全宽口径）同包删除、勿复活
+    func markdownHeight(
+        _ text: String, wide: Bool
     ) -> CGFloat {
         guard !text.isEmpty else { return 0 }
         return markdownHeight(
-            text, width: assistantTextWidth
+            text,
+            width: wide
+                ? assistantTextWidth
+                : assistantProseTextWidth
         )
     }
 

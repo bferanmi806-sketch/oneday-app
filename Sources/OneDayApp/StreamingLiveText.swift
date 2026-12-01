@@ -216,20 +216,29 @@ struct StreamingLiveText: View {
         return text.unicodeScalars.allSatisfy { !markdownSpecials.contains($0) }
     }
 
-    // MARK: - 行高／块几何（流式全宽口径）
+    // MARK: - 行高／块几何（流式分类口径）
 
-    /// 估算宽口径注（2026-12-02 气泡限宽包）：落
-    /// 定正文量测已按消息分类二分（纯正文限宽、
-    /// 宽类全宽），但流式直播卡按用户亲令维持现
-    /// 行全宽呈现、本包不许动流式——估算若随落
-    /// 定限宽类走窄宽会与直播卡实宽分家，故本口
-    /// 恒走合成器全宽口径（markdownHeightFull-
-    /// Width），与直播卡呈现逐值同宽；落定换装
-    /// 后行高由落定口径接管
+    /// 估算宽口径注（2026-12-02 流式限宽包，用
+    /// 户亲令流式同限宽）：整段在飞文本单判分类
+    /// （LayoutProductPlan.hasWideSegments，与
+    /// 落定 bubble()／流式呈现 liveStreaming-
+    /// Content 同一函数同一文本口径）——宽类全
+    /// 宽、限宽类走气泡封顶 80% 后的内文宽；闭
+    /// 合块与尾块的段片量测一律以此 wide 钉死
+    /// （composer.markdownHeight(_:wide:)），不
+    /// 许按段片自身分类（纯正文段片混在宽类消
+    /// 息里仍按全宽渲染、反之亦然）。呈现与估
+    /// 算同读已发布快照、同拍翻转，落定换装后
+    /// 行高由落定 markdownHeight 接管、同判同
+    /// 宽不跳变。前身恒全宽口径（markdown-
+    /// HeightFullWidth）同包删除
     static func estimatedHeight(
         for text: String,
         composer: ChatNativeRowHeightComposer
     ) -> CGFloat {
+        let wide = LayoutProductPlan.hasWideSegments(
+            forAssistantText: text
+        )
         let blocks = StreamingBlockSegmenter.blocks(for: text)
         let parts = closedParts(of: blocks)
         let tail = StreamingBlockSegmenter.tailSource(of: blocks)
@@ -238,7 +247,9 @@ struct StreamingLiveText: View {
             : blocks.last(where: { $0.isTail })?.kind
         var total: CGFloat = 0
         for (index, part) in parts.enumerated() {
-            total += composer.markdownHeightFullWidth(part.source)
+            total += composer.markdownHeight(
+                part.source, wide: wide
+            )
             total += index == parts.count - 1 && tail.isEmpty
                 ? 0
                 : gapAfter(
@@ -247,7 +258,7 @@ struct StreamingLiveText: View {
                 )
         }
         if !tail.isEmpty {
-            total += composer.markdownHeightFullWidth(tail)
+            total += composer.markdownHeight(tail, wide: wide)
         }
         return total
     }

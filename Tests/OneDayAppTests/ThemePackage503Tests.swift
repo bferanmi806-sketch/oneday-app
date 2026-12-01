@@ -23,17 +23,24 @@ final class ThemePackage503Tests: XCTestCase {
     /// 2026-12-02 气泡限宽包被用户亲点改判——落
     /// 定纯正文气泡改通行 IM 规矩（封顶对话区
     /// 80%＋贴合，capsProseWidth 支路＋分类单源
-    /// hasWideSegments）；宽类消息与流式直播卡
-    /// 保持满宽承载（.frame(maxWidth: .infinity)
-    /// 支路不许消失）；卡面仍走 Palette.bubble-
-    /// Fill（主题 aiCard 读口）；§263 窄列几何
-    /// （左缘占屏比）在 ChatView 不许残留
+    /// hasWideSegments）；宽类消息保持满宽承载
+    /// （.frame(maxWidth: .infinity) 支路不许消
+    /// 失）；同日流式限宽包续改（用户亲令「流式
+    /// 可以动」）：流式直播卡同规矩——按已发布
+    /// 快照（livePublishedText）单判分类、纯正
+    /// 文流式期即封顶，宽类全宽；卡面仍走
+    /// Palette.bubbleFill（主题 aiCard 读口）；
+    /// §263 窄列几何（左缘占屏比）在 ChatView
+    /// 不许残留
     func testAssistantCardIsFullWidth503() throws {
         let chat = try sourceText("Sources/OneDayApp/ChatView.swift")
         XCTAssertTrue(chat.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
         XCTAssertTrue(chat.contains("capsProseWidth"))
         XCTAssertTrue(chat.contains("hasWideSegments"))
         XCTAssertTrue(chat.contains("assistantBubbleMaxWidth"))
+        // 流式限宽包改钉（2026-12-02）：直播卡分
+        // 类输入必须是已发布快照，与估算高同拍
+        XCTAssertTrue(chat.contains("forAssistantText: livePublishedText"))
         XCTAssertTrue(chat.contains("Palette.bubbleFill"))
         XCTAssertFalse(chat.contains("assistantTextWidthFraction"))
         XCTAssertFalse(chat.contains("assistantTextLeadingFraction"))
