@@ -144,11 +144,20 @@ struct ChatView: View {
     /// 本口径不变）；封存段真值在本体内，视图侧
     /// 镜像（旧 sealedStreamSegments）已退役
     @State var streamAssembler = StreamSegmentAssembler()
-    /// §494：流式发布门（呈现节流的单点裁定，
-    /// Core StreamingPublishGate）＋已发布快照
-    /// 与代次——装配器只管精确累积、发布归本门，
-    /// §409 步 A 拆掉的「发布」一环在此接回
-    @State var streamPublishGate = StreamingPublishGate()
+    /// §494→2026-12-02 换代：流式单一匀速平滑
+    /// 队列（Core StreamingSmoothQueue）＋已发布
+    /// 快照与代次——装配器只管精确累积、出队匀
+    /// 速归本队列单点裁定（旧发布门＋词级 reveal
+    /// 双门串联整件退役，跳尾窗/skip 随之删除）
+    @State var streamQueue = StreamingSmoothQueue()
+    /// 封段 drain 挂起（2026-12-02）：封段时队
+    /// 列尚有积压——封存段全文暂存于此，直播行
+    /// 原位排空（或硬截止到点）后才晋级落泡；
+    /// nil＝无挂起封段
+    @State var pendingSealText: String?
+    /// 挂起封段硬截止时刻（注入时刻系）：drain
+    /// 目标 0.35s、到此余量 flush 不许再拖
+    @State var pendingSealDeadline: TimeInterval = 0
     @State var livePublishedText = ""
     @State var livePublishGeneration = 0
     /// 流式正文细粒度隔离存储：高频 32ms/50ms 增量直写此处，仅尾行 Cell 订阅刷新，
@@ -4530,7 +4539,7 @@ struct ChatView: View {
         else { return }
         liveStreamStore.publish(
             snapshot,
-            isFirstBatch: streamPublishGate.publishCount <= 1
+            isFirstBatch: streamQueue.publishCount <= 1
         )
         let needsLayoutSync = forceLayoutSync
             || livePublishedText.isEmpty
@@ -4544,40 +4553,78 @@ struct ChatView: View {
 
     /// 增量到达拍：只喂当前打开段（封存段已落成
     /// 独立泡），到拍即上屏——跨工具后新段从空起
-    /// 步，不再把前段拼回同一直播泡
+    /// 步，不再把前段拼回同一直播泡。挂起封段在
+    /// 席时新段只入装配器、不喂队列（队列目标仍
+    /// 是封段全文），封段完成并 reset 后由本口把
+    /// 新段累积全文整段喂入续上（offer 恒喂全
+    /// 文，攒下的增量一字不丢）
     func offerStreamPublish() {
         guard streamPresentationArmed else { return }
+        if pendingSealText != nil {
+            completePendingSealIfReady()
+            // 封段仍挂起：新段不喂；本拍刚完成则
+            // 落穿到下方，把攒下的新段全文喂入续上
+            if pendingSealText != nil { return }
+        }
         noteStreamPublish(
-            streamPublishGate.offer(
+            streamQueue.offer(
                 streamAssembler.currentFullText,
                 now: Date().timeIntervalSince1970
             )
         )
     }
 
-    /// 心跳拍（driveRun 期 50ms 驱动）：无新事
-    /// 件时排空积压——工具间隙里尾巴不许滞留
+    /// 心跳拍（driveRun 期 32ms 驱动）：无新事
+    /// 件时排空积压——工具间隙里尾巴不许滞留；
+    /// 挂起封段的 drain 也靠本拍推进、排空即完
+    /// 成晋级；封段占用期攒在装配器里的新段文
+    /// 本，靠本拍的补喂在工具间隙里续上屏
     func tickStreamPublish() {
         guard streamPresentationArmed else { return }
         noteStreamPublish(
-            streamPublishGate.tick(
+            streamQueue.tick(
                 now: Date().timeIntervalSince1970
             )
         )
+        completePendingSealIfReady()
+        if pendingSealText == nil,
+           streamQueue.publishedText.isEmpty,
+           streamAssembler.hasCurrentContent {
+            noteStreamPublish(
+                streamQueue.offer(
+                    streamAssembler.currentFullText,
+                    now: Date().timeIntervalSince1970
+                )
+            )
+        }
     }
 
-    /// 边界/终态全量发布：封段拍与终态拍调——
-    /// 已累积全文立即全量上屏（落定前的最后
-    /// 一帧与装配器兜底全文逐字一致）
+    /// 边界/终态全量发布：终态拍调——已累积全
+    /// 文立即全量上屏（落定前的最后一帧与装配
+    /// 器兜底全文逐字一致）；挂起封段先同拍强
+    /// 制完成（晋级文本与 flush 同文），封段占
+    /// 用期未及入队的末段先补喂再 flush，不许
+    /// 在落定前缺席
     func flushStreamPublish() {
         guard streamPresentationArmed else { return }
-        noteStreamPublish(streamPublishGate.flush(), forceLayoutSync: true)
+        completePendingSealIfReady(force: true)
+        if streamQueue.publishedText.isEmpty,
+           streamAssembler.hasCurrentContent {
+            _ = streamQueue.offer(
+                streamAssembler.currentFullText,
+                now: Date().timeIntervalSince1970
+            )
+        }
+        noteStreamPublish(streamQueue.flush(), forceLayoutSync: true)
     }
 
     /// 发布态整清（新轮起点/恢复轮/落定收尾共
-    /// 用）：门、快照、代次、武装位一并归零
+    /// 用）：队列、挂起封段、快照、代次、武装位
+    /// 一并归零
     func resetStreamPresentation() {
-        streamPublishGate.reset()
+        streamQueue.reset()
+        pendingSealText = nil
+        pendingSealDeadline = 0
         liveStreamStore.reset()
         livePublishedText = ""
         livePublishGeneration = 0
