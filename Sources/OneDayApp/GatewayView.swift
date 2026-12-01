@@ -400,9 +400,11 @@ struct GatewayView: View {
     }
 
     private func load() async {
-        guard let config = appState.config else { return }
+        guard appState.config != nil else { return }
         do {
-            status = try await appState.client.status(config: config)
+            status = try await appState.performAdmin { client, config in
+                try await client.status(config: config)
+            }
             errorMessage = nil
         } catch {
             errorMessage = (error as? HermesError)?.userMessage ?? "网关状态没读出来，可能是网络或服务暂时没响应"

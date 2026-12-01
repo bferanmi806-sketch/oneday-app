@@ -1005,8 +1005,10 @@ struct SettingsView: View {
     /// 管理请求只为行尾小字——随值位一并退役，打开
     /// 设置页的请求面回到 1 个
     private func loadSummaries() async {
-        if let config = appState.config,
-           let loaded = try? await appState.client.status(config: config) {
+        guard appState.config != nil else { return }
+        if let loaded = try? await appState.performAdmin({ client, config in
+            try await client.status(config: config)
+        }) {
             status = loaded
         }
     }
@@ -1015,17 +1017,16 @@ struct SettingsView: View {
     /// 解不开一律保持 nil 回落内置目录——注册表是增
     /// 益不是依赖，失败零感知（判定走能力协商单源）
     private func loadSettingsRegistry() async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey,
-              let capabilities = try? await appState.client
-                .capabilities(config: config, apiKey: apiKey),
-              CapabilityNegotiation.settingsRegistryAvailability(
-                  capabilities
-              ) == .available,
-              let registry = try? await appState.client
-                .settingsRegistry(config: config, apiKey: apiKey)
-        else { return }
-        settingsRegistry = registry
+        guard appState.config != nil else { return }
+        guard let capabilities = await appState.refreshCapabilitiesRegistryIfNeeded(),
+              CapabilityNegotiation.settingsRegistryAvailability(capabilities) == .available else {
+            return
+        }
+        if let registry = try? await appState.performGateway({ client, config, apiKey in
+            try await client.settingsRegistry(config: config, apiKey: apiKey)
+        }) {
+            settingsRegistry = registry
+        }
     }
 
     // （根页重启执行副本 restartGateway() 已于台账

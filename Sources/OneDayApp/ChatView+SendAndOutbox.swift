@@ -1225,9 +1225,11 @@ extension ChatView {
             var stopDelivered = false
             for attempt in 1...ClientRunHangPolicy.stopRetryCount {
                 do {
-                    try await appState.client.stopRun(
-                        config: config, apiKey: apiKey, runID: runID
-                    )
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.stopRun(
+                            config: cfg, apiKey: key, runID: runID
+                        )
+                    }
                     stopDelivered = true
                     break
                 } catch {
@@ -2728,9 +2730,11 @@ extension ChatView {
                 if !runMachine.stopRequested {
                     runMachine.apply(.stopRequested)
                 }
-                try? await appState.client.stopRun(
-                    config: config, apiKey: apiKey, runID: runID
-                )
+                try? await appState.performGateway { client, cfg, key in
+                    try await client.stopRun(
+                        config: cfg, apiKey: key, runID: runID
+                    )
+                }
             }
             // 已有终态证据（events 先行到达）：trans-
             // cript 落定；迟迟不落（或演示态无 trans-
@@ -2760,9 +2764,11 @@ extension ChatView {
             // 404（runStatus 返 nil）才是真 missing
             let status: RunStatusResponse?
             do {
-                status = try await appState.client.runStatus(
-                    config: config, apiKey: apiKey, runID: runID
-                )
+                status = try await appState.performGateway { client, cfg, key in
+                    try await client.runStatus(
+                        config: cfg, apiKey: key, runID: runID
+                    )
+                }
             } catch {
                 if deadlineExtensions < 600 {
                     deadline = deadline.addingTimeInterval(3)
@@ -3778,49 +3784,16 @@ extension ChatView {
     /// 程 await 挂起、不阻塞 UI），为的是仍在跑时
     /// 能经 showNotice 唯一口更正文案
     func requestBestEffortStopRun(runID: String?) {
-        guard let runID,
-              let config = appState.config,
-              let apiKey = appState.apiKey else { return }
-        let client = appState.client
-        Task {
-            for attempt in 1...ClientRunHangPolicy.stopRetryCount {
-                do {
-                    try await client.stopRun(
-                        config: config, apiKey: apiKey, runID: runID
-                    )
-                    return
-                } catch {
-                    if attempt < ClientRunHangPolicy.stopRetryCount {
-                        try? await Task.sleep(
-                            for: .seconds(ClientRunHangPolicy.stopRetryDelaySeconds)
-                        )
-                    }
-                }
-            }
-            let lookup = await fetchRunStatusLookup(
-                config: config, apiKey: apiKey, runID: runID
-            )
-            switch RunControlReceiptReconcile.stopVerdict(
-                lookup: lookup
-            ) {
-            case .confirmedStopped:
-                ChatDiagTrace.record(
-                    "run_stop_reconciled_stopped: \(runID)"
-                )
-            case .unconfirmed:
-                ChatDiagTrace.record(
-                    "run_stop_unconfirmed: \(runID)"
-                )
-            case .stillActive:
-                ChatDiagTrace.record(
-                    "run_stop_not_landed: \(runID)"
-                )
+        ChatSyncEngine.requestBestEffortStopRun(
+            appState: appState,
+            runID: runID,
+            onStillActive: {
                 showNotice(
                     L10n.string("未能停止，任务仍在生成"),
                     tier: .brief
                 )
             }
-        }
+        )
     }
 
     /// 向正在执行的 run 注入纠偏指令（POST /v1/runs/{id}/steer）
@@ -3836,9 +3809,11 @@ extension ChatView {
         Haptics.impact(.light)
         Task {
             do {
-                let receipt = try await appState.client.steerRun(
-                    config: config, apiKey: apiKey, runID: runID, input: text
-                )
+                let receipt = try await appState.performGateway { client, cfg, key in
+                    try await client.steerRun(
+                        config: cfg, apiKey: key, runID: runID, input: text
+                    )
+                }
                 if receipt.accepted {
                     showNotice(L10n.string("已向生成中的任务插入纠偏指令"), tier: .brief)
                 } else {
@@ -3957,26 +3932,10 @@ extension ChatView {
         apiKey: String,
         runID: String
     ) async -> RunControlReceiptReconcile.StatusLookup {
-        do {
-            if let fresh = try await appState.client.runStatus(
-                config: config, apiKey: apiKey, runID: runID
-            ) {
-                return .some(fresh)
-            }
-            return .runGone
-        } catch {
-            return .queryFailed
-        }
+        await ChatSyncEngine.fetchRunStatusLookup(appState: appState, runID: runID)
     }
 
-    /// run 控制面统一对账口（App 侧流程，2026-12
-    /// -02 收口）：判定实现唯一真源在 Core 的
-    /// RunControlReceiptReconcile，本口只负责流
-    /// 程——POST 本体由各面以闭包提供；失败先看
-    /// 错误码证明（终局码＝第一回已送达），否则查
-    /// 一次 run 状态交判定。traceTag 决定对账留
-    /// 痕前缀（run_approval/run_clarify），各面自
-    /// 己的失败/未确认留痕仍归各面
+    /// run 控制面统一对账口（委托至无头 ChatSyncEngine）
     private func submitRunControlWithReconcile(
         kind: RunControlPromptKind,
         traceTag: String,
@@ -3987,31 +3946,20 @@ extension ChatView {
         promptGeneration: Int?,
         post: () async throws -> Void
     ) async -> RunControlSendOutcome {
-        do {
-            try await post()
-            return .sent
-        } catch {
-            if RunControlReceiptReconcile.errorProvesResolved(error) {
-                ChatDiagTrace.record("\(traceTag)_reconciled_by_error: \(error.localizedDescription)")
-                return .deliveredAfterReconcile
-            }
-            let lookup = await fetchRunStatusLookup(
-                config: config, apiKey: apiKey, runID: runID
-            )
-            switch RunControlReceiptReconcile.verdictAfterSendFailure(
-                kind: kind,
-                promptRequestID: promptRequestID,
-                promptGeneration: promptGeneration,
-                lookup: lookup
-            ) {
-            case .delivered:
-                ChatDiagTrace.record("\(traceTag)_reconciled_by_status: \(error.localizedDescription)")
-                return .deliveredAfterReconcile
-            case .stillPending:
-                return .stillPending(originalError: error)
-            case .unconfirmed:
-                return .unconfirmed(originalError: error)
-            }
+        let outcome = await ChatSyncEngine.submitRunControlWithReconcile(
+            appState: appState,
+            kind: kind,
+            traceTag: traceTag,
+            runID: runID,
+            promptRequestID: promptRequestID,
+            promptGeneration: promptGeneration,
+            post: post
+        )
+        switch outcome {
+        case .sent: return .sent
+        case .deliveredAfterReconcile: return .deliveredAfterReconcile
+        case .stillPending(let err): return .stillPending(originalError: err)
+        case .unconfirmed(let err): return .unconfirmed(originalError: err)
         }
     }
 
@@ -4030,9 +3978,11 @@ extension ChatView {
         let effectiveRequestID = prompt.requestID.hasPrefix("fallback:")
             ? nil
             : prompt.requestID
-        let preStatus = try? await appState.client.runStatus(
-            config: config, apiKey: apiKey, runID: runID
-        )
+        let preStatus = try? await appState.performGateway { client, cfg, key in
+            try await client.runStatus(
+                config: cfg, apiKey: key, runID: runID
+            )
+        }
         let requestID = effectiveRequestID ?? preStatus?.approvalRequestID
         let generation = prompt.executionGeneration ?? preStatus?.approvalExecutionGeneration
         let outcome = await submitRunControlWithReconcile(
@@ -4080,14 +4030,16 @@ extension ChatView {
         var lastError: Error?
         for candidate in choices {
             do {
-                try await appState.client.respondRunApproval(
-                    config: config,
-                    apiKey: apiKey,
-                    runID: runID,
-                    requestID: requestID,
-                    choice: candidate,
-                    executionGeneration: generation
-                )
+                try await appState.performGateway { client, cfg, key in
+                    try await client.respondRunApproval(
+                        config: cfg,
+                        apiKey: key,
+                        runID: runID,
+                        requestID: requestID,
+                        choice: candidate,
+                        executionGeneration: generation
+                    )
+                }
                 return
             } catch {
                 lastError = error
@@ -4152,14 +4104,16 @@ extension ChatView {
                 promptRequestID: prompt.requestID,
                 promptGeneration: prompt.executionGeneration
             ) {
-                try await appState.client.respondRunClarify(
-                    config: config,
-                    apiKey: apiKey,
-                    runID: runID,
-                    requestID: prompt.requestID,
-                    answer: answer,
-                    executionGeneration: prompt.executionGeneration
-                )
+                try await appState.performGateway { client, cfg, key in
+                    try await client.respondRunClarify(
+                        config: cfg,
+                        apiKey: key,
+                        runID: runID,
+                        requestID: prompt.requestID,
+                        answer: answer,
+                        executionGeneration: prompt.executionGeneration
+                    )
+                }
             }
             switch outcome {
             case .sent, .deliveredAfterReconcile:
@@ -4199,8 +4153,7 @@ extension ChatView {
     func executeActiveRunClientTool(
         runID: String, prompt: RunClientToolPrompt
     ) {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else { return }
+        guard appState.config != nil else { return }
         Task {
             let outcome = await clientToolExecutor.execute(
                 prompt: prompt, runID: runID,
@@ -4209,21 +4162,25 @@ extension ChatView {
             let deliver: () async throws -> Void = {
                 switch outcome {
                 case .result(let object):
-                    try await appState.client.respondRunClientTool(
-                        config: config, apiKey: apiKey,
-                        runID: runID,
-                        requestID: prompt.requestID,
-                        executionGeneration: prompt.executionGeneration,
-                        result: object, error: nil
-                    )
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.respondRunClientTool(
+                            config: cfg, apiKey: key,
+                            runID: runID,
+                            requestID: prompt.requestID,
+                            executionGeneration: prompt.executionGeneration,
+                            result: object, error: nil
+                        )
+                    }
                 case .error(let code):
-                    try await appState.client.respondRunClientTool(
-                        config: config, apiKey: apiKey,
-                        runID: runID,
-                        requestID: prompt.requestID,
-                        executionGeneration: prompt.executionGeneration,
-                        result: nil, error: code
-                    )
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.respondRunClientTool(
+                            config: cfg, apiKey: key,
+                            runID: runID,
+                            requestID: prompt.requestID,
+                            executionGeneration: prompt.executionGeneration,
+                            result: nil, error: code
+                        )
+                    }
                 }
             }
             do {

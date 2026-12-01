@@ -19,7 +19,7 @@ import OneDayCore
 /// 与页脚节奏文案，拉不到时这两处降级、不假造。
 @MainActor
 @Observable
-final class IdeasStore {
+final class IdeasStore: TenantResettable {
     typealias LoadState = GoalsStore.LoadState
 
     private(set) var loadState: LoadState = .loading
@@ -691,4 +691,25 @@ final class IdeasStore {
     /// 采纳回写未确认哨兵（notes 已就地落字，catch
     /// 侧勿再覆写）
     private struct IdeaAdoptionUnconfirmed: Error {}
+
+    func resetForServerSwitch() {
+        ideas = []
+        goals = []
+        generationInfo = nil
+        actingIDs.removeAll()
+        creating = false
+        createError = nil
+        notes.removeAll()
+        deleteNotice = nil
+        contentConfigKey = nil
+        contentUpdatedAt = nil
+        lastRefreshFailed = false
+        seededFromCache = false
+        cacheSeededForKey = nil
+        categorySections = []
+        categorySectionsRevision += 1
+        loadState = .loading
+        freshness.invalidate()
+        Self.removeSnapshot()
+    }
 }

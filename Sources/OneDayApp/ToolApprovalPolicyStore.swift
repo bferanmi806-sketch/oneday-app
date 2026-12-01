@@ -1,4 +1,5 @@
 import Foundation
+import OneDayCore
 import OneDayDesign
 import SwiftUI
 
@@ -56,7 +57,7 @@ enum ToolApprovalTier: String, CaseIterable, Identifiable, Codable {
 /// 单连接器审批策略持久化仓库（本机偏好单源，支持后续与服务端配置双向同步）
 @MainActor
 @Observable
-final class ToolApprovalPolicyStore {
+final class ToolApprovalPolicyStore: TenantResettable {
     static let shared = ToolApprovalPolicyStore()
 
     private let storageKey = "oneday.mcp.tool_approval_policies.v1"
@@ -64,6 +65,11 @@ final class ToolApprovalPolicyStore {
 
     private init() {
         load()
+    }
+
+    func resetForServerSwitch() {
+        policies = [:]
+        ScopedUserDefaults.shared.removeObject(forKey: storageKey)
     }
 
     func tier(for connectorKey: String) -> ToolApprovalTier {
@@ -76,7 +82,7 @@ final class ToolApprovalPolicyStore {
     }
 
     private func load() {
-        guard let raw = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: String] else {
+        guard let raw = ScopedUserDefaults.shared.dictionary(forKey: storageKey) as? [String: String] else {
             return
         }
         var decoded: [String: ToolApprovalTier] = [:]
@@ -90,6 +96,6 @@ final class ToolApprovalPolicyStore {
 
     private func save() {
         let raw = policies.mapValues(\.rawValue)
-        UserDefaults.standard.set(raw, forKey: storageKey)
+        ScopedUserDefaults.shared.set(raw, forKey: storageKey)
     }
 }

@@ -130,14 +130,14 @@ final class BridgeClientBase<Failure: Error>: @unchecked Sendable {
         case underlying(Error)
     }
 
-    /// 原始传输：经统一 OneDayNetworkTransport 发起请求，失败原样分型上抛
+    /// 原始传输：经统一 OneDayNetworkTransport 发起请求（幂等请求自动退避重试），失败原样分型上抛
     func performRaw(
         _ request: URLRequest, using session: URLSession? = nil
     ) async throws -> (Data, HTTPURLResponse) {
         var req = request
         if req.timeoutInterval == 60 { req.timeoutInterval = defaultTimeout }
         do {
-            return try await OneDayNetworkTransport.shared.performHTTP(
+            return try await OneDayNetworkTransport.shared.performHTTPWithRetry(
                 req, using: session ?? self.session
             )
         } catch let error as URLError where error.code == .badServerResponse {
@@ -147,7 +147,7 @@ final class BridgeClientBase<Failure: Error>: @unchecked Sendable {
         }
     }
 
-    /// 标准传输：经统一 OneDayNetworkTransport 发起请求；
+    /// 标准传输：经统一 OneDayNetworkTransport 发起请求（幂等请求自动退避重试）；
     /// 无响应/网络不可达收敛成 failed 人话；取消按 propagateCancellation 分流
     func data(
         for request: URLRequest, endpoint: String,
@@ -157,7 +157,7 @@ final class BridgeClientBase<Failure: Error>: @unchecked Sendable {
         var req = request
         if req.timeoutInterval == 60 { req.timeoutInterval = defaultTimeout }
         do {
-            return try await OneDayNetworkTransport.shared.performHTTP(
+            return try await OneDayNetworkTransport.shared.performHTTPWithRetry(
                 req, using: session ?? self.session
             )
         } catch let error as Failure {

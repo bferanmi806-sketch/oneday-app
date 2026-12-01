@@ -11,7 +11,7 @@ import OneDayCore
 /// ③已就绪时刷新失败保持旧数据不翻态。
 @MainActor
 @Observable
-final class GoalsStore {
+final class GoalsStore: TenantResettable {
     enum LoadState: Equatable {
         case loading
         /// 桥未连接/未开通（消息说清是哪一种）
@@ -1311,5 +1311,32 @@ final class GoalsStore {
             notes[goalID] = L10n.string("释放认领失败，请稍后再试。")
             return false
         }
+    }
+
+    func resetForServerSwitch() {
+        loadState = .loading
+        dataSourceMode = .unknown
+        availableBoards = []
+        activeBoardSlug = KanbanContract.boardSlug
+        kanbanTasksByID = [:]
+        goals = []
+        actingIDs.removeAll()
+        notes.removeAll()
+        creating = false
+        createError = nil
+        entriesByGoal.removeAll()
+        briefingsByGoal.removeAll()
+        goalTasksByGoal.removeAll()
+        ungroupedTasks = []
+        ungroupedNote = nil
+        detailLoadedIDs.removeAll()
+        contentConfigKey = nil
+        contentUpdatedAt = nil
+        lastRefreshFailed = false
+        seededFromCache = false
+        cacheSeededForKey = nil
+        goalFingerprints.removeAll()
+        freshness.invalidate()
+        Self.removeSnapshot()
     }
 }

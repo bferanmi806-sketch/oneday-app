@@ -177,12 +177,12 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 let id = items.count == 1
                     ? entry.path
                     : "\(entry.path)#\(index)"
-                // 按条目 id 读取已读/点赞态（兼容单条旧文件级键，彻底修复多条简报刷新丢赞）
-                let itemRead = UserDefaults.standard.double(forKey: "native.feed.read.\(id)")
-                let legacyRead = items.count == 1 ? UserDefaults.standard.double(forKey: "native.feed.read.\(entry.path)") : 0
+                // 按条目 id 读取已读/点赞态（ScopedUserDefaults 按服务器隔离）
+                let itemRead = ScopedUserDefaults.shared.double(forKey: "native.feed.read.\(id)")
+                let legacyRead = items.count == 1 ? ScopedUserDefaults.shared.double(forKey: "native.feed.read.\(entry.path)") : 0
                 let readMark = itemRead > 0 ? itemRead : legacyRead
-                let itemLiked = UserDefaults.standard.double(forKey: "native.feed.liked.\(id)")
-                let legacyLiked = items.count == 1 ? UserDefaults.standard.double(forKey: "native.feed.liked.\(entry.path)") : 0
+                let itemLiked = ScopedUserDefaults.shared.double(forKey: "native.feed.liked.\(id)")
+                let legacyLiked = items.count == 1 ? ScopedUserDefaults.shared.double(forKey: "native.feed.liked.\(entry.path)") : 0
                 let likedMark = itemLiked > 0 ? itemLiked : legacyLiked
                 let resolvedCategory = item.category ?? frontmatterCategory ?? "每日早报"
                 posts.append(BridgeFeedPost(
@@ -332,7 +332,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     func markFeedPostRead(config: ServerConfig, id: String) async throws -> BridgeFeedPost {
         let now = Date().timeIntervalSince1970
-        UserDefaults.standard.set(now, forKey: "native.feed.read.\(id)")
+        ScopedUserDefaults.shared.set(now, forKey: "native.feed.read.\(id)")
         let all = try await feedPosts(config: config)
         if let hit = all.first(where: { $0.id == id }) {
             return hit.markedRead(at: now)
@@ -343,9 +343,9 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func setFeedPostLiked(config: ServerConfig, id: String, liked: Bool) async throws -> BridgeFeedPost {
         let now = Date().timeIntervalSince1970
         if liked {
-            UserDefaults.standard.set(now, forKey: "native.feed.liked.\(id)")
+            ScopedUserDefaults.shared.set(now, forKey: "native.feed.liked.\(id)")
         } else {
-            UserDefaults.standard.removeObject(forKey: "native.feed.liked.\(id)")
+            ScopedUserDefaults.shared.removeObject(forKey: "native.feed.liked.\(id)")
         }
         let all = try await feedPosts(config: config)
         let hit = all.first(where: { $0.id == id })

@@ -133,16 +133,17 @@ extension AppState {
         // runID 缺失＝提交回执丢失：取回靠前台同
         // key 重演（提交面动作、幂等不双跑），App
         // 级不碰提交面——账本保留待前台处置
-        guard let runID = entry.runID,
-              let config, let apiKey else {
+        guard let runID = entry.runID else {
             return .deferred
         }
         let status: RunStatusResponse?
         do {
-            status = try await client.runStatus(
-                config: config, apiKey: apiKey,
-                runID: runID
-            )
+            status = try await performGateway { client, cfg, key in
+                try await client.runStatus(
+                    config: cfg, apiKey: key,
+                    runID: runID
+                )
+            }
         } catch {
             // 查询抛错＝无证据（网络抖动/鉴权/5xx
             // 同罪）：保持未知，不定性
@@ -692,5 +693,106 @@ extension AppState {
         ChatDiagTrace.record(
             "落定补缺 session=\(sessionID) healed=\(missing.count)"
         )
+    }
+}
+
+// MARK: - System 4: 无头 Run 控制与对账引擎（ChatSyncEngine，脱离 SwiftUI View 独立运行）
+
+@MainActor
+enum ChatSyncEngine {
+    enum ControlSendOutcome {
+        case sent
+        case deliveredAfterReconcile
+        case stillPending(originalError: Error)
+        case unconfirmed(originalError: Error)
+    }
+
+    /// 查一次 run 状态并三分成对账口的 StatusLookup（供 ChatView 与无头控制面共用）
+    static func fetchRunStatusLookup(
+        appState: AppState,
+        runID: String
+    ) async -> RunControlReceiptReconcile.StatusLookup {
+        do {
+            let fresh = try await appState.performGateway { client, cfg, key in
+                try await client.runStatus(config: cfg, apiKey: key, runID: runID)
+            }
+            if let fresh {
+                return .some(fresh)
+            }
+            return .runGone
+        } catch {
+            return .queryFailed
+        }
+    }
+
+    /// 统一 run 控制面回执提交 + 失败对账（审批 / 澄清 / 停止共用）
+    static func submitRunControlWithReconcile(
+        appState: AppState,
+        kind: RunControlPromptKind,
+        traceTag: String,
+        runID: String,
+        promptRequestID: String?,
+        promptGeneration: Int?,
+        post: () async throws -> Void
+    ) async -> ControlSendOutcome {
+        do {
+            try await post()
+            return .sent
+        } catch {
+            if RunControlReceiptReconcile.errorProvesResolved(error) {
+                ChatDiagTrace.record("\(traceTag)_reconciled_by_error: \(error.localizedDescription)")
+                return .deliveredAfterReconcile
+            }
+            let lookup = await fetchRunStatusLookup(appState: appState, runID: runID)
+            switch RunControlReceiptReconcile.verdictAfterSendFailure(
+                kind: kind,
+                promptRequestID: promptRequestID,
+                promptGeneration: promptGeneration,
+                lookup: lookup
+            ) {
+            case .delivered:
+                ChatDiagTrace.record("\(traceTag)_reconciled_by_status: \(error.localizedDescription)")
+                return .deliveredAfterReconcile
+            case .stillPending:
+                return .stillPending(originalError: error)
+            case .unconfirmed:
+                return .unconfirmed(originalError: error)
+            }
+        }
+    }
+
+    /// 无头尽力停止服务端 Run（带重试与状态对账回执）
+    static func requestBestEffortStopRun(
+        appState: AppState,
+        runID: String?,
+        onStillActive: @escaping @MainActor () -> Void
+    ) {
+        guard let runID else { return }
+        Task { @MainActor in
+            for attempt in 1...ClientRunHangPolicy.stopRetryCount {
+                do {
+                    try await appState.performGateway { client, cfg, key in
+                        try await client.stopRun(config: cfg, apiKey: key, runID: runID)
+                    }
+                    return
+                } catch {
+                    if attempt < ClientRunHangPolicy.stopRetryCount {
+                        try? await Task.sleep(
+                            for: .seconds(ClientRunHangPolicy.stopRetryDelaySeconds)
+                        )
+                    }
+                }
+            }
+            let lookup = await fetchRunStatusLookup(appState: appState, runID: runID)
+            switch RunControlReceiptReconcile.stopVerdict(lookup: lookup) {
+            case .confirmedStopped:
+                ChatDiagTrace.record("run_stop_reconciled_stopped: \(runID)")
+            case .unconfirmed:
+                ChatDiagTrace.record("run_stop_unconfirmed: \(runID)")
+            case .stillActive:
+                ChatDiagTrace.record("run_stop_not_landed: \(runID)")
+                onStillActive()
+            }
+        }
     }
 }

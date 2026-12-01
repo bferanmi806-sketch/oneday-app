@@ -184,7 +184,7 @@ enum StarterSuggestionMarks {
     private static var book: StarterSuggestionMarkBook {
         if let cached { return cached }
         let loaded: StarterSuggestionMarkBook
-        if let data = UserDefaults.standard.data(forKey: defaultsKey),
+        if let data = ScopedUserDefaults.shared.data(forKey: defaultsKey),
            let decoded = try? JSONDecoder().decode(
                StarterSuggestionMarkBook.self, from: data
            ) {
@@ -248,13 +248,13 @@ enum StarterSuggestionMarks {
     static func resetForServerSwitch() {
         cached = StarterSuggestionMarkBook()
         lastRecordedBatchKey = nil
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
+        ScopedUserDefaults.shared.removeObject(forKey: defaultsKey)
     }
 
     private static func save(_ updated: StarterSuggestionMarkBook) {
         cached = updated
         if let data = try? JSONEncoder().encode(updated) {
-            UserDefaults.standard.set(data, forKey: defaultsKey)
+            ScopedUserDefaults.shared.set(data, forKey: defaultsKey)
         }
     }
 }

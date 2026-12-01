@@ -54,6 +54,9 @@ final class MemoriesStore {
 
     // MARK: - 加载（官方 /api/files 读取 MEMORY.md 与 USER.md）
 
+    private(set) var lastRefreshFailed = false
+    private(set) var lastUpdatedAt: Date?
+
     func load(appState: AppState) async {
         await load(appState: appState, now: Date())
     }
@@ -62,7 +65,7 @@ final class MemoriesStore {
         await load(
             appState: appState, now: now,
             fetchEntries: { _ in
-                await self.fetchNativeEntries(appState: appState)
+                try await self.fetchNativeEntries(appState: appState)
             }
         )
     }
@@ -73,7 +76,7 @@ final class MemoriesStore {
 
     func loadIfNeeded(appState: AppState, now: Date) async {
         await loadIfNeeded(appState: appState, now: now) { _ in
-            await self.fetchNativeEntries(appState: appState)
+            try await self.fetchNativeEntries(appState: appState)
         }
     }
 
@@ -99,19 +102,34 @@ final class MemoriesStore {
         loadInFlight = true
         defer { loadInFlight = false }
         do {
-            entries = try await fetchEntries(config)
+            let fetched = try await fetchEntries(config)
+            entries = fetched
             loadState = .ready
+            lastRefreshFailed = false
+            lastUpdatedAt = now
             freshness.stamp(configKey: config.baseString, now: now)
         } catch let error as WriteGateError {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = Self.state(for: error)
+        } catch let error as HermesError {
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
+            loadState = .failed(error.userMessage)
         } catch {
-            if loadState == .ready { return }
+            if loadState == .ready {
+                lastRefreshFailed = true
+                return
+            }
             loadState = .failed(L10n.string("记忆条目没读出来，可能是网络或服务暂时没响应"))
         }
     }
 
-    private func fetchNativeEntries(appState: AppState) async -> [BridgeMemoryEntry] {
+    private func fetchNativeEntries(appState: AppState) async throws -> [BridgeMemoryEntry] {
         var result: [BridgeMemoryEntry] = []
         let now = Date().timeIntervalSince1970
         let sources: [(path: String, target: MemoryTarget)] = [
@@ -119,10 +137,17 @@ final class MemoriesStore {
             ("USER.md", .user),
         ]
         for source in sources {
-            guard let data = try? await appState.performAdmin({ client, config in
-                try await client.fileData(config: config, path: source.path)
-            }), let text = String(data: data, encoding: .utf8) else {
-                continue
+            let text: String
+            do {
+                let data = try await appState.performAdmin { client, config in
+                    try await client.fileData(config: config, path: source.path)
+                }
+                text = String(data: data, encoding: .utf8) ?? ""
+            } catch let error as HermesError {
+                if case .unexpectedStatus(_, let status) = error, status == 404 {
+                    continue
+                }
+                throw error
             }
             let parsed = Self.parseMarkdownMemory(text: text, target: source.target, now: now)
             for item in parsed {

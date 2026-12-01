@@ -681,7 +681,7 @@ extension ModelManagementStore {
     /// 上一份清单（本机存模型名清单，非敏感；刷新
     /// 落盘时暂存，供「恢复上一份」）
     func previousModels(for entry: ProviderRegistry.Entry) -> [String]? {
-        guard let data = UserDefaults.standard.data(
+        guard let data = ScopedUserDefaults.shared.data(
             forKey: stashKey(for: entry.name)
         ),
         let models = try? JSONDecoder().decode([String].self, from: data),
@@ -696,7 +696,7 @@ extension ModelManagementStore {
         appState: AppState
     ) async {
         if let data = try? JSONEncoder().encode(entry.models) {
-            UserDefaults.standard.set(
+            ScopedUserDefaults.shared.set(
                 data, forKey: stashKey(for: entry.name)
             )
         }
@@ -717,7 +717,7 @@ extension ModelManagementStore {
     ) async {
         guard let previous = previousModels(for: entry) else { return }
         if let data = try? JSONEncoder().encode(entry.models) {
-            UserDefaults.standard.set(
+            ScopedUserDefaults.shared.set(
                 data, forKey: stashKey(for: entry.name)
             )
         }

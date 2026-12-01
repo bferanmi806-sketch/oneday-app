@@ -15,14 +15,14 @@ final class FileOpenHistoryStore {
 
     init() {
         history = FileOpenHistory.deserialize(
-            UserDefaults.standard.data(forKey: Self.defaultsKey)
+            ScopedUserDefaults.shared.data(forKey: Self.defaultsKey)
         )
     }
 
     func record(path: String) {
         history.record(path: path, at: Date())
         if let data = history.serialized() {
-            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+            ScopedUserDefaults.shared.set(data, forKey: Self.defaultsKey)
         }
     }
 
@@ -33,12 +33,12 @@ final class FileOpenHistoryStore {
 
     func reloadFromDisk() {
         history = FileOpenHistory.deserialize(
-            UserDefaults.standard.data(forKey: Self.defaultsKey)
+            ScopedUserDefaults.shared.data(forKey: Self.defaultsKey)
         )
     }
 
     /// 服务器已无会话：清掉「最近打开」排序账
     static func clearPersisted() {
-        UserDefaults.standard.removeObject(forKey: defaultsKey)
+        ScopedUserDefaults.shared.removeObject(forKey: defaultsKey)
     }
 }

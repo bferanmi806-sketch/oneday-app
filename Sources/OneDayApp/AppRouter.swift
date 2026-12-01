@@ -481,4 +481,31 @@ final class AppRouter {
     var pendingFirstWowOnboarding = false
     /// 首次引导收尾阶段后台预热生成的「初次见面」开场白（有值则进页 0ms 秒出，无值则回落实时流式生成）
     var pendingFirstWowPrefetchedReply: String?
+
+    /// 切换服务器或退出登录时清空全部跨服务器导航意图，防止旧服深链误触发在新服上
+    func resetForServerSwitch() {
+        pendingAgentRoute = nil
+        pendingSettingsRoute = nil
+        settingsSheetRequested = false
+        allConversationsRequested = false
+        mainTabSwitchRequest = nil
+        fileRevealPath = nil
+        pendingChatSessionID = nil
+        pendingChatChannelID = nil
+        pendingOpenChannelID = nil
+        channelViewingOrigin = nil
+        cronCreateRequested = false
+        hubDestinationRequest = nil
+        hubApprovalFocusID = nil
+        monitorDeepLink = nil
+        approvalAnchorRequest = nil
+        hubOpenRequested = false
+        currentDrawerObject = nil
+        feedOpenPostRequest = nil
+        ideaOpenRequest = nil
+        drawerThreadSelection = nil
+        pendingSearchFocusSnippet = nil
+        pendingSearchFocusRole = nil
+        drawerDeletedThreadID = nil
+    }
 }

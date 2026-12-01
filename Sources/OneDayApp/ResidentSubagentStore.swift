@@ -150,6 +150,10 @@ final class ResidentSubagentStore: ObservableObject {
         save()
     }
 
+    func resetForServerSwitch() {
+        clearAll()
+    }
+
     @discardableResult
     func dismissAll(in threadID: String) -> Int {
         let before = allAgents.count
@@ -160,7 +164,7 @@ final class ResidentSubagentStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: Self.storageKey),
+        guard let data = ScopedUserDefaults.shared.data(forKey: Self.storageKey),
               let decoded = try? JSONDecoder().decode([ResidentSubagent].self, from: data)
         else { return }
         allAgents = decoded
@@ -168,7 +172,7 @@ final class ResidentSubagentStore: ObservableObject {
 
     private func save() {
         guard let data = try? JSONEncoder().encode(allAgents) else { return }
-        UserDefaults.standard.set(data, forKey: Self.storageKey)
+        ScopedUserDefaults.shared.set(data, forKey: Self.storageKey)
     }
 }
 

@@ -17,6 +17,7 @@ public final class OneDayHTTPTransport: Sendable {
 
     private let callbackState = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
     private let authRejectedState = OSAllocatedUnfairLock<(@Sendable (_ endpoint: String) -> Void)?>(initialState: nil)
+    private let diagnosticState = OSAllocatedUnfairLock<(@Sendable (_ line: String) -> Void)?>(initialState: nil)
     private static let logger = Logger(
         subsystem: "site.didichou.oneday",
         category: "network"
@@ -33,6 +34,12 @@ public final class OneDayHTTPTransport: Sendable {
     public var onGatewayAuthRejected: (@Sendable (_ endpoint: String) -> Void)? {
         get { authRejectedState.withLock { $0 } }
         set { authRejectedState.withLock { $0 = newValue } }
+    }
+
+    /// 端到端网络诊断回执（System 5: Observability）：非 2xx 与传输失败自动带 `rid=<X-Request-ID>` 上送诊断日志。
+    public var onNetworkDiagnostic: (@Sendable (_ line: String) -> Void)? {
+        get { diagnosticState.withLock { $0 } }
+        set { diagnosticState.withLock { $0 = newValue } }
     }
 
     public func notifyGatewayAuthRejected(endpoint: String) {
@@ -93,27 +100,47 @@ public final class OneDayHTTPTransport: Sendable {
             let (data, response) = try await activeSession.data(for: tracedRequest)
             guard let http = response as? HTTPURLResponse else {
                 OneDayTelemetry.endNetworkSpanFailed(span, errorDescription: "NonHTTPResponse")
-                Self.logger.error("HTTP non-response method=\(method, privacy: .public) path=\(path, privacy: .public) rid=\(requestID, privacy: .public)")
+                OneDayTelemetry.recordNetworkSample(
+                    requestID: requestID, method: method, path: path,
+                    statusCode: nil, durationMs: 0, errorDescription: "NonHTTPResponse"
+                )
+                let diag = "HTTP non-response method=\(method) path=\(path) rid=\(requestID)"
+                Self.logger.error("\(diag, privacy: .public)")
+                diagnosticState.withLock { $0 }?(diag)
                 throw URLError(.badServerResponse)
             }
             let elapsed = startedAt.duration(to: .now)
             let durationMs = Int(elapsed.components.seconds * 1000)
                 + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
             OneDayTelemetry.endNetworkSpan(span, statusCode: http.statusCode, durationMs: durationMs)
+            OneDayTelemetry.recordNetworkSample(
+                requestID: requestID, method: method, path: path,
+                statusCode: http.statusCode, durationMs: durationMs
+            )
             if !(200...299).contains(http.statusCode) {
-                Self.logger.notice(
-                    "HTTP \(http.statusCode) \(method, privacy: .public) \(path, privacy: .public) \(durationMs)ms rid=\(requestID, privacy: .public)"
-                )
+                let diag = "HTTP \(http.statusCode) \(method) \(path) \(durationMs)ms rid=\(requestID)"
+                Self.logger.notice("\(diag, privacy: .public)")
+                if !(http.statusCode == 404 && path == "/api/hermes/update/receipt") {
+                    diagnosticState.withLock { $0 }?(diag)
+                }
             }
             if path != "/health" {
                 onTransportSuccess?()
             }
             return (data, http)
         } catch {
+            let elapsed = startedAt.duration(to: .now)
+            let durationMs = Int(elapsed.components.seconds * 1000)
+                + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
             OneDayTelemetry.endNetworkSpanFailed(span, errorDescription: String(describing: type(of: error)))
-            Self.logger.error(
-                "HTTP failed \(method, privacy: .public) \(path, privacy: .public) err=\(error.localizedDescription, privacy: .public) rid=\(requestID, privacy: .public)"
+            OneDayTelemetry.recordNetworkSample(
+                requestID: requestID, method: method, path: path,
+                statusCode: nil, durationMs: durationMs,
+                errorDescription: String(describing: type(of: error))
             )
+            let diag = "HTTP failed \(method) \(path) err=\(error.localizedDescription) rid=\(requestID)"
+            Self.logger.error("\(diag, privacy: .public)")
+            diagnosticState.withLock { $0 }?(diag)
             throw error
         }
     }
@@ -207,6 +234,28 @@ public final class ServerStorageScope: Sendable {
         try? FileManager.default.removeItem(at: dir)
     }
 
+    /// 清理指定服务器的全部 ApplicationSupport 沙箱目录（切换或卸载旧服数据时调用）
+    public func purgeApplicationSupport(forBaseURL baseURL: String) {
+        let targetHash = Self.serverHash(for: baseURL)
+        let root = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        )[0]
+        let dir = root
+            .appendingPathComponent("Servers", isDirectory: true)
+            .appendingPathComponent(targetHash, isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// 清理指定服务器的全部 ScopedUserDefaults 键值对（零串台保证）
+    public func purgeDefaults(forBaseURL baseURL: String) {
+        let targetHash = Self.serverHash(for: baseURL)
+        let prefix = ScopedUserDefaults.scopePrefix(forHash: targetHash)
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     /// 清理历史遗留的全局未隔离共享缓存目录（切服时调用，防止旧版残留串数据）
     public func purgeLegacySharedCaches() {
         let fm = FileManager.default
@@ -217,5 +266,251 @@ public final class ServerStorageScope: Sendable {
                 try? fm.removeItem(at: url)
             }
         }
+        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let legacyReportCards = appSupport.appendingPathComponent("ReportCards")
+        if fm.fileExists(atPath: legacyReportCards.path) {
+            try? fm.removeItem(atPath: legacyReportCards)
+        }
+    }
+}
+
+// MARK: - 按服务器命名空间隔离的 UserDefaults 底座（System 8: ScopedUserDefaults）
+
+/// 大厂多租户 / 多服务器键值隔离底座：
+/// 业务 Store 禁止直接写全局 `UserDefaults.standard`（设备级全局偏好除外），
+/// 所有与服务器/工作区绑定的本地状态一律通过本门面存取，键名自动注入当前
+/// `ServerStorageScope.shared.activeHash` 前缀，切服时可整棵按前缀原子清空。
+public final class ScopedUserDefaults: Sendable {
+    public static let shared = ScopedUserDefaults()
+
+    private init() {}
+
+    public static func scopePrefix(forHash hash: String) -> String {
+        "oneday.scope.\(hash)."
+    }
+
+    public var currentPrefix: String {
+        Self.scopePrefix(forHash: ServerStorageScope.shared.activeHash)
+    }
+
+    public func scopedKey(_ key: String) -> String {
+        currentPrefix + key
+    }
+
+    public func data(forKey key: String) -> Data? {
+        UserDefaults.standard.data(forKey: scopedKey(key))
+    }
+
+    public func set(_ value: Any?, forKey key: String) {
+        UserDefaults.standard.set(value, forKey: scopedKey(key))
+    }
+
+    public func string(forKey key: String) -> String? {
+        UserDefaults.standard.string(forKey: scopedKey(key))
+    }
+
+    public func stringArray(forKey key: String) -> [String]? {
+        UserDefaults.standard.stringArray(forKey: scopedKey(key))
+    }
+
+    public func double(forKey key: String) -> Double {
+        UserDefaults.standard.double(forKey: scopedKey(key))
+    }
+
+    public func bool(forKey key: String) -> Bool {
+        UserDefaults.standard.bool(forKey: scopedKey(key))
+    }
+
+    public func dictionary(forKey key: String) -> [String: Any]? {
+        UserDefaults.standard.dictionary(forKey: scopedKey(key))
+    }
+
+    public func removeObject(forKey key: String) {
+        UserDefaults.standard.removeObject(forKey: scopedKey(key))
+    }
+
+    public func removeAll(withPrefix subPrefix: String) {
+        let fullPrefix = currentPrefix + subPrefix
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(fullPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+}
+
+// MARK: - 统一 HTTP 幂等重试策略（System 1: Retry/Backoff Interceptor）
+
+public enum OneDayRetryPolicy {
+    public static func isIdempotent(_ request: URLRequest) -> Bool {
+        let method = (request.httpMethod ?? "GET").uppercased()
+        if method == "GET" || method == "HEAD" || method == "OPTIONS" {
+            return true
+        }
+        if let idem = request.value(forHTTPHeaderField: "Idempotency-Key"), !idem.isEmpty {
+            return true
+        }
+        if let xIdem = request.value(forHTTPHeaderField: "X-Idempotency-Key"), !xIdem.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    public static func isRetryableStatusCode(_ statusCode: Int) -> Bool {
+        statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504
+    }
+
+    public static func isRetryableError(_ error: Error) -> Bool {
+        if error is CancellationError { return false }
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .timedOut, .networkConnectionLost, .notConnectedToInternet,
+             .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public static func backoffDelay(attempt: Int, base: Double = 0.4, cap: Double = 4.0) -> Double {
+        let exp = min(cap, base * pow(2.0, Double(max(0, attempt - 1))))
+        let jitter = Double.random(in: 0.0...(exp * 0.25))
+        return exp + jitter
+    }
+}
+
+public extension OneDayHTTPTransport {
+    /// 仅对幂等请求或携带 Idempotency-Key 的请求执行指数退避重试，避免非幂等写操作重复落库。
+    func performHTTPWithRetry(
+        _ request: URLRequest,
+        maxRetries: Int = 2,
+        using customSession: URLSession? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
+        let allowedRetries = OneDayRetryPolicy.isIdempotent(request) ? max(0, maxRetries) : 0
+        var attempt = 0
+        while true {
+            do {
+                let (data, response) = try await performHTTP(request, using: customSession)
+                if attempt < allowedRetries,
+                   OneDayRetryPolicy.isRetryableStatusCode(response.statusCode) {
+                    attempt += 1
+                    let wait = OneDayRetryPolicy.backoffDelay(attempt: attempt)
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                return (data, response)
+            } catch {
+                if attempt < allowedRetries,
+                   OneDayRetryPolicy.isRetryableError(error) {
+                    attempt += 1
+                    let wait = OneDayRetryPolicy.backoffDelay(attempt: attempt)
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                throw error
+            }
+        }
+    }
+}
+
+// MARK: - 通用 SyncState<Value> 状态机与多租户清理契约（System 3 & System 8）
+
+/// 统一缓存优先同步状态机：保留已有快照（`cached` / `updatedAt`），绝不因网络抖动清空已呈现内容。
+public enum SyncState<Value: Sendable>: Sendable {
+    case idle
+    case loading(cached: Value?)
+    case loaded(Value, updatedAt: Date, isStale: Bool)
+    case failed(message: String, cached: Value?)
+
+    public var value: Value? {
+        switch self {
+        case .idle: return nil
+        case .loading(let cached): return cached
+        case .loaded(let value, _, _): return value
+        case .failed(_, let cached): return cached
+        }
+    }
+
+    public var isLoading: Bool {
+        if case .loading = self { return true }
+        return false
+    }
+}
+
+/// 多服务器切换自动清理契约：所有持有服务器作用域状态的 Store 实现此协议并注册到清理表。
+@MainActor
+public protocol TenantResettable: AnyObject {
+    func resetForServerSwitch()
+}
+
+// MARK: - 通用持久化幂等发件箱（System 4: DurableOutbox<Payload>）
+
+public struct DurableOutboxItem<Payload: Codable & Sendable>: Codable, Sendable {
+    public let id: String
+    public let payload: Payload
+    public let createdAt: TimeInterval
+    public var attempts: Int
+
+    public init(id: String, payload: Payload, createdAt: TimeInterval = Date().timeIntervalSince1970, attempts: Int = 0) {
+        self.id = id
+        self.payload = payload
+        self.createdAt = createdAt
+        self.attempts = attempts
+    }
+}
+
+/// 跨业务通用的服务器隔离持久化发件箱：
+/// 基于 `ScopedUserDefaults` + `OSAllocatedUnfairLock` 实现，支持幂等入箱、FIFO 出箱、容量封顶与切服自动清理。
+public final class DurableOutbox<Payload: Codable & Sendable>: @unchecked Sendable {
+    private let storageKey: String
+    private let capacity: Int
+    private let lock = OSAllocatedUnfairLock<Void>(initialState: ())
+
+    public init(storageKey: String, capacity: Int = 200) {
+        self.storageKey = storageKey
+        self.capacity = max(1, capacity)
+    }
+
+    @discardableResult
+    public func enqueue(id: String, payload: Payload) -> Bool {
+        lock.withLock { _ in
+            var items = loadAllUnlocked()
+            guard !items.contains(where: { $0.id == id }) else { return false }
+            items.append(DurableOutboxItem(id: id, payload: payload))
+            if items.count > capacity {
+                items.removeFirst(items.count - capacity)
+            }
+            saveAllUnlocked(items)
+            return true
+        }
+    }
+
+    public func pendingItems() -> [DurableOutboxItem<Payload>] {
+        lock.withLock { _ in loadAllUnlocked() }
+    }
+
+    public func remove(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        lock.withLock { _ in
+            saveAllUnlocked(loadAllUnlocked().filter { !ids.contains($0.id) })
+        }
+    }
+
+    public func clear() {
+        lock.withLock { _ in
+            ScopedUserDefaults.shared.removeObject(forKey: storageKey)
+        }
+    }
+
+    private func loadAllUnlocked() -> [DurableOutboxItem<Payload>] {
+        guard let data = ScopedUserDefaults.shared.data(forKey: storageKey),
+              let decoded = try? JSONDecoder().decode([DurableOutboxItem<Payload>].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    private func saveAllUnlocked(_ items: [DurableOutboxItem<Payload>]) {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        ScopedUserDefaults.shared.set(data, forKey: storageKey)
     }
 }

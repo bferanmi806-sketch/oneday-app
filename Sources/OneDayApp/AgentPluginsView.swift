@@ -413,7 +413,6 @@ struct AgentPluginsView: View {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
-        let installedNames: Set<String>
         do {
             async let hub = appState.performAdmin { client, config in
                 try await client.pluginsHub(config: config)
@@ -424,22 +423,33 @@ struct AgentPluginsView: View {
             async let auto = appState.performAdmin { client, config in
                 try await client.pluginsAutoUpdate(config: config)
             }
-            installed = (try? await hub) ?? []
-            installedNames = Set(installed.map(\.name))
+            let fetchedHub = try await hub
+            installed = fetchedHub
+            let installedNames = Set(installed.map(\.name))
             let remoteCatalog = (try? await cat) ?? []
             if remoteCatalog.isEmpty {
                 catalog = Self.curatedFallbackCatalog.filter { !installedNames.contains($0.name) }
                 notice = "服务端插件目录暂未返回数据，已展示 Hermes 官方精选插件目录（点击即可安装）。"
             } else {
                 catalog = remoteCatalog
+                notice = nil
             }
-            autoUpdate = (try? await auto)?.enabled ?? false
+            if let autoState = try? await auto {
+                autoUpdate = autoState.enabled
+            }
             errorMessage = nil
+        } catch let error as HermesError {
+            if installed.isEmpty && catalog.isEmpty {
+                errorMessage = error.userMessage
+            } else {
+                notice = "插件列表刷新失败：\(error.userMessage)"
+            }
         } catch {
-            installedNames = Set(installed.map(\.name))
-            catalog = Self.curatedFallbackCatalog.filter { !installedNames.contains($0.name) }
-            errorMessage = nil
-            notice = "服务端插件接口暂不可达，已加载官方精选目录供检索与安装。"
+            if installed.isEmpty && catalog.isEmpty {
+                errorMessage = "插件市场没读出来，可能是网络或服务暂时没响应。"
+            } else {
+                notice = "插件列表刷新失败，当前显示上次已加载内容。"
+            }
         }
     }
 
