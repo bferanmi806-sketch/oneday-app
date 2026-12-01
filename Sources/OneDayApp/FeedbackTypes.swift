@@ -184,6 +184,39 @@ enum FeedbackEndpointConfig {
     }
 }
 
+/// 反馈工单状态（服务端 Worker 契约三值，2026-12-02
+/// 反馈闭环最小版）：GET /feedback/status 回
+/// `{id, status, updated_at}`，status 原值与本枚举
+/// rawValue 逐字一致。received＝已收到（提交成功即
+/// 此态，也是状态未知/查无此单时的本机兜底显示）；
+/// fixed＝已修复待发版；closed＝已关闭（终态，不再
+/// 刷新）。
+enum FeedbackTicketStatus: String, Codable, Sendable, Equatable, CaseIterable {
+    case received
+    case fixed
+    case closed
+
+    var displayName: String {
+        switch self {
+        case .received: return "已收到"
+        case .fixed: return "已修复待发版"
+        case .closed: return "已关闭"
+        }
+    }
+
+    var isClosed: Bool { self == .closed }
+
+    /// 状态推进的人话（横幅/回执用）：fixed 带出发
+    /// 布口径，closed 只报关单
+    var changeMessage: String {
+        switch self {
+        case .received: return "已收到"
+        case .fixed: return "已修复，将随下个版本发布"
+        case .closed: return "已关闭"
+        }
+    }
+}
+
 struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
     let id: String
     let ticketID: String
@@ -192,6 +225,13 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
     let includedDiagnostics: Bool
     let screenshotCount: Int
     let submittedAt: Date
+    /// 最近一次已知状态（2026-12-02 闭环最小版）：
+    /// 提交成功出生为 received，之后由状态刷新推进；
+    /// 旧版留底无此字段，解码兜底 received
+    var lastStatus: FeedbackTicketStatus
+    /// 状态已推进但用户还没在反馈记录页确认过
+    /// （红点/横幅的未读标记；确认后清零，不重复报）
+    var hasUnseenStatusChange: Bool
 
     init(
         ticketID: String,
@@ -199,7 +239,9 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
         excerpt: String,
         includedDiagnostics: Bool,
         screenshotCount: Int,
-        submittedAt: Date = Date()
+        submittedAt: Date = Date(),
+        lastStatus: FeedbackTicketStatus = .received,
+        hasUnseenStatusChange: Bool = false
     ) {
         self.id = ticketID
         self.ticketID = ticketID
@@ -208,6 +250,31 @@ struct FeedbackHistoryEntry: Codable, Identifiable, Sendable, Equatable {
         self.includedDiagnostics = includedDiagnostics
         self.screenshotCount = screenshotCount
         self.submittedAt = submittedAt
+        self.lastStatus = lastStatus
+        self.hasUnseenStatusChange = hasUnseenStatusChange
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, ticketID, category, excerpt
+        case includedDiagnostics, screenshotCount, submittedAt
+        case lastStatus, hasUnseenStatusChange
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        ticketID = try container.decode(String.self, forKey: .ticketID)
+        category = try container.decode(FeedbackCategory.self, forKey: .category)
+        excerpt = try container.decode(String.self, forKey: .excerpt)
+        includedDiagnostics = try container.decode(Bool.self, forKey: .includedDiagnostics)
+        screenshotCount = try container.decode(Int.self, forKey: .screenshotCount)
+        submittedAt = try container.decode(Date.self, forKey: .submittedAt)
+        lastStatus = try container.decodeIfPresent(
+            FeedbackTicketStatus.self, forKey: .lastStatus
+        ) ?? .received
+        hasUnseenStatusChange = try container.decodeIfPresent(
+            Bool.self, forKey: .hasUnseenStatusChange
+        ) ?? false
     }
 }
 
@@ -229,7 +296,14 @@ enum FeedbackHistoryStore {
         if current.count > maxEntries {
             current = Array(current.prefix(maxEntries))
         }
-        if let data = try? JSONEncoder().encode(current) {
+        save(current)
+    }
+
+    /// 整表写回（状态刷新/确认已读后落盘，与 load
+    /// 同键同口径；仍受 maxEntries 上限约束）
+    static func save(_ entries: [FeedbackHistoryEntry]) {
+        let capped = Array(entries.prefix(maxEntries))
+        if let data = try? JSONEncoder().encode(capped) {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
     }
