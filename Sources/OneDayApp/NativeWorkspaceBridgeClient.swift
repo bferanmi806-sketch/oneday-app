@@ -798,7 +798,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         return result
     }
 
-    private struct BriefingItem {
+    struct BriefingItem {
         let title: String
         let body: String
         let links: [BridgeFeedLink]
@@ -807,7 +807,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     /// 把早报 Markdown 拆成短帖：优先 ## 小节，其次
-    /// 编号条（1. / 1、），再次 --- 分隔；拆不开则整篇一条。
+    /// 编号条（1. / 1、）与段落式条目，再次 --- 分隔；
+    /// 拆不开则整篇一条。
     /// 简报账目关键词：命中标题的段是元信息、不是帖子
     private static let briefingMetaKeywords = [
         "归档信息", "生成信息", "元信息", "数据源", "检索窗口",
@@ -844,7 +845,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         return kept.joined(separator: "\n")
     }
 
-    private static func splitBriefingItems(
+    static func splitBriefingItems(
         markdown: String, fallbackTitle: String
     ) -> [BriefingItem] {
         // 元信息隔离：frontmatter 与尾部归档段先整段剥离，永不成为帖子
@@ -874,6 +875,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             }
             if everyItemHasBody {
                 fineChunks.append(contentsOf: subs)
+            } else if let blocks = paragraphChunks(of: chunk) {
+                fineChunks.append(contentsOf: blocks)
             } else {
                 fineChunks.append(chunk)
             }
@@ -943,6 +946,70 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 images: images,
                 category: nil
             )
+        }
+    }
+
+    /// 段落式切分（第四种格式，2026-12-02 真机实证）：
+    /// 大节内多条、无编号、空行分段——每条＝标题行＋
+    /// 正文段（可含原始链接行）。编号切分未命中时才
+    /// 走：按空行切块，切出 ≥2 块且每块至少两行（标
+    /// 题＋正文）才逐块成帖；任一条件不满足回 nil、
+    /// 整节保留（防碎卡，与编号切分的保守口径一致）。
+    /// 成帖的块以「## 首行」形回注切分链，复用既有
+    /// 标题/正文提取口径；节名本身不成帖。含 ---
+    /// 分隔行的大块不归本路（让既有 --- 兜底口径先
+    /// 行，行为不变）。
+    private static func paragraphChunks(
+        of chunk: String
+    ) -> [String]? {
+        var lines = chunk.components(separatedBy: .newlines)
+        // 首行若是文件总标题（#）或节头（##），先摘
+        // 掉——两者都不成帖
+        if let first = lines.first {
+            let t = first.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("## ") || t.hasPrefix("# ") {
+                lines.removeFirst()
+            }
+        }
+        // --- 是既有兜底切分的地盘，本路不抢
+        if lines.contains(where: {
+            $0.trimmingCharacters(in: .whitespaces) == "---"
+        }) {
+            return nil
+        }
+        // 按空行分块（块内为连续非空行）
+        var blocks: [[String]] = []
+        var current: [String] = []
+        for line in lines {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                if !current.isEmpty {
+                    blocks.append(current)
+                    current = []
+                }
+            } else {
+                current.append(line)
+            }
+        }
+        if !current.isEmpty { blocks.append(current) }
+        // 独占一行的节头块（如整篇单节时节头混进大
+        // 块）是节名、不成帖，摘掉
+        blocks.removeAll {
+            $0.count == 1
+                && $0[0].trimmingCharacters(in: .whitespaces)
+                    .hasPrefix("## ")
+        }
+        guard blocks.count >= 2,
+              blocks.allSatisfy({ block in
+                  block.count >= 2
+                      && !block[0].trimmingCharacters(
+                          in: .whitespaces
+                      ).hasPrefix("#")
+              })
+        else { return nil }
+        return blocks.map { block in
+            let title = block[0].trimmingCharacters(in: .whitespaces)
+            let rest = block.dropFirst().joined(separator: "\n")
+            return "## \(title)\n\(rest)"
         }
     }
 
