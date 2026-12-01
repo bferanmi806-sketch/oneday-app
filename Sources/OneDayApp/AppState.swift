@@ -1302,9 +1302,20 @@ final class AppState {
             if isDemo {
                 fetchedKey = "demo-api-key"
             } else {
-                fetchedKey = try await client.revealEnvVar(
-                    config: config, key: "API_SERVER_KEY"
-                ).trimmingCharacters(in: .whitespacesAndNewlines)
+                do {
+                    fetchedKey = try await client.revealEnvVar(
+                        config: config, key: "API_SERVER_KEY"
+                    ).trimmingCharacters(in: .whitespacesAndNewlines)
+                } catch {
+                    // 密码已过、换钥失败（如只用环境变量部署的
+                    // Hermes，.env 里没有 API_SERVER_KEY、reveal
+                    // 回 404）：定性 keyUnavailable，失败面如实
+                    // 说明原因与出路，不许落进 other 的通用话术
+                    // （2026-12-02 用户亲令：错误必须说清是哪种错）。
+                    throw OnboardingFailure(
+                        step: .serviceInfo, kind: .keyUnavailable
+                    )
+                }
             }
             guard !fetchedKey.isEmpty else {
                 throw OnboardingFailure(
