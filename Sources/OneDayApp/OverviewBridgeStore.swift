@@ -29,12 +29,20 @@ final class OverviewBridgeStore {
     }
 
     private static var archiveFileURL: URL {
-        let base = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        )[0]
-        let dir = base.appendingPathComponent("ReportCards", isDirectory: true)
+        let dir = ServerStorageScope.shared.applicationSupportDirectory(subdirectory: "ReportCards")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("archive.json")
+    }
+
+    func resetForServerSwitch() {
+        snapshot = nil
+        notifications = []
+        notificationsLoaded = false
+        notificationsFailed = false
+        hermesChannelUp = nil
+        liveness = ConnectionLiveness()
+        archive = []
+        archiveLoaded = false
     }
 
     private func loadArchiveIfNeeded() {
@@ -255,9 +263,11 @@ final class OverviewBridgeStore {
             absorbIntoArchive(notifications)
             await NotificationTierAlerter.consume(items: notifications)
         } catch {
-            installLoadedNotifications([])
+            if !notificationsLoaded {
+                installLoadedNotifications([])
+            }
             notificationsLoaded = true
-            notificationsFailed = false
+            notificationsFailed = true
         }
     }
 

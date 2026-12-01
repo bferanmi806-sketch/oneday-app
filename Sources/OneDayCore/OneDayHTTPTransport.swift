@@ -207,6 +207,28 @@ public final class ServerStorageScope: Sendable {
         try? FileManager.default.removeItem(at: dir)
     }
 
+    /// 清理指定服务器的全部 ApplicationSupport 沙箱目录（切换或卸载旧服数据时调用）
+    public func purgeApplicationSupport(forBaseURL baseURL: String) {
+        let targetHash = Self.serverHash(for: baseURL)
+        let root = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        )[0]
+        let dir = root
+            .appendingPathComponent("Servers", isDirectory: true)
+            .appendingPathComponent(targetHash, isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// 清理指定服务器的全部 ScopedUserDefaults 键值对（零串台保证）
+    public func purgeDefaults(forBaseURL baseURL: String) {
+        let targetHash = Self.serverHash(for: baseURL)
+        let prefix = ScopedUserDefaults.scopePrefix(forHash: targetHash)
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     /// 清理历史遗留的全局未隔离共享缓存目录（切服时调用，防止旧版残留串数据）
     public func purgeLegacySharedCaches() {
         let fm = FileManager.default
@@ -217,5 +239,178 @@ public final class ServerStorageScope: Sendable {
                 try? fm.removeItem(at: url)
             }
         }
+        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let legacyReportCards = appSupport.appendingPathComponent("ReportCards")
+        if fm.fileExists(atPath: legacyReportCards.path) {
+            try? fm.removeItem(atPath: legacyReportCards)
+        }
     }
+}
+
+// MARK: - 按服务器命名空间隔离的 UserDefaults 底座（System 8: ScopedUserDefaults）
+
+/// 大厂多租户 / 多服务器键值隔离底座：
+/// 业务 Store 禁止直接写全局 `UserDefaults.standard`（设备级全局偏好除外），
+/// 所有与服务器/工作区绑定的本地状态一律通过本门面存取，键名自动注入当前
+/// `ServerStorageScope.shared.activeHash` 前缀，切服时可整棵按前缀原子清空。
+public final class ScopedUserDefaults: Sendable {
+    public static let shared = ScopedUserDefaults()
+
+    private init() {}
+
+    public static func scopePrefix(forHash hash: String) -> String {
+        "oneday.scope.\(hash)."
+    }
+
+    public var currentPrefix: String {
+        Self.scopePrefix(forHash: ServerStorageScope.shared.activeHash)
+    }
+
+    public func scopedKey(_ key: String) -> String {
+        currentPrefix + key
+    }
+
+    public func data(forKey key: String) -> Data? {
+        UserDefaults.standard.data(forKey: scopedKey(key))
+    }
+
+    public func set(_ value: Any?, forKey key: String) {
+        UserDefaults.standard.set(value, forKey: scopedKey(key))
+    }
+
+    public func string(forKey key: String) -> String? {
+        UserDefaults.standard.string(forKey: scopedKey(key))
+    }
+
+    public func stringArray(forKey key: String) -> [String]? {
+        UserDefaults.standard.stringArray(forKey: scopedKey(key))
+    }
+
+    public func double(forKey key: String) -> Double {
+        UserDefaults.standard.double(forKey: scopedKey(key))
+    }
+
+    public func bool(forKey key: String) -> Bool {
+        UserDefaults.standard.bool(forKey: scopedKey(key))
+    }
+
+    public func dictionary(forKey key: String) -> [String: Any]? {
+        UserDefaults.standard.dictionary(forKey: scopedKey(key))
+    }
+
+    public func removeObject(forKey key: String) {
+        UserDefaults.standard.removeObject(forKey: scopedKey(key))
+    }
+
+    public func removeAll(withPrefix subPrefix: String) {
+        let fullPrefix = currentPrefix + subPrefix
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(fullPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+}
+
+// MARK: - 统一 HTTP 幂等重试策略（System 1: Retry/Backoff Interceptor）
+
+public enum OneDayRetryPolicy {
+    public static func isIdempotent(_ request: URLRequest) -> Bool {
+        let method = (request.httpMethod ?? "GET").uppercased()
+        if method == "GET" || method == "HEAD" || method == "OPTIONS" {
+            return true
+        }
+        if let idem = request.value(forHTTPHeaderField: "Idempotency-Key"), !idem.isEmpty {
+            return true
+        }
+        if let xIdem = request.value(forHTTPHeaderField: "X-Idempotency-Key"), !xIdem.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    public static func isRetryableStatusCode(_ statusCode: Int) -> Bool {
+        statusCode == 429 || statusCode == 502 || statusCode == 503 || statusCode == 504
+    }
+
+    public static func isRetryableError(_ error: Error) -> Bool {
+        if error is CancellationError { return false }
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .timedOut, .networkConnectionLost, .notConnectedToInternet,
+             .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public static func backoffDelay(attempt: Int, base: Double = 0.4, cap: Double = 4.0) -> Double {
+        let exp = min(cap, base * pow(2.0, Double(max(0, attempt - 1))))
+        let jitter = Double.random(in: 0.0...(exp * 0.25))
+        return exp + jitter
+    }
+}
+
+public extension OneDayHTTPTransport {
+    /// 仅对幂等请求或携带 Idempotency-Key 的请求执行指数退避重试，避免非幂等写操作重复落库。
+    func performHTTPWithRetry(
+        _ request: URLRequest,
+        maxRetries: Int = 2,
+        using customSession: URLSession? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
+        let allowedRetries = OneDayRetryPolicy.isIdempotent(request) ? max(0, maxRetries) : 0
+        var attempt = 0
+        while true {
+            do {
+                let (data, response) = try await performHTTP(request, using: customSession)
+                if attempt < allowedRetries,
+                   OneDayRetryPolicy.isRetryableStatusCode(response.statusCode) {
+                    attempt += 1
+                    let wait = OneDayRetryPolicy.backoffDelay(attempt: attempt)
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                return (data, response)
+            } catch {
+                if attempt < allowedRetries,
+                   OneDayRetryPolicy.isRetryableError(error) {
+                    attempt += 1
+                    let wait = OneDayRetryPolicy.backoffDelay(attempt: attempt)
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                throw error
+            }
+        }
+    }
+}
+
+// MARK: - 通用 SyncState<Value> 状态机与多租户清理契约（System 3 & System 8）
+
+/// 统一缓存优先同步状态机：保留已有快照（`cached` / `updatedAt`），绝不因网络抖动清空已呈现内容。
+public enum SyncState<Value: Sendable>: Sendable {
+    case idle
+    case loading(cached: Value?)
+    case loaded(Value, updatedAt: Date, isStale: Bool)
+    case failed(message: String, cached: Value?)
+
+    public var value: Value? {
+        switch self {
+        case .idle: return nil
+        case .loading(let cached): return cached
+        case .loaded(let value, _, _): return value
+        case .failed(_, let cached): return cached
+        }
+    }
+
+    public var isLoading: Bool {
+        if case .loading = self { return true }
+        return false
+    }
+}
+
+/// 多服务器切换自动清理契约：所有持有服务器作用域状态的 Store 实现此协议并注册到清理表。
+@MainActor
+public protocol TenantResettable: AnyObject {
+    func resetForServerSwitch()
 }

@@ -228,17 +228,17 @@ struct ApprovalRulesSettingsView: View {
     /// 注册表拉取（与设置根页同口径，§437）：能力
     /// 位不亮／拉不到／解不开保持 nil，本节随之不出
     private func loadSettingsRegistry() async {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey,
-              let capabilities = try? await appState.client
-                .capabilities(config: config, apiKey: apiKey),
-              CapabilityNegotiation.settingsRegistryAvailability(
-                  capabilities
-              ) == .available,
-              let registry = try? await appState.client
-                .settingsRegistry(config: config, apiKey: apiKey)
-        else { return }
-        settingsRegistry = registry
+        guard appState.config != nil else { return }
+        guard let registry = try? await appState.performGateway({ client, config, apiKey in
+            let capabilities = try await client.capabilities(config: config, apiKey: apiKey)
+            guard CapabilityNegotiation.settingsRegistryAvailability(capabilities) == .available else {
+                return nil as SettingsRegistryResponse?
+            }
+            return try await client.settingsRegistry(config: config, apiKey: apiKey)
+        }) else { return }
+        if let registry {
+            settingsRegistry = registry
+        }
     }
 
     /// 未就绪态的诚实呈现（规则区本体只在 .ready

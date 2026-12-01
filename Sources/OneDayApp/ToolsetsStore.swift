@@ -118,11 +118,11 @@ final class ToolsetsStore {
     /// config 真值附带拉取：失败置 configUnread（呈现层
     /// 明示个别集状态未确认），不抛错
     private func reloadConfigTruth(appState: AppState) async {
-        guard let config = appState.config else { return }
+        guard appState.config != nil else { return }
         do {
-            let raw = try await appState.client.rawConfig(
-                config: config
-            )
+            let raw = try await appState.performAdmin { client, config in
+                try await client.rawConfig(config: config)
+            }
             configEnabled = ToolsetStateResolution
                 .configBackedEnabled(in: raw)
             configUnread = false
@@ -132,11 +132,11 @@ final class ToolsetsStore {
     }
 
     private func reloadBackends(appState: AppState) async {
-        guard let config = appState.config else { return }
+        guard appState.config != nil else { return }
         do {
-            backends = try await appState.client.terminalBackends(
-                config: config
-            )
+            backends = try await appState.performAdmin { client, config in
+                try await client.terminalBackends(config: config)
+            }
             backendsUnread = false
         } catch {
             backendsUnread = true
@@ -241,7 +241,7 @@ final class ToolsetsStore {
             noteIsProblem = true
             return
         }
-        guard let config = appState.config else {
+        guard appState.config != nil else {
             note = "还没连上服务器，暂时改不了。"
             noteIsProblem = true
             return
@@ -250,9 +250,11 @@ final class ToolsetsStore {
         defer { selectingBackend = false }
         note = nil
         do {
-            try await appState.client.selectTerminalBackend(
-                config: config, backend: backend.name
-            )
+            try await appState.performAdmin { client, config in
+                try await client.selectTerminalBackend(
+                    config: config, backend: backend.name
+                )
+            }
         } catch let error as HermesError {
             note = "终端后端没切换成功：\(error.userMessage)"
             noteIsProblem = true
@@ -281,22 +283,26 @@ final class ToolsetsStore {
         detailName = name
         detail = Detail(loading: true)
         detailNote = nil
-        guard let config = appState.config else {
+        guard appState.config != nil else {
             detail = Detail(panelFailed: true, catalogFailed: true)
             return
         }
         var next = Detail()
         do {
-            next.panel = try await appState.client.toolsetConfig(
-                config: config, name: name
-            )
+            next.panel = try await appState.performAdmin { client, config in
+                try await client.toolsetConfig(
+                    config: config, name: name
+                )
+            }
         } catch {
             next.panelFailed = true
         }
         do {
-            next.catalog = try await appState.client.toolsetModels(
-                config: config, name: name
-            )
+            next.catalog = try await appState.performAdmin { client, config in
+                try await client.toolsetModels(
+                    config: config, name: name
+                )
+            }
         } catch {
             next.catalogFailed = true
         }
@@ -311,7 +317,7 @@ final class ToolsetsStore {
         _ provider: ToolsetProvider, appState: AppState
     ) async {
         guard let name = detailName, !detailBusy else { return }
-        guard let config = appState.config else {
+        guard appState.config != nil else {
             detailNote = "还没连上服务器，暂时改不了。"
             detailNoteIsProblem = true
             return
@@ -320,9 +326,11 @@ final class ToolsetsStore {
         defer { detailBusy = false }
         detailNote = nil
         do {
-            try await appState.client.selectToolsetProvider(
-                config: config, name: name, provider: provider.name
-            )
+            try await appState.performAdmin { client, config in
+                try await client.selectToolsetProvider(
+                    config: config, name: name, provider: provider.name
+                )
+            }
         } catch let error as HermesError {
             detailNote = "服务商没切换成功：\(error.userMessage)"
             detailNoteIsProblem = true
@@ -333,9 +341,11 @@ final class ToolsetsStore {
             return
         }
         do {
-            let panel = try await appState.client.toolsetConfig(
-                config: config, name: name
-            )
+            let panel = try await appState.performAdmin { client, config in
+                try await client.toolsetConfig(
+                    config: config, name: name
+                )
+            }
             detail.panel = panel
             detail.panelFailed = false
             if ToolsetReadback.isProviderConfirmed(
@@ -357,7 +367,7 @@ final class ToolsetsStore {
         _ model: ToolsetModelOption, appState: AppState
     ) async {
         guard let name = detailName, !detailBusy else { return }
-        guard let config = appState.config else {
+        guard appState.config != nil else {
             detailNote = "还没连上服务器，暂时改不了。"
             detailNoteIsProblem = true
             return
@@ -366,9 +376,11 @@ final class ToolsetsStore {
         defer { detailBusy = false }
         detailNote = nil
         do {
-            try await appState.client.selectToolsetModel(
-                config: config, name: name, model: model.id
-            )
+            try await appState.performAdmin { client, config in
+                try await client.selectToolsetModel(
+                    config: config, name: name, model: model.id
+                )
+            }
         } catch let error as HermesError {
             detailNote = "模型没切换成功：\(error.userMessage)"
             detailNoteIsProblem = true
@@ -379,9 +391,11 @@ final class ToolsetsStore {
             return
         }
         do {
-            let catalog = try await appState.client.toolsetModels(
-                config: config, name: name
-            )
+            let catalog = try await appState.performAdmin { client, config in
+                try await client.toolsetModels(
+                    config: config, name: name
+                )
+            }
             detail.catalog = catalog
             detail.catalogFailed = false
             if ToolsetReadback.isModelConfirmed(

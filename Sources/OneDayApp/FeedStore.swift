@@ -164,20 +164,17 @@ final class FeedStore {
     func deleteSeed(_ post: BridgeFeedPost) {
         guard FeedSeedPosts.isSeed(post.id) else { return }
         deletedSeedIDs.insert(post.id)
-        UserDefaults.standard.set(
+        ScopedUserDefaults.shared.set(
             Array(deletedSeedIDs), forKey: Self.seedDeletedKey
         )
     }
 
     /// 服务器已无会话：清掉本机已读/点赞和「种子帖已删」标记
     static func clearPersistedMarks() {
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: seedDeletedKey)
-        for key in defaults.dictionaryRepresentation().keys
-        where key.hasPrefix("native.feed.read.")
-            || key.hasPrefix("native.feed.liked.") {
-            defaults.removeObject(forKey: key)
-        }
+        let scoped = ScopedUserDefaults.shared
+        scoped.removeObject(forKey: seedDeletedKey)
+        scoped.removeAll(withPrefix: "native.feed.read.")
+        scoped.removeAll(withPrefix: "native.feed.liked.")
         // 落盘内容快照同清（缓存优先包）：服务端既
         // 已无会话，旧内容不许再作种子上屏
         removeSnapshot()
@@ -192,7 +189,7 @@ final class FeedStore {
         briefError = nil
         likeNotice = nil
         deletedSeedIDs = []
-        if let saved = UserDefaults.standard.stringArray(forKey: Self.seedDeletedKey) {
+        if let saved = ScopedUserDefaults.shared.stringArray(forKey: Self.seedDeletedKey) {
             deletedSeedIDs = Set(saved)
         }
         freshness = FreshnessGate(ttl: FreshnessGate.standardListTTL)
@@ -213,7 +210,7 @@ final class FeedStore {
     ) {
         self.client = client
         self.snapshotFileURL = snapshotFileURL
-        if let saved = UserDefaults.standard.stringArray(
+        if let saved = ScopedUserDefaults.shared.stringArray(
             forKey: Self.seedDeletedKey
         ) {
             deletedSeedIDs = Set(saved)

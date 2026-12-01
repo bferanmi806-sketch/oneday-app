@@ -97,7 +97,7 @@ final class MCPBudgetStore {
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: Self.storageKey),
+        guard let data = ScopedUserDefaults.shared.data(forKey: Self.storageKey),
               let decoded = try? JSONDecoder().decode([String: MCPServerBudget].self, from: data)
         else { return }
         budgets = decoded
@@ -105,8 +105,15 @@ final class MCPBudgetStore {
 
     private func save() {
         if let data = try? JSONEncoder().encode(budgets) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey)
+            ScopedUserDefaults.shared.set(data, forKey: Self.storageKey)
         }
+    }
+
+    func resetForServerSwitch() {
+        budgets = [:]
+        lastSyncMessage = nil
+        ScopedUserDefaults.shared.removeObject(forKey: Self.storageKey)
+        load()
     }
 }
 

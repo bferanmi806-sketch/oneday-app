@@ -19,7 +19,7 @@ final class FilePinStore {
 
     init() {
         pinSet = FilePinSet.deserialize(
-            UserDefaults.standard.data(forKey: Self.defaultsKey)
+            ScopedUserDefaults.shared.data(forKey: Self.defaultsKey)
         )
     }
 
@@ -51,15 +51,21 @@ final class FilePinStore {
         persist()
     }
 
-    /// 服务器已无会话：置顶不再指向清空前的文件
+    /// 服务器已无会话或切换服务器：置顶不再指向清空前的文件
     func clearAll() {
         pinSet = FilePinSet()
-        UserDefaults.standard.removeObject(forKey: Self.defaultsKey)
+        ScopedUserDefaults.shared.removeObject(forKey: Self.defaultsKey)
+    }
+
+    func resetForServerSwitch() {
+        pinSet = FilePinSet.deserialize(
+            ScopedUserDefaults.shared.data(forKey: Self.defaultsKey)
+        )
     }
 
     private func persist() {
         if let data = pinSet.serialized() {
-            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+            ScopedUserDefaults.shared.set(data, forKey: Self.defaultsKey)
         }
     }
 }

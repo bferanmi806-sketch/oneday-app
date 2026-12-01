@@ -447,21 +447,12 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task {
-                    await appState.bootstrapSessionCredentialsIfNeeded()
-                    await appState.refreshIdentitySurfaces()
-                    await reconcileSessionsAfterConnectIfNeeded()
-                    // App 级对账（同步归 App 不归页
-                    // 面）：停在任何页面回前台都先把
-                    // 全部未落定 run 落定＋拉尾，不
-                    // 等用户点进聊天页（驱动本体见
-                    // AppState+RunReconcile）
-                    await appState
-                        .reconcileAllRunsAtAppLevel(
-                            context: modelContext
-                        )
-                    // 口味待发箱同拍补投（2026-12-02）：
-                    // 断网积压的点赞信号回前台即落账
-                    await appState.flushTasteSignalOutboxIfNeeded()
+                    await appState.runLifecycleOrchestrationPass(
+                        trigger: "sceneActive",
+                        modelContext: modelContext
+                    ) { _ in
+                        await reconcileSessionsAfterConnectIfNeeded()
+                    }
                 }
             } else if newPhase == .background {
                 ChatSaveCoalescer.shared.flushNow(
@@ -508,15 +499,12 @@ struct RootView: View {
         }
         .task {
             purgeLocalChatsIfServerSwitched()
-            await appState.refreshIdentitySurfaces()
-            await reconcileSessionsAfterConnectIfNeeded()
-            // 冷启同拍：杀进程遗留的未落定 run 在启
-            // 动面就对账落定（不等回前台事件）
-            await appState.reconcileAllRunsAtAppLevel(
-                context: modelContext
-            )
-            // 冷启同拍：待发箱里杀进程遗留的口味信号一并补投
-            await appState.flushTasteSignalOutboxIfNeeded()
+            await appState.runLifecycleOrchestrationPass(
+                trigger: "coldLaunch",
+                modelContext: modelContext
+            ) { _ in
+                await reconcileSessionsAfterConnectIfNeeded()
+            }
             if appState.isDemo {
                 DemoSeeder.seedIfNeeded(context: modelContext)
             }

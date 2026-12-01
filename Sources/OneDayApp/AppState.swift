@@ -209,10 +209,10 @@ final class AppState {
     /// 恒保 unknown、行不出
     func refreshSelfReactionsAvailability() async {
         guard selfReactionsAvailability != .available,
-              let config, let apiKey,
-              let caps = try? await client.capabilities(
-                config: config, apiKey: apiKey
-              )
+              let config,
+              let caps = try? await performGateway({ client, cfg, apiKey in
+                  try await client.capabilities(config: cfg, apiKey: apiKey)
+              })
         else { return }
         let verdict =
             CapabilityNegotiation.selfReactionsAvailability(caps)
@@ -1580,6 +1580,8 @@ final class AppState {
         if didSwitchServer {
             if let prev = previousBaseURL {
                 ServerStorageScope.shared.purgeCaches(forBaseURL: prev)
+                ServerStorageScope.shared.purgeApplicationSupport(forBaseURL: prev)
+                ServerStorageScope.shared.purgeDefaults(forBaseURL: prev)
             }
             ServerStorageScope.shared.purgeLegacySharedCaches()
             purgePreviousServerState()
@@ -1604,6 +1606,9 @@ final class AppState {
         ChatFileStore.shared.resetForServerSwitch()
         FileThumbnailStore.shared.resetForServerSwitch()
         FileMetadataStore.shared.resetForServerSwitch()
+        MCPBudgetStore.shared.resetForServerSwitch()
+        FilePinStore.shared.resetForServerSwitch()
+        deviceSync.resetForServerSwitch()
         AgentAvatarSync.resetForServerSwitch()
         StarterSuggestionsAssembly.resetForServerSwitch()
 
@@ -2135,5 +2140,60 @@ final class AppState {
         KeychainStore.clearAll()
         config = nil
         phase = .needsConnection
+    }
+}
+
+// MARK: - System 6 & 7: 集中式能力协商中心与统一生命周期编排器
+
+import SwiftData
+
+extension AppState {
+    /// 集中式服务器能力快照与单飞刷新（System 6: CapabilityRegistry）
+    private static var capabilityCacheLock: [String: ServerCapabilities] = [:]
+
+    func cachedCapabilities(for baseURL: String?) -> ServerCapabilities? {
+        guard let baseURL, !baseURL.isEmpty else { return nil }
+        return Self.capabilityCacheLock[Self.normalizedServerKey(baseURL)]
+    }
+
+    @discardableResult
+    func refreshCapabilitiesRegistryIfNeeded(force: Bool = false) async -> ServerCapabilities? {
+        guard !isDemo, phase == .connected, let config else { return nil }
+        let key = Self.normalizedServerKey(config.baseString)
+        if !force, let cached = Self.capabilityCacheLock[key] {
+            return cached
+        }
+        guard let caps = try? await performGateway({ client, cfg, apiKey in
+            try await client.capabilities(config: cfg, apiKey: apiKey)
+        }) else {
+            return Self.capabilityCacheLock[key]
+        }
+        Self.capabilityCacheLock[key] = caps
+        let verdict = CapabilityNegotiation.selfReactionsAvailability(caps)
+        if selfReactionsAvailability != verdict {
+            selfReactionsAvailability = verdict
+            Self.storeSelfReactionsAvailability(verdict, for: config.baseString)
+        }
+        return caps
+    }
+
+    /// 全局生命周期有向编排器（System 7: AppLifecycleCoordinator）：
+    /// 统一收口回前台、冷启、网络恢复与后台哨兵终态回铃，严格按 DAG 顺序执行：
+    /// 1) 凭据自愈 -> 2) 能力协商 -> 3) 身份刷新 -> 4) 会话账本对账 -> 5) Run 全量对账 -> 6) 口味待发箱补投
+    func runLifecycleOrchestrationPass(
+        trigger: String,
+        modelContext: ModelContext,
+        reconcileSessions: ((ModelContext) async -> Void)? = nil
+    ) async {
+        guard phase == .connected else { return }
+        ChatDiagTrace.record("LifecycleCoordinator pass trigger=\(trigger)")
+        _ = await bootstrapSessionCredentialsIfNeeded()
+        _ = await refreshCapabilitiesRegistryIfNeeded()
+        await refreshIdentitySurfaces()
+        if let reconcileSessions {
+            await reconcileSessions(modelContext)
+        }
+        await reconcileAllRunsAtAppLevel(context: modelContext)
+        await flushTasteSignalOutboxIfNeeded()
     }
 }

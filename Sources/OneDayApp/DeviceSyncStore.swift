@@ -10,7 +10,7 @@ import OneDayCore
 /// §416 新鲜度普查豁免：本地同步回执落盘（UserDefaults），
 /// 无远端新鲜度问题（判定表见 DESIGN §416）
 extension DevicePreferences {
-    private static var defaults: UserDefaults { .standard }
+    private static var defaults: ScopedUserDefaults { .shared }
 
     private static func syncKey(
         _ dataset: DeviceSyncDataset, _ suffix: String
@@ -255,6 +255,37 @@ final class DeviceSyncController: PermissionSyncPerforming {
                 self?.noteExternalChange(dataset)
             }
         }
+    }
+
+    func resetForServerSwitch() {
+        foregroundTask?.cancel()
+        foregroundTask = nil
+        changeDebounceTask?.cancel()
+        changeDebounceTask = nil
+        pendingChanges.removeAll()
+        statuses = [:]
+        progress = [:]
+        lastErrors = [:]
+        permissionBlockedMarks.removeAll()
+        lastConfig = nil
+        var nextReceipts: [DeviceSyncDataset: DevicePreferences.SyncReceipt] = [:]
+        var nextLogs: [DeviceSyncDataset: [DeviceSyncLogEntry]] = [:]
+        var nextChecks: [DeviceSyncDataset: SyncSelfCheckRecord] = [:]
+        var nextBackoffs: [DeviceSyncDataset: FullResyncBackoff] = [:]
+        for dataset in DeviceSyncDataset.allCases {
+            if let receipt = DevicePreferences.syncReceipt(for: dataset) {
+                nextReceipts[dataset] = receipt
+            }
+            nextLogs[dataset] = DevicePreferences.syncLog(for: dataset)
+            if let record = DevicePreferences.selfCheckRecord(for: dataset) {
+                nextChecks[dataset] = record
+            }
+            nextBackoffs[dataset] = DevicePreferences.fullResyncBackoff(for: dataset)
+        }
+        receipts = nextReceipts
+        logs = nextLogs
+        lastSelfChecks = nextChecks
+        backoffs = nextBackoffs
     }
 
     // MARK: - 同步日志（0.36.16）
