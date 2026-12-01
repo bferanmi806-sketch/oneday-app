@@ -21,13 +21,12 @@ The brand mark is a blue geometric ring — a circle left open, like an unfinish
 ## Screenshots
 
 <p>
-  <img src="docs/shots/home.jpg" width="250" alt="Chat">
-  <img src="docs/shots/feed.jpg" width="250" alt="Feed">
-  <img src="docs/shots/ideas.jpg" width="250" alt="Ideas">
-  <img src="docs/shots/goals.jpg" width="250" alt="Goals">
+  <img src="docs/shots/login.png" width="250" alt="Login">
+  <img src="docs/shots/home.png" width="250" alt="Home">
+  <img src="docs/shots/settings.png" width="250" alt="Settings">
 </p>
 
-<sub>Screenshots from 1.0.0 (2026-12) — chat with Tiantian （天天）, daily feed, ideas, goals. Full set of 12 in docs/shots/.</sub>
+<sub>Screenshots from 1.0.0 (2026-12) — login, home, settings.</sub>
 
 ## Features
 

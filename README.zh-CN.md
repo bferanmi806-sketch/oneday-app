@@ -21,13 +21,12 @@
 ## 截图
 
 <p>
-  <img src="docs/shots/home.jpg" width="250" alt="对话">
-  <img src="docs/shots/feed.jpg" width="250" alt="动态">
-  <img src="docs/shots/ideas.jpg" width="250" alt="点子">
-  <img src="docs/shots/goals.jpg" width="250" alt="目标">
+  <img src="docs/shots/login.png" width="250" alt="登录">
+  <img src="docs/shots/home.png" width="250" alt="主页">
+  <img src="docs/shots/settings.png" width="250" alt="设置">
 </p>
 
-<sub>截图为 1.0.0（2026-12）：与天天对话、每日动态、点子、目标。共 12 张在 docs/shots/。</sub>
+<sub>截图为 1.0.0（2026-12）：登录、主页、设置。</sub>
 
 ## 能力
 
