@@ -19,7 +19,7 @@ final class ConnectorBrandIconCache {
     }
 }
 
-// MARK: - 原生 iOS 风格设备图标（日历实时日期 / 提醒三色圆点 / 通讯录四色标签 / 照片八瓣彩虹花 / 文件 / 相机 / 闹钟 / 快捷指令 / 定位 / 音乐）
+// MARK: - 原生 iOS 风格设备图标（日历实时日期 / 提醒三色圆点 / 定位；名册收敛后仅此三件，2026-12-02 删死源残分支一并清：通讯录/照片/文件/相机/闹钟/快捷指令/媒体七支随枚举删员退役，余者走 default 瓷砖兜底）
 
 struct NativeDeviceAppIcon: View {
     let descriptor: DeviceSourceDescriptor
@@ -38,11 +38,6 @@ struct NativeDeviceAppIcon: View {
         let day = Calendar.current.component(.day, from: Date())
         return "\(day)"
     }
-
-    private static let photoPetalColors: [Color] = [
-        Color(hex: 0xFF9500), Color(hex: 0xFFCC00), Color(hex: 0x34C759), Color(hex: 0x30B0C7),
-        Color(hex: 0x007AFF), Color(hex: 0xAF52DE), Color(hex: 0xFF2D55), Color(hex: 0xFF3B30),
-    ]
 
     var body: some View {
         Group {
@@ -71,120 +66,6 @@ struct NativeDeviceAppIcon: View {
                     .padding(.horizontal, size * 0.17)
                 }
 
-            case .contacts:
-                ZStack(alignment: .trailing) {
-                    LinearGradient(
-                        colors: [Color(hex: 0xCFCBC3), Color(hex: 0xABA69D)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    Image(systemName: "person.fill")
-                        .font(.system(size: size * 0.52, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.95))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.trailing, size * 0.10)
-                    VStack(spacing: 0) {
-                        Color(hex: 0x007AFF)
-                        Color(hex: 0x34C759)
-                        Color(hex: 0xFF9500)
-                        Color(hex: 0xFF3B30)
-                    }
-                    .frame(width: size * 0.13)
-                }
-
-            case .photos:
-                ZStack {
-                    Color.white
-                    ForEach(0..<8, id: \.self) { idx in
-                        Capsule()
-                            .fill(Self.photoPetalColors[idx].opacity(0.84))
-                            .frame(width: size * 0.19, height: size * 0.34)
-                            .offset(y: -size * 0.21)
-                            .rotationEffect(.degrees(Double(idx) * 45))
-                    }
-                }
-
-            case .files:
-                ZStack {
-                    Color.white
-                    Image(systemName: "folder.fill")
-                        .font(.system(size: size * 0.56, weight: .regular))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color(hex: 0x4DA6FF), Color(hex: 0x007AFF)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                }
-
-            case .camera:
-                ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: 0xE5E5EA), Color(hex: 0xAEAEB2)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
-                        .fill(Color(hex: 0x2C2C2E))
-                        .frame(width: size * 0.72, height: size * 0.50)
-                        .offset(y: size * 0.03)
-                    Circle()
-                        .fill(Color(hex: 0x1C1C1E))
-                        .frame(width: size * 0.32, height: size * 0.32)
-                        .overlay(Circle().stroke(Color(hex: 0x636366), lineWidth: max(1, size * 0.045)))
-                        .offset(y: size * 0.03)
-                    Circle()
-                        .fill(Color(hex: 0xFFD60A))
-                        .frame(width: size * 0.08, height: size * 0.08)
-                        .offset(x: size * 0.21, y: -size * 0.11)
-                }
-
-            case .alarm:
-                ZStack {
-                    Color(hex: 0x1C1C1E)
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: size * 0.76, height: size * 0.76)
-                    Rectangle()
-                        .fill(Color(hex: 0x1C1C1E))
-                        .frame(width: max(1.2, size * 0.05), height: size * 0.22)
-                        .offset(y: -size * 0.09)
-                        .rotationEffect(.degrees(-45))
-                    Rectangle()
-                        .fill(Color(hex: 0x1C1C1E))
-                        .frame(width: max(1.2, size * 0.045), height: size * 0.28)
-                        .offset(y: -size * 0.11)
-                        .rotationEffect(.degrees(60))
-                    Rectangle()
-                        .fill(Color(hex: 0xFF9500))
-                        .frame(width: max(1, size * 0.03), height: size * 0.30)
-                        .offset(y: -size * 0.11)
-                        .rotationEffect(.degrees(160))
-                    Circle()
-                        .fill(Color(hex: 0xFF9500))
-                        .frame(width: size * 0.09, height: size * 0.09)
-                }
-
-            case .shortcuts:
-                ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: 0x1D1E42), Color(hex: 0x141533)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(hex: 0x38D4C9), Color(hex: 0x2F7CF6)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: size * 0.44, height: size * 0.44)
-                        .rotationEffect(.degrees(45))
-                        .offset(y: size * 0.11)
-                    RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(hex: 0xFF6B81), Color(hex: 0xFF3B6B)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: size * 0.44, height: size * 0.44)
-                        .rotationEffect(.degrees(45))
-                        .offset(y: -size * 0.09)
-                }
-
             case .location:
                 ZStack {
                     LinearGradient(
@@ -195,18 +76,6 @@ struct NativeDeviceAppIcon: View {
                     Image(systemName: "location.fill")
                         .font(.system(size: size * 0.48, weight: .semibold))
                         .foregroundStyle(Color(hex: 0x007AFF))
-                }
-
-            case .media:
-                ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: 0xFF5E7E), Color(hex: 0xFA243C)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    Image(systemName: "music.note")
-                        .font(.system(size: size * 0.50, weight: .bold))
-                        .foregroundStyle(.white)
                 }
 
             default:

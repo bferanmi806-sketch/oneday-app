@@ -151,11 +151,6 @@ private struct PermissionCardView: View {
             if card.isSyncQuery {
                 text += "允许后会先把「\(descriptor.name)」同步过去再查。"
             }
-            if card.source == .motion {
-                // G10 诚实口径：计步授权在系统侧必然
-                // 伴随一次今日步数查询，如实先说
-                text += "允许的同时系统会顺带查一次今天的步数，这是系统定的，问完就好。"
-            }
             return text
         case .asking:
             return "在系统弹窗里点「允许」就行；不想给就点「不允许」，不会反复弹。"
