@@ -132,4 +132,10 @@ final class SessionTitleResolver {
             firstUserMessage: firstUserMessages[session.id]
         )
     }
+
+    func resetForServerSwitch() {
+        firstUserMessages.removeAll()
+        resolvedIDs.removeAll()
+        inFlightIDs.removeAll()
+    }
 }

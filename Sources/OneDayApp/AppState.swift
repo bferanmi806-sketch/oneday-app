@@ -1609,6 +1609,8 @@ final class AppState {
         MCPBudgetStore.shared.resetForServerSwitch()
         FilePinStore.shared.resetForServerSwitch()
         deviceSync.resetForServerSwitch()
+        sessionTitles.resetForServerSwitch()
+        router.resetForServerSwitch()
         AgentAvatarSync.resetForServerSwitch()
         StarterSuggestionsAssembly.resetForServerSwitch()
 

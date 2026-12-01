@@ -33,6 +33,8 @@ final class KanbanStore {
 
     private var probed = false
     private var loadInFlight = false
+    private(set) var lastRefreshFailed = false
+    private(set) var lastUpdatedAt: Date?
     /// 新鲜度门（§416 收编，§367 口径）：读触发先
     /// 过门，TTL 内零请求；落账点在 fetchBoard 成
     /// 功（快照落地即全量现值，写后回板同口径）
@@ -124,11 +126,16 @@ final class KanbanStore {
             }
             snapshot = fetched
             loadState = .ready
+            lastRefreshFailed = false
+            lastUpdatedAt = now
             freshness.stamp(
                 configKey: appState.config?.baseString, now: now
             )
         } catch let error as HermesError {
-            if loadState == .ready, snapshot != nil { return }
+            if loadState == .ready, snapshot != nil {
+                lastRefreshFailed = true
+                return
+            }
             if case .unexpectedStatus(_, let status) = error,
                status == 404, missingMeansUnprovisioned {
                 loadState = .unavailable(nil)
@@ -136,7 +143,10 @@ final class KanbanStore {
                 loadState = StoreLoadState.failure(for: error)
             }
         } catch {
-            if loadState == .ready, snapshot != nil { return }
+            if loadState == .ready, snapshot != nil {
+                lastRefreshFailed = true
+                return
+            }
             loadState = .failed(L10n.string("任务没读出来，可能是网络或服务暂时没响应"))
         }
     }
