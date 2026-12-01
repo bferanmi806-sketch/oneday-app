@@ -113,32 +113,42 @@ final class MediaMarkerTests: XCTestCase {
         XCTAssertEqual(split.text, "第一段。\n\n第二段。")
     }
 
-    // MARK: - 保留判据（坏路径三档与其余不动形态）
+    // MARK: - 坏路径改判（审计 L4，2026-12-02）与不动形态
 
-    /// 坏路径一档：非图片扩展名的 MEDIA: 行是文
-    /// 件投递语义、归文件牌链——原文不动、不摘
-    func testNonImageMediaLineUntouched() {
+    /// 改判：非图片扩展名的 MEDIA: 行旧口径原文不
+    /// 动——用户直接看到服务器绝对路径。新口径＝
+    /// 形似标记行整行摘除、不露路径原文（文件交
+    /// 付走 [[deliver:]] 牌链）
+    func testNonImageMediaLineDropped() {
         let text = "结果文件：\nMEDIA:/opt/data/reports/周报.pdf"
         let split = MediaMarker.split(in: text)
         XCTAssertTrue(split.imagePaths.isEmpty)
-        XCTAssertEqual(split.text, text)
+        XCTAssertEqual(split.text, "结果文件：")
     }
 
-    /// 坏路径二档：根外路径（设备路径）天然取不
-    /// 回来，与 §129 同判——原文不动
-    func testOutOfRootMediaLineUntouched() {
+    /// 改判：根外路径的 MEDIA: 行旧口径原文不动；
+    /// 新口径整行摘除、不露路径原文
+    func testOutOfRootMediaLineDropped() {
         let text = "MEDIA:/var/mobile/Containers/Data/a.png"
         let split = MediaMarker.split(in: text)
         XCTAssertTrue(split.imagePaths.isEmpty)
-        XCTAssertEqual(split.text, text)
+        XCTAssertEqual(split.text, "")
     }
 
-    /// 坏路径三档：相对路径、无扩展名、路径后带
-    /// 说明文字（整行不恰是标记）——全不动
-    func testMalformedMediaLinesUntouched() {
+    /// 坏路径三档按形拆分：机器形态残段（相对路
+    /// 径、无扩展名——无空白的路径形串）整行摘除；
+    /// 带空白的人话提及与空残段不是标记尝试、原
+    /// 文保留（不误伤正文）
+    func testMalformedMediaLinesSplitByShape() {
         for text in [
             "MEDIA:images/a.png",
             "MEDIA:/opt/data/cache/images/noext",
+        ] {
+            let split = MediaMarker.split(in: text)
+            XCTAssertTrue(split.imagePaths.isEmpty, text)
+            XCTAssertEqual(split.text, "", text)
+        }
+        for text in [
             "MEDIA:/opt/data/cache/images/a.png 这是说明",
             "MEDIA:",
         ] {
@@ -177,7 +187,7 @@ final class MediaMarkerTests: XCTestCase {
     }
 
     /// 图＋文件混合：图片标记摘除出图，非图片标
-    /// 记行留在正文原样
+    /// 记行按 L4 改判整行摘除（不露路径），正文空
     func testMixedImageAndFileMarkers() {
         let split = MediaMarker.split(in: """
         MEDIA:/opt/data/cache/images/a.png
@@ -186,9 +196,7 @@ final class MediaMarkerTests: XCTestCase {
         XCTAssertEqual(
             split.imagePaths, ["/opt/data/cache/images/a.png"]
         )
-        XCTAssertEqual(
-            split.text, "MEDIA:/opt/data/docs/说明.pdf"
-        )
+        XCTAssertEqual(split.text, "")
     }
 
     // MARK: - 基线
