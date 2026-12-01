@@ -2728,10 +2728,7 @@ extension ChatView {
                     ) {
                         finishRunPresentation(failed: true)
                     } else {
-                        showNotice(
-                            "这条的生成结果暂时没查到，稍后回到本对话会继续确认。",
-                            tier: .extended
-                        )
+                        // 「没查到」播报已按用户 2026-12-02 亲令删除：状态播报没有必要，静默对账、只在有最终裁决时呈现，机制一字不动
                         finishRunPresentation(failed: false)
                     }
                     return
@@ -2786,10 +2783,7 @@ extension ChatView {
                 ) {
                     finishRunPresentation(failed: true)
                 } else {
-                    showNotice(
-                        "这条的生成结果暂时没查到，稍后回到本对话会继续确认。",
-                        tier: .extended
-                    )
+                    // 「没查到」播报已按用户 2026-12-02 亲令删除：状态播报没有必要，静默对账、只在有最终裁决时呈现，机制一字不动
                     finishRunPresentation(failed: false)
                 }
             } else {
