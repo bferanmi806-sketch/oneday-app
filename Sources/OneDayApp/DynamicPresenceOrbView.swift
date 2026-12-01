@@ -3,7 +3,7 @@ import OneDayCore
 
 /// 3 款天体动态头像（太阳 · 月亮 · 星星）：
 /// - 白天模式（浅色外观）：完全透明底 + 暖阳金黄动态矢量图形（无黑底、无深色圆壳，清爽通透）；
-/// - 夜间模式（深色外观）：同一套 3 款天体形状自动切为深空夜光态（静夜星海球壳 + 柔光天体）；
+/// - 夜间模式（深色外观）：同一套 3 款天体形状自动切为夜光态（透明底 + 柔光天体）；
 /// - 完整支持 6 种任务状态动效（idle / connecting / working / creating / waiting / milestone）与 Reduce Motion。
 enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
     /// 昼夜自动（默认）：浅色模式显示太阳、深色模式自动切换月亮
@@ -48,30 +48,6 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
         }
     }
 
-    /// 夜间模式深空星海球壳渐变（仅在深色模式下呈现）
-    var nightBackgroundGradient: [Color] {
-        switch self {
-        case .auto, .moon:
-            return [
-                Color(red: 0.031, green: 0.149, blue: 0.424),
-                Color(red: 0.016, green: 0.098, blue: 0.298),
-                Color(red: 0.008, green: 0.055, blue: 0.180),
-            ]
-        case .sun:
-            return [
-                Color(red: 0.067, green: 0.255, blue: 0.620),
-                Color(red: 0.024, green: 0.145, blue: 0.420),
-                Color(red: 0.012, green: 0.082, blue: 0.235),
-            ]
-        case .star:
-            return [
-                Color(red: 0.024, green: 0.180, blue: 0.529),
-                Color(red: 0.016, green: 0.114, blue: 0.353),
-                Color(red: 0.010, green: 0.067, blue: 0.216),
-            ]
-        }
-    }
-
     /// 环境光晕基色（白天暖金、夜间深蓝光晕由视图按 colorScheme 分流）
     var primaryGlow: Color {
         switch self {
@@ -100,7 +76,7 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
 
 /// 大厂级昼夜自适应天体动态头像组件（太阳 · 月亮 · 星星）：
 /// - 白天模式（`colorScheme == .light`）：背景完全透明，3 款天体均以明亮暖金黄动态图形呈现；
-/// - 夜间模式（`colorScheme == .dark`）：自动切换为深空夜光球壳 + 夜光天体，形状与动效完全一致。
+/// - 夜间模式（`colorScheme == .dark`）：自动切换为夜光天体（透明底），形状与动效完全一致。
 struct DynamicPresenceOrbView: View {
     let diameter: CGFloat
     var motion: BotAvatarMotionState = .idle
@@ -185,26 +161,6 @@ struct DynamicPresenceOrbView: View {
         tone(day: day, white: day ? 0.12 : 0.42)
     }
 
-    private var nightShellColors: [Color] {
-        let accent = chatTheme.accentDark
-        let bg = chatTheme.backgroundDark
-        func blend(_ towardBackground: Double) -> Color {
-            let ar = Double((accent >> 16) & 0xFF)
-            let ag = Double((accent >> 8) & 0xFF)
-            let ab = Double(accent & 0xFF)
-            let br = Double((bg >> 16) & 0xFF)
-            let bgG = Double((bg >> 8) & 0xFF)
-            let bb = Double(bg & 0xFF)
-            let t = towardBackground
-            return Color(
-                red: (ar * (1 - t) + br * t) / 255,
-                green: (ag * (1 - t) + bgG * t) / 255,
-                blue: (ab * (1 - t) + bb * t) / 255
-            )
-        }
-        return [blend(0.28), blend(0.58), blend(0.86)]
-    }
-
     private var activeTint: Color {
         switch motion {
         case .waiting:
@@ -268,7 +224,7 @@ struct DynamicPresenceOrbView: View {
         .accessibilityLabel(accessibilityStateLabel)
     }
 
-    // MARK: - 白天模式：通透柔白底盘 + 主题色动态天体（滑过深色气泡也绝不发灰变黑）
+    // MARK: - 白天模式：完全透明底 + 主题色动态天体（白雾底盘已删，见 nightModeOrb 注）
 
     private var dayModeTransparentHero: some View {
         ZStack {
@@ -296,35 +252,6 @@ struct DynamicPresenceOrbView: View {
                 )
                 .accessibilityHidden(true)
 
-            // 浅色柔白珍珠底盘：保证顶栏气泡滑过头像背后时头像始终明亮通透、不发黑
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.96),
-                            Color(red: 0.955, green: 0.968, blue: 0.992).opacity(0.94),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: diameter, height: diameter)
-                .overlay {
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.9),
-                                    activeRim.opacity(0.22),
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: max(0.8, diameter * 0.018)
-                        )
-                }
-                .shadow(color: Color.black.opacity(0.08), radius: max(2, diameter * 0.07), y: max(1, diameter * 0.03))
-
             // 连接态 / 创作态 / 等待态外扩细涟漪环
             if motion == .connecting || motion == .creating || motion == .waiting {
                 Circle()
@@ -344,7 +271,7 @@ struct DynamicPresenceOrbView: View {
                     .accessibilityHidden(true)
             }
 
-            // 柔白底盘上的动态天体主角
+            // 动态天体主角（透明底直接呈现）
             celestialHero(scale: 1.08, goldenDayStyle: true)
                 .scaleEffect(motion == .milestone && !reduceMotion && breathePhase ? 1.12 : 1.0)
                 .animation(
@@ -381,7 +308,7 @@ struct DynamicPresenceOrbView: View {
         }
     }
 
-    // MARK: - 夜间模式：深空夜光球壳 + 同一套 3 款天体主角
+    // MARK: - 夜间模式：透明底 + 同一套 3 款夜光天体主角（黑雾球壳已删，见组内注）
 
     private var nightModeOrb: some View {
         ZStack {
@@ -428,32 +355,15 @@ struct DynamicPresenceOrbView: View {
                     .accessibilityHidden(true)
             }
 
-            // 3. 深空夜光玻璃球壳 + 天体动态主角
+            // 3. 天体动态主角（透明底直接呈现）
+            // 雾层退役（2026-12-02 用户亲令）：白天「柔白珍珠
+            // 底盘」与夜间「深空玻璃球壳」这一对盖在主角背后、
+            // 随深浅色翻白/翻黑的雾层整组删除——用户点名
+            // 「白雾黑雾删了、朦胧留着就行」。保留的朦胧＝
+            // 两态各自的彩色环境光晕（夜间第 1 层／白天首层）
+            // 与天体主角自带柔光；球壳的流光面／高光／暗角／
+            // 描边／等待态 wash 随壳同删，不单独留影。
             ZStack {
-                LinearGradient(
-                    colors: nightShellColors,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                AngularGradient(
-                    colors: [
-                        activeRim.opacity(0.0),
-                        activeRim.opacity(motion == .idle ? 0.14 : 0.30),
-                        Color.white.opacity(0.14),
-                        .clear,
-                    ],
-                    center: .center
-                )
-                .blendMode(.plusLighter)
-                .rotationEffect(.degrees(!reduceMotion && orbitPhase ? 360 : 0))
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .linear(duration: orbitDuration * 0.85).repeatForever(autoreverses: false),
-                    value: orbitPhase
-                )
-
                 celestialHero(scale: 1.0, goldenDayStyle: false)
                     .scaleEffect(motion == .milestone && !reduceMotion && breathePhase ? 1.12 : 1.0)
                     .animation(
@@ -462,61 +372,8 @@ struct DynamicPresenceOrbView: View {
                             : .easeInOut(duration: breathDuration).repeatForever(autoreverses: true),
                         value: breathePhase
                     )
-
-                if motion == .waiting || motion == .milestone {
-                    RadialGradient(
-                        colors: [
-                            activeRim.opacity(0.28),
-                            activeTint.opacity(0.32),
-                            .clear,
-                        ],
-                        center: UnitPoint(x: 0.35, y: 0.25),
-                        startRadius: 0,
-                        endRadius: diameter * 0.62
-                    )
-                    .blendMode(.screen)
-                }
-
-                // 顶部镜面高光
-                RadialGradient(
-                    colors: [
-                        Color.white.opacity(0.36),
-                        Color.white.opacity(0.08),
-                        Color.clear,
-                    ],
-                    center: UnitPoint(x: 0.28, y: 0.20),
-                    startRadius: 0,
-                    endRadius: diameter * 0.44
-                )
-
-                // 底部暗角纵深
-                RadialGradient(
-                    colors: [
-                        Color.clear,
-                        Color.black.opacity(0.28),
-                    ],
-                    center: UnitPoint(x: 0.65, y: 0.80),
-                    startRadius: diameter * 0.18,
-                    endRadius: diameter * 0.56
-                )
             }
             .frame(width: diameter, height: diameter)
-            .clipShape(Circle())
-            .overlay {
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.45),
-                                activeRim.opacity(0.32),
-                                Color.white.opacity(0.10),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: max(0.8, diameter * 0.022)
-                    )
-            }
             .overlay {
                 if motion == .working || motion == .connecting || motion == .creating {
                     Circle()
@@ -542,11 +399,6 @@ struct DynamicPresenceOrbView: View {
                         )
                 }
             }
-            .shadow(
-                color: activeTint.opacity(0.36),
-                radius: max(3, diameter * 0.09),
-                y: max(1.5, diameter * 0.04)
-            )
         }
     }
 
