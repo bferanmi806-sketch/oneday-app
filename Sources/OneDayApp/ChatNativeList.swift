@@ -1869,9 +1869,23 @@ final class ChatRootViewController: UIViewController,
         collectionView.keyboardDismissMode = .interactive
         collectionView.showsVerticalScrollIndicator = true
         collectionView.alwaysBounceVertical = true
-        // 顶缘改由 ChatView 的浅/深色自适应渐隐带承载，关闭 UIKit .soft 边缘效果，
-        // 避免透明 UICollectionView 上蓝色气泡滑过顶栏时把状态栏区域染成灰黑色。
-        collectionView.topEdgeEffect.isHidden = true
+        // 顶缘朦胧由系统 .soft 顶缘效果本体承担（与
+        // 底缘同式）：状态栏带由本效果直渲、顶簇带由
+        // §213 注册的 interaction（TopBarGuideHost
+        // 挂 barHost.view）引本效果渲染——两带同源、
+        // 内容滚过才朦胧、静止不可见。本处只设样式、
+        // 不许再关：曾有一版以「改由 ChatView 自适应
+        // 渐隐带承载」为由置 isHidden=true，但那条渐
+        // 隐带从未实现（自绘 topFade 已于 0.4.0 删
+        // 除、别无第二带），系统效果被关＋自绘带不
+        // 存在＝顶缘无人承担、内容滑到顶硬切（2026-
+        // 12-02 用户真机点名、本单修复）。旧注担心的
+        // 「蓝气泡把状态栏区染灰黑」在现行布局下不
+        // 成立：顶簇带已有 §213 注册容器承载、.soft
+        // 是渐进模糊而非实色染色，且底缘同式 .soft
+        // 在同一透明列表上久已无此症（布局对账见本
+        // 单交卷）
+        collectionView.topEdgeEffect.style = .soft
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
         // §302：位置引导线入本视图（top 常量待
