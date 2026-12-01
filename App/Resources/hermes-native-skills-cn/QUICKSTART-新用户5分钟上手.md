@@ -64,6 +64,10 @@ tool_search:
 
 * **为什么要开**：像 Cloudflare、GitHub、Atlassian、Notion 这类大型 MCP 连接器单个就带 50–100+ 个工具定义。不开 `tool_search` 时，所有工具定义会在第一轮聊天全部塞进上下文，轻则白烧大量 Token，重则第一天就把上下文撑爆报「生成失败」。开启后 Hermes 会按需检索工具，稳定又省钱。
 
+### 公网访问要合并两个端口（反向代理必读）
+
+Hermes 是两个监听：**网关 8642** 只供 `/v1/*` 与 `/api/sessions`；**面板 9119** 供 `/api/files`、`/api/config`、`/api/cron`、`/api/mcp` 等其余接口。只把其中一个端口映射到公网，App 就会有一半功能 404。用域名对外时，在反向代理里按路径分流合并：`/v1` 与 `/api/sessions` 转 8642，其余 `/api` 转 9119，健康检查 `/health` 转 8642。只在本机或局域网直连两个端口使用则可忽略本节。
+
 ### 语音通话要先装好「听写」（faster-whisper）
 
 语音通话时，你说的话要先在服务器上转成文字，Hermes 才听得懂——这一步靠听写引擎 `faster-whisper`。
