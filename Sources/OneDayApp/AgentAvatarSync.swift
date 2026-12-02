@@ -90,7 +90,18 @@ enum AgentAvatarSync {
                 serverUpdatedAt: updatedAt,
                 cachedAt: Date()
             )
+            // 免重下载须同真：同条目＋图在盘＋仓指针时
+            // 刻未变。旧口径只认条目 id——服务端同条目
+            // 换图（覆盖 avatars/<id>.jpg 并推进指针时
+            // 刻）时 App 永远拿本机旧图、聊天页不更新
+            //（2026-12-02 用户实报方向 B 断点）。指针
+            // 时刻是写仓契约字段（App 写仓恒带 current-
+            // UpdatedAt）；两边同为 nil 视为未变、沿旧
+            // 口径免下载
+            let pointerUnchanged = updatedAt
+                == store.avatarCache?.serverUpdatedAt
             if store.avatarCache?.itemID == current.id,
+               pointerUnchanged,
                store.hasCachedAvatarImage {
                 store.applyAvatarFromSync(cache: cache, imageData: nil)
                 return

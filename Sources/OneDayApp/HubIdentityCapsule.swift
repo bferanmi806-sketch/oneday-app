@@ -10,6 +10,14 @@ struct HubIdentityCapsule: View {
     var avatar: Image? = nil
     /// 当前角色预设 id；非角色或相册图时为 nil
     var characterPresetID: String? = nil
+    /// 呈现源修订号（AgentProfileStore.revision）：换
+    /// 装重建键的入参——live 头像子树（光球／GPU 底
+    /// 板／角色视图）自带 @State 相位与局部 .id，只换
+    /// presetID/avatar 参数不保证换图（AgentPresence-
+    /// Avatar 已以同口径 .id 实证）；修订号一变整棵
+    /// 重建，聊天顶簇与内容页头共用本口。默认 0＝未接
+    /// 线的测试/预览装配，行为同旧
+    var avatarRevision: Int = 0
     /// §名下状态行改造：当前活动短语（工具执行中优先）
     var liveActivityPhrase: String? = nil
     /// 思考阶段起始时间（思考超过 2s 时展示轻量等宽耗时）
@@ -123,6 +131,15 @@ struct HubIdentityCapsule: View {
                                 fallback: avatar ?? Image(systemName: "person.crop.circle.fill"),
                                 diameter: OneDayMetrics.avatarChatHero,
                                 motion: avatarMotion
+                            )
+                            // 换装重建键（2026-12-02，治「头
+                            // 像换了聊天页不更新」）：呈现源
+                            // 修订号或预置一变，整棵 live 子
+                            // 树重建——与 AgentPresenceAvatar
+                            // 的 .id 口径同一单源纪律
+                            .id(
+                                "\(avatarRevision)-"
+                                    + (characterPresetID ?? "custom")
                             )
                         }
                     }

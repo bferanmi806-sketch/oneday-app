@@ -19,6 +19,7 @@ struct ContentPageHeader<Trailing: View>: View {
                 displayName: appState.agentDisplayName,
                 avatar: appState.agentAvatarImage,
                 characterPresetID: appState.agentCharacterPresetID,
+                avatarRevision: appState.agentProfileStore.revision,
                 liveActivityPhrase: appState.capsuleActivityPhrase,
                 onOpenHub: onOpenHub
             )

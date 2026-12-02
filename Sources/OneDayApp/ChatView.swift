@@ -2062,6 +2062,13 @@ struct ChatView: View {
             if phase == .active {
                 // 双面联合探活：回前台先轻验对话网关（401 自动用密码静默换票）
                 Task { await appState.verifyGatewayReadinessIfNeeded() }
+                // 身份面同拍刷新（2026-12-02）：回前台人
+                // 在聊天页时名字/头像跟一拍——旧口径只靠
+                // App 级编排（connected 守卫＋30 秒节
+                // 流），守卫未过或节流窗内这一拍无人补，
+                // 服务端刚换的头像要等下个触发点才进聊
+                // 天页（用户实报方向 B 的触发断点）
+                Task { await appState.refreshIdentitySurfaces() }
                 Task { await resumeRunIfNeeded() }
                 syncTailIfIdle()
                 // 台账 154（DESIGN §336）：回前台同拍
