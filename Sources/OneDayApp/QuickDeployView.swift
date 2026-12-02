@@ -2073,7 +2073,7 @@ struct QuickDeployView: View {
             NavigationLink(value: SettingsRoute.agent(.hostPTY)) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "terminal")
-                    Text("打开宿主机终端")
+                    Text("打开 Hermes 终端会话")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer()

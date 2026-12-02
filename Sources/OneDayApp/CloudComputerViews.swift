@@ -88,7 +88,7 @@ struct CloudComputerListView: View {
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "terminal")
-                        Text("宿主机实时终端 (PTY)")
+                        Text("Hermes 终端会话")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                         Spacer()
