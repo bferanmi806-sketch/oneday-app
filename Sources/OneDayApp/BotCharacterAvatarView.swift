@@ -23,6 +23,7 @@ struct BotCharacterAvatarView: View {
     var motion: BotAvatarMotionState = .idle
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.avatarStaticFrame) private var avatarStaticFrame
     @State private var motionActive = false
 
     private var bobAmplitude: CGFloat {
@@ -102,6 +103,11 @@ struct BotCharacterAvatarView: View {
     }
 
     private func startGPUAnimation() {
+        // 静帧场合（设置预览）：恒休止帧、不启动动画
+        guard !avatarStaticFrame else {
+            motionActive = false
+            return
+        }
         guard !reduceMotion else {
             motionActive = false
             return
@@ -113,7 +119,7 @@ struct BotCharacterAvatarView: View {
 
     private func restartGPUAnimation() {
         motionActive = false
-        guard !reduceMotion else { return }
+        guard !avatarStaticFrame, !reduceMotion else { return }
         DispatchQueue.main.async {
             motionActive = true
         }
@@ -708,6 +714,26 @@ struct AgentLiveAvatarView: View {
     }
 }
 
+/// 头像静帧环境位（2026-12-02，外观页打开卡顿治理）：
+/// 默认 false＝Live 微动（全 App 既有口径不变）；置 true
+/// 的子树里，头像三路渲染（流体光球／角色／连续底板）
+/// 只出休止帧——各启动函数在置位时直接返回、相位恒为
+/// 初始值，不挂任何 repeatForever 动画。休止位形与离屏
+/// 烘图（ImageRenderer 同为初始相位）同帧，构图、配色、
+/// 昼夜形态与 Live 静止瞬间逐像素一致，差的只有连续
+/// 微动本身。消费点只有设置预览一类「看一眼就走」的
+/// 场合（首个＝外观页预览卡），聊天/抽屉等常驻面不置。
+private struct AvatarStaticFrameKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var avatarStaticFrame: Bool {
+        get { self[AvatarStaticFrameKey.self] }
+        set { self[AvatarStaticFrameKey.self] = newValue }
+    }
+}
+
 /// 全 App 身份头像单入口：跟档案换装、始终 Live 微动。
 /// 设置 / 形象页 / 列表行勿再直连 `agentAvatarImage` 静图。
 struct AgentPresenceAvatar: View {
@@ -784,6 +810,7 @@ private struct GPUContinuousAvatarPlate<Content: View>: View {
     let reduceMotion: Bool
     @ViewBuilder let content: () -> Content
 
+    @Environment(\.avatarStaticFrame) private var avatarStaticFrame
     @State private var animating = false
 
     private var breathAmp: CGFloat {
@@ -856,6 +883,11 @@ private struct GPUContinuousAvatarPlate<Content: View>: View {
     }
 
     private func startAnimation() {
+        // 静帧场合（设置预览）：恒休止帧、不启动动画
+        guard !avatarStaticFrame else {
+            animating = false
+            return
+        }
         guard !reduceMotion else {
             animating = false
             return
@@ -867,7 +899,7 @@ private struct GPUContinuousAvatarPlate<Content: View>: View {
 
     private func restartAnimation() {
         animating = false
-        guard !reduceMotion else { return }
+        guard !avatarStaticFrame, !reduceMotion else { return }
         DispatchQueue.main.async {
             animating = true
         }

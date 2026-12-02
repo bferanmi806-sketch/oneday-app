@@ -83,6 +83,7 @@ struct DynamicPresenceOrbView: View {
     var palette: PresenceOrbPalette = .auto
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.avatarStaticFrame) private var avatarStaticFrame
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(AppearanceStorageKeys.chatTheme)
     private var chatThemeID = ChatThemes.defaultID
@@ -694,6 +695,14 @@ struct DynamicPresenceOrbView: View {
     }
 
     private func startAnimations() {
+        // 静帧场合（设置预览）：四相位恒初始值、不挂动画
+        guard !avatarStaticFrame else {
+            breathePhase = false
+            orbitPhase = false
+            twinklePhase = false
+            ripplePhase = false
+            return
+        }
         guard !reduceMotion else {
             breathePhase = false
             orbitPhase = false
@@ -712,7 +721,7 @@ struct DynamicPresenceOrbView: View {
         orbitPhase = false
         twinklePhase = false
         ripplePhase = false
-        guard !reduceMotion else { return }
+        guard !avatarStaticFrame, !reduceMotion else { return }
         DispatchQueue.main.async {
             breathePhase = true
             orbitPhase = true

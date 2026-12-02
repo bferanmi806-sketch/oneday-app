@@ -330,7 +330,11 @@ struct AppearanceView: View {
         let aiCardTextColor = Palette.aiBubbleText
         return VStack(spacing: OneDayMetrics.spacingSM) {
             HStack(spacing: OneDayMetrics.spacingS) {
+                // 静帧（2026-12-02 打开卡顿治理）：预览只看
+                // 一眼，头像不起 Live 动画——构图/配色/昼夜
+                // 与 Live 休止帧一致（见 avatarStaticFrame）
                 AgentPresenceAvatar(diameter: 28, motion: .idle)
+                    .environment(\.avatarStaticFrame, true)
                 Text(appState.agentDisplayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
@@ -434,7 +438,9 @@ struct AppearanceView: View {
     private var themeSection: some View {
         Section {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
+                // 懒建（2026-12-02）：首帧只建可视区主题卡，
+                // 屏外卡滑入才建；间距/内边距与急切版逐值同
+                LazyHStack(spacing: OneDayMetrics.spacingSM) {
                     ForEach(ChatThemes.all) { item in
                         themeCard(item)
                     }
@@ -534,7 +540,9 @@ struct AppearanceView: View {
 
         return Section {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                // 懒建（2026-12-02）：同 themeSection 口径，
+                // 首帧只建可视区色点，版式逐值不变
+                LazyHStack(spacing: 12) {
                     // 1. 跟随主题默认
                     swatchButton(
                         hex: defaultHex,
