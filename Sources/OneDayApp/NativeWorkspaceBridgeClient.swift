@@ -462,6 +462,23 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         )
     }
 
+    // MARK: - 点子标记格式单源（render 写／parse 读共用）
+
+    /// 分节标题＝状态的唯一承载（点子落在哪一节＝
+    /// 什么状态）：render 按此拼文件，parse 先按此
+    /// 精确对位，外来文件（技能包手写节名）再回落
+    /// 既有子串启发
+    private static let pendingSectionTitle = "## 待评估灵感"
+    private static let adoptedSectionTitle = "## 已转为调研或目标"
+    private static let dismissedSectionTitle = "## 已归档 / 暂不推进"
+    /// 「已转」标记键段：taskId 是「已转任务」的服务
+    /// 端真源（BridgeIdea.taskId 契约），此前 render
+    /// 不写、parse 不读——转任务回读拿到的 taskId 恒
+    /// 为 nil、「已转」标记回写后没确认上每次必亮
+    /// （2026-12-02 修复：与「形态：」同式的键段扩展，
+    /// 老解析器只会把它当说明文本、无害）
+    private static let taskSegmentPrefix = "任务："
+
     // MARK: - 点子（ideas/INBOX.md 双向解析与写回）
 
     func ideas(config: ServerConfig) async throws -> [BridgeIdea] {
@@ -1244,7 +1261,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         return chunks
     }
 
-    private static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {
+    static func parseIdeasMarkdown(_ content: String) -> [BridgeIdea] {
         var result: [BridgeIdea] = []
         var seenIDs: Set<String> = []
         var currentStatus: IdeaStatus = .pending
@@ -1254,7 +1271,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         for (index, rawLine) in lines.enumerated() {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("## ") {
-                if line.contains("已转") || line.contains("采纳") {
+                if line == Self.adoptedSectionTitle {
+                    currentStatus = .adopted
+                } else if line == Self.dismissedSectionTitle {
+                    currentStatus = .dismissed
+                } else if line == Self.pendingSectionTitle {
+                    currentStatus = .pending
+                } else if line.contains("已转") || line.contains("采纳") {
                     currentStatus = .adopted
                 } else if line.contains("归档") || line.contains("暂不") || line.contains("忽略") {
                     currentStatus = .dismissed
@@ -1315,6 +1338,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             var evidenceRef: String? = nil
             var deliverables: [BridgeIdeaDeliverable] = []
             var kind: IdeaKind = .chat
+            var taskID: String? = nil
 
             // 标题段首个令牌若纯由符号/emoji 组成（无字母数字），即卡片自带 emoji
             if let sp = titleSegment.firstIndex(of: " ") {
@@ -1357,6 +1381,11 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                             }
                             return BridgeIdeaDeliverable(name: item)
                         }
+                } else if segment.hasPrefix(Self.taskSegmentPrefix) {
+                    let value = String(
+                        segment.dropFirst(Self.taskSegmentPrefix.count)
+                    ).trimmingCharacters(in: .whitespaces)
+                    taskID = value.isEmpty ? nil : value
                 } else if segment.hasPrefix("形态：") {
                     kind = IdeaKind.from(String(segment.dropFirst(3))
                         .trimmingCharacters(in: .whitespaces))
@@ -1393,6 +1422,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 evidence: evidence,
                 evidenceRef: evidenceRef,
                 status: currentStatus,
+                taskId: taskID,
                 emoji: cardEmoji,
                 category: category,
                 deliverables: deliverables,
@@ -1405,7 +1435,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         return result
     }
 
-    private static func renderIdeasMarkdown(_ ideas: [BridgeIdea]) -> String {
+    static func renderIdeasMarkdown(_ ideas: [BridgeIdea]) -> String {
         func formatRow(_ idea: BridgeIdea) -> String {
             let f = DateFormatter()
             f.dateFormat = "yyyy-MM-dd"
@@ -1444,6 +1474,9 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 row += " ｜ 交付物：\(listText)"
             }
             if idea.kind != .chat { row += " ｜ 形态：\(idea.kind.rawValue)" }
+            if let taskId = idea.taskId, !taskId.isEmpty {
+                row += " ｜ \(Self.taskSegmentPrefix)\(taskId)"
+            }
             row += " <!-- id:\(idea.id) -->"
             return row
         }
@@ -1453,11 +1486,11 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         let dismissed = ideas.filter { $0.status == .dismissed || $0.status == .expired }
 
         var out = "# 灵感收集箱（ideas/INBOX.md）\n\n"
-        out += "## 待评估灵感\n"
+        out += "\(Self.pendingSectionTitle)\n"
         out += pending.isEmpty ? "- （暂无）\n" : pending.map(formatRow).joined(separator: "\n") + "\n"
-        out += "\n## 已转为调研或目标\n"
+        out += "\n\(Self.adoptedSectionTitle)\n"
         out += adopted.isEmpty ? "- （暂无）\n" : adopted.map(formatRow).joined(separator: "\n") + "\n"
-        out += "\n## 已归档 / 暂不推进\n"
+        out += "\n\(Self.dismissedSectionTitle)\n"
         out += dismissed.isEmpty ? "- （暂无）\n" : dismissed.map(formatRow).joined(separator: "\n") + "\n"
         return out
     }
