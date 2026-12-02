@@ -566,9 +566,9 @@ public enum SettingsCatalog {
         ),
         SettingsCatalogEntry(
             id: "hostPTY", group: .serverAndWorkspace,
-            title: "宿主机终端",
-            summary: "直连 Hermes 宿主机交互式 PTY 终端",
-            keywords: ["终端", "宿主机", "PTY", "Shell", "terminal"],
+            title: "Hermes 终端会话",
+            summary: "直连 Hermes 终端会话（TUI），在终端里与它交互",
+            keywords: ["终端", "TUI", "PTY", "会话", "terminal"],
             destination: .hostPTY, showsInBrowse: false, segment: .workspace
         ),
         SettingsCatalogEntry(

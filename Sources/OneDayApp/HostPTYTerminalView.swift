@@ -3,21 +3,17 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 宿主机进程快照条目（用于后台进程注册表与控制面板）
-struct HostProcessEntry: Identifiable, Equatable {
-    let pid: Int
-    let cpu: String
-    let mem: String
-    let elapsed: String
-    let command: String
-
-    var id: Int { pid }
-}
-
-/// 宿主机实时 PTY 终端与后台进程注册表（Hermes v0.23.5 `WS /api/pty` + Process Registry）：
-/// 顶部 Segmented 切换：
-/// 1. 实时终端：经一次性票据拨号 Hermes PTY WebSocket，支持交互式 CLI、快捷控制键与断线重连；
-/// 2. 后台进程：实时拉取宿主机运行中进程列表，支持新建后台任务、查看输出与一键发送 SIGTERM / SIGKILL。
+/// Hermes 终端会话面（Hermes v0.23.5 `WS /api/pty`）：
+/// 经一次性票据拨号进入 `hermes --tui` 终端会话——终端视图本体、连接
+/// 状态与重连保留，输入行与操作键行都走既有 PTY 输入通道。
+///
+/// 语义定案（2026-12-02，用户亲裁）：/api/pty 背后跑的是 `hermes --tui`，
+/// 不是裸 shell；裸 shell 端点 /api/host-terminal 在 App 实际连接的面板
+/// 面上被服务端面政策关死（dashboard/gateway 两面 host_terminal 均为
+/// False），改拨它照样开不了。本页旧造的 shell 家具——直发 shell 命令
+/// 的快捷键与整套进程注册表面（经 PTY 打命令再按标记解析输出）——键击
+/// 全落进 TUI、无 shell 可接，已整套撤除：本页按 TUI 语义立形，只留
+/// TUI 真正需要的操作键（Esc、Ctrl+C、Tab、方向键、Enter）。
 ///
 /// 连接鉴权（2026-12-02 按 v0.23.5 源码定版）：gated 模式下 /api/pty 的升级门
 /// （`web_server_chat._ws_gate`）只认一次性票据 `?ticket=`、`?internal=` 与经会话
@@ -98,33 +94,13 @@ struct HostPTYTerminalView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum Mode: String, CaseIterable, Identifiable {
-        case terminal = "实时终端"
-        case processes = "后台进程"
-        var id: String { rawValue }
-    }
-
-    @State private var mode: Mode = .terminal
     @State private var outputBuffer = ""
-    @State private var commandInput = ""
+    @State private var inputText = ""
     @State private var connectionState: PTYConnectionState = .disconnected
     @State private var statusBanner: String?
     @State private var socketTask: URLSessionWebSocketTask?
     @State private var receiveTask: Task<Void, Never>?
     @State private var startFresh = false
-
-    // 后台进程注册表状态
-    @State private var processes: [HostProcessEntry] = []
-    @State private var processSearch = ""
-    @State private var isRefreshingProcesses = false
-    @State private var capturingProcessList = false
-    @State private var processCaptureBuffer = ""
-    @State private var showLaunchBgSheet = false
-    @State private var newBgCommand = ""
-    @State private var processNotice: String?
-
-    private static let psStartMarker = "__ONEDAY_PS_BEGIN__"
-    private static let psEndMarker = "__ONEDAY_PS_END__"
 
     private enum PTYConnectionState: Equatable {
         case disconnected
@@ -151,67 +127,36 @@ struct HostPTYTerminalView: View {
         }
     }
 
-    private var filteredProcesses: [HostProcessEntry] {
-        let q = processSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return processes }
-        return processes.filter {
-            $0.command.lowercased().contains(q) || String($0.pid).contains(q)
-        }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
-            modeBar
-            if mode == .terminal {
-                headerBar
-                terminalCanvas
-                quickKeyBar
-                inputComposer
-            } else {
-                processRegistryPanel
-            }
+            headerBar
+            terminalCanvas
+            operationKeyBar
+            inputComposer
         }
-        .background(mode == .terminal ? terminalCanvasBG : Palette.settingsBG)
-        .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: mode)
-        .navigationTitle(mode == .terminal ? "宿主机实时终端" : "后台进程注册表")
+        .background(terminalCanvasBG)
+        .navigationTitle("Hermes 终端会话")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if mode == .terminal {
-                    Button {
-                        outputBuffer = ""
-                        Haptics.selection()
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .accessibilityLabel("清空终端输出")
-
-                    Button {
-                        if connectionState == .connected {
-                            disconnect()
-                        } else {
-                            connect()
-                        }
-                    } label: {
-                        Image(systemName: connectionState == .connected ? "bolt.slash.fill" : "bolt.fill")
-                    }
-                    .accessibilityLabel(connectionState == .connected ? "断开终端" : "重连终端")
-                } else {
-                    Button {
-                        refreshProcesses()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .accessibilityLabel("刷新进程列表")
-
-                    Button {
-                        newBgCommand = ""
-                        showLaunchBgSheet = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("启动后台任务")
+                Button {
+                    outputBuffer = ""
+                    Haptics.selection()
+                } label: {
+                    Image(systemName: "trash")
                 }
+                .accessibilityLabel("清空终端输出")
+
+                Button {
+                    if connectionState == .connected {
+                        disconnect()
+                    } else {
+                        connect()
+                    }
+                } label: {
+                    Image(systemName: connectionState == .connected ? "bolt.slash.fill" : "bolt.fill")
+                }
+                .accessibilityLabel(connectionState == .connected ? "断开终端会话" : "重连终端会话")
             }
         }
         .onAppear {
@@ -221,255 +166,6 @@ struct HostPTYTerminalView: View {
         }
         .onDisappear {
             disconnect()
-        }
-        .onChange(of: mode) { _, newMode in
-            if newMode == .processes && processes.isEmpty && connectionState == .connected {
-                refreshProcesses()
-            }
-        }
-        .sheet(isPresented: $showLaunchBgSheet) {
-            NavigationStack {
-                Form {
-                    Section("在宿主机后台启动任务") {
-                        TextField("例如：python3 -m http.server 8080", text: $newBgCommand)
-                            .font(.body.monospaced())
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
-                    Section {
-                        Text("任务将通过 `nohup ... > /tmp/oneday_bg.log 2>&1 &` 在宿主机后台持续运行，可在进程列表中随时停止或查看日志。")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                }
-                .navigationTitle("新建后台进程")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showLaunchBgSheet = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("启动") {
-                            let cmd = newBgCommand.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !cmd.isEmpty else { return }
-                            sendRaw("nohup \(cmd) > /tmp/oneday_bg.log 2>&1 & echo $!\r")
-                            processNotice = "已下发后台任务：\(cmd)"
-                            Haptics.success()
-                            showLaunchBgSheet = false
-                            Task {
-                                try? await Task.sleep(for: .milliseconds(600))
-                                refreshProcesses()
-                            }
-                        }
-                        .disabled(newBgCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-        }
-    }
-
-    private var modeBar: some View {
-        Picker("视图模式", selection: $mode) {
-            ForEach(Mode.allCases) { item in
-                Text(item.rawValue).tag(item)
-            }
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(mode == .terminal ? terminalChromeBG : Palette.settingsBG)
-    }
-
-    // MARK: - 后台进程注册表与控制面板
-
-    private var processRegistryPanel: some View {
-        List {
-            SettingsHeroCard(
-                symbol: "cpu",
-                tint: Palette.tintSkyInk,
-                title: "终端",
-                subtitle: "正在跑的进程。",
-                statusText: connectionState == .connected ? "\(processes.count) 个活跃进程" : connectionState.label,
-                statusTone: connectionState.tone
-            )
-
-            if let processNotice {
-                Section {
-                    Text(processNotice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.successText)
-                }
-                .listRowBackground(Palette.surface)
-            }
-
-            Section {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Palette.inkSecondary)
-                    TextField("按 PID 或命令筛选进程…", text: $processSearch)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-            }
-            .listRowBackground(Palette.surface)
-
-            Section {
-                if isRefreshingProcesses && processes.isEmpty {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        ProgressView()
-                        Text("正在采样宿主机进程表…")
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                } else if filteredProcesses.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(connectionState == .connected ? "暂无进程快照" : "终端未连接")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("点击右上角刷新按钮，通过宿主机 PTY 实时拉取前 25 个活跃进程。")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .padding(.vertical, 6)
-                } else {
-                    ForEach(filteredProcesses) { proc in
-                        processRow(proc)
-                    }
-                }
-            } header: {
-                SettingsSectionHeader("运行中进程 (CPU 排序)")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
-                Button {
-                    mode = .terminal
-                    sendRaw("tail -n 40 /tmp/oneday_bg.log\r")
-                    Haptics.selection()
-                } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "doc.text.magnifyingglass", color: Palette.tintSkyInk)
-                        Text("在终端查看后台任务日志 (/tmp/oneday_bg.log)")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-            } header: {
-                SettingsSectionHeader("快捷观测")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
-    }
-
-    private func processRow(_ proc: HostProcessEntry) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("PID \(proc.pid)")
-                    .font(.caption.monospaced().weight(.semibold))
-                    .foregroundStyle(Palette.tintSkyInk)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Palette.tintSky, in: Capsule())
-
-                Text("CPU \(proc.cpu)% · MEM \(proc.mem)% · \(proc.elapsed)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
-
-                Spacer()
-            }
-
-            Text(proc.command)
-                .font(.footnote.monospaced())
-                .foregroundStyle(Palette.ink)
-                .lineLimit(2)
-
-            HStack(spacing: 10) {
-                Button("SIGTERM 停止") {
-                    sendSignal(pid: proc.pid, signal: "TERM")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-
-                Button("SIGKILL 强杀", role: .destructive) {
-                    sendSignal(pid: proc.pid, signal: "KILL")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func refreshProcesses() {
-        guard connectionState == .connected else {
-            connect()
-            return
-        }
-        isRefreshingProcesses = true
-        capturingProcessList = true
-        processCaptureBuffer = ""
-        let cmd = "echo \(Self.psStartMarker); ps -eo pid=,pcpu=,pmem=,etime=,args= | sort -k2 -nr | head -n 25; echo \(Self.psEndMarker)\r"
-        sendRaw(cmd)
-        Task {
-            try? await Task.sleep(for: .seconds(2.5))
-            if capturingProcessList {
-                capturingProcessList = false
-                isRefreshingProcesses = false
-                parseCapturedProcesses()
-            }
-        }
-    }
-
-    private func sendSignal(pid: Int, signal: String) {
-        sendRaw("kill -\(signal) \(pid)\r")
-        processNotice = "已向 PID \(pid) 发送 SIG\(signal)。"
-        Haptics.selection()
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            refreshProcesses()
-        }
-    }
-
-    private func parseCapturedProcesses() {
-        guard let startRange = processCaptureBuffer.range(of: Self.psStartMarker) else { return }
-        let afterStart = processCaptureBuffer[startRange.upperBound...]
-        let body: Substring
-        if let endRange = afterStart.range(of: Self.psEndMarker) {
-            body = afterStart[..<endRange.lowerBound]
-        } else {
-            body = afterStart
-        }
-
-        var parsed: [HostProcessEntry] = []
-        for rawLine in body.components(separatedBy: .newlines) {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.isEmpty else { continue }
-            let parts = line.split(maxSplits: 4, omittingEmptySubsequences: true, whereSeparator: { $0.isWhitespace })
-            guard parts.count >= 5, let pid = Int(parts[0]) else { continue }
-            let cmd = String(parts[4])
-            if cmd.contains(Self.psStartMarker) || cmd.contains("ps -eo pid=") { continue }
-            parsed.append(
-                HostProcessEntry(
-                    pid: pid,
-                    cpu: String(parts[1]),
-                    mem: String(parts[2]),
-                    elapsed: String(parts[3]),
-                    command: cmd
-                )
-            )
-        }
-        if !parsed.isEmpty {
-            processes = parsed
         }
     }
 
@@ -481,7 +177,7 @@ struct HostPTYTerminalView: View {
     private var terminalInkSecondary: Color { Color(red: 0.66, green: 0.70, blue: 0.74) }
     private var terminalKeyFill: Color { Color(red: 0.16, green: 0.18, blue: 0.22) }
 
-    // MARK: - 实时 PTY 终端视图
+    // MARK: - 终端会话视图
 
     private var headerBar: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
@@ -517,8 +213,8 @@ struct HostPTYTerminalView: View {
                     }
                     if outputBuffer.isEmpty {
                         Text(connectionState == .connecting
-                             ? "正在连接 Hermes 宿主机 PTY (WS /api/pty)…"
-                             : "终端输出将实时显示在此处。可输入命令或点击下方快捷控制键。")
+                             ? "正在连接 Hermes 终端会话 (WS /api/pty)…"
+                             : "这里是 Hermes 的终端会话：输出实时显示在此处，直接打字即可与它交互，也可用下方操作键发送 Esc、Ctrl+C、方向键等按键。")
                             .font(.metaMonospaced)
                             .foregroundStyle(terminalInkSecondary)
                     } else {
@@ -542,17 +238,21 @@ struct HostPTYTerminalView: View {
         }
     }
 
-    private var quickKeyBar: some View {
+    /// TUI 操作键行（2026-12-02 改版）：只留终端会话真正需要的按键——
+    /// Esc（取消/返回）、Ctrl+C（中断当前生成）、Tab（补全/切换焦点）、
+    /// 方向键（移动光标/翻历史）、Enter（确认），全部走既有 PTY 输入通道
+    /// 直发控制字节；不再混入任何 shell 命令键。
+    private var operationKeyBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                quickKeyButton("Ctrl+C") { sendRaw("\u{03}") }
-                quickKeyButton("Ctrl+D") { sendRaw("\u{04}") }
-                quickKeyButton("Tab") { sendRaw("\t") }
-                quickKeyButton("Esc") { sendRaw("\u{1B}") }
-                quickKeyButton("Enter") { sendRaw("\r") }
-                quickKeyButton("ls -la") { sendRaw("ls -la\r") }
-                quickKeyButton("pwd") { sendRaw("pwd\r") }
-                quickKeyButton("重连") { connect() }
+                operationKeyButton("Esc") { sendRaw("\u{1B}") }
+                operationKeyButton("Ctrl+C") { sendRaw("\u{03}") }
+                operationKeyButton("Tab") { sendRaw("\t") }
+                operationKeyButton("↑", voiceOverLabel: "上方向键") { sendRaw("\u{1B}[A") }
+                operationKeyButton("↓", voiceOverLabel: "下方向键") { sendRaw("\u{1B}[B") }
+                operationKeyButton("←", voiceOverLabel: "左方向键") { sendRaw("\u{1B}[D") }
+                operationKeyButton("→", voiceOverLabel: "右方向键") { sendRaw("\u{1B}[C") }
+                operationKeyButton("Enter") { sendRaw("\r") }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -560,7 +260,11 @@ struct HostPTYTerminalView: View {
         .background(terminalChromeBG)
     }
 
-    private func quickKeyButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func operationKeyButton(
+        _ title: String,
+        voiceOverLabel: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             Haptics.selection()
             action()
@@ -573,11 +277,12 @@ struct HostPTYTerminalView: View {
                 .background(terminalKeyFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(voiceOverLabel ?? title)
     }
 
     private var inputComposer: some View {
         HStack(spacing: 8) {
-            TextField("输入命令并发送…", text: $commandInput)
+            TextField("输入并回车，发送到终端会话…", text: $inputText)
                 .font(.callout.monospaced())
                 .foregroundStyle(terminalInkPrimary)
                 .textInputAutocapitalization(.never)
@@ -586,11 +291,11 @@ struct HostPTYTerminalView: View {
                 .padding(.vertical, 9)
                 .background(terminalKeyFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .onSubmit {
-                    submitCommand()
+                    submitInput()
                 }
 
             Button {
-                submitCommand()
+                submitInput()
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.title2)
@@ -710,9 +415,9 @@ struct HostPTYTerminalView: View {
         }
     }
 
-    private func submitCommand() {
-        let text = commandInput
-        commandInput = ""
+    private func submitInput() {
+        let text = inputText
+        inputText = ""
         sendRaw(text + "\r")
     }
 
@@ -730,14 +435,6 @@ struct HostPTYTerminalView: View {
     private func appendOutput(_ raw: String) {
         if raw.hasPrefix("{\"type\":\"resume\"") { return }
         let cleaned = stripANSI(raw)
-        if capturingProcessList {
-            processCaptureBuffer.append(cleaned)
-            if processCaptureBuffer.contains(Self.psEndMarker) {
-                capturingProcessList = false
-                isRefreshingProcesses = false
-                parseCapturedProcesses()
-            }
-        }
         outputBuffer.append(cleaned)
         if outputBuffer.count > 24_000 {
             outputBuffer = String(outputBuffer.suffix(20_000))
