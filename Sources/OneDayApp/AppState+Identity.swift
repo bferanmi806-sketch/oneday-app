@@ -69,28 +69,36 @@ extension AppState {
     private func fetchWorkspaceFileIdentity() async -> IdentityNameHit? {
         guard config != nil else { return nil }
         let paths = await identityFileCandidatePaths()
-        var best: IdentityNameHit?
-        for path in paths {
-            guard let data = try? await performAdmin({ client, config in
-                try await client.fileData(config: config, path: path)
-            }),
-                  let text = String(data: data, encoding: .utf8),
-                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else { continue }
-            let name = AgentName.resolve(soulContent: text)
-            let isIdentityFile = path.lowercased().contains("identity")
-            if AgentName.hasResolvedName(in: text), name != "我是谁" {
-                let hit = IdentityNameHit(
-                    name: name, updatedAt: Date(), raw: text,
-                    fromIdentityFile: isIdentityFile
-                )
-                if isIdentityFile { return hit }
-                if best == nil || best?.name == AgentName.fallback {
-                    best = hit
+        let hits = await withTaskGroup(of: (Int, IdentityNameHit?).self) { group in
+            for (index, path) in paths.enumerated() {
+                group.addTask { @MainActor in
+                    guard let data = try? await self.performAdmin({ client, config in
+                        try await client.fileData(config: config, path: path)
+                    }),
+                          let text = String(data: data, encoding: .utf8),
+                          !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    else { return (index, nil) }
+                    let name = AgentName.resolve(soulContent: text)
+                    let isIdentityFile = path.lowercased().contains("identity")
+                    if AgentName.hasResolvedName(in: text), name != "我是谁" {
+                        return (index, IdentityNameHit(
+                            name: name, updatedAt: Date(), raw: text,
+                            fromIdentityFile: isIdentityFile
+                        ))
+                    }
+                    return (index, nil)
                 }
             }
+            var collected: [(Int, IdentityNameHit)] = []
+            for await (index, hit) in group {
+                if let hit { collected.append((index, hit)) }
+            }
+            return collected.sorted { $0.0 < $1.0 }.map(\.1)
         }
-        return best
+        if let idHit = hits.first(where: \.fromIdentityFile) {
+            return idHit
+        }
+        return hits.first(where: { $0.name != AgentName.fallback }) ?? hits.first
     }
 
     private func identityFileCandidatePaths() async -> [String] {
@@ -262,8 +270,9 @@ extension AppState {
     /// 露脸面总刷新：名字（SOUL）＋头像仓。对话落定
     /// 传 force，让 AI 刚改的身份当场出现在胶囊／中枢。
     func refreshIdentitySurfaces(force: Bool = false) async {
-        await refreshIdentityName(force: force)
-        await syncAgentAvatarFromBridge(force: force)
+        async let name: Void = refreshIdentityName(force: force)
+        async let avatar: Void = syncAgentAvatarFromBridge(force: force)
+        _ = await (name, avatar)
     }
 
     /// 露脸面显示名单一出口：名字缓存 → Hermes 回落

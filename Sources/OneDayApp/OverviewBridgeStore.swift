@@ -55,13 +55,19 @@ final class OverviewBridgeStore {
     }
 
     private func persistArchive() {
-        guard let data = try? JSONEncoder().encode(archive) else { return }
-        try? data.write(to: Self.archiveFileURL, options: .atomic)
+        let snapshot = archive
+        let url = Self.archiveFileURL
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     private func absorbIntoArchive(_ items: [OverviewNotification]) {
         loadArchiveIfNeeded()
-        archive = ReportCardHistory.merge(live: items, archived: archive)
+        let merged = ReportCardHistory.merge(live: items, archived: archive)
+        guard merged != archive else { return }
+        archive = merged
         persistArchive()
     }
 

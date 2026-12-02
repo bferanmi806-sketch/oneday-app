@@ -412,7 +412,9 @@ struct GoalsView: View {
             }
             if folded.hiddenCount > 0 {
                 Button {
-                    expanded.wrappedValue = true
+                    withAnimation(MotionTokens.resolved(MotionTokens.sectionCollapse, reduceMotion: reduceMotion)) {
+                        expanded.wrappedValue = true
+                    }
                 } label: {
                     Label {
                         Text("显示另外\(folded.hiddenCount)项")
@@ -433,7 +435,9 @@ struct GoalsView: View {
     private func completedGroup(goals: [BridgeGoal]) -> some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
             Button {
-                showCompletedGroup.toggle()
+                withAnimation(MotionTokens.resolved(MotionTokens.sectionCollapse, reduceMotion: reduceMotion)) {
+                    showCompletedGroup.toggle()
+                }
             } label: {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     GoalGroupHeader(

@@ -506,7 +506,7 @@ final class ChatEntry {
     /// 不改 deliveryState——它另有种子/半截守卫的
     /// 既有语义，不许状态字段顺手改变它们。
     func markSendState(
-        _ state: ChatSendState, in context: ModelContext
+        _ state: ChatSendState, in context: ModelContext, save: Bool = true
     ) {
         sendStateRaw = state.rawValue
         switch state {
@@ -521,7 +521,9 @@ final class ChatEntry {
         case .queued, .uploading, .linking, .sending:
             break
         }
-        try? context.save()
+        if save {
+            try? context.save()
+        }
     }
 
     /// §414（修复包一·路三）：未发送条目的原位编辑

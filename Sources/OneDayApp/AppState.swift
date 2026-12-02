@@ -472,6 +472,8 @@ final class AppState {
     /// App 级对账整轮在飞闸（触发源三处：回前台/
     /// 网络恢复/哨兵回铃——同拍并发只许一轮在跑）
     var appRunReconcilePassInFlight = false
+    var lifecycleOrchestrationInFlight = false
+    var lastSceneActiveLifecyclePassAt: Date?
 
     func claimForegroundRun(threadID: UUID) {
         foregroundRunThreadIDs.insert(threadID)
@@ -2193,6 +2195,17 @@ extension AppState {
         reconcileSessions: ( () async -> Void)? = nil
     ) async {
         guard phase == .connected else { return }
+        guard !lifecycleOrchestrationInFlight else { return }
+        if trigger == "sceneActive",
+           let last = lastSceneActiveLifecyclePassAt,
+           Date().timeIntervalSince(last) < 20 {
+            return
+        }
+        lifecycleOrchestrationInFlight = true
+        defer { lifecycleOrchestrationInFlight = false }
+        if trigger == "sceneActive" {
+            lastSceneActiveLifecyclePassAt = Date()
+        }
         ChatDiagTrace.record("LifecycleCoordinator pass trigger=\(trigger)")
         _ = await bootstrapSessionCredentialsIfNeeded()
         _ = await refreshCapabilitiesRegistryIfNeeded()

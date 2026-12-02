@@ -1568,9 +1568,10 @@ struct DeliverablesView: View {
             allowedRoots.append(workspaceRoot)
         }
 
-        // 2. 本地 SwiftData 聊天记录抽样
-        let localRefs = Self.collectChatLibraryRefs(
-            from: modelContext, allowedRoots: allowedRoots
+        // 2. 本地 SwiftData 聊天记录抽样（卸载到后台 ModelContext 避免主线程全表卡顿）
+        let localRefs = await Self.collectChatLibraryRefsOffMain(
+            container: modelContext.container,
+            allowedRoots: allowedRoots
         )
 
         // 3. 服务端聊天历史抽样（仅抽聊天框里用户与 AI 真正发过的文件，补齐跨设备/重装场景）
@@ -1758,6 +1759,19 @@ struct DeliverablesView: View {
             from: context,
             allowedRoots: [FileRefDetector.downloadRoot]
         )
+    }
+
+    static func collectChatLibraryRefsOffMain(
+        container: ModelContainer,
+        allowedRoots: [String]
+    ) async -> ChatLibraryRefs {
+        await Task.detached(priority: .userInitiated) {
+            let backgroundContext = ModelContext(container)
+            return collectChatLibraryRefs(
+                from: backgroundContext,
+                allowedRoots: allowedRoots
+            )
+        }.value
     }
 
     static func collectChatLibraryRefs(

@@ -109,6 +109,8 @@ struct FeedView: View {
     /// §415：派生快照指纹缓存（visiblePosts 收口，
     /// 照资源库 LibrarySnapshotCache 模板）
     @State private var snapshotCache = FeedSnapshotCache()
+    @State private var pendingReadPosts: [String: BridgeFeedPost] = [:]
+    @State private var readDebounceTask: Task<Void, Never>?
 
     /// 列表顶部边距（§126）：政策收口在 Core
     /// FeedBoard.topClearance——无重叠恒 0，真重叠
@@ -278,6 +280,9 @@ struct FeedView: View {
                 screenHeight: size.height,
                 onClose: { briefEditorShown = false }
             )
+        }
+        .onDisappear {
+            flushPendingReads()
         }
     }
 
@@ -982,7 +987,26 @@ struct FeedView: View {
     /// 先落本地已读再向桥确认，失败静默留下轮名单纠正）
     private func markRead(_ post: BridgeFeedPost) {
         guard !post.isRead else { return }
-        Task { await store.markRead(appState: appState, post: post) }
+        pendingReadPosts[post.id] = post
+        readDebounceTask?.cancel()
+        readDebounceTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            flushPendingReads()
+        }
+    }
+
+    private func flushPendingReads() {
+        readDebounceTask?.cancel()
+        readDebounceTask = nil
+        guard !pendingReadPosts.isEmpty else { return }
+        let batch = Array(pendingReadPosts.values)
+        pendingReadPosts.removeAll()
+        Task { @MainActor in
+            for item in batch where !item.isRead {
+                await store.markRead(appState: appState, post: item)
+            }
+        }
     }
 
     /// 讨论（0.47.0；§208 引用化）：以本帖为引用开
@@ -1030,9 +1054,10 @@ struct FeedView: View {
 
     /// 按 id 取本地线程（点子流 fetchThread 同形）
     private func fetchThread(_ id: UUID) -> ChatThread? {
-        let descriptor = FetchDescriptor<ChatThread>(
+        var descriptor = FetchDescriptor<ChatThread>(
             predicate: #Predicate { $0.id == id }
         )
+        descriptor.fetchLimit = 1
         return try? modelContext.fetch(descriptor).first
     }
 

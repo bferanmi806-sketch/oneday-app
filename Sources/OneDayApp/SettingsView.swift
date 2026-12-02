@@ -73,6 +73,7 @@ struct SettingsView: View {
     /// 顶部搜索词（§164）：非空即搜索态——列表只剩
     /// 搜索结果一节，过滤走 Core SettingsCatalog.search
     @State private var searchText = ""
+    @State private var showAllConversations = false
     /// 服务器状态：消费者——身份卡状态点、网关状态副
     /// 行、身份详情与关于页的注入值（0.22.0 值位撤除
     /// 后，各行摘要状态与其加载一并退役，见 loadSummaries）
@@ -282,6 +283,23 @@ struct SettingsView: View {
             }
         }
         .fullscreenPopBridge()
+        .fullScreenCover(isPresented: $showAllConversations) {
+            AllConversationsView(
+                onOpenSession: { id in
+                    showAllConversations = false
+                    onClose?()
+                    appState.router.pendingChatSessionID = id
+                },
+                onOpenSearchHit: { hit in
+                    showAllConversations = false
+                    onClose?()
+                    appState.router.pendingSearchFocusSnippet = hit.snippet
+                    appState.router.pendingSearchFocusRole = hit.role
+                    appState.router.pendingChatSessionID = hit.sessionID
+                },
+                onClose: { showAllConversations = false }
+            )
+        }
         .onChange(of: appearanceModeRaw, initial: true) { _, raw in
             AppearanceWindowStyle.apply(raw)
         }
@@ -706,12 +724,7 @@ struct SettingsView: View {
         switch entry.destination {
         case .disconnect: showDisconnectConfirm = true
         case .serverSessions:
-            // 台账 199（2026-11-21 用户裁）：服务端会
-            // 话名单正主＝全部对话（一级面），本行改
-            // 深链——置根级呈现请求，ContentView 先
-            // 收设置 sheet 再升全屏页（AfterSettings
-            // 序）；设置内旧名单页已删
-            appState.router.allConversationsRequested = true
+            showAllConversations = true
         default:
             if let route = route(for: entry.destination) {
                 path = [route]

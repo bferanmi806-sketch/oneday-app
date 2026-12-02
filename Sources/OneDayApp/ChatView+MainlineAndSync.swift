@@ -1545,17 +1545,9 @@ extension ChatView {
             thread.title = text.isEmpty ? "图片消息" : String(text.prefix(20))
         }
         thread.updatedAt = Date()
+        // §237（P1）：发送状态入队与本轮条目落盘合并为单次同步 save()，消除发送首帧双写盘卡顿
+        newEntry.markSendState(.queued, in: modelContext, save: false)
         try? modelContext.save()
-        // §237（P1）：发送状态入队＋文件载荷起手落盘
-        // 暂存——进程在此后任何时点被杀，重启后凭条
-        // 目 id 能把文件名与字节原样重建，重发不许退
-        // 化成纯文本；暂存写失败不拦发送（同次运行仍
-        // 有内存格兜底），上传全成后在 launchTurn 清
-        // §410：暂存写盘改后台（stageDetached）——点
-        // 发送不再同步付全量字节写盘；读侧由店内在飞
-        // 登记等落定，被杀语义不变（原子换入、manifest
-        // 最后写，中途被杀只留无 manifest 临时目录）
-        newEntry.markSendState(.queued, in: modelContext)
         if !filePayloads.isEmpty {
             stagedSendStore.stageDetached(
                 entryID: newEntry.id,

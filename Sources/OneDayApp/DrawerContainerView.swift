@@ -723,9 +723,13 @@ final class DrawerContainerController: UIViewController,
             if drawerRootRebuildCount == 0, travel > 0 {
                 rebuildDrawerRoot()
             }
+            let needsDrawerLayout = drawerHost.view.isHidden
+                && drawerHost.view.bounds.size.width != travel
             drawerHost.view.isHidden = false
-            drawerHost.view.setNeedsLayout()
-            drawerHost.view.layoutIfNeeded()
+            if needsDrawerLayout {
+                drawerHost.view.setNeedsLayout()
+                drawerHost.view.layoutIfNeeded()
+            }
         }
         semanticPresented = open
         onPresentedChange?(open)
@@ -740,7 +744,6 @@ final class DrawerContainerController: UIViewController,
             finishSettle(open: open)
             return
         }
-        setForegroundRasterized(true)
         let delta = target - offset
         var initialVelocity = CGVector.zero
         if abs(delta) > 1, abs(velocityX) > 1 {
@@ -813,19 +816,10 @@ final class DrawerContainerController: UIViewController,
     }
 
     private func setForegroundRasterized(_ enabled: Bool) {
-        let layer = clipView.layer
-        if enabled {
-            let scale = traitCollection.displayScale > 0
-                ? traitCollection.displayScale
-                : UIScreen.main.scale
-            if layer.rasterizationScale != scale {
-                layer.rasterizationScale = scale
-            }
-            if !layer.shouldRasterize {
-                layer.shouldRasterize = true
-            }
-        } else if layer.shouldRasterize {
-            layer.shouldRasterize = false
+        // §351 已将卡面设为刚体且缓存显式 shadowPath；
+        // 开启 clipView.shouldRasterize 会迫使 CoreAnimation 在开抽屉首帧对整棵实时 TabView 做离屏光栅化，直接造成卡顿。
+        if !enabled, clipView.layer.shouldRasterize {
+            clipView.layer.shouldRasterize = false
         }
     }
 
@@ -873,7 +867,6 @@ final class DrawerContainerController: UIViewController,
         case .began:
             isDragging = true
             stopAnimatorCapturingPresentation()
-            setForegroundRasterized(true)
             dragStartOffset = offset
             dragLockTranslation = nil
             if recognizer === edgePan {
@@ -882,9 +875,13 @@ final class DrawerContainerController: UIViewController,
                 if drawerRootRebuildCount == 0, travel > 0 {
                     rebuildDrawerRoot()
                 }
+                let needsDrawerLayout = drawerHost.view.isHidden
+                    && drawerHost.view.bounds.size.width != travel
                 drawerHost.view.isHidden = false
-                drawerHost.view.setNeedsLayout()
-                drawerHost.view.layoutIfNeeded()
+                if needsDrawerLayout {
+                    drawerHost.view.setNeedsLayout()
+                    drawerHost.view.layoutIfNeeded()
+                }
             }
         case .changed:
             if dragLockTranslation == nil {
@@ -973,11 +970,26 @@ final class DrawerContainerController: UIViewController,
                 contentHost.view),
             drawerListDragging: Self.hierarchyHasDraggingScrollView(
                 drawerHost.view),
-            contentNavigationDepth: Self.hierarchyMaxNavigationDepth(
-                contentHost.view),
+            contentNavigationDepth: Self.controllerMaxNavigationDepth(
+                contentHost),
             isEditing: Self.hierarchyHasEditingList(contentHost.view)
                 || Self.hierarchyHasEditingList(drawerHost.view)
         )
+    }
+
+    /// 沿 UIViewController 子控制器树采集最大导航栈深（O(控制器数)，避免遍历数千个 UIView）
+    private static func controllerMaxNavigationDepth(_ controller: UIViewController) -> Int {
+        var depth = 1
+        if let navigation = controller as? UINavigationController {
+            depth = max(depth, navigation.viewControllers.count)
+        }
+        for child in controller.children {
+            depth = max(depth, controllerMaxNavigationDepth(child))
+        }
+        if let presented = controller.presentedViewController {
+            depth = max(depth, controllerMaxNavigationDepth(presented))
+        }
+        return depth
     }
 
     /// 层级内任一滚动视图正在拖动（门 C 的采集半）
@@ -985,30 +997,19 @@ final class DrawerContainerController: UIViewController,
         if let scrollView = root as? UIScrollView, scrollView.isDragging {
             return true
         }
+        if root is UICollectionViewCell || root is UITableViewCell {
+            return false
+        }
         return root.subviews.contains {
             hierarchyHasDraggingScrollView($0)
         }
     }
 
-    /// 层级内导航栈最大深度（门 D 的采集半；未见
-    /// 导航控制器恒 1＝根层、不阻碍）。导航控制器
-    /// 是控制器不是视图、不在视图树上——逐视图沿
-    /// 响应链向上找到的首个控制器即其宿主控制器，
-    /// 导航栈的容器视图宿主恰是 UINavigationCont-
-    /// roller 本人（首轮 CI 实证：在视图树里直接
-    /// 找控制器类型恒落空、深度恒 1，两例新测红
-    /// 后改本法）
+    /// 层级内导航栈最大深度（门 D 的采集半；保留静态视图遍历接口供单测使用，单步 O(1) 检查直接宿主控制器）
     static func hierarchyMaxNavigationDepth(_ root: UIView) -> Int {
         var depth = 1
-        var responder: UIResponder? = root
-        while let current = responder {
-            if let controller = current as? UIViewController {
-                if let navigation = controller as? UINavigationController {
-                    depth = max(depth, navigation.viewControllers.count)
-                }
-                break
-            }
-            responder = current.next
+        if let navigation = root.next as? UINavigationController {
+            depth = max(depth, navigation.viewControllers.count)
         }
         for subview in root.subviews {
             depth = max(depth, hierarchyMaxNavigationDepth(subview))
@@ -1020,6 +1021,9 @@ final class DrawerContainerController: UIViewController,
     static func hierarchyHasEditingList(_ root: UIView) -> Bool {
         if let table = root as? UITableView, table.isEditing {
             return true
+        }
+        if root is UICollectionViewCell || root is UITableViewCell {
+            return false
         }
         return root.subviews.contains {
             hierarchyHasEditingList($0)

@@ -790,6 +790,7 @@ private final class ChatNativeProseContentView: UIView,
     private var currentBubblePaddingH: CGFloat = 16
     private var currentBubbleSideInset: CGFloat = 44
     private var lastMeasuredWidth: CGFloat = 0
+    private var lastAttributedText: NSAttributedString?
 
     private var onSelectionChange: ((Bool) -> Void)?
     private var onOpenURL: ((URL) -> Void)?
@@ -1021,10 +1022,12 @@ private final class ChatNativeProseContentView: UIView,
         }
 
         textView.linkTextAttributes = [.foregroundColor: payload.linkColor]
-        if !textView.attributedText.isEqual(to: payload.attributedText) {
+        let textChanged = !(lastAttributedText?.isEqual(to: payload.attributedText) ?? false)
+        if textChanged {
             textView.attributedText = payload.attributedText
+            lastAttributedText = payload.attributedText
         }
-        updateTextLayoutIfNeeded(force: true)
+        updateTextLayoutIfNeeded(force: textChanged || textHeightConstraint.constant < 1)
     }
 
     func prepareForReuse() {
@@ -1032,7 +1035,6 @@ private final class ChatNativeProseContentView: UIView,
         onOpenURL = nil
         onSwipeReply = nil
         swipeTriggered = false
-        lastMeasuredWidth = 0
         bubbleView.transform = .identity
         if textView.selectedRange.length > 0 {
             textView.selectedRange = NSRange(location: 0, length: 0)
@@ -1438,6 +1440,7 @@ final class ChatRootViewController: UIViewController,
     /// §325.2：滚动期被冻结的落定拍记账（滚动结束
     /// 回调合并落写时消费）
     private var settleDeferredDuringScroll = false
+    private var lastScrollReportAt: CFTimeInterval = 0
     /// §366：落定拍布局失效施工计数（测试读口，与
     /// 布局匣 sectionProviderCallCount 同式：生产只
     /// 多一次计数、无行为影响）
@@ -4148,7 +4151,11 @@ final class ChatRootViewController: UIViewController,
             // 速／didEndDecelerating）一次性合并落写。
             // 手势中不改视口几何（诊断守卫口径）
             settleDeferredDuringScroll = true
-            report()
+            let now = CACurrentMediaTime()
+            if now - lastScrollReportAt >= 0.08 {
+                lastScrollReportAt = now
+                report()
+            }
             return
         }
         if !drawerFreezeDropped()
@@ -4548,6 +4555,7 @@ final class ChatRootViewController: UIViewController,
     }
 
     private func report() {
+        lastScrollReportAt = CACurrentMediaTime()
         guard let handle,
               collectionView.bounds.height > 0
         else { return }

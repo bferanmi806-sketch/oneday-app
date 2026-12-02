@@ -1062,12 +1062,7 @@ struct ChatView: View {
                 await overviewStore.loadNotifications(
                     appState: appState,
                     foregroundServerSessionID:
-                        currentThread?.serverSessionID,
-                    // §454：本机线程会话链一并传给入
-                    // 账判定——前台会话的正常完成不
-                    // 进铃铛（三级），失败照旧在账
-                    userSessionIDs: ChatSessionScope
-                        .userSessionIDs(from: modelContext)
+                        currentThread?.serverSessionID
                 )
             }
         }
@@ -1194,7 +1189,7 @@ struct ChatView: View {
         // 只消费注入包
         // 2026-11-27：用户亲令改全屏呈现（fullScreenCover）
         .fullScreenCover(isPresented: $showHub) {
-            hubView(onCardClose: nil)
+            hubCover
         }
         .sheet(isPresented: $showPendingApprovalSheet) {
             PendingApprovalSheetView(store: appState.sharedHubStore())
@@ -2090,13 +2085,14 @@ struct ChatView: View {
                 // 服务端刚换的头像要等下个触发点才进聊
                 // 天页（用户实报方向 B 的触发断点）
                 Task { await appState.refreshIdentitySurfaces() }
-                Task { await resumeRunIfNeeded() }
+                if let thread = currentThread,
+                   appState.runLedger.entry(forThreadID: thread.id) != nil || isDrivingRun {
+                    Task { await resumeRunIfNeeded() }
+                }
                 syncTailIfIdle()
-                // 台账 154（DESIGN §336）：回前台同拍
-                // 排发件箱（对账之后——drain 内查账本
-                // 为空才动，与本处先后无关、双保险）
-                Task { drainOutboxIfNeeded() }
-                // 0.36.21：回前台刷新待批（就地卡）
+                if currentThread?.entries.contains(where: { isOutboxEntry($0) }) == true {
+                    Task { drainOutboxIfNeeded() }
+                }
                 Task {
                     await appState.sharedHubStore()
                         .refreshApprovalForChat()
@@ -2989,20 +2985,6 @@ struct ChatView: View {
             }
         )
         .ignoresSafeArea(edges: [.top, .bottom])
-        .overlay(alignment: .top) {
-            LinearGradient(
-                stops: [
-                    .init(color: Palette.chatSurface.opacity(0.96), location: 0.0),
-                    .init(color: Palette.chatSurface.opacity(0.76), location: 0.56),
-                    .init(color: Palette.chatSurface.opacity(0.0), location: 1.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: max(108, nativeFedTopInset + 14))
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
         .overlay { topBarHostOverlay }
         .overlay(alignment: .top) { floatingToastOverlay }
         .onChange(of: currentThread?.sortedEntries.count) { _, _ in
@@ -8254,7 +8236,7 @@ struct ChatView: View {
               tailSyncTasks[thread.id] == nil
         else { return }
         if !force, let last = lastTailSyncAt[thread.id],
-           Date().timeIntervalSince(last) < 4 {
+           Date().timeIntervalSince(last) < 25 {
             return
         }
         // 在飞登记与 App 级拉尾共用一本（AppState.

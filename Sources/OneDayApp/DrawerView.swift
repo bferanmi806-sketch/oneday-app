@@ -388,7 +388,7 @@ struct DrawerView: View {
         // 释自称「开抽屉/回前台」实则只有开抽屉一
         // 路，本版坐实）
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            if phase == .active, appState.router.drawerPresented {
                 Task { await loadDrawerDataIfNeeded() }
             }
         }
@@ -1003,12 +1003,13 @@ struct DrawerView: View {
         let query = DrawerSearchPolicy.normalizedQuery(
             drawerQuery
         )
+        let threadMap = threadsByID
         var rows: [DrawerSideRow] = []
         for record in LedgerProjection.drawerSideRows(
             records
         ) {
             if let threadID = record.localThreadID,
-               let thread = threadsByID[threadID] {
+               let thread = threadMap[threadID] {
                 if !query.isEmpty {
                     let hit = record.title
                         .localizedCaseInsensitiveContains(query)

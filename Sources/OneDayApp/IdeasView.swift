@@ -1036,9 +1036,10 @@ struct IdeaDetailView: View {
     }
 
     private func fetchThread(_ id: UUID) -> ChatThread? {
-        let descriptor = FetchDescriptor<ChatThread>(
+        var descriptor = FetchDescriptor<ChatThread>(
             predicate: #Predicate { $0.id == id }
         )
+        descriptor.fetchLimit = 1
         return try? modelContext.fetch(descriptor).first
     }
 }
