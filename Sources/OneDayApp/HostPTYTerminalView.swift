@@ -14,10 +14,86 @@ struct HostProcessEntry: Identifiable, Equatable {
     var id: Int { pid }
 }
 
-/// 宿主机实时 PTY 终端与后台进程注册表（Hermes v0.23.0 `WS /api/pty` + Process Registry）：
+/// 宿主机实时 PTY 终端与后台进程注册表（Hermes v0.23.5 `WS /api/pty` + Process Registry）：
 /// 顶部 Segmented 切换：
-/// 1. 实时终端：直连 Hermes 宿主机 POSIX PTY WebSocket，支持交互式 CLI、快捷控制键与断线重连；
+/// 1. 实时终端：经一次性票据拨号 Hermes PTY WebSocket，支持交互式 CLI、快捷控制键与断线重连；
 /// 2. 后台进程：实时拉取宿主机运行中进程列表，支持新建后台任务、查看输出与一键发送 SIGTERM / SIGKILL。
+///
+/// 连接鉴权（2026-12-02 按 v0.23.5 源码定版）：gated 模式下 /api/pty 的升级门
+/// （`web_server_chat._ws_gate`）只认一次性票据 `?ticket=`、`?internal=` 与经会话
+/// 提供方核验的 `?token=`——面板会话 Cookie 与 Bearer 密钥均不在认可之列，
+/// 旧「预热 Cookie 后直连」必被拒（握手 403）。票据走面板会话铸造口
+/// `POST /api/auth/ws-ticket`（dashboard_auth/routes.py：无名票、30 秒、单次），
+/// 按 `ticket_refusal` 口径无名票可开 socket 名为 pty 的本端点；临拨现铸、不缓存复用。
+/// 实时终端连接失败分型（2026-12-02）：铸票失败与票据被拒必须分开说清，
+/// 不许再用一句假文案把锅甩给 Nginx——v0.23.5 的 403 来自服务端 WS 升级门，
+/// 与反向代理的 Upgrade 透传无关（公网与直连面板两路同拒可证）。
+enum PTYTerminalFailure: Equatable, Sendable {
+    /// 尚未配置服务器
+    case missingConfig
+    /// 铸票时面板会话已过期（performAdmin 静默重登亦未能恢复）
+    case mintSessionExpired
+    /// 铸票请求本身失败（网络不通 / 服务端异常），附人话细节
+    case mintFailed(String)
+    /// 拨号地址构造失败
+    case invalidDialURL
+    /// 票已铸出但升级被门拒绝（票过期 / 会话已更换 / 票被拒）
+    case ticketRejected
+    /// 连接已建立后中断，附人话细节
+    case dropped(String)
+
+    /// 给用户看的横幅文案（按真实原因分型）
+    var bannerText: String {
+        switch self {
+        case .missingConfig:
+            return "请先连接到 Hermes 服务器。"
+        case .mintSessionExpired:
+            return "面板会话已过期，终端票据没铸出来，请重新登录后再试。"
+        case .mintFailed(let detail):
+            return "终端票据铸造失败：\(detail)"
+        case .invalidDialURL:
+            return "无法构造 WS /api/pty 地址。"
+        case .ticketRejected:
+            return "服务器拒绝了终端连接：一次性票据未被接受（可能已过期或面板会话已更换），请点右上角重连——重连会重新铸票。"
+        case .dropped(let detail):
+            return "PTY 连接已断开：\(detail)"
+        }
+    }
+}
+
+/// 实时终端拨号计划（2026-12-02）：纯函数面，供视图连接流程与钉测共用。
+enum PTYTerminalDial {
+    /// 带票拨号地址：https→wss / http→ws，query 恒含本次现铸的 ticket，
+    /// fresh 时附 fresh=1（与服务端 force_fresh 口径一致）。
+    static func webSocketURL(config: ServerConfig, ticket: String, fresh: Bool) -> URL? {
+        let httpURL = config.endpoint("/api/pty")
+        guard var comps = URLComponents(url: httpURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        comps.scheme = (comps.scheme == "https") ? "wss" : "ws"
+        var items = [URLQueryItem(name: "ticket", value: ticket)]
+        if fresh {
+            items.append(URLQueryItem(name: "fresh", value: "1"))
+        }
+        comps.queryItems = items
+        return comps.url
+    }
+
+    /// 铸票失败分型：会话过期单列（用户动作是重登），其余归铸造失败并带细节。
+    static func mintFailure(for error: Error) -> PTYTerminalFailure {
+        if let hermesError = error as? HermesError {
+            if case .sessionExpired = hermesError {
+                return .mintSessionExpired
+            }
+            if hermesError.isHTTPUnauthorized {
+                return .mintSessionExpired
+            }
+            return .mintFailed(hermesError.userMessage)
+        }
+        return .mintFailed(error.localizedDescription)
+    }
+}
+
 struct HostPTYTerminalView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -527,16 +603,15 @@ struct HostPTYTerminalView: View {
         .background(terminalChromeBG)
     }
 
+    private func applyFailure(_ failure: PTYTerminalFailure) {
+        connectionState = .failed(failure.bannerText)
+        statusBanner = failure.bannerText
+    }
+
     private func connect() {
         disconnect()
         guard let config = appState.config else {
-            connectionState = .failed("未连接服务器")
-            statusBanner = "请先连接到 Hermes 服务器。"
-            return
-        }
-        guard let wsURL = buildPTYWebSocketURL(config: config) else {
-            connectionState = .failed("地址无效")
-            statusBanner = "无法构造 WS /api/pty 地址。"
+            applyFailure(.missingConfig)
             return
         }
 
@@ -544,30 +619,32 @@ struct HostPTYTerminalView: View {
         statusBanner = nil
 
         receiveTask = Task {
-            // 先通过 performAdmin 预热 9119 Dashboard 会话 Cookie，避免 /api/pty 因缺少 Cookie 握手被拒
-            _ = try? await appState.performAdmin { client, cfg in
-                try await client.status(config: cfg)
+            // 预热面板会话＋临拨铸票（2026-12-02）：performAdmin 在 401 时静默
+            // 重登，铸票口 POST /api/auth/ws-ticket 以会话换一次性票据（30 秒、
+            // 单次有效）；票不落任何存储，本次拨号用完即弃，重连必重铸。
+            // gated 门只认 ?ticket=，Cookie/Bearer 不再附带（均不在认可之列）。
+            let ticket: String
+            do {
+                ticket = try await appState.performAdmin { client, cfg in
+                    try await client.issueWebSocketTicket(config: cfg)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                let failure = PTYTerminalDial.mintFailure(for: error)
+                await MainActor.run { applyFailure(failure) }
+                return
             }
             guard !Task.isCancelled else { return }
 
-            var request = URLRequest(url: wsURL)
-            request.timeoutInterval = 30
-            if let apiKey = appState.apiKey, !apiKey.isEmpty {
-                request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-            }
-            let httpBase = config.endpoint("/api/pty")
-            if let cookies = OneDayNetworkTransport.shared.standardSession.configuration.httpCookieStorage?.cookies(for: httpBase),
-               !cookies.isEmpty {
-                for (k, v) in HTTPCookie.requestHeaderFields(with: cookies) {
-                    request.setValue(v, forHTTPHeaderField: k)
-                }
-            } else if let sharedCookies = HTTPCookieStorage.shared.cookies(for: httpBase),
-                      !sharedCookies.isEmpty {
-                for (k, v) in HTTPCookie.requestHeaderFields(with: sharedCookies) {
-                    request.setValue(v, forHTTPHeaderField: k)
-                }
+            guard let wsURL = PTYTerminalDial.webSocketURL(
+                config: config, ticket: ticket, fresh: startFresh
+            ) else {
+                await MainActor.run { applyFailure(.invalidDialURL) }
+                return
             }
 
+            var request = URLRequest(url: wsURL)
+            request.timeoutInterval = 30
             let task = OneDayNetworkTransport.shared.standardSession.webSocketTask(with: request)
             await MainActor.run {
                 socketTask = task
@@ -586,8 +663,8 @@ struct HostPTYTerminalView: View {
                     connectionState = .connected
                     statusBanner = nil
                 } else {
-                    connectionState = .failed("握手被拒绝")
-                    statusBanner = "WS /api/pty 握手失败：请确认服务器 Nginx 已开启 WebSocket Upgrade 透传，且 Hermes Dashboard (9119) 正在运行。"
+                    // 票已铸出而拨号被拒：按票据被拒分型，不甩锅代理层
+                    applyFailure(.ticketRejected)
                 }
             }
             if handshakeOK {
@@ -604,22 +681,6 @@ struct HostPTYTerminalView: View {
         if connectionState != .disconnected {
             connectionState = .disconnected
         }
-    }
-
-    private func buildPTYWebSocketURL(config: ServerConfig) -> URL? {
-        let httpURL = config.endpoint("/api/pty")
-        guard var comps = URLComponents(url: httpURL, resolvingAgainstBaseURL: false) else {
-            return nil
-        }
-        comps.scheme = (comps.scheme == "https") ? "wss" : "ws"
-        var items: [URLQueryItem] = []
-        if startFresh {
-            items.append(URLQueryItem(name: "fresh", value: "1"))
-        }
-        if !items.isEmpty {
-            comps.queryItems = items
-        }
-        return comps.url
     }
 
     private func listenLoop(task: URLSessionWebSocketTask) async {
@@ -641,8 +702,7 @@ struct HostPTYTerminalView: View {
             } catch {
                 await MainActor.run {
                     if !Task.isCancelled {
-                        connectionState = .failed(error.localizedDescription)
-                        statusBanner = "PTY 连接已断开：\(error.localizedDescription)"
+                        applyFailure(.dropped(error.localizedDescription))
                     }
                 }
                 break
