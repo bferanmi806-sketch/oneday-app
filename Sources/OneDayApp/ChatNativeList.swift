@@ -4864,16 +4864,28 @@ final class ChatRootViewController: UIViewController,
         collectionView.layoutIfNeeded()
         let target = maxOffsetY()
         if animated {
-            // 可中断弹簧接力：连续气泡到达时直接从当前偏移无缝衔接新目标
+            dismissArrowImmediatelyIfVisible()
             let distance = currentDistance()
-            let duration = TimeInterval(
-                BottomScrollSpring.response(forDistance: distance)
-            )
+            let duration: TimeInterval
+            if distance > 1200 {
+                // 大厂两段式回底：远距离先无动画跳到末屏前缘，再做轻快弹簧收尾，避免途中大量 cell 现算卡顿
+                let preJumpY = max(
+                    target - 520,
+                    -collectionView.adjustedContentInset.top
+                )
+                collectionView.contentOffset = CGPoint(x: 0, y: preJumpY)
+                collectionView.layoutIfNeeded()
+                duration = 0.28
+            } else {
+                duration = TimeInterval(
+                    BottomScrollSpring.response(forDistance: distance)
+                )
+            }
             let animator = UIViewPropertyAnimator(
                 duration: duration,
                 timingParameters: UISpringTimingParameters(
-                    dampingRatio: 1.0,
-                    initialVelocity: .zero
+                    dampingRatio: 0.96,
+                    initialVelocity: CGVector(dx: 0, dy: 0.35)
                 )
             )
             animator.isUserInteractionEnabled = true
@@ -5085,32 +5097,42 @@ final class ChatRootViewController: UIViewController,
                 arrowVisible = true
                 host.view.isHidden = false
                 host.view.alpha = 0
-                host.view.transform = CGAffineTransform(
-                    scaleX: 0.9, y: 0.9
-                )
-                UIView.animate(withDuration: 0.2) {
+                host.view.transform = CGAffineTransform(translationX: 0, y: 10)
+                    .scaledBy(x: 0.85, y: 0.85)
+                UIView.animate(
+                    withDuration: 0.24,
+                    delay: 0,
+                    usingSpringWithDamping: 0.82,
+                    initialSpringVelocity: 0.5,
+                    options: [.beginFromCurrentState, .allowUserInteraction]
+                ) {
                     host.view.alpha = 1
                     host.view.transform = .identity
                 }
             }
-        } else if let host = arrowHost, arrowVisible {
-            arrowVisible = false
-            UIView.animate(
-                withDuration: 0.2,
-                animations: {
-                    host.view.alpha = 0
-                    host.view.transform =
-                        CGAffineTransform(
-                            scaleX: 0.9, y: 0.9
-                        )
-                },
-                completion: { [weak self] _ in
-                    if self?.arrowVisible == false {
-                        host.view.isHidden = true
-                    }
-                }
-            )
+        } else if arrowVisible {
+            dismissArrowImmediatelyIfVisible()
         }
+    }
+
+    private func dismissArrowImmediatelyIfVisible() {
+        guard arrowVisible, let host = arrowHost else { return }
+        arrowVisible = false
+        UIView.animate(
+            withDuration: 0.18,
+            delay: 0,
+            options: [.beginFromCurrentState, .curveEaseIn],
+            animations: {
+                host.view.alpha = 0
+                host.view.transform = CGAffineTransform(translationX: 0, y: 10)
+                    .scaledBy(x: 0.85, y: 0.85)
+            },
+            completion: { [weak self] _ in
+                if self?.arrowVisible == false {
+                    host.view.isHidden = true
+                }
+            }
+        )
     }
 
     /// 钮落位（与 gen3 §263 同源）：底缘＝帧底−实

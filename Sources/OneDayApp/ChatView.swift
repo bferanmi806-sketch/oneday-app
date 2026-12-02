@@ -2856,6 +2856,7 @@ struct ChatView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
+            Haptics.selection()
             action()
             awayUnread.reset()
         } label: {
