@@ -2786,8 +2786,23 @@ final class ChatRootViewController: UIViewController,
                           let constraint = self.composerHeightConstraint,
                           abs(constraint.constant - height) > 0.5
                     else { return }
+                    let hadMeasuredHeight = constraint.constant > 0
                     constraint.constant = height
-                    self.view.setNeedsLayout()
+                    if hadMeasuredHeight,
+                       !self.keyboardTransactionInFlight,
+                       !UIAccessibility.isReduceMotionEnabled {
+                        UIView.animate(
+                            withDuration: 0.22,
+                            delay: 0,
+                            usingSpringWithDamping: 0.92,
+                            initialSpringVelocity: 0.3,
+                            options: [.beginFromCurrentState, .allowUserInteraction]
+                        ) {
+                            self.view.layoutIfNeeded()
+                        }
+                    } else {
+                        self.view.setNeedsLayout()
+                    }
                     self.scheduleSettle()
                 }
                 .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)

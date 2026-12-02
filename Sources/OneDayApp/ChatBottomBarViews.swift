@@ -763,15 +763,9 @@ struct ChatComposerCardView: View {
             ),
             value: attachmentsCount
         )
-        // §332（题 3）：引用块移出 SmoothExpand 后
-        // 其显隐高变同理由卡根事务插值承接——键＝
-        // 三变体在场态（至多一个在场，布尔即全量）
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: quoteSlotOccupied
-        )
+        // 引用条显隐不走 SwiftUI 高度插值，避免与外层 UIKit
+        // composerHeightConstraint 错拍拉扯导致输入行上下晃动；
+        // 外层容器会按底锚向上平滑推开（Telegram / 微信式单源让位）
         // 链接预览卡显隐的高度动画：与附件条/引用块同
         // 口径——键＝预览在场态（linkPreviewMetadata != nil），
         // 卡高变化进动画事务插值
