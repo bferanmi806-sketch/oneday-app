@@ -40,6 +40,12 @@ final class BridgeScript: @unchecked Sendable {
     var feedPostsError: OneDayBridgeError?
     var ideasError: OneDayBridgeError?
     var goalsError: OneDayBridgeError?
+    /// 写后可见性延迟出演（2026-12-02）：>0 时
+    /// ideas() 先回 ideasStaleList 并递减——出演刚
+    /// 写完立刻读还读到旧文件的窗口，供回写三分验
+    /// 核钉测把「读到旧值」与「读失败」分开出演
+    var ideasStaleReads = 0
+    var ideasStaleList: [BridgeIdea] = []
     var entriesByGoal: [String: [BridgeGoalEntry]] = [:]
     private var createdIdeaSeq = 0
     private var createdGoalSeq = 0
@@ -132,6 +138,10 @@ struct ScriptedBridgeClient: OneDayBridgeClientProtocol {
     func ideas(config: ServerConfig) async throws -> [BridgeIdea] {
         script.ideasCount += 1
         if let error = script.ideasError { throw error }
+        if script.ideasStaleReads > 0 {
+            script.ideasStaleReads -= 1
+            return script.ideasStaleList
+        }
         return script.ideasList
     }
 
@@ -147,12 +157,35 @@ struct ScriptedBridgeClient: OneDayBridgeClientProtocol {
         script.ideasList.removeAll { $0.id == id }
     }
 
+    /// 回写出演（2026-12-02 起）：与原生客户端同口
+    /// 径把 PATCH 落进名单（taskId 在场同步置
+    /// adopted），供回写验核钉测验「写后回读命中」；
+    /// 名单无此条按 recordGone 抛（与原生同判）
     func patchIdea(
         config: ServerConfig, id: String,
         request body: BridgeIdeaPatchRequest
     ) async throws -> BridgeIdea {
         script.patchIdeaCount += 1
-        throw stub
+        guard let idx = script.ideasList.firstIndex(
+            where: { $0.id == id }
+        ) else { throw OneDayBridgeError.recordGone }
+        let old = script.ideasList[idx]
+        let updated = BridgeIdea(
+            id: old.id, title: old.title, detail: old.detail,
+            goalId: old.goalId, createdAt: old.createdAt,
+            source: old.source, evidence: old.evidence,
+            evidenceRef: old.evidenceRef, anchorId: old.anchorId,
+            dismissReason: body.dismissReason ?? old.dismissReason,
+            status: body.status
+                ?? (body.taskId != nil ? .adopted : old.status),
+            taskId: body.taskId ?? old.taskId,
+            expiresAt: old.expiresAt, emoji: old.emoji,
+            category: old.category,
+            deliverables: old.deliverables, domain: old.domain,
+            categoryLabel: old.categoryLabel, kind: old.kind
+        )
+        script.ideasList[idx] = updated
+        return updated
     }
 
     func generationInfo(

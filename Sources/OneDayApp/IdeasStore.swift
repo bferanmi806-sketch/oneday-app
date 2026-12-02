@@ -50,6 +50,52 @@ final class IdeasStore: TenantResettable {
         ttl: FreshnessGate.standardListTTL
     )
 
+    // MARK: - 回写待核账（2026-12-02）
+
+    /// 标记期望：与 ideas/INBOX.md 的标记格式一一对
+    /// 应——「已落地」看分节状态、「已转」看 taskId
+    /// 落字（格式单源在 NativeWorkspaceBridgeClient）
+    enum MarkerExpectation: Equatable {
+        case adopted
+        case task(String)
+
+        func isMet(by idea: BridgeIdea) -> Bool {
+            switch self {
+            case .adopted:
+                return idea.status == .adopted
+            case .task(let id):
+                return idea.taskId == id
+            }
+        }
+    }
+
+    /// 待核条目：回写当拍回读判不出（读失败）时挂
+    /// 账，等下轮成功刷新对账自愈。request 是原回
+    /// 写体（重写即原样重发、幂等），note 是最终仍
+    /// 没落时才亮的待同步提示
+    struct PendingMarker: Equatable {
+        var expectation: MarkerExpectation
+        var request: BridgeIdeaPatchRequest
+        var note: String
+        var rewriteAttempted = false
+    }
+
+    /// 待核账：主动作已成、标记未定——不亮提示、
+    /// 不假成功，下轮刷新对账（见 reconcilePending-
+    /// Markers）；换服务器随 resetForServerSwitch 清
+    private(set) var pendingMarkers: [String: PendingMarker] = [:]
+    /// 正在后台重写对账的点子（防同条重复起单）
+    private var markerReconciling: Set<String> = []
+
+    /// 回读三分判定：确认落地／确认没落地／读不到
+    /// 判不出——旧口径只有一拍回读且读失败被 try?
+    /// 吞掉拿内存旧值验，三者混成同一个「没确认上」
+    private enum MarkerVerdict {
+        case confirmed
+        case absent
+        case unknown
+    }
+
     // MARK: - 落盘快照（缓存优先，2026-12-02）
 
     /// 快照文件（可注入，钉测以临时文件隔离）
@@ -291,6 +337,9 @@ final class IdeasStore: TenantResettable {
                     ideas: ideas,
                     links: appState.sessionLedger.ideaThreadIDs
                 )
+                // 待核账对账：本轮是权威新值，挂账的
+                // 回写标记在此自愈销账（或落最终提示）
+                reconcilePendingMarkers(appState: appState)
             }
             loadState = .ready
         } catch let error as OneDayBridgeError {
@@ -333,6 +382,7 @@ final class IdeasStore: TenantResettable {
             freshness.stamp(
                 configKey: config.baseString, now: Date()
             )
+            reconcilePendingMarkers(appState: appState)
         }
         if let fetched = try? await client.goals(config: config) {
             goals = fetched
@@ -343,6 +393,159 @@ final class IdeasStore: TenantResettable {
             generationInfo = fetched
         }
         persistSnapshot()
+    }
+
+    /// 写后权威回读＋三分判定（回执对账纪律，
+    /// 2026-12-02）：直调桥端名单读权威源——不读本
+    /// 地落盘快照、不拿内存旧值当判据。旧 refetch 以
+    /// try? 吞读错、调用方再验内存数组：读失败、读
+    /// 到写可见性未稳的旧文件，都与「真没落地」混
+    /// 成同一个「没确认上」提示（真机实证：服务端
+    /// 文件里标记已落、提示仍亮）。读成功顺手整表
+    /// 安装＋落新鲜度（与 refetch 同落点）；读失败
+    /// 判 unknown、不动旧数据
+    private func refetchAndVerify(
+        appState: AppState, ideaID: String,
+        expectation: MarkerExpectation
+    ) async -> MarkerVerdict {
+        guard let config = appState.config else { return .unknown }
+        let fetched: [BridgeIdea]
+        do {
+            fetched = try await client.ideas(config: config)
+        } catch {
+            return .unknown
+        }
+        installLoadedIdeas(fetched)
+        contentConfigKey = config.baseString
+        contentUpdatedAt = Date()
+        lastRefreshFailed = false
+        seededFromCache = false
+        freshness.stamp(configKey: config.baseString, now: Date())
+        if let fetched = try? await client.goals(config: config) {
+            goals = fetched
+        }
+        if let fetched = try? await client.generationInfo(
+            config: config
+        ) {
+            generationInfo = fetched
+        }
+        persistSnapshot()
+        guard let after = fetched.first(where: { $0.id == ideaID })
+        else { return .absent }
+        return expectation.isMet(by: after) ? .confirmed : .absent
+    }
+
+    /// 回写结算（三分）：confirmed→true（调用方落成
+    /// 功口径）；absent→按原回写体幂等重写一次再
+    /// 验，仍 absent→落待同步提示、false；
+    /// unknown→挂待核账（不亮提示）、false——主
+    /// 动作已成，标记由下轮刷新对账自愈
+    private func settleMarker(
+        appState: AppState, ideaID: String,
+        expectation: MarkerExpectation,
+        request: BridgeIdeaPatchRequest,
+        unconfirmedNote: String
+    ) async -> Bool {
+        guard let config = appState.config else { return false }
+        switch await refetchAndVerify(
+            appState: appState, ideaID: ideaID,
+            expectation: expectation
+        ) {
+        case .confirmed:
+            pendingMarkers.removeValue(forKey: ideaID)
+            return true
+        case .absent:
+            do {
+                _ = try await client.patchIdea(
+                    config: config, id: ideaID, request: request
+                )
+            } catch {
+                notes[ideaID] = unconfirmedNote
+                return false
+            }
+            switch await refetchAndVerify(
+                appState: appState, ideaID: ideaID,
+                expectation: expectation
+            ) {
+            case .confirmed:
+                pendingMarkers.removeValue(forKey: ideaID)
+                return true
+            case .absent:
+                notes[ideaID] = unconfirmedNote
+                return false
+            case .unknown:
+                pendingMarkers[ideaID] = PendingMarker(
+                    expectation: expectation, request: request,
+                    note: unconfirmedNote, rewriteAttempted: true
+                )
+                return false
+            }
+        case .unknown:
+            pendingMarkers[ideaID] = PendingMarker(
+                expectation: expectation, request: request,
+                note: unconfirmedNote, rewriteAttempted: false
+            )
+            return false
+        }
+    }
+
+    /// 待核账对账（每轮成功刷新后）：标记已落→静
+    /// 默销账；仍没落且没重写过→后台按原回写体幂
+    /// 等重写一次再验（成了销账、败了落待同步提
+    /// 示、读不到留账下轮再对）；重写过又经一轮成
+    /// 功刷新仍没落→落待同步提示并销账
+    private func reconcilePendingMarkers(appState: AppState) {
+        guard let config = appState.config else { return }
+        for ideaID in Array(pendingMarkers.keys) {
+            guard let pending = pendingMarkers[ideaID],
+                  !markerReconciling.contains(ideaID)
+            else { continue }
+            if let current = ideas.first(where: { $0.id == ideaID }),
+               pending.expectation.isMet(by: current) {
+                pendingMarkers.removeValue(forKey: ideaID)
+                continue
+            }
+            if pending.rewriteAttempted {
+                notes[ideaID] = pending.note
+                pendingMarkers.removeValue(forKey: ideaID)
+                continue
+            }
+            var entry = pending
+            entry.rewriteAttempted = true
+            pendingMarkers[ideaID] = entry
+            markerReconciling.insert(ideaID)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer { markerReconciling.remove(ideaID) }
+                do {
+                    _ = try await client.patchIdea(
+                        config: config, id: ideaID,
+                        request: entry.request
+                    )
+                } catch {
+                    if pendingMarkers[ideaID] != nil {
+                        notes[ideaID] = entry.note
+                        pendingMarkers.removeValue(forKey: ideaID)
+                    }
+                    return
+                }
+                let verdict = await refetchAndVerify(
+                    appState: appState, ideaID: ideaID,
+                    expectation: entry.expectation
+                )
+                switch verdict {
+                case .confirmed:
+                    pendingMarkers.removeValue(forKey: ideaID)
+                case .absent:
+                    if pendingMarkers[ideaID] != nil {
+                        notes[ideaID] = entry.note
+                        pendingMarkers.removeValue(forKey: ideaID)
+                    }
+                case .unknown:
+                    break
+                }
+            }
+        }
     }
 
     // MARK: - 新建（POST→回读确认出现才算完成）
@@ -512,9 +715,9 @@ final class IdeasStore: TenantResettable {
     /// 不往下走）→ 按 IdeaTaskPlan 组装标题/正文 →
     /// createTaskReturningID（建卡→催派→回板确认并回
     /// 任务 id）→ PATCH 回写桥 taskId（桥同步置
-    /// adopted）→ 回读确认点子上 taskId 落字才算完成。
-    /// 回写失败时任务已在板上、点子未标已转：如实留在
-    /// notes，不假成功、也不回滚任务
+    /// adopted）→ 结算段三分验核 taskId 落字才算完成。
+    /// 回写失败时任务已在板上、点子未标已转：标记未
+    /// 定走待核账／待同步提示，不假成功、也不回滚任务
     func convertToTask(
         appState: AppState, idea: BridgeIdea, kanban: KanbanStore
     ) async {
@@ -557,19 +760,23 @@ final class IdeasStore: TenantResettable {
             return
         }
         do {
+            let request = BridgeIdeaPatchRequest(taskId: taskID)
             _ = try await client.patchIdea(
                 config: config, id: idea.id,
-                request: BridgeIdeaPatchRequest(taskId: taskID)
+                request: request
             )
-            await refetch(appState: appState)
-            let after = ideas.first { $0.id == idea.id }
-            if after?.taskId != taskID {
-                notes[idea.id] = L10n.string("任务已建在任务板上，但点子的「已转」标记回写后没确认上，请刷新核对。")
-            } else {
+            let settled = await settleMarker(
+                appState: appState, ideaID: idea.id,
+                expectation: .task(taskID), request: request,
+                unconfirmedNote: L10n.string(
+                    "任务已建在任务板上，点子的「已转」标记待同步，稍后刷新会自动对齐。"
+                )
+            )
+            if settled {
                 // 触感矩阵（0.36.2，规格 §2.3）：点子
-                // 采纳＝任务成功——只在回读确认 taskId
-                // 落字（＝采纳真落定）时响，未确认分支
-                // 只留 notes 不响
+                // 采纳＝任务成功——只在结算确认 taskId
+                // 落字（＝采纳真落定）时响，未确认不响
+                // （提示／挂账由结算段自理）
                 Haptics.success()
             }
         } catch let error as OneDayBridgeError {
@@ -620,7 +827,7 @@ final class IdeasStore: TenantResettable {
         do {
             try await markAdopted(appState: appState, idea: idea)
         } catch is IdeaAdoptionUnconfirmed {
-            // notes 已在回写段就地落字，不覆写
+            // 回写段已自理（落待同步提示或挂待核账），不覆写
         } catch let error as OneDayBridgeError {
             notes[idea.id] = GoalsStore.message(for: error)
         } catch {
@@ -654,7 +861,7 @@ final class IdeasStore: TenantResettable {
         do {
             try await markAdopted(appState: appState, idea: idea)
         } catch is IdeaAdoptionUnconfirmed {
-            // notes 已在回写段就地落字，不覆写
+            // 回写段已自理（落待同步提示或挂待核账），不覆写
         } catch let error as OneDayBridgeError {
             notes[idea.id] = GoalsStore.message(for: error)
         } catch {
@@ -662,28 +869,32 @@ final class IdeasStore: TenantResettable {
         }
     }
 
-    /// 采纳回写共用段：PATCH {status: adopted} → 静
-    /// 默回读 → 点子状态落 adopted 才算成；未落字
-    /// 以 OneDayBridgeError 之外的哨兵错误上抛由调用
-    /// 方落 notes（此处直接落 notes 并以 throw 收口
-    /// 防双写——调用方 catch 只处理桥错误与未知错
-    /// 误，本段的未确认分支已自带 notes、经哨兵跳过）
+    /// 采纳回写共用段：PATCH {status: adopted} → 结
+    /// 算段三分验核（确认落地／没落地幂等重写一次
+    /// 再验／判不出挂待核账），确认落字才算成；未
+    /// 确认以 OneDayBridgeError 之外的哨兵错误上抛
+    /// 防调用方覆写（结算段已自理：落待同步提示或
+    /// 挂待核账，调用方 catch 只处理桥错误与未知
+    /// 错误）
     private func markAdopted(
         appState: AppState, idea: BridgeIdea
     ) async throws {
         guard let config = appState.config else { return }
+        let request = BridgeIdeaPatchRequest(status: .adopted)
         _ = try await client.patchIdea(
             config: config, id: idea.id,
-            request: BridgeIdeaPatchRequest(status: .adopted)
+            request: request
         )
-        await refetch(appState: appState)
-        let after = ideas.first { $0.id == idea.id }
-        if after?.status == .adopted {
+        let settled = await settleMarker(
+            appState: appState, ideaID: idea.id,
+            expectation: .adopted, request: request,
+            unconfirmedNote: L10n.string(
+                "已建成，点子的「已落地」标记待同步，稍后刷新会自动对齐。"
+            )
+        )
+        if settled {
             Haptics.success()
         } else {
-            notes[idea.id] = L10n.string(
-                "已建成，但点子的「已落地」标记回写后没确认上，请刷新核对。"
-            )
             throw IdeaAdoptionUnconfirmed()
         }
     }
@@ -700,6 +911,8 @@ final class IdeasStore: TenantResettable {
         creating = false
         createError = nil
         notes.removeAll()
+        pendingMarkers.removeAll()
+        markerReconciling.removeAll()
         deleteNotice = nil
         contentConfigKey = nil
         contentUpdatedAt = nil
