@@ -85,18 +85,34 @@ final class RemoteImagePipeline {
     /// 采样，路由在 loader 内）。同键并发请求由管线合
     /// 并。共享请求不随单个视图消失而取消——取图走非
     /// 结构化任务护盾，结果落缓存供后来者（§144 记账）
+    ///
+    /// 失败收敛（2026-12-02 卡顿卡死批）：发网络前先
+    /// 问 RemoteFetchFailureLedger——同键近期失败过
+    /// 且退避窗未过则直接回 nil、不发请求（旧口径
+    /// 失败不落账，服务端文件已删时图卡视图每次重
+    /// 建都重打一趟 404、永不收敛，留痕实证 2 分钟
+    /// 4 次）；取到图销账、失败记账。force＝用户显
+    /// 式重试（点按失败卡），不问账直发
     func image(
         path: String, mtime: Double, tier: ImageRenditionTier,
         config: ServerConfig?,
+        force: Bool = false,
         originalLoader: @escaping () async -> Data?
     ) async -> UIImage? {
         if let cached = memoryImage(
             path: path, mtime: mtime, tier: tier) {
             return cached
         }
+        let key = RemoteImageKey.make(
+            path: path, mtime: mtime, tier: tier)
+        let ledger = RemoteFetchFailureLedger.shared
+        if !force,
+           !ledger.shouldFetch(
+               key: key, now: Date().timeIntervalSince1970) {
+            return nil
+        }
         HermesImageRouting.shared.register(
-            key: RemoteImageKey.make(
-                path: path, mtime: mtime, tier: tier),
+            key: key,
             config: config,
             originalLoader: originalLoader)
         let request = RemoteImageRequestFactory.tierRequest(
@@ -105,7 +121,15 @@ final class RemoteImagePipeline {
             try? await OneDayImagePipelines.remote.image(
                 for: request)
         }
-        return await task.value
+        let loaded = await task.value
+        if loaded != nil {
+            ledger.recordSuccess(key: key)
+        } else {
+            ledger.recordFailure(
+                key: key, notFound: false,
+                now: Date().timeIntervalSince1970)
+        }
+        return loaded
     }
 
     /// 预取：低优先、只填缓存不回图；已在内存/磁盘的跳
@@ -120,7 +144,12 @@ final class RemoteImagePipeline {
             path: path, mtime: mtime, tier: tier)
         let request = RemoteImageRequestFactory.tierRequest(
             path: path, mtime: mtime, tier: tier)
+        // 失败退避同问账（2026-12-02 卡顿卡死批）：
+        // 已知取不到的键不许预取再敲一趟网络
         guard prefetchRequests[key] == nil,
+              RemoteFetchFailureLedger.shared.shouldFetch(
+                  key: key,
+                  now: Date().timeIntervalSince1970),
               memoryImage(path: path, mtime: mtime, tier: tier)
                   == nil,
               !pipeline.cache.containsData(for: request)

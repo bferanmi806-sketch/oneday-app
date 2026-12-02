@@ -236,7 +236,14 @@ extension ChatView {
             pendingResendAttachments[target.id] = nil
             try? stagedSendStore.remove(entryID: target.id)
             if !filePayloads.isEmpty {
-                try? stagedSendStore.stage(
+                // 2026-12-02 卡顿卡死批：旧口径在此同
+                // 步 stage——附件全量写盘在主线程直跑，
+                // 大文件即一帧帧卡住编辑发送。改走
+                // stageDetached（§410 即发即走口）：后
+                // 续重发链读暂存一律过在飞闸（已改带
+                // 截止等待），读到的必是落定结果，语
+                // 义不变、写盘离主线程
+                stagedSendStore.stageDetached(
                     entryID: target.id,
                     payloads: filePayloads.map {
                         StagedSendPayload(
