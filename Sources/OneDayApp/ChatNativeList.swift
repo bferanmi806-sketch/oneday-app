@@ -1955,7 +1955,7 @@ final class ChatRootViewController: UIViewController,
         // 顶缘朦胧由系统 .soft 顶缘效果本体承担（与
         // 底缘同式）：状态栏带由本效果直渲、顶簇带由
         // §213 注册的 interaction（TopBarGuideHost
-        // 挂 barHost.view）引本效果渲染——两带同源、
+        // 挂带面注册容器，§340）引本效果渲染——两带同源、
         // 内容滚过才朦胧、静止不可见。本处只设样式、
         // 不许再关：曾有一版以「改由 ChatView 自适应
         // 渐隐带承载」为由置 isHidden=true，但那条渐

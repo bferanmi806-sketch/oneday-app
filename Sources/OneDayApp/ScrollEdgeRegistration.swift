@@ -16,10 +16,13 @@ import UIKit
 /// 坞带→0，系统边缘效果本体静止≈不可见）。
 ///
 /// ## 三个注册点（与 WWDC 原式同构）
-/// - 顶缘：interaction 直接挂顶簇宿主视图（TopBar-
-///   GuideHostController 的 barHost.view——紧凑容
-///   器、后代玻璃即效果形状）；状态栏带由列表自身
-///   的顶缘效果（ChatView .scrollEdgeEffectStyle
+/// - 顶缘：interaction 挂顶簇的带面注册容器（Top-
+///   BarGuideHostController 的 EdgeBandContainer-
+///   View(.top)，与底缘同 species；2026-12-02
+///   §340 起注册几何与顶簇视觉高解耦——容器高只
+///   认主栏基线高、整簇生长不撑带，此前注册点是
+///   顶簇宿主视图本体）；状态栏带由列表自身的
+///   顶缘效果（ChatView .scrollEdgeEffectStyle
 ///   (.soft, for: .top)）覆盖（消融臂实证：无注册
 ///   时该带内容亦被溶解、静止色差 1）。
 /// - 底缘：interaction 挂舱带容器（EdgeBandCon-
@@ -108,11 +111,13 @@ struct ChatListScrollAnchor: UIViewRepresentable {
     }
 }
 
-/// 舱带容器（§213 底缘注册点）：透明视图＋全幅透明
+/// 注册带容器（§213 底缘舱带注册点；2026-12-02
+/// §340 起顶缘带面同用本类）：透明视图＋全幅透明
 /// 后代（给效果一份形状质量，WWDC 口径后代形状决
-/// 定效果范围）＋一只底缘 interaction；几何由宿主
-/// 约束决定（A2 卡段，本类不管）。绑定按指针比对
-/// 幂等——宿主在离散事件/布局拍反复调 bind 即可
+/// 定效果范围）＋一只指定缘 interaction；几何由
+/// 宿主约束决定（底缘＝A2 卡段、顶缘＝主栏基线
+/// 高，本类不管）。绑定按指针比对幂等——宿主在
+/// 离散事件/布局拍反复调 bind 即可
 final class EdgeBandContainerView: UIView {
     private let interaction =
         UIScrollEdgeElementContainerInteraction()
@@ -137,7 +142,7 @@ final class EdgeBandContainerView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// 把底缘效果绑定到列表本体（指针未变即无操作）
+    /// 把本缘效果绑定到列表本体（指针未变即无操作）
     func bind(scrollView: UIScrollView) {
         guard boundScrollView !== scrollView else { return }
         boundScrollView = scrollView
