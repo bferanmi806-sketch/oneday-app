@@ -1287,11 +1287,9 @@ final class ChatRootViewController: UIViewController,
     var handle: ChatNativeListHandle?
     var callbacks: ChatNativeListCallbacks?
 
-    /// 与 gen3 容器同口：两宿主的滚动边缘注册经共
-    /// 享句柄绑本面本体（§260）
-    var edgeScrollHandle: ChatListScrollViewHandle? {
-        didSet { edgeScrollHandle?.register(collectionView) }
-    }
+    /// 顶部已改由单一渐进磨砂层 topProgressiveBlurView 承载，
+    /// 不再向顶簇注册 .soft 柔雾边缘交互，避免白雾叠加
+    var edgeScrollHandle: ChatListScrollViewHandle?
 
     private var layoutParams = ChatNativeLayout(
         horizontalPadding: 20, topPadding: 16,
@@ -1998,10 +1996,6 @@ final class ChatRootViewController: UIViewController,
         // 是渐进模糊而非实色染色，且底缘同式 .soft
         // 在同一透明列表上久已无此症（布局对账见本
         // 单交卷）
-        collectionView.topEdgeEffect.style = .soft
-        // 对比版（2026-12-02 用户点选）：状态栏带关、只留
-        // §213 顶簇带——顶缘效果本体隐藏，顶簇 interaction
-        // 引效果渲染不受此开关影响（恢复只需删本行）
         collectionView.topEdgeEffect.isHidden = true
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
