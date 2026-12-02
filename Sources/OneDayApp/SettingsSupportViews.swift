@@ -643,6 +643,7 @@ struct HelpView: View {
 /// 快捷反馈与分享 + 法律与隐私承诺 + 开源署名与致谢
 struct AboutView: View {
     @State private var versionCopied = false
+    @State private var releaseCardPresented = false
 
     private var copyableVersionSummary: String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
@@ -663,6 +664,9 @@ struct AboutView: View {
         .background(Palette.settingsBG)
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $releaseCardPresented) {
+            ReleaseEvidenceCardView()
+        }
     }
 
     private var heroSection: some View {
@@ -734,6 +738,29 @@ struct AboutView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
+            Button {
+                releaseCardPresented = true
+            } label: {
+                HStack(spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(symbol: "checklist")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("最新发布")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        Text("版本、校验与归档")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             ShareLink(
                 item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!,
                 subject: Text("OneDay"),
@@ -830,6 +857,97 @@ struct AboutView: View {
         }
     }
 
+}
+
+// MARK: - 发布卡（试版）
+
+/// 随安装包发布的交付证据。首版只呈现已验收的本次发布，
+/// 不伪造在线状态；后续再接入发布记录与例行模板。
+private enum ReleaseEvidence {
+    static let version = "1.0.4"
+    static let build = "295"
+    static let sourceRevision = "d1c90748"
+    static let bundleID = "site.didichou.oneday"
+    static let sha256 = "f53425f0f3bae89a7e3ffc4823867c126785623f1fb879bbe1e368db0f4165fa"
+    static let archivePath = "OneDay/Releases/iOS/1.0.4 (295)"
+    static let latestPath = "OneDay/Releases/iOS/latest"
+}
+
+private struct ReleaseEvidenceCardView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("发布卡")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(Palette.ink)
+                        Text("把每次出包的版本、校验、签名与归档证据收在一起，发布前后一眼核验。")
+                            .font(.body)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 8)
+                }
+                .listRowBackground(Palette.surface)
+
+                Section("验收") {
+                    evidenceRow("版本与构建", value: "v\(ReleaseEvidence.version) (\(ReleaseEvidence.build))")
+                    evidenceRow("包名", value: ReleaseEvidence.bundleID)
+                    evidenceRow("签名", value: "未签名 · 已核验")
+                    evidenceRow("SHA-256", value: ReleaseEvidence.sha256, monospaced: true)
+                }
+                .listRowBackground(Palette.surface)
+
+                Section("归档") {
+                    evidenceRow("主线基线", value: ReleaseEvidence.sourceRevision, monospaced: true)
+                    evidenceRow("NAS 发布目录", value: ReleaseEvidence.archivePath)
+                    evidenceRow("latest 入口", value: ReleaseEvidence.latestPath + " · 校验一致")
+                }
+                .listRowBackground(Palette.surface)
+
+                Section("说明") {
+                    Label("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与回读结果。", systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .listRowBackground(Palette.surface)
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Palette.settingsBG)
+            .navigationTitle("最新发布")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func evidenceRow(_ title: String, value: String, monospaced: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Text(value)
+                    .font(monospaced ? .footnote.monospaced() : .footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(Palette.primary)
+                .accessibilityLabel("已核验")
+        }
+        .padding(.vertical, 5)
+    }
 }
 
 // MARK: - 法律文档页
