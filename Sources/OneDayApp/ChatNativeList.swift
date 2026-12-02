@@ -1190,6 +1190,9 @@ final class ChatNativeHostingCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        contentView.layer.removeAllAnimations()
+        contentView.alpha = 1
+        contentView.transform = .identity
         contentConfiguration = nil
         configuredKey = nil
         proseView?.prepareForReuse()
@@ -1302,6 +1305,10 @@ final class ChatRootViewController: UIViewController,
     /// 非条目行的锚占位 id（与 gen3 同式：捕获命中
     /// 时顺延到下一条目行）
     private var frameIDByKey: [String: UUID] = [:]
+    /// 尾部新增气泡的轻量错峰入场队列（仅实况尾部 1~4 条触发）
+    private var pendingEntranceDelaysByKey: [String: TimeInterval] = [:]
+    /// 可中断的滚底接力动画器，连续气泡到达时从当前位置平滑衔接
+    private var bottomScrollAnimator: UIViewPropertyAnimator?
 
     /// 喂入记账：顶 inset 喂入值／单点边距（§263
     /// 口径与 gen3 同源）。底侧自 R2 起无喂入——
@@ -2942,6 +2949,29 @@ final class ChatRootViewController: UIViewController,
 
     /// 快照施工单点（§374.2 起计数）：控制器内
     /// dataSource.apply 只许经本口——施工次数与
+    private func scheduleTailEntranceAnimations(
+        oldKeys: [String],
+        newKeys: [String],
+        wasEmpty: Bool
+    ) {
+        guard !UIAccessibility.isReduceMotionEnabled,
+              !wasEmpty,
+              let oldLast = oldKeys.last,
+              newKeys.count > oldKeys.count,
+              let anchorIndex = newKeys.lastIndex(of: oldLast),
+              anchorIndex + 1 < newKeys.count,
+              currentDistance() <= 260 || landingIntent
+        else { return }
+        let tailKeys = newKeys[(anchorIndex + 1)...]
+        guard tailKeys.count <= 4 else { return }
+        if pendingEntranceDelaysByKey.count > 16 {
+            pendingEntranceDelaysByKey.removeAll()
+        }
+        for (offset, key) in tailKeys.enumerated() {
+            pendingEntranceDelaysByKey[key] = TimeInterval(offset) * 0.04
+        }
+    }
+
     /// 重配条目数入测试读口（高-only 不触发快
     /// 照/重配的断言据此），生产行为不变
     private func applySnapshot(
@@ -3416,6 +3446,13 @@ final class ChatRootViewController: UIViewController,
         selectionStagedReconfigureKeys =
             selectionStaged
         let wasEmpty = rows.isEmpty
+        if keysChanged {
+            scheduleTailEntranceAnimations(
+                oldKeys: oldKeys,
+                newKeys: newKeys,
+                wasEmpty: wasEmpty
+            )
+        }
         rows = newRows
         rowsByKey = newByKey
         // §329：回喂高落写布局匣——须先于快照 apply
@@ -3757,6 +3794,13 @@ final class ChatRootViewController: UIViewController,
                 || effectiveInserted.contains(key) {
                 revisionsByKey[key] = row.revision
             }
+        }
+        if !orderedInserted.isEmpty {
+            scheduleTailEntranceAnimations(
+                oldKeys: rows.map(\.key),
+                newKeys: newKeys,
+                wasEmpty: rows.isEmpty
+            )
         }
         rows = newRows
         // 间距账整表对账（2026-12-02 组间距包）：
@@ -4671,6 +4715,8 @@ final class ChatRootViewController: UIViewController,
     func scrollViewWillBeginDragging(
         _ scrollView: UIScrollView
     ) {
+        bottomScrollAnimator?.stopAnimation(true)
+        bottomScrollAnimator = nil
         // 用户接管：落点意图即消（H6 的意图边界）
         userInteracting = true
         pendingHeightAnchor = nil
@@ -4755,6 +4801,8 @@ final class ChatRootViewController: UIViewController,
     // MARK: 命令口（句柄转发目标，与 gen3 容器同名同义）
 
     func scrollToBottom(animated: Bool) {
+        bottomScrollAnimator?.stopAnimation(true)
+        bottomScrollAnimator = nil
         pendingHeightAnchor = nil
         landingIntent = true
         landingIntentSince = CACurrentMediaTime()
@@ -4762,26 +4810,29 @@ final class ChatRootViewController: UIViewController,
         collectionView.layoutIfNeeded()
         let target = maxOffsetY()
         if animated {
-            // 人发起的回底走 Core 回底弹簧参数（与
-            // gen3 同参：ζ＝1.0、响应按距缩放），用
-            // 户手势可接管
+            // 可中断弹簧接力：连续气泡到达时直接从当前偏移无缝衔接新目标
             let distance = currentDistance()
-            UIView.animate(
-                withDuration: TimeInterval(
-                    BottomScrollSpring.response(
-                        forDistance: distance
-                    )
-                ),
-                delay: 0,
-                usingSpringWithDamping: 1.0,
-                initialSpringVelocity: 0,
-                options: [.beginFromCurrentState,
-                          .allowUserInteraction]
-            ) { [self] in
-                collectionView.contentOffset = CGPoint(
+            let duration = TimeInterval(
+                BottomScrollSpring.response(forDistance: distance)
+            )
+            let animator = UIViewPropertyAnimator(
+                duration: duration,
+                timingParameters: UISpringTimingParameters(
+                    dampingRatio: 1.0,
+                    initialVelocity: .zero
+                )
+            )
+            animator.isUserInteractionEnabled = true
+            animator.addAnimations { [weak self] in
+                self?.collectionView.contentOffset = CGPoint(
                     x: 0, y: target
                 )
             }
+            animator.addCompletion { [weak self] _ in
+                self?.bottomScrollAnimator = nil
+            }
+            bottomScrollAnimator = animator
+            animator.startAnimation()
         } else {
             collectionView.contentOffset = CGPoint(
                 x: 0, y: target
@@ -5129,6 +5180,33 @@ final class ChatRootViewController: UIViewController,
         highlightPreviewForItemAt indexPath: IndexPath
     ) -> UITargetedPreview? {
         targetedContextPreview(for: indexPath)
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView,
+        willDisplay cell: UICollectionViewCell,
+        forItemAt indexPath: IndexPath
+    ) {
+        let idx = rowIndex(for: indexPath)
+        guard rows.indices.contains(idx) else { return }
+        let key = rows[idx].key
+        guard let delay = pendingEntranceDelaysByKey.removeValue(forKey: key) else {
+            return
+        }
+        cell.contentView.layer.removeAllAnimations()
+        cell.contentView.alpha = 0
+        cell.contentView.transform = CGAffineTransform(translationX: 0, y: 12)
+            .scaledBy(x: 0.985, y: 0.985)
+        UIView.animate(
+            withDuration: 0.28,
+            delay: delay,
+            usingSpringWithDamping: 0.86,
+            initialSpringVelocity: 0.4,
+            options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
+        ) {
+            cell.contentView.alpha = 1
+            cell.contentView.transform = .identity
+        }
     }
 
     func collectionView(
