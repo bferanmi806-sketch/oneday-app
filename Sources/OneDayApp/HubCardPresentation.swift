@@ -78,7 +78,7 @@ struct HubCardHost<Content: View>: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let scale = currentScale
+            let scale = currentScale(screenHeight: size.height)
             card(size: size, scale: scale)
                 .background {
                     HubCardHierarchyAnchor(box: hierarchyAnchor)
@@ -107,10 +107,16 @@ struct HubCardHost<Content: View>: View {
 
     // MARK: - 变换口径（当前帧）
 
-    private var currentScale: CGFloat {
+    private func currentScale(screenHeight: CGFloat) -> CGFloat {
         if closing { return Self.flyOutScale }
-        let dragScale = HubCardTransition.scale(
-            forDeltaX: dragTranslation.width)
+        let dragScale: CGFloat
+        if direction == .vertical {
+            let dy = max(0, dragTranslation.height)
+            dragScale = max(0.86, 1 - (dy / max(1, screenHeight)) * 0.2)
+        } else {
+            dragScale = HubCardTransition.scale(
+                forDeltaX: dragTranslation.width)
+        }
         let entryScale = entered ? 1 : 0.75
         return entryScale * dragScale
     }
@@ -125,6 +131,10 @@ struct HubCardHost<Content: View>: View {
     private var currentCornerRadius: CGFloat {
         if closing || !entered {
             return HubCardTransition.maxCornerRadius
+        }
+        if direction == .vertical {
+            let dy = max(0, dragTranslation.height)
+            return min(HubCardTransition.maxCornerRadius, dy * 0.25)
         }
         return HubCardTransition.cornerRadius(
             forDeltaX: dragTranslation.width)
@@ -162,8 +172,8 @@ struct HubCardHost<Content: View>: View {
         }
         .scaleEffect(scale)
         .offset(x: currentOffset.width, y: currentOffset.height)
-        .scrollDisabled(direction == .horizontal || closing)
-        .simultaneousGesture(dragGesture(screenWidth: size.width))
+        .scrollDisabled(direction == .horizontal || (direction == .vertical && dragTranslation.height > 0) || closing)
+        .simultaneousGesture(dragGesture(screenWidth: size.width, screenHeight: size.height))
         .accessibilityIdentifier("hub.card")
     }
 
@@ -171,7 +181,7 @@ struct HubCardHost<Content: View>: View {
 
     /// 坐标空间取 .global：卡片本体随拖平移，.local
     /// 会令 translation 随卡片位置漂移成反馈环
-    private func dragGesture(screenWidth: CGFloat) -> some Gesture {
+    private func dragGesture(screenWidth: CGFloat, screenHeight: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in
                 guard !closing else { return }
@@ -198,6 +208,16 @@ struct HubCardHost<Content: View>: View {
                         .underlayStrength(forScale:
                             HubCardTransition.scale(
                                 forDeltaX: value.translation.width))
+                } else if direction == .vertical,
+                          value.startLocation.y <= 150,
+                          value.translation.height > 0 {
+                    let dy = value.translation.height
+                    dragTranslation = CGSize(
+                        width: value.translation.width * 0.25,
+                        height: dy
+                    )
+                    let verticalScale = max(0.86, 1 - (dy / max(1, screenHeight)) * 0.2)
+                    progress.strength = HubCardTransition.underlayStrength(forScale: verticalScale)
                 }
             }
             .onEnded { value in
@@ -212,6 +232,17 @@ struct HubCardHost<Content: View>: View {
                         beginClose(
                             fromDrag: true,
                             screenWidth: screenWidth)
+                    } else {
+                        withAnimation(Self.cancelSpring) {
+                            dragTranslation = .zero
+                            direction = .undecided
+                            progress.strength = 0
+                        }
+                    }
+                } else if direction == .vertical,
+                          value.startLocation.y <= 150 {
+                    if value.predictedEndTranslation.height >= 160 || value.translation.height >= 110 {
+                        beginCloseVertical(screenHeight: screenHeight)
                     } else {
                         withAnimation(Self.cancelSpring) {
                             dragTranslation = .zero
@@ -255,6 +286,24 @@ struct HubCardHost<Content: View>: View {
             // 灰底根治：飞出段底层进度随卡同弹簧升满
             // （飞出终点缩放口径）；completion 落真关
             // 闭时由 ChatView 同事务归零、本体同帧复原
+            progress.strength = HubCardTransition
+                .underlayStrength(forScale: Self.flyOutScale)
+        } completion: {
+            onDismissed()
+        }
+    }
+
+    private func beginCloseVertical(screenHeight: CGFloat) {
+        guard !closing else { return }
+        closeTranslation = CGSize(
+            width: dragTranslation.width * 1.2,
+            height: screenHeight * 1.05
+        )
+        withAnimation(
+            Self.flyOutSpring,
+            completionCriteria: .logicallyComplete
+        ) {
+            closing = true
             progress.strength = HubCardTransition
                 .underlayStrength(forScale: Self.flyOutScale)
         } completion: {

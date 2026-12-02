@@ -1309,6 +1309,26 @@ final class ChatRootViewController: UIViewController,
     private var pendingEntranceDelaysByKey: [String: TimeInterval] = [:]
     /// 可中断的滚底接力动画器，连续气泡到达时从当前位置平滑衔接
     private var bottomScrollAnimator: UIViewPropertyAnimator?
+    /// 顶部渐进系统磨砂层（越往上越模糊、往下无缝消融；仅内容滚入顶区时淡入，避免静止白雾）
+    private let topProgressiveBlurView: UIVisualEffectView = {
+        let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        view.isUserInteractionEnabled = false
+        view.alpha = 0
+        return view
+    }()
+    private let topProgressiveBlurMask: CAGradientLayer = {
+        let layer = CAGradientLayer()
+        layer.colors = [
+            UIColor.black.cgColor,
+            UIColor.black.withAlphaComponent(0.82).cgColor,
+            UIColor.black.withAlphaComponent(0.28).cgColor,
+            UIColor.clear.cgColor,
+        ]
+        layer.locations = [0.0, 0.58, 0.85, 1.0]
+        layer.startPoint = CGPoint(x: 0.5, y: 0.0)
+        layer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        return layer
+    }()
 
     /// 喂入记账：顶 inset 喂入值／单点边距（§263
     /// 口径与 gen3 同源）。底侧自 R2 起无喂入——
@@ -1985,6 +2005,8 @@ final class ChatRootViewController: UIViewController,
         collectionView.topEdgeEffect.isHidden = true
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
+        topProgressiveBlurView.layer.mask = topProgressiveBlurMask
+        view.addSubview(topProgressiveBlurView)
         // §302：位置引导线入本视图（top 常量待
         // syncBottomConstant 按当前输入填，初始 0
         // ＝未解析前舱贴顶、无害瞬态，锚解析在入
@@ -2848,6 +2870,7 @@ final class ChatRootViewController: UIViewController,
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        updateTopProgressiveBlurGeometry()
         // §302：本拍先做位置常量同步——窗口未解
         // 析（入窗前）或回落态（标签栏随呈现时序
         // 迟到）在此补解析、找到即退出回落；常量
@@ -4664,9 +4687,31 @@ final class ChatRootViewController: UIViewController,
 
     // MARK: 滚动回调（只记账不施工，§259）
 
+    private func updateTopProgressiveBlurGeometry() {
+        let blurHeight = max(view.safeAreaInsets.top + 68, fedTopInset + 18)
+        let targetFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: blurHeight)
+        if topProgressiveBlurView.frame != targetFrame {
+            topProgressiveBlurView.frame = targetFrame
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            topProgressiveBlurMask.frame = topProgressiveBlurView.bounds
+            CATransaction.commit()
+        }
+        updateTopProgressiveBlurAlpha()
+    }
+
+    private func updateTopProgressiveBlurAlpha() {
+        let scrolledUnder = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+        let targetAlpha = min(1, max(0, scrolledUnder / 20))
+        if abs(topProgressiveBlurView.alpha - targetAlpha) > 0.01 {
+            topProgressiveBlurView.alpha = targetAlpha
+        }
+    }
+
     func scrollViewDidScroll(
         _ scrollView: UIScrollView
     ) {
+        updateTopProgressiveBlurAlpha()
         scheduleSettle()
         refreshVisibleWindow()
     }

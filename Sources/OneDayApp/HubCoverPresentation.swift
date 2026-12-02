@@ -35,8 +35,9 @@ struct HubCoverModifier: ViewModifier {
     @Binding var isPresented: Bool
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(isPresented: $isPresented) {
+        content.sheet(isPresented: $isPresented) {
             AgentHubView()
+                .presentationDragIndicator(.visible)
         }
     }
 }
