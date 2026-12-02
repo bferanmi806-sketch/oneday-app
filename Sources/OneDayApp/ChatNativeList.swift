@@ -1969,6 +1969,10 @@ final class ChatRootViewController: UIViewController,
         // 在同一透明列表上久已无此症（布局对账见本
         // 单交卷）
         collectionView.topEdgeEffect.style = .soft
+        // 对比版（2026-12-02 用户点选）：状态栏带关、只留
+        // §213 顶簇带——顶缘效果本体隐藏，顶簇 interaction
+        // 引效果渲染不受此开关影响（恢复只需删本行）
+        collectionView.topEdgeEffect.isHidden = true
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
         // §302：位置引导线入本视图（top 常量待
