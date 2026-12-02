@@ -80,13 +80,56 @@ final class FileThumbnailStore {
     /// 文件下载、变体走桥 rendition 端点（Bearer 经
     /// BridgeCredential 统一读，宽度固定 360 档）——FileThumbnailView／
     /// 文件卡／影音预取三处同源，不各拼一份
+    ///
+    /// 失败收敛（2026-12-02 卡顿卡死批）：本工厂是文
+    /// 件面自动取数的单点，出厂的 loader 先问
+    /// RemoteFetchFailureLedger（键 filedata:<path>）
+    /// ——退避窗内直接回 nil 不发请求；404 在此精确
+    /// 分型记长退避、其余失败记短退避，成功销账。
+    /// 旧口径失败不落账：服务端文件已删时缩略面每
+    /// 次重建都重打一趟下载、永不收敛
     static func originalLoader(
         appState: AppState, path: String
     ) -> () async -> Data? {
         {
-            try? await appState.performAdmin { client, config in
-                try await client.fileData(
-                    config: config, path: path)
+            let ledger = RemoteFetchFailureLedger.shared
+            let key = "filedata:\(path)"
+            guard ledger.shouldFetch(
+                key: key, now: Date().timeIntervalSince1970
+            ) else { return nil }
+            do {
+                let data = try await appState.performAdmin {
+                    client, config in
+                    try await client.fileData(
+                        config: config, path: path)
+                }
+                ledger.recordSuccess(key: key)
+                return data
+            } catch let error as HermesError {
+                // 会话类失败不是文件的错，不记账（重
+                // 登录后不该被退避窗继续挡住取图）
+                if error.isHTTPUnauthorized {
+                    return nil
+                }
+                if case .sessionExpired = error {
+                    return nil
+                }
+                let notFound: Bool
+                if case .unexpectedStatus(_, let status)
+                    = error {
+                    notFound = status == 404
+                } else {
+                    notFound = false
+                }
+                ledger.recordFailure(
+                    key: key, notFound: notFound,
+                    now: Date().timeIntervalSince1970)
+                return nil
+            } catch {
+                ledger.recordFailure(
+                    key: key, notFound: false,
+                    now: Date().timeIntervalSince1970)
+                return nil
             }
         }
     }

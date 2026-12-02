@@ -663,7 +663,7 @@ struct ServerRemoteImage: View {
         .task(id: path) { await load() }
     }
 
-    private func load() async {
+    private func load(force: Bool = false) async {
         // §144：管线内存命中即出图（同一路径只取一次的
         // 旧缓存语义由管线同键合并＋三级缓存接替）
         if let hit = RemoteImagePipeline.shared.memoryImage(
@@ -674,7 +674,7 @@ struct ServerRemoteImage: View {
         guard image == nil, !failed else { return }
         let loaded = await RemoteImagePipeline.shared.image(
             path: path, mtime: 0, tier: .thumb,
-            config: appState.config
+            config: appState.config, force: force
         ) {
             try? await appState.performAdmin { client, config in
                 try await client.fileData(
@@ -690,10 +690,13 @@ struct ServerRemoteImage: View {
 
     /// 失败重试（基础止血包 P8）：清失败标记重走
     /// load()——管线三级缓存原样复用（命中即出图、
-    /// 未命中重新取回），不在此处另开取图路
+    /// 未命中重新取回），不在此处另开取图路。
+    /// 2026-12-02 卡顿卡死批：用户点按是显式重试，
+    /// 走 force 绕过管线失败退避账（自动重建/出现
+    /// 的重取才受退避约束）
     private func retryLoad() async {
         failed = false
-        await load()
+        await load(force: true)
     }
 }
 

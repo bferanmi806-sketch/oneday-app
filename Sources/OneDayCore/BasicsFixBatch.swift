@@ -95,6 +95,11 @@ public struct StagedSendAttachment: Codable, Equatable, Sendable {
 public enum StagedSendAttachmentStoreError: Error, Equatable, Sendable {
     case missingFile(String)
     case byteCountMismatch(String)
+    /// 在飞 stage 超过等待上限仍未落定（2026-12-02
+    /// 卡死批）：等待方超时放行、本次按「暂存还没
+    /// 好」收尾，磁盘上的在飞写盘不被打断，后续读
+    /// 写/下次启动对账照常能读到落定结果
+    case stageStillInFlight
 }
 
 /// 待发附件持久暂存：每个 ChatEntry 一个目录，文件
@@ -115,9 +120,21 @@ public final class StagedSendAttachmentStore: @unchecked Sendable {
     private let stageFlightCondition = NSCondition()
     private var stageFlightCounts: [UUID: Int] = [:]
 
-    public init(rootURL: URL, fileManager: FileManager = .default) {
+    /// 等在飞 stage 落定的上限秒数（2026-12-02 卡
+    /// 死批）：旧口径无超时（见 waitForStageFlight
+    /// 注）。2 秒远低于系统终止看门狗的 5 秒预算，
+    /// 又远高于本机文件写盘的正常耗时（百 MB 级
+    /// 附件落盘也在亚秒级），正常路径行为不变
+    public let stageFlightWaitLimit: TimeInterval
+
+    public init(
+        rootURL: URL,
+        fileManager: FileManager = .default,
+        stageFlightWaitLimit: TimeInterval = 2.0
+    ) {
         self.rootURL = rootURL
         self.fileManager = fileManager
+        self.stageFlightWaitLimit = stageFlightWaitLimit
     }
 
     public static func defaultStore(
@@ -243,13 +260,16 @@ public final class StagedSendAttachmentStore: @unchecked Sendable {
         return (stageFlightCounts[entryID] ?? 0) > 0
     }
 
-    private func beginStageFlight(_ entryID: UUID) {
+    /// 在飞登记的进/出（internal：钉测要能模拟
+    /// 「写者永不落定」的卡死形态，生产调用点仍
+    /// 只在 stageAsync/stageDetached 内）
+    func beginStageFlight(_ entryID: UUID) {
         stageFlightCondition.lock()
         stageFlightCounts[entryID, default: 0] += 1
         stageFlightCondition.unlock()
     }
 
-    private func endStageFlight(_ entryID: UUID) {
+    func endStageFlight(_ entryID: UUID) {
         stageFlightCondition.lock()
         let remaining = (stageFlightCounts[entryID] ?? 1) - 1
         if remaining > 0 {
@@ -262,13 +282,40 @@ public final class StagedSendAttachmentStore: @unchecked Sendable {
     }
 
     /// 读/移/删条目目录前等在飞 stage 落定（无人在飞时
-    /// 立即返回）；只等同条目，不挡其他条目的读写
-    private func waitForStageFlight(_ entryID: UUID) {
+    /// 立即返回）；只等同条目，不挡其他条目的读写。
+    ///
+    /// 2026-12-02 卡死批改带截止等待：旧口径
+    /// `NSCondition.wait()` 无超时——写者在后台任务
+    /// 里跑，若进程在写盘途中被系统挂起（退后台冻
+    /// 结）、或写者迟迟不落定，等待方跟着无限期停
+    /// 驻。本等待可达主线程（重发取数 loadPaylo-
+    /// ads、点取消 remove、未发送编辑的暂存清理都
+    /// 是 UI 动作直调），主线程一旦停在 pthread 条
+    /// 件等待上，应用 CPU 归零、既完不成手头动作、
+    /// 也跑不了退出收尾——与 process-exit 看门狗
+    /// 「Failed to terminate gracefully after
+    /// 5.0s」四条崩溃记录的栈形逐项吻合（故障线程
+    /// 顶 libsystem_kernel→libsystem_pthread、应
+    /// 用 CPU 0%）。改法按「必须等的设短超时、超
+    /// 时放行」：等满 stageFlightWaitLimit 仍未落
+    /// 定即返回 false，各调用点按自家语义收尾
+    /// （读/移抛 stageStillInFlight、删跳过本趟由
+    /// prune 补账）；在飞写盘不被打断，落定后结
+    /// 果照常可读，不丢任何已定版落盘语义。
+    @discardableResult
+    func waitForStageFlight(_ entryID: UUID) -> Bool {
         stageFlightCondition.lock()
+        let deadline = Date().addingTimeInterval(
+            stageFlightWaitLimit
+        )
         while (stageFlightCounts[entryID] ?? 0) > 0 {
-            stageFlightCondition.wait()
+            if !stageFlightCondition.wait(until: deadline) {
+                break
+            }
         }
+        let settled = (stageFlightCounts[entryID] ?? 0) == 0
         stageFlightCondition.unlock()
+        return settled
     }
 
     public func manifest(
@@ -289,7 +336,14 @@ public final class StagedSendAttachmentStore: @unchecked Sendable {
     public func loadPayloads(
         entryID: UUID
     ) throws -> [StagedSendPayload] {
-        waitForStageFlight(entryID)
+        // 超时放行（2026-12-02 卡死批）：抛
+        // stageStillInFlight、本次按无暂存收尾
+        // （调用方 try? 口径不变）；绝不许拿半写
+        // 目录读出残缺载荷，也绝不许无限期等下去
+        guard waitForStageFlight(entryID) else {
+            throw StagedSendAttachmentStoreError
+                .stageStillInFlight
+        }
         let records = try manifest(entryID: entryID)
         let directory = entryDirectory(entryID)
         return try records.map { record in
@@ -317,7 +371,13 @@ public final class StagedSendAttachmentStore: @unchecked Sendable {
         from sourceID: UUID, to destinationID: UUID
     ) throws {
         guard sourceID != destinationID else { return }
-        waitForStageFlight(sourceID)
+        // 超时放行（2026-12-02 卡死批）：不许在写
+        // 者半途搬目录（会把原子换入撕成两半），
+        // 抛 stageStillInFlight 让调用方下次再移
+        guard waitForStageFlight(sourceID) else {
+            throw StagedSendAttachmentStoreError
+                .stageStillInFlight
+        }
         let source = entryDirectory(sourceID)
         guard fileManager.fileExists(atPath: source.path) else {
             return
@@ -333,7 +393,12 @@ public final class StagedSendAttachmentStore: @unchecked Sendable {
     }
 
     public func remove(entryID: UUID) throws {
-        waitForStageFlight(entryID)
+        // 超时放行（2026-12-02 卡死批）：删除是清
+        // 理动作，写者未落定时本趟跳过——落定后写
+        // 出的目录由 prune(keeping:) 按有效条目集
+        // 补扫（ChatView 出现时已在跑），不在此与
+        // 写者抢目录、更不许无限期等下去
+        guard waitForStageFlight(entryID) else { return }
         let directory = entryDirectory(entryID)
         if fileManager.fileExists(atPath: directory.path) {
             try fileManager.removeItem(at: directory)
