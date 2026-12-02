@@ -67,7 +67,9 @@ import UIKit
 /// 器、后代玻璃即效果形状，WWDC25-284 原式）；
 /// 状态栏带由列表自身的顶缘 .soft 效果覆盖（消
 /// 融臂实证成立）。胶囊玻璃本体（§179 定式）一字
-/// 不动；栏位落位/记账口径零改动。
+/// 不动；栏位落位/记账口径零改动。（注册元素本
+/// 体自 2026-12-02 §340 起改带面注册容器，见
+/// §340 节；本节记的是机制来源、非现行落点。）
 ///
 /// ## §327 顶簇不透明背板（2026-11-17 入席，
 /// 2026-11-22 退役，用户 0.50.78 真机反馈亲裁）
@@ -88,32 +90,75 @@ import UIKit
 /// 带面回到 §213 系统边缘效果单机制（下节）。
 ///
 /// ## 带面构造（2026-11-22 定版，取代 §327）
-/// 顶簇带面不垫任何自家层：控制器子视图只剩
-/// 顶簇宿主本体，带下透明——静止时控件自身玻
-/// 璃（§179 定式）直浮页面底；内容滚过带下时
-/// 由 §213 注册的系统滚动边缘效果在栏下沿生
-/// 成模糊渐变（interaction 挂顶簇宿主、样式由
-/// 列表顶缘 edge effect 承），§327 的透字问
-/// 题自此归系统机制覆盖（iOS 26 通行形态），
-/// 不再自绘不透明板。原入席闸门的等价物是结
-/// 构本身：带内无板即无裸板——内容链缺席帧
-/// 里带内只有透明宿主，白块无从产生。首个实
-/// 测高闩 hasBarContentMeasure 降为纯取证信
-/// 号（内容链齐备度留痕，见 viewDidAppear），
-/// 不再驱动任何可见层显隐。
+/// 顶簇带面不垫任何自家层：带下透明——静止时
+/// 控件自身玻璃（§179 定式）直浮页面底；内容
+/// 滚过带下时由 §213 注册的系统滚动边缘效果
+/// 在栏下沿生成模糊渐变（样式由列表顶缘 edge
+/// effect 承），§327 的透字问题自此归系统机
+/// 制覆盖（iOS 26 通行形态），不再自绘不透明
+/// 板。原入席闸门的等价物是结构本身：带内无
+/// 板即无裸板——内容链缺席帧里带内只有透明宿
+/// 主，白块无从产生。首个实测高闩 hasBarCont-
+/// entMeasure 降为纯取证信号（内容链齐备度留
+/// 痕，见 viewDidAppear），不再驱动任何可见
+/// 层显隐。（注册元素落点 2026-12-02 §340 改
+/// 带面注册容器——透明无绘、不成可见层，与本
+/// 节「不垫自家层」不冲突，见 §340 节。）
+///
+/// ## §340 带面注册几何与视觉高解耦（2026-12-02，
+/// 用户真机点名「顶部朦胧太靠下」）
+/// 量化（默认字号、本机安全区实测 62）：整簇视
+/// 觉高＝主栏本行 topBand 静息 106（头像 67＋名
+/// 胶囊 27−重叠 4＋纵垫 16）／在飞 118（身份胶
+/// 囊活动行 +12）；查找栏开再 +52（行 46＋簇内
+/// 间距 6）＝158／170。iOS 标准顶区＝安全区 59
+/// （灵动岛机型）＋导航栏内容 44＝103；本机带
+/// 面下沿（窗口系）现状＝62＋整簇＝168／180／
+/// 220／232，静息比标准低 65——差额逐项：安全
+/// 区机型差 +3、头像 67 超标准行 44 为 +23、名
+/// 胶囊竖叠头像下 +23、顶带纵垫 +16，即超出主
+/// 要来自 §434／§449 定版的大头像 hero 视觉本
+/// 身，不是朦胧多画；但「有时更靠下」是真断
+/// 点：整簇实高一个数三用——宿主定高（视觉）、
+/// §321 列表顶留位（记账）、边缘效果注册元素
+/// 帧（带面）被混成同一条，活动行/查找栏一长
+/// 高，带面随之被撑低 +12／+52。
+/// 修法（只改注册几何，视觉与记账零改动）：顶
+/// 缘 interaction 改挂专用带面注册容器（Edge-
+/// BandContainerView，与底缘舱带同 species：
+/// 透明容器＋全幅透明后代给形状质量、不接命
+/// 中——不是 §213 当年试过的裸空子视图），其帧
+/// 顶与顶簇同锚（topGuide）、高只认「主栏基线
+/// 高」＝ChatView 对 topBand 本行的实测经控制
+/// 器取小收敛（同一字号环境内只降不升：活动行
+/// 的 +12 是瞬时长高、不许撑带；字号类别变更
+/// 时重立基线）。带面下沿自此恒为安全区＋主栏
+/// 基线（本机 168），四态不变。注册高度不取标
+/// 准行 44 的论证：渐变须收尾在真实视觉边界
+/// （名胶囊下沿）——44 会让渐变悬停在头像中段、
+/// 两侧空地无任何边界承接，反成新病；hero 超
+/// 标准的部分是用户定版视觉、另案议处不在本
+/// 单。系统 .soft 渐变曲线/带外外延无公开常
+/// 数：可定口径只有带面由注册元素帧决定（WW-
+/// DC25-284＋本仓底缘同式实证）、渐变在带内
+/// 由强渐弱至带下沿收尾。
 ///
 /// ## 树内契约（2026-11-20 立，2026-11-22 随
-/// 带面构造改版，纲要原则 3/4、D3-1/D3-2）
+/// 带面构造改版，2026-12-02 §340 随注册容器
+/// 入席改版，纲要原则 3/4、D3-1/D3-2）
 /// 把装配不变量钉在控制器本体上：①控制器子
-/// 视图恒只含顶簇宿主一层——带内不许再垫任何
-/// 自绘层（背板/材质片/色片同禁），「内容缺席
-/// 时无裸块」是结构保证而非运行时巧合；②宿
+/// 视图恒恰两层——带面注册容器（下）＋顶簇宿
+/// 主（上）：注册容器透明无绘、不接命中，只作
+/// 效果注册元素，不成可见层；带内仍不许垫任
+/// 何自绘层（背板/材质片/色片同禁），「内容缺
+/// 席时无裸块」是结构保证而非运行时巧合；②宿
 /// 主 safeAreaRegions 恒空（托管树不许按安全
 /// 区派生内边距）。契约自检＝assemblyContract-
 /// Violations()：装配完成（viewDidLoad）与首
 /// 个实测高两拍各断言一次，测试侧同口直读。
 /// 常数回写（实高/底缘）是记账通道、只喂列表
-/// 留位、不驱动任何可见层显隐。
+/// 留位、不驱动任何可见层显隐；带面基线高是
+/// 注册通道、只喂注册容器定高、不喂留位。
 struct TopBarGuideHost<Content: View>: UIViewControllerRepresentable {
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
@@ -131,6 +176,11 @@ struct TopBarGuideHost<Content: View>: UIViewControllerRepresentable {
     /// 本绑定的调用点（存量测试装配）默认 .constant
     /// 占位、行为不变
     @Binding var barBottom: CGFloat
+    /// §340：主栏基线高（ChatView 对 topBand 本行
+    /// 的实测值，下行单向喂入；0＝未量得，控制器
+    /// 回落整簇实高）——只定带面注册容器的高，与
+    /// barHeight（整簇视觉高/留位记账）分账
+    var bandHeight: CGFloat = 0
     /// 顶簇本体（ChatView 的 headerBar＋进展胶囊）：
     /// 在 init 里由构建闭包求值成视图值——求值发生
     /// 在 ChatView 的 body 构建期，内部状态读数由
@@ -145,11 +195,13 @@ struct TopBarGuideHost<Content: View>: UIViewControllerRepresentable {
     init(
         barHeight: Binding<CGFloat>,
         barBottom: Binding<CGFloat> = .constant(0),
+        bandHeight: CGFloat = 0,
         scrollHandle: ChatListScrollViewHandle,
         @ViewBuilder content: () -> Content
     ) {
         self._barHeight = barHeight
         self._barBottom = barBottom
+        self.bandHeight = bandHeight
         self.scrollHandle = scrollHandle
         self.content = content()
     }
@@ -214,6 +266,9 @@ struct TopBarGuideHost<Content: View>: UIViewControllerRepresentable {
         let modelContext = modelContext
         let locale = locale
         controller.edgeScrollHandle = scrollHandle
+        // §340：主栏基线高下行喂入（每次 apply 都
+        // 喂、控制器侧收敛幂等；0＝未量得不喂）
+        controller.updateBandContentHeight(bandHeight)
         controller.topBarRoot = AnyView(
             content
                 // 顶簇高只认内容自身：fixedSize 断外
@@ -358,12 +413,26 @@ final class TopBarGuideHostController: UIViewController {
     private var barHeightConstraint: NSLayoutConstraint!
     private var barContentHeight: CGFloat = 60
     private var lastReportedHeight: CGFloat = -1
-    /// §213 顶缘边缘效果注册：interaction 在 view-
-    /// DidLoad 挂上顶簇宿主视图（edge=.top）；其
-    /// scrollView 由 refreshEdgeBinding 按句柄现值
-    /// 对齐（指针比对、未变即无操作）
-    private let edgeInteraction =
-        UIScrollEdgeElementContainerInteraction()
+    /// §340 带面注册容器（顶缘边缘效果的注册元
+    /// 素）：与底缘舱带 EdgeBandContainerView 同
+    /// species——透明、不接命中、全幅透明后代给
+    /// 形状质量；帧顶与顶簇同锚（topGuide）、高
+    /// 只认主栏基线高（bandContentHeight），与顶
+    /// 簇视觉高解耦。§213 当年「interaction 须挂
+    /// 含真实玻璃的宿主本体、挂空子视图不生成朦
+    /// 胧」的教训针对裸空子视图（无形状质量）；
+    /// 本容器带全幅后代、与已在产的底缘同式，属
+    /// 同一已证形态（真机像素终验仍归用户验收）
+    private let bandContainer =
+        EdgeBandContainerView(edge: .top)
+    private var bandHeightConstraint: NSLayoutConstraint!
+    /// 主栏基线高（updateBandContentHeight 收敛
+    /// 后的带面注册高；0＝未量得，带面回落整簇
+    /// 实高＝§340 前行为、无悬空帧）
+    private var bandContentHeight: CGFloat = 0
+    /// 字号类别变更待重立基线闩（traitCollection-
+    /// DidChange 立、下一笔带面量测消费）
+    private var bandRebaselinePending = false
     private weak var boundEdgeScrollView: UIScrollView?
     /// §213：列表滚动视图句柄（桥注入；赋值即尝试
     /// 对齐绑定，列表本体未登记时留待离散事件/布局
@@ -377,39 +446,107 @@ final class TopBarGuideHostController: UIViewController {
               boundEdgeScrollView !== scrollView
         else { return }
         boundEdgeScrollView = scrollView
-        edgeInteraction.scrollView = scrollView
+        bandContainer.bind(scrollView: scrollView)
     }
 
     /// 自述/测试定位口：顶簇宿主视图本体（pocket
     /// 的 UIKit 落点，§195 起 ScrollPocket 落点退役）
     var traceBarView: UIView { barHost.view }
 
+    /// §340 自述/测试定位口：带面注册容器本体
+    var traceBandContainer: EdgeBandContainerView {
+        bandContainer
+    }
+
     /// §213 自述/测试定位口：顶缘注册的 interaction
+    ///（§340 起本体在带面注册容器上）
     var traceEdgeInteraction:
         UIScrollEdgeElementContainerInteraction {
-        edgeInteraction
+        bandContainer.traceInteraction
+    }
+
+    /// 带面注册高现行值：基线已量得认基线、未量
+    /// 得回落整簇实高（§340 前行为）
+    private var effectiveBandHeight: CGFloat {
+        bandContentHeight > 0
+            ? bandContentHeight
+            : barContentHeight
+    }
+
+    /// §340 主栏基线高喂入点（ChatView 对 topBand
+    /// 本行的实测经桥 apply 下行）：同一字号环境
+    /// 内只降不升——身份胶囊活动行带来的 +12 是
+    /// 瞬时长高，喂进来也不许撑带；更小的量测即
+    /// 新基线（静息形终会到）。字号类别变更后由
+    /// bandRebaselinePending 放行一笔重立基线，
+    /// 防基线被旧字号的小值钉死
+    func updateBandContentHeight(_ height: CGFloat) {
+        guard height > 0 else { return }
+        if bandRebaselinePending {
+            bandRebaselinePending = false
+            bandContentHeight = height
+        } else if bandContentHeight <= 0
+            || height < bandContentHeight - 0.5 {
+            bandContentHeight = height
+        } else {
+            return
+        }
+        if isViewLoaded {
+            bandHeightConstraint?.constant =
+                bandContentHeight
+            view.setNeedsLayout()
+        }
+    }
+
+    override func traitCollectionDidChange(
+        _ previousTraitCollection: UITraitCollection?
+    ) {
+        super.traitCollectionDidChange(
+            previousTraitCollection
+        )
+        // §340：字号类别变更＝基线环境变更，下一
+        // 笔带面量测重立基线（见 updateBandCont-
+        // entHeight）；类别未变/尚无基线时无操作
+        guard let previousTraitCollection,
+              previousTraitCollection
+                .preferredContentSizeCategory
+                != traitCollection
+                    .preferredContentSizeCategory,
+              bandContentHeight > 0
+        else { return }
+        bandRebaselinePending = true
     }
 
     /// 装配契约自检（树内契约，见文件头）：返回
     /// 违例清单，空＝契约成立。检查两条：控制器
-    /// 子视图恒只含顶簇宿主一层（带内无任何自绘
-    /// 垫层——2026-11-22 带面构造的结构保证）、
-    /// 宿主 safeAreaRegions 为空。视图未加载时
-    /// 只回「未装配」一条（契约的适用面是装配完
-    /// 成后）
+    /// 子视图恒恰两层——带面注册容器（下）＋顶
+    /// 簇宿主（上），注册容器透明且不接命中（只
+    /// 作效果注册元素、不成可见层；带内无任何
+    /// 自绘垫层——2026-11-22 带面构造的结构保
+    /// 证，§340 注册容器入席后同守）、宿主 saf-
+    /// eAreaRegions 为空。视图未加载时只回「未
+    /// 装配」一条（契约的适用面是装配完成后）
     func assemblyContractViolations() -> [String] {
         guard isViewLoaded else { return ["控制器视图未加载"] }
         var violations: [String] = []
         let subviews = view.subviews
-        guard subviews.count == 1,
-              subviews.first === barHost.view
+        guard subviews.count == 2,
+              subviews.first === bandContainer,
+              subviews.last === barHost.view
         else {
             violations.append(
-                "控制器子视图应只含顶簇宿主一层，实见 "
-                    + "\(subviews.count) 层"
+                "控制器子视图应恰为带面注册容器＋顶簇"
+                    + "宿主两层，实见 \(subviews.count) 层"
                     + "（带内不许垫任何自绘层）"
             )
             return violations
+        }
+        if bandContainer.backgroundColor != .clear
+            || bandContainer.isUserInteractionEnabled {
+            violations.append(
+                "带面注册容器须透明且不接命中"
+                    + "（只作效果注册元素、不成可见层）"
+            )
         }
         if !barHost.safeAreaRegions.isEmpty {
             violations.append("顶簇宿主 safeAreaRegions 非空")
@@ -456,6 +593,12 @@ final class TopBarGuideHostController: UIViewController {
         barContentHeight = height
         if isViewLoaded {
             barHeightConstraint?.constant = height
+            // §340：带面基线未量得前，注册容器高随
+            // 整簇实高回落跟进（§340 前行为）；基
+            // 线一到，带面与整簇分账、不再随动
+            if bandContentHeight <= 0 {
+                bandHeightConstraint?.constant = height
+            }
             view.setNeedsLayout()
         }
         reportBarHeight()
@@ -477,9 +620,15 @@ final class TopBarGuideHostController: UIViewController {
         // 宿主再按任何安全区给它派生一份内边距
         barHost.safeAreaRegions = []
         // 带面构造（2026-11-22 定版）：带内不垫任
-        // 何自家层——顶簇宿主是控制器唯一子视图，
-        // 带下透明、朦胧归 §213 系统边缘效果（见
-        // 文件头带面构造节）
+        // 何自家可见层，带下透明、朦胧归 §213 系
+        // 统边缘效果（见文件头带面构造节）。§340
+        // 起带内装配两层：带面注册容器（下，只作
+        // 效果注册元素、无绘不接命中）＋顶簇宿主
+        //（上，唯一可见层）
+        bandContainer
+            .translatesAutoresizingMaskIntoConstraints =
+            false
+        view.addSubview(bandContainer)
         addChild(barHost)
         barHost.view.backgroundColor = .clear
         barHost.view.translatesAutoresizingMaskIntoConstraints =
@@ -490,27 +639,39 @@ final class TopBarGuideHostController: UIViewController {
         // 场现算，不再经布局拍缓存）
         (view as? TopBarPassthroughView)?.barView =
             barHost.view
-        // §213：顶缘效果必须直接挂到含真实玻璃子视图的 barHost.view 本体，
-        // 挂空子视图会导致 iOS 26 UIScrollEdgeElementContainerInteraction 不生成朦胧效果
-        edgeInteraction.edge = .top
-        barHost.view.addInteraction(edgeInteraction)
+        // §213→§340：顶缘注册改挂带面注册容器——
+        // 容器帧（顶同锚、高＝主栏基线）即系统生
+        // 成带面的几何，整簇生长不再撑带。容器带
+        // 全幅透明后代给形状质量（与底缘舱带 Edg-
+        // eBandContainerView 同式同 species），不
+        // 是 §213 当年试过的裸空子视图
         refreshEdgeBinding()
         // 顶簇钉位：顶边恒钉自有 topGuide（单约束、
         // 常量由 syncTopConstant 按窗口实测重算）、
         // 左右贴本视图、高由实测常量定——本视图帧
         // 被 SwiftUI 再挪到哪，常量补偿后顶簇的窗
-        // 口落点恒为窗口顶安全区
+        // 口落点恒为窗口顶安全区。带面注册容器同
+        // 锚同宽、高认带面基线（effectiveBandHei-
+        // ght：未量得回落整簇实高）
         view.addLayoutGuide(topGuide)
         topGuideTopConstraint = topGuide.topAnchor
             .constraint(equalTo: view.topAnchor, constant: 0)
         barHeightConstraint = barHost.view.heightAnchor
             .constraint(equalToConstant: barContentHeight)
+        bandHeightConstraint = bandContainer.heightAnchor
+            .constraint(equalToConstant: effectiveBandHeight)
         NSLayoutConstraint.activate([
             barHost.view.leadingAnchor.constraint(
                 equalTo: view.leadingAnchor),
             barHost.view.trailingAnchor.constraint(
                 equalTo: view.trailingAnchor),
             barHost.view.topAnchor.constraint(
+                equalTo: topGuide.topAnchor),
+            bandContainer.leadingAnchor.constraint(
+                equalTo: view.leadingAnchor),
+            bandContainer.trailingAnchor.constraint(
+                equalTo: view.trailingAnchor),
+            bandContainer.topAnchor.constraint(
                 equalTo: topGuide.topAnchor),
             topGuide.leadingAnchor.constraint(
                 equalTo: view.leadingAnchor),
@@ -520,9 +681,10 @@ final class TopBarGuideHostController: UIViewController {
                 equalToConstant: 0),
             topGuideTopConstraint,
             barHeightConstraint,
+            bandHeightConstraint,
         ])
-        // 树内契约：装配完成即自检（带内单层/安全
-        // 区纪律，见文件头契约节）
+        // 树内契约：装配完成即自检（带内两层装配/
+        // 安全区纪律，见文件头契约节）
         assertAssemblyContract()
     }
 

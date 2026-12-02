@@ -619,6 +619,12 @@ struct ChatView: View {
     /// §195：顶簇实高（TopBarGuideHost 回写；种子
     /// 60＝顶栏单行高、进展胶囊出现/消失随实测跟进）
     @State var topBarHeight: CGFloat = 60
+    /// §340：主栏基线高（本页在 topBarCluster 内对
+    /// topBand 本行实测回写；种子 0＝未量得，带面
+    /// 注册几何回落整簇实高）——只喂 TopBarGuide-
+    /// Host 的带面注册容器定高，列表顶留位记账不
+    /// 读本值（仍认 §321 顶簇底缘/§195 相加口径）
+    @State var topBandHeight: CGFloat = 0
     /// §321：顶簇底缘窗口坐标（TopBarGuideHost 以
     /// 活帧 convert 回写；种子 0＝未量得，新面顶
     /// inset 喂入未量得时回落 §195 相加口径、量得
@@ -1613,9 +1619,24 @@ struct ChatView: View {
         TopBarGuideHost(
             barHeight: $topBarHeight,
             barBottom: $topClusterBottomInWindow,
+            bandHeight: topBandHeight,
             scrollHandle: listScrollHandle
         ) {
             topBarCluster
+        }
+    }
+
+    /// §340：主栏基线高回报口（topBarCluster 对
+    /// topBand 本行的量测经此入账）——与顶簇实高
+    /// 回报同一纪律：布局拍内同步写状态会撞「视
+    /// 图更新中改状态」，统一走下一拍、变化 >0.5
+    /// 才写。收敛（只降不升/字号重立基线）在 Top-
+    /// BarGuideHost 控制器侧，本口只管入账
+    func reportTopBandHeight(_ height: CGFloat) {
+        DispatchQueue.main.async {
+            if abs(topBandHeight - height) > 0.5 {
+                topBandHeight = height
+            }
         }
     }
 

@@ -186,7 +186,19 @@ extension ChatView {
     /// 顶簇本体（TopBarGuideHost），列表顶留位据此记账
     var topBarCluster: some View {
         VStack(spacing: OneDayMetrics.rowInnerGap) {
+            // §340：主栏基线高在本行（topBand）单独
+            // 实测、经 ChatView 本体回报口入账——只
+            // 喂带面注册几何，生长行（查找栏）不经
+            // 此口、活动行长高不撑带（收敛在 TopBar-
+            // GuideHost 控制器侧）
             topBand
+                .onGeometryChange(
+                    for: CGFloat.self
+                ) { proxy in
+                    proxy.size.height
+                } action: { _, height in
+                    reportTopBandHeight(height)
+                }
             if findController.isPresented {
                 findBar
             }

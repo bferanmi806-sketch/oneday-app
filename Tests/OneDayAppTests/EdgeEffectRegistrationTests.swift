@@ -5,14 +5,16 @@ import XCTest
 
 /// §213 滚动边缘效果内容驱动注册的宿主级验收（取
 /// 代 §200 的 SystemBackdropTests）：两宿主不再垫
-/// 常驻材质片——顶簇宿主视图上挂顶缘 interaction、
-/// 舱带保留 A2 卡段几何但载体换透明注册容器＋底
-/// 缘 interaction、坞（UITabBar）不被塞任何自家子
-/// 视图；绑定经 ChatListScrollViewHandle 在赋值/
-/// 显形拍对齐列表本体；栏位几何（顶簇落点/舱带高
-/// 链）与 §200 时代逐值不变；深色＋AX 最大字号下
-/// 同断。像素级双态验收（静止不可见/滚动朦胧在）
-/// 由 EdgeEffectProbeTests 承担。
+/// 常驻材质片——顶缘 interaction 挂顶簇的带面注
+/// 册容器（§340 起，帧高只认主栏基线；此前挂顶
+/// 簇宿主视图本体）、舱带保留 A2 卡段几何但载体
+/// 换透明注册容器＋底缘 interaction、坞（UITab-
+/// Bar）不被塞任何自家子视图；绑定经 ChatList-
+/// ScrollViewHandle 在赋值/显形拍对齐列表本体；
+/// 栏位几何（顶簇落点/舱带高链）与 §200 时代逐
+/// 值不变；深色＋AX 最大字号下同断。像素级双态
+/// 验收（静止不可见/滚动朦胧在）由 EdgeEffect-
+/// ProbeTests 承担。
 @MainActor
 final class EdgeEffectRegistrationTests: XCTestCase {
 
@@ -112,15 +114,20 @@ final class EdgeEffectRegistrationTests: XCTestCase {
         let (_, host) = mountTopHost(
             topOffset: 0, barHeight: 72
         )
-        // 结构：宿主层级内只剩顶簇宿主视图一层
-        // （§200 材质片兄弟退役；§327 不透明背板
-        // 已于 2026-11-22 随带面构造改版整件退
-        // 役——带内不垫任何自绘层，朦胧归系统边
-        // 缘效果）；「无材质视图」的 §213 不变量
-        // 不变
-        XCTAssertEqual(host.view.subviews.count, 1)
+        // 结构：宿主层级内恰两层——带面注册容器＋
+        // 顶簇宿主视图（§200 材质片兄弟退役；§327
+        // 不透明背板已于 2026-11-22 随带面构造改
+        // 版整件退役——带内不垫任何自绘层，朦胧归
+        // 系统边缘效果；§340 注册容器透明无绘、不
+        // 成可见层）；「无材质视图」的 §213 不变
+        // 量不变
+        XCTAssertEqual(host.view.subviews.count, 2)
         XCTAssertTrue(
-            host.view.subviews.first === host.traceBarView
+            host.view.subviews.first
+                === host.traceBandContainer
+        )
+        XCTAssertTrue(
+            host.view.subviews.last === host.traceBarView
         )
         XCTAssertTrue(
             findViews(host.view) {
@@ -128,11 +135,12 @@ final class EdgeEffectRegistrationTests: XCTestCase {
             }.isEmpty,
             "顶宿主子树内不应再有任何材质视图"
         )
-        // 注册本体：interaction 挂在顶簇宿主视图上、
-        // edge=.top、未喂句柄时 scrollView 为空
+        // 注册本体：interaction 挂在带面注册容器上
+        //（§340；此前挂顶簇宿主视图本体）、edge=
+        // .top、未喂句柄时 scrollView 为空
         let interaction = host.traceEdgeInteraction
         XCTAssertTrue(
-            host.traceBarView.interactions.contains(
+            host.traceBandContainer.interactions.contains(
                 where: { $0 === interaction }
             )
         )
@@ -249,7 +257,7 @@ final class EdgeEffectRegistrationTests: XCTestCase {
         XCTAssertEqual(barFrame.minY, 62, accuracy: 0.6)
         XCTAssertEqual(host.traceEdgeInteraction.edge, .top)
         XCTAssertTrue(
-            host.traceBarView.interactions.contains(
+            host.traceBandContainer.interactions.contains(
                 where: { $0 === host.traceEdgeInteraction }
             )
         )
