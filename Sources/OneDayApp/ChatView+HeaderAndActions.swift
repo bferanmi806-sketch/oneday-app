@@ -340,6 +340,7 @@ extension ChatView {
             displayName: appState.agentDisplayName,
             avatar: appState.agentAvatarImage,
             characterPresetID: appState.agentCharacterPresetID,
+            avatarRevision: appState.agentProfileStore.revision,
             liveActivityPhrase: activity,
             thinkingStartedAt: thinkingStart,
             onOpenHub: { presentHub() },
