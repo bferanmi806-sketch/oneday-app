@@ -80,7 +80,13 @@ public enum EntryScanMemo {
             + "|\(content.count)|\(contentHash(content))"
             + "|\(contentHash(remoteImagePaths.joined(separator: "\u{1}")))"
         return scansBox.value(for: key) {
-            let delivery = DeliveryMarker.split(in: content)
+            // 链首预处理（2026-12-02）：中转搜索
+            // 模型的私有区引用标注先剥（Citation-
+            // Marker 纯函数，与 §146/§136 同层同
+            // 口），下游四组扫描与全部呈现只见剥
+            // 后正文；无标注时逐字直通、旧语义不变
+            let citation = CitationMarker.strip(in: content)
+            let delivery = DeliveryMarker.split(in: citation)
             let vaultRequest = VaultRequestMarker.split(in: delivery.text)
             let cloudComputer = CloudComputerMarker.split(in: vaultRequest.text)
             let media = MediaMarker.split(in: cloudComputer.text)

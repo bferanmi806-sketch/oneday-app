@@ -4573,21 +4573,29 @@ struct ChatView: View {
     /// 发布快照上屏单点：高频增量直写 liveStreamStore 局部刷新尾行；
     /// 仅在首包入列或高度桶跃迁时才更新 livePublishedText 驱动列表高度同步。
     func noteStreamPublish(_ snapshot: String?, forceLayoutSync: Bool = false) {
-        guard let snapshot,
-              snapshot != liveStreamStore.text
+        // 引用标注剥离（2026-12-02）：中转搜索模
+        // 型的私有区引用标注（CitationMarker，与
+        // 落定扫描链同函数同口）在上屏单点先剥—
+        // —直播行、高度桶、限宽分类、半截条目追
+        // 写同读剥后文本；未闭合跨度由剥离函数扣
+        // 到文末不上屏、闭合后整段消失。队列本
+        // 体只调速不调内容，此处不动队列分毫
+        let cleaned = snapshot.map(CitationMarker.strip(in:))
+        guard let cleaned,
+              cleaned != liveStreamStore.text
         else { return }
         liveStreamStore.publish(
-            snapshot,
+            cleaned,
             isFirstBatch: streamQueue.publishCount <= 1
         )
         let needsLayoutSync = forceLayoutSync
             || livePublishedText.isEmpty
-            || Self.liveHeightBucket(snapshot) != Self.liveHeightBucket(livePublishedText)
+            || Self.liveHeightBucket(cleaned) != Self.liveHeightBucket(livePublishedText)
         if needsLayoutSync {
-            livePublishedText = snapshot
+            livePublishedText = cleaned
             livePublishGeneration += 1
         }
-        updateOpenAssistantPartialIfNeeded(text: snapshot)
+        updateOpenAssistantPartialIfNeeded(text: cleaned)
     }
 
     /// 增量到达拍：只喂当前打开段（封存段已落成
