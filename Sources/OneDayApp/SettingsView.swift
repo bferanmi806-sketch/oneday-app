@@ -2,50 +2,8 @@ import OneDayDesign
 import OneDayCore
 import SwiftUI
 
-/// 设置（0.2.1 用户改版，仿 Muse 设置形态；0.3.2 骨架
-/// 礼记化，DESIGN-V4 §17）：原生 List(.insetGrouped)＋
-/// Section＋共用行组件（学礼记 MeView 的结构纪律）——分组
-/// 容器与披露箭头由系统唯一提供，不再自绘 ScrollView＋
-/// odGroup＋手绘箭头；行一律走本页共用行组件（navRow/
-/// serverRow；键值行 0.4.0 起统一 LabeledContent），行
-/// 底走 Palette.surface。
-/// 0.22.0（设置图实测规格）：首页只剩条目行一层——行
-/// 尾值位整件撤除（值进各自详情页；状态两行降题下副
-/// 行），行题统一 20 regular 单字重、行图标 28、小字
-/// 下限 15、分区头 15 灰；逐项改前/改后见 DESIGN-V4
-/// §49。0.23.0：字阶全面落 Font 角色（rowTitleL/
-/// rowSubtitle/meta/sectionLabel——默认字号与上述落
-/// 值逐项等值、改随 Dynamic Type 缩放），行图标改引
-/// 用 FrameworkIcon.settingsGlyphSize 单源，见 §50。
-/// 0.24.0（用户 2026-11-10 指令，口径变更）：行题随
-/// 角色改 Body 17 regular（HIG 落档，20 的 Muse 量测
-/// 口径让位）、行图标 21 线性、身份节顶距＋顶边软效
-/// 防横切，见 §51。
-/// 设置页重塑（DESIGN §164，用户亲递原型 IA）：顶部
-/// 搜索＋身份卡（点进「形象与名称」详情页）＋四组
-/// （智能体／连接／应用／支持）＋工作区组（原管理组
-/// 三件整面工作区）；分组与搜索共用 Core
-/// SettingsCatalog 一份清单（搜得到的＝平时点得到
-/// 的）。现行功能零丢失对账见 §164.2：原版本组迁关
-/// 于页服务组、原关于组外链迁关于页开源组、网关/重
-/// 启/日志/密钥/用量/定时/服务端会话按语义归入智能
-/// 体与连接两组续存。组头小字随 IA 回归本页（0.36.3
-/// 撤组头是无组名 IA 下的口径、四组命名 IA 需要组名
-/// 领读，范围仅本页组头）
-/// 结构归位（2026-11-20，纲要 D6/D7）：根页段序＝
-/// 身份卡→智能体→服务与工作区→偏好与权限→支持→版
-/// 本脚——上下文分组分根（智能体话题/服务器话题/本
-/// 机偏好各成一组、叶子直达）；prototype-2 的四个转
-/// 接枢纽页撤销（子项提回根组、断开连接落服务器组
-/// 末行）；实验组沉入关于页末节，不再占根层位
-/// 台账 198 收敛（2026-11-21）：服务与工作区按目录
-/// segment 四段分段渲染（服务器/会话/工作区/维护，
-/// 断开连接收维护段末）；重启网关根行与独立页退役
-/// （重启归网关页控制组一条执行路径）；语音行归偏
-/// 好组；聊天诊断根行退役（入口迁关于页内部实验
-/// 节）；网关状态词改委托 Core ServerLabels 单源派
-/// 生；行盒/组头改设计层共用件（OneDayMetrics
-/// .settingsRowInsets／SettingsSectionHeader）
+/// 设置 sheet 使用原生导航栈和分组列表。首页按智能体、应用偏好、连接与扩展、
+/// 服务与安全、支持划分；搜索与深链共享 SettingsRoute。
 struct SettingsView: View {
     /// 0.20.0：呈现形态改根级 sheet（ContentView 呈现）
     /// ——关闭走本回调（页内大标题＋右上圆 X 头照 Muse
@@ -72,7 +30,11 @@ struct SettingsView: View {
     @State private var path: [SettingsRoute] = []
     /// 顶部搜索词（§164）：非空即搜索态——列表只剩
     /// 搜索结果一节，过滤走 Core SettingsCatalog.search
+    @AppStorage(Haptics.enabledStorageKey) private var hapticsEnabled = true
+    @AppStorage(LanguageStorageKeys.appLanguage) private var appLanguageRaw = AppLanguagePreference.system.rawValue
     @State private var searchText = ""
+    @State private var showSearchField = false
+    @FocusState private var searchFocused: Bool
     @State private var showAllConversations = false
     /// 服务器状态：消费者——身份卡状态点、网关状态副
     /// 行、身份详情与关于页的注入值（0.22.0 值位撤除
@@ -102,32 +64,33 @@ struct SettingsView: View {
                 if isSearching {
                     searchSection
                 } else {
-                    identitySection
+                    overviewSection
+                    serverAndSecuritySection
                     preferencesSection
                     agentCapabilitiesSection
-                    serverAndSecuritySection
                     advancedAndSupportSection
                     versionFooter
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if showSearchField {
+                    TextField("搜索设置", text: $searchText)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                        .background(Palette.settingsBG)
+                        .onAppear { searchFocused = true }
+                }
+            }
             .listStyle(.insetGrouped)
-            // 0.20.0（第六条照 Muse 设置图）：底换
-            // Palette.settingsBG（浅灰托白卡）、组距按
-            // 图中约 28 走 settingsSectionSpacing；卡圆
-            // 角保留系统 insetGrouped 原生档（iOS 26 约
-            // 20–24，与图中约 25 同量级——偏离登记见
-            // §47：不为 1–3pt 自绘卡面、守全面原生令）
-            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .listSectionSpacing(24)
+            .environment(\.defaultMinListRowHeight, 56)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
-            // §164：顶部搜索（系统 searchable、导航栏抽
-            // 屉常显）——与原型页内搜索框同位同职，原生
-            // 件优先
-            .searchable(
-                text: $searchText,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text("搜索设置")
-            )
             // 0.24.0（用户真机图：身份卡上沿被导航栏区
             // 横切成半截）：顶边改系统 soft 滚动边效——
             // 内容滑入栏下时渐隐而非被硬边切断（iOS 26
@@ -136,19 +99,31 @@ struct SettingsView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             // 0.4.0（§3.2）：tabBarZone 手算底部留白删除——
             // 原生底栏回来后 List 底部避让由系统安全区自理
-            // 0.36.3（用户 18:25 推翻 P8 例外）：撤
-            // 「设置」大标题——不再设 navigationTitle，
-            // 身份卡内容领头；右上圆形关闭钮保留（根
-            // 级 sheet 的关闭动作、非标题栏）
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 // 0.20.0：右上圆形关闭钮（sheet 形态，
                 // 照图中圆 X；iOS 26 toolbar 玻璃圆钮由
                 // 系统呈）；栈内二级页时本钮与返回钮同
                 // 在亦无碍（关设置是根动作）
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showSearchField.toggle()
+                        if !showSearchField { searchText = ""; searchFocused = false }
+                    } label: {
+                        if showSearchField {
+                            Text("取消")
+                        } else {
+                            Image(systemName: "magnifyingglass")
+                        }
+                    }
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityLabel(showSearchField ? "取消" : "搜索设置")
+                }
                 if let onClose {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: onClose) {
-                            Image(systemName: "xmark")
+                            Image(systemName: "xmark").foregroundStyle(Palette.ink)
                         }
                         // A6 根因修：关闭钮是结构钩子（冒烟门／回归
                         // 测试按「关闭设置」寻址），无障碍名必须逐字
@@ -164,8 +139,7 @@ struct SettingsView: View {
             .task {
                 await loadSummaries()
                 await loadSettingsRegistry()
-                // 身份卡正文依赖枢纽 soul 提炼；进设置顺带拉一次
-                await appState.sharedHubStore().loadIdentityIfNeeded()
+
             }
             .onAppear {
                 consumePendingRoutes()
@@ -177,99 +151,8 @@ struct SettingsView: View {
                 consumePendingRoutes()
             }
             .navigationDestination(for: SettingsRoute.self) { route in
-                switch route {
-                case .serverDetail:
-                    ServerDetailView()
-                case .profiles:
-                    ProfilesView()
-                case .models:
-                    ModelSettingsView()
-                case .envVars:
-                    EnvVarsView()
-                case .usage:
-                    UsageDetailView()
-                case .gateway:
-                    GatewayView()
-                case .logs:
-                    LogsView()
-                case .appearance:
-                    AppearanceView()
-                case .language:
-                    LanguageSettingsView()
-                case .interaction:
-                    ReactionSettingsView()
-                case .identity:
-                    IdentityDetailView(
-                        serverStatusText: identityServerStatusText,
-                        onOpenChat: {
-                            onClose?()
-                            onRequestChat?()
-                        }
-                    )
-                case .help:
-                    HelpView()
-                case .about:
-                    AboutView()
-                case .privacy:
-                    LegalDocumentView(kind: .privacy)
-                case .terms:
-                    LegalDocumentView(kind: .terms)
-                case .agent(let agentRoute):
-                    agentDestination(agentRoute)
-                // （prototype-2 四个枢纽页已于结构归位
-                // 2026-11-20 撤销：子项提回根组直达、
-                // 路由退役，见 SettingsCatalog 迁移口径）
-                case .mainSession:
-                    MainSessionView(
-                        onRequestChat: onRequestChat,
-                        onClose: onClose
-                    )
-                case .advancedDiagnostics:
-                    advancedDiagnosticsView
-                case .aiSettingsAudit:
-                    AISettingsAuditView()
-                case .securityGuardrails:
-                    SecurityGuardrailsView()
-                case .acpEditorBridge:
-                    ACPEditorApprovalView()
-                case .externalSessionImport:
-                    ExternalSessionImportView()
-                case .healthCheck:
-                    HealthCheckView()
-                case .connectionSelfCheck:
-                    ConnectionSelfCheckView()
-                case .voice:
-                    VoiceSettingsView()
-                case .notifications:
-                    NotificationSettingsView()
-                case .addDevice:
-                    AddDeviceView()
-                case .authSessions:
-                    AuthSessionsView()
-                case .pairingManagement:
-                    PairingManagementView()
-                case .chatDiagnostics:
-                    ChatDiagnosticsView()
-                case .crashReports:
-                    CrashReportsView()
-                case .vault:
-                    EnvVarsView()
-                case .cloudComputers:
-                    // 名单真源＝ConnectionsStore（托管 Box / VPS /
-                    // 穿透）；中枢「电脑」段跟当前选中台，不写死。
-                    // 终端后端（Daytona/Modal…）归「工具」页，不混进本页。
-                    CloudComputerListView()
-                case .agentWorkspace:
-                    agentWorkspaceView
-                case .proactiveAutomation:
-                    ProactiveSettingsView()
-                case .messagingChannels:
-                    MessagingChannelsSettingsView()
-                case .quickDeploy:
-                    QuickDeployView()
-                case .feedback(let initialCategory):
-                    FeedbackView(initialCategory: initialCategory)
-                }
+                settingsDestination(route)
+                    .environment(\.settingsDetailLayout, route != .appearance && route != .agent(.skills) && route != .agent(.mcp))
             }
             // §496：断开行已迁当前服务器页，本确认框
             // 只余搜索 activate(.disconnect) 路径在用
@@ -302,6 +185,105 @@ struct SettingsView: View {
         }
         .onChange(of: appearanceModeRaw, initial: true) { _, raw in
             AppearanceWindowStyle.apply(raw)
+        }
+    }
+
+    @ViewBuilder
+    private func settingsDestination(_ route: SettingsRoute) -> some View {
+        switch route {
+        case .serverDetail:
+            ServerDetailView()
+        case .profiles:
+            ProfilesView()
+        case .models:
+            ModelSettingsView()
+        case .envVars:
+            EnvVarsView()
+        case .usage:
+            UsageDetailView()
+        case .gateway:
+            GatewayView()
+        case .logs:
+            LogsView()
+        case .appearance:
+            AppearanceView()
+        case .language:
+            LanguageSettingsView()
+        case .interaction:
+            ReactionSettingsView()
+        case .identity:
+            IdentityDetailView(
+                serverStatusText: identityServerStatusText,
+                onOpenChat: {
+                    onClose?()
+                    onRequestChat?()
+                }
+            )
+        case .help:
+            HelpView()
+        case .about:
+            AboutView()
+        case .privacy:
+            LegalDocumentView(kind: .privacy)
+        case .terms:
+            LegalDocumentView(kind: .terms)
+        case .agent(let agentRoute):
+            agentDestination(agentRoute)
+        // （prototype-2 四个枢纽页已于结构归位
+        // 2026-11-20 撤销：子项提回根组直达、
+        // 路由退役，见 SettingsCatalog 迁移口径）
+        case .mainSession:
+            MainSessionView(
+                onRequestChat: onRequestChat,
+                onClose: onClose
+            )
+        case .advancedDiagnostics:
+            advancedDiagnosticsView
+        case .aiSettingsAudit:
+            AISettingsAuditView()
+        case .securityGuardrails:
+            SecurityGuardrailsView()
+        case .acpEditorBridge:
+            ACPEditorApprovalView()
+        case .externalSessionImport:
+            ExternalSessionImportView()
+        case .healthCheck:
+            HealthCheckView()
+        case .connectionSelfCheck:
+            ConnectionSelfCheckView()
+        case .voice:
+            VoiceSettingsView()
+        case .notifications:
+            NotificationSettingsView()
+        case .addDevice:
+            AddDeviceView()
+        case .authSessions:
+            AuthSessionsView()
+        case .pairingManagement:
+            PairingManagementView()
+        case .chatDiagnostics:
+            ChatDiagnosticsView()
+        case .crashReports:
+            CrashReportsView()
+        case .vault:
+            EnvVarsView()
+        case .cloudComputers:
+            // 名单真源＝ConnectionsStore（托管 Box / VPS /
+            // 穿透）；中枢「电脑」段跟当前选中台，不写死。
+            // 终端后端（Daytona/Modal…）归「工具」页，不混进本页。
+            CloudComputerListView()
+        case .developerGroup(let group):
+            developerGroupPage(group)
+        case .agentWorkspace:
+            agentWorkspaceView
+        case .proactiveAutomation:
+            ProactiveSettingsView()
+        case .messagingChannels:
+            MessagingChannelsSettingsView()
+        case .quickDeploy:
+            QuickDeployView()
+        case .feedback(let initialCategory):
+            FeedbackView(initialCategory: initialCategory)
         }
     }
 
@@ -355,65 +337,11 @@ struct SettingsView: View {
     // 审计 §3.1：标题回系统 navigationTitle；TypeScale
     // .settingsTitle 随之退役）
 
-    // MARK: - 顶部身份卡（§164：点进形象与名称详情页）
+    // MARK: - 当前连接与用量
 
 
-    /// 身份卡：一行说清连的是谁——头像＋Hermes 名称
-    /// ＋网关状态点，副行＝当前服务器 host；整卡是导
-    /// 航行、点进「形象与名称」详情页（形象/名称的编
-    /// 辑在详情页内，编辑面与枢纽共用本体）。服务器详
-    /// 情入口在连接组「当前服务器」行——两行去向不同
-    /// （一个管本机显示、一个管连接），不构成双箭头
-    /// 指同一页（旧静态卡「避免双箭头」的顾虑随去向
-    /// 分化销账）
-    /// 身份卡（iOS 26 大厂极简头卡）：52pt 头像 + 名称与状态胶囊 + 单行模型摘要
-    private var identitySection: some View {
-        Section {
-            NavigationLink(value: SettingsRoute.identity) {
-                HStack(alignment: .center, spacing: 14) {
-                    AgentPresenceAvatar(
-                        diameter: 52,
-                        motion: .idle
-                    )
-                    .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .center, spacing: 8) {
-                            Text(appState.agentDisplayName)
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            SettingsStatusPill(
-                                text: identityServerStatusText,
-                                tone: identityServerStatusTone
-                            )
-                        }
-                        HStack(spacing: 5) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Palette.inkSecondary)
-                            Text(identityStyleLabel)
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                }
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .settingsSeparatorToIconEdge()
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(identityRowInsets)
-    }
-
-    private var identityServerStatusTone: SettingsStatusTone {
-        if appState.config == nil { return .neutral }
-        guard status != nil else { return .neutral }
-        return gatewayStateWord == L10n.string("异常") ? .error : .healthy
+    private var overviewSection: some View {
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), onOpenUsage: { path.append(.usage) })
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -421,26 +349,6 @@ struct SettingsView: View {
         guard let model = appState.defaultModel, !model.isEmpty
         else { return L10n.string("未选模型") }
         return ModelDisplayNames.triggerLabel(for: model)
-    }
-
-    /// 正文：优先枢纽已提炼的人设首段；否则给短提示
-    private var identityBodyLine: String {
-        let hub = appState.sharedHubStore()
-        if let sections = hub.soulSections {
-            let presentation = SoulPresentationBuilder.build(
-                from: sections,
-                displayName: appState.agentDisplayName
-            )
-            if let first = presentation.introParagraphs.first,
-               !first.isEmpty {
-                return first
-            }
-            if let style = presentation.styleParagraphs.first,
-               !style.isEmpty {
-                return style
-            }
-        }
-        return L10n.string("点按管理形象、名称与人设")
     }
 
     /// 身份详情页「服务器状态」值位：未配置显未连接、
@@ -458,54 +366,46 @@ struct SettingsView: View {
         ServerLabels.gatewayStateWord(for: status)
     }
 
-    // MARK: - 1. 个性化（极简标题 + 线性无色图标）
+    // MARK: - 智能体
 
     private var agentCapabilitiesSection: some View {
         Section {
             navRow(icon: "brain.head.profile", title: L10n.string("记忆"), route: .agent(.memory))
             navRow(icon: "person.crop.circle", title: L10n.string("档案"), route: .profiles)
             navRow(icon: "sparkles", title: L10n.string("主动提醒"), route: .proactiveAutomation)
-            navRow(icon: "cpu", title: L10n.string("模型"), route: .models)
-            navRow(icon: "person.badge.key", title: L10n.string("账号授权"), route: .agent(.providerOAuthPortal))
-            navRow(icon: "shippingbox", title: L10n.string("部署包"), route: .quickDeploy)
+            valueNavRow(icon: "cpu", title: L10n.string("模型"), value: identityStyleLabel, route: .models)
         } header: {
-            sectionHeader("个性化")
+            sectionHeader("智能体")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 2. 扩展（云电脑 + 连接器 + 消息渠道 + 频道配对 + 技能）
+    // MARK: - 连接与扩展
 
     private var serverAndSecuritySection: some View {
         Section {
-            navRow(icon: "desktopcomputer", title: L10n.string("云电脑"), route: .cloudComputers)
             navRow(icon: "cable.connector", title: L10n.string("连接器"), route: .agent(.mcp))
+            navRow(icon: "desktopcomputer", title: L10n.string("云电脑"), route: .cloudComputers)
+            navRow(icon: "key", title: L10n.string("凭证库"), route: .vault)
+            navRow(icon: "hand.raised", title: L10n.string("设备权限"), route: .agent(.devicePermissions))
             navRow(icon: "bubble.left.and.bubble.right", title: L10n.string("消息渠道"), route: .messagingChannels)
             navRow(icon: "qrcode.viewfinder", title: L10n.string("频道配对"), route: .agent(.messagingOnboardingRelay))
             navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
-        } header: {
-            sectionHeader("扩展")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 3. 通用（外观、语言、通知、互动、触感反馈）
+    // MARK: - 应用偏好
 
     private var preferencesSection: some View {
         Section {
             navRow(icon: "sun.max", title: L10n.string("外观"), route: .appearance)
-            navRow(icon: "globe", title: L10n.string("语言"), route: .language)
+            valueNavRow(icon: "globe", title: L10n.string("语言"), value: L10n.string((AppLanguagePreference(rawValue: appLanguageRaw) ?? .system).displayKey), route: .language)
             navRow(icon: "bell.badge", title: L10n.string("通知"), route: .notifications)
             navRow(icon: "face.smiling", title: L10n.string("互动"), route: .interaction)
-            Toggle(isOn: Binding(
-                get: { Haptics.isEnabled },
-                set: {
-                    UserDefaults.standard.set($0, forKey: Haptics.enabledStorageKey)
-                    if $0 { Haptics.selection() }
-                }
-            )) {
+            Toggle(isOn: $hapticsEnabled) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "iphone.radiowaves.left.and.right")
                     Text("触感反馈")
@@ -513,11 +413,12 @@ struct SettingsView: View {
                         .foregroundStyle(Palette.ink)
                 }
             }
+            .onChange(of: hapticsEnabled) { _, enabled in if enabled { Haptics.selection() } }
             .tint(Palette.primary)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .settingsSeparatorToIconEdge()
         } header: {
-            sectionHeader("通用")
+            sectionHeader("应用偏好")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -529,93 +430,117 @@ struct SettingsView: View {
         Group {
             Section {
                 navRow(icon: "server.rack", title: L10n.string("服务器"), route: .serverDetail)
-                navRow(icon: "key", title: L10n.string("凭证库"), route: .vault)
-                navRow(icon: "chart.bar", title: L10n.string("用量"), route: .usage)
+                navRow(icon: "person.badge.key", title: L10n.string("账号授权"), route: .agent(.providerOAuthPortal))
+                navRow(icon: "chevron.left.forwardslash.chevron.right", title: L10n.string("开发者"), route: .agentWorkspace)
             } header: {
-                sectionHeader("服务")
+                sectionHeader("服务与安全")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                navRow(icon: "chevron.left.forwardslash.chevron.right", title: L10n.string("开发者"), route: .agentWorkspace)
                 navRow(icon: "questionmark.circle", title: L10n.string("帮助"), route: .help)
                 navRow(icon: "info.circle", title: L10n.string("关于"), route: .about)
+            } header: {
+                sectionHeader("支持")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
 
-    /// 开发者选项：标题在导航栏，状态在行尾，行下不再放说明。
-    private var agentWorkspaceView: some View {
-        List {
-            Section {
-                SettingsKPIRow(items: [
-                    .init(title: "网关", value: gatewayStateWord, valueColor: gatewayStateWord == L10n.string("异常") ? Palette.danger : Palette.successText),
-                    .init(title: "自检", value: lastSelfCheckWord ?? "未检"),
-                    .init(title: "体检", value: lastHealthWord ?? "未检"),
-                ])
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+    @State private var developerQuery = ""
 
-            Section {
-                valueNavRow(icon: "network", title: "网关", value: gatewayStateWord, route: .gateway)
-                valueNavRow(icon: "antenna.radiowaves.left.and.right", title: "连接", value: lastSelfCheckWord ?? "未检", route: .connectionSelfCheck)
-                valueNavRow(icon: "stethoscope", title: "体检", value: lastHealthWord ?? "未检", route: .healthCheck)
-                navRow(icon: "doc.text", title: "日志", route: .logs)
-                navRow(icon: "doc.text.magnifyingglass", title: "诊断", route: .chatDiagnostics)
-            } header: {
-                sectionHeader("诊断")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+    private struct DeveloperTool: Identifiable {
+        let title: String
+        let symbol: String
+        let route: SettingsRoute
+        var value: String? = nil
+        var id: SettingsRoute { route }
+    }
 
-            Section {
-                navRow(icon: "wrench.and.screwdriver", title: "工具集", route: .agent(.toolsets))
-                navRow(icon: "clock.arrow.2.circlepath", title: "定时任务", route: .agent(.cron))
-                navRow(icon: "link", title: "主会话", route: .mainSession)
-                navRow(icon: "shippingbox", title: "插件", route: .agent(.plugins))
-                navRow(icon: "square.and.arrow.down.on.square", title: "导入", route: .externalSessionImport)
-            } header: {
-                sectionHeader("运行")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
-                navRow(icon: "shield.lefthalf.filled", title: "护栏", route: .securityGuardrails)
-                navRow(icon: "checklist.checked", title: "审计", route: .aiSettingsAudit)
-                navRow(icon: "person.badge.key", title: "配对", route: .pairingManagement)
-                navRow(icon: "macwindow.badge.plus", title: "编辑器", route: .acpEditorBridge)
-            } header: {
-                sectionHeader("安全")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
-                navRow(icon: "terminal", title: "终端", route: .agent(.hostPTY))
-                navRow(icon: "person.3.sequence", title: "多智能体", route: .agent(.botRoster))
-                navRow(icon: "arrow.triangle.branch", title: "委派", route: .agent(.delegation))
-                navRow(icon: "point.3.connected.trianglepath.dotted", title: "端点", route: .agent(.customEndpoints))
-                navRow(icon: "cpu", title: "本地模型", route: .agent(.localModels))
-                navRow(icon: "arrow.triangle.pull", title: "Git", route: .agent(.gitWorkbench))
-                navRow(icon: "folder", title: "工作区", route: .agent(.workspaceFiles))
-                navRow(icon: "display", title: "桌面与事件", route: .agent(.nativeDisplayEvents))
-            } header: {
-                sectionHeader("工作台")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
+    private func tools(in group: DeveloperSettingsGroup) -> [DeveloperTool] {
+        switch group {
+        case .diagnostics:
+            [
+                .init(title: "网关", symbol: "network", route: .gateway, value: gatewayStateWord),
+                .init(title: "连接", symbol: "antenna.radiowaves.left.and.right", route: .connectionSelfCheck, value: lastSelfCheckWord ?? "未检"),
+                .init(title: "体检", symbol: "stethoscope", route: .healthCheck, value: lastHealthWord ?? "未检"),
+                .init(title: "日志", symbol: "doc.text", route: .logs),
+                .init(title: "诊断", symbol: "doc.text.magnifyingglass", route: .chatDiagnostics)
+            ]
+        case .runtime:
+            [
+                .init(title: "部署包", symbol: "shippingbox", route: .quickDeploy),
+                .init(title: "工具集", symbol: "wrench.and.screwdriver", route: .agent(.toolsets)),
+                .init(title: "定时任务", symbol: "clock.arrow.2.circlepath", route: .agent(.cron)),
+                .init(title: "主会话", symbol: "link", route: .mainSession),
+                .init(title: "插件", symbol: "shippingbox", route: .agent(.plugins)),
+                .init(title: "导入", symbol: "square.and.arrow.down.on.square", route: .externalSessionImport)
+            ]
+        case .security:
+            [
+                .init(title: "护栏", symbol: "shield.lefthalf.filled", route: .securityGuardrails),
+                .init(title: "审计", symbol: "checklist.checked", route: .aiSettingsAudit),
+                .init(title: "配对", symbol: "person.badge.key", route: .pairingManagement),
+                .init(title: "编辑器", symbol: "macwindow.badge.plus", route: .acpEditorBridge)
+            ]
+        case .workbench:
+            [
+                .init(title: "终端", symbol: "terminal", route: .agent(.hostPTY)),
+                .init(title: "多智能体", symbol: "person.3.sequence", route: .agent(.botRoster)),
+                .init(title: "委派", symbol: "arrow.triangle.branch", route: .agent(.delegation)),
+                .init(title: "端点", symbol: "point.3.connected.trianglepath.dotted", route: .agent(.customEndpoints)),
+                .init(title: "本地模型", symbol: "cpu", route: .agent(.localModels)),
+                .init(title: "Git", symbol: "arrow.triangle.pull", route: .agent(.gitWorkbench)),
+                .init(title: "工作区", symbol: "folder", route: .agent(.workspaceFiles)),
+                .init(title: "桌面与事件", symbol: "display", route: .agent(.nativeDisplayEvents))
+            ]
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+    }
+
+    private var agentWorkspaceView: some View {
+        let groups = DeveloperSettingsGroup.allCases.compactMap { group -> (DeveloperSettingsGroup, [DeveloperTool])? in
+            let items = tools(in: group).filter {
+                developerQuery.isEmpty || L10n.string(group.rawValue).localizedCaseInsensitiveContains(developerQuery)
+                    || L10n.string($0.title).localizedCaseInsensitiveContains(developerQuery)
+            }
+            return items.isEmpty ? nil : (group, items)
+        }
+        return List {
+            ForEach(groups, id: \.0) { group, items in
+                Section {
+                    if developerQuery.isEmpty {
+                        DisclosureGroup(L10n.string(group.rawValue)) { developerRows(items) }
+                            .foregroundStyle(Palette.ink)
+                    } else {
+                        developerRows(items)
+                    }
+                }
+            }
+        }
+        .overlay { if groups.isEmpty { ContentUnavailableView.search(text: developerQuery) } }
+        .searchable(text: $developerQuery, prompt: Text("搜索开发者工具"))
+        .settingsListLayout()
+        .environment(\.defaultMinListRowHeight, 44)
+        .listSectionSpacing(8)
         .navigationTitle("开发者")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func developerGroupPage(_ group: DeveloperSettingsGroup) -> some View {
+        List { developerRows(tools(in: group)) }.settingsListLayout().navigationTitle(L10n.string(group.rawValue))
+    }
+
+    private func developerRows(_ items: [DeveloperTool]) -> some View {
+        ForEach(items) { item in
+            NavigationLink(value: item.route) {
+                HStack(spacing: 10) {
+                    Image(systemName: item.symbol).font(.body).frame(width: 22).accessibilityHidden(true)
+                    Text(L10n.string(item.title))
+                    if let value = item.value { Spacer(); Text(value).font(.subheadline).foregroundStyle(.secondary) }
+                }.foregroundStyle(Palette.ink)
+            }
+        }
     }
 
     /// 兼容路由：运维与诊断（由搜索或旧深链进入时与开发者选项保持一致）
@@ -711,7 +636,7 @@ struct SettingsView: View {
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(.odPressable)
@@ -872,7 +797,7 @@ struct SettingsView: View {
                             .foregroundStyle(Palette.successText)
                     } else {
                         (
-                            Text("OneDay ")
+                            Text("\(OneDayVersionLabel.productName) ")
                                 .font(.meta)
                             + Text(OneDayVersionLabel.hero)
                                 .font(.badgeOnly)
@@ -894,20 +819,6 @@ struct SettingsView: View {
     // （本页统一行盒已于台账 198 收敛 B7 上收设计层
     // OneDayMetrics.settingsRowInsets 单源——0.3.8 第
     // 5 条的口径不变：纵向 0、横向 20 与页 gutter 对齐）
-
-    /// 身份节专用行盒（0.24.0）：首节顶距＋10——用户真
-    /// 机图里身份卡紧贴导航栏区、Hermes 题上沿被横切；
-    /// 给第一节留出栏下呼吸位，卡与题整行恒在栏区之
-    /// 下完整呈现（其余节维持统一行盒不动）
-    private var identityRowInsets: EdgeInsets {
-        EdgeInsets(top: 10, leading: 20, bottom: 0, trailing: 20)
-    }
-
-    // （版本派生三件已于 §493 退役：关于页服务组删
-    // 除后 hermesVersionText/companionVersionLine 无
-    // 消费方；companionFooterNote 的语义由根页 notice
-    // 计算属性直读探测态承接）
-
 
     // MARK: - 共用行组件
 
@@ -937,7 +848,7 @@ struct SettingsView: View {
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .settingsSeparatorToIconEdge()
@@ -952,16 +863,22 @@ struct SettingsView: View {
         NavigationLink(value: route) {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(icon)
-                Text(title)
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
-                Spacer(minLength: OneDayMetrics.spacingS)
-                Text(value)
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(title).fixedSize()
+                        Spacer(minLength: 12)
+                        Text(value).foregroundStyle(Palette.inkSecondary).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                        Text(value).font(.subheadline).foregroundStyle(Palette.inkSecondary)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(Palette.ink)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .settingsSeparatorToIconEdge()
@@ -988,7 +905,7 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
         .settingsSeparatorToIconEdge()
@@ -1048,6 +965,302 @@ struct SettingsView: View {
     // 见 GatewayView）
 }
 
+/// Budget limits use tokens as the stored unit. The exchange rate is a personal estimate.
+enum TokenPeriod: String, CaseIterable, Identifiable {
+    case day, week, month
+    var id: Self { self }
+    var title: String { switch self { case .day: "今日"; case .week: "本周"; case .month: "本月" } }
+    var label: String { switch self { case .day: "日预算"; case .week: "周预算"; case .month: "月预算" } }
+    func start(_ now: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        let unit: Calendar.Component = self == .day ? .day : self == .week ? .weekOfYear : .month
+        return calendar.dateInterval(of: unit, for: now)!.start
+    }
+    func key(_ scope: String) -> String {
+        self == .month ? "usage.tokenBudget." + scope : "usage.tokenBudget." + rawValue + "." + scope
+    }
+    func usedKey(_ scope: String, _ now: Date) -> String {
+        if self == .month {
+            let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: now)
+            return "usage.tokens.\(scope).\(parts.year!)-\(parts.month!)"
+        }
+        return "usage.tokens.\(scope).\(rawValue)." + UsageAnalytics.dayKey(start(now))
+    }
+}
+
+enum TokenBudgetPolicy {
+    @MainActor static func scope(_ appState: AppState) -> String {
+        appState.isDemo ? "demo" : ServerStorageScope.shared.activeHash
+    }
+
+    static func enabled(scope: String) -> Bool {
+        let defaults = UserDefaults.standard
+        return defaults.bool(forKey: "usage.stop." + scope)
+            && TokenPeriod.allCases.contains { defaults.integer(forKey: $0.key(scope)) > 0 }
+    }
+
+    static func record(_ usage: UsageAnalytics, scope: String, now: Date) -> [TokenPeriod: Double] {
+        var result: [TokenPeriod: Double] = [:]
+        for period in TokenPeriod.allCases {
+            let range = UsageAnalytics.dayKey(period.start(now))...UsageAnalytics.dayKey(now)
+            let totals = usage.restricted(to: range).totals
+            guard let input = totals.totalInput, let output = totals.totalOutput else { continue }
+            let used = input + output
+            result[period] = used
+            let key = period.usedKey(scope, now)
+            if UserDefaults.standard.object(forKey: key) == nil || UserDefaults.standard.double(forKey: key) != used {
+                UserDefaults.standard.set(used, forKey: key)
+            }
+        }
+        return result
+    }
+
+    @MainActor static func check(_ appState: AppState) async -> String? {
+        let scope = Self.scope(appState)
+        guard enabled(scope: scope) else { return nil }
+        let generation = appState.accountGeneration
+        do {
+            let usage = try await appState.performAdmin { client, config in
+                try await client.usageAnalytics(config: config, days: 32)
+            }
+            guard generation == appState.accountGeneration, scope == Self.scope(appState),
+                  !Task.isCancelled else { return "连接已切换，请重新发送。" }
+            guard enabled(scope: scope) else { return nil }
+            let readings = record(usage, scope: scope, now: .now)
+            return blockReason(readings, scope: scope)
+        } catch { return "暂时无法核对用量，消息未发送。请检查连接后重试，或调整预算保护。" }
+    }
+
+    static func blockReason(_ readings: [TokenPeriod: Double], scope: String,
+                            defaults: UserDefaults = .standard) -> String? {
+        for period in TokenPeriod.allCases {
+            let limit = defaults.integer(forKey: period.key(scope))
+            guard limit > 0 else { continue }
+            guard let used = readings[period] else { return "暂时无法核对用量，消息未发送。请稍后重试或调整预算保护。" }
+            if used >= Double(limit) {
+                return "\(period.title)已使用 \(AdminFormat.count(used)) Token，达到\(period.label) \(AdminFormat.count(limit))。请调整预算或等待新周期。"
+            }
+        }
+        return nil
+    }
+
+}
+
+struct MonthlyTokenBudgetSection: View {
+    @Environment(AppState.self) private var appState
+    let server: String?
+    var onOpenUsage: (() -> Void)?
+    @State private var editBudget = false
+    @AppStorage private var lastRead: Double
+    @AppStorage private var daily: Int
+    @AppStorage private var weekly: Int
+    @AppStorage private var monthly: Int
+    private let scope: String
+
+    init(server: String?, scope: String, onOpenUsage: (() -> Void)? = nil) {
+        self.server = server
+        self.onOpenUsage = onOpenUsage
+        self.scope = scope
+        _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
+        _monthly = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
+        _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
+        _lastRead = AppStorage(wrappedValue: 0, "usage.read." + scope)
+    }
+
+    var body: some View {
+        Section {
+            TimelineView(.periodic(from: .now, by: 60)) { timeline in
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
+                        BudgetMeter(period: period, scope: scope, date: timeline.date)
+                    }
+                    Button(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算") {
+                        editBudget = true
+                    }.buttonStyle(.borderless).foregroundStyle(Palette.primary)
+                    .frame(minHeight: 44)
+                    .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
+                }
+                .padding(.vertical, 12)
+                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                    guard let server else { return }
+                    let age = Date().timeIntervalSince1970 - lastRead
+                    guard !(0..<FreshnessGate.standardListTTL).contains(age)
+                            || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
+                    let generation = appState.accountGeneration
+                    let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
+                    guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
+                          server == appState.config?.baseString else { return }
+                    if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+                }
+            }
+            if let onOpenUsage {
+                Button(action: onOpenUsage) {
+                    HStack { Text("查看用量"); Spacer(); Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
+                        .contentShape(Rectangle()).frame(minHeight: 44)
+                }.foregroundStyle(Palette.primary).accessibilityLabel("查看用量")
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+    }
+}
+
+private struct BudgetMeter: View {
+    let period: TokenPeriod
+    @AppStorage private var limit: Int
+    @AppStorage private var used: Double
+    @AppStorage private var tokensPerYuan: Double
+
+    init(period: TokenPeriod, scope: String, date: Date) {
+        self.period = period
+        _limit = AppStorage(wrappedValue: 0, period.key(scope))
+        _used = AppStorage(wrappedValue: -1, period.usedKey(scope, date))
+        _tokensPerYuan = AppStorage(wrappedValue: 0, "usage.tokensPerYuan." + scope)
+    }
+
+    private func compact(_ value: Double) -> String {
+        value.formatted(.number.notation(.compactName).precision(.significantDigits(1...4)).locale(AppLocale.uiLocale))
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(period.title + " Token 用量").font(.headline)
+                Spacer()
+                if limit > 0, used >= 0 {
+                    let ratio = used / Double(limit)
+                    Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
+                        .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
+                } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
+            }.font(.subheadline.monospacedDigit())
+            Text(used >= 0 ? AdminFormat.count(used) : "—")
+                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
+            if limit > 0 {
+                Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                ProgressView(value: max(0, min(1, used / Double(limit)))).tint(Palette.primary)
+                    .accessibilityLabel(period.label)
+            }
+            if tokensPerYuan > 0, used >= 0 {
+                Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
+                     (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct TokenBudgetEditor: View {
+    let scope: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var amounts: [TokenPeriod: String]
+    @State private var rateYuan: String
+    @State private var rateTokens: String
+    @State private var stop: Bool
+    @State private var useMoney = false
+
+    init(scope: String) {
+        self.scope = scope
+        let defaults = UserDefaults.standard
+        let storedRate = defaults.double(forKey: "usage.tokensPerYuan." + scope)
+        let money = defaults.bool(forKey: "usage.moneyInput." + scope) && storedRate > 0
+        _useMoney = State(initialValue: money)
+        _amounts = State(initialValue: Dictionary(uniqueKeysWithValues: TokenPeriod.allCases.map {
+            let n = defaults.integer(forKey: $0.key(scope))
+            return ($0, n == 0 ? "" : money ? String(Double(n) / storedRate) : String(n))
+        }))
+        _rateYuan = State(initialValue: defaults.string(forKey: "usage.rateYuan." + scope) ?? "")
+        _rateTokens = State(initialValue: defaults.string(forKey: "usage.rateTokens." + scope) ?? "")
+        _stop = State(initialValue: defaults.bool(forKey: "usage.stop." + scope))
+    }
+    private var rate: Double? {
+        guard let yuan = Double(rateYuan), let tokens = Int(rateTokens), yuan > 0, yuan.isFinite, tokens > 0 else { return nil }
+        let value = Double(tokens) / yuan
+        return value.isFinite && value > 0 ? value : nil
+    }
+    private var limits: [TokenPeriod: Int]? {
+        guard (rateYuan.isEmpty && rateTokens.isEmpty && !useMoney) || rate != nil else { return nil }
+        var limits: [TokenPeriod: Int] = [:]
+        for period in TokenPeriod.allCases {
+            let text = amounts[period] ?? ""
+            if text.isEmpty { limits[period] = 0; continue }
+            if useMoney {
+                guard let amount = Double(text), amount >= 0, let rate,
+                      let count = Int(exactly: (amount * rate).rounded(.down)), amount == 0 || count > 0 else { return nil }
+                limits[period] = count
+            } else {
+                guard let count = Int(text), count >= 0 else { return nil }
+                limits[period] = count
+            }
+        }
+        return limits
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach([TokenPeriod.month, .week, .day]) { period in
+                        HStack {
+                            Text(period.label)
+                            TextField("不限", text: Binding(get: { amounts[period] ?? "" }, set: { amounts[period] = $0 }))
+                                .multilineTextAlignment(.trailing)
+                                .keyboardType(useMoney ? .decimalPad : .numberPad)
+                                .accessibilityLabel(period.label)
+                                .accessibilityIdentifier(period == .month ? "budget.amount" : "budget." + period.rawValue)
+                            Text(useMoney ? "元" : "Token").foregroundStyle(.secondary)
+                        }
+                    }
+                } header: { Text("周期预算") } footer: { Text("留空或填 0 表示不限。日预算按天更新，周预算从周一开始，月预算从每月 1 日开始。") }
+                Section {
+                    HStack {
+                        TextField("金额", text: $rateYuan).keyboardType(.decimalPad).accessibilityLabel("换算金额")
+                        Text("元 =")
+                        TextField("Token 数量", text: $rateTokens).keyboardType(.numberPad).accessibilityLabel("换算 Token 数量")
+                        Text("Token")
+                    }
+                    if rate != nil || useMoney {
+                        Picker("预算输入单位", selection: Binding(get: { useMoney }, set: { money in
+                            guard let limits, let rate else { return }
+                            for period in TokenPeriod.allCases {
+                                let n = limits[period] ?? 0
+                                amounts[period] = n == 0 ? "" : money ? String(Double(n) / rate) : String(n)
+                            }
+                            useMoney = money
+                        })) { Text("Token").tag(false); Text("人民币").tag(true) }
+                    }
+                } header: { Text("自定义换算") } footer: { Text("按你的比例估算，仅用于预算参考。") }
+                if stop, limits?.values.allSatisfy({ $0 == 0 }) == true {
+                    Text("请先设置至少一个周期的预算。").font(.footnote).foregroundStyle(.secondary)
+                }
+                if limits == nil {
+                    Text("请输入有效预算。换算需要同时填写大于零的金额和整数 Token 数。")
+                        .font(.footnote).foregroundStyle(Palette.warningText)
+                }
+                Section {
+                    Toggle("达到预算后暂停发送", isOn: $stop)
+                        .accessibilityIdentifier("budget.stop")
+                } footer: { Text("任一周期达到预算后，本机暂停新消息。按已上报用量核对，已开始的回复可能超出预算。") }
+            }
+            .navigationTitle("Token 预算").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        guard let limits else { return }
+                        let defaults = UserDefaults.standard
+                        for (p, n) in limits { defaults.set(n, forKey: p.key(scope)) }
+                        defaults.set(useMoney, forKey: "usage.moneyInput." + scope)
+                        defaults.set(rateYuan, forKey: "usage.rateYuan." + scope)
+                        defaults.set(rateTokens, forKey: "usage.rateTokens." + scope)
+                        defaults.set(rate ?? 0, forKey: "usage.tokensPerYuan." + scope)
+                        defaults.set(stop, forKey: "usage.stop." + scope)
+                        dismiss()
+                    }.disabled(limits == nil || (stop && limits?.values.contains(where: { $0 > 0 }) != true))
+                }
+            }
+        }
+    }
+}
+
 private extension View {
     /// 分隔线贯通到图标左缘（0.36.3，用户 18:25 点名③）：
     /// 本页是原生 insetGrouped List，系统分隔线默认对齐
@@ -1096,9 +1309,55 @@ enum SettingsStatusTone {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var settingsDetailLayout = false
+}
+
+struct SettingsDetailTitle: ViewModifier {
+    @Environment(\.settingsDetailLayout) private var detailLayout
+
+    func body(content: Content) -> some View {
+        content.navigationBarTitleDisplayMode(detailLayout ? .large : .inline)
+    }
+}
+
+extension View {
+    /// 输入后仍显示字段名；示例、格式提示继续由系统输入框显示。
+    func settingsFieldLabel(_ title: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.footnote).foregroundStyle(Palette.inkSecondary).accessibilityHidden(true)
+            self.accessibilityLabel(Text(title))
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+    }
+
+    func settingsFormLayout() -> some View {
+        formStyle(.grouped)
+            .listSectionSpacing(24)
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Palette.settingsBG)
+    }
+
+    /// 列表负责分组和安全区；内容的最小行高随系统辅助字号继续增长。
+    func settingsListLayout() -> some View {
+        listStyle(.insetGrouped)
+            .listSectionSpacing(24)
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .environment(\.defaultMinListRowHeight, 54)
+            .scrollContentBackground(.hidden)
+            .background(Palette.settingsBG)
+            .scrollDismissesKeyboard(.interactively)
+    }
+}
+
 /// 设置子页顶部极简状态栏（iOS 26 大厂标准：单行无色线性图标 + 简洁标题 + 尾部状态胶囊，
 /// 彻底移除复杂说明文字堆砌，全站所有二级设置页自动收口为统一极简视觉）
 struct SettingsHeroCard: View {
+    @Environment(\.settingsDetailLayout) private var detailLayout
     let symbol: String
     let tint: Color
     let title: String
@@ -1107,24 +1366,47 @@ struct SettingsHeroCard: View {
     var statusTone: SettingsStatusTone = .neutral
 
     var body: some View {
-        Section {
-            HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: symbol, color: tint == Palette.danger ? Palette.danger : nil)
-                Text(title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                Spacer(minLength: OneDayMetrics.spacingS)
-                if let statusText, !statusText.isEmpty {
-                    SettingsStatusPill(text: statusText, tone: statusTone)
+        if detailLayout {
+            if let statusText, !statusText.isEmpty {
+                Section {
+                    LabeledContent {
+                        Text(LocalizedStringKey(statusText))
+                            .foregroundStyle(statusTone == .error ? Palette.danger : Palette.inkSecondary)
+                            .multilineTextAlignment(.trailing)
+                    } label: {
+                        Label {
+                            Text("状态")
+                        } icon: {
+                            SettingsRowIcon(symbol: symbol)
+                        }
+                    }
+                    .frame(minHeight: 52)
+                } footer: {
+                    Text(LocalizedStringKey(subtitle))
                 }
+                .listRowBackground(Palette.surface)
+            } else if !subtitle.isEmpty {
+                Text(LocalizedStringKey(subtitle))
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
-            .frame(minHeight: OneDayMetrics.settingsRowHeight)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowSeparator(.hidden)
+        } else {
+            Section {
+                HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
+                    SettingsRowIcon(symbol: symbol, color: tint == Palette.danger ? Palette.danger : nil)
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                    Spacer(minLength: OneDayMetrics.spacingS)
+                    if let statusText, !statusText.isEmpty { SettingsStatusPill(text: statusText, tone: statusTone) }
+                }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowSeparator(.hidden)
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 }
 
@@ -1153,6 +1435,8 @@ struct SettingsStatusPill: View {
 
 /// 设置行图标（大厂极简无色线性标准：默认统一 Palette.ink，自动收口为线性描边符号，仅破坏性操作保留危险红）
 struct SettingsRowIcon: View {
+    @Environment(\.settingsDetailLayout) private var detailLayout
+    @ScaledMetric(relativeTo: .body) private var scaledSize = CGFloat(20)
     let symbol: String
     var color: Color? = nil
 
@@ -1175,15 +1459,16 @@ struct SettingsRowIcon: View {
 
     var body: some View {
         Image(systemName: Self.outlineSymbol(for: symbol))
-            .font(.system(size: FrameworkIcon.settingsGlyphSize, weight: .regular))
+            .font(.system(size: detailLayout ? scaledSize : FrameworkIcon.settingsGlyphSize, weight: .regular))
             .foregroundStyle(resolvedColor)
-            .frame(width: 28, height: 28)
+            .frame(width: detailLayout ? max(28, scaledSize + 6) : 28, height: detailLayout ? max(28, scaledSize + 6) : 28)
             .accessibilityHidden(true)
     }
 }
 
 /// 带图标的键值信息行（支持点按复制）
 struct SettingsValueRow: View {
+    @Environment(\.settingsDetailLayout) private var detailLayout
     let symbol: String
     let tint: Color
     let title: String
@@ -1191,65 +1476,65 @@ struct SettingsValueRow: View {
     var monospaced: Bool = false
     var copyable: Bool = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var copied = false
 
     var body: some View {
         HStack(spacing: OneDayMetrics.spacingSM) {
-            SettingsRowIcon(symbol: symbol)
-            Text(title)
-                .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
-            Spacer(minLength: OneDayMetrics.spacingS)
-            if copyable {
-                Button {
-                    UIPasteboard.general.string = value
-                    Haptics.success()
-                    copied = true
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.4))
-                        copied = false
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(copied ? "已复制" : value)
-                            .font(monospaced ? .metaMonospaced : .rowSubtitle)
-                            .foregroundStyle(copied ? Palette.successText : Palette.inkSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(copied ? Palette.successText : Palette.primary)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .animation(.snappy(duration: 0.22), value: copied)
-                }
-                .buttonStyle(.plain)
-            } else {
-                Text(value)
-                    .font(monospaced ? .metaMonospaced : .rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            if !detailLayout { SettingsRowIcon(symbol: symbol) }
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(Palette.ink)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                valueContent
             }
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
+
+    @ViewBuilder
+    private var valueContent: some View {
+        if copyable {
+            Button {
+                UIPasteboard.general.string = value
+                Haptics.success()
+                copied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(1.4))
+                    copied = false
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(copied ? "已复制" : value)
+                        .font(monospaced ? .metaMonospaced : .rowSubtitle)
+                        .foregroundStyle(copied ? Palette.successText : Palette.inkSecondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        .truncationMode(.middle)
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(copied ? Palette.successText : Palette.primary)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .animation(.snappy(duration: 0.22), value: copied)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text(value)
+                .font(monospaced ? .metaMonospaced : .rowSubtitle)
+                .foregroundStyle(Palette.inkSecondary)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .truncationMode(.middle)
+        }
+    }
 }
 
-// MARK: - 大厂级设置页统一设计组件库
+// MARK: - 设置页状态与操作组件
 
-/// 大厂级 iOS 26 设置页统一视觉组件库（对标「外观 / 连接器 / 技能 / 用量」4 个标杆页，
-/// 遵循 Apple HIG + UI/UX Pro Max 移动端规范）：
-/// - `#F6F6F7` 浅灰底 + `#FFFFFF` 20pt 连续圆角卡片
-/// - 32pt / 44pt / 52pt 苹果风圆角渐变徽标（匹配 SkillCategoryBadge）
-/// - 44pt 白色胶囊搜索栏与弹簧胶囊分段切换（匹配 ConnectorsView / SkillsView）
-/// - 3 列等宽数字 KPI 摘要条（匹配 UsageDetailView）
-/// - 50pt 蓝渐变胶囊主按钮与标准空态卡（≥44pt 触控热区、严格浅深色语义色）
-
-// MARK: - 1. 苹果风圆角渐变徽标
-
-/// 极简中性徽标（大厂顶端 UI 标准：去掉彩色渐变底，统一极简浅灰底 + 无色线性符号；
-/// 仅在外部传入明确危险红时保留危险语义，全部子页零改动自动收口为极简风）
+/// 次级入口的中性图标底板，仅危险操作使用警示色。
 struct SettingsGradientBadge: View {
     let symbol: String
     let topColor: Color
@@ -1314,9 +1599,23 @@ struct SettingsKPIItem: Identifiable {
 }
 
 struct SettingsKPIRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let items: [SettingsKPIItem]
 
     var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(items) { item in
+                    LabeledContent(item.title, value: item.value)
+                }
+            }
+            .padding(.vertical, 8)
+        } else {
+            compactMetrics
+        }
+    }
+
+    private var compactMetrics: some View {
         HStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 VStack(spacing: OneDayMetrics.spacingMicro) {

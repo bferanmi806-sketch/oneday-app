@@ -1,3 +1,4 @@
+import OneDayCore
 import XCTest
 @testable import OneDayApp
 

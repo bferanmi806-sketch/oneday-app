@@ -96,12 +96,12 @@ final class ImagePipelineSwapTests: XCTestCase {
         // 路由 URL 嵌旧键原文（等价性的字面证据）
         XCTAssertTrue(
             base.url?.absoluteString.contains(
-                RemoteImageKey.make(
+                RemoteImageRequestFactory.routeKey(
                     path: path, mtime: 100, tier: .thumb))
                 ?? false)
         XCTAssertTrue(
             original.url?.absoluteString.contains(
-                RemoteImageKey.make(
+                RemoteImageRequestFactory.routeKey(
                     path: path, mtime: 100, tier: .original))
                 ?? false)
     }
@@ -161,7 +161,7 @@ final class ImagePipelineSwapTests: XCTestCase {
         let box = CallBox()
         let data = pngData()
         HermesImageRouting.shared.register(
-            key: RemoteImageKey.make(
+            key: RemoteImageRequestFactory.routeKey(
                 path: path, mtime: 3, tier: .thumb),
             config: nil,
             originalLoader: {
@@ -187,7 +187,7 @@ final class ImagePipelineSwapTests: XCTestCase {
         let box = CallBox()
         let data = pngData()
         HermesImageRouting.shared.register(
-            key: RemoteImageKey.make(
+            key: RemoteImageRequestFactory.routeKey(
                 path: path, mtime: 3, tier: .viewer),
             config: nil,
             originalLoader: {
@@ -212,7 +212,7 @@ final class ImagePipelineSwapTests: XCTestCase {
         let box = CallBox()
         let data = pngData()
         HermesImageRouting.shared.register(
-            key: RemoteImageKey.make(
+            key: RemoteImageRequestFactory.routeKey(
                 path: path, mtime: 3, tier: .original),
             config: nil,
             originalLoader: {

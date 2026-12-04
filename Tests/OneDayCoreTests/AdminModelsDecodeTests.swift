@@ -141,6 +141,24 @@ final class AdminModelsDecodeTests: XCTestCase {
         XCTAssertEqual(vars.entries.first?.redactedValue, "sk-…51af")
     }
 
+    func testMonthlyUsageExcludesPreviousMonthAndKeepsUnknownCost() throws {
+        let data = Data(#"{"daily":[{"day":"2026-11-30","input_tokens":90,"estimated_cost":50},{"day":"2026-12-01","input_tokens":8,"output_tokens":2},{"day":"2026-12-02","input_tokens":1,"estimated_cost":1}]}"#.utf8)
+        let usage = try decoder.decode(UsageAnalytics.self, from: data)
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-03T12:00:00Z"))
+        let month = usage.monthToDate(date)
+        XCTAssertEqual(month.tokens, 11)
+        XCTAssertNil(month.cost)
+    }
+
+    func testCustomUsageRangeIncludesBothEndsAndKeepsMissingFieldsUnknown() throws {
+        let json = #"{"daily":[{"day":"2026-12-01","input_tokens":200},{"day":"2026-12-02","input_tokens":8,"output_tokens":2},{"day":"2026-12-03","input_tokens":1,"output_tokens":4}],"totals":{"total_input":209}}"#
+        let report = try decoder.decode(UsageAnalytics.self, from: Data(json.utf8))
+        let filtered = report.restricted(to: "2026-12-02"..."2026-12-03")
+        XCTAssertEqual(filtered.daily.count, 2)
+        XCTAssertEqual(filtered.totals.tokens, 15)
+        XCTAssertNil(filtered.totals.totalEstimatedCost)
+    }
+
     func testUsageAnalytics() throws {
         let json = """
         {"daily": [{"day": "2026-11-08", "input_tokens": 1000,

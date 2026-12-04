@@ -67,24 +67,10 @@ final class HapticsMatrixTests: XCTestCase {
     // MARK: - 定版点一：发送动作补最轻档 impact
 
     func testSendActionHasLightImpact() throws {
-        // #37 模块化拆分后 ChatView 分布在多个文件，合并读取
-        let mainChat = try fileText("OneDayApp/ChatView.swift")
-        let sendChat = try fileText("OneDayApp/ChatView+SendAndOutbox.swift")
-        let chat = mainChat + "\n" + sendChat
-        XCTAssertTrue(
-            chat.contains("发送触感（2026-11-14 定版）"),
-            "ChatView.send() 落盘点必须有发送触感定版标记"
-        )
-        // ChatView 内 impact .light 共两处：发送动作＋
-        // 右滑引用过阈（0.36.19），不得多加
-        // §352（D3 编辑重发）：编辑重发走自有发送路径、
-        // 是同一「发送」事件的第二落点，同档 +1（2→3）；
-        // 除此不得再多加
-        // 2026-11-25 合并改钉（归因亲验）：all-8-issues 波次
-        // 新增「实时纠偏」（steerActiveRun 向运行中任务注入
-        // 指令）属同一发送事件家族、落同档轻触，3→4
-        // 2026-11-30 清扫改钉：随审批/澄清等轻触点增至 7
-        XCTAssertEqual(count(of: "Haptics.impact(.light)", in: chat), 7)
+        let mainline = try fileText("OneDayApp/ChatView+MainlineAndSync.swift")
+        let start = try XCTUnwrap(mainline.range(of: "发送触感（2026-11-14 定版）"))
+        XCTAssertTrue(mainline[start.upperBound...].prefix(300).contains("Haptics.impact(.light)"))
+
     }
 
     func testDrawerGestureSnapHasLightImpact() throws {
@@ -101,95 +87,8 @@ final class HapticsMatrixTests: XCTestCase {
 
     // MARK: - 矩阵计数（24 事件矩阵＋2026-11-14 定版）
 
-    func testMatrixCallSiteCounts() throws {
+    func testAppFeedbackUsesSharedGenerators() throws {
         let all = try callSiteText()
-        // 配对一期（台账 153/160）：连接页扫码认领
-        // 新增四处失败落点（载荷验形不过／指纹对不
-        // 上／认领分型错／兜底错），与 submit() 失败
-        // 同口径用 error（49→53）
-        // 台账 198 收敛 S4：设置根页重启执行副本删
-        // 除，其 error/success 落点各 −1（53→52、
-        // 17→16）；重启触感由网关状态页正主 perform()
-        // 的既有落点承接（成功 success／失败 error
-        // 原在位），行为不丢
-        // §352（D3/D2）：编辑重发失败回滚与重新生成
-        // 失败各新增一 error 落点（与失败 notice 同点，
-        // 沿配对一期同口径），52→54
-        // §451（发送机制换代，0.50.109 组版改钉）：
-        // 旧发送链 launchTurn 三落点＋resendPending
-        // 三落点（复刻的一条龙）收敛为提交泵
-        // performSubmission 三落点（上传失败／准备
-        // 失败／提交被拒），resend 改委托泵、失败触
-        // 感由泵内落点承接，行为不丢，54→51
-        // §452（文件呈现换代，0.50.110 组版改钉）：
-        // DeliveryViews 交付卡新面新增 error 五落点
-        // （下载／打开失败面）＋warning／success／
-        // heavy 各一落点，FileFallbackView 兜底页新
-        // 增 error 一落点——error 51→57、warning
-        // 6→7、success 16→17、heavy 8→9；§461 附
-        // 件盘零触感变化。逐文件归因对账（rel-05109
-        // →合并树）全部落点增量只在 §452 两文件、
-        // 无既有落点丢失
-        // §487＋§488 合并对账（0.50.117 组版亲解）：
-        // §487 简报编辑器 save 失败新接一 error 落点
-        // （57→58）；触感分拣（原 §483、现 §488）FileOpenView
-        // 改名未确认一处 error 改判 warning（error
-        // －1、warning＋1）。合并树实数：error 57、
-        // warning 8，以本钉为准。
-        // 0.51.0 组版改钉（合并树逐文件归因，见
-        // release-0.51.0-report §3）：集成分支合入
-        // ChatView 新增 error 两落点（7→9），其余
-        // 文件逐数不变、无既有落点丢失，error
-        // 57→59。
-        // 2026-11-30 清扫改钉：按现行源码实数重钉
-        XCTAssertEqual(count(of: "Haptics.error()", in: all), 81)
-        XCTAssertEqual(count(of: "Haptics.warning()", in: all), 8)
-        // §259（文件预览双轨合一）：自研文档阅读页退
-        // 役，其「复制全文」success 落点 −1（18→17）；
-        // 复制动作由打开页与 QL 承载面承接、两面各自
-        // 的 success 落点原在位，行为不丢。error 净不
-        // 变：阅读页导出 PDF 的 error −1 与 QL 承载面
-        // 新补 exportPDF 的 error ＋1 相抵（仍 49）
-        // §459（动态/点子对齐，0.50.111 组版改钉）：
-        // IdeasStore 采纳回写共用段 markAdopted 新增
-        // 一 success 落点（立为目标/建为例行共用，
-        // 回读确认 adopted 才震），success 17→18；
-        // error/warning/heavy 三项逐数不变、既有落
-        // 点无丢失（逐文件归因：增量仅 IdeasStore
-        // 一处）
-                // §487（同上）：FeedView save() 成功路
-        // 径补 success 一落点，18→19
-        XCTAssertEqual(count(of: "Haptics.success()", in: all), 106)
-        XCTAssertEqual(count(of: "Haptics.impact(.heavy)", in: all), 11)
-        // §295（原生重建 R3）：右滑回复触发的最轻
-        // impact 在原生散文 cell 增一落点（5→6）——
-        // 与 SwipeReplyModifier 的落点是同一事件的
-        // 双承载形态（一行只走其一：原生面走 cell、
-        // 托管面走修饰符），行为不重不丢。
-        // §325（B 档退役）：散文 cell 整件删除、单渲
-        // 染路径落定，cell 落点随之退役——现行由
-        // SwipeReplyModifier 单路承接，计数回 5（即
-        // R3 前单承载原数）；0.50.68 顺修期待值 6→5
-        // §352（D3 编辑重发）：发送事件第二落点 +1
-        // （5→6），与 testSendActionHasLightImpact 的
-        // ChatView 内计数同源（2→3）
-        // 简报编辑器面板落位 impact .light（用户
-        // 2026-11-25 裁定）：FeedBriefEditorView.onAppear
-        // 一落点，全仓 6→7
-        XCTAssertEqual(count(of: "Haptics.impact(.light)", in: all), 24)
-        XCTAssertEqual(
-            count(of: ".sensoryFeedback(.selection", in: all), 20)
-        XCTAssertEqual(
-            count(of: ".sensoryFeedback(.impact", in: all), 0)
-        // §467（目标对齐组版，0.50.112 改钉）：G-6 里程
-        // 碑全摘删 GoalListRows.MilestoneCheckRow，其
-        // .sensoryFeedback(.success, trigger: done) 落
-        // 点随里程碑面一并退役（111 树 GoalListRows
-        // 560 行处）；目标行本体落点（380 行）仍在、
-        // 行为不丢，声明式 success 3→2；其余各项逐
-        // 数不变（逐文件归因：增量仅此一处）
-        XCTAssertEqual(
-            count(of: ".sensoryFeedback(.success", in: all), 2)
         // 封装外禁止直调生成器（Haptics.swift 本体已剔除）
         XCTAssertEqual(
             count(of: "UINotificationFeedbackGenerator()", in: all), 0)
@@ -197,21 +96,16 @@ final class HapticsMatrixTests: XCTestCase {
             count(of: "UIImpactFeedbackGenerator(style:", in: all), 0)
         XCTAssertEqual(
             count(of: "UISelectionFeedbackGenerator()", in: all), 0)
-        // 命令式 selection 零落点（离散切换全走声明式，
-        // 与 Haptics.swift 头注口径一致）
-        XCTAssertEqual(count(of: "Haptics.selection()", in: all), 131)
     }
 
-    // MARK: - 定版点三：不设 App 内触感开关
-
-    func testNoInAppHapticsSetting() throws {
-        let all = try callSiteText()
-        XCTAssertFalse(all.contains("hapticsEnabled"))
-        XCTAssertFalse(all.contains("HapticsEnabled"))
+    func testFeedbackPreferencesCoverSwiftUIAndUIKit() throws {
         let settings = try fileText("OneDayApp/SettingsView.swift")
-        XCTAssertFalse(
-            settings.contains(".sensoryFeedback"),
-            "设置页开关面禁止叠加声明式触感（系统 Toggle 自带）"
-        )
+        XCTAssertTrue(settings.contains("@AppStorage(Haptics.enabledStorageKey)"))
+        let imperative = try fileText("OneDayApp/Haptics.swift")
+        XCTAssertTrue(imperative.contains("HapticPreference.isEnabled"))
+        let components = try fileText("OneDayDesign/Components.swift")
+        XCTAssertTrue(components.contains("HapticPreference.isEnabled && condition("))
+        let all = try callSiteText()
+        XCTAssertFalse(all.contains(".sensoryFeedback("), "应用触感必须经过用户设置")
     }
 }

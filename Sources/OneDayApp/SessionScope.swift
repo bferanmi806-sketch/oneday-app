@@ -9,6 +9,8 @@ import OneDayCore
 final class SessionScope {
     private unowned let appState: AppState
     private let isDemo: Bool
+    let usageSnapshots = UsageSnapshots()
+    lazy var feedStore = FeedStore()
 
     private var _hubStore: AgentHubStore?
     private var _cronStore: CronStore?
@@ -47,7 +49,7 @@ final class SessionScope {
 
     func ledgerStore() -> LedgerStore {
         if let existing = _ledgerStore { return existing }
-        let store = LedgerStore()
+        let store = LedgerStore(accountID: appState.chatAccountID, runLedger: appState.runLedger, archiveEnabled: !isDemo)
         _ledgerStore = store
         return store
     }

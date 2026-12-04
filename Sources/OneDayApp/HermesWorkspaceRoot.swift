@@ -30,12 +30,18 @@ enum HermesWorkspaceRoot {
         return path.isEmpty ? dataRoot : "/\(path)"
     }
 
-    static func resolve(using hermes: HermesClientProtocol, config: ServerConfig) async throws -> String {
+    static func resolve(using hermes: HermesClientProtocol, config: ServerConfig, requireVerifiedRoot: Bool = false) async throws -> String {
         let listing = try await hermes.files(config: config, path: nil)
         let dataRoot = dataRoot(from: listing)
         guard !dataRoot.isEmpty else { return "" }
         let candidate = "\(dataRoot)/workspace"
-        let workspaceListing = try? await hermes.files(config: config, path: candidate)
+        let workspaceListing: FilesListing?
+        do { workspaceListing = try await hermes.files(config: config, path: candidate) }
+        catch HermesError.unexpectedStatus(_, 404) { workspaceListing = nil }
+        catch {
+            if requireVerifiedRoot { throw error }
+            workspaceListing = nil
+        }
         return resolve(dataRootListing: listing, workspaceListing: workspaceListing)
     }
 }

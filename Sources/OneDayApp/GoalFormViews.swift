@@ -145,7 +145,7 @@ struct GoalDelegateView: View {
                     SettingsSectionHeader("要办的事")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("提交后会在任务板上建一张卡，并和目标《\(goal.title)》关联起来；开始、办完或失败，都会记进这个目标的进展对话。")
+                        Text("这会在「\(goal.title)」下添加一项待办。保存后可在任务详情中选择「交给 AI」，执行过程和结果会回到这项待办。")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                         if let submitError {
@@ -176,17 +176,6 @@ struct GoalDelegateView: View {
         .fullscreenPopBridge()
     }
 
-    private func ensureGoalThread() {
-        if appState.sessionLedger.threadID(forGoalID: goal.id) != nil {
-            return
-        }
-        let thread = ChatThread(title: goal.title)
-        thread.titleIsManual = true
-        modelContext.insert(thread)
-        try? modelContext.save()
-        appState.sessionLedger.linkThread(thread.id, forGoalID: goal.id)
-    }
-
     private func submit() async {
         isSubmitting = true
         submitError = nil
@@ -195,11 +184,137 @@ struct GoalDelegateView: View {
             appState: appState, goalID: goal.id, title: title
         )
         if ok {
-            ensureGoalThread()
             dismiss()
         } else {
             submitError = store.notes[goal.id]
                 ?? "安排失败，请稍后再试。"
+        }
+    }
+}
+
+enum GoalReflectionKind: String, Identifiable {
+    case thought, review
+    var id: Self { self }
+    var title: String { self == .thought ? "我的思路" : "回顾与调整" }
+}
+
+struct GoalReflectionForm: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+    let kind: GoalReflectionKind
+    let goalID: String
+    let store: GoalsStore
+
+    @State private var observation = ""
+    @State private var cue = ""
+    @State private var action = ""
+    @State private var saving = false
+
+    private var hasPlan: Bool { !clean(cue).isEmpty || !clean(action).isEmpty }
+    private var valid: Bool {
+        !clean(observation).isEmpty && (!hasPlan || (!clean(cue).isEmpty && !clean(action).isEmpty))
+    }
+    private func clean(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(kind == .thought ? "我想怎么做" : "实际发生了什么") {
+                    TextField(kind == .thought ? "这个目标对我有什么意义？" : "上次尝试有什么结果？遇到了什么阻碍？",
+                              text: $observation, axis: .vertical)
+                        .lineLimit(3...10)
+                }
+                Section {
+                    TextField("当什么情况出现时", text: $cue, axis: .vertical)
+                    TextField("我就做哪一件具体的事", text: $action, axis: .vertical)
+                } header: {
+                    Text("下一步（可选）")
+                } footer: {
+                    if hasPlan && (clean(cue).isEmpty || clean(action).isEmpty) {
+                        Text("写全触发情境和行动，即可保存这个计划。")
+                    }
+                }
+                if let error = store.notes[goalID] {
+                    Text(error).foregroundStyle(Palette.danger)
+                }
+            }
+            .disabled(saving)
+            .navigationTitle(kind.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(saving)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "保存中…" : "保存") {
+                        saving = true
+                        var body = "**\(kind.title)**\n\n\(clean(observation))"
+                        if hasPlan { body += "\n\n当\(clean(cue))，我就\(clean(action))。" }
+                        Task {
+                            let saved = await store.addEntry(appState: appState, goalID: goalID, body: body)
+                            saving = false
+                            if saved { dismiss() }
+                        }
+                    }
+                    .disabled(saving || !valid)
+                }
+            }
+        }
+    }
+}
+
+struct GoalQuickAddView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var title = ""
+    @State private var key = UUID().uuidString
+    @State private var saving = false
+    @State private var error: String?
+    let store: GoalsStore
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("待办名称") {
+                    TextField("要做什么？", text: $title)
+                        .accessibilityLabel("待办名称")
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                        .onChange(of: title) { key = UUID().uuidString }
+                }
+                if let error { Text(error).foregroundStyle(Palette.danger) }
+            }
+            .disabled(saving)
+            .navigationTitle("添加待办")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "保存中…" : "保存", action: save)
+                        .disabled(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear { focused = true }
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func save() {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !saving, !trimmed.isEmpty else { return }
+        saving = true
+        error = nil
+        Task {
+            let saved = await store.create(appState: appState, title: trimmed, note: "", personalTaskKey: key)
+            saving = false
+            if saved { dismiss() } else { error = store.createError ?? "保存失败，请重试。" }
         }
     }
 }

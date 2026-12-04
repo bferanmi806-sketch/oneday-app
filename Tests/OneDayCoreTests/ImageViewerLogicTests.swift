@@ -112,3 +112,17 @@ final class ImageViewerLogicTests: XCTestCase {
         XCTAssertEqual(fallback.height, 300, accuracy: 0.5)
     }
 }
+
+extension ImageViewerLogicTests {
+    func testPortraitImageViewerUsesNearlyFullAvailableWidth() {
+        let displayWidth: CGFloat = 402
+        let availableHeight: CGFloat = 874
+        let fitted = ImageViewerLayout.fittedSize(
+            imageWidth: 1206, imageHeight: 2622,
+            maxWidth: displayWidth - 2 * 16,
+            maxHeight: availableHeight * 0.90
+        )
+        XCTAssertGreaterThan(fitted.width, displayWidth * 0.85)
+        XCTAssertLessThanOrEqual(fitted.height, availableHeight * 0.90)
+    }
+}

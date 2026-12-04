@@ -730,7 +730,7 @@ private struct ImageViewerPage: View {
                     imageHeight: image.size.height,
                     maxWidth: proxy.size.width
                         - 2 * ImageViewerSpec.cardHorizontalMargin,
-                    maxHeight: proxy.size.height * 0.68
+                    maxHeight: proxy.size.height * ImageViewerSpec.cardMaxHeightRatio
                 )
                 ZoomableImageView(
                     image: image,
@@ -755,7 +755,7 @@ private struct ImageViewerPage: View {
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: .top
                 )
-                .padding(.top, proxy.size.height * 0.10)
+                .padding(.top, proxy.size.height * ImageViewerSpec.cardTopOffsetRatio)
             }
         } else {
             ZoomableImageView(

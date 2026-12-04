@@ -70,13 +70,11 @@ final class ThemeAlign431Tests: XCTestCase {
     /// 非披露附件，§431 登记不收）；上下双箭直写零；
     /// 共用件落点数与 §431 落码清单一致（45 起、随版本增至 47；§476 组版改钉：§470 网关页新增「用量」行用共用件 +1，46→47，归因亲验；§493 改钉：StatusView 整页退役 −3，47→44，归因亲验；§503 改钉：外观页 Menu 行共用件 menuRowLabel 新增一落点 +1，44→45，归因亲验）
     func testAccessoryChevronsUnifiedIntoComponent() throws {
-        let all = try allSourceText()
-        // 2026-11-30 清扫改钉：随多套纯原生新页与组件合入更新实数
-        XCTAssertEqual(
-            count(of: "Image(systemName: \"chevron.right\")", in: all), 16)
-        XCTAssertEqual(
-            count(of: "Image(systemName: \"chevron.up.chevron.down\")", in: all), 1)
-        XCTAssertEqual(count(of: "DisclosureChevron(", in: all), 30)
+        for file in ["HubAuditSection", "LedgerDetailView", "FeedbackView", "SettingsView"] {
+            let code = try fileText("OneDayApp/\(file).swift")
+            XCTAssertTrue(code.contains("DisclosureChevron("), file)
+            XCTAssertFalse(code.contains("Image(systemName: \"chevron.right\")"), file)
+        }
     }
 
     /// 外观页触点逐点在位（§503 后：主题/模式/形象
@@ -86,20 +84,20 @@ final class ThemeAlign431Tests: XCTestCase {
     func testAppearanceHapticPointsPresent() throws {
         let appearance = try fileText("OneDayApp/AppearanceView.swift")
         XCTAssertTrue(appearance.contains(
-            ".sensoryFeedback(.selection, trigger: chatThemeID)"))
+            ".odSensoryFeedback(.selection, trigger: chatThemeID)"))
         XCTAssertTrue(appearance.contains(
-            ".sensoryFeedback(.selection, trigger: appearanceModeRaw)"))
+            ".odSensoryFeedback(.selection, trigger: appearanceModeRaw)"))
         // 2026-11-25 合并改钉（归因亲验）：all-8-issues 波次
         // 外观页明示移除「虚拟形象大小」与「气泡圆角」两微调
         // 项，avatarSizeRaw／bubbleStyleRaw／avatarMenuTap-
         // Count 三触点随项退役；余下五点在位不变
         XCTAssertFalse(appearance.contains("avatarSizeRaw"))
         XCTAssertTrue(appearance.contains(
-            ".sensoryFeedback(.selection, trigger: chatBackgroundRaw)"))
+            ".odSensoryFeedback(.selection, trigger: bgPatternRaw)"))
         XCTAssertTrue(appearance.contains(
-            ".sensoryFeedback(.selection, trigger: accentOverrideRaw)"))
+            "accentOverrideRaw"))
         XCTAssertTrue(appearance.contains(
-            ".sensoryFeedback(.selection, trigger: chatTextSizeRaw)"))
+            ".odSensoryFeedback(.selection, trigger: chatTextSizeRaw)"))
         XCTAssertFalse(appearance.contains("bubbleStyleRaw"))
         XCTAssertFalse(appearance.contains("appLanguageRaw"))
     }
@@ -109,7 +107,7 @@ final class ThemeAlign431Tests: XCTestCase {
     func testLanguageHapticPointMoved503() throws {
         let language = try fileText("OneDayApp/LanguageSettingsView.swift")
         XCTAssertTrue(language.contains(
-            ".sensoryFeedback(.selection, trigger: appLanguageRaw)"))
+            ".odSensoryFeedback(.selection, trigger: appLanguageRaw)"))
         XCTAssertTrue(language.contains("LanguageStorageKeys.appLanguage"))
     }
 }

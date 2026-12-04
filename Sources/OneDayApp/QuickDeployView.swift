@@ -172,6 +172,13 @@ struct QuickDeployProbeSnapshot: Equatable, Sendable {
 
 // MARK: - 快速部署状态机（100% 走官方原生 API + 实时滚动日志 + 严格真实判定）
 
+private extension AppState {
+    func performDeploymentOperation<T>(target: ServerConfig?, _ operation: (HermesClientProtocol, ServerConfig) async throws -> T) async throws -> T {
+        guard let target, config == target else { throw CancellationError() }
+        return try await performAdmin(operation)
+    }
+}
+
 @MainActor
 @Observable
 final class QuickDeployStore {
@@ -201,6 +208,10 @@ final class QuickDeployStore {
     private var pendingCurrentHashes: [String: String] = [:]
     /// 本轮解析出的托管配置项（待确认项被批准覆盖时按 keyPath 取新值）。
     private var lastConfigItems: [QuickDeployConfigItem] = []
+
+    private var probedConfig: ServerConfig?
+    private var deploymentConfig: ServerConfig?
+    @TaskLocal private static var targetConfig: ServerConfig?
 
     private(set) var capability: QuickDeployCapability = .unknown
     private(set) var isProbing = false
@@ -237,6 +248,10 @@ final class QuickDeployStore {
     var runOutcome: QuickDeployRunOutcome {
         if isDeploying { return .running }
         guard hasCompletedRun else { return .idle }
+        return completedOutcome
+    }
+
+    private var completedOutcome: QuickDeployRunOutcome {
         if failedCount == 0 && !hasAnyStepError {
             return .allSucceeded
         }
@@ -262,6 +277,7 @@ final class QuickDeployStore {
     }
 
     func loadBundledPackage() {
+        guard !isDeploying else { return }
         loadError = nil
         guard let url = Bundle.main.url(
             forResource: QuickDeployKitPackage.bundledResourceName,
@@ -277,12 +293,15 @@ final class QuickDeployStore {
                 sourceName: "天天官方配置包"
             )
             isCustomPackage = false
+            pendingChanges = []
+            deploymentConfig = nil
         } catch {
             loadError = error.localizedDescription
         }
     }
 
     func importCustomZip(from url: URL) {
+        guard !isDeploying else { return }
         loadError = nil
         let accessed = url.startAccessingSecurityScopedResource()
         defer {
@@ -295,6 +314,8 @@ final class QuickDeployStore {
                 sourceName: url.lastPathComponent
             )
             package = parsed
+            pendingChanges = []
+            deploymentConfig = nil
             isCustomPackage = true
             hasCompletedRun = false
             stepStates = [:]
@@ -314,6 +335,13 @@ final class QuickDeployStore {
     // MARK: - 服务器权限与实时资产盘点
 
     func probe(appState: AppState) async {
+        let config = Self.targetConfig ?? appState.config
+        guard config == appState.config else { return }
+        await Self.$targetConfig.withValue(config) { await probeTarget(appState: appState) }
+    }
+
+    private func probeTarget(appState: AppState) async {
+        probedConfig = Self.targetConfig
         loadBundledPackageIfNeeded()
         guard appState.phase == .connected, !appState.isDemo else {
             capability = .disconnected
@@ -324,12 +352,12 @@ final class QuickDeployStore {
         defer { isProbing = false }
 
         do {
-            let rootListing = try await appState.performAdmin { client, config in
+            let rootListing = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.files(config: config, path: nil)
             }
             let dataRoot = HermesWorkspaceRoot.dataRoot(from: rootListing)
             let workspaceCandidate = dataRoot.isEmpty ? "workspace" : "\(dataRoot)/workspace"
-            let workspaceListing = try? await appState.performAdmin { client, config in
+            let workspaceListing = try? await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.files(config: config, path: workspaceCandidate)
             }
             let resolvedWorkspace = HermesWorkspaceRoot.resolve(
@@ -338,7 +366,7 @@ final class QuickDeployStore {
             )
 
             let skillsCandidate = dataRoot.isEmpty ? "skills" : "\(dataRoot)/skills"
-            let skillsListing = try? await appState.performAdmin { client, config in
+            let skillsListing = try? await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.files(config: config, path: skillsCandidate)
             }
 
@@ -351,15 +379,16 @@ final class QuickDeployStore {
                 capability = .workspaceOnlyDirectWrite(workspaceRoot: resolvedWorkspace)
             }
 
-            async let existingSkillsTask: [SkillItem] = (try? await appState.performAdmin { client, config in
+            async let existingSkillsTask = try? appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.skills(config: config)
-            }) ?? []
-            async let existingJobsTask: [CronJob] = (try? await appState.performAdmin { client, config in
+            }
+            async let existingJobsTask = try? appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.cronJobs(config: config)
-            }) ?? []
-
-            let existingSkills = await existingSkillsTask
-            let existingJobs = await existingJobsTask
+            }
+            guard let existingSkills = await existingSkillsTask, let existingJobs = await existingJobsTask else {
+                if Self.targetConfig == appState.config { probeSnapshot = nil }
+                return
+            }
 
             let kit = package
             let allSkillNames = Set((kit?.skills ?? []).map { $0.displayName.lowercased() })
@@ -380,11 +409,13 @@ final class QuickDeployStore {
             var existingTemplates = Set<String>()
             for tpl in templates {
                 let targetPath = Self.joinPath(resolvedWorkspace, tpl.relativePath)
-                let exists = (try? await appState.performAdmin { client, config in
-                    try await client.fileData(config: config, path: targetPath)
-                }) != nil
-                if exists {
-                    existingTemplates.insert(tpl.relativePath)
+                do {
+                    if try await existingFile(at: targetPath, appState: appState) != nil {
+                        existingTemplates.insert(tpl.relativePath)
+                    }
+                } catch {
+                    if Self.targetConfig == appState.config { probeSnapshot = nil }
+                    return
                 }
             }
 
@@ -397,6 +428,7 @@ final class QuickDeployStore {
             let presets = kit?.cronPresets ?? []
             let installedCron = presets.filter { Self.matchesExistingCron($0, existingJobs: existingJobs) }.count
 
+            guard Self.targetConfig == appState.config else { return }
             probeSnapshot = QuickDeployProbeSnapshot(
                 installedKitSkillCount: installedKitCount,
                 installedCoreSkillCount: installedCoreCount,
@@ -412,6 +444,8 @@ final class QuickDeployStore {
                 existingCronNames: existingJobNames
             )
         } catch {
+            guard Self.targetConfig == appState.config else { return }
+            probeSnapshot = nil
             capability = .disconnected
         }
     }
@@ -419,12 +453,18 @@ final class QuickDeployStore {
     // MARK: - 一键部署流水线（逐项实时滚动日志 + 诚实三态校验）
 
     func deploy(appState: AppState) async {
+        await Self.$targetConfig.withValue(appState.config) { await deployTarget(appState: appState) }
+    }
+
+    private func deployTarget(appState: AppState) async {
         guard let kit = package, !isDeploying else { return }
         if appState.isDemo {
             notice = "演示模式下无法写入真实服务器，请连接你的 Hermes 服务器后再部署。"
             return
         }
 
+        deploymentConfig = Self.targetConfig
+        if probedConfig != deploymentConfig { capability = .unknown }
         isDeploying = true
         hasCompletedRun = false
         logs = []
@@ -466,8 +506,16 @@ final class QuickDeployStore {
         ]
         for dir in baseDirs {
             let full = Self.joinPath(workspaceRoot, dir)
-            _ = try? await appState.performAdmin { client, config in
-                try await client.makeDirectory(config: config, path: full)
+            do {
+                try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
+                    try await client.makeDirectory(config: config, path: full)
+                }
+            } catch {
+                let message = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                stepStates[.prepare] = .failed(message: "\(dir)：\(message)")
+                recordLog(category: "目录", name: dir, status: .failed(message))
+                Haptics.error()
+                return
             }
         }
         stepStates[.prepare] = .succeeded(summary: "工作区目录已就绪")
@@ -475,7 +523,7 @@ final class QuickDeployStore {
         progressFraction = 0.12
 
         // 回读部署指纹标记：模板与配置两步的三档覆盖都以它为准
-        await loadManagedMarker(workspaceRoot: workspaceRoot, appState: appState)
+        guard await loadManagedMarker(workspaceRoot: workspaceRoot, appState: appState) else { return }
 
         // Step 2: 部署中文技能包
         if includeSkills {
@@ -517,13 +565,13 @@ final class QuickDeployStore {
         await probe(appState: appState)
         currentProgressLabel = "校验完成"
 
-        if !pendingChanges.isEmpty {
+        if !pendingChanges.isEmpty && failedCount == 0 {
             notice = "部署完成，另有 \(pendingChanges.count) 项你改过的内容待确认，请在弹窗里逐项决定。"
             Haptics.success()
             return
         }
 
-        switch runOutcome {
+        switch completedOutcome {
         case .allSucceeded:
             notice = "部署完成：成功 \(succeededCount) 项，跳过 \(skippedCount) 项，0 失败。"
             Haptics.success()
@@ -569,7 +617,7 @@ final class QuickDeployStore {
 
         switch capability {
         case .fullDirectWrite(let skillsRoot, _):
-            _ = try? await appState.performAdmin { client, config in
+            _ = try? await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.makeDirectory(config: config, path: skillsRoot)
             }
 
@@ -585,7 +633,7 @@ final class QuickDeployStore {
             ) async {
                 for skill in group {
                     let skillDir = Self.joinPath(destinationRoot, skill.folderName)
-                    _ = try? await appState.performAdmin { client, config in
+                    _ = try? await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                         try await client.makeDirectory(config: config, path: skillDir)
                     }
                     var firstError: String?
@@ -593,14 +641,14 @@ final class QuickDeployStore {
                         if file.relativePath.contains("/") {
                             let parentRel = (file.relativePath as NSString).deletingLastPathComponent
                             let parentFull = Self.joinPath(skillDir, parentRel)
-                            _ = try? await appState.performAdmin { client, config in
+                            _ = try? await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                                 try await client.makeDirectory(config: config, path: parentFull)
                             }
                         }
                         let fileFull = Self.joinPath(skillDir, file.relativePath)
                         let dataURL = Self.makeDataURL(data: file.data, path: file.relativePath)
                         do {
-                            try await appState.performAdmin { client, config in
+                            try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                                 try await client.uploadFile(
                                     config: config,
                                     path: fileFull,
@@ -637,16 +685,21 @@ final class QuickDeployStore {
                 await uploadSkillGroup(librarySkills, destinationRoot: libRoot, tag: "技能库")
             }
 
-            let verifiedSkills = (try? await appState.performAdmin { client, config in
+            guard let verifiedSkills = try? await appState.performDeploymentOperation(target: Self.targetConfig, { client, config in
                 try await client.skills(config: config)
-            }) ?? []
+            }) else {
+                stepStates[.skills] = .warning(summary: "写入成功 \(succeededSkills) 本，失败 \(failedSkills) 本；服务端识别情况尚未确认")
+                return
+            }
             let activeNames = Set(activeSkills.map { $0.displayName.lowercased() })
             let activeFolders = Set(activeSkills.map { $0.folderName.lowercased() })
             let verifiedCount = verifiedSkills.filter {
                 activeNames.contains($0.name.lowercased()) || activeFolders.contains($0.name.lowercased())
             }.count
 
-            if failedSkills == 0 {
+            if failedSkills == 0 && verifiedCount < activeSkills.count {
+                stepStates[.skills] = .warning(summary: "已写入 \(succeededSkills) 本，服务端目前识别 \(verifiedCount)/\(activeSkills.count) 本常驻技能")
+            } else if failedSkills == 0 {
                 stepStates[.skills] = .succeeded(
                     summary: "成功 \(succeededSkills) 本（服务端实测识别 \(verifiedCount) 本）"
                 )
@@ -665,7 +718,7 @@ final class QuickDeployStore {
             stepStates[.skills] = .running(detail: "正在上传配置包至工作区以供终端解压…")
             let dataURL = "data:application/zip;base64," + kit.archiveData.base64EncodedString()
             do {
-                try await appState.performAdmin { client, config in
+                try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                     try await client.uploadFile(
                         config: config,
                         path: zipPath,
@@ -692,16 +745,25 @@ final class QuickDeployStore {
 
     // MARK: - 部署指纹标记（回读/回写）
 
-    private func loadManagedMarker(workspaceRoot: String, appState: AppState) async {
+    private func loadManagedMarker(workspaceRoot: String, appState: AppState) async -> Bool {
         let path = Self.joinPath(workspaceRoot, QuickDeployManagedMarker.fileName)
-        if let data = try? await appState.performAdmin({ client, config in
-            try await client.fileData(config: config, path: path)
-        }), let decoded = QuickDeployManagedMarker.decoded(from: data) {
-            managedMarker = decoded
-        } else {
-            managedMarker = QuickDeployManagedMarker()
+        do {
+            if let data = try await existingFile(at: path, appState: appState) {
+                guard let marker = QuickDeployManagedMarker.decoded(from: data) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                managedMarker = marker
+            } else {
+                managedMarker = QuickDeployManagedMarker()
+            }
+            markerDirty = false
+            return true
+        } catch {
+            let message = (error as? HermesError)?.userMessage ?? error.localizedDescription
+            stepStates[.prepare] = .failed(message: message)
+            recordLog(category: "配置", name: "部署指纹标记", status: .failed(message))
+            return false
         }
-        markerDirty = false
     }
 
     private func saveManagedMarkerIfNeeded(
@@ -715,7 +777,7 @@ final class QuickDeployStore {
         let path = Self.joinPath(workspaceRoot, QuickDeployManagedMarker.fileName)
         let dataURL = "data:application/json;base64," + data.base64EncodedString()
         do {
-            try await appState.performAdmin { client, config in
+            try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.uploadFile(
                     config: config,
                     path: path,
@@ -759,7 +821,7 @@ final class QuickDeployStore {
         do {
             if tpl.relativePath.contains("/") {
                 let parent = (tpl.relativePath as NSString).deletingLastPathComponent
-                _ = try? await appState.performAdmin { client, config in
+                _ = try? await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                     try await client.makeDirectory(
                         config: config,
                         path: Self.joinPath(workspaceRoot, parent)
@@ -768,7 +830,7 @@ final class QuickDeployStore {
             }
             if let existingData, isPrompt {
                 let backupURL = Self.makeDataURL(data: existingData, path: tpl.relativePath)
-                try await appState.performAdmin { client, config in
+                try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                     try await client.uploadFile(
                         config: config,
                         path: targetPath + stockSuffix,
@@ -778,23 +840,14 @@ final class QuickDeployStore {
                 }
             }
             let dataURL = Self.makeDataURL(data: tpl.data, path: tpl.relativePath)
-            try await appState.performAdmin { client, config in
-                try await client.uploadFile(
-                    config: config,
-                    path: targetPath,
-                    dataURL: dataURL,
-                    overwrite: existingData != nil
-                )
-            }
             if let homeRoot = hermesHomeRoot,
                (tpl.relativePath == "SOUL.md" || tpl.relativePath == "SYSTEM_PROMPT.md") {
                 let homeTarget = Self.joinPath(homeRoot, tpl.relativePath)
                 if homeTarget != targetPath {
-                    if let homeOld = try? await appState.performAdmin({ client, config in
-                        try await client.fileData(config: config, path: homeTarget)
-                    }) {
+                    let homeOld = try await existingFile(at: homeTarget, appState: appState)
+                    if let homeOld, homeOld != tpl.data {
                         let homeBackup = Self.makeDataURL(data: homeOld, path: tpl.relativePath)
-                        try? await appState.performAdmin { client, config in
+                        try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                             try await client.uploadFile(
                                 config: config,
                                 path: homeTarget + stockSuffix,
@@ -803,19 +856,39 @@ final class QuickDeployStore {
                             )
                         }
                     }
-                    try? await appState.performAdmin { client, config in
-                        try await client.uploadFile(
-                            config: config,
-                            path: homeTarget,
-                            dataURL: dataURL,
-                            overwrite: true
-                        )
+                    if homeOld != tpl.data {
+                        try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
+                            try await client.uploadFile(
+                                config: config,
+                                path: homeTarget,
+                                dataURL: dataURL,
+                                overwrite: homeOld != nil
+                            )
+                        }
                     }
                 }
+            }
+            try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
+                try await client.uploadFile(
+                    config: config,
+                    path: targetPath,
+                    dataURL: dataURL,
+                    overwrite: existingData != nil
+                )
             }
             return true
         } catch {
             return false
+        }
+    }
+
+    private func existingFile(at path: String, appState: AppState) async throws -> Data? {
+        do {
+            return try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
+                try await client.fileData(config: config, path: path)
+            }
+        } catch HermesError.unexpectedStatus(_, 404) {
+            return nil
         }
     }
 
@@ -838,8 +911,14 @@ final class QuickDeployStore {
             stepStates[.templates] = .running(detail: currentProgressLabel)
             let targetPath = Self.joinPath(workspaceRoot, tpl.relativePath)
 
-            let existingData = try? await appState.performAdmin { client, config in
-                try await client.fileData(config: config, path: targetPath)
+            let existingData: Data?
+            do {
+                existingData = try await existingFile(at: targetPath, appState: appState)
+            } catch {
+                failed += 1
+                let message = (error as? HermesError)?.userMessage ?? error.localizedDescription
+                recordLog(category: categoryTag, name: tpl.relativePath, status: .failed(message))
+                continue
             }
             let newHash = QuickDeployTierPlanner.sha256Hex(data: tpl.data)
             let currentHash = existingData.map { QuickDeployTierPlanner.sha256Hex(data: $0) }
@@ -927,9 +1006,17 @@ final class QuickDeployStore {
         appState: AppState
     ) async {
         stepStates[.cron] = .running(detail: "正在检查现有定时任务…")
-        let existingJobs = (try? await appState.performAdmin { client, config in
-            try await client.cronJobs(config: config)
-        }) ?? []
+        var existingJobs: [CronJob]
+        do {
+            existingJobs = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
+                try await client.cronJobs(config: config)
+            }
+        } catch {
+            let message = (error as? HermesError)?.userMessage ?? error.localizedDescription
+            stepStates[.cron] = .failed(message: message)
+            recordLog(category: "定时", name: "检查现有定时任务", status: .failed(message))
+            return
+        }
 
         var created = 0
         var skipped = 0
@@ -946,15 +1033,18 @@ final class QuickDeployStore {
             }
 
             do {
-                _ = try await appState.performAdmin { client, config in
-                    try await client.createCronJob(
+                let (job, sourceConfig) = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
+                    let job = try await client.createCronJob(
                         config: config,
                         name: preset.name,
                         prompt: preset.prompt,
                         schedule: preset.schedule,
                         deliver: "local"
                     )
+                    return (job, config)
                 }
+                existingJobs.append(job)
+                if !isCustomPackage { appState.sharedCronStore().noteOfficialDeployment(jobID: job.id, config: sourceConfig) }
                 created += 1
                 recordLog(category: "定时", name: preset.name, status: .succeeded("已创建"))
             } catch {
@@ -1007,7 +1097,7 @@ final class QuickDeployStore {
 
         var raw: [String: JSONValue]
         do {
-            raw = try await appState.performAdmin { client, config in
+            raw = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                 try await client.rawConfig(config: config)
             }
         } catch {
@@ -1028,7 +1118,13 @@ final class QuickDeployStore {
         for item in items {
             currentProgressLabel = "写入配置 \(item.label)"
             stepStates[.config] = .running(detail: currentProgressLabel)
-            let current = QuickDeployConfigAccess.value(in: raw, keyPath: item.keyPath)?.stringValue
+            let value = QuickDeployConfigAccess.value(in: raw, keyPath: item.keyPath)
+            if let value, value != .null, value.stringValue == nil {
+                failedItems += 1
+                recordLog(category: "配置", name: item.label, status: .failed("服务器配置类型与部署包不一致，已保留原值"))
+                continue
+            }
+            let current = value?.stringValue
             let newHash = QuickDeployTierPlanner.sha256Hex(string: item.newValue)
             let decision = QuickDeployTierPlanner.decide(
                 currentHash: current.map { QuickDeployTierPlanner.sha256Hex(string: $0) },
@@ -1066,11 +1162,11 @@ final class QuickDeployStore {
         if !staged.isEmpty {
             do {
                 let toWrite = raw
-                try await appState.performAdmin { client, config in
+                try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                     try await client.updateConfig(config: config, newConfig: toWrite)
                 }
                 // 回读逐项验证：写回执不算数，读回来对上才算已写入
-                let verified = try await appState.performAdmin { client, config in
+                let verified = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                     try await client.rawConfig(config: config)
                 }
                 for item in staged {
@@ -1128,6 +1224,15 @@ final class QuickDeployStore {
         _ choices: [String: Bool],
         appState: AppState
     ) async {
+        guard let deploymentConfig, deploymentConfig == appState.config, !isDeploying else { return }
+        isDeploying = true
+        defer { isDeploying = false }
+        await Self.$targetConfig.withValue(deploymentConfig) {
+            await applyChoices(choices, appState: appState)
+        }
+    }
+
+    private func applyChoices(_ choices: [String: Bool], appState: AppState) async {
         guard !pendingChanges.isEmpty, let kit = package else { return }
         guard let workspaceRoot = capability.workspaceRoot else { return }
         let changes = pendingChanges
@@ -1142,7 +1247,7 @@ final class QuickDeployStore {
         }
         if !configChanges.isEmpty {
             do {
-                var raw = try await appState.performAdmin { client, config in
+                var raw = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                     try await client.rawConfig(config: config)
                 }
                 var stagedItems: [QuickDeployConfigItem] = []
@@ -1150,6 +1255,12 @@ final class QuickDeployStore {
                     guard case .configKey(let keyPath) = change.target else { continue }
                     if choices[change.id] == true,
                        let item = lastConfigItems.first(where: { $0.keyPath == keyPath }) {
+                        let current = QuickDeployConfigAccess.value(in: raw, keyPath: keyPath)?.stringValue
+                        guard let current, QuickDeployTierPlanner.sha256Hex(string: current) == pendingCurrentHashes[change.id] else {
+                            remaining.append(change)
+                            recordLog(category: "配置", name: change.label, status: .failed("确认期间内容已变化，请重新部署以查看最新差异"))
+                            continue
+                        }
                         QuickDeployConfigAccess.setValue(
                             .string(item.newValue), in: &raw, keyPath: keyPath
                         )
@@ -1158,10 +1269,10 @@ final class QuickDeployStore {
                 }
                 if !stagedItems.isEmpty {
                     let toWrite = raw
-                    try await appState.performAdmin { client, config in
+                    try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                         try await client.updateConfig(config: config, newConfig: toWrite)
                     }
-                    let verified = try await appState.performAdmin { client, config in
+                    let verified = try await appState.performDeploymentOperation(target: Self.targetConfig) { client, config in
                         try await client.rawConfig(config: config)
                     }
                     for item in stagedItems {
@@ -1195,7 +1306,7 @@ final class QuickDeployStore {
                 }
             } catch {
                 let msg = (error as? HermesError)?.userMessage ?? error.localizedDescription
-                remaining.append(contentsOf: configChanges)
+                remaining = configChanges
                 for change in configChanges {
                     recordLog(category: "配置", name: change.label, status: .failed(msg))
                 }
@@ -1212,8 +1323,19 @@ final class QuickDeployStore {
                     continue
                 }
                 let targetPath = Self.joinPath(workspaceRoot, relativePath)
-                let existingData = try? await appState.performAdmin { client, config in
-                    try await client.fileData(config: config, path: targetPath)
+                let existingData: Data
+                do {
+                    guard let current = try await existingFile(at: targetPath, appState: appState),
+                          QuickDeployTierPlanner.sha256Hex(data: current) == pendingCurrentHashes[change.id] else {
+                        remaining.append(change)
+                        recordLog(category: "模板", name: relativePath, status: .failed("确认期间文件已变化，请重新部署以查看最新差异"))
+                        continue
+                    }
+                    existingData = current
+                } catch {
+                    remaining.append(change)
+                    recordLog(category: "模板", name: relativePath, status: .failed((error as? HermesError)?.userMessage ?? error.localizedDescription))
+                    continue
                 }
                 let ok = await writeTemplateFile(
                     tpl: tpl,
@@ -1320,12 +1442,26 @@ struct QuickDeployView: View {
     @State private var showingPendingSheet = false
     @State private var pendingChoices: [String: Bool] = [:]
     @State private var toast: AppToast?
-    @Namespace private var modeSliderNamespace
+    @State private var showScope = false
 
     var body: some View {
         List {
-            inventorySection
-            configSection
+            Section {
+                LabeledContent("配置包", value: inventoryHeaderTitle)
+                LabeledContent("部署状态", value: store.isProbing ? "正在检查…" : statusPillText)
+            }
+            Section {
+                Button {
+                    showScope = true
+                } label: {
+                    LabeledContent("安装范围", value: store.installMode.title)
+                        .foregroundStyle(Palette.ink)
+                }
+                .disabled(store.isDeploying)
+                NavigationLink("查看安装清单") {
+                    List { inventorySection }.settingsListLayout().navigationTitle("安装清单")
+                }
+            }
             actionSection
 
             if store.needsTerminalFallback {
@@ -1336,12 +1472,9 @@ struct QuickDeployView: View {
                 completionSection
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("部署包")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -1391,6 +1524,15 @@ struct QuickDeployView: View {
                         .foregroundStyle(Palette.ink)
                 }
                 .accessibilityLabel("更多操作")
+            }
+        }
+        .sheet(isPresented: $showScope) {
+            NavigationStack {
+                Form { configSection }
+                    .settingsFormLayout()
+                    .navigationTitle("安装范围")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showScope = false } } }
             }
         }
         .sheet(isPresented: $showingLogSheet) {
@@ -1474,33 +1616,26 @@ struct QuickDeployView: View {
         let pkg = store.package
         let snap = store.probeSnapshot
         let targetSkills = store.installMode == .core
-            ? (pkg?.coreSkills.count ?? 16)
-            : (pkg?.skills.count ?? 62)
+            ? (pkg?.coreSkills.count)
+            : (pkg?.skills.count)
         let installedSkills = snap?.installedSkillCount(for: store.installMode)
 
         let totalPrompts = snap?.totalPromptCount
-            ?? (pkg?.templateFiles.filter { QuickDeployStore.promptRelativePaths.contains($0.relativePath) }.count ?? 4)
+            ?? (pkg?.templateFiles.filter { QuickDeployStore.promptRelativePaths.contains($0.relativePath) }.count)
         let installedPrompts = snap?.installedPromptCount
 
         let totalTemplates = snap?.totalWorkspaceTemplateCount
-            ?? (pkg?.templateFiles.filter { !QuickDeployStore.promptRelativePaths.contains($0.relativePath) }.count ?? 0)
+            ?? (pkg?.templateFiles.filter { !QuickDeployStore.promptRelativePaths.contains($0.relativePath) }.count)
         let installedTemplates = snap?.installedWorkspaceTemplateCount
 
-        let totalCron = snap?.totalCronCount ?? (pkg?.cronPresets.count ?? 0)
+        let totalCron = snap?.totalCronCount ?? pkg?.cronPresets.count
         let installedCron = snap?.installedCronCount
 
         return Section {
-            HStack(spacing: 0) {
-                inventoryTile(title: "技能", installed: installedSkills, target: targetSkills)
-                Divider().frame(height: 32)
-                inventoryTile(title: "提示词", installed: installedPrompts, target: totalPrompts)
-                Divider().frame(height: 32)
-                inventoryTile(title: "模板", installed: installedTemplates, target: totalTemplates)
-                Divider().frame(height: 32)
-                inventoryTile(title: "定时", installed: installedCron, target: totalCron)
-            }
-            .padding(.vertical, 10)
-            .animation(.snappy(duration: 0.24), value: store.installMode)
+            inventoryRow("技能", installedSkills, targetSkills)
+            inventoryRow("提示词", installedPrompts, totalPrompts)
+            inventoryRow("模板", installedTemplates, totalTemplates)
+            inventoryRow("定时任务", installedCron, totalCron)
         } header: {
             HStack(spacing: 8) {
                 SettingsSectionHeader(inventoryHeaderTitle)
@@ -1518,9 +1653,9 @@ struct QuickDeployView: View {
 
     private var inventoryHeaderTitle: String {
         if let ver = store.package?.versionLabel, !ver.isEmpty {
-            return store.isCustomPackage ? "本地包 · \(ver)" : "服务器资产 · \(ver)"
+            return store.isCustomPackage ? "本地包 · \(ver)" : "内置配置包 · \(ver)"
         }
-        return "服务器资产"
+        return store.isCustomPackage ? "本地包" : "内置配置包"
     }
 
     private var statusPillText: String {
@@ -1553,99 +1688,46 @@ struct QuickDeployView: View {
         }
     }
 
-    private func inventoryTile(title: String, installed: Int?, target: Int) -> some View {
-        let ready = (installed ?? 0) >= target && target > 0
-        return VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 1.5) {
-                Text(installed.map(String.init) ?? "–")
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .foregroundStyle(ready ? Palette.successText : Palette.ink)
-                    .contentTransition(.numericText())
-                Text("/\(target)")
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(Palette.inkSecondary)
-                    .contentTransition(.numericText())
-            }
-            HStack(spacing: 4) {
-                if ready {
-                    Circle()
-                        .fill(Palette.success)
-                        .frame(width: 5, height: 5)
-                }
-                Text(title)
-                    .font(.caption2)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity)
+    private func inventoryRow(_ title: LocalizedStringKey, _ installed: Int?, _ target: Int?) -> some View {
+        LabeledContent(title, value: (installed.map(String.init) ?? "—") + " / " + (target.map(String.init) ?? "—"))
+            .monospacedDigit()
     }
 
     // MARK: - 2. 档位与范围（极简单行，无双行罗列）
 
     private var configSection: some View {
-        let coreCount = store.package?.coreSkills.count ?? 16
-        let totalSkills = store.package?.skills.count ?? 62
+        let coreCount = store.package?.coreSkills.count
+        let totalSkills = store.package?.skills.count
         let totalTemplates = store.probeSnapshot?.totalTemplateCount
-            ?? (store.package?.templateFiles.count ?? 9)
+            ?? store.package?.templateFiles.count
         let totalCron = store.probeSnapshot?.totalCronCount
-            ?? (store.package?.cronPresets.count ?? 5)
+            ?? store.package?.cronPresets.count
 
         return Section {
             if let error = store.loadError {
                 InlineError(error)
             }
 
-            HStack(spacing: 4) {
-                ForEach(QuickDeployInstallMode.allCases) { mode in
-                    let selected = store.installMode == mode
-                    let count = mode == .core ? coreCount : totalSkills
-                    Button {
-                        guard store.installMode != mode else { return }
-                        Haptics.selection()
-                        withAnimation(.snappy(duration: 0.24)) {
-                            store.installMode = mode
-                        }
-                    } label: {
-                        Text("\(mode.title) · \(count)")
-                            .font(.subheadline.weight(selected ? .semibold : .regular))
-                            .foregroundStyle(selected ? Palette.primary : Palette.inkSecondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 36)
-                            .background {
-                                if selected {
-                                    Capsule()
-                                        .fill(Palette.surface)
-                                        .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
-                                        .matchedGeometryEffect(id: "deployModePill", in: modeSliderNamespace)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(store.isDeploying)
-                }
-            }
-            .padding(3)
-            .background(Palette.fillTertiary, in: Capsule())
-            .padding(.vertical, 4)
+            Picker("部署模式", selection: $store.installMode) {
+                ForEach(QuickDeployInstallMode.allCases) { mode in Text(mode.title).tag(mode) }
+            }.disabled(store.isDeploying)
 
             compactToggleRow(
                 symbol: "puzzlepiece.extension",
                 title: "技能包",
-                badge: "\(store.installMode == .core ? coreCount : totalSkills) 项",
+                badge: "\((store.installMode == .core ? coreCount : totalSkills).map(String.init) ?? "—") 项",
                 isOn: $store.includeSkills
             )
             compactToggleRow(
                 symbol: "doc.text",
                 title: "提示词与模板",
-                badge: "\(totalTemplates) 份",
+                badge: "\(totalTemplates.map(String.init) ?? "—") 份",
                 isOn: $store.includeTemplates
             )
             compactToggleRow(
                 symbol: "clock.arrow.2.circlepath",
                 title: "定时任务",
-                badge: "\(totalCron) 条",
+                badge: "\(totalCron.map(String.init) ?? "—") 条",
                 isOn: $store.includeCron
             )
 
@@ -1741,21 +1823,10 @@ struct QuickDeployView: View {
                     Text(primaryButtonTitle)
                         .font(.body.weight(.semibold))
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .background(
-                    LinearGradient(
-                        colors: store.canDeploy
-                            ? [Color(hex: 0x1677FF), Color(hex: 0x0052D9)]
-                            : [Palette.inkMuted.opacity(0.65), Palette.inkMuted.opacity(0.65)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    in: Capsule()
-                )
+                .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
             .disabled(!store.canDeploy)
             .padding(.vertical, 8)
 

@@ -45,10 +45,7 @@ struct PresetsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("预设")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingPreset) { combo in

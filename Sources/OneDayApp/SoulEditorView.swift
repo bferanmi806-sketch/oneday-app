@@ -11,7 +11,7 @@ import SwiftUI
 struct SoulEditorView: View {
     let store: AgentHubStore
 
-    @Environment(\.dismiss) private var dismiss
+    @State private var preview = false
     @State private var draft: String
     @State private var phase: Phase = .editing
 
@@ -43,16 +43,26 @@ struct SoulEditorView: View {
                 }
             }
 
+            Picker("显示方式", selection: $preview) {
+                Text("编辑").tag(false)
+                Text("预览").tag(true)
+            }.pickerStyle(.segmented)
+            if preview {
+                ScrollView { MarkdownText(draft).frame(maxWidth: .infinity, alignment: .leading) }
+            } else {
             TextEditor(text: $draft)
                 .font(.body)
                 .foregroundStyle(Palette.ink)
                 .disabled(isSaving)
                 .accessibilityLabel("人设全文")
+            }
 
             statusLine
         }
+        .onChange(of: draft) { if phase == .saved { phase = .editing } }
         .padding(OneDayMetrics.pageGutter)
         .background(Palette.pageBG)
+        .pageSelectionMotion(preview)
         .navigationTitle("编辑人设")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -106,14 +116,12 @@ struct SoulEditorView: View {
     }
 
     private func save() async {
+        guard !isSaving, hasChanges else { return }
         phase = .saving
         switch await store.saveSoul(content: draft) {
         case .confirmed:
             phase = .saved
-            // 成功停留一拍让用户看见，再返回身份段（段
-            // 内呈现已由 store 同步刷新）
-            try? await Task.sleep(for: .milliseconds(900))
-            dismiss()
+
         case .unconfirmed:
             phase = .unconfirmed
         case .profileChanged:

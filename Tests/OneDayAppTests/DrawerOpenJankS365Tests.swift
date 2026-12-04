@@ -154,10 +154,8 @@ final class DrawerOpenJankS365Tests: XCTestCase {
         XCTAssertEqual(appState.router.drawerOpenSettledCount, 2)
     }
 
-    /// D1 指纹路：页签真变 → apply 重跑（内容根 +1），
-    /// 抽屉 builder 只存不建（重建次数恒定）；落定计
-    /// 数不受页签切换影响
-    func testSelectionChangeReappliesBridgeWithoutDrawerRebuild() throws {
+    /// 页签变化由宿主内的 SwiftUI 绑定处理。
+    func testSelectionChangeUpdatesContentInExistingHost() throws {
         let drawer = try mountedDrawer()
         let rebuild0 = drawer.drawerRootRebuildCount
         let content0 = drawer.contentRootApplyCount
@@ -165,8 +163,8 @@ final class DrawerOpenJankS365Tests: XCTestCase {
         selectionBox.tab = .feed
         spinRunLoop(seconds: 1.0)
         XCTAssertEqual(
-            drawer.contentRootApplyCount, content0 + 1,
-            "指纹输入真变时 apply 应重跑、内容根重刷一次")
+            drawer.contentRootApplyCount, content0,
+            "切页应复用宿主内容根")
         XCTAssertEqual(
             drawer.drawerRootRebuildCount, rebuild0,
             "builder 换新只存不建：抽屉根不许因桥更新重建")

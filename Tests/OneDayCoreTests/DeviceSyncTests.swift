@@ -387,7 +387,7 @@ final class DeviceSyncTests: XCTestCase {
                 dataset: .calendar, status: status,
                 authorized: true, now: now, calendar: utc, locale: Locale(identifier: "zh-Hans")
             ),
-            "已同步 156 人 · 今天 09:41"
+            "已同步 156 条 · 今天 09:41"
         )
         // 有副本就如实报副本：权限关掉后桥状态带撤
         // 销记号，段文跟着如实标——不许因本地未授
@@ -406,7 +406,7 @@ final class DeviceSyncTests: XCTestCase {
                 dataset: .calendar, status: revoked,
                 authorized: false, now: now, calendar: utc, locale: Locale(identifier: "zh-Hans")
             ),
-            "已同步 156 人 · 今天 09:41 · 权限已撤销"
+            "已同步 156 条 · 今天 09:41 · 权限已撤销"
         )
         XCTAssertEqual(
             DeviceSyncPresentation.rangeLine(status), "全部"
@@ -528,7 +528,7 @@ final class DeviceSyncTests: XCTestCase {
         XCTAssertEqual(line(.syncStarted), "开始同步")
         XCTAssertEqual(
             line(.syncCompleted, added: 3, total: 156),
-            "同步完成：新增 3 人，共 156 人"
+            "同步完成：新增 3 条，共 156 条"
         )
         XCTAssertEqual(
             line(.syncFailed, reason: "还没连上服务器，同步不了"),

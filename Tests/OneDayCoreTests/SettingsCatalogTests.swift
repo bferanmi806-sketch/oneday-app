@@ -35,7 +35,6 @@ final class SettingsCatalogTests: XCTestCase {
             "mainSession",
             "server", "gateway", "logs", "envVars", "usage",
             "connectors",
-            "voice",
             "appearance", "help", "about",
             // §503 新增两叶子页条目
             "language", "interaction",
@@ -63,12 +62,9 @@ final class SettingsCatalogTests: XCTestCase {
         for id in ["status", "computer", "serverFiles", "approvalRules"] {
             XCTAssertFalse(ids.contains(id), "§493 退役条目 \(id) 不许残留")
         }
-        // 纯原生迁移再退役三条（目的地枚举本体均保留
-        // 备查、目录条目整条移出，与 serverSessions 同
-        // 式）：添加设备（d98d03b4，官方 Hermes 无
-        // /v1/enrollment 私有认领口）、设备与权限＋崩
-        // 溃报告（524a5e3f，私有服残留清理）
-        for id in ["addDevice", "devicePermissions", "crashReports"] {
+        // 设备权限已进入设置首页和搜索，其余旧接口仍不列出。
+        XCTAssertTrue(ids.contains("devicePermissions"))
+        for id in ["addDevice", "crashReports"] {
             XCTAssertFalse(ids.contains(id), "纯原生迁移退役条目 \(id) 不许残留")
         }
     }
@@ -97,8 +93,9 @@ final class SettingsCatalogTests: XCTestCase {
             .connectionSelfCheck,
             // 结构归位新增（断开连接动作）
             .disconnect,
-            // H2-a 新增（台账 159）
-            .voice,
+            .devicePermissions, .providerOAuthPortal, .messagingOnboardingRelay, .workspaceFiles,
+            .nativeDisplayEvents, .localModels, .gitWorkbench, .customEndpoints, .plugins,
+            .cloudComputers, .proactiveAutomation, .developerSettings,
             // §385 新增（总表 162/163）
             .notifications,
             // H5 新增（台账 35）
@@ -129,12 +126,9 @@ final class SettingsCatalogTests: XCTestCase {
                 "§493 退役条目的目的地 \(dest) 不应在覆盖集"
             )
         }
-        // 纯原生迁移口径：addDevice/devicePermissions/
-        // crashReports 三目的地本体保留（深链备查）但
-        // 目录条目已退役——覆盖集不含它们是裁定、不
-        // 是丢失（沿革见 testPrototypeIndexIsCovered）
+        XCTAssertTrue(covered.contains(.devicePermissions))
         for dest in [
-            SettingsDestination.addDevice, .devicePermissions,
+            SettingsDestination.addDevice,
             .crashReports,
         ] {
             XCTAssertFalse(
@@ -211,7 +205,7 @@ final class SettingsCatalogTests: XCTestCase {
             // 叶子页拆出独立条目——五行→七行
             // 524a5e3f：设备与权限条目随私有服残留清理
             // 整条移出（目的地本体保留备查）——七行→六行
-            ["appearance", "language", "voice", "notifications", "interaction", "connectors"]
+            ["appearance", "language", "notifications", "interaction", "connectors"]
         )
     }
 
@@ -258,7 +252,9 @@ final class SettingsCatalogTests: XCTestCase {
             Set(hidden),
 // §493：status 整条退役（不在隐藏集、是无条目）；envVars/healthCheck 改仅搜索可达（入口收进当前服务器页「服务器管理」组）
 // 纯原生迁移再变：crashReports/addDevice 整条退役（不在隐藏集、是无条目，同 status 先例）；隐藏集随消息渠道条目与 1.0.0 目录新增七件（皆仅搜索可达）扩至 20 条
-["identity", "privacy", "terms", "disconnect", "chatDiagnostics", "pairing", "logs", "connectionSelfCheck", "usage", "mainSession", "envVars", "healthCheck", "messagingChannels", "authSessions", "securityGuardrails", "aiSettingsAudit", "acpEditorBridge", "hostPTY", "botRoster", "quickDeploy"]
+["identity", "privacy", "terms", "disconnect", "chatDiagnostics", "pairing", "logs", "connectionSelfCheck", "usage", "mainSession", "envVars", "healthCheck", "messagingChannels", "authSessions", "securityGuardrails", "aiSettingsAudit", "acpEditorBridge", "hostPTY", "botRoster", "quickDeploy", "devicePermissions", "providerOAuthPortal", "messagingOnboardingRelay",
+ "workspaceFiles", "nativeDisplayEvents", "localModels", "gitWorkbench", "customEndpoints", "plugins",
+ "cloudComputers", "proactiveAutomation", "developerSettings"]
         )
     }
 
@@ -340,18 +336,9 @@ final class SettingsCatalogTests: XCTestCase {
     /// 台账 198 收敛 S13 归组再裁：自服务器组维护尾
     /// 段迁偏好与权限组（回复呈现偏好、与外观同族），
     /// 浏览态直达不变
-    func testVoiceEntryIsSearchable() {
-        let hits = SettingsCatalog.search("语音")
-        XCTAssertEqual(hits.first?.id, "voice")
-        XCTAssertEqual(hits.first?.destination, .voice)
-        XCTAssertEqual(hits.first?.group, .preferences)
-        XCTAssertTrue(hits.first?.showsInBrowse ?? false)
-        // 朗读关键词同达
-        XCTAssertTrue(
-            SettingsCatalog.search("朗读").contains {
-                $0.id == "voice"
-            }
-        )
+    func testDevicePermissionsCanBeFoundViaSearch() {
+        XCTAssertTrue(SettingsCatalog.search("permission").contains { $0.destination == .devicePermissions })
+        XCTAssertFalse(SettingsCatalog.entries.contains { $0.destination == .voice })
     }
 
     /// 配对一期（台账 153/160）：添加设备条目——标
@@ -474,7 +461,7 @@ final class SettingsCatalogTests: XCTestCase {
         // 524a5e3f）＋1.0.0 全连接器目录新增七条（皆
         // 仅搜索可达、浏览行计数不变）；偏好组浏览行
         // 随设备与权限退役 7→6、浏览行合计 18→17
-        XCTAssertEqual(SettingsCatalog.entries.count, 37)
+        XCTAssertEqual(SettingsCatalog.entries.count, 48)
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .top).count, 0
         )
@@ -489,7 +476,7 @@ final class SettingsCatalogTests: XCTestCase {
         )
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .preferences).count,
-            6
+            5
         )
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .support).count, 2

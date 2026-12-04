@@ -11,6 +11,8 @@ final class ImageViewerSpecTests: XCTestCase {
     func testImageViewerAbsoluteValues() {
         XCTAssertEqual(ImageViewerSpec.cardHorizontalMargin, 16)
         XCTAssertEqual(ImageViewerSpec.cardCorner, 16)
+        XCTAssertEqual(ImageViewerSpec.cardMaxHeightRatio, 0.90)
+        XCTAssertEqual(ImageViewerSpec.cardTopOffsetRatio, 0.05)
         XCTAssertEqual(ImageViewerSpec.closeButtonDiameter, 44)
         XCTAssertEqual(ImageViewerSpec.chromeCapsuleHeight, 40)
         XCTAssertEqual(ImageViewerSpec.chromeButtonWidth, 44)

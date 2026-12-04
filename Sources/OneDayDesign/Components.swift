@@ -10,7 +10,25 @@ import AppKit
 // 内容层分离只靠留白、发丝线、一级表面差——零描边、零阴影、
 // 零万能卡。玻璃与阴影各只有一个合法住所：发送键与浮空输入区。
 
+public enum HapticPreference {
+    public static let storageKey = "preferences.haptics.enabled"
+
+    public static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true
+    }
+}
+
 public extension View {
+    func odSensoryFeedback<T: Equatable>(
+        _ feedback: SensoryFeedback, trigger: T,
+        condition: @escaping (T, T) -> Bool = { _, _ in true }
+    ) -> some View {
+        sensoryFeedback(feedback, trigger: trigger) { oldValue, newValue in
+            HapticPreference.isEnabled && condition(oldValue, newValue)
+        }
+    }
+
+
     /// 分组容器：surface 底＋容器圆角，零描边零阴影（定版 §3.4）。
     /// 行与分隔线由内容自行排入（行走 ContentRow/FieldRow/
     /// KeyValueRow，分隔走 GroupDivider），容器本身不加内边距。
@@ -76,14 +94,7 @@ public struct GroupDivider: View {
     }
 }
 
-/// SF Symbol 瓷砖（0.36.0，宪法 §4／审计 C6+C7）：
-/// 苹果应用图标画法——白底 squircle＋发丝描边＋标
-/// 志元素字形（字形色由消费点给：设备五件用各自
-/// 标志色、本机服务用主墨）。双档同形（白底是应
-/// 用图标本貌，暗色下亦然），与品牌官方原图资产
-/// 并列为仅有的两种瓷砖形态；彩色底＋字母/汉字字
-/// 块自本版整类退役。设备瓷砖与连接器符号瓷砖共
-/// 用本实现，不许再各写一份。
+/// 原生符号瓷砖，用于设备与服务入口。
 public struct AppSymbolTile: View {
     private let symbol: String
     private let glyphColor: Color
@@ -114,16 +125,7 @@ public struct AppSymbolTile: View {
     }
 }
 
-/// 入口图标底色块（§344，中枢四欠账·图标底色块）：
-/// 饱和底色圆角块＋白色 SF 字形——设置类页面入口
-/// 图标的统一待遇，供列表行左图标位（台账详情下
-/// 钻入口、监测变化行等）。几何与 AppSymbolTile
-/// 同比例（圆角 size×0.26、字形 size×0.46
-/// semibold），极性相反（彼白底彩字＝应用图标画
-/// 法、本件饱和底白字＝设置入口画法），两件分工
-/// 按承载、不混用。色由消费点给（缺省主题强调
-/// Palette.primary 单色统一，不逐行新造分类色）；
-/// 纯装饰（行文本自带语义），无障碍隐藏
+/// 设置入口的语义色图标块。图标不重复行文，VoiceOver 隐藏。
 public struct IconTile: View {
     private let symbol: String
     private let color: Color
@@ -710,7 +712,7 @@ public struct CopyButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.success, trigger: copyCount)
+        .odSensoryFeedback(.success, trigger: copyCount)
         .accessibilityLabel(copied ? "已复制" : "复制")
     }
 }

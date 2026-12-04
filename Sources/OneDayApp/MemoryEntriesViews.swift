@@ -298,11 +298,13 @@ struct MemoryEntriesSection: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(2)
                 }
+                if entry.updatedAt > 0 {
                 Text(AdminFormat.short(
                     Date(timeIntervalSince1970: entry.updatedAt)
                 ))
                 .font(.caption)
                 .foregroundStyle(Palette.inkMuted)
+                }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
             if store.hasPendingOperation(entry) {
@@ -401,10 +403,7 @@ struct MemoryEntryDetailView: View {
             }
             actionsGroup(entry, pending: pending)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
     }
 
     private func metaGroup(_ entry: BridgeMemoryEntry) -> some View {
@@ -412,16 +411,9 @@ struct MemoryEntryDetailView: View {
             // 键值行走 KeyValueRow（台账 198 收敛
             // S5 嫌疑页查实：来源/更新时间两行同构造）
             KeyValueRow("来源", value: entry.target.label)
-            KeyValueRow(
-                "更新时间",
-                value: AdminFormat.short(
-                    Date(timeIntervalSince1970: entry.updatedAt)
-                )
-            )
-        } footer: {
-            Text("更新时间是记忆文件的最近修改时刻，同一文件里的条目相同。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            if entry.updatedAt > 0 {
+                KeyValueRow("更新时间", value: AdminFormat.short(Date(timeIntervalSince1970: entry.updatedAt)))
+            }
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -601,6 +593,7 @@ struct MemoryEntryEditorView: View {
                 }
                 .listRowBackground(Palette.surface)
             }
+            .settingsFormLayout()
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)

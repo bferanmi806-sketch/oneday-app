@@ -39,7 +39,7 @@ final class SessionDeletionEngine {
     private(set) var restoreRevision = 0
     /// 在飞执行集（begin 与 resume 并发同条去重）
     private var inFlight: Set<String> = []
-    private let defaults: UserDefaults
+    private let defaults: UserDefaults?
     private static let storageKey = "sessionDeletions.pendingQueue"
 
     /// 服务端删除执行口（默认＝动作层真删；测试注
@@ -61,9 +61,9 @@ final class SessionDeletionEngine {
         ))?.sessions
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey),
+        if let data = defaults?.data(forKey: Self.storageKey),
            let decoded = try? JSONDecoder().decode(
                PendingSessionDeletionQueue.self, from: data
            ) {
@@ -73,7 +73,7 @@ final class SessionDeletionEngine {
 
     private func persist() {
         if let data = try? JSONEncoder().encode(queue) {
-            defaults.set(data, forKey: Self.storageKey)
+            defaults?.set(data, forKey: Self.storageKey)
         }
     }
 
@@ -199,8 +199,9 @@ final class SessionDeletionEngine {
         }
         if changed { try? modelContext.save() }
         restoreRevision += 1
+        let owner = appState.accountGeneration
         Task {
-            if let sessions = await catalogRefresher(appState) {
+            if appState.accountGeneration == owner, let sessions = await catalogRefresher(appState), appState.accountGeneration == owner {
                 let pending = queue.sessionIDs
                 appState.sessionLedger.publishVisible(
                     sessions.filter {
@@ -223,7 +224,9 @@ final class SessionDeletionEngine {
     ) {
         guard !inFlight.contains(sessionID) else { return }
         inFlight.insert(sessionID)
+        let owner = appState.accountGeneration
         Task { [weak self] in
+            guard appState.accountGeneration == owner else { return }
             await self?.execute(
                 sessionID: sessionID, appState: appState,
                 modelContext: modelContext
@@ -236,7 +239,9 @@ final class SessionDeletionEngine {
         modelContext: ModelContext
     ) async {
         defer { inFlight.remove(sessionID) }
+        let owner = appState.accountGeneration
         let outcome = await deleteAction(appState, sessionID)
+        guard appState.accountGeneration == owner else { return }
         switch outcome {
         case .verified:
             // 落定收口：物理删墓碑线程＋清侧账＋账

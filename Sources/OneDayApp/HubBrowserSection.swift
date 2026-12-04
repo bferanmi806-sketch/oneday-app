@@ -53,7 +53,7 @@ struct HubBrowserSection: View {
                 computerPicker
             }
             panePicker
-            Group {
+            ZStack(alignment: .top) {
                 if isNativeHostSelected {
                     switch pane {
                     case .desktop:
@@ -93,6 +93,7 @@ struct HubBrowserSection: View {
                     }
                 }
             }
+            .pageSelectionMotion(pane)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .id(selectedComputer?.id ?? HubActiveComputer.nativeHostID)
         }

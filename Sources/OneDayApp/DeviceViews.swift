@@ -621,10 +621,7 @@ struct CalendarDetailView: View {
                 DevicePermissionGate(source: .calendar, permission: permission)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         // 0.36.3：撤居中标题，领头段（瓷砖＋名称）即页头
         .toolbar {
             if permission.isUsable {
@@ -835,10 +832,7 @@ struct RemindersDetailView: View {
                 .listRowInsets(deviceRowInsets)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         // 0.36.3：撤居中标题，领头段（瓷砖＋名称）即页头
         .toolbar {
             if permission.isUsable {
@@ -985,6 +979,7 @@ private struct AddReminderView: View {
                         .foregroundStyle(Palette.danger)
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("新建提醒")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1067,26 +1062,6 @@ struct DevicePermissionsView: View {
                 .listRowBackground(Palette.surface)
                 .listRowInsets(deviceRowInsets)
             }
-            Section {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    Text("本机上下文直连")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    Text("已启用")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.successText)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                Text("纯原生 Hermes 模式下无需反向设备桥：开启定位、日历或提醒权限后，在对话中问到附近、天气、日程或待办时会自动附带本机实时上下文。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-            } header: {
-                headerText("通道状态")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(deviceRowInsets)
-
             // 纯原生单一权限真源总览（替代已退役的旧设备桥副本同步区）
             Section {
                 ForEach([DeviceSourceID.location, .calendar, .reminders], id: \.self) { source in
@@ -1096,9 +1071,7 @@ struct DevicePermissionsView: View {
                         DeviceDetailDestination(source: source)
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            Circle()
-                                .fill(allowed ? Palette.success : (perm.isUsable ? Palette.warning : Palette.inkMuted))
-                                .frame(width: 8, height: 8)
+                            SettingsRowIcon(symbol: DeviceSourceDirectory.descriptor(source).tileSymbol)
                             Text(DeviceSourceDirectory.descriptor(source).name)
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
@@ -1111,19 +1084,16 @@ struct DevicePermissionsView: View {
                     }
                 }
             } header: {
-                headerText("对话上下文直连（单一真源）")
+                headerText("设备权限")
             } footer: {
-                Text("本机数据永不整库上传副本。系统权限与「允许智能体调用」两道门同源联动；首次在聊天问到附近、日程或待办时会自动按需申请权限。")
+                Text("选择一项以管理系统权限和智能体访问。")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(deviceRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("设备与权限")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .confirmAlert(
             isPresented: $showDeleteAllConfirm,
             title: "删掉服务器上的全部同步副本？",
@@ -1276,10 +1246,7 @@ struct LocationDetailView: View {
                 )
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
     }
 
     private func locateLocal() {

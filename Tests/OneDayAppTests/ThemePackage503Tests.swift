@@ -20,27 +20,26 @@ final class ThemePackage503Tests: XCTestCase {
     }
 
     /// AI 气泡宽度规矩：§503 的全宽卡口径于
-    /// 2026-12-02 气泡限宽包被用户亲点改判——落
-    /// 定纯正文气泡改通行 IM 规矩（封顶对话区
-    /// 80%＋贴合，capsProseWidth 支路＋分类单源
-    /// hasWideSegments）；宽类消息保持满宽承载
-    /// （.frame(maxWidth: .infinity) 支路不许消
-    /// 失）；同日流式限宽包续改（用户亲令「流式
-    /// 可以动」）：流式直播卡同规矩——按已发布
-    /// 快照（livePublishedText）单判分类、纯正
-    /// 文流式期即封顶，宽类全宽；卡面仍走
-    /// Palette.bubbleFill（主题 aiCard 读口）；
-    /// §263 窄列几何（左缘占屏比）在 ChatView
-    /// 不许残留
+    /// 2026-12-04 气泡限宽统一（用户亲点）：取消
+    /// 2026-12-02 的「宽类」二分——所有助手气
+    /// 泡（落定与流式直播卡）同读
+    /// bubbleMaxWidthFraction＋贴合，满宽支路
+    /// （capsProseWidth／hasWideSegments 分类）
+    /// 不许复活；卡面仍走 Palette.bubbleFill
+    /// （主题 aiCard 读口）；§263 窄列几何（左
+    /// 缘占屏比）在 ChatView 不许残留
     func testAssistantCardIsFullWidth503() throws {
         let chat = try sourceText("Sources/OneDayApp/ChatView.swift")
-        XCTAssertTrue(chat.contains(".frame(maxWidth: .infinity, alignment: .leading)"))
-        XCTAssertTrue(chat.contains("capsProseWidth"))
-        XCTAssertTrue(chat.contains("hasWideSegments"))
+        XCTAssertTrue(chat.contains("AssistantProseLayout"))
         XCTAssertTrue(chat.contains("assistantBubbleMaxWidth"))
-        // 流式限宽包改钉（2026-12-02）：直播卡分
-        // 类输入必须是已发布快照，与估算高同拍
-        XCTAssertTrue(chat.contains("forAssistantText: livePublishedText"))
+        XCTAssertFalse(
+            chat.contains("capsProseWidth"),
+            "2026-12-04 统一后限宽分类支路不许复活"
+        )
+        XCTAssertFalse(
+            chat.contains("forAssistantText: livePublishedText"),
+            "流式直播卡不再按快照分类判宽"
+        )
         XCTAssertTrue(chat.contains("Palette.bubbleFill"))
         XCTAssertFalse(chat.contains("assistantTextWidthFraction"))
         XCTAssertFalse(chat.contains("assistantTextLeadingFraction"))
@@ -63,7 +62,8 @@ final class ThemePackage503Tests: XCTestCase {
         let layout = try sourceText(
             "Sources/OneDayApp/LayoutProductService.swift")
         XCTAssertTrue(layout.contains(
-            "OneDayMetrics.assistantTextWidth(screenWidth: screenWidth)"))
+            "OneDayMetrics.assistantProseTextWidth(screenWidth: screenWidth)"),
+            "2026-12-04 统一后产物宽走封顶内文宽")
         let heights = try sourceText(
             "Sources/OneDayApp/ChatNativeRowHeight.swift")
         XCTAssertTrue(heights.contains(
@@ -85,7 +85,7 @@ final class ThemePackage503Tests: XCTestCase {
         XCTAssertFalse(appearance.contains("Palette.pageBG"))
         // 主题卡片列（带名）与强调色点列在位
         XCTAssertTrue(appearance.contains("themeCard"))
-        XCTAssertTrue(appearance.contains("ChatAccentPresets.values"))
+        XCTAssertTrue(appearance.contains("presets: Self.accentPresets"))
         XCTAssertTrue(appearance.contains("跟随主题"))
         // 聊天页背景层同面（双面同源的另一半）
         let chat = try sourceText("Sources/OneDayApp/ChatView.swift")

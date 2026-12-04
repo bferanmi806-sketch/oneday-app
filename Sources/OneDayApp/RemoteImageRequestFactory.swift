@@ -34,11 +34,15 @@ enum RemoteImageRequestFactory {
     /// 变体档请求：桥 rendition 按档位宽取变体，解码
     /// 后 Resize 到档位长边（与旧管线 ImageIO 降采样
     /// 封顶逐值同口径）
+    static func routeKey(path: String, mtime: Double, tier: ImageRenditionTier) -> String {
+        ServerStorageScope.shared.activeHash + "-" + RemoteImageKey.make(path: path, mtime: mtime, tier: tier)
+    }
+
     static func renditionRequest(
         path: String, mtime: Double, tier: ImageRenditionTier
     ) -> ImageRequest {
         precondition(tier.renditionWidth != nil)
-        let key = RemoteImageKey.make(
+        let key = routeKey(
             path: path, mtime: mtime, tier: tier)
         var components = URLComponents(
             string: "\(routeBase)/rendition/\(key)")!
@@ -59,7 +63,7 @@ enum RemoteImageRequestFactory {
     static func originalRequest(
         path: String, mtime: Double
     ) -> ImageRequest {
-        let key = RemoteImageKey.make(
+        let key = routeKey(
             path: path, mtime: mtime, tier: .original)
         var components = URLComponents(
             string: "\(routeBase)/original/\(key)")!
@@ -89,7 +93,7 @@ enum RemoteImageRequestFactory {
     /// 海报拿不到回类型面）
     /// 海报路由键（登记表与 URL 路径段共用此值）
     static func posterKey(path: String, mtime: Double) -> String {
-        "\(RemoteImageKey.stableHash(path))-\(Int(mtime))-poster"
+        "\(ServerStorageScope.shared.activeHash)-\(RemoteImageKey.stableHash(path))-\(Int(mtime))-poster"
     }
 
     static func posterRequest(

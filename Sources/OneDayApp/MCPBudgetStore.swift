@@ -112,7 +112,6 @@ final class MCPBudgetStore {
     func resetForServerSwitch() {
         budgets = [:]
         lastSyncMessage = nil
-        ScopedUserDefaults.shared.removeObject(forKey: Self.storageKey)
         load()
     }
 }

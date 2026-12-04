@@ -120,13 +120,13 @@ final class StarterSuggestionsTests: XCTestCase {
     }
 
     /// 全部候选连同回落都被抑制时也不许空面：整池原样出
-    func testEverythingSuppressedStillShowsFallback() {
+    func testDismissedFallbacksStayHidden() {
         var context = StarterContext()
         context.suppressedKeys = ["fallback/0", "fallback/1", "fallback/2"]
         let result = StarterSuggestionsEngine.suggestions(
             context: context
         )
-        XCTAssertEqual(result.map(\.text), EmptyChatSuggestions.texts)
+        XCTAssertTrue(result.isEmpty)
     }
 
     /// 建议文案纪律：每条都是可直接发出的完整句、无内
@@ -167,7 +167,8 @@ final class StarterSuggestionsTests: XCTestCase {
 
         // 验证二级优先序：在办目标仍可出、将跑定时仍可出
         XCTAssertTrue(result.contains { $0.key.hasPrefix("goalActive/") })
-        XCTAssertTrue(result.contains { $0.key.hasPrefix("cronUpcoming") })
+        let cronOnly = StarterSuggestionsEngine.suggestions(context: StarterContext(upcomingCronCount: 2))
+        XCTAssertTrue(cronOnly.contains { $0.key == "cronUpcoming" })
     }
 
     /// 近期对话延续召回＋指数时间衰减：刚聊过的会话优先于隔夜会话，并带「刚刚聊过」标签
@@ -227,5 +228,27 @@ final class StarterSuggestionsTests: XCTestCase {
 
         book.markDismissed(key: "explore/writing", tier: .fallback, category: .creation, at: now)
         XCTAssertEqual(book.categoryAffinity[.creation], -0.75)
+    }
+}
+
+extension StarterSuggestionsTests {
+    func testReviewOpensOriginalGoalWithoutDuplicateFollowUp() {
+        var context = StarterContext()
+        context.activeGoal = .init(id: "a", title: "检查测试结果")
+        context.reviewGoal = context.activeGoal
+        let result = StarterSuggestionsEngine.suggestions(context: context)
+        XCTAssertEqual(result.first?.destination, .goal("a"))
+        XCTAssertEqual(result.filter { $0.destination == .goal("a") }.count, 1)
+        XCTAssertEqual(result.first?.reasonTag, "待验收")
+    }
+
+    func testReceiptRequiresSuccessfulStructuredWrite() {
+        func receipt(_ name: String, _ json: String) -> GoalToolReceipt? {
+            GoalToolReceipt(card: ToolCard(id: "tool1", toolName: name, category: .other,
+                title: "", summary: "", result: json, resultFailed: false, arguments: #"{"board":"work"}"#))
+        }
+        XCTAssertEqual(receipt("kanban_create", #"{"ok":true,"task_id":"t1"}"#)?.board, "work")
+        XCTAssertNil(receipt("kanban_list", #"{"ok":true,"task_id":"t1"}"#))
+        XCTAssertNil(receipt("kanban_create", #"{"ok":false,"task_id":"t1"}"#))
     }
 }

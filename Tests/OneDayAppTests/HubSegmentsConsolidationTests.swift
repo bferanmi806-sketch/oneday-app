@@ -52,10 +52,7 @@ final class HubSegmentsConsolidationTests: XCTestCase {
         let inputs = AgentHubView.initialSegmentInputs()
         XCTAssertTrue(inputs.connected)
         XCTAssertFalse(inputs.grantsReadbackOK)
-        XCTAssertEqual(
-            inputs.boxConfigured,
-            KeychainStore.read(account: "box.mcp.key") != nil
-        )
+        XCTAssertTrue(inputs.boxConfigured, "原生工作区入口不依赖外部 Box 密钥")
     }
 
     // MARK: - §222 分段条量测钉

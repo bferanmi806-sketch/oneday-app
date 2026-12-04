@@ -35,30 +35,18 @@ struct ChatDiagnosticsView: View {
                 subtitle: "列表流畅度和本机诊断。"
             )
 
-            Section {
-                Text(ChatLagProbe.summaryLine())
-                    .font(.metaMonospaced)
-                    .textSelection(.enabled)
-            } header: {
-                SettingsSectionHeader("卡顿探针")
-            }
-            .listRowBackground(Palette.surface)
+            labSection
 
             Section {
-                Text(ChatNativeRowMeasureDesk.backlogLine())
-                    .font(.metaMonospaced)
-                    .textSelection(.enabled)
-            } header: {
-                SettingsSectionHeader("量测台")
-            }
-            .listRowBackground(Palette.surface)
-
-            Section {
-                Text(bubbleLine())
-                    .font(.metaMonospaced)
-                    .textSelection(.enabled)
-            } header: {
-                SettingsSectionHeader("气泡解析")
+                DisclosureGroup("卡顿探针") {
+                    Text(ChatLagProbe.summaryLine()).font(.metaMonospaced).textSelection(.enabled)
+                }
+                DisclosureGroup("量测台") {
+                    Text(ChatNativeRowMeasureDesk.backlogLine()).font(.metaMonospaced).textSelection(.enabled)
+                }
+                DisclosureGroup("气泡解析") {
+                    Text(bubbleLine()).font(.metaMonospaced).textSelection(.enabled)
+                }
             }
             .listRowBackground(Palette.surface)
 
@@ -83,14 +71,10 @@ struct ChatDiagnosticsView: View {
             }
             .listRowBackground(Palette.surface)
 
-            labSection
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("诊断")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // 2026-12-02：诊断面不再只有划选复制——

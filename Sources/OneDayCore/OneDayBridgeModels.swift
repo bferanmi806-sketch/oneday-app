@@ -491,6 +491,8 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
     public let status: IdeaStatus
     /// 采纳后回写的 kanban 任务 id；未采纳为 nil。
     /// 这是「已转任务」的服务端真源（取代旧本地标记）
+    public let resultGoalID: String?
+    public let resultBoard: String?
     public let taskId: String?
     /// 生成卡的过期时刻（epoch 秒）；手记卡为 nil＝不过期
     public let expiresAt: Double?
@@ -502,7 +504,7 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
         evidenceRef: String? = nil, anchorId: String? = nil,
         dismissReason: String? = nil,
         status: IdeaStatus = .pending,
-        taskId: String? = nil, expiresAt: Double? = nil,
+        taskId: String? = nil, resultGoalID: String? = nil, resultBoard: String? = nil, expiresAt: Double? = nil,
         emoji: String? = nil, category: String? = nil,
         deliverables: [BridgeIdeaDeliverable] = [],
         domain: String? = nil, categoryLabel: String? = nil,
@@ -525,6 +527,8 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
         self.anchorId = anchorId
         self.dismissReason = dismissReason
         self.status = status
+        self.resultGoalID = resultGoalID
+        self.resultBoard = resultBoard
         self.taskId = taskId
         self.expiresAt = expiresAt
     }
@@ -537,6 +541,7 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, title, detail, goalId, createdAt
         case source, evidence, evidenceRef, anchorId, dismissReason
+        case resultGoalID, resultBoard
         case status, taskId, expiresAt
         case emoji, deliverables, category
         case domain, categoryLabel, kind
@@ -589,6 +594,8 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
         status = IdeaStatus.from(
             try container.decodeIfPresent(String.self, forKey: .status)
         )
+        resultGoalID = try container.decodeIfPresent(String.self, forKey: .resultGoalID)
+        resultBoard = try container.decodeIfPresent(String.self, forKey: .resultBoard)
         taskId = try container.decodeIfPresent(
             String.self, forKey: .taskId
         )
@@ -605,25 +612,32 @@ public struct BridgeIdea: Decodable, Equatable, Identifiable, Sendable {
 /// （"tooGeneric"＝用户标「太泛了」，桥计入生成避让）
 public struct BridgeIdeaPatchRequest: Encodable, Equatable, Sendable {
     public let status: IdeaStatus?
+    public let resultGoalID: String?
+    public let resultBoard: String?
     public let taskId: String?
     public let dismissReason: String?
 
     public init(
-        status: IdeaStatus? = nil, taskId: String? = nil,
+        status: IdeaStatus? = nil, taskId: String? = nil, resultGoalID: String? = nil, resultBoard: String? = nil,
         dismissReason: String? = nil
     ) {
         self.status = status
+        self.resultGoalID = resultGoalID
+        self.resultBoard = resultBoard
         self.taskId = taskId
         self.dismissReason = dismissReason
     }
 
     private enum CodingKeys: String, CodingKey {
+        case resultGoalID, resultBoard
         case status, taskId, dismissReason
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(status?.rawValue, forKey: .status)
+        try container.encodeIfPresent(resultGoalID, forKey: .resultGoalID)
+        try container.encodeIfPresent(resultBoard, forKey: .resultBoard)
         try container.encodeIfPresent(taskId, forKey: .taskId)
         try container.encodeIfPresent(
             dismissReason, forKey: .dismissReason
@@ -1082,6 +1096,7 @@ public struct BridgeGoalCreateRequest: Encodable, Equatable, Sendable {
     public let note: String?
     /// P2：子目标创建带父 id（桥校验父存在且为顶层）
     public let parentId: String?
+    public let idempotencyKey: String?
     /// P2：创建来源；App 表单/子目标添加恒 manual，
     /// chat 只由未来的对话式创建路径带
     public let source: GoalSource?
@@ -1092,9 +1107,10 @@ public struct BridgeGoalCreateRequest: Encodable, Equatable, Sendable {
     public init(
         title: String, note: String?,
         parentId: String? = nil, source: GoalSource? = nil,
-        category: GoalCategory? = nil
+        category: GoalCategory? = nil, idempotencyKey: String? = nil
     ) {
         self.title = title
+        self.idempotencyKey = idempotencyKey
         self.note = note
         self.parentId = parentId
         self.source = source
@@ -1104,7 +1120,7 @@ public struct BridgeGoalCreateRequest: Encodable, Equatable, Sendable {
     /// 表单口径收口：标题/备注去首尾空白，备注空→不带字段
     public static func make(
         title: String, note: String,
-        parentId: String? = nil, category: GoalCategory? = nil
+        parentId: String? = nil, category: GoalCategory? = nil, idempotencyKey: String? = nil
     ) -> BridgeGoalCreateRequest {
         let trimmedNote = note.trimmingCharacters(
             in: .whitespacesAndNewlines
@@ -1114,7 +1130,7 @@ public struct BridgeGoalCreateRequest: Encodable, Equatable, Sendable {
             note: trimmedNote.isEmpty ? nil : trimmedNote,
             parentId: parentId,
             source: parentId == nil ? nil : .manual,
-            category: category
+            category: category, idempotencyKey: idempotencyKey
         )
     }
 }
@@ -1422,12 +1438,27 @@ public struct BridgeGoalPatchRequest: Encodable, Equatable, Sendable {
     }
 }
 
+extension BridgeGoal {
+    public func withOrganization(parentId: String?, category: GoalCategory?) -> BridgeGoal {
+        BridgeGoal(id: id, title: title, note: note, entriesFingerprint: entriesFingerprint,
+                   createdAt: createdAt, updatedAt: updatedAt, status: status,
+                   completedAt: completedAt, parentId: parentId, source: source,
+                   category: category, latestEntry: latestEntry, activity: activity)
+    }
+
+    public func withCategory(_ category: GoalCategory?) -> BridgeGoal {
+        withOrganization(parentId: parentId, category: category)
+    }
+
+}
+
 // MARK: - 目标呈现口径（P2）
 
 /// 目标列表/详情的呈现派生（纯函数，单测钉死）：分组、
 /// 子目标、进展摘要、折叠——视图只渲染这里的结果。
 /// 数据真源恒为桥：这里不存任何状态、不做本地标记
 /// （审计 R 档口径：不在 App 侧再建副本账）
+
 public enum GoalBoard {
     /// 列表折叠阈值（照 Muse 目标行实测形态：先给 4
     /// 条、余者收进「显示另外N项」）

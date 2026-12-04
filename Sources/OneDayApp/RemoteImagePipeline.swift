@@ -103,7 +103,7 @@ final class RemoteImagePipeline {
             path: path, mtime: mtime, tier: tier) {
             return cached
         }
-        let key = RemoteImageKey.make(
+        let key = RemoteImageRequestFactory.routeKey(
             path: path, mtime: mtime, tier: tier)
         let ledger = RemoteFetchFailureLedger.shared
         if !force,
@@ -140,7 +140,7 @@ final class RemoteImagePipeline {
         config: ServerConfig?,
         originalLoader: @escaping () async -> Data?
     ) {
-        let key = RemoteImageKey.make(
+        let key = RemoteImageRequestFactory.routeKey(
             path: path, mtime: mtime, tier: tier)
         let request = RemoteImageRequestFactory.tierRequest(
             path: path, mtime: mtime, tier: tier)

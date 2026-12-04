@@ -17,89 +17,44 @@ struct MemoryView: View {
     @State private var showCreateMemorySheet = false
     @State private var showMemoryAdvancedSheet = false
     @State private var memorySearchText = ""
-    @State private var activeTab: MemoryTab = .entries
-    @Namespace private var tabNamespace
-
-    private enum MemoryTab: String, CaseIterable, Identifiable {
-        case entries = "长期记忆"
-        case learning = "经验沉淀"
-        var id: String { rawValue }
-    }
-
-    private var pendingCount: Int {
-        memoriesStore.proposals.count + memoriesStore.externalPending.count
-    }
-
-    private var learningCount: Int {
-        learningStore.graph.memoryNodes.count + learningStore.graph.skillNodes.count
-    }
-
     var body: some View {
         List {
-            kpiSection
-            searchAndTabsSection
-
-            switch activeTab {
-            case .entries:
-                MemoryEntriesSection(
-                    store: memoriesStore,
-                    searchText: $memorySearchText
-                )
-            case .learning:
-                LearningMemorySection(store: learningStore)
+            Section {
+                NavigationLink {
+                    List { MemoryEntriesSection(store: memoriesStore, searchText: $memorySearchText) }
+                        .settingsListLayout()
+                        .navigationTitle("长期记忆")
+                        .searchable(text: $memorySearchText, prompt: Text("搜索记忆"))
+                        .refreshable { await memoriesStore.load(appState: appState) }
+                        .toolbar {
+                            if memoriesStore.loadState == .ready, memoriesStore.memoryGateEnabled != false {
+                                Button { memoriesStore.clearProposeError(); showCreateMemorySheet = true } label: {
+                                    Label("新建记忆", systemImage: "plus")
+                                }
+                            }
+                        }
+                } label: { Label("长期记忆", systemImage: "text.book.closed") }
+                NavigationLink {
+                    List { LearningMemorySection(store: learningStore) }
+                        .settingsListLayout().navigationTitle("经验沉淀")
+                        .refreshable { await learningStore.load(appState: appState) }
+                } label: { Label("经验沉淀", systemImage: "lightbulb") }
+            }.foregroundStyle(Palette.ink)
+            Section("记忆文档") {
+                NavigationLink("阅读 MEMORY.md") { HubMarkdownFile(path: "MEMORY.md") }
+                Button("编辑记忆文档") { showMemoryEditorSheet = true }
+                Button("版本回滚") { showMemoryRewindSheet = true }
+            }
+            Section {
+                Button { showMemoryAdvancedSheet = true } label: {
+                    Label("高级管理", systemImage: "slider.horizontal.3").foregroundStyle(Palette.ink)
+                }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("记忆")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .appToast($toast)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        Haptics.selection()
-                        showMemoryAdvancedSheet = true
-                    } label: {
-                        Label("高级管理", systemImage: "slider.horizontal.3")
-                    }
-                    Button {
-                        Haptics.selection()
-                        showMemoryEditorSheet = true
-                    } label: {
-                        Label("编辑记忆文档", systemImage: "square.and.pencil")
-                    }
-                    Button {
-                        Haptics.selection()
-                        showMemoryRewindSheet = true
-                    } label: {
-                        Label(
-                            "版本回滚",
-                            systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90"
-                        )
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityLabel("更多记忆操作")
-            }
-            if activeTab == .entries,
-               memoriesStore.loadState == .ready,
-               memoriesStore.memoryGateEnabled != false {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Haptics.selection()
-                        memoriesStore.clearProposeError()
-                        showCreateMemorySheet = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("新建记忆")
-                }
-            }
-        }
         .refreshable {
             await load()
             await memoriesStore.load(appState: appState)
@@ -136,101 +91,6 @@ struct MemoryView: View {
                 Task { await load() }
             }
         }
-    }
-
-    // MARK: - KPI
-
-    private var kpiSection: some View {
-        Section {
-            HStack(spacing: 0) {
-                kpiCell(title: "记忆条目", value: "\(memoriesStore.entries.count)")
-                Divider().frame(height: 36)
-                kpiCell(title: "待审批", value: "\(pendingCount)")
-                Divider().frame(height: 36)
-                kpiCell(title: "经验沉淀", value: "\(learningCount)")
-            }
-            .padding(.vertical, OneDayMetrics.spacingS)
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private func kpiCell(title: String, value: String) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.title3.weight(.bold).monospacedDigit())
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: - 搜索 + 分段
-
-    private var searchAndTabsSection: some View {
-        Section {
-            VStack(spacing: OneDayMetrics.spacingSM) {
-                memorySearchBar
-                memoryTabSwitcher
-            }
-            .padding(.vertical, 6)
-        }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-        .listRowSeparator(.hidden)
-    }
-
-    private var memorySearchBar: some View {
-        SettingsCapsuleSearchBar(
-            placeholder: activeTab == .entries ? "搜索记忆" : "搜索经验沉淀",
-            text: $memorySearchText
-        )
-    }
-
-    private var memoryTabSwitcher: some View {
-        HStack(spacing: 4) {
-            ForEach(MemoryTab.allCases) { tab in
-                let selected = activeTab == tab
-                let label: String = {
-                    switch tab {
-                    case .entries:
-                        return memoriesStore.entries.isEmpty
-                            ? tab.rawValue
-                            : "\(tab.rawValue) (\(memoriesStore.entries.count))"
-                    case .learning:
-                        return learningCount == 0
-                            ? tab.rawValue
-                            : "\(tab.rawValue) (\(learningCount))"
-                    }
-                }()
-                Button {
-                    Haptics.selection()
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        activeTab = tab
-                    }
-                } label: {
-                    Text(label)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .background {
-                            if selected {
-                                Capsule()
-                                    .fill(Palette.fillTertiary)
-                                    .matchedGeometryEffect(id: "memoryTabPill", in: tabNamespace)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(4)
-        .background(Palette.surface, in: Capsule())
     }
 
     private func load() async {
@@ -287,10 +147,7 @@ struct MemoryAdvancedView: View {
 
                 LayeredMemorySection()
             }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-            .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .settingsListLayout()
             .navigationTitle("高级管理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -551,10 +408,7 @@ struct MemoryProviderConfigView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle(provider.name)
         .navigationBarTitleDisplayMode(.inline)
         .appToast($toast)

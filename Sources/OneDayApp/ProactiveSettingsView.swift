@@ -39,6 +39,17 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
         }
     }
 
+    /// Resolve our own schedule first, then an unambiguous historical preset.
+    func scheduledJob(in jobs: [CronJob]) -> CronJob? {
+        let current = jobs.filter { $0.name?.caseInsensitiveCompare(jobName) == .orderedSame }
+        if !current.isEmpty { return current.count == 1 ? current[0] : nil }
+        let aliases = self == .feed
+            ? ["每日早报（平替旧动态页）", "每日早报", "daily-briefing", "oneday-daily-briefing", "动态调研"]
+            : ["每日点子生成", "每日点子", "idea-harvester", "oneday-idea-harvester"]
+        let matches = jobs.filter { aliases.contains($0.name?.lowercased() ?? "") }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
     var skillName: String {
         switch self {
         case .feed: return "oneday-daily-briefing"
@@ -71,7 +82,7 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
     var cronPrompt: String {
         switch self {
         case .feed:
-            return "先读工作区 taste/signals.md 口味账（点赞主题抬权、取消点赞/讨论说不要的降权）与根目录 PROACTIVE_PREFERENCES.md，再联网检索近 24 小时真实动态，写入 briefings/YYYY-MM-DD-morning.md：一帖一条、每条一个 ## 小节，标题≤30 字、正文 80–180 字且≤3 句、「为什么值得看：」≤60 字、链接逐字抄本轮检索结果、配图 0–2 张只许检索页里的图；事实只许来自本轮检索，材料里没有的一个字不许编，正文或链接出现检索结果之外的地址整条作废重写；读不到偏好或检索无结果宁可不写文件，禁止把说明文字写成简报条目；生成时间/数据源/检索窗口只写文件头 frontmatter、不进正文。"
+            return "先读工作区 taste/signals.md 口味账（点赞主题抬权、取消点赞/讨论说不要的降权）与根目录 FEED_BRIEF.md（旧版缺失时参考 PROACTIVE_PREFERENCES.md 的关注主题），再联网检索近 24 小时真实动态，写入 briefings/YYYY-MM-DD-morning.md：一帖一条、每条一个 ## 小节，标题≤30 字、正文 80–180 字且≤3 句、「为什么值得看：」≤60 字、链接逐字抄本轮检索结果、配图 0–2 张只许检索页里的图；事实只许来自本轮检索，材料里没有的一个字不许编，正文或链接出现检索结果之外的地址整条作废重写；读不到偏好或检索无结果宁可不写文件，禁止把说明文字写成简报条目；生成时间/数据源/检索窗口只写文件头 frontmatter、不进正文。"
         case .ideas:
             return "先读工作区 taste/signals.md 口味账（点赞主题抬权、讨论说不要的避开），再读 goals/INDEX.md、PROACTIVE_PREFERENCES.md、最近对话与 ideas/INBOX.md（避重复），提炼 2-3 个点子追加到 ideas/INBOX.md 的「## 待评估灵感」下：每卡必须指得出依据（哪条目标/哪段对话），指不出不产出、素材不足宁可少产；标题用第一人称承揽句式「我可以…」、扎在主人真实事务上；分类限七类（健康/人际关系/财务/事业/兴趣/效率提升/其他）、标签短语≤12 字、形态 chat/routine/goal 三选一、emoji 按每卡内容逐卡选；行格式：- [YYYY-MM-DD] #分类键 emoji 标题 ｜ 说明 ｜ 标签：短语 ｜ 依据：一句话 ｜ 交付物：名（说明）、名2 ｜ 形态：kind。"
         }
@@ -89,7 +100,7 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
 
             ## 步骤
             0. 先读工作区 `taste/signals.md` 口味账（不存在跳过）：点赞过的主题本轮抬权；取消点赞、讨论里说不要的主题降权避开；点赞帖若源自某个点子主题，围绕该主题深挖。
-            1. 读工作区 `PROACTIVE_PREFERENCES.md` 了解关注主题、排除项与噪音预算。
+            1. 从 `FEED_BRIEF.md` 读取关注主题和排除项；旧版缺失时读取 `PROACTIVE_PREFERENCES.md` 的主题。投递设置仍取主动协作偏好。
             2. 联网检索近 24 小时动态，筛选 3-5 条。**事实只许来自本轮真实检索结果，材料里没有的一个字不许编。**
 
             ## 硬规格（一帖一条）
@@ -367,22 +378,8 @@ final class ProactiveAutomationStore {
             let jobs = try await appState.performAdmin { client, config in
                 try await client.cronJobs(config: config)
             }
-            let matchedFeed = jobs.first {
-                let n = ($0.name ?? "").lowercased()
-                return n.contains("oneday 每日动态")
-                    || n.contains("每日早报")
-                    || n.contains("daily-briefing")
-                    || n.contains("动态调研")
-                    || n.contains("feed")
-            }
-            let matchedIdeas = jobs.first {
-                let n = ($0.name ?? "").lowercased()
-                return n.contains("oneday 每日点子")
-                    || n.contains("灵感")
-                    || n.contains("idea-harvester")
-                    || n.contains("点子")
-                    || n.contains("idea")
-            }
+            let matchedFeed = ProactiveFeatureKind.feed.scheduledJob(in: jobs)
+            let matchedIdeas = ProactiveFeatureKind.ideas.scheduledJob(in: jobs)
             feedJob = matchedFeed
             ideasJob = matchedIdeas
             // 仅当未在短操作中时，用服务端真实值对齐乐观覆盖
@@ -456,7 +453,7 @@ final class ProactiveAutomationStore {
             }
 
             notice = triggerImmediately
-                ? "「\(kind.title)」已开启，正在后台为你生成第一轮内容。"
+                ? "「\(kind.title)」已开启，正在请求生成第一轮内容。"
                 : "「\(kind.title)」已开启（\(scheduleSummary(for: kind))）。"
             // 开启结论落盘（路径乙）：冷启弱网时开关
             // 沿用此值，不回落默认 false
@@ -562,8 +559,7 @@ final class ProactiveAutomationStore {
             return
         }
         errorText = nil
-        notice = "已开始在后台生成「\(kind.title)」，可先使用其他功能，完成后下拉即可查看。"
-        Haptics.success()
+        notice = "正在请求生成「\(kind.title)」…"
         launchBackgroundGeneration(kind: kind, jobID: existing.id, appState: appState)
     }
 
@@ -575,8 +571,14 @@ final class ProactiveAutomationStore {
         generatingKinds.insert(kind)
         generationStartedAt[kind] = Date()
         Task {
-            _ = try? await appState.performAdmin { client, config in
-                try await client.triggerCronJob(config: config, id: jobID)
+            do {
+                try await appState.performAdmin { client, config in
+                    try await client.triggerCronJob(config: config, id: jobID)
+                }
+                notice = "「\(kind.title)」已收到服务端回执，可刷新查看内容。"
+            } catch {
+                notice = nil
+                errorText = (error as? HermesError)?.userMessage ?? "生成请求未得到确认，请查看运行记录。"
             }
             self.generatingKinds.remove(kind)
             self.generationStartedAt.removeValue(forKey: kind)
@@ -673,43 +675,8 @@ struct ProactiveSettingsView: View {
     @State private var ideasTime = Date()
     @State private var toast: AppToast?
 
-    private var activeAutomationCount: Int {
-        (store.feedEnabled ? 1 : 0) + (store.ideasEnabled ? 1 : 0)
-    }
-
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "sparkles",
-                tint: Palette.primary,
-                title: "主动提醒",
-                subtitle: "后台整理动态和点子。",
-                statusText: activeAutomationCount > 0 ? "运行中 \(activeAutomationCount)/2" : "未开启",
-                statusTone: activeAutomationCount > 0 ? .healthy : .neutral
-            )
-
-            Section {
-                SettingsKPIRow(items: [
-                    .init(title: "已开启", value: "\(activeAutomationCount)"),
-                    .init(
-                        title: "动态",
-                        value: store.isGenerating(.feed) ? "生成中" : (store.feedEnabled ? "已开启" : "未开启"),
-                        valueColor: store.isGenerating(.feed)
-                            ? Palette.primary
-                            : (store.feedEnabled ? Palette.successText : nil)
-                    ),
-                    .init(
-                        title: "点子",
-                        value: store.isGenerating(.ideas) ? "生成中" : (store.ideasEnabled ? "已开启" : "未开启"),
-                        valueColor: store.isGenerating(.ideas)
-                            ? Palette.primary
-                            : (store.ideasEnabled ? Palette.successText : nil)
-                    ),
-                ])
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
             if let error = store.errorText {
                 Section {
                     InlineError(error)
@@ -718,19 +685,29 @@ struct ProactiveSettingsView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
-            featureSection(
-                kind: .feed,
-                icon: "newspaper",
-                subtitle: "联网调研关注主题，更新「动态」每日简报。",
-                timeBinding: $feedTime
-            )
-
-            featureSection(
-                kind: .ideas,
-                icon: "lightbulb",
-                subtitle: "结合目标与近期对话，写入「点子」收集箱。",
-                timeBinding: $ideasTime
-            )
+            Section {
+                ForEach([ProactiveFeatureKind.feed, .ideas]) { kind in
+                    NavigationLink {
+                        List {
+                            featureSection(kind: kind, icon: kind.heroSymbol, subtitle: kind.shortSubtitle,
+                                           timeBinding: kind == .feed ? $feedTime : $ideasTime)
+                        }
+                        .settingsListLayout()
+                        .navigationTitle(kind.title)
+                    } label: {
+                        HStack(spacing: 14) {
+                            SettingsRowIcon(symbol: kind.heroSymbol)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(kind.title).font(.headline)
+                                Text(store.isLoading ? "正在读取计划…" : store.isEnabled(kind) ? store.scheduleSummary(for: kind) : "未开启")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if store.isGenerating(kind) { ProgressView().controlSize(.small) }
+                        }.frame(minHeight: 60)
+                    }
+                }
+            } header: { Text("每日计划") }
 
             Section {
                 Button {
@@ -761,12 +738,9 @@ struct ProactiveSettingsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("主动提醒")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .appToast($toast)
         .onChange(of: store.notice) { _, notice in
             guard let notice else { return }
@@ -868,17 +842,15 @@ struct ProactiveSettingsView: View {
                     Spacer(minLength: OneDayMetrics.spacingS)
                     DatePicker(
                         "",
-                        selection: timeBinding,
+                        selection: Binding(get: { timeBinding.wrappedValue }, set: { newTime in
+                            timeBinding.wrappedValue = newTime
+                            Task { await store.updateTime(kind: kind, to: newTime, appState: appState) }
+                        }),
                         displayedComponents: .hourAndMinute
                     )
                     .labelsHidden()
                     .datePickerStyle(.compact)
                     .disabled(toggling)
-                    .onChange(of: timeBinding.wrappedValue) { _, newTime in
-                        Task {
-                            await store.updateTime(kind: kind, to: newTime, appState: appState)
-                        }
-                    }
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
@@ -949,22 +921,11 @@ struct ProactiveConsentSheet: View {
                 VStack(spacing: 22) {
                     // 顶部居中图标徽章 + 标题 + 副标题（与连接器底弹页同构）
                     VStack(spacing: 10) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 56, height: 56)
-                                .shadow(color: Color(hex: 0x0052D9).opacity(0.24), radius: 10, y: 4)
-
-                            Image(systemName: kind.heroSymbol)
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(.white)
-                        }
+                        Image(systemName: kind.heroSymbol)
+                            .font(.title2)
+                            .foregroundStyle(Palette.ink)
+                            .frame(width: 56, height: 56)
+                            .background(Palette.fillQuaternary, in: RoundedRectangle(cornerRadius: 16))
                         .padding(.top, 26)
                         .accessibilityHidden(true)
 
@@ -1025,7 +986,7 @@ struct ProactiveConsentSheet: View {
                 .padding(.bottom, 16)
             }
 
-            // 底部固定双按钮：腾讯蓝渐变胶囊「同意并开启」+「暂不开启」
+            // 操作固定在说明下方，确认与取消分别可达。
             VStack(spacing: 10) {
                 Button {
                     Haptics.selection()
@@ -1043,18 +1004,10 @@ struct ProactiveConsentSheet: View {
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .background(
-                        LinearGradient(
-                            colors: isWorking
-                                ? [Color(hex: 0x8E8E93), Color(hex: 0x8E8E93)]
-                                : [Color(hex: 0x1677FF), Color(hex: 0x0052D9)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        in: Capsule()
-                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(Palette.primary)
                 .disabled(isWorking)
 
                 Button {
@@ -1237,5 +1190,90 @@ struct ProactiveGeneratingBanner: View {
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .padding(.horizontal, OneDayMetrics.pageGutter)
+    }
+}
+
+@MainActor @Observable
+final class ContentRefreshFeedback {
+    enum Phase: Equatable {
+        case requesting, reading, finished(Int), failed(String)
+    }
+    private(set) var phase: Phase?
+    private(set) var token = UUID()
+
+    func begin() -> UUID? {
+        guard phase != .requesting && phase != .reading else { return nil }
+        token = UUID()
+        phase = .requesting
+        return token
+    }
+
+    func update(_ value: Phase, token: UUID) {
+        if self.token == token { phase = value }
+    }
+
+    func failIfHung(token: UUID) {
+        guard self.token == token, phase == .requesting || phase == .reading else { return }
+        // 这次请求失去前台进度所有权。底层网络任务即使
+        // 稍后返回，也不能把失败提示覆写成永久转圈。
+        self.token = UUID()
+        phase = .failed("更新等待时间较长，当前进度无法确认。可以重试。")
+    }
+
+    func clear() {
+        token = UUID()
+        phase = nil
+    }
+}
+
+struct ContentRefreshNotice: View {
+    let feedback: ContentRefreshFeedback
+    var onRetry: () -> Void = {}
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    @ViewBuilder var body: some View {
+        if let phase = feedback.phase {
+            HStack(spacing: 10) {
+                switch phase {
+                case .requesting, .reading:
+                    ProgressView().controlSize(.small)
+                    Text(phase == .reading ? "正在读取最新内容…" : "正在请求更新…")
+                case .finished(let count):
+                    Image(systemName: "checkmark.circle")
+                    Text(count > 0 ? "已更新，新增 \(count) 条" : "已检查，暂无新增内容")
+                case .failed(let message):
+                    Image(systemName: "exclamationmark.circle")
+                    Text(message)
+                    Button("重试", action: onRetry)
+                        .font(.subheadline.weight(.semibold))
+                }
+                Spacer(minLength: 0)
+                if phase != .requesting && phase != .reading {
+                    Button { feedback.clear() } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("关闭提示")
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Palette.ink)
+            .frame(minHeight: 44)
+            .padding(.horizontal, OneDayMetrics.pageGutter)
+            .background(.bar)
+            .task(id: phase) {
+                let token = feedback.token
+                switch phase {
+                case .requesting, .reading:
+                    try? await Task.sleep(for: .seconds(90))
+                    if !Task.isCancelled { feedback.failIfHung(token: token) }
+                case .finished:
+                    guard !voiceOver else { return }
+                    try? await Task.sleep(for: .seconds(4))
+                    if !Task.isCancelled && feedback.token == token { feedback.clear() }
+                case .failed:
+                    break
+                }
+            }
+        }
     }
 }

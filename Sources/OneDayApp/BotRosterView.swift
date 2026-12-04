@@ -37,7 +37,7 @@ struct BotRosterView: View {
                 tint: Palette.tintLavenderInk,
                 title: "多智能体",
                 subtitle: "常驻分身，各自独立。",
-                statusText: profiles.isEmpty ? "加载中" : "\(profiles.count) 位常驻分身",
+                statusText: isLoading && profiles.isEmpty ? "加载中" : "\(profiles.count) 位常驻分身",
                 statusTone: profiles.isEmpty ? .neutral : .healthy
             )
 
@@ -127,14 +127,11 @@ struct BotRosterView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: filteredProfiles.map(\.name))
         .searchable(text: $searchText, prompt: Text("搜索分身名称或模型"))
         .navigationTitle("多智能体")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -304,6 +301,7 @@ private struct CreateSpecialistBotSheet: View {
                 Section("基础信息") {
                     TextField("分身名称（如：代码架构师 / 调研专家）", text: $name)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("分身名称")
                     if !existingNames.isEmpty {
                         Picker("克隆已有配置（可选）", selection: $cloneFrom) {
                             Text("全新空白分身").tag("")
@@ -329,6 +327,7 @@ private struct CreateSpecialistBotSheet: View {
                             .font(.metaMonospaced)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
+                            .settingsFieldLabel("Cron 表达式")
                         TextField("后台常驻巡检任务指令", text: $cronPrompt, axis: .vertical)
                             .lineLimit(2...4)
                     }
@@ -344,6 +343,7 @@ private struct CreateSpecialistBotSheet: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("新建专家分身")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

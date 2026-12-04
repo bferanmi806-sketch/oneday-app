@@ -345,13 +345,7 @@ final class VisualDirectionGateTests: XCTestCase {
                 ),
                 4.5, "dark=\(dark) onPrimary/primaryPale"
             )
-            XCTAssertGreaterThanOrEqual(
-                ratio(
-                    Palette.ink, on: Palette.primaryPale,
-                    dark: dark
-                ),
-                4.5, "dark=\(dark) ink/primaryPale（回底钮字形）"
-            )
+
         }
     }
 

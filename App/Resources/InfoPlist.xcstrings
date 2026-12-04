@@ -1,30 +1,39 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "CFBundleDisplayName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hodie" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hodie" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有天" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "有天" } }
+      }
+    },
     "NSCalendarsFullAccessUsageDescription": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要读取你的日历：安排只在这台手机上查看；开启智能体调用后，被问到时现读现回；只有你在连接器详情页亲手开启「数据同步」时，才会把过去 30 天到未来 90 天日程的标题与时间同步一份到你自己的服务器，供智能体整份查询。"
+            "value": "OneDay 读取日历来显示日程、回答日程问题，也可添加事件。授权后，日程摘要可同步到你配置的 Hermes 服务器。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要讀取你的行事曆：行程只在這台手機上查看；開啟智慧代理呼叫後，被問到時現讀現回；只有你在連接器詳情頁親手開啟「資料同步」時，才會把過去 30 天到未來 90 天行程的標題與時間同步一份到你自己的伺服器，供智慧代理整份查詢。"
+            "value": "OneDay 讀取行事曆以顯示行程、回答行程問題，也可新增事件。授權後，行程摘要可同步到你設定的 Hermes 伺服器。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs to read your calendar. Events are viewed only on this phone. When agent calls are on, they're read live when asked. Only when you personally turn on Data Sync in the connector details will the titles and times of events from the past 30 days to the next 90 days be synced to your own server, so the agent can query the whole set."
+            "value": "OneDay reads your calendar to show events and answer schedule questions, and can add events. When authorized, event summaries can sync to your Hermes server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin de lire votre calendrier : les événements ne sont consultés que sur ce téléphone ; lorsque les appels de l'agent sont activés, ils sont lus en direct lorsqu'on les demande ; ce n'est que lorsque vous activez vous-même « Synchronisation des données » dans la page de détail du connecteur que les titres et horaires des événements des 30 derniers jours aux 90 prochains jours sont synchronisés sur votre propre serveur, pour que l'agent puisse les consulter en entier."
+            "value": "OneDay lit votre calendrier pour afficher vos événements et répondre à vos questions. Il peut ajouter des événements et synchroniser leurs résumés avec votre serveur Hermes."
           }
         }
       }
@@ -34,109 +43,54 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要读取你的提醒事项：待办只在这台手机上查看；开启智能体调用后，被问到时现读现回；只有你在连接器详情页亲手开启「数据同步」时，才会把没做完的提醒同步一份到你自己的服务器，供智能体整份查询。"
+            "value": "OneDay 读取提醒事项来显示待办、回答待办问题，也可添加提醒。授权后，未完成提醒可同步到你配置的 Hermes 服务器。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要讀取你的提醒事項：待辦只在這台手機上查看；開啟智慧代理呼叫後，被問到時現讀現回；只有你在連接器詳情頁親手開啟「資料同步」時，才會把沒做完的提醒同步一份到你自己的伺服器，供智慧代理整份查詢。"
+            "value": "OneDay 讀取提醒事項以顯示待辦、回答待辦問題，也可新增提醒。授權後，未完成的提醒可同步到你設定的 Hermes 伺服器。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs to read your reminders. To-dos are viewed only on this phone. When agent calls are on, they're read live when asked. Only when you personally turn on Data Sync in the connector details will unfinished reminders be synced to your own server, so the agent can query the whole set."
+            "value": "OneDay reads your reminders to show tasks and answer questions, and can add reminders. When authorized, unfinished reminders can sync to your Hermes server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin de lire vos rappels : les tâches ne sont consultées que sur ce téléphone ; lorsque les appels de l'agent sont activés, ils sont lus en direct lorsqu'on les demande ; ce n'est que lorsque vous activez vous-même « Synchronisation des données » dans la page de détail du connecteur que les rappels inachevés sont synchronisés sur votre propre serveur, pour que l'agent puisse les consulter en entier."
-          }
-        }
-      }
-    },
-    "NSContactsUsageDescription": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要读取你的通讯录：搜索在手机上完成；开启智能体调用后，被问到时现查现回；只有你在连接器详情页亲手开启「数据同步」时，才会把姓名、电话、邮箱同步一份到你自己的服务器（不含备注、地址、生日、头像），供智能体整份查询。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要讀取你的聯絡人：搜尋在手機上完成；開啟智慧代理呼叫後，被問到時現查現回；只有你在連接器詳情頁親手開啟「資料同步」時，才會把姓名、電話、郵箱同步一份到你自己的伺服器（不含備註、地址、生日、頭像），供智慧代理整份查詢。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay needs to read your contacts. Searches run on the phone. When agent calls are on, lookups happen live when asked. Only when you personally turn on Data Sync in the connector details will names, phone numbers, and emails be synced to your own server (notes, addresses, birthdays, and avatars are not included), so the agent can query the whole set."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay a besoin de lire vos contacts : la recherche s'effectue sur le téléphone ; lorsque les appels de l'agent sont activés, les recherches se font en direct lorsqu'on les demande ; ce n'est que lorsque vous activez vous-même « Synchronisation des données » dans la page de détail du connecteur que les noms, numéros de téléphone et e-mails sont synchronisés sur votre propre serveur (sans les notes, adresses, anniversaires ni photos), pour que l'agent puisse les consulter en entier."
+            "value": "OneDay lit vos rappels pour afficher vos tâches et répondre à vos questions. Il peut ajouter des rappels et synchroniser les tâches en cours avec votre serveur Hermes."
           }
         }
       }
     },
     "NSPhotoLibraryUsageDescription": {
+      "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要读取你的照片清单：只看每项的拍摄时间、类型和大小，用来在手机上展示数量；只有你在连接器详情页亲手开启「数据同步」时，才会把这份清单（不含照片本身、不含拍摄地点）同步一份到你自己的服务器，供智能体查询。"
+            "value": "允许后，OneDay 会在附件面板显示最近照片，供你选择要发送的图片。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要讀取你的照片清單：只看每項的拍攝時間、類型和大小，用來在手機上展示數量；只有你在連接器詳情頁親手開啟「資料同步」時，才會把這份清單（不含照片本身、不含拍攝地點）同步一份到你自己的伺服器，供智慧代理查詢。"
+            "value": "允許後，OneDay 會在附件面板顯示最近照片，供你選取要傳送的圖片。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs to read your photo inventory. It only looks at each item's capture time, type, and size, to show counts on the phone. Only when you personally turn on Data Sync in the connector details will this inventory (without the photos themselves and without capture locations) be synced to your own server for the agent to query."
+            "value": "Show recent photos in the attachment panel so you can choose pictures to send."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin de lire l'inventaire de vos photos : il ne consulte que la date de prise, le type et la taille de chaque élément, pour afficher des nombres sur le téléphone ; ce n'est que lorsque vous activez vous-même « Synchronisation des données » dans la page de détail du connecteur que cet inventaire (sans les photos elles-mêmes ni les lieux de prise) est synchronisé sur votre propre serveur, pour que l'agent puisse le consulter."
-          }
-        }
-      }
-    },
-    "NSMotionUsageDescription": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要读取手机计步的每日合计：只看每天的步数、距离和爬楼层数；只有你在连接器详情页亲手开启「数据同步」时，才会把每日合计同步一份到你自己的服务器，供智能体查询。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要讀取手機計步的每日合計：只看每天的步數、距離和爬樓層數；只有你在連接器詳情頁親手開啟「資料同步」時，才會把每日合計同步一份到你自己的伺服器，供智慧代理查詢。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay needs to read the phone pedometer's daily totals. It only looks at each day's steps, distance, and floors climbed. Only when you personally turn on Data Sync in the connector details will the daily totals be synced to your own server for the agent to query."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay a besoin de lire les totaux quotidiens du podomètre du téléphone : il ne consulte que le nombre de pas, la distance et les étages montés chaque jour ; ce n'est que lorsque vous activez vous-même « Synchronisation des données » dans la page de détail du connecteur que les totaux quotidiens sont synchronisés sur votre propre serveur, pour que l'agent puisse les consulter."
+            "value": "Afficher les photos récentes dans les pièces jointes pour choisir les images à envoyer."
           }
         }
       }
@@ -170,29 +124,30 @@
       }
     },
     "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要使用麦克风，把你说的话转成文字填入输入框；录音只在本机处理，不上传服务器。"
+            "value": "OneDay 使用麦克风在 iPhone 上将听写内容转成文字。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要使用麥克風，把你說的話轉成文字填入輸入框；錄音只在本機處理，不上傳伺服器。"
+            "value": "OneDay 使用麥克風在 iPhone 上將聽寫內容轉成文字。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs the microphone to turn your speech into text in the input field. Recordings are processed only on this device and are never uploaded to a server."
+            "value": "OneDay uses the microphone to transcribe dictated messages on your iPhone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin du microphone pour convertir votre voix en texte dans le champ de saisie ; les enregistrements sont traités uniquement sur cet appareil et ne sont jamais envoyés à un serveur."
+            "value": "OneDay utilise le microphone pour transcrire vos messages dictés sur votre iPhone."
           }
         }
       }
@@ -221,35 +176,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "OneDay utilise la reconnaissance vocale pour transcrire vos paroles en texte ; la reconnaissance s'effectue entièrement sur votre iPhone, et les enregistrements ne quittent jamais votre téléphone."
-          }
-        }
-      }
-    },
-    "NSAlarmKitUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay sets alarms and timers only when you confirm in chat or add one yourself on the alarm page; the system rings them at the set time, through Silent and Focus."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要设定闹钟与倒计时：只有你在对话里确认、或在闹钟详情页亲手添加时才会设定；到点由系统响铃，能穿透静音与专注模式。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要設定鬧鐘與倒數計時：只有你在對話裡確認、或在鬧鐘詳情頁親手新增時才會設定；到點由系統響鈴，能穿透靜音與專注模式。"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay doit pouvoir créer des alarmes et des minuteurs : ils ne sont créés que lorsque vous les confirmez dans une conversation ou que vous les ajoutez vous-même sur la page de détail de l'alarme ; à l'heure prévue, le système les fait sonner, même en mode Silencieux et Concentration."
           }
         }
       }
@@ -283,35 +209,6 @@
         }
       }
     },
-    "NSFaceIDUsageDescription": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要用面容 ID 确认是你在操作：只在重要操作前当面验一次，系统只告诉 OneDay 过没过，你的面容数据不会离开系统。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay 需要用面容 ID 確認是你在操作：只在重要操作前當面驗一次，系統只告訴 OneDay 過沒過，你的面容資料不會離開系統。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay uses Face ID to confirm it is you: checked in person only before important actions; the system only tells OneDay whether it passed, and your face data never leaves the system."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OneDay a besoin de Face ID pour confirmer que c'est bien vous : la vérification se fait en personne uniquement avant les actions importantes ; le système indique seulement à OneDay si elle a réussi, et vos données faciales ne quittent jamais le système."
-          }
-        }
-      }
-    },
     "NSLocationWhenInUseUsageDescription": {
       "extractionState": "manual",
       "localizations": {
@@ -341,31 +238,31 @@
         }
       }
     },
-    "NSAppleMusicUsageDescription": {
+    "NSLocalNetworkUsageDescription": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要读取你的媒体库书目：只有智能体在对话里请你查歌、建歌单或控制播放时才会用到；只回歌曲与歌单的书目信息，音频文件不会离开手机。"
+            "value": "OneDay 使用本地网络连接你填写的局域网 Hermes 服务器，以便聊天、读取工作区和管理任务。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要讀取你的媒體庫書目：只有智慧代理在對話裡請你查歌、建歌單或控制播放時才會用到；只回歌曲與歌單的書目資訊，音訊檔案不會離開手機。"
+            "value": "OneDay 使用本機網路連線到你指定的區域網路 Hermes 伺服器，以便聊天、讀取工作區和管理任務。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs your media library catalog: it is used only when your agent searches songs, creates a playlist, or controls playback in a conversation. Only song and playlist catalog details are returned — audio files never leave your phone."
+            "value": "OneDay connects to the Hermes server you specify on your local network for chat, workspace files, and tasks."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin d'accéder au catalogue de votre bibliothèque multimédia : il n'est utilisé que lorsque votre agent recherche des morceaux, crée une playlist ou contrôle la lecture dans une conversation ; seules les informations de catalogue des morceaux et des playlists sont renvoyées, et les fichiers audio ne quittent jamais votre téléphone."
+            "value": "OneDay se connecte au serveur Hermes de votre réseau local pour les conversations, les fichiers et les tâches."
           }
         }
       }

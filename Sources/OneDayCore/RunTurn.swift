@@ -422,7 +422,7 @@ public enum RunInput: Sendable {
 ///   ipt 的 reasoning_content 对账回填为准）；
 /// - run.<终态>＝轮次终态（completed 带 output）。
 /// 运行中工具审批请求载荷（SSE `approval.request`）
-public struct RunApprovalPrompt: Sendable, Equatable, Identifiable {
+public struct RunApprovalPrompt: Codable, Sendable, Equatable, Identifiable {
     public let requestID: String
     public let command: String
     public let description: String
@@ -553,7 +553,7 @@ public enum RunStreamEvent: Sendable, Equatable {
     )
     case reasoningPreview(String)
     case approvalRequest(RunApprovalPrompt)
-    case approvalResponded
+    case approvalResponded(requestID: String?, choice: String?)
     case clarifyRequest(RunClarifyPrompt)
     case clarifyResponded
     /// 客户端工具协议：模型现调本机数据（设计稿
@@ -564,9 +564,21 @@ public enum RunStreamEvent: Sendable, Equatable {
     case other(name: String)
 }
 
+/// Lifecycle events forwarded by Hermes for a delegated worker.
+public struct RunChildProgress: Sendable, Equatable {
+    public let id: String
+    public let goal: String
+    public let summary: String?
+    public let state: String?
+    public let sessionID: String?
+}
+
 public struct RunEventEnvelope: Sendable, Equatable {
     public let seq: Int?
     public let event: RunStreamEvent
+    public var timestamp: Double?
+    public var visibleMessageID: String?
+    public var child: RunChildProgress?
 
     public init(seq: Int?, event: RunStreamEvent) {
         self.seq = seq
@@ -611,7 +623,8 @@ public struct RunEventParser: Sendable {
         case "message.delta":
             event = .contentDelta(string("delta") ?? "")
         case "message.interim":
-            event = .interim(string("text") ?? "")
+            // 已经通过 delta 上屏的阶段稿仅推进事件游标。
+            event = (dict["already_streamed"] as? Bool == true) ? .other(name: name) : .interim(string("text") ?? "")
         case "tool.started":
             event = .toolStarted(
                 id: string("tool_call_id") ?? "",
@@ -642,7 +655,7 @@ public struct RunEventParser: Sendable {
                 executionGeneration: gen
             ))
         case "approval.responded":
-            event = .approvalResponded
+            event = .approvalResponded(requestID: string("request_id"), choice: string("choice"))
         case "clarify.request":
             let requestID = string("request_id") ?? string("prompt_id") ?? string("clarify_id") ?? UUID().uuidString
             let question = string("question") ?? string("prompt") ?? "请补充说明或选择一个选项"
@@ -703,7 +716,23 @@ public struct RunEventParser: Sendable {
         default:
             event = .other(name: name)
         }
-        return RunEventEnvelope(seq: seq, event: event)
+        let isText = name == "message.delta" || name == "message.interim"
+        let hidden = isText && (string("display_kind") == "hidden" || dict["hidden"] as? Bool == true)
+        var envelope = RunEventEnvelope(seq: seq, event: hidden ? .other(name: name) : event)
+        if isText && !hidden {
+            let id = string("message_id") ?? (dict["message_id"] as? NSNumber)?.stringValue
+            envelope.visibleMessageID = id.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        envelope.timestamp = (dict["timestamp"] as? NSNumber)?.doubleValue
+        if name == "subagent.start" || name == "subagent.complete" {
+            let id = string("subagent_id") ?? string("child_session_id")
+            if let id, !id.isEmpty {
+                envelope.child = RunChildProgress(id: id, goal: string("goal") ?? "",
+                    summary: string("summary") ?? string("preview"), state: string("status"),
+                    sessionID: string("child_session_id"))
+            }
+        }
+        return envelope
     }
 }
 
@@ -898,7 +927,18 @@ public enum RunReconcileDecision: Sendable, Equatable {
 /// 对账所需的全部凭据在此——Idempotency-Key＋服务
 /// 端会话＋本轮用户条目锚点。落盘在 App 层
 /// （UserDefaults JSON，与 SideChatStore 同模式）。
+public struct PendingRunApproval: Codable, Sendable, Equatable {
+    public let prompt: RunApprovalPrompt
+    public let createdAt: Date
+    public init(prompt: RunApprovalPrompt, createdAt: Date) {
+        self.prompt = prompt
+        self.createdAt = createdAt
+    }
+}
+
 public struct RunLedgerEntry: Codable, Sendable, Equatable {
+    public var pendingApprovals: [PendingRunApproval] = []
+    public var approvalEventSeq: Int?
     public var threadID: String
     public var sessionID: String
     public var runID: String?
@@ -953,7 +993,7 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         case threadID, sessionID, runID, idempotencyKey
         case userEntryID, userText, instructions, submittedAt
         case stopRequested
-        case missingReconcileCount, firstMissingAt
+        case pendingApprovals, approvalEventSeq, missingReconcileCount, firstMissingAt
     }
 
     /// 存量落盘 JSON 无丢失累计二字段：缺键按零账
@@ -962,6 +1002,8 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         let container = try decoder.container(
             keyedBy: CodingKeys.self
         )
+        approvalEventSeq = try container.decodeIfPresent(Int.self, forKey: .approvalEventSeq)
+        pendingApprovals = try container.decodeIfPresent([PendingRunApproval].self, forKey: .pendingApprovals) ?? []
         threadID = try container.decode(
             String.self, forKey: .threadID
         )
@@ -1002,6 +1044,8 @@ public struct RunLedgerEntry: Codable, Sendable, Equatable {
         var container = encoder.container(
             keyedBy: CodingKeys.self
         )
+        try container.encodeIfPresent(approvalEventSeq, forKey: .approvalEventSeq)
+        if !pendingApprovals.isEmpty { try container.encode(pendingApprovals, forKey: .pendingApprovals) }
         try container.encode(threadID, forKey: .threadID)
         try container.encode(sessionID, forKey: .sessionID)
         try container.encodeIfPresent(runID, forKey: .runID)
@@ -1192,6 +1236,42 @@ public struct SettledRunTurn: Sendable, Equatable {
     /// 按段分条的正文（一条助理泡一段）；空＝无正文。
     /// finalText 仍为 "\n\n" 拼接，供朗读/旧调用方。
     public var finalTexts: [String]
+    public struct TextOrigin: Sendable, Equatable {
+        public let rowID: Int?
+        public let date: Date
+    }
+    /// 服务端只有最终 output 时，沿用直播阶段的先后顺序，供本地时间线排序。
+    public mutating func applyLiveOrder(_ order: [StreamSegmentAssembler.OrderItem], sealedCount: Int, at start: Date) {
+        var textDates: [Int: Date] = [:]
+        var cardDates: [String: Date] = [:]
+        var slot = 0
+        func nextDate() -> Date {
+            defer { slot += 1 }
+            return start.addingTimeInterval(Double(slot) * 0.001)
+        }
+        for item in order {
+            switch item {
+            case .text: textDates[sealedCount] = nextDate()
+            case .sealedText(let index): textDates[index] = nextDate()
+            case .tool(let id): cardDates[id] = nextDate()
+            case .reasoning: break
+            }
+        }
+        textOrigins = finalTexts.enumerated().compactMap { index, text in
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return TextOrigin(rowID: nil, date: textDates[index] ?? nextDate())
+        }
+        toolCardDates = toolCards.map { cardDates[$0.id] ?? nextDate() }
+    }
+    public var textOrigins: [TextOrigin] = []
+    public var displayTexts: [String] {
+        let parts = finalTexts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if parts.isEmpty, let finalText, !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return [finalText]
+        }
+        return parts
+    }
+
     public var failed: Bool
     /// 服务端失败边界行原文（横幅文案兜底）
     public var failureText: String?
@@ -1298,6 +1378,7 @@ public enum RunTranscriptSettle {
     public static func settle(
         messages: [SessionMessage], anchorRowID: Int?
     ) -> SettledRunTurn {
+        let messages = SessionHistoryImport.visibleTranscript(messages)
         let anchorIndex: Int
         if let anchorRowID {
             guard let index = messages.firstIndex(where: {
@@ -1339,14 +1420,34 @@ public enum RunTranscriptSettle {
         // 工具卡与各自来源行的服务端时刻成对提取
         // （0.51.2：落定写行级时刻用，见 Settled-
         // RunTurn.toolCardDates）
-        let cardPairs = ToolCardBuilder.build(from: segment)
-            .compactMap { item -> (card: ToolCard, date: Date?)? in
-                if case .toolCard(let card, let date) = item {
-                    return (card, date)
-                }
-                return nil
+        let items = ToolCardBuilder.build(from: segment)
+        var texts: [String] = []
+        var origins: [SettledRunTurn.TextOrigin] = []
+        var cards: [ToolCard] = []
+        var cardDates: [Date?] = []
+        // 保留有效时间戳；同刻和缺时刻条目按 transcript 顺序打破平局。
+        let firstDate = segment.compactMap(\.date).first ?? Date()
+        var previousDate = messages[anchorIndex].date
+            ?? firstDate.addingTimeInterval(-Double(items.count + 1) * 0.001)
+        func nextDate(_ serverDate: Date?) -> Date {
+            let minimum = Date(timeIntervalSinceReferenceDate:
+                previousDate.timeIntervalSinceReferenceDate.nextUp)
+            previousDate = max(serverDate ?? minimum, minimum)
+            return previousDate
+        }
+        for item in items {
+            switch item {
+            case .message(let row):
+                guard row.role == "assistant", row.displayKind != "hidden",
+                      !row.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                else { continue }
+                texts.append(row.content)
+                origins.append(.init(rowID: Self.rowID(row), date: nextDate(row.date)))
+            case .toolCard(let card, let date):
+                cards.append(card)
+                cardDates.append(nextDate(date))
             }
-        let cards = cardPairs.map(\.card)
+        }
         let reasoningParts = segment
             .filter { $0.role == "assistant" }
             .map {
@@ -1356,20 +1457,6 @@ public enum RunTranscriptSettle {
                     )
             }
             .filter { !$0.isEmpty }
-        let textRows = segment
-            .filter {
-                $0.role == "assistant"
-                    && $0.displayKind != "hidden"
-            }
-            .map {
-                (
-                    row: $0,
-                    text: $0.content.trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    )
-                )
-            }
-            .filter { !$0.text.isEmpty }
         var turnAttachments: [BridgeDelivery] = []
         var seenAttachmentIDs: Set<String> = []
         for row in segment where row.role == "assistant" && row.displayKind != "hidden" {
@@ -1377,7 +1464,7 @@ public enum RunTranscriptSettle {
                 turnAttachments.append(att)
             }
         }
-        var textParts = textRows.map(\.text)
+        var textParts = texts
         let joinedBase = textParts.joined(separator: "\n\n")
         var extraMarkers: [String] = []
         for att in turnAttachments {
@@ -1392,7 +1479,7 @@ public enum RunTranscriptSettle {
         guard !cards.isEmpty || !textParts.isEmpty
                 || !reasoningParts.isEmpty
         else { return .notFound }
-        return SettledRunTurn(
+        var result = SettledRunTurn(
             found: true,
             toolCards: cards,
             reasoning: reasoningParts.isEmpty
@@ -1401,8 +1488,7 @@ public enum RunTranscriptSettle {
                 ? nil : textParts.joined(separator: "\n\n"),
             failed: false, failureText: nil,
             userRowID: Self.rowID(messages[anchorIndex]),
-            assistantRowID: textRows.count == 1
-                ? Self.rowID(textRows[0].row) : nil,
+            assistantRowID: origins.count == 1 ? origins[0].rowID : nil,
             options: segment.last(where: {
                 $0.role == "assistant" && $0.options != nil
             })?.options,
@@ -1411,10 +1497,9 @@ public enum RunTranscriptSettle {
             }).flatMap { Self.rowID($0) },
             attachments: turnAttachments,
             userRowDate: messages[anchorIndex].date,
-            // 多段分条时各条时刻用末行兜底＋毫秒偏
-            // 移（见 applySettledTurn）；单段仍钉末行
-            assistantRowDate: textRows.last?.row.date,
-            toolCardDates: cardPairs.map(\.date),
+            // 保留末段时刻供缺少来源的合成条目回落。
+            assistantRowDate: origins.last?.date,
+            toolCardDates: cardDates,
             vaultRequest: segment.last(where: {
                 $0.role == "assistant" && $0.vaultRequest != nil
             })?.vaultRequest,
@@ -1423,6 +1508,8 @@ public enum RunTranscriptSettle {
             }).flatMap { Self.rowID($0) },
             finalTexts: textParts
         )
+        result.textOrigins = origins
+        return result
     }
 
     /// 服务端行 id 的整数形（台账 187，与 Session-
@@ -1576,7 +1663,7 @@ public enum RunTranscriptSettle {
         onPair: (Int, SessionMessage) -> Void
     ) -> UserMessageReconcile {
         let serverUsers = messages.filter {
-            $0.role == "user" && $0.displayKind != "hidden"
+            $0.role == "user" && SessionHistoryImport.isVisibleMessage($0)
                 && !$0.content.trimmingCharacters(
                     in: .whitespacesAndNewlines
                 ).isEmpty

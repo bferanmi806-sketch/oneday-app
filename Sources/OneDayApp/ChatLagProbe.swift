@@ -20,6 +20,40 @@ enum ChatLagProbe {
         category: "chat-lag"
     )
 
+    #if DEBUG
+    @MainActor private static var sentRow: (id: UUID, start: ContinuousClock.Instant)?
+
+    @MainActor static func trackSend(id: UUID, start: ContinuousClock.Instant) {
+        sentRow = (id, start)
+    }
+
+    @MainActor static func willDisplaySentRow(_ id: UUID?) {
+        guard let sentRow, sentRow.id == id else { return }
+        self.sentRow = nil
+        let ms = Int(milliseconds(sentRow.start.duration(to: .now)))
+        signposter.emitEvent("sent-row-will-display", "\(ms) ms")
+        ChatDiagTrace.record("发送至消息行开始显示 \(ms)ms")
+    }
+
+    @MainActor private static var navigationStart: (key: String, instant: ContinuousClock.Instant)?
+
+    @MainActor static func beginNavigation(_ key: String) {
+        navigationStart = (key, .now)
+    }
+
+    @MainActor static func reachedNavigation(_ key: String, metric: String) {
+        guard let start = navigationStart, key == start.key else { return }
+        navigationStart = nil
+        let ms = Int(milliseconds(start.instant.duration(to: .now)))
+        Task { @MainActor in
+            let key = "chat.diag.navigation.samples"
+            let line = "navigation \(metric) \(ms)ms"
+            let previous = UserDefaults.standard.stringArray(forKey: key) ?? []
+            UserDefaults.standard.set(Array(previous.suffix(11)) + [line], forKey: key)
+        }
+    }
+    #endif
+
     struct FeedPassToken {
         let start: ContinuousClock.Instant
         let state: OSSignpostIntervalState

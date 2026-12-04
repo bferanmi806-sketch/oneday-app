@@ -38,7 +38,8 @@ final class FeedStore {
     private(set) var likeNotice: String?
 
     private let client: OneDayBridgeClientProtocol
-    private var loadInFlight = false
+    private var loadRequest: UUID?
+    private var loadingConfig: ServerConfig?
     /// 新鲜度门（§367）：读触发先过门，TTL 内零请求
     private var freshness = FreshnessGate(
         ttl: FreshnessGate.standardListTTL
@@ -58,17 +59,13 @@ final class FeedStore {
     /// 有内容时最近一轮刷新失败（保旧呈现＋新鲜度
     /// 提示带网络异常字样）
     private(set) var lastRefreshFailed = false
-    /// 本会话内容来自落盘种子、尚未成功刷新过：呈
-    /// 现先行、新鲜度提示在刷新成功前一直挂着
-    private var seededFromCache = false
     /// 已为哪个键播过种（换键重播、同学不重复播）
     private var cacheSeededForKey: String?
 
-    /// 新鲜度提示行（视图列表顶一行小字）：有内容
-    /// 且内容未与服务端对齐时非 nil
+    /// 后台核对成功不改变版式；仅在保留旧内容的失败态提示。
     var staleNoticeText: String? {
         guard !posts.isEmpty,
-              seededFromCache || lastRefreshFailed,
+              lastRefreshFailed,
               let contentUpdatedAt
         else { return nil }
         return ContentFreshnessText.line(
@@ -93,7 +90,7 @@ final class FeedStore {
     /// 同步完成、无网络——load 入口首行调用，网络返
     /// 回前内容已在屏。换键先清外来货；载荷键不符
     /// 弃用；解码失败按无快照处理
-    private func seedFromCacheIfNeeded(configKey: String) {
+    func seedFromCacheIfNeeded(configKey: String) {
         guard cacheSeededForKey != configKey else { return }
         cacheSeededForKey = configKey
         if contentConfigKey != configKey {
@@ -102,7 +99,6 @@ final class FeedStore {
             contentConfigKey = nil
             contentUpdatedAt = nil
             lastRefreshFailed = false
-            seededFromCache = false
         }
         guard posts.isEmpty,
               let payload = ContentSnapshotFile.load(
@@ -118,7 +114,6 @@ final class FeedStore {
         generation = payload.generation?.generation
         contentConfigKey = configKey
         contentUpdatedAt = payload.savedAt
-        seededFromCache = true
         if loadState != .ready { loadState = .ready }
     }
 
@@ -182,6 +177,8 @@ final class FeedStore {
 
     /// 内存投影丢掉，下一轮 load 按服务端重拉
     func discardLocalProjection() {
+        refreshFeedback.clear()
+        loadRequest = nil
         posts = []
         generation = nil
         briefDoc = nil
@@ -200,7 +197,6 @@ final class FeedStore {
         contentConfigKey = nil
         contentUpdatedAt = nil
         lastRefreshFailed = false
-        seededFromCache = false
         cacheSeededForKey = nil
     }
 
@@ -269,7 +265,6 @@ final class FeedStore {
     }
 
     func load(appState: AppState, now: Date = Date()) async {
-        guard !loadInFlight else { return }
         guard let config = appState.config else {
             loadState = .failed(L10n.string("尚未连接服务器。"))
             return
@@ -278,12 +273,17 @@ final class FeedStore {
         // .ready），网络结果回来再换新——弱网冷启不
         // 再整屏报错／空白
         seedFromCacheIfNeeded(configKey: config.baseString)
-        loadInFlight = true
-        defer { loadInFlight = false }
+        guard loadRequest == nil || loadingConfig != config else { return }
+        let request = UUID()
+        loadRequest = request
+        loadingConfig = config
+        defer { if loadRequest == request { loadRequest = nil } }
+        func current() -> Bool { loadRequest == request && appState.config == config && !Task.isCancelled }
         do {
             let fetched = try await client.feedPosts(
                 config: config
             )
+            guard current() else { return }
             if fetched.isEmpty, !posts.isEmpty {
                 // 路径甲兜底（Store 侧第二道防线）：
                 // 已持有内容时空结果不整表覆写——工
@@ -297,7 +297,6 @@ final class FeedStore {
                 contentConfigKey = config.baseString
                 contentUpdatedAt = now
                 lastRefreshFailed = false
-                seededFromCache = false
                 freshness.stamp(
                     configKey: config.baseString, now: now
                 )
@@ -312,6 +311,7 @@ final class FeedStore {
             }
             loadState = .ready
         } catch let error as OneDayBridgeError {
+            guard current() else { return }
             if loadState == .ready {
                 // 有内容（含种子）：保旧不翻态，只标
                 // 新鲜度——网络失败不再把有内容的面
@@ -321,6 +321,7 @@ final class FeedStore {
             }
             loadState = GoalsStore.state(for: error)
         } catch {
+            guard current() else { return }
             if loadState == .ready {
                 lastRefreshFailed = true
                 return
@@ -331,9 +332,11 @@ final class FeedStore {
         if let fetched = try? await client.feedGeneration(
             config: config
         ) {
+            guard current() else { return }
             generation = fetched
         }
         // 本轮结果（帖子＋账面）整份回写快照
+        guard current() else { return }
         persistSnapshot()
         // 简报同为附带面：失败只降级简报行（单读口径
         // 与编辑器共用 loadBrief，§473 件一）
@@ -348,7 +351,7 @@ final class FeedStore {
     /// 器见上次全文、不许空白冒充已同步）
     func loadBrief(appState: AppState) async {
         guard let config = appState.config else { return }
-        if let doc = try? await client.feedBrief(config: config) {
+        if let doc = try? await client.feedBrief(config: config), appState.config == config {
             briefDoc = doc
         }
     }
@@ -434,11 +437,40 @@ final class FeedStore {
     /// 触发走 Hermes 定时任务手动运行接口、同步回执——服务端等
     /// 任务跑完才返回，回来再重拉读到的就是新文件；触发失败不挡
     /// 刷新，账面时刻只认 briefings 文件 mtime、不假装已生成。
-    func pullGenerateAndReload(appState: AppState) async {
-        if let config = appState.config {
-            _ = try? await client.generateFeed(config: config)
+    let refreshFeedback = ContentRefreshFeedback()
+
+    func startPullRefresh(appState: AppState) {
+        guard let token = refreshFeedback.begin() else { return }
+        Task { await generateAndReload(appState: appState, token: token) }
+    }
+
+    private func generateAndReload(appState: AppState, token: UUID) async {
+        guard let config = appState.config else {
+            refreshFeedback.update(.failed("尚未连接服务器"), token: token)
+            return
         }
-        await load(appState: appState)
+        let initialIDs = Set(posts.map(\.id))
+        let owner = appState.accountGeneration
+        var issue: String?
+        do {
+            try await client.generateFeed(config: config)
+        } catch let error as OneDayBridgeError {
+            issue = GoalsStore.message(for: error)
+        } catch {
+            issue = (error as? HermesError)?.userMessage ?? "更新请求未得到确认，请下拉重试。"
+        }
+        guard appState.accountGeneration == owner, appState.config == config, refreshFeedback.token == token else { return }
+        refreshFeedback.update(.reading, token: token)
+        let readAt = Date()
+        await load(appState: appState, now: readAt)
+        guard appState.accountGeneration == owner, appState.config == config else { return }
+        if let issue {
+            refreshFeedback.update(.failed(issue), token: token)
+        } else if contentUpdatedAt == readAt {
+            refreshFeedback.update(.finished(Set(posts.map(\.id)).subtracting(initialIDs).count), token: token)
+        } else {
+            refreshFeedback.update(.failed("更新请求已结束，最新列表尚未确认，请刷新核对。"), token: token)
+        }
     }
 
     // MARK: - 点赞（§233 乐观时序：点即翻心，桥回执对账）
@@ -446,7 +478,8 @@ final class FeedStore {
     /// 名单装载收口（load 与测试共用一个落点）：整表
     /// 替换，附带清扫仍由 load 在装载后单独走
     func installLoadedPosts(_ loaded: [BridgeFeedPost]) {
-        posts = loaded
+        var seen = Set<String>()
+        posts = loaded.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
     }
 
     /// 乐观翻心（同步落点，点按当拍生效）：只改目标

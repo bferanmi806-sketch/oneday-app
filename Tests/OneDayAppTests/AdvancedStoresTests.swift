@@ -11,6 +11,22 @@ import XCTest
 @MainActor
 final class AdvancedStoresTests: XCTestCase {
 
+    func testPeriodBudgetsHaveIndependentLimitsAndRollOver() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 12)))
+        let sunday = calendar.date(byAdding: .day, value: -1, to: monday)!
+        XCTAssertNotEqual(TokenPeriod.week.usedKey("sample", sunday), TokenPeriod.week.usedKey("sample", monday))
+        XCTAssertEqual(TokenPeriod.month.usedKey("sample", sunday), TokenPeriod.month.usedKey("sample", monday))
+        let suite = "OneDay.budget.test." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(200, forKey: TokenPeriod.week.key("sample"))
+        XCTAssertNil(TokenBudgetPolicy.blockReason([.week: 199], scope: "sample", defaults: defaults))
+        XCTAssertNotNil(TokenBudgetPolicy.blockReason([.week: 200], scope: "sample", defaults: defaults))
+        XCTAssertNotNil(TokenBudgetPolicy.blockReason([:], scope: "sample", defaults: defaults))
+        XCTAssertNil(TokenBudgetPolicy.blockReason([:], scope: "another", defaults: defaults))
+    }
+
     // MARK: - 夹具
 
     private func routingFixture(configured: String = "local") -> DelegationRouting {
@@ -128,6 +144,20 @@ final class AdvancedStoresTests: XCTestCase {
 
     // MARK: - H9 MoA
 
+    func testMoaTransientRefreshKeepsVisibleConfigUntilConfirmedReplacement() async {
+        let store = MoaStore()
+        let good = MoaOperations(load: { self.moaFixture() }, save: { $0 })
+        await store.load(ops: good)
+        let before = store.config
+        await store.load(ops: MoaOperations(load: { throw URLError(.timedOut) }, save: { $0 }))
+        XCTAssertEqual(store.config, before)
+        XCTAssertNotNil(store.refreshError)
+        await store.load(ops: good)
+        XCTAssertNil(store.refreshError)
+        await store.load(ops: MoaOperations(load: { throw HermesError.sessionExpired }, save: { $0 }))
+        XCTAssertNil(store.config)
+    }
+
     func testMoaSaveAdoptsNormalizedReceipt() async {
         let store = MoaStore()
         let fixture = moaFixture()
@@ -153,6 +183,19 @@ final class AdvancedStoresTests: XCTestCase {
         await store.save(ops: ops, edited: edited)
         XCTAssertEqual(saveCalls, 0)
         XCTAssertTrue(store.noteIsProblem)
+    }
+
+    func testUnchangedModelInReceiptDoesNotConfirmEditedPreset() async {
+        let store = MoaStore()
+        let before = moaFixture()
+        let ops = MoaOperations(load: { before }, save: { _ in before })
+        await store.load(ops: ops)
+        var edited = before
+        edited.presets["careful"]?.aggregator.model = "new-model"
+        let saved = await store.save(ops: ops, edited: edited)
+        XCTAssertFalse(saved)
+        XCTAssertTrue(store.noteIsProblem)
+        XCTAssertEqual(store.config, before)
     }
 
     // MARK: - H11 Webhooks

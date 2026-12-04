@@ -235,7 +235,7 @@ struct LearningMemorySection: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                 if let body = card?.body, !body.isEmpty {
-                    Text(body)
+                    MarkdownText(body)
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(2)
@@ -341,6 +341,7 @@ struct LearningNodeDetailView: View {
     @State private var showDeleteConfirm = false
     @State private var errorMessage: String?
 
+    @State private var editingSource = false
     private var isMemory: Bool { node.kind == "memory" }
 
     var body: some View {
@@ -360,11 +361,13 @@ struct LearningNodeDetailView: View {
                         Button("重新读取") { Task { await loadContent() } }
                             .buttonStyle(.odSecondary)
                     } else {
-                        TextEditor(text: $draft)
-                            .font(.body)
-                            .frame(minHeight: 260)
-                            .padding(OneDayMetrics.spacingS)
-                            .odGroup()
+                        Picker("显示方式", selection: $editingSource) {
+                            Text("阅读").tag(false)
+                            Text("编辑").tag(true)
+                        }.pickerStyle(.segmented)
+                        if editingSource {
+                            TextEditor(text: $draft).font(.body).frame(minHeight: 260)
+                        } else { MarkdownText(draft) }
                     }
                     if let errorMessage {
                         InlineError(errorMessage)
@@ -376,6 +379,7 @@ struct LearningNodeDetailView: View {
                 .padding(.bottom, OneDayMetrics.spacingXL)
             }
             .background(Palette.pageBG)
+            .pageSelectionMotion(editingSource)
             .navigationTitle(isMemory ? "这条记忆" : "这个技能")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

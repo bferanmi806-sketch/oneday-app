@@ -1,68 +1,58 @@
 import Foundation
 import OneDayCore
 
-/// 头像仓镜像同步：Hermes `/api/identity-bridge` 当前
-/// 指针 → 本机 `IdentityAvatarCache`。仓在则跟；仓不
-/// 在（纯原生未装身份桥）静默保本地——用户仍可改本
-/// 机形象，AI 在仓上换头像时下次触发会跟上。
+/// 每个服务器同一时间只跑一个头像读写循环。用户在等待网络期间
+/// 又做了选择，丢弃旧结果，再处理当前待推值。
 @MainActor
 enum AgentAvatarSync {
-    /// 纯原生 Hermes 负缓存：首次探测确认无 `/api/identity-bridge`（404）后，
-    /// 当前服务器会话内不再于每次切前台/开抽屉/对话落定时重复打 404 探测；
-    /// 切换服务器时经 `resetForServerSwitch()` 清空。
-    private static var bridgeAbsentForServers: Set<String> = []
+    private static var workers: [String: UUID] = [:]
 
-    static func resetForServerSwitch() {
-        bridgeAbsentForServers.removeAll()
-    }
+    static func resetForServerSwitch() { workers.removeAll() }
 
     static func run(config: ServerConfig, store: AgentProfileStore) async {
-        let serverKey = ServerStorageScope.serverHash(for: config.baseString)
-        guard !bridgeAbsentForServers.contains(serverKey) else { return }
+        let key = ServerStorageScope.shared.activeHash
+        guard workers[key] == nil else { return }
+        let worker = UUID()
+        workers[key] = worker
+        defer { if workers[key] == worker { workers[key] = nil } }
         let client = IdentityBridgeClient()
-
-        // 待推先行：本机胜出值先写穿再谈同步
-        if store.avatarPushPending, let pending = store.avatarCache {
+        repeat {
+            let baseline = store.avatarCache
+            let pushing = store.avatarPushPending
+            func current() -> Bool { workers[key] == worker && baseline == store.avatarCache }
             do {
-                switch pending.selection {
-                case .preset(let id):
-                    // 一日伴衣橱是客户端资产；Hermes 头像
-                    // 目录无 yiriban-*，写穿只会刷
-                    //「presetId 不在目录」噪声——本机已
-                    // 生效即记已推，不打仓。
-                    if AgentAvatarPreset.resolve(id: id)
-                        .isYiribanOutfit {
-                        store.markAvatarPushed()
-                    } else {
-                        try await client.addAvatarPreset(
-                            config: config, presetID: id
-                        )
-                        store.markAvatarPushed()
+                let state: IdentityAvatarState
+                if pushing, let baseline {
+                    switch baseline.selection {
+                    case .preset(let id):
+                        state = try await client.addAvatarPreset(config: config, presetID: id)
+                    case .image:
+                        guard let data = store.cachedAvatarImageData() else { return }
+                        state = try await client.addAvatarImage(config: config, imageData: data)
                     }
-                case .image:
-                    guard let data = store.cachedAvatarImageData()
-                    else { return }
-                    try await client.addAvatarImage(
-                        config: config, imageData: data
-                    )
-                    store.markAvatarPushed()
+                } else {
+                    state = try await client.avatarState(config: config)
                 }
-            } catch IdentityBridgeError.bridgeMissing {
-                bridgeAbsentForServers.insert(serverKey)
-                return
+                if current() {
+                    await apply(state, client: client, config: config, store: store,
+                                justUploaded: pushing, current: current)
+                }
             } catch {
-                return
+                if current() {
+                    if pushing { ChatDiagTrace.record("identity-avatar-push-failed") }
+                    return
+                }
             }
-        }
+        } while workers[key] == worker && store.avatarPushPending
+    }
 
-        let state: IdentityAvatarState
-        do {
-            state = try await client.avatarState(config: config)
-        } catch IdentityBridgeError.bridgeMissing {
-            bridgeAbsentForServers.insert(serverKey)
-            return
-        } catch {
-            return
+    private static func apply(_ state: IdentityAvatarState, client: IdentityBridgeClient,
+                              config: ServerConfig, store: AgentProfileStore,
+                              justUploaded: Bool, current isCurrent: () -> Bool) async {
+        guard isCurrent() else { return }
+        // 同一工作区文件的旧响应不能让已经确认的指针倒退。
+        if let confirmed = store.avatarCache?.serverUpdatedAt, !justUploaded {
+            guard let incoming = state.currentUpdatedAtDate, incoming >= confirmed else { return }
         }
         guard let current = state.currentItem else {
             store.applyAvatarFromSync(cache: nil, imageData: nil)
@@ -83,6 +73,7 @@ enum AgentAvatarSync {
                 ),
                 imageData: nil
             )
+            if justUploaded { store.markAvatarPushed() }
         case "image":
             let cache = IdentityAvatarCache(
                 selection: .image(itemID: current.id),
@@ -100,15 +91,14 @@ enum AgentAvatarSync {
             // 口径免下载
             let pointerUnchanged = updatedAt
                 == store.avatarCache?.serverUpdatedAt
-            if store.avatarCache?.itemID == current.id,
-               pointerUnchanged,
-               store.hasCachedAvatarImage {
+            if justUploaded || (store.avatarCache?.itemID == current.id && pointerUnchanged && store.hasCachedAvatarImage) {
                 store.applyAvatarFromSync(cache: cache, imageData: nil)
+                if justUploaded { store.markAvatarPushed() }
                 return
             }
             guard let data = try? await client.avatarImage(
                 config: config, id: current.id
-            ) else { return }
+            ), isCurrent() else { return }
             store.applyAvatarFromSync(cache: cache, imageData: data)
         default:
             return

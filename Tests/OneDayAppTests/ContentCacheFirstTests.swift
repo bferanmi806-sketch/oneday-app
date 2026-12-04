@@ -188,6 +188,10 @@ final class ContentCacheFirstTests: XCTestCase {
             client: ScriptedBridgeClient(script: scriptB),
             snapshotFileURL: url
         )
+        let key = try! XCTUnwrap(appState.config?.baseString)
+        storeB.seedFromCacheIfNeeded(configKey: key)
+        XCTAssertEqual(storeB.posts, [post])
+        XCTAssertNil(storeB.staleNoticeText, "读取到缓存后，列表不应短暂多出时间提示行")
         await storeB.load(appState: appState)
         XCTAssertEqual(storeB.posts, [post])
         XCTAssertEqual(storeB.loadState, .ready)
@@ -303,6 +307,10 @@ final class ContentCacheFirstTests: XCTestCase {
             client: ScriptedBridgeClient(script: scriptB),
             snapshotFileURL: url
         )
+        let key = try! XCTUnwrap(appState.config?.baseString)
+        storeB.seedFromCacheIfNeeded(configKey: key)
+        XCTAssertEqual(storeB.ideas, [idea])
+        XCTAssertNil(storeB.staleNoticeText, "读取到缓存后，列表不应短暂多出时间提示行")
         await storeB.load(appState: appState)
         XCTAssertEqual(storeB.ideas, [idea])
         XCTAssertEqual(storeB.loadState, .ready)
@@ -368,6 +376,10 @@ final class ContentCacheFirstTests: XCTestCase {
             client: ScriptedBridgeClient(script: scriptB),
             snapshotFileURL: url
         )
+        let key = try! XCTUnwrap(appState.config?.baseString)
+        storeB.seedFromCacheIfNeeded(configKey: key)
+        XCTAssertEqual(storeB.goals, [goal])
+        XCTAssertNil(storeB.staleNoticeText, "读取到缓存后，列表不应短暂多出时间提示行")
         await storeB.load(appState: appState)
         XCTAssertEqual(storeB.goals, [goal])
         XCTAssertEqual(storeB.loadState, .ready)

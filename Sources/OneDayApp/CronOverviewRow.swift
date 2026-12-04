@@ -2,35 +2,18 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 定时任务只读行（台账 198 收敛·行件合一）：枢纽
-/// 定时段与状态页定时摘录共用同一行件——此前两面
-/// 各绘一份（枢纽自绘带方片/圆盘、状态页自绘纯文
-/// 字行），数据合一（CronStore）后呈现也只许一种。
-/// 行型：提醒/每日用日历方片＋琥珀角标（L5），间隔
-/// 用时钟圆盘；文案口径（数据设计 §3.4）：时间一
-/// 律走 nextRunAt 绝对时刻，取不到回落 scheduleText，
-/// 不编造。本体自 HubCronSection 原行抽出、逐值不变。
-/// §344（中枢四欠账·记录行三段式）：行改三段——左
-/// 方片/圆盘／中题＋计划说明／右段时间列；时间文
-/// 本自中列移入右列（.metaMonospaced 等宽次色，与
-/// 公用行件 ContentRow 右段同角色），中列只留计
-/// 划说明、无下次时刻时回落 scheduleText 的旧兜
-/// 底不变。本行件两面共用、同步同改（行件合一）
+/// 用户预定统一用日历＋时钟角标，日期和时间位于标题下方。
 struct CronOverviewRow: View {
     let item: HubCronItem
 
     var body: some View {
-        HStack(spacing: OneDayMetrics.spacingSM) {
-            switch item.kind {
-            case .reminder, .daily, .otherRecurring:
-                calendarTile(withBadge: item.kind != .otherRecurring)
-            case .interval:
-                clockDisc
-            }
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+            calendarTile(withBadge: true)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 HStack(spacing: OneDayMetrics.rowInnerGap) {
                     Text(item.job.title)
-                        .font(.body)
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(
                             item.job.enabled ? Palette.ink : Palette.inkSecondary
                         )
@@ -47,22 +30,11 @@ struct CronOverviewRow: View {
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
-            }
-            Spacer(minLength: OneDayMetrics.spacingS)
-            if !timeLines.isEmpty {
-                VStack(
-                    alignment: .trailing,
-                    spacing: OneDayMetrics.spacingMicro
-                ) {
-                    ForEach(timeLines, id: \.self) { line in
-                        Text(line)
-                            .font(.metaMonospaced)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(1)
-                    }
+                ForEach(timeLines, id: \.self) { line in
+                    Text(line).font(.subheadline).monospacedDigit().foregroundStyle(Palette.inkSecondary)
                 }
             }
+            Spacer(minLength: OneDayMetrics.spacingS)
         }
     }
 
@@ -94,7 +66,7 @@ struct CronOverviewRow: View {
         case .reminder:
             guard let next = item.nextRunAt else { return [] }
             return [
-                AdminFormat.day(next),
+                next.formatted(date: .long, time: .omitted),
                 AdminFormat.timeOnly(next),
             ]
         case .daily:
@@ -139,18 +111,6 @@ struct CronOverviewRow: View {
                 .offset(x: 4, y: 4)
             }
         }
-        .frame(width: 48, height: 48)
-    }
-
-    /// 间隔行时钟圆盘（规格 #34：细线表盘拼装）
-    private var clockDisc: some View {
-        ZStack {
-            Circle().stroke(Palette.hairline, lineWidth: 1)
-            Image(systemName: "clock")
-                .font(.system(size: FrameworkIcon.tabGlyphSize))
-                .foregroundStyle(Palette.ink)
-        }
-        .frame(width: 44, height: 44)
         .frame(width: 48, height: 48)
     }
 

@@ -22,15 +22,17 @@ struct HubIdentityCapsule: View {
     var liveActivityPhrase: String? = nil
     /// 思考阶段起始时间（思考超过 2s 时展示轻量等宽耗时）
     var thinkingStartedAt: Date? = nil
+    var hubZoomNamespace: Namespace.ID? = nil
     var onOpenHub: () -> Void
     var onFindInConversation: (() -> Void)? = nil
     var onForkSession: (() -> Void)? = nil
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var statusPointSize: CGFloat = 14
     /// 350ms 防抖后的展示状态词，避免高频工具切换连闪
     @State private var displayedActivityText: String? = nil
     @State private var debounceTask: Task<Void, Never>? = nil
-    @State private var dotPulse = false
+    @State private var lastPublished = ContinuousClock.now
+
 
     private var rawActivityText: String? {
         if let liveActivityPhrase, !liveActivityPhrase.isEmpty {
@@ -52,9 +54,10 @@ struct HubIdentityCapsule: View {
         Self.activityColor(for: effectiveActivityText)
     }
 
-    private static func isUrgentPhrase(_ phrase: String?) -> Bool {
+    static func isUrgentPhrase(_ phrase: String?) -> Bool {
         guard let phrase, !phrase.isEmpty else { return true }
-        return phrase.contains("等待")
+        return phrase == "需要批准" || phrase == "停止中" || phrase == "正在同步进度"
+            || phrase.contains("等待")
             || phrase.contains("确认")
             || phrase.contains("选择")
             || phrase.contains("失败")
@@ -66,7 +69,8 @@ struct HubIdentityCapsule: View {
         guard let phrase, !phrase.isEmpty else {
             return Palette.inkSecondary
         }
-        if phrase.contains("等待")
+        if phrase == "正在同步进度" { return Palette.tintSkyInk }
+        if phrase == "需要批准" || phrase.contains("等待")
             || phrase.contains("确认")
             || phrase.contains("选择") {
             return Palette.warningText
@@ -93,23 +97,21 @@ struct HubIdentityCapsule: View {
         }
         .onAppear {
             displayedActivityText = rawActivityText
-            if !reduceMotion {
-                dotPulse = true
-            }
+            lastPublished = .now
         }
         .onChange(of: rawActivityText) { _, next in
             debounceTask?.cancel()
-            // 空闲收尾、首次出现或关键交互状态（等待确认/回复中/失败）立即响应；
-            // 高频工具切换保持 350ms 最小停留防抖
-            if displayedActivityText == nil
-                || next == nil
-                || Self.isUrgentPhrase(next) {
+            // 合并普通动作，但持续来事件也会定期展示最新值。
+            let deadline = lastPublished + .milliseconds(350)
+            if displayedActivityText == nil || Self.isUrgentPhrase(next) || ContinuousClock.now >= deadline {
                 displayedActivityText = next
+                lastPublished = .now
             } else {
                 debounceTask = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(350))
+                    try? await ContinuousClock().sleep(until: deadline)
                     guard !Task.isCancelled else { return }
                     displayedActivityText = next
+                    lastPublished = .now
                 }
             }
         }
@@ -118,13 +120,23 @@ struct HubIdentityCapsule: View {
         }
     }
 
+    @ViewBuilder
+    private func hubSource<V: View>(_ view: V, active: Bool) -> some View {
+        if active, let hubZoomNamespace {
+            view.matchedTransitionSource(id: "hub.avatar", in: hubZoomNamespace)
+        } else {
+            view
+        }
+    }
+
     private var capsuleButton: some View {
-        VStack(spacing: -OneDayMetrics.spacingXS) {
+        // 头像底缘覆盖玻璃胶囊顶边 5 pt，名字在重叠区下方。
+        VStack(spacing: -5) {
             if avatar != nil || characterPresetID != nil {
                 Button {
                     onOpenHub()
                 } label: {
-                    Group {
+                    hubSource(Group {
                         if characterPresetID != nil || avatar != nil {
                             AgentLiveAvatarView(
                                 presetID: characterPresetID,
@@ -142,10 +154,11 @@ struct HubIdentityCapsule: View {
                                     + (characterPresetID ?? "custom")
                             )
                         }
-                    }
+                    }, active: true)
                     .contentShape(Circle())
                 }
                 .buttonStyle(.odPressable)
+                .zIndex(1)
                 .accessibilityHidden(true)
             }
 
@@ -154,10 +167,10 @@ struct HubIdentityCapsule: View {
             } label: {
                 // 大厂标准（ChatGPT / Claude / Apple）：短词紧凑贴合，
                 // 精准动词 + 短对象上限 168pt，配 6pt 语义呼吸点与思考计时
-                AdaptiveCapsuleMaxWidthLayout(maxWidth: 168) {
+                hubSource(AdaptiveCapsuleMaxWidthLayout(maxWidth: 168) {
                     VStack(alignment: .center, spacing: 1) {
                         Text(displayName)
-                            .font(.footnote.weight(.semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -166,18 +179,12 @@ struct HubIdentityCapsule: View {
                         }
                     }
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, effectiveActivityText != nil ? 3.5 : 4.5)
+                .padding(.horizontal, 12)
+                .padding(.vertical, effectiveActivityText != nil ? 7 : 6)
                 .frame(minWidth: 56)
-                .glassEffect(.regular, in: Capsule())
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous)), active: avatar == nil && characterPresetID == nil)
                 .contentShape(Capsule())
-                .animation(
-                    MotionTokens.resolved(
-                        MotionTokens.swap,
-                        reduceMotion: reduceMotion
-                    ),
-                    value: effectiveActivityText
-                )
+
             }
             .buttonStyle(.odPressable)
             .accessibilityLabel(
@@ -207,37 +214,25 @@ struct HubIdentityCapsule: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     @ViewBuilder
     private func activityStatusLine(_ activityText: String) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(activityForeground)
-                .frame(width: 5.5, height: 5.5)
-                .scaleEffect(!reduceMotion && dotPulse ? 1.15 : 0.72)
-                .opacity(!reduceMotion && dotPulse ? 1.0 : 0.45)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                    value: dotPulse
-                )
-                .accessibilityHidden(true)
-
+        Group {
             if activityText == "思考中", let start = thinkingStartedAt {
                 TimelineView(.periodic(from: .now, by: 1.0)) { context in
                     let elapsed = max(0, Int(context.date.timeIntervalSince(start)))
                     Text(elapsed >= 2 ? "思考中 · \(elapsed)s" : "思考中")
-                        .font(.caption2.weight(.medium).monospacedDigit())
-                        .foregroundStyle(activityForeground)
+                        .font(.system(size: statusPointSize).monospacedDigit())
+                        .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .contentTransition(.numericText())
                 }
             } else {
-                Text(activityText)
-                    .font(.caption2.weight(.medium))
+                Text(L10n.string(activityText))
+                    .font(.system(size: statusPointSize))
                     .foregroundStyle(activityForeground)
                     .lineLimit(1)
                     .truncationMode(.tail)

@@ -316,12 +316,9 @@ public struct ModelListDiff: Equatable, Sendable {
 
 // MARK: - 模型清单治理（§151 B5，报告 hermes-studio-model-picker §7.3）
 
-/// 清单呈现治理：搜索过滤＋超阈折叠的纯函数，设置
-/// 页详情清单与默认选择面共用同一口径。阈值 40 是
-/// 我方按手机屏收紧的取值（Studio 的治理线是 100，
-/// 报告已标明非大厂原值）
+/// 手机默认显示六行，展开或搜索可查看其余模型。
 public enum ModelListGovernance {
-    public static let foldThreshold = 40
+    public static let foldThreshold = 6
 
     public struct Presentation: Equatable, Sendable {
         /// 实际呈现的行（已过滤、已折叠）

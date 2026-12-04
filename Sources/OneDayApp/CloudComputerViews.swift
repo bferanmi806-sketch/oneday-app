@@ -194,12 +194,9 @@ struct CloudComputerListView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("云电脑")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -599,10 +596,7 @@ struct CloudComputerDetailView: View {
                 .listRowBackground(Color.clear)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("主机详情")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: connection?.id) {
@@ -629,6 +623,7 @@ struct CloudComputerDetailView: View {
                             Text("密钥与密码仅加密保存于你的服务端，App 端永不回传明文。")
                         }
                     }
+                    .settingsFormLayout()
                     .navigationTitle("凭据与密钥")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -879,9 +874,11 @@ struct CredentialFormView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
+                    .settingsFieldLabel("主机 / IP")
                 HStack(spacing: OneDayMetrics.spacingS) {
                     TextField("SSH 端口（默认 22）", text: $portText)
                         .keyboardType(.numberPad)
+                        .settingsFieldLabel("SSH 端口")
                         .frame(width: 140)
                     TextField(osType == "windows" ? "用户名（Administrator）" : "用户名（root）", text: $username)
                         .textInputAutocapitalization(.never)
@@ -992,8 +989,10 @@ struct CredentialFormView: View {
                             TextField("API 密钥（Simular Box Key）", text: $apiKey)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
+                                .settingsFieldLabel("API 密钥")
                         } else {
                             SecureField("API 密钥（Simular Box Key）", text: $apiKey)
+                                .settingsFieldLabel("API 密钥")
                         }
                         Button {
                             showApiKey.toggle()
@@ -1008,6 +1007,7 @@ struct CredentialFormView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .settingsFieldLabel("自定义 MCP 地址")
                     Button {
                         Task { await submit() }
                     } label: {
@@ -1281,6 +1281,7 @@ struct AddComputerView: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("添加远程主机")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

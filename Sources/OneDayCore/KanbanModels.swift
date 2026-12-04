@@ -364,7 +364,8 @@ public struct KanbanBoardSnapshot: Decodable, Equatable, Sendable {
     public let latestEventId: Int?
 
     public init(tasks: [KanbanTask], latestEventId: Int?) {
-        self.tasks = tasks
+        var seen = Set<String>()
+        self.tasks = tasks.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
         self.latestEventId = latestEventId
     }
 
@@ -375,8 +376,7 @@ public struct KanbanBoardSnapshot: Decodable, Equatable, Sendable {
 
     public init(jsonValue: JSONValue) {
         let extracted = Self.extractTasks(from: jsonValue)
-        tasks = extracted.tasks
-        latestEventId = extracted.eventId
+        self.init(tasks: extracted.tasks, latestEventId: extracted.eventId)
     }
 
     private static func extractTasks(

@@ -91,12 +91,18 @@ final class ChatFileStore {
         }
         states[path] = .downloading(received: 0, expected: -1)
         progressSeen[path] = 0
+        let owner = ServerStorageScope.shared.activeHash
+        let url = Self.cacheURL(for: path)
+        let generation = self.generation
         let task = Task<URL, Error> {
+            try Task.checkCancellation()
+            guard owner == ServerStorageScope.shared.activeHash else { throw CancellationError() }
             let data = try await appState.performAdmin { client, config in
                 try await client.fileDataWithProgress(
                     config: config, path: path
                 ) { [weak self] received, expected in
                     Task { @MainActor [weak self] in
+                        guard self?.generation == generation else { return }
                         self?.noteProgress(
                             path: path,
                             received: received, expected: expected
@@ -104,7 +110,8 @@ final class ChatFileStore {
                     }
                 }
             }
-            let url = Self.cacheURL(for: path)
+            try Task.checkCancellation()
+            guard owner == ServerStorageScope.shared.activeHash else { throw CancellationError() }
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
@@ -115,14 +122,17 @@ final class ChatFileStore {
         tasks[path] = task
         do {
             let url = try await task.value
+            guard self.generation == generation else { throw CancellationError() }
             tasks[path] = nil
             states[path] = .ready
             return url
         } catch is CancellationError {
+            guard self.generation == generation else { throw CancellationError() }
             tasks[path] = nil
             states[path] = .idle
             throw CancellationError()
         } catch {
+            guard self.generation == generation else { throw CancellationError() }
             tasks[path] = nil
             states[path] = .failed
             throw error
@@ -134,7 +144,10 @@ final class ChatFileStore {
     }
 
     /// 切换服务器时取消全部在途下载并清空内存状态（磁盘缓存已按 ServerStorageScope 物理隔离）
+    private var generation = UUID()
+
     func resetForServerSwitch() {
+        generation = UUID()
         for task in tasks.values {
             task.cancel()
         }

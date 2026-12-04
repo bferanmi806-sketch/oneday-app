@@ -56,7 +56,24 @@ enum AgentRoute: Hashable {
 /// sheet 呈现、设置改根级 sheet、文件升底栏第四格，
 /// 「格内页面切换」的状态机不再存在。）
 
+enum DeveloperSettingsGroup: String, CaseIterable {
+    case diagnostics = "诊断"
+    case runtime = "运行"
+    case security = "安全"
+    case workbench = "工作台"
+
+    var symbol: String {
+        switch self {
+        case .diagnostics: "stethoscope"
+        case .runtime: "clock"
+        case .security: "shield"
+        case .workbench: "terminal"
+        }
+    }
+}
+
 enum SettingsRoute: Hashable {
+    case developerGroup(DeveloperSettingsGroup)
     case serverDetail
     case profiles
     case models
@@ -162,6 +179,9 @@ extension SettingsRoute {
         destination: SettingsDestination
     ) -> SettingsRoute? {
         switch destination {
+        case .cloudComputers: return .cloudComputers
+        case .proactiveAutomation: return .proactiveAutomation
+        case .developerSettings: return .agentWorkspace
         case .identity: return .identity
         case .profiles: return .profiles
         case .memory: return .agent(.memory)
@@ -233,6 +253,13 @@ extension SettingsRoute {
 /// 旧制（行为不变是本包硬口径），变的只是持有者。
 /// 面内导航栈仍归各面自有（设置页 NavigationStack
 /// path 即官方形态），本类只管跨面一层。
+struct GoalTaskHandoffRequest: Equatable, Sendable, Identifiable {
+    let id: UUID
+    let threadID: UUID
+    let taskID: String
+    let prompt: String
+}
+
 @MainActor
 @Observable
 final class AppRouter {
@@ -384,10 +411,12 @@ final class AppRouter {
     /// Request=.ideas 切格，IdeasView 消费后开该点
     /// 子详情（查无此点子给诚实提示）并清零——与
     /// feedOpenPostRequest 同式
+    var goalOpenRequest: String?
     var ideaOpenRequest: String?
     /// 抽屉点选/新建的线程 id（DrawerView 写，ChatView
     /// 消费后切 currentThreadID 并清零）
     var drawerThreadSelection: UUID?
+    var goalTaskHandoffRequest: GoalTaskHandoffRequest?
     /// 抽屉点行延迟导航（台账 147）：会话行的点按先
     /// 经 stageDrawerThreadSelection 入账待办，关抽
     /// 屉进度降到近闭合（Core DrawerDeferredNavi-
@@ -415,6 +444,9 @@ final class AppRouter {
     /// 会话行点按的置位口：进度已近闭合（抽屉本就
     /// 关着/瞬时关）时立即落真值，否则入账待触发
     func stageDrawerThreadSelection(_ id: UUID) {
+        #if DEBUG
+        ChatLagProbe.beginNavigation("thread-\(id)")
+        #endif
         if let fire = deferredDrawerNavigation.stage(
             id, currentProgress: lastDrawerProgress
         ) {
@@ -502,6 +534,8 @@ final class AppRouter {
         hubOpenRequested = false
         currentDrawerObject = nil
         feedOpenPostRequest = nil
+        goalOpenRequest = nil
+        goalTaskHandoffRequest = nil
         ideaOpenRequest = nil
         drawerThreadSelection = nil
         pendingSearchFocusSnippet = nil

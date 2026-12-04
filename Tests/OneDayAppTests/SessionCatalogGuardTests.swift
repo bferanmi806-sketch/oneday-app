@@ -426,6 +426,10 @@ final class SessionMessageFetchRecorder: @unchecked Sendable {
 }
 
 struct ScriptedSessionsClient: HermesClientProtocol {
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     /// 页脚本（键＝"archived|offset"）：只 serverSessionsPage
     /// 查它，其余方法恒抛 unreachable（与 FailingHermesClient
     /// 同口径）。本桩由 FailingHermesClient 机械变换生成——

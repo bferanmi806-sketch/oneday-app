@@ -30,7 +30,15 @@ public struct MessagingPlatformsResponse: Decodable, Sendable {
     public let platforms: [MessagingPlatformEntry]
 
     public init(platforms: [MessagingPlatformEntry]) {
-        self.platforms = platforms
+        var seen = Set<String>()
+        self.platforms = platforms.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+    }
+
+    private enum CodingKeys: String, CodingKey { case platforms }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(platforms: try container.decode([MessagingPlatformEntry].self, forKey: .platforms))
     }
 }
 

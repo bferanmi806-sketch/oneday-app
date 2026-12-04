@@ -1,6 +1,7 @@
 import OneDayCore
 import OneDayDesign
 import SwiftUI
+import SwiftData
 
 /// 任务详情（P3，0.10.0）：头部状态＋说明＋（等答
 /// 时）问题与答题框＋结果/摘要＋证据（结果/运行/
@@ -11,6 +12,7 @@ struct KanbanTaskDetailView: View {
     let taskID: String
 
     @Environment(AppState.self) private var appState
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var answerText = ""
     @State private var showCancelConfirm = false
@@ -18,6 +20,7 @@ struct KanbanTaskDetailView: View {
     @State private var isAssigningProfile = false
     @State private var assignNotice: String?
     @State private var assignFailed = false
+    @State private var viewer: ChatImageViewerItem?
 
     /// 当前任务：详情回读优先，列表快照兜底（刚从
     /// 列表点入时详情未到先有行可看）
@@ -52,9 +55,21 @@ struct KanbanTaskDetailView: View {
             }
         }
         .background(Palette.pageBG)
+        .fullScreenCover(item: Binding(
+            get: { viewer.map { ImageViewerSession(items: [$0], initialIndex: 0) } },
+            set: { viewer = $0?.items.first }
+        )) { session in
+            ImageViewerView(items: session.items, initialIndex: session.initialIndex)
+        }
+        .fullscreenPopBridge()
+        .toolbar(.visible, for: .navigationBar)
         .navigationTitle("任务详情")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            await appState.sharedGoalsStore().organizer.load(
+                app: appState,
+                board: appState.sharedGoalsStore().organizationBoard
+            )
             await store.loadDetail(appState: appState, id: taskID)
             if let profiles = try? await appState.performAdmin({ client, config in
                 try await client.profiles(config: config)
@@ -69,11 +84,42 @@ struct KanbanTaskDetailView: View {
     private func content(_ task: KanbanTask) -> some View {
         List {
             headerSection(task)
+            if let threadID = appState.sessionLedger.threadID(forGoalID: taskID) {
+                let activeRun = appState.runLedger.entry(forThreadID: threadID)
+                Section(activeRun == nil ? "AI 对话" : "AI 执行") {
+                    if let activeRun {
+                        Label(
+                            activeRun.pendingApprovals.isEmpty ? "AI 正在处理这项待办" : "AI 正在等待你的审批",
+                            systemImage: activeRun.pendingApprovals.isEmpty ? "ellipsis" : "checkmark.shield"
+                        )
+                        .foregroundStyle(activeRun.pendingApprovals.isEmpty ? Palette.inkSecondary : Palette.warning)
+                    } else {
+                        Text("这项子任务的执行记录和交付结果会保留在专属对话中。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    Button("打开这项任务的 AI 对话") {
+                        appState.router.drawerThreadSelection = threadID
+                        appState.router.mainTabSwitchRequest = .chat
+                        dismiss()
+                    }
+                }
+            } else if task.status == "triage",
+                      appState.sharedGoalsStore().organizer.records[taskID]?.isTask == true {
+                Section("执行") {
+                    Button {
+                        Task { await startInAssistantChat(task) }
+                    } label: {
+                        Label("交给 AI", systemImage: "bubble.left.and.bubble.right")
+                    }
+                }
+            }
             if !task.body.isEmpty {
                 Section("说明") {
-                    Text(task.body)
+                    MarkdownText(task.body)
                         .font(.body)
                         .foregroundStyle(Palette.ink)
+                        .accessibilityIdentifier("kanban.task.body")
                 }
             }
             if task.presentation == .needsInput {
@@ -81,7 +127,7 @@ struct KanbanTaskDetailView: View {
             }
             if let result = task.result, !result.isEmpty {
                 Section("结果") {
-                    Text(result)
+                    MarkdownText(result)
                         .font(.body)
                         .foregroundStyle(Palette.ink)
                 }
@@ -94,6 +140,7 @@ struct KanbanTaskDetailView: View {
                         .foregroundStyle(Palette.ink)
                 }
             }
+            deliveryPaths(task)
             evidenceSection
             commentsSection
             if let detail, !detail.attachmentNames.isEmpty {
@@ -115,6 +162,55 @@ struct KanbanTaskDetailView: View {
             await store.loadDetail(appState: appState, id: taskID)
             await store.load(appState: appState)
         }
+    }
+
+    @ViewBuilder
+    private func deliveryPaths(_ task: KanbanTask) -> some View {
+        let details = [task.result, task.latestSummary].compactMap { $0 }
+            + (detail?.comments.map(\.body) ?? [])
+        let paths = Set(details.flatMap { FileRefDetector.detect(in: $0) }
+            .filter(FileRefDetector.isInDownloadRoot)).sorted()
+        if !paths.isEmpty {
+            Section("交付物") {
+                ForEach(paths, id: \.self) { path in
+                    NavigationLink {
+                        FileOpenContent(target: FileOpenTarget(path: path),
+                                        origin: .serverFile, showsCloseButton: false)
+                    } label: {
+                        Label((path as NSString).lastPathComponent, systemImage: "doc.text")
+                    }
+                }
+            }
+        }
+    }
+
+    private func startInAssistantChat(_ task: KanbanTask) async {
+        let goals = appState.sharedGoalsStore()
+        guard await goals.markAssistantTask(taskID, appState: appState) else {
+            assignNotice = goals.organizer.error ?? "任务归属尚未确认，请刷新后重试。"
+            assignFailed = true
+            return
+        }
+        let thread = ChatThread(title: task.title)
+        thread.titleIsManual = true
+        modelContext.insert(thread)
+        try? modelContext.save()
+        appState.sessionLedger.linkAssistantTaskThread(thread.id, taskID: task.id)
+        let parentID = goals.organizer.records[task.id]?.parent
+        let parentTitle = parentID.flatMap { goals.goal(id: $0)?.title }
+        let prompt = """
+        请直接完成我从清单交给你的这项子任务：「\(task.title)」。
+        任务编号：\(task.id)
+        所属目标：\(parentTitle ?? "我的清单")
+        任务说明：\(task.body.isEmpty ? "无补充说明" : task.body)
+        这是现有清单里的子任务。请直接处理，不要另建父目标或重复建任务。完成后请总结实际结果，并列出真实生成且可打开的交付文件。若未完成，请说明阻碍。
+        """
+        appState.router.goalTaskHandoffRequest = GoalTaskHandoffRequest(
+            id: UUID(), threadID: thread.id, taskID: task.id, prompt: prompt
+        )
+        appState.router.drawerThreadSelection = thread.id
+        appState.router.mainTabSwitchRequest = .chat
+        dismiss()
     }
 
     // MARK: - 头部
@@ -295,7 +391,7 @@ struct KanbanTaskDetailView: View {
                                     .foregroundStyle(Palette.inkSecondary)
                             }
                         }
-                        Text(comment.body)
+                        MarkdownText(comment.body)
                             .font(.body)
                             .foregroundStyle(Palette.ink)
                     }

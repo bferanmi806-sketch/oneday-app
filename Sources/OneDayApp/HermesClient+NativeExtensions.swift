@@ -1356,6 +1356,22 @@ extension HermesClientProtocol {
         try await concreteClient.gitGHAuthStatus(config: config, refresh: refresh)
     }
 
+    func issueSpeakStreamTicket(config: ServerConfig) async throws -> String {
+        let raw: JSONValue
+        do {
+            raw = try await concreteClient.sendJSONDecoding(
+                config: config, path: "/api/webapp/socket-ticket?socket=speak-stream",
+                method: "POST", endpoint: L10n.string("语音播报"), body: [:])
+        } catch HermesError.unexpectedStatus(_, 404) {
+            // 部分面板只提供原版通用 WS 票据；音频端点同样支持这种一次性凭证。
+            return try await issueWebSocketTicket(config: config)
+        }
+        guard let ticket = raw.objectValue?["ticket"]?.stringValue, !ticket.isEmpty else {
+            throw HermesError.decodingFailed(endpoint: L10n.string("语音播报"))
+        }
+        return ticket
+    }
+
     func issueWebSocketTicket(config: ServerConfig) async throws -> String {
         try await concreteClient.issueWebSocketTicket(config: config)
     }

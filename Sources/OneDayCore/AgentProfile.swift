@@ -128,7 +128,13 @@ public struct AgentAvatarPreset: Equatable, Sendable, Identifiable {
 
     /// 按 id 查目录；未知 / 旧经典图标 / 旧物种 → 日常装
     public static func resolve(id: String) -> AgentAvatarPreset {
-        if let hit = all.first(where: { $0.id == id }) {
+        let canonicalID: String
+        switch id {
+        case "yiriban-sleep", "yiriban-work": canonicalID = "yiriban-moon"
+        case "yiriban-travel", "yiriban-focus": canonicalID = "yiriban-star"
+        default: canonicalID = id
+        }
+        if let hit = all.first(where: { $0.id == canonicalID }) {
             return hit
         }
         return all.first(where: { $0.id == defaultID }) ?? all[0]

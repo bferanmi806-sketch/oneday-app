@@ -123,21 +123,21 @@ final class GoalsCopy478MeasureTests: XCTestCase {
 
     // MARK: - ①② 复选框：视觉 22×22＋描边可测
 
-    func testCheckboxVisualBox22AndStrokeMeasurable() {
+    func testCheckboxReserves44PointTouchTargetAndVisibleSymbol() {
         let bmp = render(
             GoalCheckBox(done: false) {}
                 .background(Color.white)
         )
-        // 布局恒 22（44 命中层经 -11 padding 抵消）
-        XCTAssertEqual(bmp.ptWidth, 22, accuracy: 1)
-        XCTAssertEqual(bmp.ptHeight, 22, accuracy: 1)
+        // 命中范围属于按钮布局，不侵入相邻的详情导航区域。
+        XCTAssertEqual(bmp.ptWidth, 44, accuracy: 1)
+        XCTAssertEqual(bmp.ptHeight, 44, accuracy: 1)
         print("MEASURE478 checkbox size: \(bmp.ptWidth)x\(bmp.ptHeight)pt")
         // 描边墨迹：opaqueSeparator 档（压白
         // ≈(198,198,200)、亮度 ≈0.78）在 0.88 阈
         // 下应成环（环面积 ≈123pt²、@3x 约
         // 1100px，取下限 400 防抗锯齿口径差）
         let ink = bmp.inkCount(
-            x: 0...22, y: 0...22, threshold: 0.88
+            x: 0...44, y: 0...44, threshold: 0.88
         )
         XCTAssertGreaterThan(
             ink, 400, "opaqueSeparator 描边应可测（实测 \(ink)px）"
@@ -151,7 +151,7 @@ final class GoalsCopy478MeasureTests: XCTestCase {
                 .background(Color.white)
         )
         let hairlineInk = hairlineReplica.inkCount(
-            x: 0...22, y: 0...22, threshold: 0.88
+            x: 0...44, y: 0...44, threshold: 0.88
         )
         XCTAssertLessThan(
             hairlineInk, 40,
@@ -161,7 +161,7 @@ final class GoalsCopy478MeasureTests: XCTestCase {
 
     // MARK: - ③④⑤ 行：顶差/摘要 pitch/行 pitch
 
-    private func sampleRow(store: GoalsStore) -> GoalRowView {
+    private func sampleRow(store: GoalsStore) -> some View {
         let goal = BridgeGoal(
             id: "g478", title: "把家庭网络巡检做成长期机制",
             note: "", createdAt: 0, updatedAt: 0, status: .active
@@ -171,7 +171,7 @@ final class GoalsCopy478MeasureTests: XCTestCase {
             summary: "家庭网络每小时巡检完成一轮：NAS、主路由、旁路由、Open-Box、实测代理、VRRP、WireGuard 与 DDNS 全部正常，番茄广告 DNS 过滤生效，本轮无异常需要处理。",
             acting: false,
             onToggleStatus: {}, onEdit: {}, onDelete: {}
-        )
+        ).environment(AppState())
     }
 
     func testRowGeometryMatchesReference() throws {

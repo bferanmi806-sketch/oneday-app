@@ -47,7 +47,7 @@ enum AppPreferences {
         defaults.string(forKey: Key.legacyChatModelID)
     }
 
-    static func loadSessionModelChoices() -> [String: ChatModelChoice] {
+    static func loadSessionModelChoices(defaults: UserDefaults = .standard) -> [String: ChatModelChoice] {
         guard let data = defaults.data(forKey: Key.chatModelBySession),
               let dict = try? JSONDecoder().decode([String: [String: String]].self, from: data)
         else { return [:] }
@@ -57,7 +57,7 @@ enum AppPreferences {
         }
     }
 
-    static func saveSessionModelChoices(_ choices: [String: ChatModelChoice]) {
+    static func saveSessionModelChoices(_ choices: [String: ChatModelChoice], defaults: UserDefaults = .standard) {
         let dict: [String: [String: String]] = choices.mapValues { choice in
             var fields = ["model": choice.model]
             if let provider = choice.providerField {
@@ -87,11 +87,11 @@ enum AppPreferences {
 
     // MARK: - 本人已裁决审批 ID 集合
 
-    static func loadSelfDecidedApprovalIDs() -> Set<String> {
+    static func loadSelfDecidedApprovalIDs(defaults: UserDefaults = .standard) -> Set<String> {
         Set(defaults.stringArray(forKey: Key.selfDecidedApprovalIDs) ?? [])
     }
 
-    static func saveSelfDecidedApprovalIDs(_ ids: Set<String>) {
+    static func saveSelfDecidedApprovalIDs(_ ids: Set<String>, defaults: UserDefaults = .standard) {
         defaults.set(Array(ids), forKey: Key.selfDecidedApprovalIDs)
     }
 }

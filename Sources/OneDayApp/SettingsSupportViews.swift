@@ -8,6 +8,7 @@ import UIKit
 /// （版本源第五处自此收敛为本常量，grep 校验照旧
 /// 命中版本号字面）
 enum OneDayVersionLabel {
+    static var productName: String { L10n.string("有天") }
     /// 现读 Bundle 真值（台账 175/§391 纠偏：旧字面量
     /// 停在 v0.50.78、与发货版本脱节——版本显示自此只
     /// 认包内 CFBundle 值，读不到才回落字面量兜底）
@@ -21,8 +22,8 @@ enum OneDayVersionLabel {
     }
 
     static var full: String {
-        bundleVersion.map { "OneDay v\($0.0) (\($0.1))" }
-            ?? "OneDay v1.0.0 (258)"
+        bundleVersion.map { "\(productName) v\($0.0) (\($0.1))" }
+            ?? "\(productName) v1.0.0 (258)"
     }
 
     static var hero: String {
@@ -140,11 +141,11 @@ private func supportHeader(_ title: String) -> some View {
 
 // MARK: - 帮助与反馈
 
-/// 大厂级「帮助与反馈」页：顶部原生反馈主入口 + 我的反馈记录回执 +
-/// 可折叠常见问题手风琴 + 一键自助诊断入口 + 社区与版本更新说明
+/// 帮助以常见问题、自助诊断和反馈为主。版本更新记录不放在求助路径。
 struct HelpView: View {
     @Environment(AppState.self) private var appState
-    @State private var expandedFAQIDs: Set<String> = []
+    private enum Topic: String, CaseIterable { case guide = "使用指南", support = "反馈与支持" }
+    @State private var topic = Topic.guide
     @State private var feedbackHistory: [FeedbackHistoryEntry] = []
     @State private var faqQuery = ""
     /// 正在重发的留底条目 id（防重复点＋行内进度）
@@ -174,7 +175,7 @@ struct HelpView: View {
             id: "no-reply",
             icon: "sparkles",
             question: "连接成功了，但发消息没有回复怎么办？",
-            answer: "通常是默认模型或服务商密钥尚未配通。前往「设置 → 个性化 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。"
+            answer: "通常是默认模型或服务商密钥尚未配通。前往「设置 → 智能体 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。"
         ),
         FAQItem(
             id: "privacy-safe",
@@ -205,26 +206,28 @@ struct HelpView: View {
 
     var body: some View {
         List {
-            statusChangeBannerSection
-
-            feedbackPrimarySection
-
-            if !feedbackHistory.isEmpty {
-                feedbackHistorySection
+            if faqQuery.isEmpty {
+                Section {
+                    Picker("帮助", selection: $topic) {
+                        ForEach(Topic.allCases, id: \.self) { topic in Text(LocalizedStringKey(topic.rawValue)).tag(topic) }
+                    }.pickerStyle(.segmented)
+                }.listRowBackground(Color.clear)
             }
-
-            faqSection
-            selfServiceSection
-            communitySection
-            releaseNotesSection
+            if !faqQuery.isEmpty || topic == .guide {
+                faqSection
+                if faqQuery.isEmpty { selfServiceSection }
+            } else {
+                statusChangeBannerSection
+                feedbackPrimarySection
+                if !feedbackHistory.isEmpty { feedbackHistorySection }
+                communitySection
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .searchable(text: $faqQuery, prompt: Text("搜索问题"))
+        .pageSelectionMotion(topic)
         .navigationTitle("帮助")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .onAppear {
             feedbackHistory = FeedbackHistoryStore.load()
         }
@@ -456,47 +459,16 @@ struct HelpView: View {
                     .padding(.vertical, 8)
             } else {
                 ForEach(filteredFAQItems) { item in
-                    let isExpanded = expandedFAQIDs.contains(item.id)
-                    Button {
-                        Haptics.selection()
-                        withAnimation(.snappy(duration: 0.24)) {
-                            if isExpanded {
-                                expandedFAQIDs.remove(item.id)
-                            } else {
-                                expandedFAQIDs.insert(item.id)
-                            }
-                        }
+                    NavigationLink {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text(item.question).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                                Text(item.answer).textSelection(.enabled)
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                        }.navigationTitle("使用指南").navigationBarTitleDisplayMode(.inline)
                     } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: OneDayMetrics.spacingSM) {
-                                SettingsRowIcon(symbol: item.icon)
-                                Text(item.question)
-                                    .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
-                                    .multilineTextAlignment(.leading)
-                                Spacer(minLength: 8)
-                                Image(systemName: "chevron.down")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.inkMuted)
-                                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                            }
-                            .frame(minHeight: 46)
-
-                            if isExpanded {
-                                Text(item.answer)
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
-                                    .lineSpacing(3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.leading, 40)
-                                    .padding(.bottom, 6)
-                                    .transition(.opacity.combined(with: .move(edge: .top)))
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
+                        Label(item.question, systemImage: item.icon).foregroundStyle(Palette.ink)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         } header: {
@@ -592,49 +564,7 @@ struct HelpView: View {
         }
     }
 
-    private static var appVersion: String {
-        Bundle.main.object(
-            forInfoDictionaryKey: "CFBundleShortVersionString"
-        ) as? String ?? ""
-    }
 
-    private var releaseNotesSection: some View {
-        Section {
-            ForEach(
-                ReleaseNotes.entries(currentVersion: Self.appVersion)
-            ) { entry in
-                VStack(
-                    alignment: .leading,
-                    spacing: OneDayMetrics.spacingXS
-                ) {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        Text("v\(entry.version)")
-                            .font(.rowTitleL.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
-                        if entry.version == Self.appVersion {
-                            SettingsStatusPill(text: "当前版本", tone: .healthy)
-                        }
-                    }
-                    ForEach(entry.highlights, id: \.self) { line in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("·")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.inkMuted)
-                            Text(line)
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .padding(.vertical, 8)
-            }
-        } header: {
-            supportHeader("更新说明")
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
 }
 
 // MARK: - 关于
@@ -653,17 +583,25 @@ struct AboutView: View {
     var body: some View {
         List {
             heroSection
-            quickActionsSection
+            Section {
+                Button { releaseCardPresented = true } label: {
+                    Label("最新发布", systemImage: "doc.text").foregroundStyle(Palette.ink)
+                }
+                ShareLink(item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!) {
+                    Label("分享 OneDay", systemImage: "square.and.arrow.up").foregroundStyle(Palette.ink)
+                }
+            }
             legalSection
             openSourceSection
+            Section {
+                NavigationLink(value: SettingsRoute.help) { Label("帮助", systemImage: "questionmark.circle") }
+                NavigationLink(value: SettingsRoute.feedback(.other)) { Label("意见反馈", systemImage: "paperplane") }
+            }.foregroundStyle(Palette.ink)
             creditsFooter
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("关于")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .sheet(isPresented: $releaseCardPresented) {
             ReleaseEvidenceCardView()
         }
@@ -671,16 +609,10 @@ struct AboutView: View {
 
     private var heroSection: some View {
         Section {
-            VStack(spacing: OneDayMetrics.spacingXS) {
-                AppIconView(size: 72, cornerRadius: 18)
-                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
-                    .padding(.bottom, 6)
-
-                Text("OneDay")
-                    .font(.title2.weight(.bold))
-                    .tracking(-0.3)
-                    .foregroundStyle(Palette.ink)
-
+            VStack(alignment: .center, spacing: 10) {
+                AppIconView(size: 68, cornerRadius: 17)
+                Text(OneDayVersionLabel.productName).font(.title.weight(.bold))
+                Text("基于 Hermes Agent 的原生应用").font(.subheadline).foregroundStyle(.secondary)
                 Button {
                     UIPasteboard.general.string = copyableVersionSummary
                     Haptics.success()
@@ -709,79 +641,6 @@ struct AboutView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-        }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
-    }
-
-    private var quickActionsSection: some View {
-        Section {
-            NavigationLink(value: SettingsRoute.feedback(.other)) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "paperplane")
-                    Text("意见反馈")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-            NavigationLink(value: SettingsRoute.help) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "questionmark.circle")
-                    Text("帮助")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-            Button {
-                releaseCardPresented = true
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "checklist")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("最新发布")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
-                        Text("版本、校验与归档")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            ShareLink(
-                item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!,
-                subject: Text("OneDay"),
-                message: Text("推荐原生 iOS 智能体客户端 OneDay：")
-            ) {
-                HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "square.and.arrow.up")
-                    Text("分享")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                .contentShape(Rectangle())
-            }
-        } header: {
-            supportHeader("支持")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -1065,49 +924,24 @@ struct LegalDocumentView: View {
     let kind: Kind
 
     var body: some View {
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
                 Text("生效日期：2026 年 11 月 30 日")
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .padding(.vertical, OneDayMetrics.spacingXS)
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            ForEach(
-                Array(kind.sections.enumerated()), id: \.offset
-            ) { _, section in
-                bodySection(heading: section.heading, body: section.body)
-            }
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
-        .navigationTitle(kind.title)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func bodySection(heading: String, body: String) -> some View {
-        let paragraphs = L10n.string(body)
-            .components(separatedBy: "\n\n")
-            .filter { !$0.isEmpty }
-        return Section {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-                ForEach(
-                    Array(paragraphs.enumerated()), id: \.offset
-                ) { _, paragraph in
-                    Text(paragraph)
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.ink)
+                    .font(.subheadline).foregroundStyle(Palette.inkSecondary)
+                ForEach(Array(kind.sections.enumerated()), id: \.offset) { _, section in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L10n.string(section.heading)).font(.headline).accessibilityAddTraits(.isHeader)
+                        Text(L10n.string(section.body)).font(.body).textSelection(.enabled)
+                    }
                 }
             }
-            .padding(.vertical, OneDayMetrics.spacingS)
-        } header: {
-            supportHeader(L10n.string(heading))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
         }
-        .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        .background(Palette.surface)
+        .navigationTitle(kind.title)
+        .modifier(SettingsDetailTitle())
     }
+
+
 }

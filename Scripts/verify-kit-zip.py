@@ -20,10 +20,14 @@ def main() -> int:
         dirs.sort()
         for n in sorted(names):
             full = os.path.join(root, n)
-            src_files[full.replace(os.sep, "/")] = full
+            src_files[os.path.relpath(full, args.src).replace(os.sep, "/")] = full
 
     with zipfile.ZipFile(args.zip) as z:
         zip_infos = {i.filename: i for i in z.infolist() if not i.is_dir()}
+        # Accept either a flat package or the historical enclosing directory.
+        prefix = os.path.basename(os.path.normpath(args.src)) + "/"
+        if zip_infos and all(name.startswith(prefix) for name in zip_infos):
+            zip_infos = {name[len(prefix):]: info for name, info in zip_infos.items()}
         failures = []
         for arc, full in sorted(src_files.items()):
             info = zip_infos.get(arc)

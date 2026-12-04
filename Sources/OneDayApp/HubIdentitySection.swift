@@ -7,6 +7,9 @@ import SwiftUI
 /// 名卡（用户标注「图二」红框即旧 headerRow）。
 struct HubIdentitySection: View {
     let store: AgentHubStore
+    @Environment(AppState.self) private var appState
+    @State private var fields: [String: String] = [:]
+
 
     var body: some View {
         if store.identityFailed {
@@ -26,78 +29,52 @@ struct HubIdentitySection: View {
             )
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if presentation.isEmpty {
-                        emptyPersonaRow
-                    } else {
-                        personaBlock(presentation.introParagraphs)
-                        if !presentation.styleParagraphs.isEmpty {
-                            styleBlock(presentation.styleParagraphs)
-                        }
+                    NavigationLink {
+                        HubMarkdownFile(path: "IDENTITY.md")
+                    } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(fields["name"] ?? store.displayName).font(.title2.bold())
+                                if let intro = fields["vibe"] ?? fields["character"] ?? presentation.introParagraphs.first {
+                                    Text(MemoryEntryPresentation.cleanedPlainText(intro))
+                                        .font(.footnote).foregroundStyle(Palette.inkSecondary).lineLimit(3)
+                                }
+                            }
+                            Spacer()
+                            if let emoji = fields["emoji"] {
+                                Text(emoji).font(.title3).frame(width: 44, height: 44)
+                                    .background(Palette.bubbleFill, in: Circle())
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("hub.identityProfile")
+                    .padding(.horizontal, OneDayMetrics.hubGutter)
+                    .padding(.top, OneDayMetrics.spacingS)
+                    if let style = fields["vibe"] ?? presentation.styleParagraphs.first {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("风格").font(.caption).foregroundStyle(Palette.inkMuted)
+                            Text(MemoryEntryPresentation.cleanedPlainText(style))
+                                .font(.body).foregroundStyle(Palette.ink).lineLimit(4)
+                        }.padding(.horizontal, OneDayMetrics.hubGutter).padding(.top, 10)
                     }
                     editRow
                     cardsRow
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .task(id: appState.config?.baseString) {
+                fields = [:]
+                if let bytes = try? await appState.performAdmin({ client, config in
+                    try await client.fileData(config: config, path: "IDENTITY.md")
+                }), !Task.isCancelled {
+                    fields = SoulSectionParser.identityFields(String(decoding: bytes, as: UTF8.self))
+                }
+            }
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    /// 人设为空时的安静占位（不编造内容）：只给出去处
-    private var emptyPersonaRow: some View {
-        Text("暂无人设内容，点下方编辑添加。")
-            .font(.body)
-            .foregroundStyle(Palette.inkSecondary)
-            .padding(.horizontal, OneDayMetrics.hubGutter)
-            .padding(.top, OneDayMetrics.spacingSM)
-            .padding(.bottom, OneDayMetrics.spacingXS)
-    }
-
-    /// 简介区：提炼后的散文段落，灰字、段间留节奏
-    /// §477：字档 .body(17) 降 .callout(16)；§500 订
-    /// 正：§477 注记的参照摘要 ≈15–16 系误记——实
-    /// 测 ≈13 regular 灰，再降 FontRoles.meta
-    /// （Footnote 13，hub-type-measurement-
-    /// 20261124.md）；pitch 随字号自然收，不用负
-    /// lineSpacing 硬拧
-    private func personaBlock(_ paragraphs: [String]) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            ForEach(
-                Array(paragraphs.enumerated()), id: \.offset
-            ) { _, paragraph in
-                Text(paragraph)
-                    .font(.meta)
-                    .foregroundStyle(Palette.inkSecondary)
-            }
-        }
-        .padding(.horizontal, OneDayMetrics.hubGutter)
-        // 段内不再有名卡，首段顶距与空态对齐
-        .padding(.top, OneDayMetrics.spacingSM)
-        .padding(.bottom, OneDayMetrics.spacingXS)
-    }
-
-    /// 风格区：「风格」小标签＋黑字段落（与基准同权重对）
-    private func styleBlock(_ paragraphs: [String]) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Text("风格气质")
-                // §500：13 → 11（量测实测参照 ≈11）
-                .font(.caption2)
-                .foregroundStyle(Palette.inkMuted)
-            ForEach(
-                Array(paragraphs.enumerated()), id: \.offset
-            ) { _, paragraph in
-                Text(paragraph)
-                    // §500：16 → 15（FontRoles.rowSub-
-                    // title，量测实测参照 ≈15）
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Palette.ink)
-            }
-        }
-        .padding(.horizontal, OneDayMetrics.hubGutter)
-        .padding(.top, OneDayMetrics.spacingSM)
-        .padding(.bottom, OneDayMetrics.spacingXS)
     }
 
     /// 全宽编辑钮（§218：填充胶囊，系统填充色深色自适
@@ -133,7 +110,7 @@ struct HubIdentitySection: View {
                 HubSoulDetailView(store: store)
             } label: {
                 identityCard(
-                    title: "SOUL",
+                    title: "人设",
                     subtitle: "核心人设",
                     date: store.soulDocument?.updatedAt,
                     glyph: "heart.fill",
@@ -263,7 +240,7 @@ struct HubSoulDetailView: View {
 
     var body: some View {
         ScrollView {
-            Text(store.soulDocument?.content ?? "")
+            MarkdownText(store.soulDocument?.content ?? "")
                 .font(.body)
                 .foregroundStyle(Palette.ink)
                 .textSelection(.enabled)
@@ -271,7 +248,39 @@ struct HubSoulDetailView: View {
                 .padding(OneDayMetrics.pageGutter)
         }
         .background(Palette.pageBG)
-        .navigationTitle("人设全文")
+        .toolbar(.visible, for: .navigationBar)
+        .navigationTitle("SOUL.md")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 正文按原文渲染，重载时从工作区重新读取。
+struct HubMarkdownFile: View {
+    let path: String
+    @Environment(AppState.self) private var appState
+    @State private var content: String?
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            if let content { MarkdownText(content).frame(maxWidth: .infinity, alignment: .leading) }
+            else if let error { Text(error) }
+            else { ProgressView() }
+        }
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationTitle(path)
+        .task(id: path) { await reload() }
+        .refreshable { await reload() }
+    }
+
+    private func reload() async {
+        do {
+            let data = try await appState.performAdmin { client, config in
+                try await client.fileData(config: config, path: path)
+            }
+            content = String(decoding: data, as: UTF8.self)
+            error = nil
+        } catch { self.error = error.localizedDescription }
     }
 }

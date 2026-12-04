@@ -78,7 +78,7 @@ public enum LedgerStatus: Equatable, Sendable {
     /// 终态（不可逆，除对账以更强证据纠正）
     public var isTerminal: Bool {
         switch self {
-        case .completed, .failed, .cancelled: return true
+        case .completed, .failed, .cancelled, .other("interrupted"): return true
         default: return false
         }
     }

@@ -15,6 +15,7 @@ import Foundation
 public enum ActivityStepStatus: String, Codable, Equatable, Sendable {
     case running
     case succeeded
+    case unconfirmed
     case failed
 }
 
@@ -40,9 +41,21 @@ public struct ActivityStepRecord: Codable, Equatable, Sendable, Identifiable {
     /// epoch 秒（取不到为 nil，呈现层省时间行）
     public let startedAt: Double?
     public let endedAt: Double?
-    public let status: ActivityStepStatus
+    public private(set) var status: ActivityStepStatus
     /// 终端类退出码（结果 JSON 自带 exit_code 才有，其余 nil）
     public let exitCode: Int?
+
+    public func withUnconfirmedResult(_ uncertain: Bool) -> Self {
+        var copy = self
+        if uncertain { copy.status = .unconfirmed }
+        return copy
+    }
+
+    public func displayed(afterRunStopped stopped: Bool) -> Self {
+        var copy = self
+        if stopped && status == .running { copy.status = .unconfirmed }
+        return copy
+    }
 
     public init(
         id: String, sessionID: String, parentSessionID: String?,
@@ -328,19 +341,23 @@ public enum ActivityContentLine {
         }
         let cwd = ToolArguments.string(dict, "workdir")
             ?? ToolArguments.string(dict, "cwd")
-        var sentence = ""
-        if let cwd, !cwd.isEmpty {
-            sentence += "在 \(cwd) "
-        }
-        sentence += "运行了"
-        if let gist, !gist.isEmpty {
-            sentence += "〈\(ToolArguments.truncate(gist, limit: 60))〉"
+        let isDirectoryNavigation = command.range(
+            of: #"^\s*(cd\s+[^;&|]+|pwd)\s*$"#,
+            options: .regularExpression
+        ) != nil
+        var sentence: String
+        if isDirectoryNavigation, let cwd, !cwd.isEmpty {
+            sentence = command.trimmingCharacters(in: .whitespacesAndNewlines) == "pwd"
+                ? "确认了工作目录〈\(cwd)〉"
+                : "切换到工作目录〈\(cwd)〉"
+        } else if let gist, !gist.isEmpty {
+            sentence = "运行了〈\(ToolArguments.truncate(gist, limit: 60))〉"
         } else {
-            sentence += "命令"
+            sentence = "运行了命令"
         }
         if hasResult {
             if resultFailed {
-                sentence += "，失败"
+                sentence += "，未成功"
                 if let exitCode, exitCode != 0 {
                     sentence += "（退出码 \(exitCode)）"
                 }
@@ -567,12 +584,14 @@ public enum ActivityStepFactory {
             }
         }
         var records: [ActivityStepRecord] = []
-        for message in messages where !message.toolCalls.isEmpty {
+        var seen = Set<String>()
+        for message in messages where message.role == "assistant" && !message.toolCalls.isEmpty {
             for (index, call) in message.toolCalls.enumerated() {
                 let row = rowsByCallID[call.id]
                 let card = ToolCardBuilder.card(
                     for: call, index: index, in: message, row: row
                 )
+                guard seen.insert(card.id).inserted else { continue }
                 records.append(record(
                     from: card, sessionID: sessionID,
                     parentSessionID: parentSessionID,
@@ -867,5 +886,42 @@ public enum ActivityRunSummary {
         }
         guard !lines.isEmpty else { return nil }
         return lines.joined(separator: " ")
+    }
+}
+
+public enum ActivityStepPresentation {
+    /// Directory changes are useful execution evidence but provide little user-facing progress.
+    /// Keep them in the full step archive and reveal them through the existing "earlier steps" action.
+    public static func isRoutineDirectoryChange(_ step: ActivityStepRecord) -> Bool {
+        guard ["terminal", "shell"].contains(ToolCardClassifier.shortName(forToolName: step.toolName).lowercased()),
+              let command = ToolArguments.string(ToolArguments.dictionary(from: step.arguments ?? ""), "command") else { return false }
+        let value = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.range(of: #"^cd\s+[^;&|]+$"#, options: .regularExpression) != nil
+            || value == "pwd"
+    }
+
+    public static func progressLine(_ steps: [ActivityStepRecord], running: Bool) -> String? {
+        guard !steps.isEmpty else { return nil }
+        let succeeded = steps.filter { $0.status == .succeeded }.count
+        let failed = steps.filter { $0.status == .failed }.count
+        let active = steps.filter { $0.status == .running }.count
+        let unconfirmed = steps.filter { $0.status == .unconfirmed }.count
+        if running {
+            let suffix = active > 0 ? " · \(active) 项进行中" : ""
+            return "已记录 \(steps.count) 步 · \(succeeded) 步成功\(suffix)"
+        }
+        var parts = ["\(succeeded) 步成功"]
+        if failed > 0 { parts.append("\(failed) 步失败") }
+        if unconfirmed > 0 { parts.append("\(unconfirmed) 步结果待确认") }
+        return "已记录 \(steps.count) 步 · " + parts.joined(separator: " · ")
+    }
+
+    public static func isDuplicateTitle(_ subtitle: String?, title: String) -> Bool {
+        guard let subtitle else { return false }
+        let normalized = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }
+        let titleKey = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased().filter { !$0.isWhitespace && !$0.isPunctuation }
+        return !normalized.isEmpty && normalized == titleKey
     }
 }

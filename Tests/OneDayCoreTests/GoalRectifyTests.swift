@@ -138,7 +138,7 @@ final class GoalRectifyTests: XCTestCase {
         XCTAssertTrue(out.hasSuffix("我想先减重"), out)
         // 落桥约定齐全：分类 rawValue 与 goals_create 都在块里
         XCTAssertTrue(out.contains("health"), out)
-        XCTAssertTrue(out.contains("goals_create"), out)
+        XCTAssertTrue(out.contains("goals/INDEX.md"), out)
     }
 
     func testGoalQuoteOutgoingWithoutUserTextIsBlockOnly() {

@@ -180,6 +180,7 @@ struct AllConversationsView: View {
                 content
             }
             .background(Palette.pageBG)
+            .pageSelectionMotion(segment)
             .navigationTitle("全部对话")
             // OpenBot 样式采纳包（2026-11-20）：标题改
             // 系统大标题呈现（.large＝34pt bold 本体、

@@ -64,10 +64,17 @@ struct IdeasView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(alignment: .leading, spacing: 0) {
+                if store.loadState != .ready {
+                    Text("点子")
+                        .font(.pageTitle)
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
+                        .padding(.vertical, OneDayMetrics.spacingS)
+                }
                 switch store.loadState {
                 case .loading:
-                    ListSkeletonPlaceholder(rows: 5, showsAvatar: true)
+                    ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                 case .notConnected(let message):
@@ -98,7 +105,10 @@ struct IdeasView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .top, spacing: 0) {
-                ideasTopHeader
+                VStack(spacing: 0) {
+                    ideasTopHeader
+                    ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
+                }
             }
             .background {
                 Palette.pageBG
@@ -109,9 +119,6 @@ struct IdeasView: View {
             // 页此前整簇缺失（状态栏下 87.7pt 空白直
             // 达标题，审计 §2.2），系统导航栏在根隐藏
             .toolbar(.hidden, for: .navigationBar)
-            // H2 收编：中枢改 cover 呈现（与聊天页
-            // 同一宿主），原 push 入中枢退役
-            .hubCover(isPresented: $showHub)
             .task {
                 async let ideasTask: Void = store.loadIfNeeded(appState: appState)
                 async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
@@ -119,7 +126,7 @@ struct IdeasView: View {
                 // §177：底栏角标退役后进页不再推进
                 // 「已见」水位（水位制整套随角标下线）
                 if !store.adoptedIdeas.isEmpty {
-                    await kanban.load(appState: appState)
+                    await kanban.loadIfNeeded(appState: appState)
                 }
             }
             .sheet(isPresented: Binding(
@@ -170,7 +177,7 @@ struct IdeasView: View {
             // 此消费（清零先行防重入），落点判定走
             // resolveIdeaOpen（在名单开详情、名单就绪
             // 而查无给诚实提示、未就绪挂起等名单）
-            .onChange(of: appState.router.ideaOpenRequest) { _, id in
+            .onChange(of: appState.router.ideaOpenRequest, initial: true) { _, id in
                 if let id {
                     appState.router.ideaOpenRequest = nil
                     pendingIdeaOpenID = id
@@ -211,13 +218,7 @@ struct IdeasView: View {
 
     /// 顶部固定身份簇：只固定圆钮、头像与身份胶囊
     private var ideasTopHeader: some View {
-        ContentPageHeader(
-            onOpenHub: {
-                HubCoverPresenter.present(
-                    $showHub, reduceMotion: reduceMotion
-                )
-            }
-        ) {
+        ContentPageHeader(showHub: $showHub) {
             EmptyView()
         }
     }
@@ -273,7 +274,7 @@ struct IdeasView: View {
         let isIdeasGenerating = proactive.isGenerating(.ideas)
         let isIdeasEnabled = proactive.isEnabled(.ideas)
 
-        if !store.hasVisibleIdeas, isIdeasGenerating {
+        if !store.hasVisibleIdeas, isIdeasGenerating && store.refreshFeedback.phase == nil {
             ScrollView {
                 VStack(spacing: 0) {
                     ideasTitleBlock
@@ -360,7 +361,7 @@ struct IdeasView: View {
                 }
             }
             .refreshable {
-                await store.pullGenerateAndReload(appState: appState)
+                store.startPullRefresh(appState: appState)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -377,18 +378,6 @@ struct IdeasView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
-                // 新鲜度提示（缓存优先，2026-12-02）：
-                // 内容来自落盘种子或刷新失败保旧时，
-                // 列表顶一行小字交代「上次更新」；与服
-                // 务端对齐后自动消失
-                if let notice = store.staleNoticeText {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
                 ForEach(store.categorySections) { section in
                     groupHeader(section.category.title)
                         .listRowBackground(Color.clear)
@@ -399,18 +388,21 @@ struct IdeasView: View {
                             .listRowSeparator(.visible)
                             .listRowSeparatorTint(Palette.separator)
                             .listRowInsets(EdgeInsets(
-                                top: OneDayMetrics.spacingSM,
+                                top: OneDayMetrics.spacingS,
                                 leading: OneDayMetrics.pageGutter,
-                                bottom: OneDayMetrics.spacingSM,
+                                bottom: OneDayMetrics.spacingS,
                                 trailing: OneDayMetrics.pageGutter
                             ))
                     }
                 }
-                Text(generationFootnote)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                if let notice = store.staleNoticeText {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -419,10 +411,8 @@ struct IdeasView: View {
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .refreshable {
-                await store.pullGenerateAndReload(appState: appState)
-                if !store.adoptedIdeas.isEmpty {
-                    await kanban.load(appState: appState)
-                }
+                store.startPullRefresh(appState: appState)
+
             }
             .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
@@ -432,8 +422,9 @@ struct IdeasView: View {
     /// 粗体——原色、非大写，压掉 List 分区头的系统小字
     private func groupHeader(_ title: String) -> some View {
         Text(title)
-            .font(.title3.weight(.bold))
-            .foregroundStyle(Palette.ink)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.inkSecondary)
+            .accessibilityAddTraits(.isHeader)
             .textCase(nil)
             .padding(.top, OneDayMetrics.spacingM)
             .padding(.bottom, OneDayMetrics.spacingS)
@@ -498,17 +489,6 @@ struct IdeasView: View {
         }
     }
 
-    /// 页脚节奏文案：生成节奏是运行逻辑的一部分、
-    /// 明示在面上（设计档 §1.4）；上次生成时刻有账
-    /// 才写、无账不编
-    private var generationFootnote: String {
-        var text = "点子每天晚上更新一轮"
-        if let last = store.generationInfo?.lastRunAt {
-            text += " · 上次生成 \(Self.dayTimeText(last))"
-        }
-        return text
-    }
-
     /// 行内日期口径：今天/昨天带时刻、再远只给日期
     /// （0.36.0 收编至全 App 唯一格式器 DisplayDate，
     /// 审计 C11——旧实现远期档走 .formatted 随系统
@@ -518,52 +498,30 @@ struct IdeasView: View {
     }
 }
 
-/// 点子行（对标 Muse 图二）：左侧大 emoji（约 52pt、
-/// 无底砖——对齐人家 3D 图标的视觉重量）＋粗标题
-/// ＋灰正文；行间细分割线。元信息仍进详情 sheet。
+/// 列表按主题分组。元信息、标题和摘要共用左边线，配图归摘要下方。
 struct IdeaRowView: View {
     let idea: BridgeIdea
     let note: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
-            // 对齐 iOS 26 HIG：用统一语义 SF Symbol 浅色圆角图标块替代系统大号 Emoji
-            Image(systemName: IdeaKicker.symbolName(for: idea.category))
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(IdeaKicker.foregroundColor(for: idea.category))
-                .frame(width: 40, height: 40)
-                .background(
-                    IdeaKicker.color(for: idea.category),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
-                .padding(.top, 2)
-                .accessibilityHidden(true)
-            VStack(
-                alignment: .leading, spacing: 6
-            ) {
-                Text(idea.title)
-                    .font(.contentListTitle)
-                    .foregroundStyle(Palette.bodyInk)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !idea.detail.isEmpty {
-                    Text(idea.detail)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(5)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let note {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.danger)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            if idea.createdAt > 0 {
+                Text(IdeasView.dayTimeText(idea.createdAt))
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(idea.title)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if !idea.detail.isEmpty { ArticleBody(idea.detail, summaryLines: 2) }
+            if let note { Text(note).font(.footnote).foregroundStyle(Palette.danger) }
         }
-        .padding(.vertical, OneDayMetrics.spacingSM)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
@@ -598,6 +556,7 @@ struct IdeaDetailView: View {
     let kanban: KanbanStore
     let ideaID: String
 
+    @State private var gallery: ImageViewerSession?
     @State private var confirmDelete = false
     /// §459 kind=routine：例行创建表单（既有 cron 面）
     /// 的呈现开关
@@ -623,9 +582,7 @@ struct IdeaDetailView: View {
                                 .font(.detailTitle)
                                 .foregroundStyle(Palette.bodyInk)
                             if !idea.detail.isEmpty {
-                                Text(idea.detail)
-                                    .font(.body)
-                                    .foregroundStyle(Palette.bodyInk)
+                                ArticleBody(idea.detail) { gallery = $0 }
                             }
                         }
                         if IdeaDeliverablesSection.isVisible(
@@ -647,11 +604,7 @@ struct IdeaDetailView: View {
                                 Text("依据")
                                     .font(.headline)
                                     .foregroundStyle(Palette.bodyInk)
-                                Text(idea.evidence)
-                                    .font(.subheadline)
-                                    .foregroundStyle(
-                                        Palette.inkSecondary
-                                    )
+                                ArticleBody(idea.evidence) { gallery = $0 }
                             }
                             .frame(
                                 maxWidth: .infinity,
@@ -683,6 +636,9 @@ struct IdeaDetailView: View {
             await store.loadIfNeeded(appState: appState)
         }
         .background(Palette.pageBG)
+        .fullScreenCover(item: $gallery) { session in
+            ImageViewerView(items: session.items, initialIndex: session.initialIndex)
+        }
         .confirmAlert(
             isPresented: $confirmDelete,
             title: "删除这个点子？",
@@ -874,6 +830,20 @@ struct IdeaDetailView: View {
                 }
                 // 手感 A 档：与「开始吧」同式补按下态
                 .buttonStyle(.odPressable)
+            } else if idea.isAdopted, let goalID = idea.resultGoalID {
+                Button("打开目标") {
+                    let goals = appState.sharedGoalsStore()
+                    Task {
+                        if let board = idea.resultBoard {
+                            await goals.selectBoard(board, appState: appState)
+                        }
+                        dismiss()
+                        appState.router.goalOpenRequest = goalID
+                        appState.router.mainTabSwitchRequest = .goals
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, minHeight: 48)
             } else if idea.isAdopted {
                 // §459：goal/routine 落地后无任务关联，
                 // 主钮位如实标已落地形态，不给假动作
@@ -1041,65 +1011,5 @@ struct IdeaDetailView: View {
         )
         descriptor.fetchLimit = 1
         return try? modelContext.fetch(descriptor).first
-    }
-}
-
-// MARK: - Kicker 字形块映射（§462）
-
-enum IdeaKicker {
-    private struct Style {
-        let symbol: String
-        let background: Color
-        let foreground: Color
-    }
-
-    /// 开放式动态语义映射：覆盖默认分类并自动适配 Hermes 未来新增的任意分类标签
-    private static func resolveStyle(for category: String?) -> Style {
-        let key = (category ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        if key.isEmpty {
-            return Style(symbol: "lightbulb", background: Palette.fillSecondary, foreground: Palette.inkSecondary)
-        }
-        if key.contains("health") || key.contains("健康") || key.contains("运动") || key.contains("医疗") {
-            return Style(symbol: "heart.fill", background: Palette.tintGreen, foreground: Palette.tintGreenInk)
-        }
-        if key.contains("relation") || key.contains("人际") || key.contains("家庭") || key.contains("育儿") || key.contains("社交") {
-            return Style(symbol: "person.2.fill", background: Palette.tintLavender, foreground: Palette.tintLavenderInk)
-        }
-        if key.contains("finance") || key.contains("财务") || key.contains("投资") || key.contains("理财") || key.contains("副业") {
-            return Style(symbol: "banknote.fill", background: Palette.tintOrange, foreground: Palette.tintOrangeInk)
-        }
-        if key.contains("career") || key.contains("事业") || key.contains("工作") || key.contains("业务") {
-            return Style(symbol: "briefcase.fill", background: Palette.tintSky, foreground: Palette.tintSkyInk)
-        }
-        if key.contains("interest") || key.contains("兴趣") || key.contains("创作") || key.contains("设计") || key.contains("摄影") {
-            return Style(symbol: "sparkles", background: Palette.tintLavender, foreground: Palette.tintLavenderInk)
-        }
-        if key.contains("efficiency") || key.contains("效率") || key.contains("工具") || key.contains("自动化") {
-            return Style(symbol: "bolt.fill", background: Palette.primaryTint, foreground: Palette.primary)
-        }
-        if key.contains("learn") || key.contains("学习") || key.contains("阅读") || key.contains("研究") || key.contains("写作") {
-            return Style(symbol: "book.fill", background: Palette.tintSky, foreground: Palette.tintSkyInk)
-        }
-        if key.contains("code") || key.contains("开发") || key.contains("编程") || key.contains("技术") {
-            return Style(symbol: "chevron.left.forwardslash.chevron.right", background: Palette.tintSky, foreground: Palette.tintSkyInk)
-        }
-        if key.contains("travel") || key.contains("旅行") || key.contains("出行") {
-            return Style(symbol: "airplane", background: Palette.tintGreen, foreground: Palette.tintGreenInk)
-        }
-        return Style(symbol: "lightbulb.fill", background: Palette.fillSecondary, foreground: Palette.inkSecondary)
-    }
-
-    static func symbolName(for category: String?) -> String {
-        resolveStyle(for: category).symbol
-    }
-
-    static func color(for category: String?) -> Color {
-        resolveStyle(for: category).background
-    }
-
-    static func foregroundColor(for category: String?) -> Color {
-        resolveStyle(for: category).foreground
     }
 }

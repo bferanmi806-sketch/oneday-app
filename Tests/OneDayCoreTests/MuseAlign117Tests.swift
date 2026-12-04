@@ -126,7 +126,7 @@ final class MuseAlign117Tests: XCTestCase {
             id: "f_9", kind: .research, title: "t",
             body: longBody, createdAt: 100
         )
-        XCTAssertFalse(FeedBoard.rowShowsFullBody(post))
+        XCTAssertTrue(FeedBoard.rowShowsFullBody(post))
         let shortPost = BridgeFeedPost(
             id: "f_10", kind: .research, title: "t",
             body: "两三句正文。", createdAt: 100

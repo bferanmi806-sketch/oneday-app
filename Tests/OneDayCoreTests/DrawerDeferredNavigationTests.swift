@@ -4,7 +4,7 @@ import XCTest
 /// 台账 147（抽屉点行近闭合才导航）：延迟导航状
 /// 态机的判定全集——阈值触发、单槽待办、连点忽
 /// 略、打断即推、落定兜底，逐条对 OpenBot 抽屉的
-/// 实际机制（NAVIGATE_AT_PROGRESS＝0.05、待办在
+/// 实际机制（待办在
 /// 位第二下点按整下忽略、关动画被打断即刻 push）
 final class DrawerDeferredNavigationTests: XCTestCase {
     private let first = UUID()
@@ -20,9 +20,8 @@ final class DrawerDeferredNavigationTests: XCTestCase {
     func testProgressCrossingThresholdFiresOnce() {
         var machine = DrawerDeferredNavigation()
         machine.stage(first, currentProgress: 1)
-        XCTAssertNil(machine.progressSample(0.5))
-        XCTAssertNil(machine.progressSample(0.06))
-        XCTAssertEqual(machine.progressSample(0.05), first)
+        XCTAssertNil(machine.progressSample(0.51))
+        XCTAssertEqual(machine.progressSample(0.5), first)
         XCTAssertFalse(machine.hasPending)
         // 只执行一次：其后采样不再吐
         XCTAssertNil(machine.progressSample(0))

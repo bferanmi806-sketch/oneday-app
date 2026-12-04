@@ -7,7 +7,7 @@ import WebKit
 
 /// 连接器页（像素级对标大厂标准）：
 /// - 顶部白色圆角搜索栏 + 两段式大药丸切换「可连接 ｜ 已连接」；
-/// - 「可连接」：精选大卡（左文案 + 右 52×52 真实品牌图标）→ 场景分类分组（效率提升 / 开发与云服务 / 商业与协作，带「查看全部 >」，纯蓝字「查看 / 连接」）→ 自定义连接器卡 → 你的设备；
+/// - 「可连接」：精选大卡（左文案 + 右 52×52 真实品牌图标）→ 场景分类分组（效率提升 / 开发与云服务 / 商业与协作，带「查看全部 >」，纯蓝字「查看 / 连接」）→ 自定义连接器卡；
 /// - 「已连接」：极简纯白大圆角列表（32×32 真实品牌图标 + 名称 + 原生 `>` 箭头），零多余开关与红绿点；
 /// - 真实品牌图标：内置官方品牌域名映射，经内存+磁盘缓存异步加载 128px 高清官方品牌 Logo，离线时优雅回落。
 struct ConnectorsView: View {
@@ -38,13 +38,11 @@ struct ConnectorsView: View {
     }
 
     private enum DetailTarget: Identifiable {
-        case device(DeviceSourceID)
         case mcpServer(String)
         case catalogEntry(MCPCatalogEntry)
 
         var id: String {
             switch self {
-            case .device(let source): return "device-\(source.rawValue)"
             case .mcpServer(let name): return "mcp-\(name)"
             case .catalogEntry(let entry): return "catalog-\(entry.name)"
             }
@@ -126,28 +124,6 @@ struct ConnectorsView: View {
                 || ConnectorBrandStyle.displayName(for: entry.name).lowercased().contains(needle)
                 || entry.description.lowercased().contains(needle)
         }
-    }
-
-    private var filteredDevices: [DeviceSourceDescriptor] {
-        let roster = DeviceSourceDirectory.connectorRoster
-        guard !trimmedQuery.isEmpty else { return roster }
-        let needle = trimmedQuery.lowercased()
-        return roster.filter { descriptor in
-            descriptor.name.lowercased().contains(needle)
-                || descriptor.sourceID.rawValue.lowercased().contains(needle)
-        }
-    }
-
-    private func isDeviceConnected(_ descriptor: DeviceSourceDescriptor) -> Bool {
-        let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
-        if perm == .notApplicable {
-            return appState.deviceSession.agentCallEnabled[descriptor.sourceID] ?? false
-        }
-        return perm == .granted || perm == .limited || perm == .writeOnly
-    }
-
-    private var connectedDevices: [DeviceSourceDescriptor] {
-        filteredDevices.filter { isDeviceConnected($0) }
     }
 
     private var filteredConnectedServers: [MCPServerItem] {
@@ -299,7 +275,7 @@ struct ConnectorsView: View {
         return .info
     }
 
-    // MARK: - 「可连接」Tab（精选大卡 + 分类列表 + 自定义 + 你的设备）
+    // MARK: - 「可连接」Tab（精选大卡 + 分类列表 + 自定义）
 
     @ViewBuilder
     private var availableContent: some View {
@@ -318,9 +294,7 @@ struct ConnectorsView: View {
             customConnectorSection
         }
 
-        if !filteredDevices.isEmpty {
-            devicesSection
-        }
+
     }
 
     private var featuredSection: some View {
@@ -485,71 +459,12 @@ struct ConnectorsView: View {
         }
     }
 
-    private var devicesSection: some View {
-        let visibleDevices = trimmedQuery.isEmpty ? Array(filteredDevices.prefix(6)) : filteredDevices
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("你的设备")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                Spacer()
-                if filteredDevices.count > 6 && trimmedQuery.isEmpty {
-                    NavigationLink {
-                        ConnectorDevicesDetailView(devices: filteredDevices)
-                    } label: {
-                        HStack(spacing: 2) {
-                            Text("查看全部")
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
-                ForEach(Array(visibleDevices.enumerated()), id: \.element.id) { index, descriptor in
-                    let isGranted = isDeviceConnected(descriptor)
-                    Button {
-                        Haptics.selection()
-                        detailTarget = .device(descriptor.sourceID)
-                    } label: {
-                        HStack(spacing: 12) {
-                            deviceIcon(for: descriptor)
-                            Text(descriptor.name)
-                                .font(.body)
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(isGranted ? "查看" : "连接")
-                                .font(.body)
-                                .foregroundStyle(Palette.primary)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 54)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    if index < visibleDevices.count - 1 {
-                        Divider().padding(.leading, 60)
-                    }
-                }
-            }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-    }
-
     // MARK: - 「已连接」Tab（大厂极简白卡列表：真实图标 + 名称 + 原生 `>`）
 
     @ViewBuilder
     private var connectedContent: some View {
         List {
-            if connectedDevices.isEmpty && filteredConnectedServers.isEmpty {
+            if filteredConnectedServers.isEmpty {
                 connectedEmptyState
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
@@ -557,12 +472,6 @@ struct ConnectorsView: View {
             } else {
                 let knownNames = Set(allCatalogEntries.map { $0.name.lowercased() })
                 Section {
-                    ForEach(connectedDevices) { descriptor in
-                        connectedDeviceRow(descriptor)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                connectedDeviceSwipeActions(for: descriptor)
-                            }
-                    }
                     ForEach(filteredConnectedServers) { server in
                         let isCustom = !server.isPluginProvided
                             && !knownNames.contains(server.name.lowercased())
@@ -592,7 +501,7 @@ struct ConnectorsView: View {
             Text("暂无已连接的连接器")
                 .font(.body.weight(.medium))
                 .foregroundStyle(Palette.ink)
-            Text("切到「可连接」即可接入 Notion、GitHub、Figma 或本机日历与提醒。")
+            Text("切到「可连接」即可接入 Notion、GitHub 或 Figma。")
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
                 .multilineTextAlignment(.center)
@@ -601,54 +510,6 @@ struct ConnectorsView: View {
         .padding(.vertical, 36)
         .padding(.horizontal, 20)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func connectedDeviceRow(_ descriptor: DeviceSourceDescriptor) -> some View {
-        Button {
-            Haptics.selection()
-            detailTarget = .device(descriptor.sourceID)
-        } label: {
-            HStack(spacing: 12) {
-                deviceIcon(for: descriptor)
-                Text(descriptor.name)
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
-            }
-            .frame(minHeight: 54)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func connectedDeviceSwipeActions(for descriptor: DeviceSourceDescriptor) -> some View {
-        let agentOn = appState.deviceSession.agentCallEnabled[descriptor.sourceID] ?? false
-        Button {
-            Haptics.selection()
-            let next = !agentOn
-            appState.deviceSession.setAgentCallEnabled(descriptor.sourceID, next)
-            toast = AppToast.info(
-                next
-                    ? "已启用「\(descriptor.name)」的设备访问。"
-                    : "已停用「\(descriptor.name)」的设备访问。"
-            )
-        } label: {
-            Label(agentOn ? "停用" : "启用", systemImage: agentOn ? "pause.circle" : "play.circle")
-        }
-        .tint(agentOn ? .orange : Palette.primary)
-
-        Button(role: .destructive) {
-            Haptics.selection()
-            appState.deviceSession.setAgentCallEnabled(descriptor.sourceID, false)
-            toast = AppToast.info("已断开「\(descriptor.name)」。")
-        } label: {
-            Label("断开", systemImage: "link.badge.minus")
-        }
     }
 
     @ViewBuilder
@@ -725,10 +586,6 @@ struct ConnectorsView: View {
         }
         .tint(current.enabled ? .orange : Palette.primary)
         .disabled(facade.toggling.contains(current.name))
-    }
-
-    private func deviceIcon(for descriptor: DeviceSourceDescriptor) -> some View {
-        NativeDeviceAppIcon(descriptor: descriptor, size: 32)
     }
 
     // MARK: - 分类映射与 Hermes 官方精选目录
@@ -830,11 +687,6 @@ struct ConnectorsView: View {
     @ViewBuilder
     private func detailSheet(for target: DetailTarget) -> some View {
         switch target {
-        case .device(let sourceID):
-            DeviceDetailDestination(
-                source: sourceID,
-                inSheet: true
-            )
         case .mcpServer(let name):
             if let server = facade.servers.first(where: { $0.name == name }) {
                 MCPServerDetailView(
@@ -1354,6 +1206,7 @@ private struct AddCustomMCPServerSheet: View {
                     }
                 }
             }
+            .pageSelectionMotion(mode)
             .navigationTitle("添加自定义 MCP")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2509,98 +2362,3 @@ private struct ConnectorCategoryDetailView: View {
         }
     }
 }
-
-// MARK: - 「你的设备」查看全部独立子页面
-
-private struct ConnectorDevicesDetailView: View {
-    @Environment(AppState.self) private var appState
-    let devices: [DeviceSourceDescriptor]
-
-    @State private var query = ""
-    @State private var selectedSource: DeviceSourceID?
-
-    private var filtered: [DeviceSourceDescriptor] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return devices }
-        return devices.filter {
-            $0.name.lowercased().contains(needle) || $0.sourceID.rawValue.lowercased().contains(needle)
-        }
-    }
-
-    private func isGranted(_ descriptor: DeviceSourceDescriptor) -> Bool {
-        let perm = appState.deviceSession.permissions[descriptor.sourceID] ?? .notDetermined
-        if perm == .notApplicable {
-            return appState.deviceSession.agentCallEnabled[descriptor.sourceID] ?? false
-        }
-        return perm == .granted || perm == .limited || perm == .writeOnly
-    }
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Palette.inkMuted)
-                    TextField("搜索本机权限", text: $query)
-                        .font(.body)
-                        .foregroundStyle(Palette.ink)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Palette.inkMuted)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .background(Palette.surface, in: Capsule())
-
-                VStack(spacing: 0) {
-                    ForEach(Array(filtered.enumerated()), id: \.element.id) { index, descriptor in
-                        Button {
-                            Haptics.selection()
-                            selectedSource = descriptor.sourceID
-                        } label: {
-                            HStack(spacing: 12) {
-                                NativeDeviceAppIcon(descriptor: descriptor, size: 32)
-                                Text(descriptor.name)
-                                    .font(.body)
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text(isGranted(descriptor) ? "查看" : "连接")
-                                    .font(.body)
-                                    .foregroundStyle(Palette.primary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 54)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        if index < filtered.count - 1 {
-                            Divider().padding(.leading, 60)
-                        }
-                    }
-                }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
-        }
-        .background(Palette.settingsBG.ignoresSafeArea())
-        .navigationTitle("你的设备")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selectedSource) { sourceID in
-            DeviceDetailDestination(source: sourceID, inSheet: true)
-        }
-    }
-}
-
-// 品牌图标与设备图标组件已拆出至 ConnectorBrandIcons.swift（单文件边界瘦身 + 统一走 OneDayHTTPTransport.assetSession）
-

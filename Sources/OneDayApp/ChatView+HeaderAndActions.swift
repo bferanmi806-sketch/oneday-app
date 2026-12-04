@@ -131,45 +131,21 @@ extension ChatView {
         }
     }
 
-    /// 中枢呈现内容（§502）：卡片／标准二选一由 HubCardPolicy 裁决
-    @ViewBuilder
+    /// 与头像在同一托管视图内呈现，交互式缩放由系统导航转场驱动。
     var hubCover: some View {
-        if HubCardPolicy.decide(
-            reduceMotion: reduceMotion
-        ) == .card {
-            HubCardHost(
-                progress: appState.hubCardProgress,
-                onDismissed: { dismissHubWithoutAnimation() }
-            ) { requestClose in
-                hubView(onCardClose: requestClose)
-            }
-        } else {
-            hubView(onCardClose: nil)
-        }
-    }
-
-    /// 中枢本体构造（§502）
-    func hubView(
-        onCardClose: (() -> Void)?
-    ) -> some View {
         AgentHubView(
             onApprovalChanged: {
                 Task { await overviewStore?.refresh(appState: appState) }
             },
             modelEntry: HubModelEntry(
-                groups: appState.pickerModelGroups,
-                current: currentChoice,
-                currentLabel: ModelDisplayNames.triggerLabel(
-                    for: currentChoice.model
-                ),
+                current: { currentChoice },
                 onSelect: { choice in
                     selectCurrentChoice(choice)
                 },
                 onTap: {
                     showHub = true
                 }
-            ),
-            onCardClose: onCardClose
+            )
         )
     }
 
@@ -178,27 +154,10 @@ extension ChatView {
         showHub = true
     }
 
-    func dismissHubWithoutAnimation() {
-        showHub = false
-        appState.hubCardProgress.strength = 0
-    }
-
     /// 顶簇本体（TopBarGuideHost），列表顶留位据此记账
     var topBarCluster: some View {
         VStack(spacing: OneDayMetrics.rowInnerGap) {
-            // §340：主栏基线高在本行（topBand）单独
-            // 实测、经 ChatView 本体回报口入账——只
-            // 喂带面注册几何，生长行（查找栏）不经
-            // 此口、活动行长高不撑带（收敛在 TopBar-
-            // GuideHost 控制器侧）
             topBand
-                .onGeometryChange(
-                    for: CGFloat.self
-                ) { proxy in
-                    proxy.size.height
-                } action: { _, height in
-                    reportTopBandHeight(height)
-                }
             if findController.isPresented {
                 findBar
             }
@@ -211,12 +170,18 @@ extension ChatView {
     /// 左右按钮与头像顶缘由顶对齐容器直接对齐。
     var topBand: some View {
         ZStack(alignment: .top) {
-            headerIdentityHero
+            AnyView(headerIdentityHero)
             HStack(alignment: .top, spacing: 0) {
                 drawerButton
                 Spacer(minLength: OneDayMetrics.spacingS)
                 bellButton
                     .glassEffect(.regular, in: Circle())
+            }
+            // 从顶栏宿主顶部量到两侧按钮下沿；头像与名字单独参与布局。
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                OneDayMetrics.spacingS + geometry.size.height
+            } action: { _, height in
+                reportTopBandHeight(height)
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
         }
@@ -261,34 +226,6 @@ extension ChatView {
         .buttonStyle(.odPressable)
         .accessibilityLabel(appState.hasUnreadSideChats ? "会话列表，有未读回复" : "会话列表")
         .accessibilityIdentifier("drawer.open")
-    }
-
-    /// 语音电话钮（取代原顶栏搜索钮，直达全双工语音通话面；对话内查找仍可通过头像胶囊菜单进入）
-    var voiceCallButton: some View {
-        Button {
-            Haptics.selection()
-            showVoiceCallSheet = true
-        } label: {
-            Image(systemName: "phone")
-                .font(.system(
-                    size: HeaderButtonSpec.glyphPointSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(Palette.ink)
-                .frame(
-                    width: HeaderButtonSpec.diameter,
-                    height: HeaderButtonSpec.diameter
-                )
-                .contentShape(Circle())
-                .frame(
-                    width: OneDayMetrics.minTapTarget,
-                    height: OneDayMetrics.minTapTarget
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .accessibilityLabel("语音电话")
-        .accessibilityIdentifier("topbar.voiceCall")
     }
 
     /// 右钮：铃铛＋角标（角标＝未读通知＋待审批，总览桥聚合；2026-11-27 改版）
@@ -344,9 +281,14 @@ extension ChatView {
         let inFlight = isDrivingRun
             || isStreaming
             || activeRunThreadID != nil
-        let activity = inFlight
+        let ownsActivity = activeRunThreadID == nil || activeRunThreadID == currentThread?.id
+        let submitting = currentThreadID.map { id in
+            submitJobs.values.contains { $0.thread.id == id } ||
+                (!pumpInFlightEntryIDs.isEmpty && currentThread?.entries.contains { pumpInFlightEntryIDs.contains($0.id) } == true)
+        } ?? false
+        let activity = inFlight && ownsActivity
             ? (appState.capsuleActivityPhrase ?? assistantActivityStatus)
-            : nil
+            : (submitting ? "发送中" : nil)
         let thinkingStart = (inFlight && activity == "思考中") ? reasoningStartedAt : nil
         return HubIdentityCapsule(
             displayName: appState.agentDisplayName,
@@ -355,12 +297,16 @@ extension ChatView {
             avatarRevision: appState.agentProfileStore.revision,
             liveActivityPhrase: activity,
             thinkingStartedAt: thinkingStart,
+            hubZoomNamespace: hubZoomNamespace,
             onOpenHub: { presentHub() },
             onFindInConversation: { findController.open() },
             onForkSession: currentThread?.serverSessionID != nil
                 ? { forkCurrentSession() }
                 : nil
         )
+        .hubCover(isPresented: $showHub, namespace: hubZoomNamespace) {
+            hubCover
+        }
     }
 
     // MARK: - D9 对话内查找（§503 全件接线）

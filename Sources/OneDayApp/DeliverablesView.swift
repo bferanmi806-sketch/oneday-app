@@ -171,6 +171,7 @@ struct DeliverablesView: View {
                     searchSuggestions
                 } else {
                     libraryContent(snapshot)
+                        .pageSelectionMotion(displayMode)
                 }
             }
             // 与动态／点子／目标同挂顶栏——原先塞进
@@ -201,9 +202,6 @@ struct DeliverablesView: View {
                     .ignoresSafeArea()
             }
             .toolbar(.hidden, for: .navigationBar)
-            // H2 收编：中枢改 cover 呈现（与聊天页
-            // 同一宿主），原 push 入中枢退役
-            .hubCover(isPresented: $showHub)
             // §125：打开分流收口——非图条目一律落文
             // 件打开页（中间页），文本类的阅读在其页
             // 内主钮进阅读页；旧 previewEntry/
@@ -377,13 +375,7 @@ struct DeliverablesView: View {
     /// 胶囊＋headerCircleButton 私有副本。右位登记
     /// ＝放大镜（开搜索行）＋菜单钮（下四组功能）
     private var identityHeader: some View {
-        ContentPageHeader(
-            onOpenHub: {
-                HubCoverPresenter.present(
-                    $showHub, reduceMotion: reduceMotion
-                )
-            }
-        ) {
+        ContentPageHeader(showHub: $showHub) {
             HStack(spacing: OneDayMetrics.spacingS) {
                 // §452.9：搜索钮——放大镜图标钮与菜单
                 // 钮同排同级（点开顶栏下原地展开搜索
@@ -552,7 +544,7 @@ struct DeliverablesView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
         }
         .padding(.vertical, OneDayMetrics.spacingS)
-        .sensoryFeedback(.selection, trigger: category)
+        .odSensoryFeedback(.selection, trigger: category)
     }
 
     private func chipLabel(
@@ -1160,6 +1152,7 @@ struct DeliverablesView: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.odPressable)
+        .accessibilityIdentifier("library.grid.file.\(entry.path)")
         .overlay(alignment: .bottomTrailing) {
             if !isSelecting {
                 Menu {
@@ -1774,7 +1767,7 @@ struct DeliverablesView: View {
         }.value
     }
 
-    static func collectChatLibraryRefs(
+    nonisolated static func collectChatLibraryRefs(
         from context: ModelContext,
         allowedRoots: [String]
     ) -> ChatLibraryRefs {
@@ -1928,34 +1921,34 @@ struct DeliverablesView: View {
         ), !page.sessions.isEmpty else {
             return ChatLibraryRefs(pathRefs: [], deliveryIDs: [])
         }
+        var seenSessions = Set<String>()
         let sessionIDs = page.sessions
-            .filter { ($0.messageCount ?? 1) > 0 }
+            .filter { ($0.messageCount ?? 1) > 0 && !$0.id.isEmpty && seenSessions.insert($0.id).inserted }
             .prefix(20)
             .map(\.id)
         guard !sessionIDs.isEmpty else {
             return ChatLibraryRefs(pathRefs: [], deliveryIDs: [])
         }
 
-        let perSessionRefs: [ChatLibraryRefs] = await withTaskGroup(
-            of: ChatLibraryRefs.self
-        ) { group in
-            for sid in sessionIDs {
+        // Keep server order when choosing the first source for a shared file.
+        // Limit concurrent history reads so opening the library leaves capacity for chat.
+        let perSessionRefs = await withTaskGroup(of: (Int, ChatLibraryRefs).self) { group in
+            var remaining = sessionIDs.enumerated().makeIterator()
+            func enqueue(_ index: Int, _ id: String) {
                 group.addTask {
-                    guard let messages = try? await client.sessionMessages(
-                        config: config, id: sid
-                    ) else {
-                        return ChatLibraryRefs(pathRefs: [], deliveryIDs: [])
-                    }
-                    return Self.extractLibraryRefs(
-                        from: messages, allowedRoots: allowedRoots
-                    )
+                    let messages = try? await client.sessionMessages(config: config, id: id)
+                    return (index, Self.extractLibraryRefs(from: messages ?? [], allowedRoots: allowedRoots))
                 }
             }
-            var collected: [ChatLibraryRefs] = []
-            for await refs in group {
-                collected.append(refs)
+            for _ in 0..<4 {
+                if let (index, id) = remaining.next() { enqueue(index, id) }
             }
-            return collected
+            var results = Array(repeating: ChatLibraryRefs(pathRefs: [], deliveryIDs: []), count: sessionIDs.count)
+            while let (index, refs) = await group.next() {
+                results[index] = refs
+                if !Task.isCancelled, let (nextIndex, id) = remaining.next() { enqueue(nextIndex, id) }
+            }
+            return results
         }
 
         var pathRefs: [ChatLibraryPathRef] = []

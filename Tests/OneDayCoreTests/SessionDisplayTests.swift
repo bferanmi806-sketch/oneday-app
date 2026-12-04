@@ -38,7 +38,8 @@ final class SessionDisplayTests: XCTestCase {
             startedAt: startedAt, endedAt: endedAt, endReason: nil,
             messageCount: messageCount, toolCallCount: nil,
             inputTokens: nil, outputTokens: nil,
-            runtimeRevision: nil, runtimeGeneration: nil
+            runtimeRevision: nil, runtimeGeneration: nil,
+            parentSessionID: nil, lastActivityDescription: nil, sessionCwd: nil
         )
     }
 

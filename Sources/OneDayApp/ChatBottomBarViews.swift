@@ -77,6 +77,7 @@ struct ChatSlashMentionPaletteSlot: View {
 struct ChatStandardComposerRowView: View {
     @Bindable var composerStore: ChatComposerStore
     let hasAttachments: Bool
+    let checkingBudget: Bool
     let isStreaming: Bool
     let focusHandle: ComposerFocusHandle
     let linkPreviewProvider: LinkPreviewProvider
@@ -161,6 +162,13 @@ struct ChatStandardComposerRowView: View {
                     height: ComposerLayout.buttonHeight
                 )
                 .background(Palette.primaryPale, in: Circle())
+                .overlay {
+                    if checkingBudget && !isStopDisc {
+                        ProgressView().controlSize(.small)
+                            .frame(width: ComposerLayout.buttonHeight, height: ComposerLayout.buttonHeight)
+                            .background(Palette.primaryPale, in: Circle())
+                    }
+                }
                 .contentTransition(.symbolEffect(.replace))
                 .frame(
                     width: OneDayMetrics.minTapTarget,
@@ -172,7 +180,8 @@ struct ChatStandardComposerRowView: View {
                 )
         }
         .buttonStyle(.odPressable)
-        .accessibilityLabel(isStopDisc ? "停止生成" : "发送")
+        .disabled(checkingBudget && !isStopDisc)
+        .accessibilityLabel(isStopDisc ? "停止生成" : checkingBudget ? "正在核对预算" : "发送")
     }
 
     private var micButton: some View {
@@ -373,69 +382,8 @@ struct ChatBottomBarView: View {
             )
         }
         .fixedSize(horizontal: false, vertical: true)
-        // 条 9（§14）动画口径沿革：本容器高度动画服
-        // 务错误/提示条——0.4.2 起两键（errorMessage／
-        // notice；§140 起提示条键改当前条代号 id，自清
-        // 消失同走本动画）。回底钮的高度动画键两度退
-        // 役又回归，
-        // 如实记：0.41.0 钮浮层化时退役（当时的防摆
-        // 手段是把钮逐出布局流）；§124 钮回到布局流，
-        // 显隐键（showsBackToBottomButton）作第三键
-        // 以同口径回归——防摆护栏改由判定层迟滞双阈
-        // 值承担（0.36.5 钉死；末条事实信号已于 §135
-        // 随信号链退役），三轮浮层落位的病史与取舍
-        // 见 §124
-        // 0.25.0（动效专包）：条本体淡入淡出、容器
-        // 高度同步单调滑动，不再硬跳
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: importRetrySessionID
-        )
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: errorMessageValue
-        )
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: noticeID
-        )
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: showsBackToBottomButton
-        )
-        // 台账 183：播放条显隐作第四键、同口径滑动
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: speechBarVisible
-        )
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: approvalZoneVisible
-        )
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: slashCommandPaletteVisible
-        )
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: liveRunDockVisible
-        )
+        // 辅助条向上占位。父级事务不移动底部输入行；引用、附件和按钮各自在局部过渡。
+        .transaction { $0.animation = nil }
         // D3（DESIGN §352；0.50.88 自 body 根链迁来本
         // 子树）：编辑非末轮的破坏性确认——N 轮实算
         // （RewindTurnSlicing.roundsAfter 呈现时刻现
@@ -507,22 +455,7 @@ struct ChatInputBarView: View {
                     dictationNoticeBarView
                 }
             }
-            // 输入舱卡（0.36.19 起引用块并入同卡，见
-            // composerCard）：表面沿革——0.2.7 裸玻璃 →
-            // 0.3.7 卡 19 撤玻璃改灰填充 → 0.3.8 第 28 条
-            // 白浮纸（floatFill＋发丝边＋双环影）→ **0.4.1
-            // 回系统玻璃**（用户 10:06/10:07 两点名：第 3
-            // 修「输入栏与底部导航栏颜色不一致」＋第 7 修
-            // 「改 Muse 本体形态：白色大圆角卡片」）：
-            // .glassEffect(.regular) 与原生底栏同为 iOS 26
-            // Liquid Glass 家族——同材质即同观感，不再自
-            // 调灰阶对色。形态要素沿既有结构：圆角连续函
-            // 数封顶 24（大圆角量级）、＋在卡内左下、发送
-            // 圆形键在卡内右下、多行上文下钮（Composer-
-            // BarLayout，0.3.4 定版）；自量高＋硬封顶（例
-            // 外 E1）结构不动。白浮纸的发丝边与双环手搓
-            // 影一并撤销（玻璃自带边缘折光与层级，§14 条
-            // 2 的影口径随材质换代退役）
+            // 输入卡使用系统玻璃，消息滑入卡后的柔化由列表底缘负责。
             ChatComposerCardView(
                 editBannerArmed: editBannerArmed,
                 onCancelEditSent: onCancelEditSent,
@@ -539,12 +472,13 @@ struct ChatInputBarView: View {
                 onComposerTap: onComposerTap,
                 composerCapsuleHeight: $composerCapsuleHeight
             )
-                // A2（割裂感止血档）：卡本体帧回报——与
-                // 整栈帧（桥侧 ComposerBarFrameKey）同
-                // 法同系，经托管树 Preference 上行喂
-                // ComposerGuideHost 定底衬高：衬顶随卡
-                // 顶、整栈其余段（回底钮行/条带）不再
-                // 进衬。量点只读帧、不接命中、不改布局
+                // 背景跨过输入卡到标签栏之间的底部间距。
+                .background {
+                    BottomControlBackdrop()
+                        .padding(.horizontal, -OneDayMetrics.spacingSM)
+                        .padding(.bottom, -OneDayMetrics.spacingS)
+                }
+                // 单独发布输入卡的全局边界，整栈高度由宿主量测。
                 .background {
                     GeometryReader { proxy in
                         Color.clear.preference(
@@ -604,6 +538,19 @@ struct ChatComposerCardView: View {
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
+    private var separator: some View {
+        Rectangle().fill(Palette.hairline).frame(height: 1)
+            .padding(.horizontal, OneDayMetrics.spacingSM)
+    }
+
+    private var auxiliaryTransition: AnyTransition {
+        .modifier(active: QuoteReveal(progress: 0), identity: QuoteReveal(progress: 1))
+    }
+
+    private func revealAnimation(showing: Bool) -> Animation? {
+        reduceMotion ? nil : .timingCurve(0.25, 0.10, 0.25, 1.0, duration: showing ? 0.34 : 0.28)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // D3（DESIGN §352）：编辑横幅与引用块同
@@ -613,168 +560,47 @@ struct ChatComposerCardView: View {
                 isArmed: editBannerArmed,
                 onCancel: onCancelEditSent
             )
-            // §332（二次修复题 3）：引用块移出
-            // SmoothExpand——与附件条同构造（卡
-            // VStack 直接子级＋条件包含，引用块＋
-            // 分隔线同进同出）。定因：引用块在
-            // SmoothExpand 的 @State 高度量测反馈环
-            // 内时，舱体落位读到滞后卡高、引用浮卡
-            // 压输入框（附件条当年移出该环后同病消
-            // 失）；高度变化改由卡根事务插值承接
-            // （见下方 attachments.count 动画注，键
-            // 扩至引用在场态）。quote/feed/source
-            // 三变体共用本槽位（至多一个在场）
-            if let quoteBarView {
-                VStack(spacing: 0) {
-                    quoteBarView
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(height: 1)
-                        .padding(
-                            .horizontal, OneDayMetrics.spacingSM
-                        )
+            VStack(spacing: 0) {
+                if quoteSlotOccupied {
+                    VStack(spacing: 0) {
+                        if let quoteBarView {
+                            quoteBarView
+                        } else if let feedQuoteBarView {
+                            feedQuoteBarView
+                        } else if let sourceQuoteBarView {
+                            sourceQuoteBarView
+                        }
+                        separator
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(auxiliaryTransition)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.opacity)
-            } else if let feedQuoteBarView {
-                // §208：动态引用与消息引用共用本槽
-                // 位（至多一个在场），feed 变体渲染
-                VStack(spacing: 0) {
-                    feedQuoteBarView
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(height: 1)
-                        .padding(
-                            .horizontal, OneDayMetrics.spacingSM
-                        )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.opacity)
-            } else if let sourceQuoteBarView {
-                // §219：点子／文件引用同槽（至多一
-                // 个在场），按族分发条形态
-                VStack(spacing: 0) {
-                    sourceQuoteBarView
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(height: 1)
-                        .padding(
-                            .horizontal, OneDayMetrics.spacingSM
-                        )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.opacity)
             }
-            // 链接预览卡（按 Muse/iMessage 通行做法）：
-            // 输入框检出 URL 后在上方显示链接卡（站点
-            // 图标＋页面标题＋域名＋ ✕ 移除预览）；位置
-            // 在引用块与附件条之间（引用是对已有消息的
-            // 回应优先级最高，链接是即将发送的内容预览
-            // 次之，附件最接近输入行）
-            if let linkPreviewMetadata {
-                VStack(spacing: 0) {
-                    LinkPreviewCardView(
-                        metadata: linkPreviewMetadata,
-                        onRemove: onRemoveLinkPreview
-                    )
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(height: 1)
-                        .padding(
-                            .horizontal, OneDayMetrics.spacingSM
-                        )
+            .animation(reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.12), value: quoteSlotOccupied)
+            VStack(spacing: 0) {
+                if let linkPreviewMetadata {
+                    VStack(spacing: 0) {
+                        LinkPreviewCardView(metadata: linkPreviewMetadata, onRemove: onRemoveLinkPreview)
+                        separator
+                    }
+                    .transition(auxiliaryTransition)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.opacity)
             }
-            // 待发附件条（0.36.19 入舱 §84.4；0.36.26
-            // §95 移出量测层）：0.36.19 把满宽锚加在条
-            // 内部两层、0.36.23 上移到卡直接子层，两
-            // 轮真机居中分毫未动。调研裁决（produc-
-            // tion-patterns-research-20261111 §2.3）：
-            // 元凶是包着条的 SmoothExpand 量测层——
-            // 它以实测内容理想尺寸为准定尺寸，条收到
-            // 的宽度提议在到达条之前已被换成内容宽，
-            // .frame(maxWidth:) 只能花提议到的宽
-            // 度，两轮挪落点自然全数落空（同在该层下
-            // 的引用块因自身近满宽把缺陷掩盖至今）。
-            // 本轮按两家生产构造同构改（Stream
-            // attachmentsTray／Exyte viewOnTop 同
-            // 位）：条作卡根 VStack 的直接子级、条件
-            // 包含显隐、链上三处 frame 补丁删尽；满
-            // 宽由 ScrollView 对根栈提议的默认贪婪获
-            // 得，左起由滚动内容自带横向 padding 获
-            // 得。分隔线随条同进同出（挂同一直接子
-            // 级的小 VStack 内）。引用块本轮不动
-            // （仍在 SmoothExpand，最小范围）
-            // 0.36.27 订正：上段「元凶是量测层」的单
-            // 一归因已被 0.36.26 真机证伪（移出后仍居
-            // 中）；0.36.27 续记的「包装层缺满宽 claim」
-            // 说亦已被 0.36.28 真机证伪——第五轮定案
-            // （0.36.29）：四轮共同死因是范畴错误，决
-            // 定层是包装栈自身的 alignment 参数，修
-            // 法见下方包装栈注与错题本 P-13；移出量测
-            // 层本身保留（与生产构造同构、无回退理由）
-            // 0.36.31 续记：第五轮修法真机再证伪，第
-            // 六轮按呈报口径结构换代——条本体 Scroll-
-            // View＋HStack 整类退役、改 Attachment-
-            // FlowLayout 流式行（见 attachmentsStrip
-            // 注与错题本 P-13 续案六）；包装栈与分隔
-            // 线形态不动
-            if let attachmentsStripView {
-                // 0.36.29（P-13 第五轮定案）：条的横向位
-                // 置由本包装栈自身的 alignment 参数决
-                // 定——四轮全灭皆因改的是 .frame 的
-                // alignment（只管「栈整体在他处怎么
-                // 放」、管不到栈内子视图），栈自身
-                // alignment 四轮一直默认 .center 从未
-                // 被改。此处改 .leading 一词落到决定
-                // 层；第 4 轮挂的 frame claim 经定案属
-                // 无效修饰、一并删除（详见错题本 P-13）
-                VStack(alignment: .leading, spacing: 0) {
-                    attachmentsStripView
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(height: 1)
-                        .padding(
-                            .horizontal, OneDayMetrics.spacingSM
-                        )
+            .animation(revealAnimation(showing: linkPreviewMetadata != nil), value: linkPreviewMetadata != nil)
+
+            VStack(alignment: .leading, spacing: 0) {
+                if let attachmentsStripView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        attachmentsStripView
+                        separator
+                    }
+                    .transition(auxiliaryTransition)
                 }
-                // 条内容只淡入淡出防闪现；高度变化由
-                // 卡根 .animation(attachments.count)
-                // 的事务插值承接（见 composerCard 尾注）
-                .transition(.opacity)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(revealAnimation(showing: attachmentsCount > 0), value: attachmentsCount)
             composerRowView
         }
-        // 条显隐的高度动画（0.36.26 §95）：键原为
-        // attachments.isEmpty（条高只在空↔非空之间
-        // 变）；0.36.31 条改流式行多行化后，加/删筹
-        // 码改行数同样改变条高，键扩为 attachments.
-        // count——变化进动画事务后卡高（及安全区留白）
-        // 同帧插值，不再靠 SmoothExpand 的实测回
-        // 写；玻璃半径由卡层 onGeometryChange 的实
-        // 测高连续函数逐帧跟随，无跳变源。动画令牌
-        // 与 SmoothExpand 同源（MotionTokens.
-        // swap、Reduce Motion 经 resolved 收口）
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: attachmentsCount
-        )
-        // 引用条显隐不走 SwiftUI 高度插值，避免与外层 UIKit
-        // composerHeightConstraint 错拍拉扯导致输入行上下晃动；
-        // 外层容器会按底锚向上平滑推开（Telegram / 微信式单源让位）
-        // 链接预览卡显隐的高度动画：与附件条/引用块同
-        // 口径——键＝预览在场态（linkPreviewMetadata != nil），
-        // 卡高变化进动画事务插值
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.swap, reduceMotion: reduceMotion
-            ),
-            value: linkPreviewMetadata != nil
-        )
         // 第 1 修（P0 键盘不弹）的聚焦保底层：整卡背景
         // 命中域内点按（文本区外的卡面空隙，含引用块
         // 段的空隙）经焦点句柄聚焦文本视图。根因与定
@@ -810,17 +636,39 @@ struct ChatComposerCardView: View {
     }
 }
 
-/// §374.9（步骤 6）自 ComposerGuideHost.swift 迁
-/// 入：写入方（本文件 bottomBar 与 ChatView 的
-/// inputBar）均为共用件、随迁保留；原读取方（引
-/// 导线宿主控制器）已退役，preference 发布暂无
-/// 消费者、惰性无副作用
-/// 输入舱卡本体帧的 PreferenceKey（A2 舱带收边）：
-/// 写入点在 ChatView 的 inputBar（composerCard 外
-/// 挂背景 GeometryReader），与整栈帧同一窗口系、同
-/// 一棵托管树上行；口径与 ComposerBarFrameKey 同
-/// 式（单值、取后到非零帧）。internal 而非 private
-/// ——写入点跨文件在 ChatView
+/// 内容按完整字号排版，只改变辅助区参与布局的高度。
+nonisolated private struct QuoteReveal: ViewModifier, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        QuoteRevealLayout(progress: progress) {
+            content
+        }
+        .clipped()
+        .opacity(Double(progress))
+    }
+}
+
+private struct QuoteRevealLayout: Layout {
+    let progress: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(.init(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: size.height * progress)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: .init(width: bounds.width, height: nil))
+    }
+}
+
+/// 输入卡的全局边界。底缘注册使用输入区宿主的实际布局。
 struct ComposerCardFrameKey: PreferenceKey {
     static var defaultValue: CGRect { .zero }
     static func reduce(

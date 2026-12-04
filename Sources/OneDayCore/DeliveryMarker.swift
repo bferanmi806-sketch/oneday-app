@@ -81,19 +81,6 @@ public enum DeliveryMarker {
                 kept.append(line)
                 continue
             }
-            if !inFence, let id = markerID(in: trimmed) {
-                if seen.insert(id).inserted {
-                    ids.append(id)
-                }
-                changed = true
-                continue
-            }
-            if !inFence, isMarkerAttemptLine(trimmed) {
-                // 整行是形似标记但号非法：整行摘除
-                // （审计 L5 改判）
-                changed = true
-                continue
-            }
             if !inFence, line.contains(prefix) {
                 let (cleaned, inlineIDs, removedDebris) =
                     extractInlineMarkers(in: line)
@@ -116,17 +103,6 @@ public enum DeliveryMarker {
         return DeliveryMarkerSplit(
             text: collapseBlankRuns(kept.joined(separator: "\n")),
             deliveryIDs: ids
-        )
-    }
-
-    /// 整行（已修剪）是否形似标记：以标记前缀起
-    /// 头、其后是机器形态残段（见 isMarkerDebris）
-    private static func isMarkerAttemptLine(
-        _ trimmedLine: String
-    ) -> Bool {
-        guard trimmedLine.hasPrefix(prefix) else { return false }
-        return isMarkerDebris(
-            String(trimmedLine.dropFirst(prefix.count))
         )
     }
 
@@ -186,19 +162,6 @@ public enum DeliveryMarker {
         }
         let cleaned = result.trimmingCharacters(in: .whitespaces)
         return (cleaned, ids, removedDebris)
-    }
-
-    /// 一行（已修剪）是否为可摘的登记标记行：整
-    /// 行恰好是 `[[deliver:`＋合形态登记号＋`]]`；
-    /// 任一不过回 nil（整行按原文保留）
-    private static func markerID(in trimmedLine: String) -> String? {
-        guard trimmedLine.hasPrefix(prefix),
-              trimmedLine.hasSuffix(suffix)
-        else { return nil }
-        let id = String(
-            trimmedLine.dropFirst(prefix.count).dropLast(suffix.count)
-        )
-        return isValidID(id) ? id : nil
     }
 
     /// 摘行后的空行收拾（与 MediaMarker 同法）：

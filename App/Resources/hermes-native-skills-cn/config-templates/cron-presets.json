@@ -7,7 +7,7 @@
       "schedule": "30 8 * * 1-5",
       "timezone": "Asia/Shanghai",
       "silent": false,
-      "prompt": "请按 Muse-每日简报 技能和工作区 PROACTIVE_PREFERENCES.md 中的关注主题与噪音预算，联网检索过去 24 小时最值得关注的 3 条一手动态（附原始链接），结合 memory/ 近期日志的未完事项与 Hermes 原生看板（kanban 插件）里进行中的目标，提醒我今天最重要的 1–2 件事，并归档到 briefings/ 目录。"
+      "prompt": "请按 Muse-每日简报 技能和工作区 FEED_BRIEF.md 中的关注主题（旧版缺失时回读 PROACTIVE_PREFERENCES.md 的主题），并遵循 PROACTIVE_PREFERENCES.md 的噪音预算，联网检索过去 24 小时最值得关注的 3 条一手动态（附原始链接），结合 memory/ 近期日志的未完事项与 Hermes 原生看板（kanban 插件）里进行中的目标，提醒我今天最重要的 1–2 件事，并归档到 briefings/ 目录。"
     },
     {
       "name": "每日点子生成",

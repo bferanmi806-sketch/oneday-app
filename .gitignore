@@ -2,6 +2,7 @@
 *.xcodeproj
 *.xcworkspace
 DerivedData/
+.derivedData/
 Derived/
 .build/
 .swiftpm/

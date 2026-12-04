@@ -9,6 +9,35 @@ import XCTest
 /// 排除/思考回填）。
 final class RunTurnTests: XCTestCase {
 
+    func testVisibleMessageIdentityAndHiddenDelta() throws {
+        var parser = RunEventParser()
+        var assembler = StreamSegmentAssembler()
+        for id in ["12", "12", "13"] {
+            let envelope = try XCTUnwrap(parser.consume(line: "data: {\"event\":\"message.delta\",\"message_id\":\(id),\"delta\":\"字\"}"))
+            if assembler.startsNewMessage(id: envelope.visibleMessageID) { assembler.sealCurrentSegment() }
+            assembler.offer("字", messageID: envelope.visibleMessageID)
+        }
+        XCTAssertEqual(assembler.fullSegments, ["字字", "字"])
+        XCTAssertFalse(assembler.startsNewMessage(id: nil))
+        let hidden = parser.consume(line: #"data: {"event":"message.delta","display_kind":"hidden","delta":"internal"}"#)
+        XCTAssertEqual(hidden?.event, .other(name: "message.delta"))
+    }
+
+    func testRecoveryControlRowsDoNotSplitTurnsOrBecomeUserBubbles() {
+        let control = "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        let messages = [
+            SessionMessage(id: 1, role: "user", content: "检查连接"),
+            SessionMessage(id: 2, role: "assistant", content: "我查一下"),
+            SessionMessage(id: 3, role: "user", content: control),
+            SessionMessage(id: 4, role: "user", content: "内部行", displayKind: "hidden"),
+            SessionMessage(id: 5, role: "assistant", content: "已连接")
+        ]
+        XCTAssertEqual(RunTranscriptSettle.settle(messages: messages).finalTexts, ["我查一下", "已连接"])
+        XCTAssertEqual(SessionHistoryImport.richItems(from: messages).map(\.content), ["检查连接", "我查一下", "已连接"])
+        XCTAssertFalse(SessionHistoryImport.isRecoveryEnvelope(role: "user", content: "解释以下文本：" + control))
+        XCTAssertFalse(SessionHistoryImport.isRecoveryEnvelope(role: "user", content: "[System: 我自己的笔记]"))
+    }
+
     // MARK: - 状态机：提交三路
 
     func testAcceptedGoesGenerating() {
@@ -288,6 +317,21 @@ final class RunTurnTests: XCTestCase {
         XCTAssertEqual(envelope?.event, .interim("阶段稿"))
     }
 
+    func testAlreadyStreamedInterimDoesNotAppendTextAgain() {
+        let replay = parse(#"data: {"seq":12,"event":"message.interim","text":"处理中","already_streamed":true}"#)
+        XCTAssertEqual(replay?.seq, 12)
+        XCTAssertEqual(replay?.event, .other(name: "message.interim"))
+    }
+
+    func testRepeatedRowIDDoesNotDuplicateBubbleAndDifferentIDsRemainDistinct() {
+        let rows = [SessionMessage(id: 1, role: "user", content: "?"),
+                    SessionMessage(id: 2, role: "assistant", content: "A"),
+                    SessionMessage(id: 2, role: "assistant", content: "A"),
+                    SessionMessage(id: 3, role: "assistant", content: "A")]
+        XCTAssertEqual(RunTranscriptSettle.settle(messages: rows).finalTexts, ["A", "A"])
+        XCTAssertEqual(SessionHistoryImport.importableEntries(from: rows).count, 3)
+    }
+
     func testParseToolStartedAndCompleted() {
         let started = parse(
             #"data: {"event":"tool.started","tool":"terminal","preview":"sleep 30","tool_call_id":"tc1"}"#
@@ -527,6 +571,20 @@ final class RunTurnTests: XCTestCase {
         ])
         XCTAssertTrue(settled.found)
         XCTAssertNil(settled.finalText)
+    }
+
+    func testSettleRetainsTranscriptOrderAndIdentityAcrossTool() throws {
+        let settled = RunTranscriptSettle.settle(messages: [
+            SessionMessage(id: 10, role: "user", content: "?", timestamp: 999),
+            SessionMessage(id: 11, role: "assistant", content: "    A  ", timestamp: 1000,
+                           toolCalls: [.init(id: "t", name: "terminal", arguments: "{}")]),
+            SessionMessage(id: 12, role: "assistant", content: "B\n", timestamp: 1000)
+        ])
+        XCTAssertEqual(settled.displayTexts, ["    A  ", "B\n"])
+        XCTAssertEqual(settled.textOrigins.map(\.rowID), [11, 12])
+        let cardDate = try XCTUnwrap(settled.toolCardDates.first ?? nil)
+        XCTAssertLessThan(settled.textOrigins[0].date, cardDate)
+        XCTAssertLessThan(cardDate, settled.textOrigins[1].date)
     }
 
     func testSettleJoinsMultiPartAssistantText() {

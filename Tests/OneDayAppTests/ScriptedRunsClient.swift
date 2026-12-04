@@ -22,7 +22,9 @@ final class RunsScript: @unchecked Sendable {
     private var stopLog: [String] = []
     private var runIDByKey: [String: String] = [:]
     private var counter = 0
+    var approvalHandler: (@Sendable (String, String?, String, Int?) async throws -> Void)?
     var submitError: HermesError?
+    var progressEvents: [RunEventEnvelope] = []
     var statusKind: RunStatusKind = .running
     var messages: [SessionMessage] = []
 
@@ -91,6 +93,10 @@ final class RunsScript: @unchecked Sendable {
 /// 口计数应答、health ok、余口 unreachable），只
 /// 把 runs 四口换成查 RunsScript 出演。
 struct ScriptedRunsClient: HermesClientProtocol {
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     var recorder: CatalogCallRecorder
     var runs: RunsScript
     /// rawConfig 应答延迟（秒）：并发单飞测靠它让多
@@ -162,6 +168,12 @@ struct ScriptedRunsClient: HermesClientProtocol {
         return try runs.submit(key: idempotencyKey, input: input)
     }
 
+    func respondRunApproval(config: ServerConfig, apiKey: String, runID: String, requestID: String?,
+                            choice: String, executionGeneration: Int?) async throws {
+        guard let handler = runs.approvalHandler else { throw HermesError.unreachable("离线桩") }
+        try await handler(runID, requestID, choice, executionGeneration)
+    }
+
     func runStatus(
         config: ServerConfig, apiKey: String, runID: String
     ) async throws -> RunStatusResponse? {
@@ -174,6 +186,7 @@ struct ScriptedRunsClient: HermesClientProtocol {
         onEnd: (@Sendable (RunEventsEndReason) -> Void)?
     ) -> AsyncStream<RunEventEnvelope> {
         return AsyncStream { continuation in
+            for event in runs.progressEvents where event.seq.map({ $0 > lastSeq }) ?? true { continuation.yield(event) }
             onEnd?(.liveEnded)
             continuation.finish()
         }
@@ -798,6 +811,11 @@ struct ScriptedRunsClient: HermesClientProtocol {
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         throw HermesError.unreachable("离线桩")
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.unreachable("offline stub")
     }
 
     func kanbanPatchTaskStatus(

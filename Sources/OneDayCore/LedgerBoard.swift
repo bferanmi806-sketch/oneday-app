@@ -22,6 +22,8 @@ public enum LedgerText {
         case .failed: return L10n.string("失败", locale: locale)
         case .cancelled: return L10n.string("已取消", locale: locale)
         case .stale: return L10n.string("失联待核", locale: locale)
+        case .other("interrupted"): return L10n.string("已中断", locale: locale)
+        case .other("已记录"): return L10n.string("已记录", locale: locale)
         case .other: return L10n.string("状态未知", locale: locale)
         }
     }

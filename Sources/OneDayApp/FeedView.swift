@@ -40,7 +40,7 @@ struct FeedView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var store = FeedStore()
+    private var store: FeedStore { appState.sessionScope.feedStore }
     /// refs 点达与标题解析的数据源（与点子/目标格同
     /// 一套 Store）：台账 199 改走 AppState 共享单例
     /// （§259 先例补齐），与点子格／目标格／目标详
@@ -136,7 +136,14 @@ struct FeedView: View {
             isSearching: isSearching
         )
         return NavigationStack(path: $path) {
-            Group {
+            VStack(alignment: .leading, spacing: 0) {
+                if store.loadState != .ready {
+                    Text("动态")
+                        .font(.pageTitle)
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
+                        .padding(.vertical, OneDayMetrics.spacingS)
+                }
                 switch store.loadState {
                 case .loading:
                     ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
@@ -170,7 +177,10 @@ struct FeedView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .top, spacing: 0) {
-                feedTopHeader
+                VStack(spacing: 0) {
+                    feedTopHeader
+                    ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
+                }
             }
             .background {
                 Palette.pageBG
@@ -183,9 +193,6 @@ struct FeedView: View {
             // 的工具栏滑杆钮与 .searchable 工具栏落点
             // 随之退役（滑杆进页头簇、搜索进字段槽）
             .toolbar(.hidden, for: .navigationBar)
-            // H2 收编：中枢改 cover 呈现（与聊天页
-            // 同一宿主），原 push 入中枢退役
-            .hubCover(isPresented: $showHub)
             .onChange(of: isSearching) { _, searching in
                 if !searching {
                     searchText = ""
@@ -256,9 +263,6 @@ struct FeedView: View {
                                     && title == nil
                             )
                         },
-                        onOpenImage: { post, url in
-                            openPostImage(post, url: url, previewLongEdge: 1600)
-                        },
                         onOpenImageGallery: {
                             imageViewerSession = $0
                         }
@@ -297,7 +301,7 @@ struct FeedView: View {
     /// 下拉刷新（267）：先请服务端起一轮新调研，
     /// 再重拉本面——定时轮之外的人手动刷新口
     private func pullRefresh() async {
-        await store.pullGenerateAndReload(appState: appState)
+        store.startPullRefresh(appState: appState)
     }
 
     /// 读触发入口（.task）：过新鲜度门，TTL 内零请求
@@ -310,13 +314,7 @@ struct FeedView: View {
     /// 顶部固定身份簇：只固定圆钮、头像与身份胶囊，
     /// 大标题与简报/搜索槽随列表上下滑动
     private var feedTopHeader: some View {
-        ContentPageHeader(
-            onOpenHub: {
-                HubCoverPresenter.present(
-                    $showHub, reduceMotion: reduceMotion
-                )
-            }
-        ) {
+        ContentPageHeader(showHub: $showHub) {
             PageHeaderCircleButton(
                 symbol: "slider.horizontal.3",
                 label: "编辑简报"
@@ -490,7 +488,7 @@ struct FeedView: View {
         let isFeedGenerating = proactive.isGenerating(.feed)
         let isFeedEnabled = proactive.isEnabled(.feed)
 
-        if store.posts.isEmpty, isFeedGenerating {
+        if store.posts.isEmpty, isFeedGenerating && store.refreshFeedback.phase == nil {
             ScrollView {
                 VStack(spacing: 0) {
                     feedScrollTitleBlock
@@ -633,18 +631,6 @@ struct FeedView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     }
-                    // 新鲜度提示（缓存优先，2026-12-02）：
-                    // 内容来自落盘种子或刷新失败保旧时，
-                    // 列表顶一行小字交代「上次更新」；与
-                    // 服务端对齐后自动消失
-                    if let notice = store.staleNoticeText {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
                 }
                 if isSearching, snapshot.visiblePosts.isEmpty {
                     Section {
@@ -662,6 +648,14 @@ struct FeedView: View {
                             postRow(post)
                         }
                     }
+                }
+                if let notice = store.staleNoticeText {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
@@ -693,99 +687,47 @@ struct FeedView: View {
         }
     }
 
-    /// 帖子行（0.47.0 §117 对标形态）：内容 emoji 大
-    /// 字（桥值优先、kind 缺省兜底）＋semibold 标题＋
-    /// 正文内联（Markdown、链接可点）＋第一张图通栏
-    /// 大图＋来源卡＋refs 蓝字内链＋动作行（讨论/类
-    /// 别/相对时间/ⓘ来源）。整行点按开详情的旧形态
-    /// 退役：标题点按仍可达详情（深链与 ⓘ 的落点），
-    /// 正文区让给链接与文本选择。已读口径随全文内联
-    /// 改版：行露面即已读（onAppear 回写，§117.3 定
-    /// 版），各交互点按同样回写。
-    /// 0.48.0（§122）：正文改安全网口径——短帖仍全文
-    /// 内联，长帖经 Core FeedBoard.rowBodyPresentation
-    /// 句界截断＋「展开全文」进详情；帖图使用定尺预览。
+    /// 列表与详情共用正文和图集，时间在标题上方，互动入口在媒体下方。
     private func postRow(_ post: BridgeFeedPost) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            // 大厂信息流规范：顶部轻量元信息行（语义小图标＋分类标签），正文全宽展示不缩进
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Image(systemName: post.kind.symbolName)
-                    .symbolRenderingMode(.hierarchical)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(post.kind.kickerTint)
-                    .frame(width: 22, height: 22)
-                    .background(
-                        post.kind.kickerColor,
-                        in: RoundedRectangle(
-                            cornerRadius: OneDayMetrics.radiusTile,
-                            style: .continuous
-                        )
-                    )
-                    .accessibilityHidden(true)
-                if let category = post.category,
-                   !category.trimmingCharacters(
-                       in: .whitespacesAndNewlines
-                   ).isEmpty {
-                    Text(category)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                } else {
-                    Text(post.kind.label)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
+        let category = post.category?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: post.kind.symbolName).accessibilityHidden(true)
+                Text(category.flatMap { $0.isEmpty ? nil : $0 } ?? post.kind.label)
+                Spacer()
+                if !FeedSeedPosts.isSeed(post.id) {
+                    Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
                 }
-                Spacer(minLength: 0)
             }
+            .font(.footnote)
+            .foregroundStyle(Palette.inkSecondary)
 
             Button {
                 openPost(post)
             } label: {
-                HStack(alignment: .top, spacing: OneDayMetrics.rowInnerGap) {
-                    Text(post.title)
-                        // iOS 26 信息流层级：标题 Semibold 拉开与正文 Regular 的视觉层次
-                        .font(.contentListTitle)
-                        .foregroundStyle(Palette.ink)
-                        .multilineTextAlignment(.leading)
-                        .a11yLineLimit(3, ax: 5)
-                    Spacer(minLength: OneDayMetrics.spacingS)
-                    DisclosureChevron(font: .caption2.weight(.semibold))
-                        .padding(.top, 5)
-                }
-                .contentShape(Rectangle())
+                Text(post.title)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.leading)
+                    .a11yLineLimit(3, ax: 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.odPressable)
-            .accessibilityElement(children: .combine)
 
-            // 全文内联展示，截断机制已退役
-            if !post.body.isEmpty {
-                MarkdownText(post.body, onOpenImageGallery: { session in
+            ArticleBody(
+                post: post, compact: true,
+                onOpen: { session in
                     markRead(post)
                     imageViewerSession = session
-                })
-            }
-            // 列表首张独立配图可打开同帖相册；链接封面归来源卡。
-            if let url = post.images.first(where: {
-                $0.galleryURL != nil && !isLinkCoverImage($0, of: post)
-            })?.galleryURL {
-                FeedPostImagePreview(
-                    url: url, longEdgeCap: 1200,
-                    cornerRadius: OneDayMetrics.radiusPreview
-                ) {
-                    markRead(post)
-                    openPostImage(post, url: url, previewLongEdge: 1200)
-                }
-            }
-            if !post.refs.isEmpty {
-                refsRow(post)
-            }
-            if expandedAboutID == post.id {
-                aboutSection(post)
-            }
+                },
+                onOpenArticle: { openPost(post) }
+            )
+            if !post.refs.isEmpty { refsRow(post) }
+            if expandedAboutID == post.id { aboutSection(post) }
             actionRow(post)
         }
-        .padding(.vertical, OneDayMetrics.spacingS)
+        .padding(.vertical, 8)
         .listRowBackground(Color.clear)
         .onAppear {
             markRead(post)
@@ -827,9 +769,6 @@ struct FeedView: View {
                     .foregroundStyle(Palette.inkSecondary)
                 }
                 .buttonStyle(.plain)
-                Text(post.kind.label)
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
                 Spacer()
             }
         } else {
@@ -869,13 +808,6 @@ struct FeedView: View {
             // 动作行「未读」文字已撤（§126）：与底栏
             // 角标、行内蓝点同批取消未读提醒面
             Spacer()
-            Text(FeedBoard.relativeShortText(
-                for: post.createdAt, now: Date()
-            ))
-            .font(.footnote)
-            .foregroundStyle(Palette.inkSecondary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
             Button {
                 markRead(post)
                 // §489（HIG 批 A／P1-01）：字面动画收编
@@ -944,28 +876,6 @@ struct FeedView: View {
     private func openPost(_ post: BridgeFeedPost) {
         markRead(post)
         path.append(Route.post(post.id))
-    }
-
-    private func openPostImage(
-        _ post: BridgeFeedPost, url: URL, previewLongEdge: Int
-    ) {
-        imageViewerSession = ImageViewerSession(
-            feedImages: post.images, selectedURL: url, previewLongEdge: previewLongEdge
-        )
-    }
-
-    /// 链接出处图判定（§486.3）：图注 sourceUrl 命
-    /// 中本帖任一链接或来源卡的 url＝该页的 OG 图
-    /// （桥抓图口径：图出自来源页，见 BridgeFeed-
-    /// Image）；空 sourceUrl 不命中
-    private func isLinkCoverImage(
-        _ image: BridgeFeedImage, of post: BridgeFeedPost
-    ) -> Bool {
-        guard !image.sourceUrl.isEmpty else { return false }
-        if post.links.contains(where: { $0.url == image.sourceUrl }) {
-            return true
-        }
-        return post.sourceCard?.url == image.sourceUrl
     }
 
     /// §208 回跳落点判定：挂起帖在已载名单里→直达
@@ -1228,7 +1138,6 @@ struct FeedPostDetailView: View {
     var refInfo: (BridgeFeedRef) -> (
         title: String?, isDeleted: Bool
     ) = { _ in (nil, false) }
-    let onOpenImage: (BridgeFeedPost, URL) -> Void
     let onOpenImageGallery: (ImageViewerSession) -> Void
     let onOpenRef: (BridgeFeedRef) -> Void
 
@@ -1278,20 +1187,6 @@ struct FeedPostDetailView: View {
                             // .contentTitle（值不变）
                             .font(.contentTitle)
                             .foregroundStyle(Palette.ink)
-                        // 每张配图都能从自身位置打开同帖相册。
-                        ForEach(
-                            Array(post.images.enumerated()),
-                            id: \.offset
-                        ) { _, item in
-                            if let url = item.galleryURL {
-                                FeedPostImagePreview(
-                                    url: url, longEdgeCap: 1600,
-                                    cornerRadius: OneDayMetrics.radiusCard
-                                ) {
-                                    onOpenImage(post, url)
-                                }
-                            }
-                        }
                         // why 一行（FA-1，契约 rev2
                         // §1.9 冻结）：正文上方一行
                         // 「为什么选这篇 · {why}」——
@@ -1313,7 +1208,7 @@ struct FeedPostDetailView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        MarkdownText(post.body, onOpenImageGallery: onOpenImageGallery)
+                        ArticleBody(post: post, compact: false, onOpen: onOpenImageGallery)
                         if let card = post.sourceCard {
                             FeedSourceCardView(card: card)
                         }
@@ -1407,7 +1302,113 @@ struct FeedPostDetailView: View {
     }
 }
 
-/// 列表和详情共用的 16:9 帖图入口，加载成功后显示。
+/// 信息流与内容详情共用的正文排版：摘要用于行内按钮，全文支持 Markdown 和看图。
+struct ArticleBody: View {
+    let text: String
+    var attachments: [BridgeFeedImage] = []
+    var compact = false
+    var summaryLines: Int?
+    var onOpen: ((ImageViewerSession) -> Void)?
+    var onOpenArticle: (() -> Void)?
+
+    init(_ text: String, summaryLines: Int? = nil, onOpen: ((ImageViewerSession) -> Void)? = nil) {
+        self.text = text
+        self.summaryLines = summaryLines
+        self.onOpen = onOpen
+        compact = summaryLines != nil
+    }
+
+    init(post: BridgeFeedPost, compact: Bool,
+         onOpen: @escaping (ImageViewerSession) -> Void,
+         onOpenArticle: (() -> Void)? = nil) {
+        text = post.body
+        self.compact = compact
+        self.onOpen = onOpen
+        self.onOpenArticle = onOpenArticle
+        attachments = post.images.filter { image in
+            !compact || image.sourceUrl.isEmpty ||
+                (post.sourceCard?.url != image.sourceUrl && !post.links.contains { $0.url == image.sourceUrl })
+        }
+    }
+
+    var body: some View {
+        let media = MarkdownText.articleContent(text)
+        let photos = photoItems(inline: media.images)
+        VStack(alignment: .leading, spacing: 8) {
+            if !media.text.isEmpty {
+                if let summaryLines {
+                    Text(media.text)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(summaryLines)
+                        .multilineTextAlignment(.leading)
+                } else if compact {
+                    Button { onOpenArticle?() } label: {
+                        Text((try? AttributedString(markdown: media.text)) ?? AttributedString(media.text))
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    MarkdownText(text, showsInlineImages: false)
+                }
+            }
+            if !photos.isEmpty {
+                let allWebPhotos = photos.allSatisfy { if case .remoteURL = $0.source { return true }; return false }
+                let columns = compact && photos.count > 1 && allWebPhotos ? 2 : 1
+                let visiblePhotos = compact ? Array(photos.prefix(3)) : photos
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
+                    ForEach(Array(visiblePhotos.enumerated()), id: \.element.id) { index, photo in
+                        let open = {
+                            let items = photos.map { photo -> ChatImageViewerItem in
+                                if case .remoteURL(let url) = photo.source {
+                                    return ChatImageViewerItem(source: .publicURL(url, previewLongEdge: compact ? 1200 : 1600))
+                                }
+                                return photo.viewerItem
+                            }
+                            onOpen?(ImageViewerSession(items: items, initialIndex: index))
+                        }
+                        ZStack {
+                            if case .remoteURL(let url) = photo.source {
+                                FeedPostImagePreview(url: url, longEdgeCap: compact ? 1200 : 1600,
+                                                     cornerRadius: OneDayMetrics.radiusPreview, onOpen: open)
+                            } else {
+                                MarkdownInlineImageView(image: photo, onOpen: open)
+                            }
+                        }
+                        .overlay {
+                            if compact && index == 2 && photos.count > visiblePhotos.count {
+                                Text("+\(photos.count - visiblePhotos.count)")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(.black.opacity(0.46))
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                }
+                .allowsHitTesting(onOpen != nil)
+                .accessibilityHidden(onOpen == nil)
+            }
+        }
+    }
+
+    func photoItems(inline: [MarkdownInlineImage]) -> [MarkdownInlineImage] {
+        var seen = Set<String>()
+        var result = inline.filter { seen.insert($0.viewerItem.id).inserted }
+        for item in attachments {
+            guard let url = item.galleryURL else { continue }
+            let image = MarkdownInlineImage(id: url.absoluteString, alt: "", source: .remoteURL(url))
+            if seen.insert(image.viewerItem.id).inserted { result.append(image) }
+        }
+        return result
+    }
+}
+
 private struct FeedPostImagePreview: View {
     let url: URL
     let longEdgeCap: Int
@@ -1415,25 +1416,33 @@ private struct FeedPostImagePreview: View {
     let onOpen: () -> Void
 
     var body: some View {
-        LazyImage(request: RemoteImageRequestFactory.publicRequest(
-            url: url, longEdgeCap: longEdgeCap
-        )) { state in
-            if let image = state.image {
-                Button(action: onOpen) {
-                    Color.clear
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay { image.resizable().scaledToFill() }
-                        .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-                        .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+        Button(action: onOpen) {
+            Rectangle().fill(Palette.fieldFill)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    LazyImage(request: RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: longEdgeCap)) { state in
+                        if let image = state.image {
+                            image.resizable().scaledToFill()
+                        } else if state.error != nil {
+                            Image(systemName: "photo").foregroundStyle(.secondary)
+                        }
+                    }
+                    .pipeline(OneDayImagePipelines.remote)
                 }
-                .buttonStyle(.odPressable)
-                .accessibilityLabel(A11yText.imageLabel(fileName: url.lastPathComponent))
-                .accessibilityHint(L10n.string("查看大图"))
-            }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
         }
-        .pipeline(OneDayImagePipelines.remote)
-        .id(url)
+        .buttonStyle(.odPressable)
+        .overlay {
+            ZoomSourceAnchor(
+                sourceID: ChatImageViewerItem(
+                    source: .publicURL(url, previewLongEdge: longEdgeCap)
+                ).id
+            )
+            .allowsHitTesting(false)
+        }
+        .accessibilityLabel(A11yText.imageLabel(fileName: url.lastPathComponent))
+        .accessibilityHint(L10n.string("查看大图"))
     }
 }
 
@@ -1445,22 +1454,6 @@ private extension BridgeFeedImage {
               url.host != nil
         else { return nil }
         return url
-    }
-}
-
-extension ImageViewerSession {
-    init?(feedImages: [BridgeFeedImage], selectedURL: URL, previewLongEdge: Int) {
-        var seen: Set<URL> = []
-        let urls = feedImages.compactMap(\.galleryURL).filter {
-            seen.insert($0).inserted
-        }
-        guard let index = urls.firstIndex(of: selectedURL) else { return nil }
-        self.init(
-            items: urls.map {
-                ChatImageViewerItem(source: .publicURL($0, previewLongEdge: previewLongEdge))
-            },
-            initialIndex: index
-        )
     }
 }
 

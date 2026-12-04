@@ -27,12 +27,17 @@ final class CatalogCallRecorder: @unchecked Sendable {
 }
 
 struct CountingCatalogClient: HermesClientProtocol {
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     var recorder: CatalogCallRecorder
     /// rawConfig 应答延迟（秒）：并发单飞测靠它让多
     /// 个触发真重叠在飞
     var rawConfigDelay: Double = 0
     /// 目录两口（rawConfig/modelOptionsRaw）全灭开
     /// 关：验「两口全灭不落 stamp、下次触发照旧重试」
+    var configFixture: [String: JSONValue] = ["model": .string("m-a")]
     var failCatalog = false
     func health(config: ServerConfig) async throws -> HealthResponse {
         try JSONDecoder().decode(
@@ -453,7 +458,7 @@ struct CountingCatalogClient: HermesClientProtocol {
                 nanoseconds: UInt64(rawConfigDelay * 1_000_000_000)
             )
         }
-        return ["model": .string("m-a")]
+        return configFixture
     }
 
     func updateConfig(config: ServerConfig, newConfig: [String: JSONValue]) async throws {
@@ -732,6 +737,11 @@ struct CountingCatalogClient: HermesClientProtocol {
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         throw HermesError.unreachable("离线桩")
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.unreachable("offline stub")
     }
 
     func kanbanPatchTaskStatus(

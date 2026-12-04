@@ -59,9 +59,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             let data = try await hermes.fileData(
                 config: config, path: path
             )
-            return .found(
-                String(data: data, encoding: .utf8) ?? ""
-            )
+            guard let text = String(data: data, encoding: .utf8) else { return .failed }
+            return .found(text)
         } catch let error as HermesError {
             if case .unexpectedStatus(_, let status) = error,
                status == 404 {
@@ -264,7 +263,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     func feedBrief(config: ServerConfig) async throws -> BridgeBriefDoc {
         let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "PROACTIVE_PREFERENCES.md")
+        let path = fullPath(root: root, relative: "FEED_BRIEF.md")
         // 路径甲：读失败抛错（loadBrief 据此保留存量
         // 全文）；只有文件真不存在（404）才是空简报。
         // 旧 ?? "" 会把弱网失败冒充空简报整替编辑器
@@ -276,7 +275,12 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         case .found(let text):
             content = text
         case .missing:
-            content = ""
+            let legacy = fullPath(root: root, relative: "PROACTIVE_PREFERENCES.md")
+            switch await readTextOutcome(config: config, path: legacy) {
+            case .found(let text): content = Self.legacyFeedTopics(text)
+            case .missing: content = ""
+            case .failed: throw OneDayBridgeError.failed("旧版关注主题未能读取，请稍后重试。")
+            }
         case .failed:
             throw OneDayBridgeError.failed(
                 L10n.string("简报没读出来，可能是网络或服务暂时没响应")
@@ -296,26 +300,40 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         )
     }
 
+    static func legacyFeedTopics(_ text: String) -> String {
+        // Freeform legacy briefs and generated templates both exist. Only
+        // expose recognisable content sections from mixed policy documents.
+        let lines = text.components(separatedBy: .newlines)
+        guard lines.contains(where: { $0.hasPrefix("## ") }) else { return text }
+        var include = false
+        var topics: [String] = []
+        for line in lines {
+            if line.hasPrefix("## ") {
+                include = ["关注的主题", "关注主题", "禁忌与过滤", "输出与沟通风格"].contains(where: line.contains)
+            }
+            if include { topics.append(line) }
+        }
+        return topics.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func generateFeed(config: ServerConfig) async throws {
-        // 原生模式下尝试触发动态相关定时任务（优先用户任务，其次系统轮）
-        if let jobs = try? await hermes.cronJobs(config: config),
-           let briefJob = jobs.first(where: {
-               // 任务名口径与主动设置页同表（它建的任务
-               // 名是「OneDay 每日动态」——旧匹配表漏了
-               // 它，下拉触发会静默找不到任务）
-               let title = $0.title.lowercased()
-               return title.contains("每日动态")
-                   || title.contains("每日早报")
-                   || title.contains("daily-briefing")
-                   || title.contains("动态调研")
-                   || title.contains("feed")
-           }) {
-            _ = try? await hermes.triggerCronJob(config: config, id: briefJob.id)
+        try await triggerScheduledGeneration(.feed, config: config)
+    }
+
+    private func triggerScheduledGeneration(_ kind: ProactiveFeatureKind, config: ServerConfig) async throws {
+        do {
+            let jobs = try await hermes.cronJobs(config: config)
+            guard let job = kind.scheduledJob(in: jobs) else {
+                throw OneDayBridgeError.failed("未找到唯一的「\(kind.title)」计划，请在主动提醒中检查。")
+            }
+            try await hermes.triggerCronJob(config: config, id: job.id)
+        } catch let error as HermesError {
+            throw mapError(error)
         }
     }
 
     func saveFeedText(config: ServerConfig, text: String) async throws -> BridgeBriefDoc {
-        try await writeText(config: config, relativePath: "PROACTIVE_PREFERENCES.md", content: text)
+        try await writeText(config: config, relativePath: "FEED_BRIEF.md", content: text)
         return BridgeBriefDoc(
             brief: text,
             interest: text,
@@ -501,24 +519,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func generateIdeas(config: ServerConfig) async throws {
-        // 原生模式下尝试触发点子相关定时任务（此前空实现会导致“立即生成”无效果）
-        if let jobs = try? await hermes.cronJobs(config: config),
-           let ideaJob = jobs.first(where: {
-               let title = $0.title.lowercased()
-               return title.contains("每日点子")
-                   || title.contains("点子")
-                   || title.contains("idea")
-           }) {
-            _ = try? await hermes.triggerCronJob(config: config, id: ideaJob.id)
-        }
+        try await triggerScheduledGeneration(.ideas, config: config)
     }
 
     func createIdea(
         config: ServerConfig, request body: BridgeIdeaCreateRequest
     ) async throws -> BridgeIdea {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "ideas/INBOX.md")
-        var list = Self.parseIdeasMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await ideas(config: config)
         let now = Date().timeIntervalSince1970
         let id = "idea-\(Int(now * 1000))"
         let category = body.category ?? "efficiency"
@@ -546,9 +553,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func deleteIdea(config: ServerConfig, id: String) async throws {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "ideas/INBOX.md")
-        var list = Self.parseIdeasMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await ideas(config: config)
         list.removeAll { $0.id == id }
         try await writeText(
             config: config,
@@ -561,9 +566,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         config: ServerConfig, id: String,
         request body: BridgeIdeaPatchRequest
     ) async throws -> BridgeIdea {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "ideas/INBOX.md")
-        var list = Self.parseIdeasMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await ideas(config: config)
         guard let idx = list.firstIndex(where: { $0.id == id }) else {
             throw OneDayBridgeError.recordGone
         }
@@ -581,7 +584,8 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             anchorId: old.anchorId,
             dismissReason: body.dismissReason ?? old.dismissReason,
             status: newStatus,
-            taskId: body.taskId ?? old.taskId,
+            taskId: body.taskId ?? old.taskId, resultGoalID: body.resultGoalID ?? old.resultGoalID,
+            resultBoard: body.resultBoard ?? old.resultBoard,
             expiresAt: old.expiresAt,
             emoji: old.emoji,
             category: old.category,
@@ -669,11 +673,10 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func createGoal(
         config: ServerConfig, request body: BridgeGoalCreateRequest
     ) async throws -> BridgeGoal {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "goals/INDEX.md")
-        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await goals(config: config)
         let now = Date().timeIntervalSince1970
-        let id = "goal-\(Int(now * 1000))"
+        let id = "goal-" + (body.idempotencyKey.map(GoalPlacement.fileKey) ?? UUID().uuidString)
+        if let existing = list.first(where: { $0.id == id }) { return existing }
         let created = BridgeGoal(
             id: id,
             title: body.title,
@@ -700,9 +703,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         config: ServerConfig, id: String,
         request body: BridgeGoalPatchRequest
     ) async throws -> BridgeGoal {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "goals/INDEX.md")
-        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await goals(config: config)
         guard let idx = list.firstIndex(where: { $0.id == id }) else {
             throw OneDayBridgeError.recordGone
         }
@@ -733,9 +734,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     }
 
     func deleteGoal(config: ServerConfig, id: String) async throws {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "goals/INDEX.md")
-        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await goals(config: config)
         list.removeAll { $0.id == id }
         try await writeText(
             config: config,
@@ -747,9 +746,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func patchGoalStatus(
         config: ServerConfig, id: String, status: GoalStatus
     ) async throws -> BridgeGoal {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "goals/INDEX.md")
-        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await goals(config: config)
         guard let idx = list.firstIndex(where: { $0.id == id }) else {
             throw OneDayBridgeError.recordGone
         }
@@ -767,9 +764,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func patchGoalCategory(
         config: ServerConfig, id: String, category: GoalCategory?
     ) async throws -> BridgeGoal {
-        let root = try await workspaceRoot(config: config)
-        let path = fullPath(root: root, relative: "goals/INDEX.md")
-        var list = Self.parseGoalsMarkdown(await readText(config: config, path: path) ?? "")
+        var list = try await goals(config: config)
         guard let idx = list.firstIndex(where: { $0.id == id }) else {
             throw OneDayBridgeError.recordGone
         }
@@ -801,34 +796,32 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func goalEntries(config: ServerConfig, goalID: String) async throws -> [BridgeGoalEntry] {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: "goals/\(goalID).md")
-        guard let text = await readText(config: config, path: path) else { return [] }
-        return Self.parseGoalEntriesMarkdown(text, goalID: goalID)
+        switch await readTextOutcome(config: config, path: path) {
+        case .found(let text): return Self.parseGoalEntriesMarkdown(text, goalID: goalID).reversed()
+        case .missing: return []
+        case .failed: throw OneDayBridgeError.failed("目标记录未能读取，请稍后重试。")
+        }
     }
 
     func createGoalEntry(
         config: ServerConfig, goalID: String,
         request body: BridgeGoalEntryCreateRequest
     ) async throws -> BridgeGoalEntry {
-        let root = try await workspaceRoot(config: config)
         let relPath = "goals/\(goalID).md"
-        let full = fullPath(root: root, relative: relPath)
-        var entries = Self.parseGoalEntriesMarkdown(
-            await readText(config: config, path: full) ?? "",
-            goalID: goalID
-        )
+        var entries = try await goalEntries(config: config, goalID: goalID)
         let now = Date().timeIntervalSince1970
         let created = BridgeGoalEntry(
-            id: "entry-\(Int(now * 1000))",
+            id: UUID().uuidString,
             goalId: goalID,
             body: body.body,
             source: body.source ?? .user,
             createdAt: now
         )
-        entries.insert(created, at: 0)
+        entries.append(created)
         try await writeText(
             config: config,
             relativePath: relPath,
-            content: Self.renderGoalEntriesMarkdown(entries)
+            content: Self.renderGoalEntriesMarkdown(entries.reversed())
         )
         return created
     }
@@ -836,18 +829,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
     func deleteGoalEntry(
         config: ServerConfig, goalID: String, entryID: String
     ) async throws {
-        let root = try await workspaceRoot(config: config)
         let relPath = "goals/\(goalID).md"
-        let full = fullPath(root: root, relative: relPath)
-        var entries = Self.parseGoalEntriesMarkdown(
-            await readText(config: config, path: full) ?? "",
-            goalID: goalID
-        )
+        var entries = try await goalEntries(config: config, goalID: goalID)
         entries.removeAll { $0.id == entryID }
         try await writeText(
             config: config,
             relativePath: relPath,
-            content: Self.renderGoalEntriesMarkdown(entries)
+            content: Self.renderGoalEntriesMarkdown(entries.reversed())
         )
     }
 
@@ -1338,6 +1326,10 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
             var evidenceRef: String? = nil
             var deliverables: [BridgeIdeaDeliverable] = []
             var kind: IdeaKind = .chat
+            var goalID: String?
+            var resultID: String?
+            var resultBoard: String?
+            var anchor: String?
             var taskID: String? = nil
 
             // 标题段首个令牌若纯由符号/emoji 组成（无字母数字），即卡片自带 emoji
@@ -1381,6 +1373,14 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                             }
                             return BridgeIdeaDeliverable(name: item)
                         }
+                } else if segment.hasPrefix("关联目标：") {
+                    goalID = String(segment.dropFirst(5))
+                } else if segment.hasPrefix("新建目标：") {
+                    resultID = String(segment.dropFirst(5))
+                } else if segment.hasPrefix("目标看板：") {
+                    resultBoard = String(segment.dropFirst(5))
+                } else if segment.hasPrefix("依据锚点：") {
+                    anchor = String(segment.dropFirst(5))
                 } else if segment.hasPrefix(Self.taskSegmentPrefix) {
                     let value = String(
                         segment.dropFirst(Self.taskSegmentPrefix.count)
@@ -1414,15 +1414,15 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 id: itemID,
                 title: title,
                 detail: detail,
-                goalId: nil,
+                goalId: goalID,
                 createdAt: createdAt,
                 // 带依据段的行判生成卡：依据是生成侧交账字段，手记不产；
                 // 详情页据此出依据节（IdeasView 依据节门 source==.generated）
                 source: evidence.isEmpty ? .manual : .generated,
                 evidence: evidence,
-                evidenceRef: evidenceRef,
+                evidenceRef: evidenceRef, anchorId: anchor,
                 status: currentStatus,
-                taskId: taskID,
+                taskId: taskID, resultGoalID: resultID, resultBoard: resultBoard,
                 emoji: cardEmoji,
                 category: category,
                 deliverables: deliverables,
@@ -1474,6 +1474,10 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 row += " ｜ 交付物：\(listText)"
             }
             if idea.kind != .chat { row += " ｜ 形态：\(idea.kind.rawValue)" }
+            if let id = idea.goalId { row += " ｜ 关联目标：\(id)" }
+            if let id = idea.resultGoalID { row += " ｜ 新建目标：\(id)" }
+            if let board = idea.resultBoard { row += " ｜ 目标看板：\(board)" }
+            if let anchor = idea.anchorId { row += " ｜ 依据锚点：\(anchor)" }
             if let taskId = idea.taskId, !taskId.isEmpty {
                 row += " ｜ \(Self.taskSegmentPrefix)\(taskId)"
             }
@@ -1534,7 +1538,7 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
                 updatedAt: now - Double(index) * 60,
                 status: status,
                 completedAt: status == .completed ? now : nil,
-                parentId: nil,
+                parentId: cols.count > 6 && !cols[6].isEmpty ? cols[6] : nil,
                 source: .manual,
                 category: category
             ))
@@ -1544,13 +1548,13 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
 
     private static func renderGoalsMarkdown(_ goals: [BridgeGoal]) -> String {
         var out = "# 长期目标总览（goals/INDEX.md）\n\n"
-        out += "| 目标名称 | 所属领域 | 当前阶段 | 本周最小行动 | 目标截止日 | 详情文件 |\n"
-        out += "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+        out += "| 目标名称 | 所属领域 | 当前阶段 | 本周最小行动 | 目标截止日 | 详情文件 | 上级目标 |\n"
+        out += "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
         for g in goals {
             let domain = g.category?.title ?? "其他"
             let stage = g.status == .completed ? "已完成" : "进行中"
             let note = g.note.replacingOccurrences(of: "|", with: "｜").replacingOccurrences(of: "\n", with: " ")
-            out += "| \(g.title.replacingOccurrences(of: "|", with: "｜")) | \(domain) | \(stage) | \(note) | 长期 | `goals/\(g.id).md` |\n"
+            out += "| \(g.title.replacingOccurrences(of: "|", with: "｜")) | \(domain) | \(stage) | \(note) | 长期 | `goals/\(g.id).md` | \(g.parentId ?? "") |\n"
         }
         return out
     }
@@ -1567,29 +1571,47 @@ final class NativeWorkspaceBridgeClient: OneDayBridgeClientProtocol, @unchecked 
         }
     }
 
-    private static func parseGoalEntriesMarkdown(_ content: String, goalID: String) -> [BridgeGoalEntry] {
+    // Legacy rows are single Markdown bullets. New rows retain their readable
+    // text and carry a stable ID, timestamp and author for cross-device reads.
+    static func parseGoalEntriesMarkdown(_ content: String, goalID: String) -> [BridgeGoalEntry] {
         var entries: [BridgeGoalEntry] = []
-        let now = Date().timeIntervalSince1970
-        for (idx, raw) in content.components(separatedBy: .newlines).enumerated() {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("- ") else { continue }
-            let body = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-            guard !body.isEmpty else { continue }
-            entries.append(BridgeGoalEntry(
-                id: "entry-\(idx)",
-                goalId: goalID,
-                body: body,
-                source: .user,
-                createdAt: now - Double(idx) * 60
-            ))
+        var body: [String] = []
+        var id = ""
+        var createdAt: Double = 0
+        var source = GoalEntrySource.user
+        func appendRow() {
+            guard !body.isEmpty else { return }
+            entries.append(BridgeGoalEntry(id: id, goalId: goalID, body: body.joined(separator: "\n"),
+                                           source: source, createdAt: createdAt))
         }
+        for (index, line) in content.components(separatedBy: "\n").enumerated() {
+            if line.hasPrefix("- ") {
+                appendRow()
+                id = "entry-\(index)"
+                createdAt = 0
+                source = .user
+                body = [String(line.dropFirst(2))]
+            } else if !body.isEmpty && line.hasPrefix("    ") {
+                body.append(String(line.dropFirst(4)))
+            } else if !body.isEmpty && line.hasPrefix("  <!-- od-entry ") && line.hasSuffix(" -->") {
+                let fields = line.dropFirst("  <!-- od-entry ".count).dropLast(4).split(separator: " ")
+                if fields.count == 3, let time = Double(fields[1]), time.isFinite,
+                   let author = GoalEntrySource(rawValue: String(fields[2])) {
+                    id = String(fields[0])
+                    createdAt = time
+                    source = author
+                }
+            }
+        }
+        appendRow()
         return entries
     }
 
-    private static func renderGoalEntriesMarkdown(_ entries: [BridgeGoalEntry]) -> String {
+    static func renderGoalEntriesMarkdown(_ entries: [BridgeGoalEntry]) -> String {
         var out = "# 目标进展记录\n\n"
-        for e in entries {
-            out += "- \(e.body.replacingOccurrences(of: "\n", with: " "))\n"
+        for entry in entries {
+            out += "- " + entry.body.replacingOccurrences(of: "\n", with: "\n    ") + "\n"
+            out += "  <!-- od-entry \(entry.id) \(entry.createdAt) \(entry.source.rawValue) -->\n"
         }
         return out
     }

@@ -47,6 +47,40 @@ final class ModelCatalogFreshnessC2Tests: XCTestCase {
         ["rawConfig": 1, "models": 1, "modelOptionsRaw": 1, "modelAnalytics": 1]
     }
 
+    func testProviderModelsAppearBeforeAnyDefaultIsAssigned() async {
+        let entry = ProviderRegistry.Entry(name: "New", baseURL: "https://provider.example/v1",
+                                           keyEnv: "NEW_KEY", models: ["new-model"])
+        let client = CountingCatalogClient(recorder: CatalogCallRecorder(),
+            configFixture: ["providers": .object(["New": ProviderRegistry.configValue(for: entry)])])
+        let state = AppState(client: client, demoMode: .connected)
+        await state.refreshModelCatalog()
+        XCTAssertEqual(state.chatModelGroups.first { $0.title == "New" }?.choices.first?.model, "new-model")
+    }
+
+    func testRapidDefaultPicksShowLastTapAndRestoreConfirmedChoiceOnFailure() async {
+        let recorder = CatalogCallRecorder()
+        let state = makeState(recorder: recorder, delay: 0.01)
+        let store = ModelManagementStore()
+        await state.refreshModelCatalog()
+        store.selectDefault(.gateway("m-a"), appState: state)
+        store.selectDefault(.gateway("m-b"), appState: state)
+        XCTAssertEqual(store.pendingDefault?.model, "m-b")
+        for _ in 0..<100 where store.pendingDefault != nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(store.pendingDefault)
+        XCTAssertEqual(store.defaultAssignment?.model, "m-b")
+        XCTAssertEqual(recorder.count("updateConfig"), 1)
+        store.selectDefault(.gateway("missing"), appState: state)
+        XCTAssertEqual(store.pendingDefault?.model, "missing")
+        for _ in 0..<100 where store.pendingDefault != nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNil(store.pendingDefault)
+        XCTAssertEqual(store.defaultAssignment?.model, "m-b")
+        XCTAssertNotNil(store.notice)
+    }
+
     /// 三入口同窗连发（冷口×3）＝只发一轮 4 口
     func testRepeatedColdTriggersWithinTTLFetchOneRound() async {
         let recorder = CatalogCallRecorder()

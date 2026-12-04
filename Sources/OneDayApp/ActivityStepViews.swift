@@ -23,24 +23,25 @@ struct ActivityStepRowView: View {
             VStack(spacing: 0) {
                 statusIcon
                 if showsRail, !isLast {
-                    Rectangle()
-                        .fill(Palette.hairline)
+                    ActivityStepRail()
+                        .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 5]))
+                        .foregroundStyle(Palette.inkMuted.opacity(0.32))
                         .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
             }
-            .frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
+            .frame(width: 26)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(record.title)
                     .font(.subheadline.weight(
                         record.status == .running
                             ? .semibold : .medium
                     ))
                     .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                if !record.contentLine.isEmpty,
+                    .lineLimit(2)
+                if record.status != .running && record.status != .unconfirmed, !record.contentLine.isEmpty,
                    record.contentLine != record.title {
-                    Text(record.contentLine)
+                    MarkdownText(record.contentLine)
                         .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -61,25 +62,25 @@ struct ActivityStepRowView: View {
     private var statusIcon: some View {
         switch record.status {
         case .running:
-            ZStack {
-                Circle()
-                    .strokeBorder(Palette.primary, lineWidth: 2)
-                Circle()
-                    .fill(Palette.primary)
-                    .padding(5)
-            }
-            .frame(width: 18, height: 18)
-            .frame(width: 20, height: 20)
+            ProgressView()
+                .controlSize(.small)
+                .tint(Palette.primary)
+                .frame(width: 24, height: 24)
+        case .unconfirmed:
+            Image(systemName: "questionmark.circle")
+                .font(.title3)
+                .foregroundStyle(Palette.warning)
+                .frame(width: 24, height: 24)
         case .succeeded:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.body)
+            Image(systemName: "checkmark.circle")
+                .font(.title3)
                 .foregroundStyle(Palette.successText)
-                .frame(width: 20, height: 20)
+                .frame(width: 24, height: 24)
         case .failed:
-            Image(systemName: "xmark.circle.fill")
-                .font(.body)
+            Image(systemName: "xmark.circle")
+                .font(.title3)
                 .foregroundStyle(Palette.danger)
-                .frame(width: 20, height: 20)
+                .frame(width: 24, height: 24)
         }
     }
 }
@@ -130,8 +131,8 @@ struct ActivityStepDetailView: View {
             Text(record.title)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.ink)
-            if !record.contentLine.isEmpty {
-                Text(record.contentLine)
+            if record.status != .running && record.status != .unconfirmed, !record.contentLine.isEmpty {
+                MarkdownText(record.contentLine)
                     .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -142,6 +143,7 @@ struct ActivityStepDetailView: View {
     private var metaBlock: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
             metaRow(label: "工具", value: record.toolName, mono: true)
+            if record.parentSessionID != nil { metaRow(label: "执行者", value: L10n.string("子代理")) }
             if let startedAt = record.startedAt {
                 metaRow(
                     label: "开始",
@@ -273,6 +275,7 @@ struct ActivityStepDetailView: View {
     private var statusWord: String {
         switch record.status {
         case .running: return "进行中"
+        case .unconfirmed: return L10n.string("未收到步骤结果")
         case .succeeded: return "已完成"
         case .failed: return "失败"
         }
@@ -281,8 +284,38 @@ struct ActivityStepDetailView: View {
     private var statusColor: Color {
         switch record.status {
         case .running: return Palette.primary
+        case .unconfirmed: return Palette.inkMuted
         case .succeeded: return Palette.successText
         case .failed: return Palette.danger
+        }
+    }
+}
+
+
+struct ActivityIconMotion: ViewModifier {
+    let running: Bool
+    var waiting = false
+    @State private var attentionCount = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .symbolEffect(.pulse, options: .repeating.speed(0.8),
+                          isActive: running && !reduceMotion && scenePhase == .active)
+            .symbolEffect(.bounce, options: .nonRepeating,
+                          value: attentionCount)
+            .onChange(of: waiting, initial: true) { _, needsAttention in
+                if needsAttention && !reduceMotion && scenePhase == .active { attentionCount += 1 }
+            }
+    }
+}
+
+private struct ActivityStepRail: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
         }
     }
 }

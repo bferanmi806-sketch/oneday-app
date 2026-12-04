@@ -166,22 +166,24 @@ final class ChatFailKeepPinTests: XCTestCase {
     private func makeConnectedAppState(
         mainThreadID: UUID
     ) async throws -> AppState {
+        // The seeded history belongs to this fixture server.
+        UserDefaults.standard.set("https://failkeep.test", forKey: "oneday.lastConnectedBaseURL")
         let appState = AppState(
             client: CountingCatalogClient(
                 recorder: CatalogCallRecorder()
             ),
             demoMode: .off
         )
-        appState.sessionLedger.designateMainThread(mainThreadID)
-        appState.sideChats.setLastThreadID(mainThreadID)
-        ledgerStore = appState.runLedger
-        connectedState = appState
         try await appState.connectDirect(
             config: try XCTUnwrap(
                 ServerConfig(rawInput: "https://failkeep.test")
             ),
             apiKey: "failkeep-test-key"
         )
+        appState.sessionLedger.designateMainThread(mainThreadID)
+        appState.sideChats.setLastThreadID(mainThreadID)
+        ledgerStore = appState.runLedger
+        connectedState = appState
 
         // 探针（0.51.0 修复轮，判读 release-0510-red12-triage）：
         // connectDirect 已把 apiKey 经 KeychainStore.save 落盘，
@@ -515,142 +517,17 @@ final class ChatFailKeepPinTests: XCTestCase {
         _ = thread
     }
 
-    // MARK: - 增补钉（断网规格）：文案相全集
-
-    /// 规格 §六.8：占位行文案五相逐相断言＋铁则
-    /// ——「正在生成…」仅在相位 == .generating 可达
-    func testPlaceholderStatusTextPhases() {
-        func text(
-            phase: RunTurnPhase, runID: Bool,
-            tail: ChatSendState? = nil,
-            uploading: Bool = false,
-            fraction: Double? = nil,
-            reasoning: Bool = false,
-            tools: Bool = false
-        ) -> String {
-            ChatView.placeholderStatusText(
-                phase: phase, runIDEstablished: runID,
-                tailSendState: tail, isUploading: uploading,
-                uploadFraction: fraction,
-                hasReasoning: reasoning, hasToolCards: tools
-            )
-        }
-        // 上传相（带/不带百分比）
-        XCTAssertEqual(
-            text(phase: .submitting, runID: false,
-                 uploading: true, fraction: 0.5),
-            "正在上传文件 50%…"
-        )
-        XCTAssertEqual(
-            text(phase: .submitting, runID: false,
-                 uploading: true),
-            "正在上传文件…"
-        )
-        // 未受理段：提交相恒等待发送（run 未确立）
-        XCTAssertEqual(
-            text(phase: .submitting, runID: false),
-            "等待发送…"
-        )
-        XCTAssertEqual(
-            text(phase: .submitting, runID: false,
-                 tail: .sending),
-            "等待发送…"
-        )
-        // 结果未知/对账相：从未受理→等待发送；已受
-        // 理→正在确认结果
-        XCTAssertEqual(
-            text(phase: .unknown, runID: false),
-            "等待发送…"
-        )
-        XCTAssertEqual(
-            text(phase: .reconciling, runID: false),
-            "等待发送…"
-        )
-        XCTAssertEqual(
-            text(phase: .unknown, runID: true),
-            "正在确认结果…"
-        )
-        XCTAssertEqual(
-            text(phase: .reconciling, runID: true),
-            "正在确认结果…"
-        )
-        // 生成相三文案（submitAccepted 之后才可达）
-        XCTAssertEqual(
-            text(phase: .generating(stopping: false),
-                 runID: true, reasoning: true),
-            "正在思考…"
-        )
-        XCTAssertEqual(
-            text(phase: .generating(stopping: false),
-                 runID: true, tools: true),
-            "正在调用工具…"
-        )
-        XCTAssertEqual(
-            text(phase: .generating(stopping: false),
-                 runID: true),
-            "正在生成…"
-        )
-        // 铁则扫全相：非生成相任何输入组合不许产
-        // 「正在生成…」
-        let phases: [RunTurnPhase] = [
-            .submitting, .unknown, .reconciling,
-            .finished, .failed,
-        ]
-        for phase in phases {
-            for runID in [false, true] {
-                let tails: [ChatSendState?] = [
-                    nil, .queued, .sending, .delivered,
-                ]
-                for tail in tails {
-                    XCTAssertNotEqual(
-                        text(phase: phase, runID: runID,
-                             tail: tail),
-                        "正在生成…",
-                        "非生成相 \(phase) 产出了生成文案"
-                    )
-                }
-            }
-        }
-    }
-
-    /// 口径 C 铁则（同步上提 App 级轮）：未知/对
-    /// 账相只许中性文案——全输入组合扫一遍，占位
-    /// 行不许出现「中断」「失败」字样（中断只许在
-    /// 服务端真回 interrupted 终态的落定失败面出
-    /// 现，见 SendFailure 六档）
-    func testPlaceholderUnknownPhasesNeverSayInterruptedOrFailed() {
-        for phase: RunTurnPhase in [.unknown, .reconciling] {
-            for runID in [false, true] {
-                let tails: [ChatSendState?] = [
-                    nil, .queued, .sending, .delivered,
-                ]
-                for tail in tails {
-                    let value = ChatView.placeholderStatusText(
-                        phase: phase, runIDEstablished: runID,
-                        tailSendState: tail, isUploading: false,
-                        uploadFraction: nil,
-                        hasReasoning: false, hasToolCards: false
-                    )
-                    XCTAssertFalse(
-                        value.contains("中断"),
-                        "\(phase) runID=\(runID) 产出了中断文案：\(value)"
-                    )
-                    XCTAssertFalse(
-                        value.contains("失败"),
-                        "\(phase) runID=\(runID) 产出了失败文案：\(value)"
-                    )
-                }
-            }
-        }
-    }
+    // Send/reconcile progress is presented by the outbox row and
+    // avatar activity capsule. The assistant list has no status bubble.
 
     // MARK: - 增补钉（断网规格）：未确认谓词
 
     /// 规格 5.3：isUnconfirmedSend 只认发送状态机
     /// ——队列四态为真、失败/已投递/无状态为假；
-    /// 高度快照同源派生同值。sendStateMark 时钟读
-    /// 口改挂本谓词（呈现面在屏断言受可达面所限列
-    /// 真机门，判据本体在此钉死）
+    /// 高度快照同源派生同值。气泡侧不再挂时钟标记
+    /// （OpenBot 对齐，状态归泡下文字行），呈现面
+    /// 在屏断言受可达面所限列真机门，判据本体在此
+    /// 钉死
     func testIsUnconfirmedSendPredicate() throws {
         let container = try makeContainer()
         let thread = try seedThread(in: container, entries: [

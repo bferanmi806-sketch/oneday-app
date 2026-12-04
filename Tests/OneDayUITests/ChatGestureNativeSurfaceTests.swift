@@ -62,6 +62,78 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
         XCTAssertFalse(stop.exists)
     }
 
+    func testSendingKeepsSingleLineEditorAtKeyboardAnchor() {
+        let app = launchDemoApp()
+        let field = app.textViews["composerField"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        app.typeText("输入框位置测试")
+        let send = app.buttons["发送"].firstMatch
+        XCTAssertTrue(send.isHittable)
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        // The keyboard AX frame can exclude the IME candidate strip. Await two settled samples
+        // above a visible keyboard before exercising Send, independently of keyboard presentation.
+        var previousFrame = CGRect.null
+        let anchored = NSPredicate { _, _ in
+            let frame = field.frame
+            defer { previousFrame = frame }
+            return !keyboard.frame.isEmpty && frame.height > 0 && frame.maxY <= keyboard.frame.minY + 1
+                && frame == previousFrame
+        }
+        let ready = expectation(for: anchored, evaluatedWith: field)
+        wait(for: [ready], timeout: 6)
+        let baseline = field.frame
+        let keyboardBefore = keyboard.frame
+        print("composer send before: field=\(baseline), keyboard=\(keyboardBefore)")
+        send.tap()
+        XCTAssertTrue(app.staticTexts["发消息…"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        print("composer send after: field=\(field.frame), keyboard=\(keyboard.frame)")
+        XCTAssertEqual(keyboard.frame.minY - field.frame.minY, keyboardBefore.minY - baseline.minY, accuracy: 1)
+        if abs(keyboard.frame.minY - keyboardBefore.minY) < 1 {
+            XCTAssertEqual(field.frame.minY, baseline.minY, accuracy: 1)
+        }
+        XCTAssertEqual(field.frame.minX, baseline.minX, accuracy: 1)
+        XCTAssertEqual(field.frame.height, baseline.height, accuracy: 1)
+    }
+
+    func testPhotoAndMultilineSendsKeepKeyboardAndClearComposer() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odComposerPhotoFixture", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let field = app.textViews["composerField"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        let photo = app.buttons["移除附件"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5), app.debugDescription)
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        for draft in ["Photo sample", String(repeating: "Multi line sample ", count: 5)] {
+            app.typeText(draft)
+            let add = app.buttons["添加附件"].firstMatch
+            // The keyboard can enter the AX tree while its frame is still offscreen.
+            var previous = CGRect.null
+            let ready = NSPredicate { _, _ in
+                let frame = keyboard.frame
+                defer { previous = frame }
+                return frame.intersects(app.windows.firstMatch.frame) && frame == previous
+                    && add.frame.maxY <= frame.minY && field.isHittable
+            }
+            wait(for: [expectation(for: ready, evaluatedWith: keyboard)], timeout: 8)
+            let baseline = keyboard.frame.minY - add.frame.maxY
+            print("SEND BEFORE", draft.count, field.frame, add.frame, keyboard.frame)
+            let beforeHeight = field.frame.height
+            app.buttons["发送"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["发消息…"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertFalse(photo.exists)
+            XCTAssertTrue(keyboard.exists)
+            print("SEND AFTER", draft.count, field.frame, add.frame, keyboard.frame)
+            XCTAssertEqual(keyboard.frame.minY - add.frame.maxY, baseline, accuracy: 1)
+            if draft.count > 20 { XCTAssertGreaterThan(beforeHeight, field.frame.height) }
+        }
+    }
+
     /// 长按正文归消息操作菜单（含反应浮排），双击正文归系统选词与编辑菜单。
     func testLongPressOnTextShowsRowMenu() throws {
         let app = launchDemoApp()
@@ -183,7 +255,16 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
                 "TEST-SWIPE attempt=\(start.name)"
                     + " banner=\(found)"
             )
-            if found { return }
+            if found {
+                let field = app.textViews["composerField"].firstMatch
+                field.tap()
+                app.typeText("Quoted sample")
+                app.buttons["发送"].firstMatch.tap()
+                XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(app.staticTexts["发消息…"].firstMatch.exists)
+                XCTAssertTrue(app.keyboards.firstMatch.exists)
+                return
+            }
         }
         XCTFail(
             "两轮慢速右滑均未触发引用横幅；当时按钮树："
@@ -382,7 +463,7 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
     private func launchDemoApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
-            "-odDemoMode", "-chat.list.native", "YES",
+            "-odDemoMode", "-appLanguage", "zh-Hans", "-chat.list.native", "YES",
         ]
         app.launch()
         return app
@@ -1274,7 +1355,7 @@ final class LongPressPresentation440Tests: XCTestCase {
     private func launchDemoApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
-            "-odDemoMode", "-chat.list.native", "YES",
+            "-odDemoMode", "-appLanguage", "zh-Hans", "-chat.list.native", "YES",
         ]
         app.launch()
         return app

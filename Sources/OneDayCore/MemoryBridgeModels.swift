@@ -558,14 +558,12 @@ public enum MemoryEntryPresentation {
     public static func fieldParts(of text: String) -> (label: String?, value: String) {
         let cleaned = cleanedPlainText(text)
         guard !cleaned.isEmpty else { return (nil, "（无标题）") }
-        let separators: [Character] = [":", "："]
-        for sep in separators {
-            guard let idx = cleaned.firstIndex(of: sep) else { continue }
+        if let idx = cleaned.firstIndex(where: { $0 == ":" || $0 == "：" }) {
             let label = cleaned[..<idx]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let value = cleaned[cleaned.index(after: idx)...]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard (1...24).contains(label.count), !value.isEmpty else { continue }
+            guard (1...24).contains(label.count), !value.isEmpty, label.last?.isNumber != true else { return (nil, cleaned) }
             return (label, value)
         }
         return (nil, cleaned)

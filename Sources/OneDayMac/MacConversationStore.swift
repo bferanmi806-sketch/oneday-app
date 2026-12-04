@@ -429,8 +429,13 @@ final class MacConversationStore {
                 config: config, apiKey: key, runID: runID,
                 lastSeq: -1
             )
+            var lastSequence = -1
             for await envelope in stream {
                 if Task.isCancelled { return }
+                if let sequence = envelope.seq {
+                    guard sequence > lastSequence else { continue }
+                    lastSequence = sequence
+                }
                 switch envelope.event {
                 case .contentDelta(let delta), .interim(let delta):
                     self.streamingText += delta

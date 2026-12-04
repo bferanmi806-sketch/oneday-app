@@ -41,6 +41,14 @@ struct StreamingLiveStoreView: View {
             ),
             publishGeneration: store.generation
         )
+        #if DEBUG
+        .onChange(of: store.generation, initial: true) { _, generation in
+            if generation > 0, generation <= 8,
+               ProcessInfo.processInfo.arguments.contains("-odLiveReplyProbe") {
+                ChatDiagTrace.record("live-reply-view batch=\(generation) chars=\(store.text.count)")
+            }
+        }
+        #endif
     }
 }
 
@@ -99,9 +107,6 @@ struct StreamingLiveText: View {
         .onChange(of: publishGeneration) { _, _ in
             syncTailFade(tail)
         }
-        .onChange(of: text) { _, _ in
-            syncTailFade(tail)
-        }
         .onDisappear {
             fadeTask?.cancel()
             fadeTask = nil
@@ -111,14 +116,11 @@ struct StreamingLiveText: View {
     @ViewBuilder
     private func tailView(for tail: String) -> some View {
         if usesTipFade(tail) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(stablePrefix)
-                    .foregroundStyle(Palette.bodyInk)
-                Text(fadingWord)
-                    .foregroundStyle(Palette.bodyInk.opacity(fadeOpacity))
-            }
+            let prefix = Text(verbatim: prevTail.isEmpty ? tail : stablePrefix).foregroundStyle(Palette.bodyInk)
+            let tip = Text(verbatim: fadingWord).foregroundStyle(Palette.bodyInk.opacity(fadeOpacity))
+            Text("\(prefix)\(tip)")
             .font(.body)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
         } else {
             MarkdownText(tail)
         }
@@ -136,6 +138,7 @@ struct StreamingLiveText: View {
     /// 只是装饰——推进速率由 Core 匀速队列单点
     /// 裁定，本视图不再持有任何 pacing 状态机
     private func syncTailFade(_ tail: String) {
+        fadeTask?.cancel()
         let previous = prevTail
         prevTail = tail
         guard usesTipFade(tail),
@@ -182,27 +185,21 @@ struct StreamingLiveText: View {
 
     // MARK: - 行高／块几何（流式分类口径）
 
-    /// 估算宽口径注（2026-12-02 流式限宽包，用
-    /// 户亲令流式同限宽）：整段在飞文本单判分类
-    /// （LayoutProductPlan.hasWideSegments，与
-    /// 落定 bubble()／流式呈现 liveStreaming-
-    /// Content 同一函数同一文本口径）——宽类全
-    /// 宽、限宽类走气泡封顶 80% 后的内文宽；闭
-    /// 合块与尾块的段片量测一律以此 wide 钉死
-    /// （composer.markdownHeight(_:wide:)），不
-    /// 许按段片自身分类（纯正文段片混在宽类消
-    /// 息里仍按全宽渲染、反之亦然）。呈现与估
-    /// 算同读已发布快照、同拍翻转，落定换装后
-    /// 行高由落定 markdownHeight 接管、同判同
-    /// 宽不跳变。前身恒全宽口径（markdown-
-    /// HeightFullWidth）同包删除
+    /// 估算宽口径注（2026-12-04 气泡限宽统一，
+    /// 用户亲点）：取消「宽类」二分——整段在飞
+    /// 文本与落定同走气泡封顶
+    /// （bubbleMaxWidthFraction）后的内文宽，段
+    /// 片量测一律以 wide＝false 钉死
+    /// （composer.markdownHeight(_:wide:)）。呈现
+    /// 与估算同读已发布快照、同拍翻转，落定换装
+    /// 后行高由落定 markdownHeight 接管、同宽不
+    /// 跳变。前身恒全宽口径（markdownHeightFull-
+    /// Width）已于 2026-12-02 删除，勿复活
     static func estimatedHeight(
         for text: String,
         composer: ChatNativeRowHeightComposer
     ) -> CGFloat {
-        let wide = LayoutProductPlan.hasWideSegments(
-            forAssistantText: text
-        )
+        let wide = false
         let blocks = StreamingBlockSegmenter.blocks(for: text)
         let parts = closedParts(of: blocks)
         let tail = StreamingBlockSegmenter.tailSource(of: blocks)
@@ -257,5 +254,23 @@ struct StreamingLiveText: View {
         return here.isProseMergeable && next.isProseMergeable
             ? OneDayMetrics.paragraphSpacing
             : OneDayMetrics.spacingSM
+    }
+}
+
+
+/// 气泡先取内容自然宽度，再按行宽上限折行。背景与长按区域共用最终尺寸。
+struct AssistantProseLayout: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let width = min(maxWidth, proposal.width ?? maxWidth, ceil(content.sizeThatFits(.unspecified).width))
+        let fitted = content.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: width, height: fitted.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }

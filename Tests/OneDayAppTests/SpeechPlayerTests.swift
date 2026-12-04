@@ -12,6 +12,45 @@ import OneDayCore
 @MainActor
 final class SpeechPlayerTests: XCTestCase {
 
+    /// 显式开启的真机联调：发送固定短句，验证 PCM 或服务端明确要求系统语音回退。
+    /// 本用例不申请麦克风，不播放声音，也不读取用户对话。
+    func testConnectedVoiceTransport() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OD_AUDIO_PROBE"] == "1")
+        let state = AppState()
+        let cfg = try XCTUnwrap(state.config)
+        let ticket = try await state.performAdmin { client, config in try await client.issueSpeakStreamTicket(config: config) }
+        var components = try XCTUnwrap(URLComponents(url: cfg.endpoint("/api/audio/speak-stream"), resolvingAgainstBaseURL: false))
+        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        components.queryItems = [URLQueryItem(name: "ticket", value: ticket)]
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.timeoutIntervalForRequest = 15
+        sessionConfig.timeoutIntervalForResource = 25
+        let session = URLSession(configuration: sessionConfig)
+        defer { session.invalidateAndCancel() }
+        let socket = session.webSocketTask(with: try XCTUnwrap(components.url))
+        socket.resume()
+        defer { socket.cancel(with: .normalClosure, reason: nil) }
+        try await socket.send(.string(#"{"text":"语音测试。","done":true}"#))
+        var count = 0
+        while true {
+            switch try await socket.receive() {
+            case .data(let pcm): count += pcm.count
+            case .string(let frame):
+                let message = try JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any]
+                if message?["type"] as? String == "fallback" {
+                    print("VOICE_TRANSPORT requested local speech")
+                    return
+                }
+                if message?["type"] as? String == "end" {
+                    XCTAssertGreaterThan(count, 0)
+                    print("VOICE_TRANSPORT pcm bytes", count)
+                    return
+                }
+            @unknown default: XCTFail("未知音频帧"); return
+            }
+        }
+    }
+
     final class FakeEngine {
         @MainActor var onNaturalFinish: (@MainActor () -> Void)?
         @MainActor var onPlaybackFailure: (@MainActor (String) -> Void)?

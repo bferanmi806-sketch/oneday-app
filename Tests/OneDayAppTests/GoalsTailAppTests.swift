@@ -69,7 +69,7 @@ final class GoalsTailAppTests: XCTestCase {
         let store = GoalsStore()
         store.installUngroupedTasks([row("t1", createdAt: 30)])
         await store.assignUngroupedTask(
-            appState: AppState(), taskID: "t1", toGoalID: "g1"
+            appState: AppState(demoMode: .connectPage), taskID: "t1", toGoalID: "g1"
         )
         XCTAssertEqual(store.ungroupedTasks.map(\.taskId), ["t1"])
         XCTAssertNotNil(store.ungroupedNote)

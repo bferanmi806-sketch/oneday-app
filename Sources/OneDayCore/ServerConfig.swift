@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// 用户在连接页填入的服务器地址归一化与端点拼装。
@@ -35,6 +36,24 @@ public struct ServerConfig: Equatable, Sendable {
         components.path = path
         guard let normalized = components.string else { return nil }
         baseString = normalized
+    }
+
+    /// 只折叠协议、主机和默认端口。工作区路径和账号保持大小写。
+    public var canonicalAddress: String {
+        guard var address = URLComponents(string: baseString) else { return baseString }
+        address.scheme = address.scheme?.lowercased()
+        address.host = address.host?.lowercased()
+        if (address.scheme == "https" && address.port == 443) || (address.scheme == "http" && address.port == 80) {
+            address.port = nil
+        }
+        return address.string ?? baseString
+    }
+
+    public func localAccountID(gatewayKey: String) -> String {
+        let name = username?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let principal = name.isEmpty ? "key\u{0}\(gatewayKey.trimmingCharacters(in: .whitespacesAndNewlines))" : "user\u{0}\(name)"
+        let digest = SHA256.hash(data: Data("\(canonicalAddress)\u{0}\(principal)".utf8))
+        return "account_" + digest.map { String(format: "%02x", $0) }.joined()
     }
 
     public var baseURL: URL {

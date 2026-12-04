@@ -99,20 +99,6 @@ final class DictationController {
             warmIfNeeded()
         }
     }
-    /// 通话面入口别名（合并接缝修复：v23 通话面按
-    /// toggle(currentDraft:) 调用；本体开关口径就是
-    /// handleMicTap——闲置起录、录音中收尾落稿）
-    func toggle(currentDraft: String) {
-        handleMicTap(baseDraft: currentDraft)
-    }
-
-    /// 是否正在录音（通话面等消费方按此判麦克风实况；
-    /// 合并接缝修复：v23 通话面引用此名，控制器只有
-    /// phase——按 .recording 态派生，与 isActive 分工）
-    var isRecording: Bool {
-        phase == .recording
-    }
-
     /// 录音面是否应占住发送舱（准备中/录音中/收尾）
     var isActive: Bool {
         phase == .preparing || phase == .recording
@@ -121,11 +107,6 @@ final class DictationController {
 
     // MARK: - 回调（ChatView 在 onAppear 挂）
 
-    /// 是否在录音过程中实时回调 onTextChange：
-    /// 聊天输入框录音条保持 false（停录一次性落稿），
-    /// 实时语音电话设为 true 以驱动实时字幕与静音自动发送。
-    @ObservationIgnored
-    var emitLiveResults: Bool = false
     /// 文本落点：（text, volatileTailLength）
     @ObservationIgnored
     var onTextChange: ((String, Int) -> Void)?
@@ -713,15 +694,9 @@ final class DictationController {
         // 即死（.ips 实锤，与①②③的关口全无关）
         let audioSession = AVAudioSession.sharedInstance()
         do {
-            if VoiceCallAudioSessionManager.shared.isVoiceCallActive {
-                // 大厂通话单会话铁律：直接复用 VoiceCallAudioSessionManager 已激活的
-                // .playAndRecord + .voiceChat 硬件 AEC 会话，避免重复 setCategory 抢占路由
-                VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
-            } else {
-                try audioSession.setCategory(
-                    .playAndRecord, mode: .spokenAudio)
-                try audioSession.setActive(true)
-            }
+            try audioSession.setCategory(
+                .playAndRecord, mode: .spokenAudio)
+            try audioSession.setActive(true)
         } catch {
             return .unavailable
         }
@@ -835,7 +810,6 @@ final class DictationController {
 
     /// 第 3 级兜底引擎：SFSpeechRecognizer + SFSpeechAudioBufferRecognitionRequest。
     /// 当 iOS 26 SpeechAnalyzer / DictationTranscriber 不可用（例如 iOS 模拟器、或未下载端上语言资产）时接管，
-    /// 完整保留实时转写、光球电平驱动与通话静音自动发送能力。
     private func startLegacySpeechRecognizer(
         generation gen: Int
     ) async -> EngineAttempt {
@@ -860,26 +834,22 @@ final class DictationController {
         if candidate == nil || candidate?.isAvailable == false {
             candidate = SFSpeechRecognizer()
         }
-        guard let recognizer = candidate, recognizer.isAvailable else {
+        guard let recognizer = candidate, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             markStage("legacyRecognizerUnavailable")
             return .unavailable
         }
 
         let audioSession = AVAudioSession.sharedInstance()
-        if VoiceCallAudioSessionManager.shared.isVoiceCallActive {
-            VoiceCallAudioSessionManager.shared.ensurePlaybackRoute()
-        } else {
-            do {
-                try audioSession.setCategory(
-                    .playAndRecord,
-                    mode: .spokenAudio,
-                    options: [.defaultToSpeaker, .allowBluetoothHFP]
-                )
-                try audioSession.setActive(true)
-            } catch {
-                try? audioSession.setCategory(.playAndRecord, mode: .default)
-                try? audioSession.setActive(true)
-            }
+        do {
+            try audioSession.setCategory(
+                .playAndRecord,
+                mode: .spokenAudio,
+                options: [.defaultToSpeaker, .allowBluetoothHFP]
+            )
+            try audioSession.setActive(true)
+        } catch {
+            try? audioSession.setCategory(.playAndRecord, mode: .default)
+            try? audioSession.setActive(true)
         }
 
         let engine = AVAudioEngine()
@@ -894,7 +864,7 @@ final class DictationController {
         if !DictationAudioFormatPolicy.isUsable(
             sampleRate: tapFormat.sampleRate,
             channelCount: Int(tapFormat.channelCount)) {
-            // 若通话 .voiceChat 在模拟器下导致输入流 0Hz，回落至最简 .playAndRecord 重试一次
+            // 若输入音频格式仍不可用，回落至最简 .playAndRecord 重试一次
             try? audioSession.setCategory(
                 .playAndRecord, mode: .default, options: [.defaultToSpeaker]
             )
@@ -908,14 +878,12 @@ final class DictationController {
             Self.log.error(
                 "stage=legacyFormatInvalid rate=\(tapFormat.sampleRate) channels=\(tapFormat.channelCount)")
             markStage("legacyFormatInvalid")
-            if !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
-                try? audioSession.setActive(
-                    false, options: .notifyOthersOnDeactivation)
-            }
+            try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
             return .unavailable
         }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = true
         request.taskHint = .dictation
 
@@ -978,9 +946,6 @@ final class DictationController {
         session.applyResult(text: text, isFinal: isFinal)
         displayText = session.displayText
         volatileLength = session.volatileLength
-        if emitLiveResults {
-            onTextChange?(displayText, volatileLength)
-        }
     }
 
     /// 引擎侧故障统一入口（0.36.8，诊断 §6）：处置由
@@ -1146,7 +1111,7 @@ final class DictationController {
         legacyRequest = nil
         legacyRecognizer = nil
         audioEngine = nil
-        if deactivateSession && !VoiceCallAudioSessionManager.shared.isVoiceCallActive {
+        if deactivateSession {
             try? AVAudioSession.sharedInstance().setActive(
                 false, options: .notifyOthersOnDeactivation)
         }

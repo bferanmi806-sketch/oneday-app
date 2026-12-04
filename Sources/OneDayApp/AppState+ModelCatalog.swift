@@ -94,8 +94,8 @@ extension AppState {
             try await client.rawConfig(config: config)
         }
         if rawResult != nil { answered = true }
-        if let raw = rawResult, let current = raw["model"]?.stringValue {
-            defaultModel = current
+        if let raw = rawResult {
+            if let current = raw["model"]?.stringValue { defaultModel = current }
             // §119 未配模型判定输入：具名服务商的模型
             // 总数（读到配置才有值；未知时判定不报）
             registryEntries = ProviderRegistry

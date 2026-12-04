@@ -546,6 +546,16 @@ struct DemoHermesClient: HermesClientProtocol {
 
     func sessionMessages(config: ServerConfig, id: String) async throws -> [SessionMessage] {
         let now = Date().timeIntervalSince1970
+        if id == "sess-live" {
+            return [
+                SessionMessage(id: 1, role: "user", content: "检查服务器状态", timestamp: now - 1500),
+                SessionMessage(id: 2, role: "assistant", content: "", timestamp: now - 1490,
+                               toolCalls: [.init(id: "demo-health", name: "box_status", arguments: "{}")]),
+                SessionMessage(id: 3, role: "tool", content: "ok", timestamp: now - 1488,
+                               toolCallID: "demo-health", toolName: "box_status"),
+                SessionMessage(id: 4, role: "assistant", content: "健康检查已完成。", timestamp: now - 1440)
+            ]
+        }
         return decode(SessionMessagesResponse.self, """
         {"session_id": "\(id)", "profile": "default", "messages": [
             {"id": 1, "role": "user", "content": "帮我看看服务器现在的状态。",
@@ -642,7 +652,7 @@ struct DemoHermesClient: HermesClientProtocol {
 
     func profiles(config: ServerConfig) async throws -> [ProfileItem] { throw HermesError.demoLimitReached }
 
-    func activeProfileName(config: ServerConfig) async throws -> String? { throw HermesError.demoLimitReached }
+    func activeProfileName(config: ServerConfig) async throws -> String? { "default" }
 
     func activeProfile(config: ServerConfig) async throws -> ActiveProfileResponse { throw HermesError.demoLimitReached }
 
@@ -673,7 +683,9 @@ struct DemoHermesClient: HermesClientProtocol {
     /// （不放真实 soul 文本，数据设计 §2.4）
     func profileSoul(
         config: ServerConfig, name: String
-    ) async throws -> ProfileSoulDocument { throw HermesError.demoLimitReached }
+    ) async throws -> ProfileSoulDocument {
+        ProfileSoulDocument(profileName: name, content: "# 天天\n\n## 人设\n\n你的个人 AI 助手。\n\n## 风格\n\n简明、可靠，有据可查。", updatedAt: nil, rawMetadata: [:])
+    }
 
     func updateProfileSoul(
         config: ServerConfig, name: String, content: String
@@ -810,7 +822,13 @@ struct DemoHermesClient: HermesClientProtocol {
     func claimEnrollment(config: ServerConfig, code: String) async throws -> EnrollmentClaim { throw HermesError.demoLimitReached }
     func registerPushToken(config: ServerConfig, apiKey: String, body: PushTokenRegistrationBody) async throws -> PushTokenRegisteredResponse { throw HermesError.demoLimitReached }
     func listGrants(config: ServerConfig, apiKey: String) async throws -> GrantsListResponse { throw HermesError.demoLimitReached }
-    func listApprovals(config: ServerConfig, apiKey: String) async throws -> ApprovalsListResponse { throw HermesError.demoLimitReached }
+    func listApprovals(config: ServerConfig, apiKey: String) async throws -> ApprovalsListResponse {
+        ApprovalsListResponse(approvals: [
+            ExecApprovalRecord(requestID: "demo-review", answerable: false, description: "演示文件审核"),
+            ExecApprovalRecord(requestID: "demo-history", answerable: false, description: "演示审批记录",
+                               status: "denied", choice: "deny")
+        ])
+    }
     func resolveApproval(
         config: ServerConfig, apiKey: String,
         requestID: String, choice: String, reason: String?
@@ -1011,6 +1029,9 @@ struct DemoHermesClient: HermesClientProtocol {
     func makeDirectory(config: ServerConfig, path: String) async throws { throw HermesError.demoLimitReached }
 
     func fileData(config: ServerConfig, path: String) async throws -> Data {
+        if path == "IDENTITY.md" {
+            return Data("# 身份档案\n\n- **名字**：天天\n- **角色**：个人 AI 助手\n- **风格**：简明、可靠，有据可查。\n- **Emoji**：🐕".utf8)
+        }
         if path.hasSuffix(".png") {
             return Self.placeholderPNG(label: (path as NSString).lastPathComponent)
         }
@@ -1155,10 +1176,20 @@ extension DemoHermesClient {
         )
     }
 
+    func kanbanCreatePersonalTask(config: ServerConfig, board: String, title: String, body: String,
+                                  idempotencyKey: String) async throws -> KanbanTask {
+        throw HermesError.demoLimitReached
+    }
+
     func kanbanDispatch(
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         KanbanDispatchReceipt(spawnedCount: 1)
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.demoLimitReached
     }
 
     func kanbanPatchTaskStatus(

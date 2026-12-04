@@ -1,6 +1,7 @@
 import OneDayCore
 import OneDayDesign
 import SwiftUI
+import SwiftData
 
 /// 工作行详情 sheet 档位（对位 Muse Activity：默认半屏、可上拖大档）
 enum HubLedgerDetailSheet {
@@ -41,6 +42,18 @@ enum HubLedgerDetailSheet {
 /// 标题 20 semibold＋副题人话摘要，右列只留一行
 /// HH:MM（「最后确认」撤出列表归详情面）。
 struct HubLedgerSection: View {
+    @Query(filter: #Predicate<ChatEntry> { $0.sendStateRaw == "queued" || $0.sendStateRaw == "uploading" })
+    private var queuedEntries: [ChatEntry]
+    @Query(filter: #Predicate<ChatEntry> { $0.sendStateRaw == "linking" || $0.sendStateRaw == "sending" })
+    private var sendingEntries: [ChatEntry]
+
+    private var localRequests: [ChatEntry] {
+        var seen = Set(appState.runLedger.entries.map(\.userEntryID))
+        return (queuedEntries + sendingEntries)
+            .filter { $0.role == "user" && seen.insert($0.id.uuidString).inserted }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
     /// 枢纽共享审批 store（规则区与台账详情的审批
     /// 补齐用，与聊天就地卡同源同数据）
     let hubStore: AgentHubStore
@@ -49,6 +62,7 @@ struct HubLedgerSection: View {
     var onOpenSession: (String) -> Void
 
     @Environment(AppState.self) private var appState
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// §259 三店合一：台账/任务/监测三店由 AppState
     /// 持有单例，本段只消费——条目只从共享 Ledger-
@@ -98,35 +112,39 @@ struct HubLedgerSection: View {
 
     var body: some View {
         Group {
-            switch store.loadState {
-            case .loading:
-                ListSkeletonPlaceholder(rows: 5, showsAvatar: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, OneDayMetrics.hubGutter)
-            case .unavailable(let message):
-                ContentUnavailableView {
-                    Label("台账还没上线", systemImage: "list.bullet")
-                } description: {
-                    Text(message ?? "台账功能还没开通。开通后，这里会自动开始记录每件工作的进度。")
-                } actions: {
-                    Button("重新检查") {
-                        Task { await store.load(appState: appState) }
-                    }
-                    .buttonStyle(.bordered)
-                }
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("台账没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("重试") {
-                        Task { await store.load(appState: appState) }
-                    }
-                    .buttonStyle(.bordered)
-                }
-            case .ready:
+            if !store.pendingTurns.isEmpty || !localRequests.isEmpty {
                 readyContent
+            } else {
+                switch store.loadState {
+                case .loading:
+                    ListSkeletonPlaceholder(rows: 5, showsAvatar: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, OneDayMetrics.hubGutter)
+                case .unavailable(let message):
+                    ContentUnavailableView {
+                        Label("台账还没上线", systemImage: "list.bullet")
+                    } description: {
+                        Text(message ?? "台账功能还没开通。开通后，这里会自动开始记录每件工作的进度。")
+                    } actions: {
+                        Button("重新检查") {
+                            Task { await store.load(appState: appState) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                case .failed(let message):
+                    ContentUnavailableView {
+                        Label("台账没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("重试") {
+                            Task { await store.load(appState: appState) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                case .ready:
+                    readyContent
+                }
             }
         }
         .sheet(item: $selectedDetailItem) { item in
@@ -151,7 +169,7 @@ struct HubLedgerSection: View {
             // §434：预定任务折叠节同轮备数（原定时段
             // .task 的两拉迁入，与 HubCronSection 原
             // 口径一致）
-            await cronStore.loadIfNeeded()
+            await cronStore.refresh()
             await cronStore.loadLastRunsIfNeeded()
             consumeFocusFields()
             await store.runVisibleLoop(appState: appState)
@@ -241,6 +259,28 @@ struct HubLedgerSection: View {
         let snapshot = ledgerSnapshot
         return ScrollViewReader { proxy in
             List {
+                if !store.pendingTurns.isEmpty || !localRequests.isEmpty {
+                    Section("当前请求") {
+                        ForEach(localRequests) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ServerSession.contentSummaryTitle(entry.content) ?? L10n.string("当前请求"))
+                                    .font(.rowTitleL).lineLimit(1)
+                                Text(entry.sendState == .uploading ? "上传中" : "等待发送")
+                                    .font(.rowSubtitle).foregroundStyle(Palette.inkSecondary)
+                            }
+                            .listRowInsets(rowInsets)
+                        }
+                        ForEach(store.pendingTurns, id: \.userEntryID) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ServerSession.contentSummaryTitle(entry.userText ?? "") ?? L10n.string("当前请求"))
+                                    .font(.rowTitleL).lineLimit(1)
+                                Text(entry.runID == nil ? "正在确认提交" : "已受理，等待执行进度")
+                                    .font(.rowSubtitle).foregroundStyle(Palette.inkSecondary)
+                            }
+                            .listRowInsets(rowInsets)
+                        }
+                    }
+                }
                 // §502 改版：预定任务为一级分类，与按天
                 // 分组同级——计数行即分类标题，不再叠一
                 // 层静态 header；空/加载态保留原行
@@ -250,12 +290,20 @@ struct HubLedgerSection: View {
                             ForEach(cronStore.hubGroups, id: \.kind) { group in
                                 ForEach(group.items) { item in
                                     NavigationLink {
-                                        CronJobsView()
+                                        CronJobDetailView(job: item.job) { Task { await cronStore.refresh() } }
                                     } label: {
                                         CronOverviewRow(item: item)
                                     }
                                     .listRowInsets(rowInsets)
                                 }
+                            }
+                            NavigationLink {
+                                List(cronStore.hubGroups.flatMap(\.items)) { item in
+                                    NavigationLink { CronJobDetailView(job: item.job) { Task { await cronStore.refresh() } } }
+                                        label: { CronOverviewRow(item: item) }
+                                }.navigationTitle("预定任务")
+                            } label: {
+                                Text("查看所有预定任务").frame(maxWidth: .infinity)
                             }
                         } label: {
                             sectionTitle("\(cronTotalCount) 项预定任务")
@@ -279,14 +327,14 @@ struct HubLedgerSection: View {
                 // 任务同级——每组自成 Section，不再包在
                 // 「活动记录」一节之下；今天默认展开、
                 // 其余默认折叠（初始化见 initializeCollapsedDays）
-                if snapshot.daySections.isEmpty {
+                if snapshot.daySections.isEmpty && store.pendingTurns.isEmpty && localRequests.isEmpty {
                     // 空态只许在「已就绪且确实为空」时宣称
                     // 无活动；加载中/失败/未上线各归其态，
                     // 不许把没读出来冒充没有（2026-11-28
                     // 真机报：退出重进整页变空）
                     switch store.loadState {
                     case .ready:
-                        Text("暂无近期活动。对话里每说一句，这里会出现一条活动。")
+                        Text("暂无近期活动。使用工具、请求确认或交付文件时，会在这里留下记录。")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                             .listRowSeparator(.hidden)
@@ -323,6 +371,7 @@ struct HubLedgerSection: View {
                                     ledgerRow(sessionGroup)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("hub.activity.row")
                                 .id(sessionGroup.representative.id)
                                 .listRowInsets(rowInsets)
                                 .listRowBackground(
@@ -350,6 +399,7 @@ struct HubLedgerSection: View {
                     ? 0.55 : 1
             )
             .refreshable {
+                await cronStore.refresh()
                 await store.load(appState: appState)
                 await hubStore.loadApproval(force: true)
             }
@@ -382,7 +432,15 @@ struct HubLedgerSection: View {
         for item: LedgerItem,
         chrome: LedgerDetailChrome = .pushed
     ) -> some View {
-        if item.link?.kind == "monitor",
+        if let step = store.eventStep(for: item) {
+            ActivityStepDetailView(record: step)
+        } else if item.origin == "activity_files" {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(item.title).font(.headline)
+                if let names = item.summary { Text(names) }
+            }.padding().frame(maxWidth: .infinity, alignment: .leading)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { selectedDetailItem = nil } } }
+        } else if item.link?.kind == "monitor",
            let monitorID = item.link?.targetId {
             MonitorDetailView(
                 store: monitorsStore, monitorID: monitorID
@@ -602,14 +660,26 @@ struct HubLedgerSection: View {
 
     @ViewBuilder
     private func diskContent(_ item: LedgerItem) -> some View {
-        if item.kind == .monitor {
+        if item.origin.hasPrefix("activity_") {
+            Image(systemName: item.origin == "activity_search" ? "magnifyingglass" :
+                    (item.origin == "activity_files" ? "doc.on.doc" : "person.2"))
+                .modifier(ActivityIconMotion(running: item.status == .running))
+                .foregroundStyle(Palette.inkSecondary)
+        } else if item.kind == .monitor {
             Image(systemName: "eye.fill")
+                .modifier(ActivityIconMotion(running: item.status == .running))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Palette.ink.opacity(0.78))
         } else {
             switch item.status {
             case .running:
-                runningGlyph(item)
+                if let step = store.receipts[item.id]?.currentStep {
+                    Image(systemName: ToolCardClassifier.category(forToolName: step.toolName).symbol)
+                        .modifier(ActivityIconMotion(running: true))
+                        .foregroundStyle(Palette.primary)
+                } else {
+                    runningGlyph(item)
+                }
             case .completed:
                 // Muse / 审核段同款：完成＝绿勾；进行中仍走 runningGlyph
                 Image(systemName: "checkmark.circle.fill")
@@ -657,7 +727,7 @@ struct HubLedgerSection: View {
             Image(systemName: glyph(item.kind))
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Palette.primary.opacity(0.55))
-            RunningArcSpinnerView(reduceMotion: reduceMotion)
+            RunningArcSpinnerView(reduceMotion: reduceMotion || scenePhase != .active)
         }
     }
 

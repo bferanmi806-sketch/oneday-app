@@ -76,7 +76,7 @@ final class FetchFailureConvergencePinTests: XCTestCase {
         let code = codeLines(try source(
             "Sources/OneDayApp/FileThumbnailStore.swift"))
         XCTAssertTrue(code.contains(
-            "let key = \"filedata:\\(path)\""),
+            "let key = \"\\(ServerStorageScope.shared.activeHash):filedata:\\(path)\""),
             "文件工厂失败账键未按路径分账")
         XCTAssertTrue(code.contains("ledger.shouldFetch("),
             "文件工厂出门前未问账")

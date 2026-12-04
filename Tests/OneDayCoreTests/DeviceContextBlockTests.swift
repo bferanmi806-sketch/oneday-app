@@ -119,6 +119,7 @@ final class DeviceContextBlockTests: XCTestCase {
                  createdAt: Date(timeIntervalSince1970: 999))
             ]
         )
-        XCTAssertEqual(missing.map(\.content), ["在哪"])
+        XCTAssertEqual(missing.map(\.content), [stored])
+        XCTAssertEqual(missing.first?.timestamp, 1_060)
     }
 }

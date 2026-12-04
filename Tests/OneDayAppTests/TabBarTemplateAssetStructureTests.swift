@@ -37,7 +37,7 @@ final class TabBarTemplateAssetStructureTests: XCTestCase {
         )
         let end = try XCTUnwrap(
             src.range(
-                of: ".accessibilityLabel(pair.title)",
+                of: ".accessibilityLabel(L10n.string(pair.title))",
                 range: start.lowerBound..<src.endIndex
             ),
             "找不到 tabLabel 的 accessibilityLabel 收尾"

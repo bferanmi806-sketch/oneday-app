@@ -240,3 +240,24 @@ final class GoalCategoryTests: XCTestCase {
         XCTAssertEqual(monitor.goalId, "g_1")
     }
 }
+
+extension GoalCategoryTests {
+    func testSleepAndClearLifeDomainsReceiveConservativeSuggestions() {
+        XCTAssertEqual(GoalCategorySuggestion.infer(from: "早点睡觉，建立固定作息"), .health)
+        XCTAssertEqual(GoalCategorySuggestion.infer(from: "给父母打电话"), .relationships)
+        XCTAssertEqual(GoalCategorySuggestion.infer(from: "完成报价预算"), .finance)
+        XCTAssertNil(GoalCategorySuggestion.infer(from: "买牛奶"))
+        XCTAssertNil(GoalCategorySuggestion.infer(from: "整理客户预算计划"), "跨多个领域时不替用户猜分类")
+    }
+}
+
+extension GoalCategoryTests {
+    func testOrganizerParentProjectsAChildOutOfRootList() {
+        let parent = BridgeGoal(id: "p", title: "产品", note: "", createdAt: 1, updatedAt: 1)
+        let child = BridgeGoal(id: "c", title: "整理用户反馈", note: "", createdAt: 2, updatedAt: 2)
+        let projected = child.withOrganization(parentId: "p", category: .career)
+        XCTAssertEqual(GoalBoard.grouped([parent, projected]).active.map(\.id), ["p"])
+        XCTAssertEqual(GoalBoard.children(of: "p", in: [parent, projected]).map(\.id), ["c"])
+        XCTAssertEqual(projected.category, .career)
+    }
+}

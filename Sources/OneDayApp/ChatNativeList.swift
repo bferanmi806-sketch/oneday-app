@@ -317,6 +317,7 @@ struct ChatRowActionItem: Identifiable {
 /// 下文菜单，项集语义见 actionItems
 struct ChatRowActionSheetData {
     let plainText: String
+    var isOutbox = false
     /// 反应排在否（台账 187 门控谓词 ChatEntry.
     /// canReact 的呈现时刻求值）：未钉桩/未落定行
     /// 整排不出，不给假动作
@@ -371,7 +372,7 @@ struct ChatRowActionSheetData {
         // 选择/分享对内容本体仍成立、照旧；撤回居
         // 末、危险色。落定条目（onResend 为 nil）走
         // 下方旧项集，逐项不变
-        let isOutbox = onResend != nil
+        let isOutbox = isOutbox || onResend != nil
         var items: [ChatRowActionItem] = []
         if let onResend {
             items.append(
@@ -509,6 +510,52 @@ struct ChatRowSpeakItem {
 /// 覆盖 ~85–90% 标准纯文本用户消息与单段散文助手回复，
 /// 复用 SelectableUITextView (TextKit 2) + 原生 UIView 气泡直出，
 /// 彻底跳过 UIHostingController<AnyView> + .id(row.key) 复用拆建税。
+struct ChatBubbleJoins: Equatable {
+    var above = false
+    var below = false
+
+    func radii(user: Bool, outer: CGFloat) -> RectangleCornerRadii {
+        let top = above ? min(6, outer) : outer
+        let bottom = below ? min(6, outer) : outer
+        return RectangleCornerRadii(topLeading: user ? outer : top,
+                                    bottomLeading: user ? outer : bottom,
+                                    bottomTrailing: user ? bottom : outer,
+                                    topTrailing: user ? top : outer)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var chatBubbleJoins = ChatBubbleJoins()
+}
+
+/// SwiftUI 气泡与附件把实际排版边界提供给集合视图的原生长按预览。
+final class ChatPreviewBoundsView: UIView {
+    var radii = RectangleCornerRadii()
+}
+
+struct ChatPreviewBounds: UIViewRepresentable {
+    var radii: RectangleCornerRadii
+    func makeUIView(context: Context) -> ChatPreviewBoundsView {
+        let view = ChatPreviewBoundsView()
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: ChatPreviewBoundsView, context: Context) { view.radii = radii }
+}
+
+struct ChatBubbleBackground: View {
+    @Environment(\.chatBubbleJoins) private var joins
+    let user: Bool
+
+    var body: some View {
+        let radius = user ? OneDayMetrics.bubbleCorner : OneDayMetrics.assistantBubbleCorner
+        UnevenRoundedRectangle(cornerRadii: joins.radii(user: user, outer: radius))
+            .fill(user ? Palette.userBubbleFill : Palette.bubbleFill)
+    }
+}
+
 struct ChatNativeProsePayload {
     let isUser: Bool
     let attributedText: NSAttributedString
@@ -517,10 +564,10 @@ struct ChatNativeProsePayload {
     let linkColor: UIColor
     let dividerTextColor: UIColor
     let dividerFont: UIFont
+    var joins = ChatBubbleJoins()
     let bubbleCornerRadius: CGFloat
     let bubblePaddingH: CGFloat
     let bubblePaddingV: CGFloat
-    let bubbleSideInset: CGFloat
     let bubbleSpacingBelowDivider: CGFloat
     let bubbleOpacity: CGFloat
     let highlightBackgroundColor: UIColor?
@@ -528,6 +575,24 @@ struct ChatNativeProsePayload {
     let onSelectionChange: ((Bool) -> Void)?
     let onOpenURL: ((URL) -> Void)?
     let onSwipeReply: (() -> Void)?
+}
+
+/// 相同修订的行共享一次排版结果。集合视图请求 cell 时才解析 Markdown 和属性文字。
+private final class DeferredProsePayload {
+    private var build: (() -> ChatNativeProsePayload?)?
+    private var value: ChatNativeProsePayload?
+
+    init(_ build: @escaping () -> ChatNativeProsePayload?) {
+        self.build = build
+    }
+
+    func resolve() -> ChatNativeProsePayload? {
+        if let build {
+            value = build()
+            self.build = nil
+        }
+        return value
+    }
 }
 
 struct ChatNativeRow {
@@ -555,7 +620,8 @@ struct ChatNativeRow {
     let gapBefore: CGFloat?
     /// 纯 UIKit 原生散文快路径载荷（非 nil 时 ChatNativeHostingCell
     /// 走纯 UIKit 渲染，零 UIHostingController / SwiftUI 拆建开销）
-    let nativeProse: ChatNativeProsePayload?
+    private let prose: DeferredProsePayload?
+    var nativeProse: ChatNativeProsePayload? { prose?.resolve() }
     let makeView: () -> AnyView
     /// 原生上下文菜单单源数据（非 nil 时由 UICollectionView
     /// 原生 UIContextMenuInteraction 接管长按浮起与菜单）
@@ -568,7 +634,7 @@ struct ChatNativeRow {
             .fallbackHeight,
         heightIsProvisional: Bool = false,
         gapBefore: CGFloat? = nil,
-        nativeProse: ChatNativeProsePayload? = nil,
+        makeProse: (() -> ChatNativeProsePayload?)? = nil,
         makeContextMenuData: (() -> ChatRowActionSheetData)? = nil,
         contextMenuAlignsTrailing: Bool = false,
         makeView: @escaping () -> AnyView
@@ -579,7 +645,7 @@ struct ChatNativeRow {
         self.height = height
         self.heightIsProvisional = heightIsProvisional
         self.gapBefore = gapBefore
-        self.nativeProse = nativeProse
+        self.prose = makeProse.map(DeferredProsePayload.init)
         self.makeContextMenuData = makeContextMenuData
         self.contextMenuAlignsTrailing = contextMenuAlignsTrailing
         self.makeView = makeView
@@ -633,10 +699,10 @@ final class ChatNativeRowDescriptorMemo {
 // MARK: - 布局参数匣（compositional 布局提供者只认本匣、不认控制器本体）
 
 private final class ChatNativeLayoutBox {
-    var horizontalPadding: CGFloat = 20
+    var horizontalPadding: CGFloat = OneDayMetrics.chatMessageGutter
     var topPadding: CGFloat = 16
     var bottomPadding: CGFloat = 8
-    var rowSpacing: CGFloat = 24
+    var rowSpacing: CGFloat = OneDayMetrics.chatTurnGap
     /// 逐行前距账（2026-12-02 同轮组间距包）：行键
     /// →本行与紧邻上一行的间距（只收同组小距覆盖；
     /// 缺席＝rowSpacing 轮间距）。喂入侧每趟按行描
@@ -765,21 +831,22 @@ private final class ChatNativeLayoutBox {
 /// 纯 UIKit 原生散文内容视图（零 SwiftUI 托管开销）：
 /// 复用 SelectableUITextView (TextKit 2) + 原生 UIView 气泡 + 可选时间分隔标签 + 右滑引用手势，
 /// 复用耗时 < 0.3ms，无 AnyView 拆建，无 SwiftUI AttributeGraph 传播。
-private final class ChatNativeProseContentView: UIView,
+final class ChatNativeProseContentView: UIView,
     UITextViewDelegate, UIGestureRecognizerDelegate
 {
     private let highlightView = UIView()
     private let dividerLabel = UILabel()
-    private let bubbleView = UIView()
+    let bubbleView = UIView()
     private let textView = SelectableUITextView(usingTextLayoutManager: true)
 
     private var dividerBottomToBubbleTop: NSLayoutConstraint!
     private var bubbleTopToTop: NSLayoutConstraint!
-    private var userLeadingConstraint: NSLayoutConstraint!
+    private var userWidthCapConstraint: NSLayoutConstraint!
     private var assistantLeadingConstraint: NSLayoutConstraint!
     private var userTrailingConstraint: NSLayoutConstraint!
     private var assistantTrailingConstraint: NSLayoutConstraint!
     private var assistantWidthCapConstraint: NSLayoutConstraint!
+    private var naturalBubbleWidth: NSLayoutConstraint!
     private var textLeadingConstraint: NSLayoutConstraint!
     private var textTrailingConstraint: NSLayoutConstraint!
     private var textTopConstraint: NSLayoutConstraint!
@@ -788,14 +855,13 @@ private final class ChatNativeProseContentView: UIView,
 
     private var isUserBubble = false
     private var currentBubblePaddingH: CGFloat = 16
-    private var currentBubbleSideInset: CGFloat = 44
     private var lastMeasuredWidth: CGFloat = 0
     private var lastAttributedText: NSAttributedString?
 
     private var onSelectionChange: ((Bool) -> Void)?
     private var onOpenURL: ((URL) -> Void)?
     private var onSwipeReply: (() -> Void)?
-    private var swipeTriggered = false
+    private let replyArrow = UIImageView(image: UIImage(systemName: MessageActionSymbols.reply, withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -837,8 +903,9 @@ private final class ChatNativeProseContentView: UIView,
         bubbleTopToTop = bubbleView.topAnchor.constraint(
             equalTo: highlightView.topAnchor
         )
-        userLeadingConstraint = bubbleView.leadingAnchor.constraint(
-            greaterThanOrEqualTo: highlightView.leadingAnchor, constant: 48
+        userWidthCapConstraint = bubbleView.widthAnchor.constraint(
+            lessThanOrEqualTo: highlightView.widthAnchor,
+            multiplier: OneDayMetrics.userBubbleMaxWidthFraction
         )
         assistantLeadingConstraint = bubbleView.leadingAnchor.constraint(
             equalTo: highlightView.leadingAnchor
@@ -857,6 +924,8 @@ private final class ChatNativeProseContentView: UIView,
             lessThanOrEqualTo: highlightView.widthAnchor,
             multiplier: OneDayMetrics.bubbleMaxWidthFraction
         )
+        naturalBubbleWidth = bubbleView.widthAnchor.constraint(equalToConstant: 0)
+        naturalBubbleWidth.priority = UILayoutPriority(999)
         // 初始态＝用户侧右钉（与改前恒钉右缘的默
         // 认布局同值）；apply 按载荷逐次切换两侧
         // 约束组，恒一组在席、无歧义窗口
@@ -895,7 +964,15 @@ private final class ChatNativeProseContentView: UIView,
             textHeightConstraint,
         ])
 
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleSwipeReply(_:)))
+        replyArrow.translatesAutoresizingMaskIntoConstraints = false
+        replyArrow.tintColor = .secondaryLabel
+        replyArrow.alpha = 0
+        highlightView.insertSubview(replyArrow, belowSubview: bubbleView)
+        NSLayoutConstraint.activate([
+            replyArrow.leadingAnchor.constraint(equalTo: bubbleView.leadingAnchor),
+            replyArrow.centerYAnchor.constraint(equalTo: bubbleView.centerYAnchor)
+        ])
+        let pan = DirectionLockPanGestureRecognizer(target: self, action: #selector(handleSwipeReply(_:)))
         pan.delegate = self
         pan.cancelsTouchesInView = false
         bubbleView.addGestureRecognizer(pan)
@@ -914,25 +991,9 @@ private final class ChatNativeProseContentView: UIView,
     private func updateTextLayoutIfNeeded(force: Bool) {
         let containerWidth = bounds.width
         guard containerWidth > 1 else { return }
-        let availableWidth: CGFloat
-        if isUserBubble {
-            availableWidth = max(1, containerWidth - currentBubbleSideInset - currentBubblePaddingH * 2)
-        } else {
-            // 助手侧文本布局宽＝气泡封顶宽−内距
-            // （2026-12-02 气泡限宽包）：container-
-            // Width 即对话区可用宽度，×bubbleMax-
-            // WidthFraction 与 OneDayMetrics.assist-
-            // antProseTextWidth（屏宽口径）逐值同式
-            // ——合成器量测同宽、气泡按 TextKit 用
-            // 量宽贴合（usageBounds），短回复不再
-            // 撑满整行
-            availableWidth = max(
-                1,
-                containerWidth
-                    * OneDayMetrics.bubbleMaxWidthFraction
-                    - currentBubblePaddingH * 2
-            )
-        }
+        let availableWidth = OneDayMetrics.proseTextWidth(
+            contentWidth: containerWidth, isUser: isUserBubble, horizontalPadding: currentBubblePaddingH
+        )
         if !force && abs(availableWidth - lastMeasuredWidth) < 0.5 {
             // 仅同步视口，防 TextKit 2 复用后末行 fragment 未绘制
             textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
@@ -965,9 +1026,10 @@ private final class ChatNativeProseContentView: UIView,
         onSelectionChange = payload.onSelectionChange
         onOpenURL = payload.onOpenURL
         onSwipeReply = payload.onSwipeReply
+        let roleChanged = isUserBubble != payload.isUser
         isUserBubble = payload.isUser
+        let paddingChanged = currentBubblePaddingH != payload.bubblePaddingH
         currentBubblePaddingH = payload.bubblePaddingH
-        currentBubbleSideInset = payload.bubbleSideInset
 
         highlightView.backgroundColor = payload.highlightBackgroundColor ?? .clear
         highlightView.layer.cornerRadius = payload.highlightCornerRadius
@@ -992,11 +1054,10 @@ private final class ChatNativeProseContentView: UIView,
             assistantLeadingConstraint.isActive = false
             assistantTrailingConstraint.isActive = false
             assistantWidthCapConstraint.isActive = false
-            userLeadingConstraint.constant = payload.bubbleSideInset
-            userLeadingConstraint.isActive = true
+            userWidthCapConstraint.isActive = true
             userTrailingConstraint.isActive = true
         } else {
-            userLeadingConstraint.isActive = false
+            userWidthCapConstraint.isActive = false
             userTrailingConstraint.isActive = false
             assistantLeadingConstraint.isActive = true
             assistantTrailingConstraint.isActive = true
@@ -1004,9 +1065,15 @@ private final class ChatNativeProseContentView: UIView,
         }
 
         bubbleView.backgroundColor = payload.bubbleFillColor
-        bubbleView.layer.cornerRadius = payload.bubbleCornerRadius
+        let corners = payload.joins.radii(user: payload.isUser, outer: payload.bubbleCornerRadius)
+        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        bubbleView.cornerConfiguration = .corners(
+            topLeftRadius: .fixed(rtl ? corners.topTrailing : corners.topLeading),
+            topRightRadius: .fixed(rtl ? corners.topLeading : corners.topTrailing),
+            bottomLeftRadius: .fixed(rtl ? corners.bottomTrailing : corners.bottomLeading),
+            bottomRightRadius: .fixed(rtl ? corners.bottomLeading : corners.bottomTrailing)
+        )
         bubbleView.alpha = payload.bubbleOpacity
-        bubbleView.transform = .identity
 
         if textLeadingConstraint.constant != payload.bubblePaddingH {
             textLeadingConstraint.constant = payload.bubblePaddingH
@@ -1027,14 +1094,19 @@ private final class ChatNativeProseContentView: UIView,
             textView.attributedText = payload.attributedText
             lastAttributedText = payload.attributedText
         }
-        updateTextLayoutIfNeeded(force: textChanged || textHeightConstraint.constant < 1)
+        if roleChanged || textChanged || paddingChanged || !naturalBubbleWidth.isActive {
+            // 自然宽为最长显式行加内距，长文由必需的比例上限约束折行。
+            naturalBubbleWidth.constant = ceil(payload.attributedText.size().width) + 2 * payload.bubblePaddingH
+            naturalBubbleWidth.isActive = true
+        }
+        updateTextLayoutIfNeeded(force: roleChanged || textChanged || paddingChanged || textHeightConstraint.constant < 1)
     }
 
     func prepareForReuse() {
         onSelectionChange = nil
         onOpenURL = nil
         onSwipeReply = nil
-        swipeTriggered = false
+        replyArrow.alpha = 0
         bubbleView.transform = .identity
         if textView.selectedRange.length > 0 {
             textView.selectedRange = NSRange(location: 0, length: 0)
@@ -1059,52 +1131,39 @@ private final class ChatNativeProseContentView: UIView,
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else {
+        guard gestureRecognizer is UIPanGestureRecognizer else {
             return super.gestureRecognizerShouldBegin(gestureRecognizer)
         }
         guard onSwipeReply != nil, textView.selectedRange.length == 0 else {
             return false
         }
-        let velocity = pan.velocity(in: bubbleView)
-        return velocity.x > 0 && abs(velocity.x) > abs(velocity.y) * 1.4
+        return true
     }
 
     @objc private func handleSwipeReply(_ pan: UIPanGestureRecognizer) {
+        let distance = pan.translation(in: highlightView).x
         switch pan.state {
-        case .began:
-            swipeTriggered = false
-        case .changed:
-            let dx = max(0, pan.translation(in: bubbleView).x)
-            let damped = min(56, dx * 0.65)
-            bubbleView.transform = CGAffineTransform(translationX: damped, y: 0)
-            if !swipeTriggered && dx >= 54 {
-                swipeTriggered = true
-                Haptics.impact(.light)
-            }
-        case .ended:
-            let shouldFire = swipeTriggered
-            swipeTriggered = false
-            UIView.animate(
-                withDuration: 0.28,
-                delay: 0,
-                usingSpringWithDamping: 0.82,
-                initialSpringVelocity: 0.4,
-                options: [.allowUserInteraction]
-            ) {
+        case .began, .changed:
+            let offset = SwipeReplyMotion.replyTranslation(distance)
+            bubbleView.transform = CGAffineTransform(translationX: offset, y: 0)
+            replyArrow.alpha = min(1, offset / 64)
+        case .ended, .failed, .cancelled:
+            let commits = pan.state == .ended && SwipeReplyMotion.commitsReply(
+                distance: distance, velocity: pan.velocity(in: highlightView).x)
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.4,
+                           delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction]) {
                 self.bubbleView.transform = .identity
+                self.replyArrow.alpha = 0
             }
-            if shouldFire {
+            if commits {
+                Haptics.impact(.light)
                 onSwipeReply?()
             }
-        case .cancelled, .failed:
-            swipeTriggered = false
-            UIView.animate(withDuration: 0.2) {
-                self.bubbleView.transform = .identity
-            }
-        default:
-            break
+        default: break
         }
     }
+
 }
 
 final class ChatNativeHostingCell: UICollectionViewCell {
@@ -1115,6 +1174,13 @@ final class ChatNativeHostingCell: UICollectionViewCell {
     /// cell 的配置次数与最近配置行键——§332 触
     /// 摸序列暂存的断言以此为据（未闭合行计数不
     /// 动、闭合后恰涨一次）
+    private struct HostedGeometry: Equatable {
+        let key: String
+        let revision: ChatNativeRowRevision
+        let size: CGSize
+    }
+
+    var reportHostedSize: ((String, ChatNativeRowRevision, CGSize) -> Void)?
     private(set) var configureCount = 0
     private(set) var configuredKey: String?
 
@@ -1132,6 +1198,23 @@ final class ChatNativeHostingCell: UICollectionViewCell {
     weak var rowHost: UIHostingController<AnyView>?
     /// 纯 UIKit 散文快路径视图（按需懒装，随 cell 复用终身）
     private var proseView: ChatNativeProseContentView?
+
+    fileprivate func menuTarget(at point: CGPoint) -> UIView? {
+        if let proseView, !proseView.isHidden {
+            let bubble = proseView.bubbleView
+            return bubble.bounds.contains(bubble.convert(point, from: contentView)) ? bubble : nil
+        }
+        func findMarker(_ view: UIView) -> ChatPreviewBoundsView? {
+            guard !view.isHidden else { return nil }
+            if let marker = view as? ChatPreviewBoundsView,
+               marker.bounds.contains(marker.convert(point, from: contentView)) { return marker }
+            for child in view.subviews {
+                if let marker = findMarker(child) { return marker }
+            }
+            return nil
+        }
+        return findMarker(contentView)
+    }
 
     private func ensureProseView() -> ChatNativeProseContentView {
         if let proseView { return proseView }
@@ -1165,14 +1248,25 @@ final class ChatNativeHostingCell: UICollectionViewCell {
         // 卡顿探针（2026-11-20）：托管行构建耗时
         // 在闭包被求值时计——只记账、无行为影响
         // （ChatLagProbe）
-        let root = ChatLagProbe.measureHostingBuild {
-            row.makeView()
-        }
+        let content = ChatLagProbe.measureHostingBuild { row.makeView() }
             .id(row.key)
-            .frame(
-                maxWidth: .infinity,
-                alignment: .leading
-            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+        let root: AnyView
+        if row.entryID != nil || row.key.hasPrefix("stream-"), let reportHostedSize {
+            let key = row.key
+            let revision = row.revision
+            root = AnyView(content.fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: HostedGeometry.self) { geometry in
+                    HostedGeometry(key: key, revision: revision, size: geometry.size)
+                } action: { [weak self] sample in
+                    DispatchQueue.main.async {
+                        guard self?.configuredKey == sample.key else { return }
+                        reportHostedSize(sample.key, sample.revision, sample.size)
+                    }
+                })
+        } else {
+            root = AnyView(content)
+        }
         if let host = rowHost {
             host.rootView = AnyView(root)
         } else {
@@ -1253,6 +1347,10 @@ final class ChatNativeListHandle {
     /// 语义）；0＝无窗在途
     var drawerMotionDeadline: CFTimeInterval = 0
 
+    func beginOutgoingBubble(_ id: UUID) {
+        controller?.beginOutgoingBubble(id)
+    }
+
     func noteSelectionProtectionEnded() {
         controller?.selectionProtectionEnded()
     }
@@ -1273,6 +1371,28 @@ final class ChatNativeListHandle {
     }
 }
 
+/// UIKit owns interpolation and the final layout. Only the outgoing item's starting pose is customized.
+final class ChatMessageCollectionLayout: UICollectionViewCompositionalLayout {
+    var outgoingIndexPath: IndexPath?
+
+    override func initialLayoutAttributesForAppearingItem(at path: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard path == outgoingIndexPath,
+              let attributes = layoutAttributesForItem(at: path)?.copy() as? UICollectionViewLayoutAttributes else {
+            return super.initialLayoutAttributesForAppearingItem(at: path)
+        }
+        attributes.transform = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.94, y: 0.94)
+        return attributes
+    }
+
+    override func targetContentOffset(forProposedContentOffset proposed: CGPoint) -> CGPoint {
+        guard outgoingIndexPath != nil, let list = collectionView, !list.isTracking else {
+            return super.targetContentOffset(forProposedContentOffset: proposed)
+        }
+        let bottom = collectionViewContentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+        return CGPoint(x: proposed.x, y: max(-list.adjustedContentInset.top, bottom))
+    }
+}
+
 final class ChatRootViewController: UIViewController,
     UICollectionViewDelegate
 {
@@ -1287,13 +1407,13 @@ final class ChatRootViewController: UIViewController,
     var handle: ChatNativeListHandle?
     var callbacks: ChatNativeListCallbacks?
 
-    /// 顶部已改由单一渐进磨砂层 topProgressiveBlurView 承载，
-    /// 不再向顶簇注册 .soft 柔雾边缘交互，避免白雾叠加
-    var edgeScrollHandle: ChatListScrollViewHandle?
+    var edgeScrollHandle: ChatListScrollViewHandle? {
+        didSet { edgeScrollHandle?.register(collectionView) }
+    }
 
     private var layoutParams = ChatNativeLayout(
-        horizontalPadding: 20, topPadding: 16,
-        bottomPadding: 8, rowSpacing: 24,
+        horizontalPadding: OneDayMetrics.chatMessageGutter, topPadding: 16,
+        bottomPadding: 8, rowSpacing: OneDayMetrics.chatTurnGap,
         arrowTrailing: 16, arrowSize: 44
     )
     private var rows: [ChatNativeRow] = []
@@ -1303,31 +1423,22 @@ final class ChatRootViewController: UIViewController,
     /// 非条目行的锚占位 id（与 gen3 同式：捕获命中
     /// 时顺延到下一条目行）
     private var frameIDByKey: [String: UUID] = [:]
-    /// 尾部新增气泡的轻量错峰入场队列（仅实况尾部 1~4 条触发）
-    private var pendingEntranceDelaysByKey: [String: TimeInterval] = [:]
+    private var outgoingEntryID: UUID?
+    private var insertingEntryID: UUID?
+    private var messageLayout: ChatMessageCollectionLayout? {
+        collectionView.collectionViewLayout as? ChatMessageCollectionLayout
+    }
+
+    func beginOutgoingBubble(_ id: UUID) {
+        outgoingEntryID = nil
+        guard viewIfLoaded?.window != nil, !UIAccessibility.isReduceMotionEnabled,
+              !userInteracting, !userBrowsing, !pausedTailFollow,
+              currentDistance() <= Self.atBottomTolerance else { return }
+        outgoingEntryID = id
+    }
+
     /// 可中断的滚底接力动画器，连续气泡到达时从当前位置平滑衔接
     private var bottomScrollAnimator: UIViewPropertyAnimator?
-    /// 顶部渐进系统磨砂层（越往上越模糊、往下无缝消融；仅内容滚入顶区时淡入，避免静止白雾）
-    private let topProgressiveBlurView: UIVisualEffectView = {
-        let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-        view.isUserInteractionEnabled = false
-        view.alpha = 0
-        return view
-    }()
-    private let topProgressiveBlurMask: CAGradientLayer = {
-        let layer = CAGradientLayer()
-        layer.colors = [
-            UIColor.black.cgColor,
-            UIColor.black.withAlphaComponent(0.82).cgColor,
-            UIColor.black.withAlphaComponent(0.28).cgColor,
-            UIColor.clear.cgColor,
-        ]
-        layer.locations = [0.0, 0.58, 0.85, 1.0]
-        layer.startPoint = CGPoint(x: 0.5, y: 0.0)
-        layer.endPoint = CGPoint(x: 0.5, y: 1.0)
-        return layer
-    }()
-
     /// 喂入记账：顶 inset 喂入值／单点边距（§263
     /// 口径与 gen3 同源）。底侧自 R2 起无喂入——
     /// 舱在本容器内、留位全由其实测帧派生
@@ -1348,6 +1459,7 @@ final class ChatRootViewController: UIViewController,
     private(set) var composerHost:
         UIHostingController<AnyView>?
     private var composerHeightConstraint: NSLayoutConstraint?
+    private var pendingComposerHeight: CGFloat?
     /// §302：键盘帧更新回调（representable 桥接
     /// 回 ChatView 的 kbFrameUpdate 绑定）——与
     /// 舱常量同一通知解析点同拍组装（reportKey-
@@ -1432,6 +1544,19 @@ final class ChatRootViewController: UIViewController,
     /// 账、落定拍 pass 外合并施工，见 apply 注）
     private var pendingLayoutInvalidation = false
     private var pendingHeightAnchor: (key: String, offset: CGFloat)?
+
+    private var pendingTailFollow = false
+    private var pausedTailFollow = false
+
+    /// 在写入新的 contentSize 之前保留底部锚点。行高和输入栏留位落定后再移动。
+    private func captureTailFollow() {
+        guard !pausedTailFollow, !userInteracting, !userBrowsing,
+              !collectionView.isTracking, !collectionView.isDecelerating,
+              !rows.isEmpty, collectionView.bounds.height > 0,
+              pendingAnchor == nil, focusTargetID == nil,
+              currentDistance() <= Self.atBottomTolerance else { return }
+        pendingTailFollow = true
+    }
 
     private func rememberPositionBeforeHeightChange() {
         guard pendingHeightAnchor == nil, !userInteracting && !userBrowsing,
@@ -1665,6 +1790,9 @@ final class ChatRootViewController: UIViewController,
             ])
             host.didMove(toParent: self)
         }
+        cell.reportHostedSize = { [weak self] key, revision, size in
+            self?.acceptHostedSize(key: key, revision: revision, size: size)
+        }
         cell.rowHost = host
     }
 
@@ -1751,7 +1879,7 @@ final class ChatRootViewController: UIViewController,
     private static func makeLayout(
         box: ChatNativeLayoutBox
     ) -> UICollectionViewCompositionalLayout {
-        UICollectionViewCompositionalLayout {
+        ChatMessageCollectionLayout {
             sectionIndex, _ in
             box.noteSectionProviderCall()
             if box.singleSection {
@@ -1980,27 +2108,10 @@ final class ChatRootViewController: UIViewController,
         collectionView.keyboardDismissMode = .interactive
         collectionView.showsVerticalScrollIndicator = true
         collectionView.alwaysBounceVertical = true
-        // 顶缘朦胧由系统 .soft 顶缘效果本体承担（与
-        // 底缘同式）：状态栏带由本效果直渲、顶簇带由
-        // §213 注册的 interaction（TopBarGuideHost
-        // 挂带面注册容器，§340）引本效果渲染——两带同源、
-        // 内容滚过才朦胧、静止不可见。本处只设样式、
-        // 不许再关：曾有一版以「改由 ChatView 自适应
-        // 渐隐带承载」为由置 isHidden=true，但那条渐
-        // 隐带从未实现（自绘 topFade 已于 0.4.0 删
-        // 除、别无第二带），系统效果被关＋自绘带不
-        // 存在＝顶缘无人承担、内容滑到顶硬切（2026-
-        // 12-02 用户真机点名、本单修复）。旧注担心的
-        // 「蓝气泡把状态栏区染灰黑」在现行布局下不
-        // 成立：顶簇带已有 §213 注册容器承载、.soft
-        // 是渐进模糊而非实色染色，且底缘同式 .soft
-        // 在同一透明列表上久已无此症（布局对账见本
-        // 单交卷）
-        collectionView.topEdgeEffect.isHidden = true
+        // 消息滚过顶栏或输入区时，由列表绘制对应的柔和边缘。
+        collectionView.topEdgeEffect.style = .soft
         collectionView.bottomEdgeEffect.style = .soft
         view.addSubview(collectionView)
-        topProgressiveBlurView.layer.mask = topProgressiveBlurMask
-        view.addSubview(topProgressiveBlurView)
         // §302：位置引导线入本视图（top 常量待
         // syncBottomConstant 按当前输入填，初始 0
         // ＝未解析前舱贴顶、无害瞬态，锚解析在入
@@ -2764,6 +2875,7 @@ final class ChatRootViewController: UIViewController,
                 host.removeFromParent()
                 composerHost = nil
                 composerHeightConstraint = nil
+                pendingComposerHeight = nil
             }
             return
         }
@@ -2782,31 +2894,36 @@ final class ChatRootViewController: UIViewController,
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
                 } action: { [weak self] height in
-                    guard let self,
-                          let constraint = self.composerHeightConstraint,
-                          abs(constraint.constant - height) > 0.5
-                    else { return }
-                    let hadMeasuredHeight = constraint.constant > 0
-                    constraint.constant = height
-                    if hadMeasuredHeight,
-                       !self.keyboardTransactionInFlight,
-                       !UIAccessibility.isReduceMotionEnabled {
-                        UIView.animate(
-                            withDuration: 0.22,
-                            delay: 0,
-                            usingSpringWithDamping: 0.92,
-                            initialSpringVelocity: 0.3,
-                            options: [.beginFromCurrentState, .allowUserInteraction]
-                        ) {
-                            self.view.layoutIfNeeded()
-                        }
-                    } else {
-                        self.view.setNeedsLayout()
-                    }
-                    self.scheduleSettle()
+                    self?.scheduleComposerHeight(height)
                 }
                 .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
         )
+    }
+
+    /// SwiftUI 放好文本框后再调整宿主高度。同一轮内重入 UIKit 布局会让宿主先动，
+    /// UITextView 却仍在旧的局部坐标，附件出现时输入行就会跳动。
+    private func scheduleComposerHeight(_ height: CGFloat) {
+        let scheduled = pendingComposerHeight != nil
+        pendingComposerHeight = height
+        guard !scheduled else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let latest = self.pendingComposerHeight else { return }
+            self.pendingComposerHeight = nil
+            guard let constraint = self.composerHeightConstraint, abs(constraint.constant - latest) > 0.5 else { return }
+            let followBottom = !self.userInteracting && !self.userBrowsing
+                && self.focusTargetID == nil && self.pendingAnchor == nil
+                && self.currentDistance() <= Self.atBottomTolerance
+            constraint.constant = latest
+            if self.keyboardTransactionInFlight {
+                self.view.layoutIfNeeded()
+            } else {
+                UIView.performWithoutAnimation { self.view.layoutIfNeeded() }
+                self.measureBottomSpace()
+                self.reconcileInsets()
+                if followBottom { self.pinToBottom() }
+            }
+            self.scheduleSettle()
+        }
     }
 
     /// 舱子托管装配：UIHostingController 收编为子
@@ -2822,6 +2939,11 @@ final class ChatRootViewController: UIViewController,
               let content = pendingComposerView
         else { return }
         let host = UIHostingController(rootView: hostedComposer(content))
+        // 输入区的实测高度与键盘位置决定底缘效果的范围。
+        let edgeInteraction = UIScrollEdgeElementContainerInteraction()
+        edgeInteraction.edge = .bottom
+        edgeInteraction.scrollView = collectionView
+        host.view.addInteraction(edgeInteraction)
         host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints =
@@ -2879,7 +3001,6 @@ final class ChatRootViewController: UIViewController,
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        updateTopProgressiveBlurGeometry()
         // §302：本拍先做位置常量同步——窗口未解
         // 析（入窗前）或回落态（标签栏随呈现时序
         // 迟到）在此补解析、找到即退出回落；常量
@@ -2946,7 +3067,7 @@ final class ChatRootViewController: UIViewController,
         // §438：键盘事务窗内钉底归事务块独占——布
         // 局拍以事务中途几何直设 offset 会打断事务
         // 插值（窗末落定拍收敛照旧）
-        if (wasAtBottom || landingIntent || keyboardPinIntent)
+        if ((wasAtBottom && !pausedTailFollow) || landingIntent || keyboardPinIntent)
             && !userInteracting
             && !keyboardTransactionInFlight {
             pinToBottom()
@@ -2981,29 +3102,6 @@ final class ChatRootViewController: UIViewController,
 
     /// 快照施工单点（§374.2 起计数）：控制器内
     /// dataSource.apply 只许经本口——施工次数与
-    private func scheduleTailEntranceAnimations(
-        oldKeys: [String],
-        newKeys: [String],
-        wasEmpty: Bool
-    ) {
-        guard !UIAccessibility.isReduceMotionEnabled,
-              !wasEmpty,
-              let oldLast = oldKeys.last,
-              newKeys.count > oldKeys.count,
-              let anchorIndex = newKeys.lastIndex(of: oldLast),
-              anchorIndex + 1 < newKeys.count,
-              currentDistance() <= 260 || landingIntent
-        else { return }
-        let tailKeys = newKeys[(anchorIndex + 1)...]
-        guard tailKeys.count <= 4 else { return }
-        if pendingEntranceDelaysByKey.count > 16 {
-            pendingEntranceDelaysByKey.removeAll()
-        }
-        for (offset, key) in tailKeys.enumerated() {
-            pendingEntranceDelaysByKey[key] = TimeInterval(offset) * 0.04
-        }
-    }
-
     /// 重配条目数入测试读口（高-only 不触发快
     /// 照/重配的断言据此），生产行为不变
     private func applySnapshot(
@@ -3013,9 +3111,21 @@ final class ChatRootViewController: UIViewController,
     ) {
         snapshotApplyCount += 1
         reconfiguredItemCount += reconfigureCount
-        dataSource.apply(
-            snapshot, animatingDifferences: false
-        )
+        if let id = outgoingEntryID, let key = rows.last(where: { $0.entryID == id })?.key,
+           let item = snapshot.indexOfItem(key), dataSource.indexPath(for: key) == nil {
+            outgoingEntryID = nil
+            insertingEntryID = id
+            messageLayout?.outgoingIndexPath = indexPath(forRow: item)
+            dataSource.apply(snapshot, animatingDifferences: true) { [weak self] in
+                guard let self, self.insertingEntryID == id else { return }
+                self.insertingEntryID = nil
+                self.messageLayout?.outgoingIndexPath = nil
+                self.pendingTailFollow = !self.pausedTailFollow
+                self.scheduleSettle()
+            }
+        } else {
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
     }
 
     /// 整表快照构建（旧路键集变分支与新路重建
@@ -3318,9 +3428,32 @@ final class ChatRootViewController: UIViewController,
     /// applyChangesNow 共用）：临界喂入而匣内
     /// 有同键同修订确高→以确高回填（值与标记
     /// 同步清零）；确定高喂入即入匣确高备忘
+    private var hostedSizes: [String: (revision: ChatNativeRowRevision, size: CGSize)] = [:]
+
+    private func acceptHostedSize(key: String, revision: ChatNativeRowRevision, size: CGSize) {
+        guard size.height.isFinite, size.height > 0,
+              abs(collectionView.bounds.width - layoutBox.horizontalPadding * 2 - size.width) < 1,
+              var entry = layoutBox.heightByKey[key], entry.revision == revision else { return }
+        let height = ceil(size.height)
+        hostedSizes[key] = (revision, CGSize(width: size.width, height: height))
+        guard entry.provisional || abs(entry.height - height) > 0.5 else { return }
+        captureTailFollow()
+        rememberPositionBeforeHeightChange()
+        entry.height = height
+        entry.provisional = false
+        layoutBox.heightByKey[key] = entry
+        pendingLayoutInvalidation = true
+        pendingLayoutInvalidationUrgent = true
+        scheduleSettle()
+    }
+
     private func mergedHeight(
         for row: ChatNativeRow
     ) -> (height: CGFloat, provisional: Bool) {
+        if let fitted = hostedSizes[row.key], fitted.revision == row.revision,
+           abs(fitted.size.width - (collectionView.bounds.width - layoutBox.horizontalPadding * 2)) < 1 {
+            return (fitted.size.height, false)
+        }
         if row.heightIsProvisional,
            let exact = layoutBox
                 .exactHeightByKey[row.key],
@@ -3436,6 +3569,7 @@ final class ChatRootViewController: UIViewController,
         // 布局参数同步进匣（§374.2 起收口共用口
         // syncLayoutParams——§325.2 守卫集与 .66
         // 崩溃链防线见共用口注）
+        captureTailFollow()
         let paramsChanged = syncLayoutParams(layout)
         // §374.3：单 section 模式同步——翻转笔强
         // 制整表重建（快照结构随构造同变）
@@ -3478,13 +3612,6 @@ final class ChatRootViewController: UIViewController,
         selectionStagedReconfigureKeys =
             selectionStaged
         let wasEmpty = rows.isEmpty
-        if keysChanged {
-            scheduleTailEntranceAnimations(
-                oldKeys: oldKeys,
-                newKeys: newKeys,
-                wasEmpty: wasEmpty
-            )
-        }
         rows = newRows
         rowsByKey = newByKey
         // §329：回喂高落写布局匣——须先于快照 apply
@@ -3508,6 +3635,7 @@ final class ChatRootViewController: UIViewController,
         }
         if keysChanged {
             let keep = Set(newKeys)
+            hostedSizes = hostedSizes.filter { keep.contains($0.key) }
             layoutBox.exactHeightByKey = layoutBox
                 .exactHeightByKey.filter {
                     keep.contains($0.key)
@@ -3628,6 +3756,7 @@ final class ChatRootViewController: UIViewController,
         composerView: AnyView?,
         arrowView: AnyView?
     ) {
+        captureTailFollow()
         let paramsChanged = syncLayoutParams(layout)
         // §374.3：单 section 模式翻转笔——快照结
         // 构随构造同变、整笔走重建路（稳态快路在
@@ -3764,6 +3893,7 @@ final class ChatRootViewController: UIViewController,
                 layoutBox.rowOrder.remove(at: index)
                 heightsChanged = true
             }
+            hostedSizes[key] = nil
             layoutBox.heightByKey[key] = nil
             layoutBox.exactHeightByKey[key] = nil
         }
@@ -3826,13 +3956,6 @@ final class ChatRootViewController: UIViewController,
                 || effectiveInserted.contains(key) {
                 revisionsByKey[key] = row.revision
             }
-        }
-        if !orderedInserted.isEmpty {
-            scheduleTailEntranceAnimations(
-                oldKeys: rows.map(\.key),
-                newKeys: newKeys,
-                wasEmpty: rows.isEmpty
-            )
         }
         rows = newRows
         // 间距账整表对账（2026-12-02 组间距包）：
@@ -4078,6 +4201,7 @@ final class ChatRootViewController: UIViewController,
             mergedFlags.append(merged.provisional)
         }
         let keep = Set(newKeys)
+        hostedSizes = hostedSizes.filter { keep.contains($0.key) }
         layoutBox.exactHeightByKey = layoutBox
             .exactHeightByKey.filter {
                 keep.contains($0.key)
@@ -4367,6 +4491,8 @@ final class ChatRootViewController: UIViewController,
         let shouldFollowComposer = collectionView.bounds.height > 0
             && previousDistance <= Self.atBottomTolerance
             && abs(previousBottomInset - collectionView.contentInset.bottom) > 0.5
+        let followTail = pendingTailFollow && !pausedTailFollow
+        if !pendingLayoutInvalidation { pendingTailFollow = false }
         var didRestoreAnchor = false
         if let anchor = pendingAnchor {
             pendingAnchor = nil
@@ -4429,7 +4555,7 @@ final class ChatRootViewController: UIViewController,
         // 不被动画中的舱盖住/压扁（用户视频 f011
         // 的缝状卡即无钉时舱滑过尾行所致）
         if !didRestoreAnchor, !userInteracting, !userBrowsing,
-           focusTargetID == nil, keyboardPinIntent || shouldFollowComposer {
+           focusTargetID == nil, keyboardPinIntent || shouldFollowComposer || followTail {
             pendingHeightAnchor = nil
             pinToBottom()
         } else if !pendingLayoutInvalidation {
@@ -4625,6 +4751,7 @@ final class ChatRootViewController: UIViewController,
     }
 
     private func pinToBottom() {
+        guard insertingEntryID == nil else { return }
         collectionView.contentOffset = CGPoint(
             x: 0, y: maxOffsetY()
         )
@@ -4696,31 +4823,9 @@ final class ChatRootViewController: UIViewController,
 
     // MARK: 滚动回调（只记账不施工，§259）
 
-    private func updateTopProgressiveBlurGeometry() {
-        let blurHeight = max(view.safeAreaInsets.top + 68, fedTopInset + 18)
-        let targetFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: blurHeight)
-        if topProgressiveBlurView.frame != targetFrame {
-            topProgressiveBlurView.frame = targetFrame
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            topProgressiveBlurMask.frame = topProgressiveBlurView.bounds
-            CATransaction.commit()
-        }
-        updateTopProgressiveBlurAlpha()
-    }
-
-    private func updateTopProgressiveBlurAlpha() {
-        let scrolledUnder = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-        let targetAlpha = min(1, max(0, scrolledUnder / 20))
-        if abs(topProgressiveBlurView.alpha - targetAlpha) > 0.01 {
-            topProgressiveBlurView.alpha = targetAlpha
-        }
-    }
-
     func scrollViewDidScroll(
         _ scrollView: UIScrollView
     ) {
-        updateTopProgressiveBlurAlpha()
         scheduleSettle()
         refreshVisibleWindow()
     }
@@ -4769,10 +4874,15 @@ final class ChatRootViewController: UIViewController,
     func scrollViewWillBeginDragging(
         _ scrollView: UIScrollView
     ) {
+        outgoingEntryID = nil
+        insertingEntryID = nil
+        messageLayout?.outgoingIndexPath = nil
         bottomScrollAnimator?.stopAnimation(true)
         bottomScrollAnimator = nil
         // 用户接管：落点意图即消（H6 的意图边界）
         userInteracting = true
+        pausedTailFollow = true
+        pendingTailFollow = false
         pendingHeightAnchor = nil
         // §335：浏览态置真（与 userInteracting 同
         // 点位；减速开始前的空窗由本态覆盖）
@@ -4804,6 +4914,7 @@ final class ChatRootViewController: UIViewController,
             userInteracting = false
             // §335：无减速＝浏览结束、浏览态同清
             userBrowsing = false
+            pausedTailFollow = currentDistance() > Self.atBottomTolerance
             flushDeferredSettle()
         }
     }
@@ -4814,6 +4925,7 @@ final class ChatRootViewController: UIViewController,
         userInteracting = false
         // §335：减速落定＝浏览结束、浏览态同清
         userBrowsing = false
+        pausedTailFollow = currentDistance() > Self.atBottomTolerance
         flushDeferredSettle()
     }
 
@@ -4855,12 +4967,14 @@ final class ChatRootViewController: UIViewController,
     // MARK: 命令口（句柄转发目标，与 gen3 容器同名同义）
 
     func scrollToBottom(animated: Bool) {
+        pausedTailFollow = false
         bottomScrollAnimator?.stopAnimation(true)
         bottomScrollAnimator = nil
         pendingHeightAnchor = nil
         landingIntent = true
         landingIntentSince = CACurrentMediaTime()
         landingSettleContentSize = nil
+        guard insertingEntryID == nil else { return }
         collectionView.layoutIfNeeded()
         let target = maxOffsetY()
         if animated {
@@ -4941,6 +5055,8 @@ final class ChatRootViewController: UIViewController,
         else { return }
         landingIntent = false
         landingSettleContentSize = nil
+        pendingTailFollow = false
+        pausedTailFollow = true
         focusTargetID = id
         focusConvergence.begin()
         performFocusScroll()
@@ -4989,6 +5105,8 @@ final class ChatRootViewController: UIViewController,
     }
 
     func restore(_ anchor: ChatListAnchor) {
+        pendingTailFollow = false
+        pausedTailFollow = !anchor.atBottom
         pendingHeightAnchor = nil
         // 布局未就绪（零宽/无行）时先记账，落定拍
         // 在行集与布局落定后执行（与 ChatView 恢复
@@ -5189,6 +5307,7 @@ final class ChatRootViewController: UIViewController,
 
     // MARK: - 原生上下文菜单 + 系统原生 Palette 反应排（iOS 17+ .displayAsPalette，彻底零窗口挂件）
 
+    private weak var contextMenuTarget: UIView?
     func collectionView(
         _ collectionView: UICollectionView,
         contextMenuConfigurationForItemsAt indexPaths: [IndexPath],
@@ -5199,6 +5318,8 @@ final class ChatRootViewController: UIViewController,
         guard rows.indices.contains(idx) else { return nil }
         let row = rows[idx]
         if handle?.selectionActiveRowKey == row.key { return nil }
+        guard let cell = collectionView.cellForItem(at: indexPath) as? ChatNativeHostingCell else { return nil }
+        contextMenuTarget = cell.menuTarget(at: cell.contentView.convert(point, from: collectionView))
         guard let data = row.makeContextMenuData?() else { return nil }
         let items = data.actionItems()
         guard !items.isEmpty || data.canReact else { return nil }
@@ -5265,24 +5386,10 @@ final class ChatRootViewController: UIViewController,
     ) {
         let idx = rowIndex(for: indexPath)
         guard rows.indices.contains(idx) else { return }
-        let key = rows[idx].key
-        guard let delay = pendingEntranceDelaysByKey.removeValue(forKey: key) else {
-            return
-        }
-        cell.contentView.layer.removeAllAnimations()
-        cell.contentView.alpha = 0
-        cell.contentView.transform = CGAffineTransform(translationX: 0, y: 12)
-            .scaledBy(x: 0.985, y: 0.985)
-        UIView.animate(
-            withDuration: 0.28,
-            delay: delay,
-            usingSpringWithDamping: 0.86,
-            initialSpringVelocity: 0.4,
-            options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
-        ) {
-            cell.contentView.alpha = 1
-            cell.contentView.transform = .identity
-        }
+        #if DEBUG
+        ChatLagProbe.willDisplaySentRow(rows[idx].entryID)
+        #endif
+
     }
 
     func collectionView(
@@ -5299,7 +5406,20 @@ final class ChatRootViewController: UIViewController,
         }
         let params = UIPreviewParameters()
         params.backgroundColor = .clear
-        return UITargetedPreview(view: cell.contentView, parameters: params)
+        guard let target = contextMenuTarget, target.isDescendant(of: cell.contentView) else { return nil }
+        if let marker = target as? ChatPreviewBoundsView {
+            let rect = marker.convert(marker.bounds, to: cell.contentView)
+            let shape = UnevenRoundedRectangle(cornerRadii: marker.radii)
+            if let cropped = cell.contentView.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) {
+                cropped.bounds = CGRect(origin: .zero, size: rect.size)
+                params.visiblePath = UIBezierPath(cgPath: shape.path(in: cropped.bounds).cgPath)
+                let position = UIPreviewTarget(container: cell.contentView, center: CGPoint(x: rect.midX, y: rect.midY))
+                return UITargetedPreview(view: cropped, parameters: params, target: position)
+            }
+            params.visiblePath = UIBezierPath(cgPath: shape.path(in: rect).cgPath)
+            return UITargetedPreview(view: cell.contentView, parameters: params)
+        }
+        return UITargetedPreview(view: target, parameters: params)
     }
 
     private func presentAllReactionsSheet(ownEmoji: String?, onPick: @escaping (String) -> Void) {

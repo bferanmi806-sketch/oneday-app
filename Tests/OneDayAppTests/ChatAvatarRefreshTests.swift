@@ -24,14 +24,59 @@ final class ChatAvatarRefreshTests: XCTestCase {
         "identity.namePushPending", "identity.avatarPushPending",
     ]
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         clearIdentityState()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         clearIdentityState()
-        super.tearDown()
+        try await super.tearDown()
+    }
+
+    func testAvatarHistoryUsesPointerAndKeepsOneRowPerImage() {
+        func item(_ id: String, current: Bool) -> IdentityAvatarState.Item {
+            .init(id: id, kind: "image", presetId: nil, contentType: "image/jpeg",
+                  bytes: 10, sha256: id, current: current, createdAt: 100, source: "app-user")
+        }
+        var state = IdentityAvatarState(currentId: "b", items: [
+            item("a", current: true), item("b", current: false), item("a", current: false)
+        ], currentUpdatedAt: 50, currentSource: nil)
+        XCTAssertEqual(state.currentItem?.id, "b")
+        state.select(item("a", current: true))
+        state.select(item("a", current: true))
+        XCTAssertEqual(state.items.map(\.id), ["a", "b"])
+        XCTAssertEqual(state.items.filter(\.current).map(\.id), ["a"])
+        XCTAssertEqual(state.currentId, "a")
+    }
+
+    func testInvalidPhotoPreservesLastSavedSelection() {
+        let store = AgentProfileStore()
+        let original = IdentityAvatarCache(selection: .preset(id: "yiriban-star"), itemID: nil,
+                                           serverUpdatedAt: nil, cachedAt: Date())
+        XCTAssertTrue(store.applyAvatarFromSync(cache: original, imageData: nil))
+        let photo = IdentityAvatarCache(selection: .image(itemID: "new"), itemID: nil,
+                                       serverUpdatedAt: nil, cachedAt: Date())
+        XCTAssertFalse(store.applyAvatarFromSync(cache: photo, imageData: Data([0xff])))
+        XCTAssertEqual(AgentProfileStore().avatarCache, original)
+    }
+
+    func testBubbleCornersMirrorAcrossAllFourPositions() {
+        for above in [false, true] {
+            for below in [false, true] {
+                let joins = ChatBubbleJoins(above: above, below: below)
+                let ai = joins.radii(user: false, outer: 20)
+                let user = joins.radii(user: true, outer: 20)
+                XCTAssertEqual(ai.topLeading, above ? 6 : 20)
+                XCTAssertEqual(ai.bottomLeading, below ? 6 : 20)
+                XCTAssertEqual(ai.topTrailing, 20)
+                XCTAssertEqual(ai.bottomTrailing, 20)
+                XCTAssertEqual(user.topTrailing, ai.topLeading)
+                XCTAssertEqual(user.bottomTrailing, ai.bottomLeading)
+                XCTAssertEqual(user.topLeading, 20)
+                XCTAssertEqual(user.bottomLeading, 20)
+            }
+        }
     }
 
     /// 清缓存键＋缓存图文件（经 Store 本口 apply nil

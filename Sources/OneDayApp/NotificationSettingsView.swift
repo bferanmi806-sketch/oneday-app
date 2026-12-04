@@ -28,6 +28,12 @@ struct NotificationSettingsView: View {
                     symbol: "exclamationmark.triangle",
                     isOn: $failureEnabled
                 )
+            } header: {
+                SettingsSectionHeader("需要处理")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+            Section {
                 categoryToggle(
                     category: .runCompleted,
                     symbol: "checkmark.circle",
@@ -39,7 +45,7 @@ struct NotificationSettingsView: View {
                     isOn: $systemEnabled
                 )
             } header: {
-                SettingsSectionHeader("提醒")
+                SettingsSectionHeader("状态更新")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -61,17 +67,14 @@ struct NotificationSettingsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("通知")
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: approvalEnabled)
-        .sensoryFeedback(.selection, trigger: failureEnabled)
-        .sensoryFeedback(.selection, trigger: runCompletedEnabled)
-        .sensoryFeedback(.selection, trigger: systemEnabled)
-        .sensoryFeedback(.selection, trigger: liveActivityEnabled)
+        .modifier(SettingsDetailTitle())
+        .odSensoryFeedback(.selection, trigger: approvalEnabled)
+        .odSensoryFeedback(.selection, trigger: failureEnabled)
+        .odSensoryFeedback(.selection, trigger: runCompletedEnabled)
+        .odSensoryFeedback(.selection, trigger: systemEnabled)
+        .odSensoryFeedback(.selection, trigger: liveActivityEnabled)
     }
 
     private func categoryToggle(

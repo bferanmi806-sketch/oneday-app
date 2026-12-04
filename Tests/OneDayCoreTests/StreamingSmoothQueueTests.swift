@@ -16,6 +16,19 @@ final class StreamingSmoothQueueTests: XCTestCase {
 
     // MARK: - 首拍：立刻有字，非整段甩出（§494 平移）
 
+    func testPunctuationPausesForShortRepliesButYieldsToDrainAndBacklog() {
+        var queue = StreamingSmoothQueue()
+        XCTAssertEqual(queue.offer("好。继续", now: 0), "好")
+        XCTAssertEqual(queue.tick(now: 0.05), "好。")
+        XCTAssertNil(queue.tick(now: 0.10))
+        queue.beginDrain()
+        XCTAssertEqual(queue.tick(now: 0.12), "好。继续")
+        queue.reset()
+        XCTAssertEqual(queue.offer("Wait, please", now: 0), "Wait, ")
+        XCTAssertNil(queue.tick(now: 0.03))
+        XCTAssertNotNil(queue.offer("Wait, please " + String(repeating: "继续", count: 100), now: 0.10))
+    }
+
     func testFirstReleaseIsSingleUnitOnly() {
         var queue = StreamingSmoothQueue()
         let snapshot = queue.offer("你好世界", now: 100)

@@ -22,11 +22,13 @@ import SwiftUI
 /// ≈24pt 粗体档；创建入口收唯一＝列表底创建段
 /// （点段进分类 sheet），段内七分类行摘除
 private enum GoalCreateSheet: Identifiable {
+    case quickAdd
     case categories
     case intro(GoalCategory)
 
     var id: String {
         switch self {
+        case .quickAdd: return "quick-add"
         case .categories:
             return "categories"
         case .intro(let category):
@@ -64,11 +66,15 @@ struct GoalsView: View {
         appState.sharedGoalsStore()
     }
     @State private var createSheet: GoalCreateSheet?
+    @State private var selectedCategory: GoalCategory?
     @State private var expandedActive = false
     @State private var showCompletedGroup = false
     @State private var expandedCompleted = false
+    @State private var openedGoalID: String?
     @State private var editTarget: BridgeGoal?
     @State private var deleteTarget: BridgeGoal?
+    @State private var lastCompletedID: String?
+    @State private var previousColumn: String?
     @State private var snapshotCache = GoalSnapshotCache()
 
     /// 身份簇点按进中枢（§498：ContentPageHeader 的
@@ -78,7 +84,14 @@ struct GoalsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(alignment: .leading, spacing: 0) {
+                if store.loadState != .ready {
+                    Text("目标")
+                        .font(.pageTitle)
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
+                        .padding(.vertical, OneDayMetrics.spacingS)
+                }
                 switch store.loadState {
                 case .loading:
                     ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
@@ -114,6 +127,28 @@ struct GoalsView: View {
             .safeAreaBar(edge: .top, spacing: 0) {
                 identityHeader
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let id = lastCompletedID, let goal = store.goal(id: id), goal.status == .completed {
+                    HStack {
+                        Label(goal.title, systemImage: "checkmark.circle.fill")
+                            .font(.subheadline)
+                            .lineLimit(2)
+                            .accessibilityLabel(Text("已完成：\(goal.title)"))
+                        Spacer()
+                        Button("撤销") { changeStatus(goal, restoreColumn: previousColumn) }
+                            .disabled(store.actingIDs.contains(id))
+                            .frame(minHeight: 44)
+                        Button { lastCompletedID = nil } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("关闭提示")
+                    }
+                    .padding(.leading)
+                    .background(.bar)
+                }
+            }
+            .onChange(of: store.activeBoardSlug) { lastCompletedID = nil }
+            .onChange(of: appState.accountGeneration) { lastCompletedID = nil }
             .background {
                 Palette.pageBG
                     .ignoresSafeArea()
@@ -123,11 +158,10 @@ struct GoalsView: View {
             // 由目的地自理（GoalDetailView/Ungrou-
             // pedTasksView 均自带 navigationTitle）
             .toolbar(.hidden, for: .navigationBar)
-            // H2 收编：中枢改 cover 呈现（与聊天页
-            // 同一宿主），原 push 入中枢退役
-            .hubCover(isPresented: $showHub)
             .task {
-                await store.loadIfNeeded(appState: appState)
+                async let goals: Void = loadGoalsForCurrentMode()
+                async let organizer: Void = store.organizer.load(app: appState, board: store.organizationBoard)
+                _ = await (goals, organizer)
             }
             .task {
                 // G-3a（2026-11-24）：目标面可见期间每
@@ -141,8 +175,19 @@ struct GoalsView: View {
                     )
                 }
             }
+            .onChange(of: appState.router.goalOpenRequest, initial: true) { _, id in
+                guard let id else { return }
+                openedGoalID = id
+                appState.router.goalOpenRequest = nil
+            }
+            .navigationDestination(item: $openedGoalID) { id in
+                GoalDetailView(store: store, goalID: id)
+            }
             .sheet(item: $createSheet) { sheet in
                 switch sheet {
+                case .quickAdd:
+                    GoalQuickAddView(store: store)
+
                 case .categories:
                     GoalCategorySheetView { category in
                         createSheet = .intro(category)
@@ -163,7 +208,7 @@ struct GoalsView: View {
                     set: { if !$0 { deleteTarget = nil } }
                 ),
                 title: "删除这个目标？",
-                message: "子目标、进展记录与简报会一并删除。挂在这个目标上的点子会解除关联（点子本身保留）。此操作无法撤销。",
+                message: "将从当前目标列表删除这项记录。此操作无法撤销。",
                 actionTitle: "删除"
             ) {
                 if let goal = deleteTarget {
@@ -177,6 +222,30 @@ struct GoalsView: View {
             }
         }
         .fullscreenPopBridge()
+    }
+
+    private func loadGoalsForCurrentMode() async {
+        if appState.isDemo {
+            await store.load(appState: appState)
+        } else {
+            await store.loadIfNeeded(appState: appState)
+        }
+    }
+
+    private func changeStatus(_ goal: BridgeGoal, restoreColumn: String? = nil) {
+        let completing = goal.status != .completed
+        let column = store.kanbanTask(id: goal.id)?.status
+        let reversible = !store.isKanbanBacked || ["ready", "triage", "todo"].contains(column ?? "")
+        let board = store.activeBoardSlug
+        let owner = appState.accountGeneration
+        Task {
+            let saved = await store.setStatus(appState: appState, goalID: goal.id,
+                                              status: completing ? .completed : .active, restoreColumn: restoreColumn)
+            guard saved, owner == appState.accountGeneration, board == store.activeBoardSlug else { return }
+            if completing { Haptics.success() }
+            previousColumn = column
+            lastCompletedID = completing && reversible ? goal.id : nil
+        }
     }
 
     /// 开目标旁聊（GA-1/GA-2 终局，§238）：新建一条旁
@@ -204,13 +273,7 @@ struct GoalsView: View {
     /// 钮（···）功能单帧未验证（审计 §六），造空菜
     /// 单违僵尸禁令——§498 右位登记为空
     private var identityHeader: some View {
-        ContentPageHeader(
-            onOpenHub: {
-                HubCoverPresenter.present(
-                    $showHub, reduceMotion: reduceMotion
-                )
-            }
-        ) {
+        ContentPageHeader(showHub: $showHub) {
             if store.isKanbanBacked && store.availableBoards.count > 1 {
                 Menu {
                     ForEach(store.availableBoards, id: \.self) { board in
@@ -285,23 +348,34 @@ struct GoalsView: View {
         if store.goals.isEmpty {
             categoryCreateFlow
         } else {
-            let groups = snapshotCache.snapshot(goals: store.goals)
+            let organization = Dictionary(uniqueKeysWithValues: store.organizationRows.map { ($0.id, $0) })
+            let categorized = store.goals.map { goal -> BridgeGoal in
+                guard let row = organization[goal.id] else { return goal }
+                let category = row.categoryIsExplicit ? row.category : (row.category ?? goal.category)
+                return goal.withOrganization(parentId: row.parent, category: category)
+            }
+            let filtered = selectedCategory.map { category in categorized.filter { $0.category == category } } ?? categorized
+            let groups = snapshotCache.snapshot(goals: filtered)
             ScrollView {
                 LazyVStack(
                     alignment: .leading, spacing: OneDayMetrics.spacingL
                 ) {
-                    GoalsPageTitle()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id("goals-top")
-                    // 新鲜度提示（缓存优先，2026-12-02）：
-                    // 内容来自落盘种子或刷新失败保旧时，
-                    // 页顶一行小字交代「上次更新」；与服
-                    // 务端对齐后自动消失
-                    if let notice = store.staleNoticeText {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                    HStack {
+                        GoalsPageTitle()
+                        Spacer()
+                        Menu {
+                            Button("添加待办", systemImage: "checklist") { createSheet = .quickAdd }
+                            Button("和 AI 设定目标", systemImage: "bubble.left.and.bubble.right") { createSheet = .categories }
+                        } label: {
+                            Image(systemName: "plus").frame(width: 44, height: 44)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityLabel("创建目标")
+
                     }
+                    .id("goals-top")
+                    organizerLink
+                    categoryFilters
                     if !groups.active.isEmpty {
                         goalGroup(
                             // §485：段名「进行中」→
@@ -319,7 +393,11 @@ struct GoalsView: View {
                         || store.ungroupedNote != nil {
                         ungroupedEntryRow
                     }
-                    createArea
+                    if let notice = store.staleNoticeText {
+                        Text(notice)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
                 }
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.vertical, OneDayMetrics.spacingM)
@@ -338,6 +416,50 @@ struct GoalsView: View {
     /// 「开始吧」开目标旁聊在对话里聊定（GA-1/GA-2），
     /// 表单是介绍卡上的次级入口。普通空态（「暂无目
     /// 标」＋单个按钮）自 0.40.0 废弃
+    private var categoryFilters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: OneDayMetrics.spacingS) {
+                categoryChip("全部", selected: selectedCategory == nil) { selectedCategory = nil }
+                ForEach(GoalCategory.creationOrder, id: \.self) { category in
+                    categoryChip(category.title, selected: selectedCategory == category) {
+                        selectedCategory = selectedCategory == category ? nil : category
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .accessibilityLabel("按目标分类筛选")
+    }
+
+    private func categoryChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(selected ? Palette.fillQuaternary : Palette.surface,
+                            in: Capsule())
+        }
+        .buttonStyle(.odPressable)
+    }
+
+    private func setCategory(_ category: GoalCategory?, for goal: BridgeGoal) {
+        var row = store.organizer.records[goal.id]
+            ?? GoalPlacement(id: goal.id, parent: goal.parentId,
+                             position: Double(store.organizationRows.firstIndex(where: { $0.id == goal.id }) ?? 0) * 1024,
+                             category: goal.category)
+        row.category = category
+        row.categoryIsExplicit = true
+        Task { _ = await store.organizer.save(row, app: appState, board: store.organizationBoard) }
+    }
+
+    private var organizerLink: some View {
+        NavigationLink { GoalOrganizerView(store: store) } label: {
+            Label("我的清单", systemImage: "folder").frame(minHeight: 44)
+        }
+    }
+
     private var categoryCreateFlow: some View {
         ScrollView {
             VStack(
@@ -348,13 +470,16 @@ struct GoalsView: View {
                 VStack(
                     alignment: .leading, spacing: OneDayMetrics.spacingS
                 ) {
-                    Label("创建目标", systemImage: "plus")
+                    Text("创建目标")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Palette.bodyInk)
-                    Text("选一个类别，接下来在对话里把目标聊定。定好之后，它的进展、任务和简报会慢慢长出来。")
+                    Text("选择类别，在对话中设定目标。")
                         .font(.body)
                         .foregroundStyle(Palette.inkSecondary)
                 }
+                Button("添加待办", systemImage: "plus") { createSheet = .quickAdd }
+                    .buttonStyle(.bordered)
+                organizerLink
                 GoalCategoryRowsView { category in
                     createSheet = .intro(category)
                 }
@@ -391,17 +516,10 @@ struct GoalsView: View {
                         for: goal, latestEntry: goal.latestEntry
                     ),
                     acting: store.actingIDs.contains(goal.id),
-                    onToggleStatus: {
-                        Task {
-                            _ = await store.setStatus(
-                                appState: appState, goalID: goal.id,
-                                status: goal.status == .completed
-                                    ? .active : .completed
-                            )
-                        }
-                    },
+                    onToggleStatus: { changeStatus(goal) },
                     onEdit: { editTarget = goal },
-                    onDelete: { deleteTarget = goal }
+                    onDelete: { deleteTarget = goal },
+                    onSetCategory: { category in setCategory(category, for: goal) }
                 )
                 if let note = store.notes[goal.id] {
                     Text(note)
@@ -467,16 +585,10 @@ struct GoalsView: View {
                             for: goal, latestEntry: goal.latestEntry
                         ),
                         acting: store.actingIDs.contains(goal.id),
-                        onToggleStatus: {
-                            Task {
-                                _ = await store.setStatus(
-                                    appState: appState, goalID: goal.id,
-                                    status: .active
-                                )
-                            }
-                        },
+                        onToggleStatus: { changeStatus(goal) },
                         onEdit: { editTarget = goal },
-                        onDelete: { deleteTarget = goal }
+                        onDelete: { deleteTarget = goal },
+                        onSetCategory: { category in setCategory(category, for: goal) }
                     )
                     if let note = store.notes[goal.id] {
                         Text(note)
@@ -540,36 +652,4 @@ struct GoalsView: View {
             "未归类任务，\(store.ungroupedTasks.count) 条"
         )
     }
-
-    /// 列表底常驻创建段（照 Muse 目标页图位置）：
-    /// 分隔线下「创建目标」标题＋一句说明一段，仅此
-    /// 两件（参照 R12）。§485：段内直铺的七分类行
-    /// 摘除（§453 旧形态），点段（标题/说明区整块）
-    /// 进既有分类选择 sheet 流（createSheet.
-    /// categories，与空态分类流同一条 §238 三步
-    /// 流）；工具栏＋已随页头改造撤销——全页创建
-    /// 入口唯一就是本段。说明文案保留自家口径不
-    /// 逐字抄参照（偏离 P2：参照文案承诺「制定个
-    /// 性化方案」与自家「对话里聊定」流程不符）
-    private var createArea: some View {
-        Button {
-            createSheet = .categories
-        } label: {
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                Divider()
-                Text("创建目标")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.bodyInk)
-                Text("先选一个类别，再到对话里把目标聊定。定好之后它会出现在这里，进展和简报会慢慢长出来。")
-                    .font(.body)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .multilineTextAlignment(.leading)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .padding(.top, OneDayMetrics.spacingS)
-    }
 }
-

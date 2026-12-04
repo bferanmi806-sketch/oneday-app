@@ -12,14 +12,23 @@ import OneDayCore
 final class RunLedgerStore {
     private(set) var entries: [RunLedgerEntry] = []
 
+    private(set) var approvalSubmissions = Set<String>()
+
+    func beginApprovalSubmission(_ key: String) -> Bool { approvalSubmissions.insert(key).inserted }
+    func endApprovalSubmission(_ key: String) { approvalSubmissions.remove(key) }
+
     private let defaults: UserDefaults?
 
     private enum Key {
         static let entries = "runLedger.entries"
     }
 
-    init(persisted: Bool) {
-        defaults = persisted ? .standard : nil
+    convenience init(persisted: Bool) {
+        self.init(defaults: persisted ? .standard : nil)
+    }
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
         guard let defaults,
               let data = defaults.data(forKey: Key.entries),
               let decoded = try? JSONDecoder().decode(
@@ -44,9 +53,44 @@ final class RunLedgerStore {
         entries.first { $0.userEntryID == id.uuidString }
     }
 
-    func upsert(_ entry: RunLedgerEntry) {
+    func upsert(_ snapshot: RunLedgerEntry) {
+        var entry = snapshot
+        if let current = entries.first(where: { $0.userEntryID == entry.userEntryID && $0.runID == entry.runID }) {
+            entry.pendingApprovals = current.pendingApprovals
+            entry.approvalEventSeq = current.approvalEventSeq
+        }
         entries = RunLedger.upsert(entries, entry)
         persist()
+    }
+
+    func setApproval(_ prompt: RunApprovalPrompt, runID: String, sequence: Int? = nil, now: Date = Date()) {
+        guard let index = entries.firstIndex(where: { $0.runID == runID }) else { return }
+        if let sequence, let last = entries[index].approvalEventSeq, sequence <= last { return }
+        var pending = entries[index].pendingApprovals
+        if let existing = pending.firstIndex(where: { $0.prompt.requestID == prompt.requestID }) {
+            let prior = pending[existing]
+            if let generation = prior.prompt.executionGeneration, let next = prompt.executionGeneration, next < generation { return }
+            guard prior.prompt != prompt || sequence != nil else { return }
+            pending[existing] = PendingRunApproval(prompt: prompt, createdAt: prior.createdAt)
+        } else {
+            pending.append(PendingRunApproval(prompt: prompt, createdAt: now))
+        }
+        if let sequence { entries[index].approvalEventSeq = sequence }
+        entries[index].pendingApprovals = pending
+        persist()
+    }
+
+    @discardableResult
+    func clearApproval(runID: String, requestID: String? = nil, sequence: Int? = nil) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.runID == runID }) else { return false }
+        if let sequence {
+            if let last = entries[index].approvalEventSeq, sequence <= last { return false }
+            entries[index].approvalEventSeq = sequence
+        }
+        let before = entries[index].pendingApprovals.count
+        entries[index].pendingApprovals.removeAll { requestID == nil || $0.prompt.requestID == requestID }
+        if sequence != nil || entries[index].pendingApprovals.count != before { persist() }
+        return true
     }
 
     func remove(threadID: UUID) {

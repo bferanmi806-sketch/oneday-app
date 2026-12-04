@@ -75,7 +75,7 @@ final class FullscreenPopController: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func reassert() {
-        navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true
+        install()
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -85,6 +85,10 @@ final class FullscreenPopController: NSObject, UIGestureRecognizerDelegate {
             at: gestureRecognizer.location(in: nav.view)
         ) {
             return false
+        }
+        if let previousDelegate,
+           previousDelegate.responds(to: #selector(UIGestureRecognizerDelegate.gestureRecognizerShouldBegin(_:))) {
+            return previousDelegate.gestureRecognizerShouldBegin?(gestureRecognizer) ?? true
         }
         if let previousDelegate,
            previousDelegate.responds(to: #selector(UIGestureRecognizerDelegate.gestureRecognizerShouldBegin(_:))) {
@@ -120,7 +124,7 @@ enum FullscreenPopExemption {
     static func hierarchyContainsMarker(in root: UIView, at point: CGPoint) -> Bool {
         var found = false
         func visit(_ view: UIView) {
-            if found { return }
+            if found || view.isHidden || view.alpha < 0.01 { return }
             if view is FullscreenPopExemptMarkerView,
                view.convert(view.bounds, to: root).contains(point) {
                 found = true
@@ -196,5 +200,71 @@ enum HubCardDepthProbe {
             current = candidate.superview
         }
         return nil
+    }
+}
+
+
+/// 同一个中枢根控制器在子 sheet 关闭后重新接管边缘手势。
+struct HubRootEdgeReturn: UIViewControllerRepresentable {
+    let onReturn: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.onReturn = onReturn
+    }
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        var onReturn: (() -> Void)?
+        private var systemHandledDrag = false
+        private lazy var pan: UIPanGestureRecognizer = {
+            let gesture = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            gesture.delegate = self
+            gesture.cancelsTouchesInView = false
+            return gesture
+        }()
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            if let window = view.window { window.addGestureRecognizer(pan) }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            pan.view?.removeGestureRecognizer(pan)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let window = view.window, let hit = touch.view,
+                  let nav = navigationController, nav.viewControllers.count == 1, nav.presentedViewController == nil,
+                  hit.isDescendant(of: nav.view) else { return false }
+            return HubEdgeSwipe.isEdgeStart(globalX: touch.location(in: window).x)
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            let speed = pan.velocity(in: pan.view)
+            return speed.x > abs(speed.y) * 1.5
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        @objc private func handle(_ pan: UIPanGestureRecognizer) {
+            guard let nav = navigationController else { return }
+            if pan.state == .began { systemHandledDrag = false }
+            // 取消的系统交互可能在松手前撤掉 coordinator；记住整个手势的归属。
+            var controller: UIViewController? = nav
+            while let current = controller {
+                if current.transitionCoordinator?.isInteractive == true {
+                    systemHandledDrag = true
+                    break
+                }
+                controller = current.parent
+            }
+            guard pan.state == .ended, !systemHandledDrag, nav.viewControllers.count == 1,
+                  nav.presentedViewController == nil, nav.transitionCoordinator == nil,
+                  nav.view.window != nil, pan.translation(in: pan.view).x > HubEdgeSwipe.triggerTranslation
+            else { return }
+            onReturn?()
+        }
     }
 }

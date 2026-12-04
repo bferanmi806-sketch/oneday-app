@@ -15,10 +15,12 @@ struct GoalDetailView: View {
 
     @State private var showEdit = false
     @State private var showDeleteConfirm = false
+    @State private var gallery: ImageViewerSession?
     @State private var newEntryBody = ""
     @State private var newSubgoalTitle = ""
     @State private var subgoalError: String?
     @State private var showDelegate = false
+    @State private var reflection: GoalReflectionKind?
 
     private var ideasStore: IdeasStore {
         appState.sharedIdeasStore()
@@ -98,13 +100,36 @@ struct GoalDetailView: View {
             if let goal {
                 List {
                     headerSection(goal)
-                    activitySection(goal)
-                    briefingSection(goal)
-                    delegationSection(goal)
-                    entriesSection(goal)
-                    if goal.parentId == nil {
-                        subgoalsSection(goal)
+                    if let task = store.kanbanTask(id: goalID), task.status == "review" {
+                        Section("验收结果") {
+                            if let text = task.latestSummary ?? task.result, !text.isEmpty {
+                                ArticleBody(text) { gallery = $0 }
+                            } else {
+                                Text("这项任务已提交验收，执行方尚未附上结果说明。")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button("验收并完成") {
+                                Task { _ = await store.setStatus(appState: appState, goalID: goalID, status: .completed) }
+                            }.disabled(acting)
+                        }
                     }
+                    deliverablesSection(goal)
+                    activitySection(goal)
+                    Section {
+                        Button { reflection = .thought } label: {
+                            Label("写下我的思路", systemImage: "square.and.pencil")
+                        }
+                        Button { reflection = .review } label: {
+                            Label("回顾与调整", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    } header: {
+                        SettingsSectionHeader("目标跟进")
+                    }
+                    .listRowBackground(Palette.surface)
+                    entriesSection(goal)
+                    delegationSection(goal)
+                    briefingSection(goal)
+                    subgoalsSection(goal)
                     associationSection(goal)
                     actionsSection(goal)
                 }
@@ -119,6 +144,9 @@ struct GoalDetailView: View {
                     )
                     await loadAssociationStores(force: true)
                     materializeGoalEchoes()
+                }
+                .sheet(item: $reflection) { kind in
+                    GoalReflectionForm(kind: kind, goalID: goalID, store: store)
                 }
                 .sheet(isPresented: $showDelegate) {
                     GoalDelegateView(
@@ -135,6 +163,11 @@ struct GoalDetailView: View {
                 .background(Palette.settingsBG)
             }
         }
+        .fullScreenCover(item: $gallery) { session in
+            ImageViewerView(items: session.items, initialIndex: session.initialIndex)
+        }
+        .fullscreenPopBridge()
+        .toolbar(.visible, for: .navigationBar)
         .navigationTitle("目标详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -143,6 +176,7 @@ struct GoalDetailView: View {
                     .disabled(goal == nil)
             }
         }
+        .task(id: store.organizationBoard) { await store.organizer.load(app: appState, board: store.organizationBoard) }
         .task {
             await store.loadDetail(appState: appState, goalID: goalID)
             await loadAssociationStores(force: false)
@@ -161,7 +195,7 @@ struct GoalDetailView: View {
         .confirmAlert(
             isPresented: $showDeleteConfirm,
             title: "删除这个目标？",
-            message: "子目标、进展记录与简报会一并删除。挂在这个目标上的点子会解除关联（点子本身保留）。此操作无法撤销。",
+            message: "将从当前目标列表删除这项记录。此操作无法撤销。",
             actionTitle: "删除"
         ) {
             Task {
@@ -189,24 +223,21 @@ struct GoalDetailView: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
-                    if let category = goal.category {
-                        Label(
-                            category.title,
-                            systemImage: category.symbolName
-                        )
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                    if let category = goal.category
+                        ?? store.organizationRows.first(where: { $0.id == goal.id })?.category {
+                        Label(category.title + (goal.category == nil ? " · 建议" : ""),
+                              systemImage: category.symbolName)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
                     }
                 }
                 if !goal.note.isEmpty {
-                    Text(goal.note)
-                        .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                    ArticleBody(goal.note) { gallery = $0 }
                 }
             }
             .padding(.vertical, 4)
 
-            if let parentID = goal.parentId,
+            if let parentID = store.organizer.records[goal.id]?.parent ?? goal.parentId,
                let parent = store.goal(id: parentID) {
                 NavigationLink {
                     GoalDetailView(store: store, goalID: parent.id)
@@ -218,6 +249,31 @@ struct GoalDetailView: View {
             }
         }
         .listRowBackground(Palette.surface)
+    }
+
+    @ViewBuilder
+    private func deliverablesSection(_ goal: BridgeGoal) -> some View {
+        let task = store.kanbanTask(id: goalID)
+        let childEvidence = store.children(of: goalID).flatMap {
+            [$0.latestEntry?.body, $0.note]
+        }.compactMap { $0 }
+        let evidence = entries.filter { $0.source == .agent }.map(\.body)
+            + [task?.result, task?.latestSummary].compactMap { $0 }
+            + childEvidence
+        let files = Set(evidence.flatMap { text in
+            text.components(separatedBy: .newlines)
+                .flatMap { FileRefDetector.detectStandaloneAnchored(in: $0).map(\.path) }
+                .filter(FileRefDetector.isInDownloadRoot)
+        }).sorted()
+        if !files.isEmpty {
+            Section("交付文件") {
+                ForEach(files, id: \.self) { path in
+                    NavigationLink {
+                        FileOpenContent(target: FileOpenTarget(path: path), origin: .serverFile, showsCloseButton: false)
+                    } label: { Label((path as NSString).lastPathComponent, systemImage: "doc.text") }
+                }
+            }
+        }
     }
 
     // MARK: 活动
@@ -283,6 +339,13 @@ struct GoalDetailView: View {
                             appState: appState, goalID: goal.id, runID: runID
                         )
                     }
+                }
+            } else if let task, ["triage", "todo"].contains(task.status) {
+                NavigationLink {
+                    KanbanTaskDetailView(store: kanban, taskID: task.id)
+                } label: {
+                    Label("打开任务详情", systemImage: "checklist")
+                        .font(.subheadline.weight(.medium))
                 }
             } else {
                 kanbanPillButton(
@@ -607,23 +670,23 @@ struct GoalDetailView: View {
                         entry.source == .user
                             ? Palette.primary : Palette.inkSecondary
                     )
-                Text(
-                    ChatTimeline.dividerText(
-                        for: Date(timeIntervalSince1970: entry.createdAt),
-                        now: Date()
+                if entry.createdAt > 0 {
+                    Text(
+                        ChatTimeline.dividerText(
+                            for: Date(timeIntervalSince1970: entry.createdAt),
+                            now: Date()
+                        )
                     )
-                )
-                .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                }
             }
             if let entryTitle = entry.title, !entryTitle.isEmpty {
                 Text(entryTitle)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.bodyInk)
             }
-            Text(entry.body)
-                .font(.body)
-                .foregroundStyle(Palette.bodyInk)
+            ArticleBody(entry.body) { gallery = $0 }
         }
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing) {
@@ -672,7 +735,11 @@ struct GoalDetailView: View {
                     .disabled(store.actingIDs.contains(child.id))
 
                     NavigationLink {
-                        GoalDetailView(store: store, goalID: child.id)
+                        if store.isKanbanBacked {
+                            KanbanTaskDetailView(store: kanban, taskID: child.id)
+                        } else {
+                            GoalDetailView(store: store, goalID: child.id)
+                        }
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(child.title)
@@ -690,6 +757,20 @@ struct GoalDetailView: View {
                                     .lineLimit(1)
                                     .multilineTextAlignment(.leading)
                             }
+                            if let threadID = appState.sessionLedger.threadID(forGoalID: child.id),
+                               let handoff = appState.runLedger.entry(forThreadID: threadID) {
+                                Label(
+                                    handoff.pendingApprovals.isEmpty ? "AI 正在处理" : "AI 等待审批",
+                                    systemImage: handoff.pendingApprovals.isEmpty ? "ellipsis" : "checkmark.shield"
+                                )
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(handoff.pendingApprovals.isEmpty ? Palette.primary : Palette.warning)
+                            } else if store.organizer.records[child.id]?.isAssistantTask == true,
+                                      store.kanbanTask(id: child.id)?.status == "running" {
+                                Label("AI 正在处理", systemImage: "ellipsis")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Palette.primary)
+                            }
                         }
                     }
                 }
@@ -697,15 +778,21 @@ struct GoalDetailView: View {
             }
 
             HStack(spacing: OneDayMetrics.spacingS) {
-                TextField("新增子目标", text: $newSubgoalTitle)
+                TextField("添加一项待办", text: $newSubgoalTitle)
                 Button("添加") {
                     let title = newSubgoalTitle
                     Task {
                         subgoalError = nil
-                        if await store.create(
-                            appState: appState, title: title, note: "",
-                            parentId: goalID
-                        ) {
+                        let board = store.organizationBoard
+                        if !store.organizer.ready {
+                            await store.organizer.load(app: appState, board: board)
+                        }
+                        guard store.organizer.ready else {
+                            subgoalError = store.organizer.error ?? "清单尚未就绪，请重试。"
+                            return
+                        }
+                        if let _ = await store.createReturningID(appState: appState, title: title, note: "",
+                                                                  parentId: goalID, personalTaskKey: UUID().uuidString) {
                             newSubgoalTitle = ""
                         } else {
                             subgoalError = store.createError
@@ -719,7 +806,7 @@ struct GoalDetailView: View {
                 )
             }
         } header: {
-            SettingsSectionHeader("子目标")
+            SettingsSectionHeader("子任务")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let subgoalError {
@@ -727,7 +814,7 @@ struct GoalDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(Palette.danger)
                 }
-                Text("子目标只分一层；完成子目标不会自动完成这个目标。")
+                Text("完成子目标后，可以在这里回顾整个目标。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }

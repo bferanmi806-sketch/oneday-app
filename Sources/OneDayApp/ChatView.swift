@@ -24,6 +24,7 @@ struct ChatView: View {
     /// 动格撤销后，身份胶囊身份域与回告卡点按改开本
     /// sheet（AgentHubView .activity 四段，自带导航栈；
     /// 0.6.0 的 onOpenActivity 切格注入自此退役）
+    @Namespace var hubZoomNamespace
     @State var showHub = false
     @State var showPendingApprovalSheet = false
     /// 云电脑全屏接管（实时流 / 免登直控）；对话卡与预览入口共用
@@ -36,13 +37,16 @@ struct ChatView: View {
     @State var showSessionExportSheet = false
     @State var showSkillBundlesSheet = false
     @State var showInteractivePreviewSheet = false
-    @State var showVoiceCallSheet = false
     @State var mentionRosterProfiles: [ProfileItem] = []
     @State var isLoadingMentionRoster = false
     @State var queuedFollowUpMessages: [String] = []
     @StateObject var residentSubagents = ResidentSubagentStore.shared
     @State var showSpawnResidentSheet = false
-    @State var activeRunApproval: RunApprovalPrompt?
+    var visibleRunEntry: RunLedgerEntry? {
+        guard let thread = currentThread, activeRunThreadID == nil || activeRunThreadID == thread.id else { return nil }
+        return appState.runLedger.entry(forThreadID: thread.id)
+    }
+    var activeRunApproval: RunApprovalPrompt? { visibleRunEntry?.pendingApprovals.first?.prompt }
     @State var activeRunClarify: RunClarifyPrompt?
     /// 客户端工具协议（2026-12-02 试点）：挂起中
     /// 的本机数据现调请求——直播坞只读状态卡的数
@@ -50,10 +54,6 @@ struct ChatView: View {
     /// 不等点按（只读免审批口径，设计稿 §3.3）
     @State var activeRunClientTool: RunClientToolPrompt?
     @State var clientToolExecutor = ClientToolExecutor()
-    /// （§502 退役：中枢 zoom 转场命名空间与源 ID
-    /// ——呈现改交互式卡片转场后无共享元素源，见
-    /// hubCover；ZoomTransitionPolicy 本体留给图
-    /// 片查看器等其余消费面）
     // （§449 退役：顶栏模型选择面开关 showModel-
     // Picker 与隐藏服务商待确认 pendingHideGroup
     // 随顶栏模型胶囊整件删除——模型入口唯一收中
@@ -114,6 +114,9 @@ struct ChatView: View {
     @State var expandedTraceGroupIDs: Set<UUID> = []
     /// 输入框草稿独立状态容器（P0 流畅度根治）：
     /// 隔离高频输入状态，避免每次按键触发 11,000 行 ChatView.body 重绘与消息流 diff。
+    @State var checkingBudget = false
+    @State var budgetNotice: String?
+    @State var editingBudget = false
     @State var composerStore = ChatComposerStore()
     /// 命令式读写代理（仅供 send/编辑/回调等非 body 路径访问）
     var input: String {
@@ -158,6 +161,7 @@ struct ChatView: View {
     /// 挂起封段硬截止时刻（注入时刻系）：drain
     /// 目标 0.35s、到此余量 flush 不许再拖
     @State var pendingSealDeadline: TimeInterval = 0
+    @State private var didRepairHistoricalImageRows = false
     @State var livePublishedText = ""
     @State var livePublishGeneration = 0
     /// 流式正文细粒度隔离存储：高频 32ms/50ms 增量直写此处，仅尾行 Cell 订阅刷新，
@@ -237,6 +241,7 @@ struct ChatView: View {
     @State var runMachine = RunTurnStateMachine()
     /// 正在驱动/对账的 run 所属线程（呈现状态只对它
     /// 有意义；切线程时旧轮在后台任务里继续落定）
+    @State var activeRunUserEntryID: String?
     @State var activeRunThreadID: UUID?
     /// events 重挂的续传位（Last-Event-ID）
     @State var lastEventSeq = -1
@@ -310,6 +315,7 @@ struct ChatView: View {
     @State var modelSetupCardDismissed = false
     /// 空态个性化推荐「换一批」探索种子（递增即原地重排推荐卡片）
     @State var starterExplorationSeed = 0
+    @State var consumedGoalTaskHandoffs = Set<UUID>()
 
     var showsModelSetupCard: Bool {
         currentThread == nil
@@ -360,8 +366,7 @@ struct ChatView: View {
     /// 令牌通道回到列表作用域执行；链接失败回滚删条
     /// 目的分支不递增、不贴底
     @State var sendPinToken = 0
-    /// 乐观发送宽限期刷新戳：仅当在途发送超过宽限期仍未确认时递增一次，揭示重试/取消控件
-    @State var unconfirmedGraceTick = 0
+    @State var preparingSend: ChatEntry?
     /// （最后一条可见事实信号与最近可见集已于 §135
     /// 退役，发送空屏诊断 A 案：回底钮显隐改几何单
     /// 源派生，可见集只余 topVisibleEntryID 一职喂
@@ -619,11 +624,7 @@ struct ChatView: View {
     /// §195：顶簇实高（TopBarGuideHost 回写；种子
     /// 60＝顶栏单行高、进展胶囊出现/消失随实测跟进）
     @State var topBarHeight: CGFloat = 60
-    /// §340：主栏基线高（本页在 topBarCluster 内对
-    /// topBand 本行实测回写；种子 0＝未量得，带面
-    /// 注册几何回落整簇实高）——只喂 TopBarGuide-
-    /// Host 的带面注册容器定高，列表顶留位记账不
-    /// 读本值（仍认 §321 顶簇底缘/§195 相加口径）
+    /// 顶部边缘效果的注册高度，由两侧按钮行回报。
     @State var topBandHeight: CGFloat = 0
     /// §321：顶簇底缘窗口坐标（TopBarGuideHost 以
     /// 活帧 convert 回写；种子 0＝未量得，新面顶
@@ -888,16 +889,7 @@ struct ChatView: View {
     /// 后」，与事件真实先后倒序
     @State var liveOrder: [LiveOrderItem] = []
 
-    enum LiveOrderItem: Equatable {
-        case reasoning
-        case text
-        /// 已封存正文段（第 93 条）：下标＝sealed-
-        /// StreamSegments 的段序；封段时由 .text 标
-        /// 记原位换成此标记（位置即段的事件位），新
-        /// 段的 .text 标记在新段首增量到达时另记
-        case sealedText(Int)
-        case tool(String)
-    }
+    typealias LiveOrderItem = StreamSegmentAssembler.OrderItem
 
     func noteLiveOrder(_ item: LiveOrderItem) {
         if !liveOrder.contains(item) {
@@ -929,10 +921,8 @@ struct ChatView: View {
     /// 发送落点不许悄悄换到另一条线程，失配即空态、
     /// 发送在 ensureThread 处显式报错
     var currentThread: ChatThread? {
-        guard let resolved = CurrentThreadResolution.resolve(
-            currentID: currentThreadID, existingIDs: threads.map(\.id)
-        ) else { return nil }
-        return threads.first { $0.id == resolved }
+        guard let currentThreadID else { return nil }
+        return threads.first { $0.id == currentThreadID }
     }
 
     /// 0.7.0：当前线程是否钦定主线——回告卡入线判定
@@ -965,7 +955,7 @@ struct ChatView: View {
             return phrase
         }
         // 2. 思考中
-        if reasoningStartedAt != nil, case .generating = runMachine.phase {
+        if reasoningStartedAt != nil, case .generating(stopping: false) = runMachine.phase {
             return "思考中"
         }
         // 3. 停止中
@@ -974,7 +964,7 @@ struct ChatView: View {
         }
         // 4. 生成中
         if case .generating(stopping: false) = runMachine.phase {
-            return "回复中"
+            return streamingText?.isEmpty == false ? "回复中" : "处理中"
         }
         // 5. 提交中
         if case .submitting = runMachine.phase {
@@ -982,7 +972,7 @@ struct ChatView: View {
         }
         // 6. 对账中
         if case .reconciling = runMachine.phase {
-            return "同步中"
+            return "正在同步进度"
         }
         // 7. 空闲（finished或无活动）
         return nil
@@ -1046,6 +1036,11 @@ struct ChatView: View {
 
     var body: some View {
         chatScaffold
+        .alert("发送已暂停", isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } })) {
+            Button("调整预算") { editingBudget = true }
+            Button("返回对话", role: .cancel) {}
+        } message: { Text(budgetNotice ?? "") }
+        .sheet(isPresented: $editingBudget) { TokenBudgetEditor(scope: TokenBudgetPolicy.scope(appState)) }
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
@@ -1161,36 +1156,6 @@ struct ChatView: View {
         // ScreenCover（用户学 Muse 智能体页：整页进、
         // 左边缘右滑回、✕ 关闭）——内容与回调原样；呈
         // 现机制取舍（cover 而非导航推入）见 §89
-        // §155（HUB-1）：呈现改 .sheet 全量形态（七段＋
-        // 模型常驻区、默认活动段），.activity 四段形态
-        // 退役无入口；审批终态回调保留（裁决自聊天就地
-        // 卡发生、经共享 store 触发同一回调）
-        // §217（2026-11-13，用户拍板对齐 Muse 枢纽
-        // 录屏）：呈现改系统 sheet 卡片式——大 detent
-        // 圆角卡浮起（初态四周留边、后景压暗、落定近
-        // 全屏），关闭反向回缩淡出，动画全走系统弹簧
-        // （hubSheetPresentation 一处收口）；fullScreen-
-        // Cover 的硬切感就此退场。枢纽内自带 sheet（分
-        // 享/模型/档案编辑）是嵌套呈现、照常工作；左
-        // 缘右滑与 ✕ 关闭口径不变
-        // §502（2026-11-24，用户亲点中枢右滑关
-        // 页）：呈现改 fullScreenCover＋交互式卡片
-        // 转场（HubCardHost）——§434 的 push＋zoom
-        // 就此退役：zoom 是共享元素转场、凑不出整
-        // 页卡片形态，且 push 藏底栏正是 §472 回落
-        // 迟滞的病灶结构，覆盖层下底栏留在底层随
-        // 转场同步进出、迟滞结构性消失（§472 验收
-        // 口径并入 §502）。本修饰与旧 navigation-
-        // Destination 在 body 链同位替换，chat-
-        // Scaffold 本体零改动、修饰层净数不变。
-        // 「枢纽不读当前会话」口径不变：中枢「选
-        // 择模型」入口注入本会话模型账（§153 同组
-        // 件同数据源），枢纽本体仍不自拉模型账、
-        // 只消费注入包
-        // 2026-11-27：用户亲令改全屏呈现（fullScreenCover）
-        .fullScreenCover(isPresented: $showHub) {
-            hubCover
-        }
         .sheet(isPresented: $showPendingApprovalSheet) {
             PendingApprovalSheetView(store: appState.sharedHubStore())
                 .presentationDetents([.medium, .large])
@@ -1296,23 +1261,6 @@ struct ChatView: View {
                 input = feedback
                 send()
             }
-        }
-        .fullScreenCover(isPresented: $showVoiceCallSheet) {
-            VoiceCallSheetView(
-                agentName: appState.agentDisplayName,
-                agentAvatar: appState.agentAvatarImage,
-                isAssistantStreaming: isStreaming,
-                activityPhrase: assistantActivityStatus,
-                streamingAssistantText: streamingText ?? "",
-                latestAssistantReply: currentThread?.sortedEntries.last(where: { $0.role == "assistant" && $0.toolCard == nil && !$0.content.isEmpty })?.content ?? "",
-                onSendMessage: { spoken in
-                    input = spoken
-                    send()
-                },
-                onStopGeneration: {
-                    requestRunStop()
-                }
-            )
         }
         // 0.36.6：语音输入权限预备页（问前先讲用途，
         // 续编 S1–S4；点麦克风且权限未定时才出现）
@@ -1499,6 +1447,7 @@ struct ChatView: View {
                 appState.sideChats.setDraft(input, for: oldID)
             }
             input = newID.flatMap { appState.sideChats.draft(for: $0) } ?? ""
+            consumeGoalTaskHandoffIfNeeded()
             // 基础止血包（P4）：待发附件随线程分格——
             // 切走前把工作集存回旧线程格（旧线程已删
             // 则整格丢弃，与草稿死键纪律一致；无线程
@@ -1519,6 +1468,17 @@ struct ChatView: View {
                     for: newID ?? Self.landingAttachmentStashID
                 ) ?? []
             }
+            #if DEBUG
+            let arguments = ProcessInfo.processInfo.arguments
+            if oldID == nil, newID != nil, arguments.contains("-odDemoMode"), arguments.contains("-odComposerPhotoFixture") {
+                let size = CGSize(width: 32, height: 32)
+                let jpeg = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { ctx in
+                    UIColor.systemBlue.setFill()
+                    ctx.fill(CGRect(origin: .zero, size: size))
+                }
+                attachments = [PendingAttachment(kind: .image(jpeg))]
+            }
+            #endif
             // §210：离开的线程名下若有待发动态引用，
             // 在此定点作废（规格 §3.3：切换线程即清）
             // ——只清离开者；新落点线程名下的待发引用
@@ -1617,16 +1577,11 @@ struct ChatView: View {
             bandHeight: topBandHeight,
             scrollHandle: listScrollHandle
         ) {
-            topBarCluster
+            AnyView(topBarCluster)
         }
     }
 
-    /// §340：主栏基线高回报口（topBarCluster 对
-    /// topBand 本行的量测经此入账）——与顶簇实高
-    /// 回报同一纪律：布局拍内同步写状态会撞「视
-    /// 图更新中改状态」，统一走下一拍、变化 >0.5
-    /// 才写。收敛（只降不升/字号重立基线）在 Top-
-    /// BarGuideHost 控制器侧，本口只管入账
+    /// 布局结束后回写按钮行的下沿，避免在布局中触发状态更新。
     func reportTopBandHeight(_ height: CGFloat) {
         DispatchQueue.main.async {
             if abs(topBandHeight - height) > 0.5 {
@@ -1742,7 +1697,7 @@ struct ChatView: View {
     func preheatEntries(
         for thread: ChatThread
     ) -> [LayoutProductService.PreheatEntry] {
-        thread.sortedEntries.compactMap { entry in
+        thread.sortedEntries.suffix(200).reversed().compactMap { entry in
             if entry.role == "user" {
                 return LayoutProductService.PreheatEntry(
                     entryID: entry.id,
@@ -1808,35 +1763,10 @@ struct ChatView: View {
                     ChatBackgroundSurface()
                         .ignoresSafeArea()
                 }
-                // §186 配套（诊断 K1）：聚焦打字时隐藏导航坞——
-                // TabView 的安全区预留不因输入舱退出安全区栈而
-                // 消失，键盘升起时坞仍会骑到键盘顶、与舱的下段
-                // 带重叠（「坞被键盘窗自然覆盖」在 SwiftUI Tab-
-                // View 下不成立，机制见诊断 3.1 与 Composer-
-                // GuideHost 文件头）；键盘态藏坞、落下恢复，坞
-                // 在键盘态彻底退出画面，舱直接坐在键盘上。
-                // 键盘整包 R5（2026-11-13）：显隐输入由聚焦
-                // 状态改键盘几何快照的在场位——快照在 Will-
-                // ChangeFrame 事件拍翻转（与 §194 舱常量同
-                // 源同拍），旧路 composerFocused 是 delegate
-                // 回调的观察回写、与键盘事件不同拍，坞的退
-                // 场/归位因此总慢键盘半拍（症⑤坞鬼影的时序
-                // 分量）；聚焦态自此退出坞显隐派生。本修饰
-                // 只挂聊天格内容根、逐格生效，切到其他格时
-                // 由该格自身口径接管（恒可见）
-                // §449 第 5 条定因（实验 K）：本根旧
-                // 式在键盘落下时显式断言 .visible，与
-                // push 页（如中枢 hubFullPageChrome）
-                // 的 .hidden 在同栈正面对撞、根断言
-                // 胜出，push 页藏栏永不生效（A/B/C/
-                // D/G 五式排除后坐实）。改 .automatic：
-                // 根只在键盘升起时断言 .hidden，其余
-                // 不表态、由栈顶页自决——键盘坞行为
-                // 不变（升起仍藏、落下默认可见）
-                // （§502 后中枢改覆盖层呈现、不再入
-                // 栈，本对撞面消失；上注留作定因沿革）
+                // 打字时保留实际标签栏，让系统键盘覆盖屏幕底部。
+                // 键盘收起后由当前导航页决定栏的可见性。
                 .toolbar(
-                    kbSnapshot.isKeyboardUp ? .hidden : .automatic,
+                    kbSnapshot.isKeyboardUp ? .visible : .automatic,
                     for: .tabBar
                 )
             )
@@ -1852,20 +1782,6 @@ struct ChatView: View {
         _ content: Content
     ) -> some View {
         content
-        // 0.4.3（§28）：顶栏 headerBar 已收编——不再走
-        // 本容器的 .overlay 悬浮（未注册的覆盖层不在系
-        // 统边缘效果体系内，WWDC25-323／Adopting
-        // Liquid Glass），改挂消息列表 ScrollView 的
-        // .safeAreaBar(edge: .top) 注册为系统认可的自
-        // 定义 bar（见 messageList）；overlay 层随之撤
-        // 销。0.4.0 删 topFade 的前置至此才真正补完
-        // §195（2026-11-13）：顶栏注册再退役——顶簇
-        // 回到本容器的 overlay 层（见 chatSurface），
-        // 但不再是「未注册的覆盖层」：由 TopBar-
-        // GuideHost 以 UIKit 约束锚定托管，落位只认
-        // 窗口顶安全区；注册口径让位于落位不变量，
-        // 顶缘 .soft 改由列表顶 contentMargins 区
-        // 决定（见 messageList §195 注）
         .photosPicker(
             isPresented: $showPhotoPicker,
             selection: $photoItems,
@@ -2025,6 +1941,7 @@ struct ChatView: View {
             consumeApprovalAnchorRequest()
         }
         .onAppear {
+            consumeGoalTaskHandoffIfNeeded()
             consumeApprovalAnchorRequest()
             // §210：待发引用的呈现侧收口兜底——本页重
             // 现时当前线程名下有引用在场就补收口（挤
@@ -2181,11 +2098,6 @@ struct ChatView: View {
                     await refreshEchoTraces()
                 }
                 syncTailIfIdle(force: true)
-                // 自动朗读只走 SendAndOutbox 落定点的
-                // autoReadIfEnabled（认 v2 开关、默认关）。
-                // 这里禁止再 toggle 起播——旧路径曾与
-                // 全双工 OR、或与落定点双触发，造成
-                // 「朗读关着仍自动播放」。
                 if !queuedFollowUpMessages.isEmpty {
                     let nextMsg = queuedFollowUpMessages.removeFirst()
                     Task { @MainActor in
@@ -2225,15 +2137,33 @@ struct ChatView: View {
                 break
             }
         }
+        .task {
+            guard !didRepairHistoricalImageRows else { return }
+            await Task.yield()
+            let affected = FetchDescriptor<ChatEntry>(predicate: #Predicate {
+                $0.role == "user" && ($0.content.contains("[screenshot") || $0.content.contains("[image]"))
+            })
+            guard let entries = try? modelContext.fetch(affected) else { return }
+            var repaired: Set<UUID> = []
+            for thread in entries.compactMap(\.thread) {
+                if repaired.insert(thread.id).inserted {
+                    SessionHistoryInserter.repairUserImageRows(in: thread, context: modelContext)
+                }
+            }
+            didRepairHistoricalImageRows = true
+        }
         .task(id: currentThreadID) {
             // 新建空白本地会话（尚无服务端会话 ID 且无任何条目）直接短路：
             // 无需走恢复、发件箱排空、审批/回响拉取、尾对账或预排版，彻底消除新建切页卡顿。
             if let thread = currentThread,
                thread.serverSessionID == nil,
                thread.entries.isEmpty {
+                if let activeRunThreadID, activeRunThreadID != thread.id { await resumeRunIfNeeded() }
                 return
             }
+            let openingID = currentThreadID
             await resumeRunIfNeeded()
+            guard !Task.isCancelled, openingID == currentThreadID else { return }
             // 台账 154（DESIGN §336）：进/切对话排本
             // 线程发件箱。发送失败机制包（语义 4）：
             // 收敛为每线程每会话一次——旧口径每次触
@@ -2266,7 +2196,9 @@ struct ChatView: View {
             // 推送——P0 审计口径；§229 起拉成即物化
             // 为真条目；生成落定沿另有一次补刷，见
             // isStreaming 下降沿注）
+            guard !Task.isCancelled, openingID == currentThreadID else { return }
             await refreshEchoTraces()
+            guard !Task.isCancelled, openingID == currentThreadID else { return }
             syncTailIfIdle()
             // §251（换代包 2）：排版产物预热——进/切
             // 线程时对已载条目在后台预产产物。文本宽走
@@ -2352,42 +2284,8 @@ struct ChatView: View {
     // 枢选择面；隐藏服务商的 §158 分流/确认/落账
     // 随迁 AgentHubView，见 DESIGN §449.2）
 
-    /// 底部发送区（0.2.6 起由消息列表的安全区承载、不
-    /// 再是覆盖层；0.2.6–0.4.2 为 .safeAreaInset，0.4.3
-    /// 改 .safeAreaBar 注册，§28；**§186 起改由 Comp-
-    /// oserGuideHost 以 keyboardLayoutGuide 托管**——
-    /// 本函数产出的整栈视图改经 chatSurface 的托管桥
-    /// 落位，栈本体、内部排布与高度口径一字不变，见
-    /// ComposerGuideHost 文件头）：错误/提示条＋发送
-    /// 舱（回底钮 §124 起回到本区布局流：输入舱上方
-    /// 一行右对齐承载，落位由构造保证；三轮浮层落位
-    /// 的病史见 §124）＋发送
-    /// 舱，自下而上排在列表下方的安全区留位里。键盘收起时
-    /// 留位贴原生底栏上方；键盘升起时系统安全区扩张、整段
-    /// 被顶到键盘上方（系统通道，见 chatSurface 换代注）。
-    /// 高度只认内容：本 VStack 与发送舱各环保留 fixedSize
-    /// 断环（0.2.5），在布局流里是双保险。
-    /// （0.4.0 删，审计 §3.2 影响面 2：自绘栏时代手算的
-    /// tabBarClearance 避让——原生底栏回来后底部留位回
-    /// safeAreaInset 系统通道，发送舱在布局流内、安全区
-    /// 自理，不再手算补高）
-
-    /// 发送区整栈（§257 起两承载共用本构建）：回底
-    /// 钮行的有无与点按动作由调用方注入——旧承载＝
-    /// 行在栈内＋proxy 贴底（§124 定版）；新承载＝
-    /// 栈内无钮行，钮归容器 overlay 浮层（见
-    /// ChatListCarrier.swift），动作走句柄贴底
-    /// §373 结构性减深：整栈本体已提取为独立结构体
-    /// ChatBottomBarView（ChatBottomBarViews.swift，
-    /// 连同 ChatInputBarView/ChatComposerCardView）；
-    /// 本函数只做依赖组装——ChatView 构建的子条经
-    /// AnyView 擦除边界交付、状态以值/绑定/闭包注
-    /// 入，返回类型即该结构体一个具名叶子，不再把
-    /// 整栈组合类型内联进 ChatView（0.50.92/93 真机
-    /// 启动闪退 §371/§373：单类型内泛型嵌套贴悬崖、
-    /// 单点迁层只挪耗尽点）。组装求值点与原内联版
-    /// 相同（同在三处调用点求值本函数），子条构建
-    /// 时机/条件逐字对应原 body 内条件。
+    /// 组装聊天输入区。列表控制器按实测高度定位输入区，随键盘移动，
+    /// 并将宿主绑定到消息列表的系统底部边缘效果。
     func bottomBar(
         showsArrowRow: Bool,
         onScrollToBottom: @escaping () -> Void
@@ -2524,13 +2422,13 @@ struct ChatView: View {
                         || activeRunClientTool != nil
                         || !userFacingLiveToolCards.isEmpty
                         || !queuedFollowUpMessages.isEmpty) else { return nil }
-                let activeRunID = (activeRunThreadID ?? currentThread?.id)
-                    .flatMap { appState.runLedger.entry(forThreadID: $0)?.runID }
+                let activeRunID = visibleRunEntry?.runID
                 return AnyView(
                     ChatLiveRunDockView(
                         liveToolCards: userFacingLiveToolCards,
                         canSteer: activeRunID != nil,
                         pendingApproval: activeRunApproval,
+                        approvalSubmitting: appState.hubLiveToolApprovals.contains { $0.runID == activeRunID && $0.id == activeRunApproval?.requestID && appState.runLedger.approvalSubmissions.contains($0.runRequestKey) },
                         pendingClarify: activeRunClarify,
                         pendingClientTool: activeRunClientTool,
                         onSteer: { text in
@@ -2606,8 +2504,7 @@ struct ChatView: View {
             onRemoveLinkPreview: { linkPreviewProvider.clear() },
             quoteSlotOccupied: pendingQuote != nil
                 || pendingFeedQuote != nil
-                || pendingSourceQuote != nil
-                || editSentTarget != nil,
+                || pendingSourceQuote != nil,
             composerRowView: AnyView(composerRow),
             composerShape: composerShape,
             onComposerTap: { composerFocusHandle.focus() },
@@ -2620,7 +2517,7 @@ struct ChatView: View {
             onConfirmEditSend: {
                 if let draft = pendingEditSend,
                    let target = editSentTarget {
-                    performEditSend(draft: draft, target: target)
+                    withChatBudget { performEditSend(draft: draft, target: target) }
                 }
                 pendingEditSend = nil
             },
@@ -2679,7 +2576,7 @@ struct ChatView: View {
         dictation.onUseKeyboardDictation = {
             composerFocusHandle.focus()
         }
-        // 语音输入与通话入口已下线，不再在后台预热语音识别引擎
+        // 按需启动听写，避免后台预热占用资源
         // 0.7.0（D1 主线钦定）：先落钦定——存量钦定且
         // 线程还在则沿用，否则新建本地主线并钦定。
         // （0.30.0 注：0.7.0 的「冷启落点永远先落主
@@ -2722,6 +2619,7 @@ struct ChatView: View {
         // 引用（口径同 currentThreadID 变更点；
         // 0.36.29 改经同一同步函数、含频道出处）
         syncDrawerObjectFromCurrentThread()
+        consumeGoalTaskHandoffIfNeeded()
         // 台账 148：首现线程同口径解析未读分界锚
         // （onChange 只管其后的切换）
         refreshUnreadAnchor()
@@ -2844,10 +2742,7 @@ struct ChatView: View {
     /// .glassEffect(.regular)——与顶栏圆钮（本文件
     /// 1076/1122）同画法，属材质换代、与边缘溶化带
     /// 样式无关；34 视觉盘/44 命中域/角标层全不动）
-    /// 台账 197（§335，2026-11-21）：盘面材质再改
-    /// 判——primaryPale 实填（对齐 Muse 样板回底
-    /// 钮实填圆盘），§178 玻璃统一在此一处例外；
-    /// 字形与角标、尺寸口径全不动
+    /// 回底按钮采用系统圆形玻璃，未读数另挂角标。
     /// 0.41.0（收口批）：离底未读角标——计数出自 Core
     /// AwayUnreadCounter（displayText 封顶 99+），挂视
     /// 觉盘右上；点钮即清零（回底的 ingest 随后以在底
@@ -2864,14 +2759,7 @@ struct ChatView: View {
                 .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .regular))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 34, height: 34)
-                // 台账 197（§335）：盘面由系统玻璃改
-                // primaryPale 实填（样板 Muse 回底
-                // 钮为浅蓝实填圆盘＋黑箭头）——§178
-                // 「浮件统一系统玻璃」在此一处例外改
-                // 判，顶栏圆钮/顶簇/状态胶囊维持玻璃
-                // 不扩围；字形 ink、角标配对、34 盘/
-                // 44 命中域全不动
-                .background(Palette.primaryPale, in: Circle())
+                .glassEffect(.regular.interactive(), in: Circle())
                 .overlay(alignment: .topTrailing) {
                     if let badge = awayUnread.displayText {
                         Text(badge)
@@ -2922,7 +2810,6 @@ struct ChatView: View {
         // §331：量测台发布代次入 body 依赖——后台
         // 量测回填缓存后 bump、本面以确定高重喂
         _ = rowMeasureDesk.publishedRevision
-        _ = unconfirmedGraceTick
         let fedRows = nativeRows()
         return ChatNativeListView(
             rows: fedRows,
@@ -2934,10 +2821,10 @@ struct ChatView: View {
                 ? feedChangeTracker.lastChangeSet
                 : nil,
             layout: ChatNativeLayout(
-                horizontalPadding: OneDayMetrics.pageGutter,
+                horizontalPadding: OneDayMetrics.chatMessageGutter,
                 topPadding: OneDayMetrics.spacingM,
                 bottomPadding: OneDayMetrics.spacingS,
-                rowSpacing: OneDayMetrics.spacingL,
+                rowSpacing: OneDayMetrics.chatTurnGap,
                 arrowTrailing: OneDayMetrics.spacingM,
                 arrowGapAboveComposer: 8,
                 arrowSize: OneDayMetrics.minTapTarget
@@ -2988,13 +2875,11 @@ struct ChatView: View {
         .ignoresSafeArea(edges: [.top, .bottom])
         .overlay { topBarHostOverlay }
         .overlay(alignment: .top) { floatingToastOverlay }
-        .onChange(of: currentThread?.sortedEntries.count) { _, _ in
+        .onChange(of: currentThread?.entries.count) { _, _ in
             applyBottomProximity(
                 distance: bottomDistanceRecorder.latest
             )
-            if isNearBottom {
-                scrollToBottom(animated: false)
-            }
+            // 位置由列表在布局变化前采集，避免落定后用上一拍的距离抢回滚动。
             feedAwayUnread()
         }
         .onChange(of: sendPinToken) { _, _ in
@@ -3028,18 +2913,6 @@ struct ChatView: View {
             } else {
                 firstFrameSettle(for: id)
             }
-        }
-        // 乐观发送宽限期守卫（对齐 iMessage / 微信 / ChatGPT）：
-        // 正常 0.2~1s 确认的消息不闪任何重试条；仅当在途超过 6 秒仍未确认时才唤醒刷新
-        .task(id: earliestInFlightUnconfirmedEntry?.id) {
-            guard let entry = earliestInFlightUnconfirmedEntry else { return }
-            let elapsed = Date().timeIntervalSince(entry.createdAt)
-            let remaining = Self.unconfirmedSendGraceInterval - elapsed
-            if remaining > 0 {
-                try? await Task.sleep(for: .seconds(remaining))
-                guard !Task.isCancelled else { return }
-            }
-            unconfirmedGraceTick += 1
         }
         // §503：聊天文字大小档的环境覆盖（与量测 facets
         // 同读 dynamicTypeSize 计算口、单源不分叉）
@@ -3130,6 +3003,9 @@ struct ChatView: View {
         let probeBuildBase = nativeRowMemo.buildCount
         let probeReuseBase = nativeRowMemo.reuseCount
         defer {
+            #if DEBUG
+            if let id = currentThreadID { ChatLagProbe.reachedNavigation("thread-\(id)", metric: "thread-rows-ready") }
+            #endif
             ChatLagProbe.endFeedPass(
                 probeToken,
                 built: nativeRowMemo.buildCount
@@ -3145,7 +3021,7 @@ struct ChatView: View {
         // 本视图 @State、跨趟同实例）
         let composer = ChatNativeRowHeightComposer(
             screenWidth: UIScreen.main.bounds.width,
-            horizontalPadding: OneDayMetrics.pageGutter,
+            horizontalPadding: OneDayMetrics.chatMessageGutter,
             sizeCategory: dynamicTypeSize
                 .contentSizeCategory,
             boldText: environment.legibilityWeight == .bold,
@@ -3162,33 +3038,40 @@ struct ChatView: View {
         let styleKey = nativeRowStyleKey
         // §362：本趟在席条目集（行构建备忘趟末清账用）
         var seenEntryIDs: Set<UUID> = []
+        var previousGapInput: ChatRowGapInput?
         if let thread = currentThread {
             let plan = renderPlan(for: thread)
+            let latestWaitingOutboxEntryID = thread.sortedEntries.last {
+                $0.role == "user"
+                    && !$0.sendFailed
+                    && Self.isOutboxWaitingState($0.sendState)
+            }?.id
             // 同轮组间距（2026-12-02 用户亲点）：逐
             // 行与紧邻上一行的间距档在行序组装处定
             // ——判定单源 Core ChatRowGrouping，本处
             // 只喂事实（角色/是否普通气泡/有无分
             // 界）；非条目行（留痕组等）断组、其后
             // 条目重新起算
-            var previousGapInput: ChatRowGapInput?
-            for item in plan.items {
+            func gapInput(_ item: EntryRenderItem) -> ChatRowGapInput? {
+                guard case .entry(let entry) = item else { return nil }
+                return ChatRowGapInput(
+                    role: entry.role,
+                    isPlainBubble: entry.toolCardData == nil && !entry.isSystemAnchored
+                        && entry.content.contains { !$0.isWhitespace },
+                    hasDivider: plan.dividers[entry.id] != nil || entry.id == unreadAnchorEntryID
+                )
+            }
+            let inputs = plan.items.map(gapInput)
+            let liveInput: ChatRowGapInput? = (sendTask != nil || activeRunThreadID != nil)
+                && streamPresentationArmed && !livePublishedText.isEmpty && !hasPersistedOpenAssistantPartial()
+                ? .init(role: "assistant", isPlainBubble: true, hasDivider: false) : nil
+            for (index, item) in plan.items.enumerated() {
                 switch item {
                 case .entry(let entry):
                     seenEntryIDs.insert(entry.id)
-                    let gapInput = ChatRowGapInput(
-                        role: entry.role,
-                        isPlainBubble:
-                            (entry.role == "assistant"
-                                || entry.role == "user")
-                            && entry.toolCard == nil
-                            && !entry.isSystemAnchored
-                            && !entry.content
-                                .trimmingCharacters(
-                                    in: .whitespacesAndNewlines
-                                ).isEmpty,
-                        hasDivider:
-                            plan.dividers[entry.id] != nil
-                    )
+                    guard let gapInput = inputs[index] else { continue }
+                    let next = index + 1 < inputs.count ? inputs[index + 1] : liveInput
+                    let joinsBelow = next.map { ChatRowGrouping.gapKind(previous: gapInput, current: $0) == .group } ?? false
                     let gapKind = ChatRowGrouping.gapKind(
                         previous: previousGapInput,
                         current: gapInput
@@ -3207,7 +3090,8 @@ struct ChatView: View {
                             ),
                             composer: composer,
                             styleKey: styleKey,
-                            gapKind: gapKind
+                            gapKind: gapKind, joinsBelow: joinsBelow,
+                            latestWaitingOutboxEntryID: latestWaitingOutboxEntryID
                         )
                     )
                 case .traceGroup(let entries):
@@ -3240,18 +3124,25 @@ struct ChatView: View {
         // RunThreadID 在席（对账恢复等无 sendTask
         // 的在飞形态，§409 步 A 改判——旧「直播项
         // 非空」随直播呈现退役失去来源）
-        if sendTask != nil || activeRunThreadID != nil {
+        let preparingHere = preparingSend.map {
+            $0.thread?.id == currentThreadID && !$0.isPendingSend && !$0.sendFailed
+                && $0.sendState?.remainsInQueue == true
+        } ?? false
+        if preparingHere || sendTask != nil || activeRunThreadID != nil {
             // §494：首个发布快照到达后占位行原位
             // 换直播正文行（同键落定不换装，见
             // liveStreamingRow）；未到/未武装/半
             // 截在屏时仍走占位行（§407 形态不变）
+            let nextGap = ChatRowGrouping.gapKind(previous: previousGapInput,
+                current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
+            let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
             if let liveRow = liveStreamingRow(
-                composer: composer
+                composer: composer, gapBefore: gapBefore
             ) {
                 rows.append(liveRow)
-            } else {
+            } else if livePlaceholderVisual() == .typingDots {
                 rows.append(
-                    livePlaceholderRow(composer: composer)
+                    livePlaceholderRow(composer: composer, gapBefore: gapBefore)
                 )
             }
         }
@@ -3306,7 +3197,7 @@ struct ChatView: View {
         }
         if ChatEmptyState.shows(
             threadIsNil: currentThread == nil,
-            entryCount: currentThread?.sortedEntries.count ?? 0,
+            entryCount: currentThread?.entries.count ?? 0,
             isStreaming: isStreaming
         ) {
             let currentStarters = StarterSuggestionsAssembly.currentSuggestions(
@@ -3316,7 +3207,11 @@ struct ChatView: View {
             var emptyRevision = ChatNativeRowRevision()
             emptyRevision.addText(styleKey)
             emptyRevision.addCount(starterExplorationSeed)
-            emptyRevision.addText(currentStarters.map(\.key).joined(separator: "|"))
+            for item in currentStarters {
+                emptyRevision.addText(item.key)
+                emptyRevision.addText(item.title)
+                emptyRevision.addText(item.subtitle)
+            }
             rows.append(
                 ChatNativeRow(
                     key: "empty-suggestions",
@@ -3380,7 +3275,8 @@ struct ChatView: View {
         vaultCards: [VaultCardHeightInput] = [],
         composer: ChatNativeRowHeightComposer,
         styleKey: String,
-        gapKind: ChatRowGapKind = .turn
+        gapKind: ChatRowGapKind = .turn, joinsBelow: Bool = false,
+        latestWaitingOutboxEntryID: UUID? = nil
     ) -> ChatNativeRow {
         let settledKey = streamSettleMap.rowKey(for: entry.id)
         let key = settledKey ?? "entry-\(entry.id.uuidString)"
@@ -3401,9 +3297,12 @@ struct ChatView: View {
             dividerText: dividerText,
             showsUnreadDivider: showsUnread
         )
-        let showUnconfirmed = shouldShowUnconfirmedControls(for: entry)
+        let waitingOutbox = Self.isOutboxWaitingState(entry.sendState)
+        let showWaitingStatus = waitingOutbox
+            && entry.id == latestWaitingOutboxEntryID
         if entry.role == "user" {
-            baseRevision.addFlag(showUnconfirmed)
+            baseRevision.addFlag(waitingOutbox)
+            baseRevision.addFlag(showWaitingStatus)
         }
         // D4 (§349): the source set folds into the
         // shared base revision -- the measure key and
@@ -3551,6 +3450,9 @@ struct ChatView: View {
             // 卡片本体保持紧凑固定高（详情走独立 Sheet），兜底高度与紧凑态对齐，避免底部大段空白
             feedHeight = max(feedHeight, 136)
         }
+        if showWaitingStatus {
+            feedHeight += composer.outboxStatusRowHeight
+        }
         // 行描述备忘戳：构建输入全量（量测键含修订
         // 基段摘要＋facet 摘要＋环境指纹；落定高；
         // 点亮；样式键）——戳不变整行复用上趟描述，
@@ -3565,9 +3467,10 @@ struct ChatView: View {
         // 包）：前距由邻行决定、不入量测键（高与距
         // 无关）——只入描述戳，邻行增删致档位翻转
         // 时本行描述重建、布局匣间距账随之对账
-        let stamp = "\(memoKey)|\(feedHeight)"
+        let joins = ChatBubbleJoins(above: gapKind == .group, below: joinsBelow)
+        let stamp = "\(memoKey)|\(feedHeight)|\(joinsBelow)"
             + "|\(highlighted ? "1" : "0")|\(styleKey)"
-            + "|F:\(findHL ?? "-")|U:\(showUnconfirmed ? "1" : "0")"
+            + "|F:\(findHL ?? "-")"
             + "|G:\(gapKind == .group ? "g" : "t")"
         // §374 影子记账（开关开时）：本行验证基入
         // 追踪器账——快照取本趟已验证的 Products
@@ -3583,6 +3486,7 @@ struct ChatView: View {
                     sources: sources,
                     highlighted: highlighted,
                     styleKey: styleKey,
+                    joins: joins,
                     feedHeight: feedHeight,
                     heightIsProvisional: !feedIsExact
                 )
@@ -3597,16 +3501,8 @@ struct ChatView: View {
                 || !entry.allImageDatas.isEmpty
                 || !entry.remoteImagePaths.isEmpty
                 || !entry.remoteFilePaths.isEmpty
-            let prosePayload = nativeProsePayload(
-                for: entry,
-                dividerText: dividerText,
-                showsUnreadDivider: showsUnread,
-                sources: sources,
-                optionsCard: optionsCard,
-                vaultCards: vaultCards,
-                highlighted: highlighted,
-                findHL: findHL
-            )
+            revision.addFlag(joins.above)
+            revision.addFlag(joins.below)
             return ChatNativeRow(
                 key: key,
                 entryID: entry.id,
@@ -3621,7 +3517,23 @@ struct ChatView: View {
                 // 间距，间距值单源在 OneDayMetrics
                 gapBefore: gapKind == .group
                     ? OneDayMetrics.chatGroupGap : nil,
-                nativeProse: prosePayload,
+                makeProse: {
+                    guard !showWaitingStatus else {
+                        return nil
+                    }
+                    var prosePayload = nativeProsePayload(
+                        for: entry,
+                        dividerText: dividerText,
+                        showsUnreadDivider: showsUnread,
+                        sources: sources,
+                        optionsCard: optionsCard,
+                        vaultCards: vaultCards,
+                        highlighted: highlighted,
+                        findHL: findHL
+                    )
+                    prosePayload?.joins = joins
+                    return prosePayload
+                },
                 makeContextMenuData: menuEnabled ? { actionSheetData(for: entry) } : nil,
                 contextMenuAlignsTrailing: entry.role == "user" && !AsyncDelegationCallbackParser.isSystemCallback(entry.content),
                 makeView: {
@@ -3629,8 +3541,9 @@ struct ChatView: View {
                         entryRowContent(
                             entry, dividerText: dividerText,
                             showsUnreadDivider: showsUnread,
-                            sources: sources
-                        )
+                            sources: sources,
+                            showWaitingStatus: showWaitingStatus
+                        ).environment(\.chatBubbleJoins, joins)
                     )
                 }
             )
@@ -3692,7 +3605,6 @@ struct ChatView: View {
                   entry.remoteImagePaths.isEmpty,
                   entry.remoteFilePaths.isEmpty,
                   !entry.sendFailed,
-                  !shouldShowUnconfirmedControls(for: entry),
                   !AsyncDelegationCallbackParser.isSystemCallback(entry.content)
             else { return nil }
 
@@ -3727,9 +3639,10 @@ struct ChatView: View {
                 bubbleCornerRadius: OneDayMetrics.bubbleCorner,
                 bubblePaddingH: OneDayMetrics.bubblePaddingH,
                 bubblePaddingV: OneDayMetrics.bubblePaddingV,
-                bubbleSideInset: OneDayMetrics.bubbleSideInset,
                 bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
-                bubbleOpacity: CGFloat(Self.userBubbleOpacity(isUnconfirmedSend: shouldShowUnconfirmedControls(for: entry))),
+                bubbleOpacity: CGFloat(Self.userBubbleOpacity(
+                    isWaitingOutbox: Self.isOutboxWaitingState(entry.sendState)
+                )),
                 highlightBackgroundColor: highlightBg,
                 highlightCornerRadius: OneDayMetrics.containerCorner,
                 onSelectionChange: { active in
@@ -3809,7 +3722,6 @@ struct ChatView: View {
             bubbleCornerRadius: OneDayMetrics.assistantBubbleCorner,
             bubblePaddingH: OneDayMetrics.bubblePaddingH,
             bubblePaddingV: OneDayMetrics.bubblePaddingV,
-            bubbleSideInset: OneDayMetrics.bubbleSideInset,
             bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
             bubbleOpacity: 1.0,
             highlightBackgroundColor: highlightBg,
@@ -3848,6 +3760,7 @@ struct ChatView: View {
         let inOutbox = isOutboxEntry(entry)
         return ChatRowActionSheetData(
             plainText: text,
+            isOutbox: inOutbox,
             canReact: entry.canReact,
             ownEmoji: MessageReactions.ownEmoji(
                 in: entry.reactions
@@ -3856,6 +3769,7 @@ struct ChatView: View {
                 toggleReaction(emoji, for: entry)
             },
             onReply: {
+                Haptics.selection()
                 beginReply(to: entry)
             },
             onFork: {
@@ -3879,7 +3793,7 @@ struct ChatView: View {
                     )
                 }
             },
-            onResend: inOutbox ? {
+            onResend: canManuallyRetryOutboxEntry(entry) ? {
                 resumeOutboxEntry(entry)
             } : nil,
             onEditUnsent: inOutbox ? {
@@ -4185,6 +4099,10 @@ struct ChatView: View {
     func regenerateLastTurn(
         from assistantEntry: ChatEntry
     ) {
+        withChatBudget { regenerateAfterBudgetCheck(from: assistantEntry) }
+    }
+
+    private func regenerateAfterBudgetCheck(from assistantEntry: ChatEntry) {
         guard assistantEntry.canRegenerateCandidate,
               let thread = assistantEntry.thread,
               thread.id == currentThreadID,
@@ -4455,7 +4373,7 @@ struct ChatView: View {
     /// 尚有「gen4 开关关回占位行」的回滚路——开
     /// 关退役后该路整条删除、呈现恒走本行
     func liveStreamingRow(
-        composer: ChatNativeRowHeightComposer
+        composer: ChatNativeRowHeightComposer, gapBefore: CGFloat? = nil
     ) -> ChatNativeRow? {
         guard streamPresentationArmed,
               !livePublishedText.isEmpty
@@ -4467,9 +4385,11 @@ struct ChatView: View {
             return nil
         }
         let text = livePublishedText
+        let store = liveStreamStore
         var revision = ChatNativeRowRevision()
         revision.addCount(livePublishGeneration)
         revision.addText(nativeRowStyleKey)
+        revision.addCount(gapBefore == nil ? 0 : 1)
         return ChatNativeRow(
             key: liveStreamRowKey(),
             entryID: nil,
@@ -4479,8 +4399,9 @@ struct ChatView: View {
                 )
                 + OneDayMetrics.bubblePaddingV * 2,
             heightIsProvisional: true,
+            gapBefore: gapBefore,
             makeView: {
-                AnyView(liveStreamingContent())
+                AnyView(liveStreamingContent(store: store, livePublishedText: text).environment(\.chatBubbleJoins, ChatBubbleJoins(above: gapBefore != nil)))
             }
         )
     }
@@ -4488,7 +4409,7 @@ struct ChatView: View {
     /// 半截名单里助理条是否多于已封段数＝打开段
     /// 也已落盘（否则只是封段晋级，打开段仍走直播）
     func hasPersistedOpenAssistantPartial() -> Bool {
-        guard let thread = currentThread else { return false }
+        guard !livePartialEntryIDs.isEmpty, let thread = currentThread else { return false }
         let assistantPartials = thread.entries.filter {
             livePartialEntryIDs.contains($0.id)
                 && $0.role == "assistant"
@@ -4520,6 +4441,9 @@ struct ChatView: View {
     /// 值）；账本缺位（演示种子轮等）回落线程键
     /// （StreamingRowIdentity 既有回落口径）
     func liveStreamRowKey() -> String {
+        if let activeRunUserEntryID, activeRunThreadID == currentThreadID {
+            return StreamingRowIdentity.streamRowKey(userEntryID: activeRunUserEntryID)
+        }
         let ledger = (activeRunThreadID ?? currentThread?.id)
             .flatMap {
                 appState.runLedger.entry(forThreadID: $0)
@@ -4542,7 +4466,7 @@ struct ChatView: View {
     /// 令）：与落定同一分类单判——按已发布快照
     /// （livePublishedText，与直播行估算高同一
     /// 输入）判 hasWideSegments：纯正文传 caps-
-    /// ProseWidth＝true 封顶 80%＋贴合，宽类（代
+    /// ProseWidth＝true 封顶 94%＋贴合，宽类（代
     /// 码块/表格/行内图，含流式中途才闭合的围
     /// 栏）保持全宽；分类随布局同步拍（高度桶跃
     /// 迁）重判，与估算高同拍翻转、落定换装同值
@@ -4550,14 +4474,9 @@ struct ChatView: View {
     /// ——本视图按行构建求值、逐字刷新只在尾行
     /// 局部订阅内发生，快照口径才是呈现与估算
     /// 的共同拍点
-    func liveStreamingContent() -> some View {
-        assistantBubble(
-            capsProseWidth: !LayoutProductPlan
-                .hasWideSegments(
-                    forAssistantText: livePublishedText
-                )
-        ) {
-            StreamingLiveStoreView(store: liveStreamStore)
+    func liveStreamingContent(store: ChatLiveStreamStore, livePublishedText: String) -> some View {
+        assistantBubble {
+            StreamingLiveStoreView(store: store)
         }
     }
 
@@ -4683,91 +4602,57 @@ struct ChatView: View {
         streamQueue.reset()
         pendingSealText = nil
         pendingSealDeadline = 0
-        liveStreamStore.reset()
+        liveStreamStore = ChatLiveStreamStore()
         livePublishedText = ""
         livePublishGeneration = 0
         streamPresentationArmed = false
     }
 
     func livePlaceholderRow(
-        composer: ChatNativeRowHeightComposer
+        composer: ChatNativeRowHeightComposer, gapBefore: CGFloat? = nil
     ) -> ChatNativeRow {
         var revision = ChatNativeRowRevision()
-        revision.addText(livePlaceholderStatusText())
+        revision.addFlag(livePlaceholderVisual() == .typingDots)
         revision.addText(nativeRowStyleKey)
+        revision.addCount(gapBefore == nil ? 0 : 1)
         return ChatNativeRow(
             key: "live-placeholder",
             entryID: nil,
             revision: revision,
             height: composer.livePlaceholderHeight,
+            gapBefore: gapBefore,
             makeView: {
                 AnyView(livePlaceholderContent())
             }
         )
     }
 
-    /// §426（缺陷一）发送呈现读数单源：气泡浅色
-    /// 与气泡旁标记的取值只许在此算——谓词（条目
-    /// isUnconfirmedSend/sendFailed）是事实、读数
-    /// 是呈现，两层分开钉：呈现层钉测读本函数输
-    /// 出（opacity/标记种类），不许只测状态字段
-    enum SendStateMarkKind: Equatable {
-        /// 红叹号（点按原位重发）
-        case failure
-        /// 时钟（未确认送达）
-        case clock
-        /// 无标记（已确认送达）
-        case none
+    /// 发送呈现口径（OpenBot 对齐）：气泡侧不挂任何
+    /// 状态标记——排队由泡体浅色表达、状态由泡下文字
+    /// 行表达、失败由失败行表达；此处只余分类谓词
+    static func isOutboxWaitingState(_ state: ChatSendState?) -> Bool {
+        state == .queued || state == .uploading || state == .linking
     }
 
-    /// 标记种类：失败优先（与 sendStateMark 旧分
-    /// 支同序），未确认次之，已确认无标记
-    static func sendStateMarkKind(
-        sendFailed: Bool, isUnconfirmedSend: Bool
-    ) -> SendStateMarkKind {
-        if sendFailed { return .failure }
-        if isUnconfirmedSend { return .clock }
-        return .none
-    }
-
-    /// 乐观发送宽限期（秒）：对齐 iMessage / 微信 / ChatGPT 标准——
-    /// 正常发送前 6 秒内完全按乐观态呈现，不闪「未发送到服务器 / 重试 / 取消」或时钟图标；
-    /// 仅明确失败、离线停泊（isPendingSend）或卡住超 6 秒未确认时才显现。
-    static let unconfirmedSendGraceInterval: TimeInterval = 6.0
-
-    func shouldShowUnconfirmedControls(for entry: ChatEntry) -> Bool {
-        guard entry.isUnconfirmedSend else { return false }
-        if entry.isPendingSend { return true }
-        return Date().timeIntervalSince(entry.createdAt) >= Self.unconfirmedSendGraceInterval
-    }
-
-    var earliestInFlightUnconfirmedEntry: ChatEntry? {
-        currentThread?.sortedEntries.first {
-            $0.role == "user"
-                && $0.isUnconfirmedSend
-                && !$0.isPendingSend
-                && !$0.sendFailed
+    static func outboxWaitingStatusText(for state: ChatSendState?) -> String {
+        switch state {
+        case .uploading: return "正在上传附件"
+        case .linking: return "正在准备附件"
+        default: return "等待发送"
         }
     }
 
-    /// 用户泡体透明度：仅在超出宽限期仍未确认或离线停泊时降至 0.45，正常发送乐观态保持 1.0
-    static func userBubbleOpacity(
-        isUnconfirmedSend: Bool
-    ) -> Double {
-        isUnconfirmedSend ? 0.45 : 1
+    /// 用户泡体透明度：仅排队/上传/链接准备时降至 0.55，
+    /// 正常发送乐观态保持 1.0；失败回全色（由失败行接）
+    static func userBubbleOpacity(isWaitingOutbox: Bool) -> Double {
+        isWaitingOutbox ? 0.55 : 1
     }
 
-    /// §426（缺陷四）占位行视觉形态：已受理（生
-    /// 成相/已确立的结果未知相）＝纯三点动态、无
-    /// 文字（iMessage 输入指示器形态）；未受理
-    /// （含上传段）＝状态文字在席、三点不在席。
-    /// 与 placeholderStatusText 同判定源：三点只
-    /// 许出现在 .submitAccepted 之后，「等待发
-    /// 送…」是未送达状态的事实文案、非装饰，保
-    /// 留文字（0.50.103 断网 P0 verdict 绑定）
+    /// 发送与排队状态归用户消息的发件箱反馈，助手
+    /// 占位只在首段生成正文到达前呈现动态点。
     enum PlaceholderVisual: Equatable {
         case typingDots
-        case statusText
+        case hidden
     }
 
     /// 占位行视觉形态判定（纯函数、钉测逐相把
@@ -4775,159 +4660,44 @@ struct ChatView: View {
     /// 恰对应文案的已受理四文案）
     static func placeholderVisual(
         phase: RunTurnPhase,
-        runIDEstablished: Bool,
-        tailSendState: ChatSendState?,
         isUploading: Bool
     ) -> PlaceholderVisual {
-        if isUploading { return .statusText }
-        if case .generating = phase { return .typingDots }
-        if !runIDEstablished { return .statusText }
-        if phase == .unknown || phase == .reconciling {
+        guard !isUploading else { return .hidden }
+        if case .generating(stopping: false) = phase {
             return .typingDots
         }
-        return .statusText
+        return .hidden
     }
 
-    /// 占位行状态文案单源（§407 立制；§414 增补
-    /// 按断网规格 5.1 改判）：判定源＝runMachine
-    /// 相位＋本轮 run 确立与否＋尾条发送状态，优
-    /// 先级——上传段 → 生成相三文案（思考/工具/
-    /// 生成）→ 未受理段「等待发送…」→ 已受理的
-    /// 结果未知「正在确认结果…」。铁则：「正在
-    /// 生成…」只许在 .submitAccepted 之后（相位
-    /// == .generating）出现；run 未确立前只许报
-    /// 等待/确认类文案——旧四相无未受理相，断网
-    /// 提交未出设备时全程冒充「正在生成…」即此
-    /// 病灶。纯函数（钉测逐相把守），文案变化不
-    /// 影响行高（合成器常量把守、钉测在案）
-    static func placeholderStatusText(
-        phase: RunTurnPhase,
-        runIDEstablished: Bool,
-        tailSendState: ChatSendState?,
-        isUploading: Bool,
-        uploadFraction: Double?,
-        hasReasoning: Bool,
-        hasToolCards: Bool
-    ) -> String {
-        if isUploading {
-            if let uploadFraction {
-                return "正在上传文件 \(Int((uploadFraction * 100).rounded()))%…"
-            }
-            return "正在上传文件…"
-        }
-        if case .generating = phase {
-            if hasReasoning {
-                return "正在思考…"
-            }
-            if hasToolCards {
-                return "正在调用工具…"
-            }
-            return "正在生成…"
-        }
-        // 未受理段：提交相／结果未知相／对账相且
-        // run 从未确立，或尾条仍在队列三态——run
-        // 没成立过，不许报生成、也不许报确认（无
-        // 可确认之物），只报等待发送（网络恢复后
-        // 由发件箱 drain 续发，见 driveRun 未发出
-        // 分型落点）
-        let tailInQueue = tailSendState == .queued
-            || tailSendState == .linking
-            || tailSendState == .sending
-        if !runIDEstablished,
-           phase == .submitting || phase == .unknown
-            || phase == .reconciling || tailInQueue {
-            return "等待发送…"
-        }
-        if phase == .unknown || phase == .reconciling {
-            // 已受理但结果未知：真对账语义
-            return "正在确认结果…"
-        }
-        // 提交相（runID 已确立在此不可达）与落定
-        // 相（占位行本不该在席）：兜底不报生成
-        return "等待发送…"
-    }
-
-    /// 占位行状态文案的实例取数口：相位读状态
-    /// 机、run 确立与尾条状态读本轮账本与条目，
-    /// 判定全在 placeholderStatusText 单源
-    func livePlaceholderStatusText() -> String {
-        let ledger = (activeRunThreadID ?? currentThread?.id)
-            .flatMap {
-                appState.runLedger.entry(forThreadID: $0)
-            }
-        let tailSendState = ledger.flatMap { entry in
-            currentThread?.entries.first(
-                where: { $0.id.uuidString == entry.userEntryID }
-            )?.sendState
-        }
-        return Self.placeholderStatusText(
-            phase: runMachine.phase,
-            runIDEstablished: ledger?.runID != nil,
-            tailSendState: tailSendState,
-            isUploading: isUploadingFiles,
-            uploadFraction: nil,
-            hasReasoning: reasoningPublishGate.hasContent,
-            hasToolCards: !liveToolCards.isEmpty
-        )
-    }
-
-    /// §426（缺陷四）：占位行视觉形态的实例取数
-    /// 口——与 livePlaceholderStatusText 同源同读
-    /// （账本＋尾条状态＋相位＋上传态），判定全在
-    /// placeholderVisual 单源
+    /// 当前生成相位是否需要显示首段正文前的三点。
     func livePlaceholderVisual() -> PlaceholderVisual {
-        let ledger = (activeRunThreadID ?? currentThread?.id)
-            .flatMap {
-                appState.runLedger.entry(forThreadID: $0)
-            }
-        let tailSendState = ledger.flatMap { entry in
-            currentThread?.entries.first(
-                where: { $0.id.uuidString == entry.userEntryID }
-            )?.sendState
-        }
         return Self.placeholderVisual(
             phase: runMachine.phase,
-            runIDEstablished: ledger?.runID != nil,
-            tailSendState: tailSendState,
             isUploading: isUploadingFiles
         )
     }
 
-    /// 占位行视图（§407）：助手侧状态泡——等待
-    /// 点＋一行状态文案，与流式等待泡同形态同几
-    /// 何（内容纵内距 spacingXS、气泡纵内距
-    /// bubblePaddingV，与合成器
-    /// livePlaceholderHeight 逐项同值）
-    /// §426（缺陷四）：分相显隐——已受理只显三
-    /// 点（无文字）、未受理只显文字（无三点），
-    /// 分工见 placeholderVisual；行恒高口径不变
-    /// （合成器常量不读内容形态）
+    /// 仅在 AI 已开始生成、首段正文尚未到达时显示原生
+    /// 三点指示。发送、上传和结果同步状态由用户消息行
+    /// 与头像活动胶囊承载，不另插助手状态气泡。
+    @ViewBuilder
     func livePlaceholderContent() -> some View {
-        HStack {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                if livePlaceholderVisual() == .typingDots {
-                    TypingDots()
-                } else {
-                    Text(livePlaceholderStatusText())
-                        .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
+        if livePlaceholderVisual() == .typingDots {
+            HStack {
+                TypingDots()
+                    .padding(.horizontal, OneDayMetrics.bubblePaddingH)
+                    .padding(.vertical, OneDayMetrics.bubblePaddingV + OneDayMetrics.spacingXS)
+                    .background {
+                        RoundedRectangle(
+                            cornerRadius: OneDayMetrics.assistantBubbleCorner,
+                            style: .continuous
+                        )
+                        .fill(Palette.bubbleFill)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.string("助手正在回复"))
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, OneDayMetrics.bubblePaddingH)
-            .padding(.vertical, OneDayMetrics.bubblePaddingV + OneDayMetrics.spacingXS)
-            .background {
-                RoundedRectangle(
-                    cornerRadius: OneDayMetrics.assistantBubbleCorner,
-                    style: .continuous
-                )
-                .fill(Palette.bubbleFill)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(
-                livePlaceholderStatusText()
-            )
-            Spacer(minLength: 0)
         }
     }
 
@@ -4961,8 +4731,9 @@ struct ChatView: View {
             category: style.sizeCategory,
             boldText: style.boldText
         )
-        let chipWidth = UIScreen.main.bounds.width
-            - OneDayMetrics.bubbleSideInset
+        let chipWidth = OneDayMetrics.userBubbleMaxWidth(
+            contentWidth: UIScreen.main.bounds.width - 2 * OneDayMetrics.chatMessageGutter
+        )
         let nameColumnWidth = max(
             1,
             chipWidth - OneDayMetrics.spacingSM - 40
@@ -5224,7 +4995,7 @@ struct ChatView: View {
     }
 
     static func isUserFacingInteractiveToolCard(_ card: ToolCard) -> Bool {
-        TodoChecklistParser.parse(from: card) != nil
+        GoalToolReceipt(card: card) != nil || TodoChecklistParser.parse(from: card) != nil
             || ClarifyPromptParser.parse(from: card) != nil
             || SubagentDelegationParser.parse(from: card) != nil
             || CloudComputerActionParser.parse(from: card) != nil
@@ -5447,7 +5218,13 @@ struct ChatView: View {
         var toolFilterGeneration: Int = 0
         var dividers: [UUID: String] = [:]
         var items: [EntryRenderItem] = []
+        var precedingUsers: [UUID: ChatEntry] = [:]
         var sources: [UUID: [MessageSource]] = [:]
+    }
+
+    func precedingUserForVisibleReply(_ entry: ChatEntry) -> ChatEntry? {
+        guard let id = currentThreadID, renderPlanCache.key?.threadID == id else { return nil }
+        return renderPlanCache.precedingUsers[entry.id]
     }
 
     /// 与 isUserFacingInteractiveToolCard / 回响噪声隐藏同步抬升
@@ -5491,6 +5268,14 @@ struct ChatView: View {
         let sorted = thread.sortedEntries.filter {
             !rewindHiddenEntryIDs.contains($0.id)
         }
+        // 回复署名跟随同轮用户的 @ 提及，排序完成后一次记录邻接关系。
+        var precedingUsers: [UUID: ChatEntry] = [:]
+        var user: ChatEntry?
+        for entry in sorted {
+            if entry.role == "user" { user = entry }
+            else if entry.role == "assistant" { precedingUsers[entry.id] = user }
+        }
+        renderPlanCache.precedingUsers = precedingUsers
         let dividers = timelineDividers(for: sorted)
         let items = entryRenderItems(for: sorted)
         // D4 (§349): turn-level source aggregation,
@@ -5875,7 +5660,7 @@ struct ChatView: View {
                         Text("换一批")
                             .font(.footnote.weight(.medium))
                     }
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(Palette.inkSecondary)
                     .frame(minHeight: OneDayMetrics.minTapTarget)
                     .contentShape(Rectangle())
                 }
@@ -5884,99 +5669,109 @@ struct ChatView: View {
             }
             .padding(.horizontal, 4)
 
-            ForEach(suggestions) { suggestion in
-                Button {
-                    Haptics.selection()
-                    StarterSuggestionsAssembly.markUsed(suggestion)
-                    input = suggestion.text
-                    send()
-                } label: {
-                    HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: suggestion.symbol)
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(
-                                suggestion.tier == .actionNeeded
-                                    ? Palette.danger
-                                    : Palette.primary
-                            )
-                            .frame(width: 36, height: 36)
-                            .background(
-                                suggestion.tier == .actionNeeded
-                                    ? Palette.danger.opacity(0.10)
-                                    : Palette.primary.opacity(0.10),
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            )
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(L10n.string(suggestion.title))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
-                                    .lineLimit(1)
-                                if let reasonTag = suggestion.reasonTag,
-                                   !reasonTag.isEmpty {
-                                    Text(L10n.string(reasonTag))
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(
-                                            suggestion.tier == .actionNeeded
-                                                ? Palette.danger
-                                                : Palette.primary
-                                        )
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(
-                                            suggestion.tier == .actionNeeded
-                                                ? Palette.danger.opacity(0.10)
-                                                : Palette.primary.opacity(0.10),
-                                            in: Capsule()
-                                        )
-                                }
-                            }
-                            Text(L10n.string(suggestion.subtitle))
-                                .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Palette.inkMuted)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                    .background(
-                        Palette.surface,
-                        in: RoundedRectangle(
-                            cornerRadius: 16,
-                            style: .continuous
-                        )
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
-                    }
-                }
-                .buttonStyle(.odPressable)
-                .contextMenu {
+            VStack(spacing: 0) {
+                ForEach(suggestions) { suggestion in
                     Button {
-                        input = suggestion.text
-                        composerFocusHandle.focusAtEnd()
+                        Haptics.selection()
+                        StarterSuggestionsAssembly.markUsed(suggestion)
+                        switch suggestion.destination {
+                        case .chat:
+                            input = suggestion.text
+                            send()
+                        case .idea(let id):
+                            appState.router.ideaOpenRequest = id
+                            appState.router.mainTabSwitchRequest = .ideas
+                        case .session(let id):
+                            openEchoSession(id)
+                        case .goal(let id):
+                            appState.router.goalOpenRequest = id
+                            appState.router.mainTabSwitchRequest = .goals
+                        case .approvals:
+                            appState.router.requestHubDestination(.approvalHome)
+                            appState.router.hubOpenRequested = true
+                        }
                     } label: {
-                        Label("填入输入框编辑", systemImage: "pencil")
+                        HStack(alignment: .center, spacing: 12) {
+                            Image(systemName: suggestion.symbol)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(
+                                    suggestion.tier == .actionNeeded
+                                        ? Palette.danger
+                                        : Palette.ink
+                                )
+                                .frame(width: 36, height: 36)
+                                .background(
+                                    suggestion.tier == .actionNeeded
+                                        ? Palette.danger.opacity(0.10)
+                                        : Palette.fillQuaternary,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(L10n.string(suggestion.title))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Palette.ink)
+                                        .lineLimit(1)
+                                    if let reasonTag = suggestion.reasonTag,
+                                       !reasonTag.isEmpty {
+                                        Text(L10n.string(reasonTag))
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(
+                                                suggestion.tier == .actionNeeded
+                                                    ? Palette.danger
+                                                    : Palette.ink
+                                            )
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(
+                                                suggestion.tier == .actionNeeded
+                                                    ? Palette.danger.opacity(0.10)
+                                                    : Palette.fillQuaternary,
+                                                in: Capsule()
+                                            )
+                                    }
+                                }
+                                Text(L10n.string(suggestion.subtitle))
+                                    .font(.footnote)
+                                    .foregroundStyle(Palette.inkSecondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.inkMuted)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    Button(role: .destructive) {
-                        Haptics.light()
-                        StarterSuggestionsAssembly.markDismissed(suggestion)
-                        starterExplorationSeed += 1
-                    } label: {
-                        Label("不感兴趣", systemImage: "hand.thumbsdown")
+                    .buttonStyle(.odPressable)
+                    .contextMenu {
+                        Button {
+                            input = suggestion.text
+                            composerFocusHandle.focusAtEnd()
+                        } label: {
+                            Label("填入输入框编辑", systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            Haptics.light()
+                            StarterSuggestionsAssembly.markDismissed(suggestion)
+                            starterExplorationSeed += 1
+                        } label: {
+                            Label("不感兴趣", systemImage: "hand.thumbsdown")
+                        }
+                    }
+                    if suggestion.id != suggestions.last?.id {
+                        Divider().padding(.leading, 62)
                     }
                 }
             }
+            .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, OneDayMetrics.spacingM)
@@ -6005,7 +5800,8 @@ struct ChatView: View {
     func entryRowContent(
         _ entry: ChatEntry, dividerText: String?,
         showsUnreadDivider: Bool = false,
-        sources: [MessageSource] = []
+        sources: [MessageSource] = [],
+        showWaitingStatus: Bool = false
     ) -> some View {
         VStack(
             alignment: .leading,
@@ -6028,6 +5824,9 @@ struct ChatView: View {
                     reactionBarSession?.entryID == entry.id
                         ? 0 : 1
                 )
+            if showWaitingStatus {
+                pendingStatusRow(for: entry)
+            }
             if !sources.isEmpty {
                 // D4 (§349): the source strip is a
                 // sibling slot of the bubble, not part
@@ -6078,35 +5877,6 @@ struct ChatView: View {
     /// 记即此病灶；点按动作仍走 resendPending 的
     /// isPendingSend 守卫（真待发条目才重发）
     @ViewBuilder
-    func sendStateMark(
-        for entry: ChatEntry
-    ) -> some View {
-        let markKind = Self.sendStateMarkKind(
-            sendFailed: entry.sendFailed,
-            isUnconfirmedSend: shouldShowUnconfirmedControls(for: entry)
-        )
-        if markKind == .clock {
-            Button {
-                resumeOutboxEntry(entry)
-            } label: {
-                Image(systemName: "clock")
-                    .font(.system(size: FrameworkIcon.rowGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.odPressable)
-            .disabled(isStreaming)
-            .accessibilityLabel(
-                L10n.string("未发送 · 点按重发")
-            )
-        }
-    }
-
-    @ViewBuilder
     func failedStatusRow(
         for entry: ChatEntry
     ) -> some View {
@@ -6147,44 +5917,35 @@ struct ChatView: View {
         .accessibilityLabel("\(copy)，可重新发送或取消")
     }
 
-    /// 待发/在途未确认：明示「还没发出去」，提供重试与取消（对齐 iMessage / Slack）
+    /// OpenBot 式发件箱行：队列状态只在最后一条待发消息下显示，
+    /// 失败回执继续使用上方的独立失败行。
     @ViewBuilder
     func pendingStatusRow(
         for entry: ChatEntry
     ) -> some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
-            Text("未发送到服务器")
-                .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
-            Spacer(minLength: 0)
-            Button {
-                forceRetryOutboxEntry(entry)
-            } label: {
-                Text("重试")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            Button {
-                forceCancelOutboxEntry(entry)
-            } label: {
-                Text("取消")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.danger)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
+        // 与 OpenBot 同序：前有失败未清时，后续条目只是
+        // 排队、不该再报「等待发送」——文案改报排队成因
+        let heldByFailed = currentThread?.entries.contains {
+            $0.role == "user" && $0.sendFailed
+                && $0.createdAt < entry.createdAt
+        } ?? false
+        let label = heldByFailed
+            ? "等待上一条失败消息处理"
+            : Self.outboxWaitingStatusText(for: entry.sendState)
+        HStack(spacing: OneDayMetrics.spacingXS) {
+            Image(systemName: "clock")
+                .accessibilityHidden(true)
+            Text(label)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
+        .font(.caption)
+        .foregroundStyle(Palette.inkSecondary)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.top, OneDayMetrics.spacingMicro)
-        // 原生列表里要能点到：提高触摸优先级，不被 cell 手势吃掉
         .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("未发送到服务器，可重试或取消")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder
@@ -6209,7 +5970,28 @@ struct ChatView: View {
         } else if let card = entry.toolCard {
             // 普通工具（含 CLI / 代码执行）归页头胶囊；
             // 对话流只渲染要用户动手的结构化卡
-            if let todoItems = TodoChecklistParser.parse(from: card) {
+            if let receipt = GoalToolReceipt(card: card) {
+                Button {
+                    Task {
+                        let goals = appState.sharedGoalsStore()
+                        if let board = receipt.board { await goals.selectBoard(board, appState: appState) }
+                        await goals.load(appState: appState)
+                        appState.router.goalOpenRequest = receipt.taskID
+                        appState.router.mainTabSwitchRequest = .goals
+                    }
+                } label: {
+                    HStack {
+                        Label(receipt.title, systemImage: "checklist")
+                        Spacer()
+                        Text("查看任务")
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.subheadline)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else if let todoItems = TodoChecklistParser.parse(from: card) {
                 TodoChecklistCardView(items: todoItems)
             } else if let clarifyPrompt = ClarifyPromptParser.parse(from: card) {
                 ClarifyPromptCardView(prompt: clarifyPrompt) { choice in
@@ -6253,8 +6035,9 @@ struct ChatView: View {
                 }
             )
         } else if entry.role == "user" {
-            HStack {
-                Spacer(minLength: OneDayMetrics.bubbleSideInset)
+            let rowWidth = UIScreen.main.bounds.width - 2 * OneDayMetrics.chatMessageGutter
+            HStack(spacing: 0) {
+                Spacer(minLength: rowWidth - OneDayMetrics.userBubbleMaxWidth(contentWidth: rowWidth))
                 VStack(alignment: .trailing, spacing: OneDayMetrics.spacingXS) {
                     if let quote = entry.quote {
                         // §265（S3）：引用块是纯 Text 铬
@@ -6288,7 +6071,7 @@ struct ChatView: View {
                     // 0.8.0（P1）：历史导入的服务端图片
                     // （标记路径）——缩略经文件下载通道
                     // 取回，点开同一个全屏查看器
-                    ForEach(entry.remoteImagePaths, id: \.self) { path in
+                    ForEach(entry.additionalRemoteImages(local: localImageDatas), id: \.self) { path in
                         // §130：卡形由 ServerRemoteImage
                         // 本体承载（radiusCard），此处不再
                         // 外挂裁形（旧 spacingM 双重裁角）
@@ -6343,48 +6126,50 @@ struct ChatView: View {
                         // §263：字阶随正文单源升 .body
                         // （用户/助手同档，见 LayoutStyle-
                         // Context.coreKey 注）
-                        SelectableInlineText(
-                            paragraphs: [
-                                // §271：整形后移 run 层
-                                // （plainRuns 不解析、整形
-                                // 只在产出 run 上施加尾行
-                                // 绑定；数字串内部不插符、
-                                // 检测令牌不断裂）
-                                InlineTextParagraph(
-                                    runs: TextShaping.shapeRuns(
-                                        InlineRunBuilder.plainRuns(
-                                            entry.content
+                        AssistantProseLayout(maxWidth: OneDayMetrics.userBubbleMaxWidth(contentWidth: rowWidth)) {
+                            SelectableInlineText(
+                                paragraphs: [
+                                    // §271：整形后移 run 层
+                                    // （plainRuns 不解析、整形
+                                    // 只在产出 run 上施加尾行
+                                    // 绑定；数字串内部不插符、
+                                    // 检测令牌不断裂）
+                                    InlineTextParagraph(
+                                        runs: TextShaping.shapeRuns(
+                                            InlineRunBuilder.plainRuns(
+                                                entry.content
+                                            )
                                         )
                                     )
-                                )
-                            ],
-                            textStyle: .body,
-                            foreground: Palette.userBubbleText,
-                            onSelectionChange: { active in
-                                noteTextSelection(
-                                    entryID: entry.id, active: active
-                                )
-                            },
-                            // 正文双击选词交给 UITextView，长按归消息菜单。
-                            allowsDirectSelection: false,
-                            // §335：用户正文产物段串直
-                            // 贴（产物 plain 段与本段同
-                            // 源同式——同整形拼装 §271、
-                            // 同前景令牌）；未命中走
-                            // §168 拼装回落
-                            prebuiltAttributed:
-                                entrySegmentProducts(entry)?[0],
-                            // §503：查找着色（命中行正
-                            // 文命中词加底；非命中行 nil）
-                            // 2026-11-27：两档强调——当前
-                            // 命中强背景、其他命中弱背景
-                            searchHighlightQuery:
-                                findHighlightQuery(for: entry.id),
-                            searchIsCurrentMatch:
-                                entry.id == findController.session.currentMatchID
-                        )
-                            .padding(.horizontal, OneDayMetrics.bubblePaddingH)
-                            .padding(.vertical, OneDayMetrics.bubblePaddingV)
+                                ],
+                                textStyle: .body,
+                                foreground: Palette.userBubbleText,
+                                onSelectionChange: { active in
+                                    noteTextSelection(
+                                        entryID: entry.id, active: active
+                                    )
+                                },
+                                // 正文双击选词交给 UITextView，长按归消息菜单。
+                                allowsDirectSelection: false,
+                                // §335：用户正文产物段串直
+                                // 贴（产物 plain 段与本段同
+                                // 源同式——同整形拼装 §271、
+                                // 同前景令牌）；未命中走
+                                // §168 拼装回落
+                                prebuiltAttributed:
+                                    entrySegmentProducts(entry)?[0],
+                                // §503：查找着色（命中行正
+                                // 文命中词加底；非命中行 nil）
+                                // 2026-11-27：两档强调——当前
+                                // 命中强背景、其他命中弱背景
+                                searchHighlightQuery:
+                                    findHighlightQuery(for: entry.id),
+                                searchIsCurrentMatch:
+                                    entry.id == findController.session.currentMatchID
+                            )
+                                .padding(.horizontal, OneDayMetrics.bubblePaddingH)
+                                .padding(.vertical, OneDayMetrics.bubblePaddingV)
+                        }
                             .background {
                                 // 0.3.4 去染色（§19 变/不变表）：
                                 // 用户气泡是表面容器、归中性，
@@ -6400,10 +6185,7 @@ struct ChatView: View {
                                 // UITextView 原生选字＋编辑菜
                                 // 单；长按落在背景/边距带上仍
                                 // 出整行菜单（DESIGN §265）
-                                RoundedRectangle(
-                                    cornerRadius: OneDayMetrics.bubbleCorner
-                                )
-                                .fill(Palette.userBubbleFill)
+                                ChatBubbleBackground(user: true)
                             }
                             // §414 增补（断网规格 5.3）：未
                             // 确认发送的泡体浅色态——谓词
@@ -6414,15 +6196,13 @@ struct ChatView: View {
                             // 态）；只改呈现不改几何——行
                             // 高合成器不感知颜色，翻转前后
                             // 行高逐值不变（§407 钉测把守）
-                            .opacity(
-                                Self.userBubbleOpacity(
-                                    isUnconfirmedSend:
-                                        shouldShowUnconfirmedControls(for: entry)
-                                )
-                            )
+                            .opacity(Self.userBubbleOpacity(
+                                isWaitingOutbox:
+                                    Self.isOutboxWaitingState(entry.sendState)
+                            ))
                             .animation(
                                 .easeInOut(duration: 0.2),
-                                value: shouldShowUnconfirmedControls(for: entry)
+                                value: Self.isOutboxWaitingState(entry.sendState)
                             )
                             .modifier(messageMenu(for: entry))
                     }
@@ -6461,9 +6241,6 @@ struct ChatView: View {
                     }
                     if entry.sendFailed {
                         failedStatusRow(for: entry)
-                    } else if shouldShowUnconfirmedControls(for: entry) {
-                        // 状态操作条不挂菜单修饰，避免抢点击
-                        pendingStatusRow(for: entry)
                     }
                 }
                 // §265（S3）：整行菜单自此不在行根挂载
@@ -6478,20 +6255,6 @@ struct ChatView: View {
                         .offset(
                             x: ChatReactionMetrics.cornerInset,
                             y: ChatReactionMetrics.hangDepth
-                        )
-                }
-                // §407（预排版步骤 1）：发送状态标记
-                // overlay 挂正文列左侧让位区——失败
-                // 红叹号/待发时钟（sendStateMark），
-                // 落点与旧 HStack 内钮同位（列左
-                // spacingS 间隙外 44 钮身），不占列
-                // 宽、不进高度：状态翻转只换标记、
-                // 行高逐值不变（合成器已摘状态项）
-                .overlay(alignment: .leading) {
-                    sendStateMark(for: entry)
-                        .offset(
-                            x: -(OneDayMetrics.minTapTarget
-                                + OneDayMetrics.spacingS)
                         )
                 }
                 .modifier(swipeReply(for: entry))
@@ -6778,22 +6541,16 @@ struct ChatView: View {
                         markdown: displayText,
                         inferredSingleProfile: inferredSingleSpecialistProfile(for: entry)
                     )
-                    // 气泡限宽分类（2026-12-02，用户亲
-                    // 点）：按整条 displayText 单判——与
-                    // 合成器 markdownHeight、产物宽
-                    // （LayoutProductService.textWidth）
-                    // 同一判定同一文本，三面不许分家；
-                    // 宽类（代码块/表格/行内图）保持全
-                    // 宽卡，纯正文封顶 80%＋贴合
-                    let capsProseWidth = !LayoutProductPlan
-                        .hasWideSegments(
-                            forAssistantText: displayText
-                        )
+                    // 气泡限宽（2026-12-04 统一，用户亲
+                    // 点）：取消「宽类」豁免——含代码块/
+                    // 表格/行内图的消息此前整条满宽，真机
+                    // 上读作「有的限有的不限」。现所有助
+                    // 手气泡同读 bubbleMaxWidthFraction，
+                    // 呈现／量测／产物宽仍三面同源
                     switch specialistLayout {
                     case .plain:
                         assistantBubble(
-                            menuEntry: entry,
-                            capsProseWidth: capsProseWidth
+                            menuEntry: entry
                         ) {
                             MarkdownText(
                                 displayText,
@@ -6808,15 +6565,15 @@ struct ChatView: View {
                                 searchHighlightQuery:
                                     findHighlightQuery(for: entry.id),
                                 searchIsCurrentMatch:
-                                    entry.id == findController.session.currentMatchID
+                                    entry.id == findController.session.currentMatchID,
+                                onOpenImageGallery: { imageViewerSession = $0 }
                             )
                         }
                     case .singleSpecialist(let name, let model, let bodyText):
                         VStack(alignment: .leading, spacing: 6) {
                             ChatSpecialistEyebrowView(name: name, model: model)
                             assistantBubble(
-                                menuEntry: entry,
-                                capsProseWidth: capsProseWidth
+                                menuEntry: entry
                             ) {
                                 MarkdownText(
                                     bodyText,
@@ -6829,30 +6586,35 @@ struct ChatView: View {
                                     searchHighlightQuery:
                                         findHighlightQuery(for: entry.id),
                                     searchIsCurrentMatch:
-                                        entry.id == findController.session.currentMatchID
+                                        entry.id == findController.session.currentMatchID,
+                                    onOpenImageGallery: { imageViewerSession = $0 }
                                 )
                             }
                         }
                     case .multiSpecialist(let specialists, let synthesis):
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                            ChatSpecialistPerspectivesDeckView(specialists: specialists)
-                            assistantBubble(
-                                menuEntry: entry,
-                                capsProseWidth: capsProseWidth
-                            ) {
-                                MarkdownText(
-                                    synthesis,
-                                    onSelectionChange: { active in
-                                        noteTextSelection(
-                                            entryID: entry.id, active: active
-                                        )
-                                    },
-                                    allowsDirectSelection: false,
-                                    searchHighlightQuery:
-                                        findHighlightQuery(for: entry.id),
-                                    searchIsCurrentMatch:
-                                        entry.id == findController.session.currentMatchID
-                                )
+                            ChatSpecialistPerspectivesDeckView(specialists: specialists, isExpanded: Binding(
+                                get: { rowStateLedger.expansionOverride(for: "specialists-\(entry.id)") ?? false },
+                                set: { rowStateLedger.setExpansion($0, for: "specialists-\(entry.id)") }
+                            ))
+                            if !synthesis.isEmpty {
+                                assistantBubble(
+                                    menuEntry: entry
+                                ) {
+                                    MarkdownText(
+                                        synthesis,
+                                        onSelectionChange: { active in
+                                            noteTextSelection(
+                                                entryID: entry.id, active: active
+                                            )
+                                        },
+                                        allowsDirectSelection: false,
+                                        searchHighlightQuery:
+                                            findHighlightQuery(for: entry.id),
+                                        searchIsCurrentMatch:
+                                            entry.id == findController.session.currentMatchID
+                                    )
+                                }
                             }
                         }
                     }
@@ -7232,6 +6994,11 @@ struct ChatView: View {
                     cornerRadius: OneDayMetrics.radiusCard
                 )
             )
+            // §247.2 同位缩放源，关闭查看器回到当前图卡。
+            .overlay {
+                ZoomSourceAnchor(sourceID: ChatImageViewerItem(source: .data(data)).id)
+                    .allowsHitTesting(false)
+            }
             // §247.2 试点：同位挂 zoom 源锚点（点开大图
             // 自此卡长出）
             .overlay {
@@ -7270,7 +7037,7 @@ struct ChatView: View {
                         ChatImageViewerItem(source: .data(data))
                     )
                 }
-                for path in entry.remoteImagePaths {
+                for path in entry.additionalRemoteImages(local: entry.allImageDatas) {
                     collected.append(
                         ChatImageViewerItem(source: .remotePath(path))
                     )
@@ -7865,7 +7632,7 @@ struct ChatView: View {
         // 长按上下文菜单已收归 ChatNativeList 原生 UICollectionView Context Menu，
         // 此处关闭行内 SwiftUI 抢跑手势，避免双菜单竞争
         MessageMenuModifier(
-            isEnabled: false,
+            isUserBubble: entry.role == "user", isEnabled: false,
             floatingBarHook: nil,
             menuSuppressed: false,
             makeData: { actionSheetData(for: entry) }
@@ -7935,7 +7702,7 @@ struct ChatView: View {
                     // （§50），不走 badgeOnly 角色
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
-                Text(quote.summary(maxLength: 80))
+                Text(quote.preview(maxLength: 80))
                     .font(.caption)
                     // 0.4.4（§29）：摘要是被引的正文本
                     // 身、墨随正文换 bodyInk；说话人名
@@ -7974,7 +7741,7 @@ struct ChatView: View {
                         .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
-                    Text(quote.summary(maxLength: 80))
+                    Text(MessageQuote(role: "assistant", content: quote.body).preview(maxLength: 80))
                         .font(.caption)
                         .foregroundStyle(Palette.bodyInk)
                         .lineLimit(2)
@@ -8033,7 +7800,7 @@ struct ChatView: View {
                         .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
-                    Text(quote.summary(maxLength: 80))
+                    Text(MessageQuote(role: "assistant", content: quote.body).preview(maxLength: 80))
                         .font(.caption)
                         .foregroundStyle(Palette.bodyInk)
                         .lineLimit(2)
@@ -8145,54 +7912,39 @@ struct ChatView: View {
     /// 紧凑距须改列表布局匣间距模型、属列表引擎领
     /// 地，本包明示缺件登记 §503（卡同宽同色成组
     /// 衔接先行）
-    /// 宽度口径（2026-12-02 气泡限宽包，用户亲
-    /// 点）：落定纯正文（capsProseWidth＝true，
-    /// 分类判定在 bubble() 按整条 displayText 单
-    /// 判、与量测/产物宽同一判定）改通行 IM 规
-    /// 矩——最大宽度＝对话区可用宽度×bubbleMax-
-    /// WidthFraction（80%）、短内容按内容贴合收
-    /// 缩、左对齐右侧留白；含代码块/表格/行内图
-    /// 的宽类消息维持全宽卡。同日流式限宽包（用
-    /// 户亲令「流式可以动」）续改：流式直播卡
-    /// （menuEntry＝nil 的唯一调用点 liveStream-
-    /// ingContent）同读本参数——按已发布快照单
-    /// 判分类，纯正文流式期即封顶 80%、宽类全
-    /// 宽，与落定同判同值、换装不跳变。内边距/
-    /// 圆角/卡面令牌两形态同值、不借机改风格
+    /// 宽度口径（2026-12-04 气泡限宽统一，用户
+    /// 亲点）：取消 2026-12-02 的「宽类」二分
+    /// ——含代码块/表格/行内图的消息不再走满
+    /// 宽卡，全部落定气泡与流式直播卡同读
+    /// bubbleMaxWidthFraction（当前 88%）：最大
+    /// 宽度＝对话区可用宽度×比例、短内容按内容
+    /// 贴合收缩、左对齐右侧留白。呈现／量测
+    /// （ChatNativeRowHeight）／产物宽（Layout-
+    /// ProductService.textWidth）三面同值，换装
+    /// 不跳变。内边距/圆角/卡面令牌不变、不借机
+    /// 改风格
     func assistantBubble<Content: View>(
         menuEntry: ChatEntry? = nil,
-        capsProseWidth: Bool = false,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
         let padded = content()
             .padding(.horizontal, OneDayMetrics.bubblePaddingH)
             .padding(.vertical, OneDayMetrics.bubblePaddingV)
-        let framed: AnyView
-        if capsProseWidth {
-            framed = AnyView(
-                padded.frame(
-                    maxWidth: OneDayMetrics
-                        .assistantBubbleMaxWidth(
-                            screenWidth:
-                                UIScreen.main.bounds.width
-                        ),
-                    alignment: .leading
-                )
-            )
-        } else {
-            framed = AnyView(
-                padded.frame(
-                    maxWidth: .infinity, alignment: .leading
-                )
-            )
-        }
+        // 2026-12-04 气泡限宽统一：此前按「宽类」
+        // 二分，含代码块/表格/行内图的消息走
+        // .frame(maxWidth: .infinity) 满宽，纯正文
+        // 才封顶——真机上表现为「有的限有的不
+        // 限」。用户亲点改单一封顶：呈现、量测、
+        // 产物宽三面同读 bubbleMaxWidthFraction，
+        // 不再有满宽支路
+        let framed = AnyView(
+            AssistantProseLayout(maxWidth: OneDayMetrics.assistantBubbleMaxWidth(
+                screenWidth: UIScreen.main.bounds.width
+            )) { padded }
+        )
         let base = framed
             .background {
-                RoundedRectangle(
-                    cornerRadius:
-                        OneDayMetrics.assistantBubbleCorner
-                )
-                .fill(Palette.bubbleFill)
+                ChatBubbleBackground(user: false)
             }
         if let menuEntry {
             return AnyView(base.modifier(messageMenu(for: menuEntry)))
@@ -8656,9 +8408,9 @@ struct ChatView: View {
         if let entry = appState.runLedger.entry(
             forThreadID: threadID
         ), entry.runID == nil {
-            return "上一条还没发出去，正在确认结果，确认完就能继续发送。"
+            return "上一条还没发送出去。恢复连接后会自动重试，你也可以编辑或取消。"
         }
-        return "上一条还在生成中，正在确认结果，确认完就能继续发送。"
+        return "上一条还在处理，稍等片刻就能继续发送。"
     }
 
     /// 提示条赋值唯一口（§140 提示纪律第 3 条）：带档
@@ -8848,51 +8600,39 @@ struct ChatView: View {
     /// 垫撤销（卡面即玻璃，不卡上叠卡），✕ 自右中改
     /// 右上贴首行。发送后由 send() 清除、点 ✕ 即时清
     /// 除、切换线程经 onChange 清除（见 body）
+    private func cancelQuoteButton(_ cancel: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            cancel()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
+                .foregroundStyle(Palette.inkSecondary)
+                .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.odPressable)
+        .accessibilityLabel("取消引用")
+    }
+
     func quoteBar(_ quote: MessageQuote) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-            Rectangle()
-                .fill(Palette.inkMuted)
-                .frame(width: 2, height: 30)
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                // 0.7.0（M4）：分流种子的引用条改报去向——
-                // 这条引用不在原线程回复、是新旁聊的开场
-                Text(pendingQuoteIsFork
-                    ? "在旁聊里接着问 \(MessageQuote.speakerName(for: quote.role, assistantName: appState.agentDisplayName))"
-                    : (quote.role == "user"
-                        ? "正在回复我的消息"
-                        : "正在回复 \(MessageQuote.speakerName(for: quote.role, assistantName: appState.agentDisplayName))"))
-                    // 0.4.1 第 9 修：引用条标签同守
-                    // regular 基准（旧 caption semibold
-                    // 撤销，与消息正文同一字重纪律）
-                    .font(.caption)
-                    .foregroundStyle(Palette.ink)
-                Text(quote.summary())
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button {
+        HStack(spacing: 8) {
+            Image(systemName: MessageActionSymbols.reply)
+                .font(.system(size: 16))
+                .accessibilityHidden(true)
+            Text(pendingQuoteIsFork ? AttributedString("在旁聊里接着问：") + quote.preview() : quote.preview())
+                .font(.subheadline)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            cancelQuoteButton {
                 pendingQuote = nil
                 pendingQuoteIsFork = false
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 28, height: 28)
-                    // 0.23.0（审计 C3）：视觉 28 不变、命
-                    // 中域外扩 44（两层帧，CopyButton 同款）
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
-                    )
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel("取消引用")
         }
-        .padding(.horizontal, OneDayMetrics.spacingSM)
-        .padding(.vertical, OneDayMetrics.spacingS)
+        .foregroundStyle(Palette.inkSecondary)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.top, 8)
     }
 
     /// 发送舱的动态引用条（§208）：与 quoteBar 同
@@ -8947,21 +8687,9 @@ struct ChatView: View {
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
             }
-            Button {
+            cancelQuoteButton {
                 pendingFeedQuote = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 28, height: 28)
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
-                    )
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel("取消引用")
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
@@ -8970,11 +8698,11 @@ struct ChatView: View {
     /// 动态引用条次行（§208）：来源行＋正文摘要以
     /// 「·」相连，任一为空只显另一个（来源缺失不编
     /// 造、正文为空只报来源）
-    func feedQuoteSecondLine(_ quote: FeedPostQuote) -> String {
-        let summary = quote.summary()
+    func feedQuoteSecondLine(_ quote: FeedPostQuote) -> AttributedString {
+        let summary = MessageQuote(role: "assistant", content: quote.body).preview()
         guard !quote.sourceLine.isEmpty else { return summary }
-        guard !summary.isEmpty else { return quote.sourceLine }
-        return "\(quote.sourceLine) · \(summary)"
+        guard !summary.characters.isEmpty else { return AttributedString(quote.sourceLine) }
+        return AttributedString(quote.sourceLine + " · ") + summary
     }
 
     /// 发送舱的来源引用条分发（§219；§238 增目标
@@ -9017,27 +8745,15 @@ struct ChatView: View {
                     .font(.caption)
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
-                Text(quote.summary())
+                Text(MessageQuote(role: "assistant", content: quote.body).preview())
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button {
+            cancelQuoteButton {
                 pendingSourceQuote = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 28, height: 28)
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
-                    )
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel("取消引用")
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
@@ -9063,21 +8779,9 @@ struct ChatView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button {
+            cancelQuoteButton {
                 pendingSourceQuote = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 28, height: 28)
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
-                    )
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel("取消引用")
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
@@ -9103,21 +8807,9 @@ struct ChatView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button {
+            cancelQuoteButton {
                 pendingSourceQuote = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 28, height: 28)
-                    .frame(
-                        width: OneDayMetrics.minTapTarget,
-                        height: OneDayMetrics.minTapTarget
-                    )
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel("取消引用")
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
@@ -9163,6 +8855,7 @@ struct ChatView: View {
         ChatStandardComposerRowView(
             composerStore: composerStore,
             hasAttachments: !attachments.isEmpty,
+            checkingBudget: checkingBudget,
             isStreaming: isStreaming,
             focusHandle: composerFocusHandle,
             linkPreviewProvider: linkPreviewProvider,

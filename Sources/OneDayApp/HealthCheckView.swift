@@ -67,21 +67,39 @@ struct HealthCheckView: View {
                 statusText: heroStatusText,
                 statusTone: heroTone
             )
-            conclusionSection
             runButtonSection
+            conclusionSection
             doctorSection
             auditSection
             identitySection
-            archiveSection
-            checkpointsSection
-            advancedOpsSection
+            NavigationLink {
+                List { archiveSection }
+                    .settingsListLayout()
+                    .navigationTitle("存档")
+                    .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Label("存档", systemImage: "archivebox").foregroundStyle(Palette.ink)
+            }
+            NavigationLink {
+                List { checkpointsSection }
+                    .settingsListLayout()
+                    .navigationTitle("检查点")
+                    .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Label("检查点", systemImage: "clock.arrow.circlepath").foregroundStyle(Palette.ink)
+            }
+            NavigationLink {
+                List { advancedOpsSection }
+                    .settingsListLayout()
+                    .navigationTitle("高级诊断")
+                    .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Label("高级诊断", systemImage: "wrench.and.screwdriver").foregroundStyle(Palette.ink)
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("体检")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 // 2026-12-02 通则：诊断类文本面一律有

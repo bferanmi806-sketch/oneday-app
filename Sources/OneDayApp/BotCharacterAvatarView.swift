@@ -776,6 +776,7 @@ enum BotAvatarMotion {
             || phrase.contains("成功") {
             return .milestone
         }
+        if phrase == "正在同步进度" { return .connecting }
         if phrase.contains("等待")
             || phrase.contains("确认")
             || phrase.contains("选择")

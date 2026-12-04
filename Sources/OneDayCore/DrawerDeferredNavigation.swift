@@ -3,7 +3,7 @@ import Foundation
 /// 抽屉点行延迟导航（台账 147，学 OpenBot 抽屉机制
 /// ——只学机制、不抄代码，2026-11-19 研读对位）：
 /// 点会话行后不立即跳页，先记下待办、关抽屉，关的
-/// 进度降到近闭合（≤5%）才真正执行线程切换——跳
+/// 滑过一半时开始准备目标线程——跳
 /// 页与关抽屉动画不再抢同一帧。判定收进本纯逻辑
 /// 单点，持有者（AppRouter）只喂事实、执行结果：
 ///
@@ -22,8 +22,8 @@ import Foundation
 ///   未收到进度喂入前按开态处理、不许抢跑。
 public struct DrawerDeferredNavigation: Equatable, Sendable {
     /// 触发导航的关进度阈值（呈现进度 1＝全开、
-    /// 0＝全合；OB 常量 NAVIGATE_AT_PROGRESS 同值）
-    public static let fireProgress: Double = 0.05
+    /// 0＝全合；目标页在动画后半段准备）
+    public static let fireProgress: Double = 0.5
 
     /// 在位待办（nil＝无待办）
     public private(set) var pendingID: UUID?

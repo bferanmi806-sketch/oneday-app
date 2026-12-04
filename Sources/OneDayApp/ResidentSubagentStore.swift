@@ -151,7 +151,8 @@ final class ResidentSubagentStore: ObservableObject {
     }
 
     func resetForServerSwitch() {
-        clearAll()
+        allAgents = []
+        load()
     }
 
     @discardableResult
@@ -341,6 +342,8 @@ struct ResidentSubagentBarView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, 6)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color(uiColor: .systemBackground))
     }
 }
 

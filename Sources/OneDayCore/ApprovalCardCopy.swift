@@ -178,3 +178,37 @@ public enum ApprovalCardCopy {
         )
     }
 }
+
+/// Summarizes the requested operation. Approval and execution have separate outcomes.
+public struct ApprovalActionCopy: Equatable, Sendable {
+    public let title: String
+    public let detail: String
+
+    public init(command: String, description: String, patterns: [String]) {
+        let rule = ([description] + patterns).joined(separator: " ").lowercased()
+        let cmd = command.lowercased()
+        if rule.contains("recursive delete") || cmd.range(of: #"\brm\s+-[a-z]*r"#, options: .regularExpression) != nil {
+            title = "删除文件夹及其中的内容"
+            detail = "请求递归删除文件。请在详情中核对删除范围。"
+        } else if rule.contains("world/other-writable") || cmd.hasPrefix("chmod ") {
+            title = "更改文件访问权限"
+            detail = cmd.hasPrefix("chmod 777 ") ? "请求允许所有用户读取、修改和执行指定文件。" : "请求调整谁可以读取、修改或执行文件。"
+        } else if cmd.contains("router.project-osrm.org/route/") {
+            title = "联网查询路线"
+            detail = "请求把路线坐标发送给 OSRM，查询两地之间的路线。"
+        } else if cmd.contains("from pptx import presentation") {
+            title = "用脚本处理演示文稿"
+            let name = FileRefDetector.detect(in: command).first { $0.lowercased().hasSuffix(".pptx") }
+            detail = name.map { "脚本涉及《" + ($0 as NSString).lastPathComponent + "》，可在详情查看完整操作。" } ?? "请求用 Python 处理 PowerPoint 文件。"
+        } else if cmd.contains("$(hostname)") && cmd.contains("$(uname") {
+            title = "检查服务器环境"
+            detail = "命令会查询服务器名称和系统版本，其他操作可在详情查看。"
+        } else if rule.contains("heredoc") || rule.contains("script execution") || cmd.hasPrefix("python") {
+            title = cmd.contains("python") ? "运行 Python 脚本" : "运行一段脚本"
+            detail = "智能体申请执行一段程序。点开可查看程序内容和授权范围。"
+        } else {
+            title = "在服务器上执行操作"
+            detail = "智能体发起了一项需要授权的操作，具体请求见详情。"
+        }
+    }
+}

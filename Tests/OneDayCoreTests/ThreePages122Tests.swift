@@ -17,85 +17,13 @@ final class ThreePages122Tests: XCTestCase {
         XCTAssertEqual(presentation.text, body)
     }
 
-    func testRowBodyExactlyAtLimitStaysFull() {
-        let body = String(
-            repeating: "字", count: FeedBoard.rowBodyCharacterLimit
-        )
-        let presentation = FeedBoard.rowBodyPresentation(body)
-        XCTAssertFalse(presentation.isTruncated)
-        XCTAssertEqual(presentation.text, body)
-    }
-
-    func testRowBodyLongPostCutsAtLastSentenceBoundary() {
-        // 每句 5 字、共 500 字：上限 300 恰落句末
-        let body = String(repeating: "正文一段。", count: 100)
-        let presentation = FeedBoard.rowBodyPresentation(body)
-        XCTAssertTrue(presentation.isTruncated)
-        XCTAssertEqual(presentation.text.count, 300)
-        XCTAssertTrue(presentation.text.hasSuffix("。"))
-        XCTAssertFalse(presentation.text.hasSuffix("…"))
-    }
-
-    func testRowBodyNoBoundaryHardCutsWithEllipsis() {
-        let body = String(repeating: "字", count: 500)
-        let presentation = FeedBoard.rowBodyPresentation(body)
-        XCTAssertTrue(presentation.isTruncated)
-        XCTAssertEqual(
-            presentation.text.count,
-            FeedBoard.rowBodyCharacterLimit + 1
-        )
-        XCTAssertTrue(presentation.text.hasSuffix("…"))
-    }
-
-    func testRowBodyCountsCharactersNotBytes() {
-        // emoji 按 Character 计：400 个必超限、硬截后
-        // 301 个 Character（不许截半个字形）
-        let body = String(repeating: "😀", count: 400)
-        let presentation = FeedBoard.rowBodyPresentation(body)
-        XCTAssertTrue(presentation.isTruncated)
-        XCTAssertEqual(
-            presentation.text.count,
-            FeedBoard.rowBodyCharacterLimit + 1
-        )
-    }
-
-    func testRowBodyEarlyBoundaryFallsBackToHardCut() {
-        // 句界远在上限前半段、其后无句界长串：截到那
-        // 里近乎空行，改走硬截＋省略号
-        let body = "短句。" + String(repeating: "长", count: 500)
-        let presentation = FeedBoard.rowBodyPresentation(body)
-        XCTAssertTrue(presentation.isTruncated)
-        XCTAssertTrue(presentation.text.hasSuffix("…"))
-        XCTAssertEqual(
-            presentation.text.count,
-            FeedBoard.rowBodyCharacterLimit + 1
-        )
-    }
-
-    func testRowBodyCutDoesNotStrandOpenCodeFence() {
-        // 句界在围栏内也有：截点须回退到围栏开始之前，
-        // 不许留下半截 ``` 把余下内容染成代码块
-        let lead = "开头一段话先把背景交代清楚，这里是一个完整的句子。"
-        let body = lead + "\n```\n"
-            + String(repeating: "这是一行代码说明。", count: 40)
-        let presentation = FeedBoard.rowBodyPresentation(body)
-        XCTAssertTrue(presentation.isTruncated)
-        XCTAssertFalse(presentation.text.contains("```"))
-        XCTAssertEqual(presentation.text, lead)
-    }
-
-    func testRowShowsFullBodyFollowsTruncation() {
-        let short = BridgeFeedPost(
-            id: "f_s", kind: .research, title: "t",
-            body: "两三句正文。", createdAt: 100
-        )
-        XCTAssertTrue(FeedBoard.rowShowsFullBody(short))
-        let long = BridgeFeedPost(
-            id: "f_l", kind: .research, title: "t",
-            body: String(repeating: "正文一段。", count: 100),
-            createdAt: 100
-        )
-        XCTAssertFalse(FeedBoard.rowShowsFullBody(long))
+    func testLongBodiesRemainCompleteIncludingCodeAndEmoji() {
+        for body in [String(repeating: "😀", count: 500), "引言\n```\n" + String(repeating: "正文一段。", count: 100)] {
+            let presentation = FeedBoard.rowBodyPresentation(body)
+            XCTAssertFalse(presentation.isTruncated)
+            XCTAssertEqual(presentation.text, body)
+            XCTAssertTrue(FeedBoard.rowShowsFullBody(.init(id: "row", kind: .research, title: "t", body: body, createdAt: 0)))
+        }
     }
 
     // MARK: - 题一连带：事件 kind 人话映射

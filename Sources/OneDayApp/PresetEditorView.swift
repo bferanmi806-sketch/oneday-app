@@ -54,6 +54,7 @@ struct PresetEditorView: View {
             Form {
                 Section {
                     TextField("预设名字（如：省钱模式）", text: $name)
+                        .settingsFieldLabel("预设名字")
                 } header: {
                     Text("预设")
                 }
@@ -66,6 +67,7 @@ struct PresetEditorView: View {
                             Text(model).tag(String?.some(model))
                         }
                     }
+                    .pickerStyle(.navigationLink)
                 } header: {
                     Text("默认模型")
                 }
@@ -89,11 +91,14 @@ struct PresetEditorView: View {
                     }
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
+            .settingsFormLayout()
             .navigationTitle(combo == nil ? "新建预设" : "编辑预设")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
@@ -146,7 +151,7 @@ struct PresetEditorView: View {
                 slot: slot, choice: .follow, current: current,
                 label: "跟随主模型"
             )
-            Section("默认服务商") {
+            Menu("默认服务商") {
                 ForEach(appState.availableModels, id: \.self) { model in
                     optionButton(
                         slot: slot,
@@ -156,7 +161,7 @@ struct PresetEditorView: View {
                 }
             }
             ForEach(store.userProviders, id: \.name) { provider in
-                Section(provider.name) {
+                Menu(provider.name) {
                     ForEach(provider.models, id: \.self) { model in
                         optionButton(
                             slot: slot,
@@ -202,6 +207,7 @@ struct PresetEditorView: View {
     }
 
     private func save() async {
+        guard !isSaving else { return }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             formProblem = L10n.string("先给这份预设起个名字。")

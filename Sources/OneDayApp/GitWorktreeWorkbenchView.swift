@@ -43,6 +43,7 @@ struct GitWorktreeWorkbenchView: View {
                         .font(.callout.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("仓库路径")
                         .onSubmit { Task { await refreshAll() } }
                     Button("加载") {
                         Task { await refreshAll() }
@@ -104,12 +105,10 @@ struct GitWorktreeWorkbenchView: View {
                 worktreesSection
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .pageSelectionMotion(selectedTab)
+        .settingsListLayout()
         .navigationTitle("Git")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if selectedTab == 0 {
@@ -493,6 +492,7 @@ private struct GitCommitSheet: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("提交变更")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -549,9 +549,11 @@ private struct GitAddWorktreeSheet: View {
                     TextField("目录名（如 feat-sandbox）", text: $name)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("目录名")
                     TextField("新建分支名（可选）", text: $branch)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("新建分支名")
                 }
                 if let errorText {
                     Section {
@@ -559,6 +561,7 @@ private struct GitAddWorktreeSheet: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("新增 Worktree")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

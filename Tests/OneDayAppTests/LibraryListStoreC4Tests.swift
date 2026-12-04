@@ -408,10 +408,8 @@ final class LibraryListStoreC4Tests: XCTestCase {
         XCTAssertEqual(
             src.components(separatedBy: "await collect()")
                 .count - 1,
-            2,
-            "§369＋§416：collect 强制口只许上传完成、失败"
-                + "重试两处触发；.task 读触发改走 collectIfNeeded "
-                + "过新鲜度门（§416）；删除路径不许再整表重拉"
+            5,
+            "允许的显式刷新为上传确认、菜单刷新、重试及两个显示模式的下拉刷新"
         )
         XCTAssertEqual(
             src.components(separatedBy: "await collectIfNeeded()")

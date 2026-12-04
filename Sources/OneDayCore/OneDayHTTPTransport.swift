@@ -64,6 +64,9 @@ public final class OneDayHTTPTransport: Sendable {
         delegate: URLSessionDelegate? = nil
     ) -> URLSession {
         let configuration = URLSessionConfiguration.default
+        // Authenticated requests use the account-scoped app caches. Foundation URLCache is process-wide.
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieStorage = .shared
         configuration.httpShouldSetCookies = true
         configuration.httpCookieAcceptPolicy = .always
@@ -180,7 +183,10 @@ public final class ServerStorageScope: Sendable {
 
     /// 切换激活服务器命名空间（连接落盘 / 启动恢复时调用）
     public func activate(baseURL: String) {
-        let next = Self.serverHash(for: baseURL)
+        activate(namespace: Self.serverHash(for: baseURL))
+    }
+
+    public func activate(namespace next: String) {
         hashLock.withLock { $0 = next }
         UserDefaults.standard.set(next, forKey: Self.defaultsKey)
     }

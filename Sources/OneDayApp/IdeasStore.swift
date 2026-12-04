@@ -44,7 +44,8 @@ final class IdeasStore: TenantResettable {
     private(set) var deleteNotice: String?
 
     private let client: OneDayBridgeClientProtocol
-    private var loadInFlight = false
+    private var loadRequest: UUID?
+    private var loadingConfig: ServerConfig?
     /// 新鲜度门（§367）：读触发先过门，TTL 内零请求
     private var freshness = FreshnessGate(
         ttl: FreshnessGate.standardListTTL
@@ -57,12 +58,14 @@ final class IdeasStore: TenantResettable {
     /// 落字（格式单源在 NativeWorkspaceBridgeClient）
     enum MarkerExpectation: Equatable {
         case adopted
+        case resultGoal(String)
         case task(String)
 
         func isMet(by idea: BridgeIdea) -> Bool {
             switch self {
             case .adopted:
                 return idea.status == .adopted
+            case .resultGoal(let id): return idea.status == .adopted && idea.resultGoalID == id
             case .task(let id):
                 return idea.taskId == id
             }
@@ -107,16 +110,13 @@ final class IdeasStore: TenantResettable {
     private(set) var contentUpdatedAt: Date?
     /// 有内容时最近一轮刷新失败（保旧＋新鲜度提示）
     private(set) var lastRefreshFailed = false
-    /// 本会话内容来自落盘种子、尚未成功刷新过
-    private var seededFromCache = false
     /// 已为哪个键播过种
     private var cacheSeededForKey: String?
 
-    /// 新鲜度提示行（视图列表顶一行小字）：有内容
-    /// 且未与服务端对齐时非 nil
+    /// 后台核对成功不改变版式；仅在保留旧内容的失败态提示。
     var staleNoticeText: String? {
         guard !ideas.isEmpty,
-              seededFromCache || lastRefreshFailed,
+              lastRefreshFailed,
               let contentUpdatedAt
         else { return nil }
         return ContentFreshnessText.line(
@@ -139,7 +139,7 @@ final class IdeasStore: TenantResettable {
     /// 播种（stale 半边）：load 入口首行调用，网络
     /// 返回前内容已在屏；换键先清外来货、键不符弃
     /// 用、解码失败按无快照处理
-    private func seedFromCacheIfNeeded(configKey: String) {
+    func seedFromCacheIfNeeded(configKey: String) {
         guard cacheSeededForKey != configKey else { return }
         cacheSeededForKey = configKey
         if contentConfigKey != configKey {
@@ -150,7 +150,6 @@ final class IdeasStore: TenantResettable {
             contentConfigKey = nil
             contentUpdatedAt = nil
             lastRefreshFailed = false
-            seededFromCache = false
         }
         guard ideas.isEmpty,
               let payload = ContentSnapshotFile.load(
@@ -167,7 +166,6 @@ final class IdeasStore: TenantResettable {
         generationInfo = payload.generationInfo?.info
         contentConfigKey = configKey
         contentUpdatedAt = payload.savedAt
-        seededFromCache = true
         if loadState != .ready { loadState = .ready }
     }
 
@@ -293,15 +291,43 @@ final class IdeasStore: TenantResettable {
     /// 下拉刷新专用（267，与动态同式）：静默请一
     /// 轮手动点子生成再重拉；在跑（409）与触发失败
     /// 都不挡列表刷新
-    func pullGenerateAndReload(appState: AppState) async {
-        if let config = appState.config {
-            _ = try? await client.generateIdeas(config: config)
+    let refreshFeedback = ContentRefreshFeedback()
+
+    func startPullRefresh(appState: AppState) {
+        guard let token = refreshFeedback.begin() else { return }
+        Task { await generateAndReload(appState: appState, token: token) }
+    }
+
+    private func generateAndReload(appState: AppState, token: UUID) async {
+        guard let config = appState.config else {
+            refreshFeedback.update(.failed("尚未连接服务器"), token: token)
+            return
         }
-        await load(appState: appState)
+        let initialIDs = Set(ideas.map(\.id))
+        let owner = appState.accountGeneration
+        var issue: String?
+        do {
+            try await client.generateIdeas(config: config)
+        } catch let error as OneDayBridgeError {
+            issue = GoalsStore.message(for: error)
+        } catch {
+            issue = (error as? HermesError)?.userMessage ?? "更新请求未得到确认，请下拉重试。"
+        }
+        guard appState.accountGeneration == owner, appState.config == config, refreshFeedback.token == token else { return }
+        refreshFeedback.update(.reading, token: token)
+        let readAt = Date()
+        await load(appState: appState, now: readAt)
+        guard appState.accountGeneration == owner, appState.config == config else { return }
+        if let issue {
+            refreshFeedback.update(.failed(issue), token: token)
+        } else if contentUpdatedAt == readAt {
+            refreshFeedback.update(.finished(Set(ideas.map(\.id)).subtracting(initialIDs).count), token: token)
+        } else {
+            refreshFeedback.update(.failed("更新请求已结束，最新列表尚未确认，请刷新核对。"), token: token)
+        }
     }
 
     func load(appState: AppState, now: Date = Date()) async {
-        guard !loadInFlight else { return }
         guard let config = appState.config else {
             loadState = .failed(L10n.string("尚未连接服务器。"))
             return
@@ -309,12 +335,17 @@ final class IdeasStore: TenantResettable {
         // 缓存优先：先以落盘种子上屏，网络结果回来
         // 再换新——弱网冷启不再整屏报错／空白
         seedFromCacheIfNeeded(configKey: config.baseString)
-        loadInFlight = true
-        defer { loadInFlight = false }
+        guard loadRequest == nil || loadingConfig != config else { return }
+        let request = UUID()
+        loadRequest = request
+        loadingConfig = config
+        defer { if loadRequest == request { loadRequest = nil } }
+        func current() -> Bool { loadRequest == request && appState.config == config && !Task.isCancelled }
         do {
             let fetched = try await client.ideas(
                 config: config
             )
+            guard current() else { return }
             if fetched.isEmpty, !ideas.isEmpty {
                 // 路径甲兜底：已持有内容时空结果不整
                 // 表覆写（撕裂读／假空防线，与动态同
@@ -325,7 +356,6 @@ final class IdeasStore: TenantResettable {
                 contentConfigKey = config.baseString
                 contentUpdatedAt = now
                 lastRefreshFailed = false
-                seededFromCache = false
                 freshness.stamp(
                     configKey: config.baseString, now: now
                 )
@@ -343,12 +373,14 @@ final class IdeasStore: TenantResettable {
             }
             loadState = .ready
         } catch let error as OneDayBridgeError {
+            guard current() else { return }
             if loadState == .ready {
                 lastRefreshFailed = true
                 return
             }
             loadState = GoalsStore.state(for: error)
         } catch {
+            guard current() else { return }
             if loadState == .ready {
                 lastRefreshFailed = true
                 return
@@ -357,14 +389,17 @@ final class IdeasStore: TenantResettable {
         }
         // 附带面：目标列表与生成账面，失败只降级对应呈现
         if let fetched = try? await client.goals(config: config) {
+            guard current() else { return }
             goals = fetched
         }
         if let fetched = try? await client.generationInfo(
             config: config
         ) {
+            guard current() else { return }
             generationInfo = fetched
         }
         // 本轮结果（点子＋附带面）整份回写快照
+        guard current() else { return }
         persistSnapshot()
     }
 
@@ -376,7 +411,6 @@ final class IdeasStore: TenantResettable {
             contentConfigKey = config.baseString
             contentUpdatedAt = Date()
             lastRefreshFailed = false
-            seededFromCache = false
             // 写后回读即全量现值：落账新鲜度（回读本身
             // 不经门、不许被门跳过，§367.4）
             freshness.stamp(
@@ -419,7 +453,6 @@ final class IdeasStore: TenantResettable {
         contentConfigKey = config.baseString
         contentUpdatedAt = Date()
         lastRefreshFailed = false
-        seededFromCache = false
         freshness.stamp(configKey: config.baseString, now: Date())
         if let fetched = try? await client.goals(config: config) {
             goals = fetched
@@ -639,7 +672,8 @@ final class IdeasStore: TenantResettable {
 
     /// 名单装载收口（load/回读/测试共用一个落点）
     func installLoadedIdeas(_ loaded: [BridgeIdea]) {
-        ideas = loaded
+        var seen = Set<String>()
+        ideas = loaded.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
         refreshCategorySections()
     }
 
@@ -812,20 +846,21 @@ final class IdeasStore: TenantResettable {
         // 统一收口至 sharedGoalsStore（自动遵循看板真源或 Markdown 真源，并联动刷新面板）
         let goalsStore = appState.sharedGoalsStore()
         await goalsStore.loadIfNeeded(appState: appState)
-        let createdOK = await goalsStore.create(
+        let board = goalsStore.isKanbanBacked ? goalsStore.activeBoardSlug : nil
+        let createdID = await goalsStore.createReturningID(
             appState: appState,
             title: idea.title,
             note: idea.detail,
-            category: GoalCategory.from(idea.category)
+            category: GoalCategory.from(idea.category), personalTaskKey: "idea-goal-" + idea.id
         )
-        guard createdOK else {
+        guard let createdID else {
             notes[idea.id] = goalsStore.createError
                 ?? L10n.string("立为目标失败，请稍后再试。")
             return
         }
         goals = goalsStore.goals
         do {
-            try await markAdopted(appState: appState, idea: idea)
+            try await markAdopted(appState: appState, idea: idea, resultID: createdID, board: board)
         } catch is IdeaAdoptionUnconfirmed {
             // 回写段已自理（落待同步提示或挂待核账），不覆写
         } catch let error as OneDayBridgeError {
@@ -877,17 +912,17 @@ final class IdeasStore: TenantResettable {
     /// 挂待核账，调用方 catch 只处理桥错误与未知
     /// 错误）
     private func markAdopted(
-        appState: AppState, idea: BridgeIdea
+        appState: AppState, idea: BridgeIdea, resultID: String? = nil, board: String? = nil
     ) async throws {
         guard let config = appState.config else { return }
-        let request = BridgeIdeaPatchRequest(status: .adopted)
+        let request = BridgeIdeaPatchRequest(status: .adopted, resultGoalID: resultID, resultBoard: board)
         _ = try await client.patchIdea(
             config: config, id: idea.id,
             request: request
         )
         let settled = await settleMarker(
             appState: appState, ideaID: idea.id,
-            expectation: .adopted, request: request,
+            expectation: resultID.map(MarkerExpectation.resultGoal) ?? .adopted, request: request,
             unconfirmedNote: L10n.string(
                 "已建成，点子的「已落地」标记待同步，稍后刷新会自动对齐。"
             )
@@ -904,6 +939,8 @@ final class IdeasStore: TenantResettable {
     private struct IdeaAdoptionUnconfirmed: Error {}
 
     func resetForServerSwitch() {
+        refreshFeedback.clear()
+        loadRequest = nil
         ideas = []
         goals = []
         generationInfo = nil
@@ -917,7 +954,6 @@ final class IdeasStore: TenantResettable {
         contentConfigKey = nil
         contentUpdatedAt = nil
         lastRefreshFailed = false
-        seededFromCache = false
         cacheSeededForKey = nil
         categorySections = []
         categorySectionsRevision += 1

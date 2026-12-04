@@ -346,3 +346,11 @@ final class ApprovalCopyTests: XCTestCase {
         XCTAssertFalse(text.contains("minutes"), "实际输出：\(text)")
     }
 }
+
+extension ApprovalCopyTests {
+    func testToolApprovalSummaryUsesPlainLanguageBeforeRawRequest() {
+        let summary = ApprovalActionCopy(command: "rm -rf /opt/data/workspace/old", description: "recursive delete", patterns: [])
+        XCTAssertEqual(summary.title, "删除文件夹及其中的内容")
+        XCTAssertFalse(summary.detail.contains("rm -rf"))
+    }
+}

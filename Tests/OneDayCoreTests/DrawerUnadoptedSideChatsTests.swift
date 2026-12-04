@@ -30,7 +30,8 @@ final class DrawerUnadoptedSideChatsTests: XCTestCase {
             startedAt: startedAt, endedAt: endedAt, endReason: nil,
             messageCount: nil, toolCallCount: nil,
             inputTokens: nil, outputTokens: nil,
-            runtimeRevision: nil, runtimeGeneration: nil
+            runtimeRevision: nil, runtimeGeneration: nil,
+            parentSessionID: nil, lastActivityDescription: nil, sessionCwd: nil
         )
     }
 

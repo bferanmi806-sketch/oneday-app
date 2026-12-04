@@ -1200,14 +1200,8 @@ public enum OneDayMetrics {
     /// 气泡靠边让位：对侧 Spacer 的最小让宽（用户泡左让/
     /// 助手泡右让同值，0.2.5 对齐口径）
     public static let bubbleSideInset: CGFloat = 44
-    /// 同轮同组气泡间距（2026-12-02 用户亲点）：同
-    /// 一轮内连续同侧气泡之间的小距——iMessage/微
-    /// 信同组气泡量级（梯队 spacingXS）；轮与轮之
-    /// 间（用户↔AI、跨 run）仍用 spacingL（24，现
-    /// 行 rowSpacing 喂入口径不变）。判定单源在
-    /// Core ChatRowGrouping，聊天列表布局只许读本
-    /// 令牌与 spacingL 两值组装逐行间距、不许散写
-    /// 第三个数
+    /// 相邻普通行之间留 10 pt，同角色连续气泡收紧到 4 pt。
+    public static let chatTurnGap: CGFloat = 10
     public static let chatGroupGap: CGFloat = spacingXS
     /// 助手正文段间额外距（§263：对齐 Muse 同机实测
     /// 16pt；消费单源＝MarkdownText.proseParagraphs 的
@@ -1218,53 +1212,51 @@ public enum OneDayMetrics {
     /// 布局消费方——保留仅作 §263 量测沿革档案，新
     /// 代码禁读（文宽走 assistantTextWidth 单源）
     public static let assistantTextLeadingFraction: CGFloat = 0.082
-    /// 助手正文文宽（§503 单源）：全宽卡内正文宽＝
-    /// 屏宽 − 2×pageGutter（卡缘）− 2×bubblePaddingH
-    /// （卡内距）；@402 ＝ 330（§263 旧口径 309 系窄
-    /// 列时代值、随 §503 改判）。气泡布局与量测喂入
-    /// （LayoutProductService/ChatNativeRowHeight/
-    /// ChatView）同源消费本函数、不许再各自拼算。
-    /// 2026-12-02 气泡限宽包（用户亲点）后本值降为
-    /// 「宽类」口径：仅含代码块/表格/行内图的助手
-    /// 消息（LayoutProductPlan.hasWideSegments）与
-    /// 流式直播卡继续消费；纯正文消息改走
-    /// assistantProseTextWidth（限宽＋贴合）
+    /// 消息列表左右边距。两侧文字气泡按扣除边距后的行宽设上限。
+    public static let chatMessageGutter: CGFloat = 16
+    /// 助手气泡封顶占对话区可用宽的比例
+    /// （2026-12-04 气泡限宽统一）：此前助手侧
+    /// 按「宽类」二分——含代码块/表格/行内图的
+    /// 消息整条满宽、纯正文封顶，真机上表现为
+    /// 「有的限有的不限」。用户亲点改为单一封顶：
+    /// 所有助手气泡同读本值，宽类不再豁免。取
+    /// 0.88 取「再宽一点」的落点——402pt 屏对话
+    /// 区 370pt 时封顶 325.6pt，比满宽窄 44pt，
+    /// 肉眼可辨又不挤压代码行；先前 0.94 只窄
+    /// 22pt，读作「没有边界」
+    public static let bubbleMaxWidthFraction: CGFloat = 0.88
+    public static let userBubbleMaxWidthFraction: CGFloat = 0.84
+
+    public static func userBubbleMaxWidth(contentWidth: CGFloat) -> CGFloat {
+        contentWidth * userBubbleMaxWidthFraction
+    }
+
+    /// 可用行宽已经扣除列表两侧留白；UIKit 实绘、行高估算和后台预排版共用。
+    public static func proseTextWidth(
+        contentWidth: CGFloat, isUser: Bool, horizontalPadding: CGFloat = bubblePaddingH
+    ) -> CGFloat {
+        let fraction = isUser ? userBubbleMaxWidthFraction : bubbleMaxWidthFraction
+        return max(1, contentWidth * fraction - 2 * horizontalPadding)
+    }
+
+    /// 代码块、表格等宽内容可使用整行。
     public static func assistantTextWidth(
         screenWidth: CGFloat
     ) -> CGFloat {
-        screenWidth - pageGutter * 2 - bubblePaddingH * 2
+        screenWidth - chatMessageGutter * 2 - bubblePaddingH * 2
     }
-    /// 正文气泡限宽比（2026-12-02 用户亲点，通行
-    /// IM 气泡规矩）：助手纯正文气泡最大宽度＝对
-    /// 话区可用宽度（屏宽 − 2×pageGutter）×本比，
-    /// 内容不足时按内容贴合收缩、不再撑满。宽类
-    /// 内容（代码块/表格/行内图）与流式直播卡不
-    /// 受本比约束、保持现行可用宽度（微信文件卡
-    /// 式例外）。全仓气泡宽度只许读本令牌派生值
-    /// （assistantBubbleMaxWidth/assistantProse-
-    /// TextWidth 与原生散文 cell 的同名口径），不
-    /// 许散写比例字面量
-    public static let bubbleMaxWidthFraction: CGFloat = 0.90
-    /// 助手正文气泡最大宽度（限宽类）：对话区可
-    /// 用宽度 × bubbleMaxWidthFraction；@402 ＝
-    /// 362×0.90 ＝ 325.8（2026-12-02 用户亲定改
-    /// 90%，原微信口径 75% 作废）
+    /// 402 pt 屏宽时，助手正文气泡上限为 296.0 pt。
     public static func assistantBubbleMaxWidth(
         screenWidth: CGFloat
     ) -> CGFloat {
-        (screenWidth - pageGutter * 2)
+        (screenWidth - chatMessageGutter * 2)
             * bubbleMaxWidthFraction
     }
-    /// 助手纯正文文宽（限宽类单源）：气泡最大宽
-    /// − 2×bubblePaddingH（卡内距）；@402 ＝
-    /// 325.8 − 32 ＝ 293.8。气泡布局与量测喂入
-    /// 同源消费本函数（口径分工见 assistantText-
-    /// Width 注：宽类走彼、纯正文走此）
+    /// 正文排版宽度从气泡外宽中扣除两侧内距。
     public static func assistantProseTextWidth(
         screenWidth: CGFloat
     ) -> CGFloat {
-        assistantBubbleMaxWidth(screenWidth: screenWidth)
-            - bubblePaddingH * 2
+        proseTextWidth(contentWidth: screenWidth - chatMessageGutter * 2, isUser: false)
     }
 
     // —— 梯外具名值（审查 T-4 收编：光学/手势/设备驱动）——

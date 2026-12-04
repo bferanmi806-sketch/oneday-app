@@ -10,11 +10,10 @@ import SwiftUI
 struct ConnectView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
 
     private enum Page {
-        case login, connecting, success, firstRunSetup, notifications, help
+        case login, connecting, success, firstRunSetup, help
     }
 
     private enum LoginMode: String, CaseIterable {
@@ -44,16 +43,14 @@ struct ConnectView: View {
     @State private var serverText = ""
     @State private var username = ""
     @State private var password = ""
+    @State private var passwordFocused = false
     @State private var apiKey = ""
     @State private var formError: String?
     @State private var stepStates: [OnboardingStep: StepState] = [:]
     @State private var failure: OnboardingFailure?
     @State private var serviceInfo: ConnectionServiceInfo?
-    @State private var notificationState: DevicePermissionState?
     @State private var showSelfCheck = false
     @State private var isConnecting = false
-    @State private var appeared = false
-    @State private var successHeroReady = false
     @State private var legalSheet: LegalDocumentView.Kind?
     @State private var showFeedbackSheet = false
     @Namespace private var connectHeroNS
@@ -82,67 +79,58 @@ struct ConnectView: View {
                     value: page
                 )
 
-            Group {
+            ZStack {
                 switch page {
                 case .login:
-                    ScrollView {
-                        loginPage
-                            .padding(.horizontal, OneDayMetrics.pageGutter)
-                            .padding(.bottom, OneDayMetrics.spacingXL)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            loginPage
+                                .padding(.horizontal, OneDayMetrics.pageGutter)
+                                .padding(.bottom, OneDayMetrics.spacingXL)
+                        }
+                        .scrollDismissesKeyboard(.interactively)
+                        .onChange(of: passwordFocused) { _, focused in
+                            if focused { revealLoginAction(proxy) }
+                        }
+                        .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { old, new in
+                            if passwordFocused && old > new { revealLoginAction(proxy) }
+                        }
                     }
-                    .scrollDismissesKeyboard(.interactively)
-                    .transition(connectPageTransition(edge: .leading))
+                    .transition(.opacity)
                 case .connecting:
                     ScrollView {
                         connectingPage
                             .padding(.horizontal, OneDayMetrics.pageGutter)
                             .padding(.bottom, OneDayMetrics.spacingXL)
                     }
-                    .transition(connectPageTransition(edge: .trailing))
+                    .transition(.opacity)
                 case .success:
                     ScrollView {
                         successPage
                             .padding(.horizontal, OneDayMetrics.pageGutter)
                             .padding(.bottom, OneDayMetrics.spacingXL)
                     }
-                    .transition(connectSuccessTransition)
+                    .transition(.opacity)
                 case .firstRunSetup:
                     FirstRunOnboardingView { shouldLaunchFirstWowChat in
-                        if let baseURL = appState.config?.baseString {
-                            FirstRunOnboardingPersistence.markCompleted(for: baseURL)
-                        }
                         if shouldLaunchFirstWowChat {
                             appState.router.pendingFirstWowOnboarding = true
                         }
                         appState.activatePreparedConnection()
                     }
                     .padding(.horizontal, OneDayMetrics.pageGutter)
-                    .transition(connectPageTransition(edge: .trailing))
-                case .notifications:
-                    ScrollView {
-                        notificationsPage
-                            .padding(.horizontal, OneDayMetrics.pageGutter)
-                            .padding(.bottom, OneDayMetrics.spacingXL)
-                    }
-                    .transition(connectPageTransition(edge: .trailing))
+                    .transition(.opacity)
                 case .help:
                     ScrollView {
                         helpPage
                             .padding(.horizontal, OneDayMetrics.pageGutter)
                             .padding(.bottom, OneDayMetrics.spacingXL)
                     }
-                    .transition(connectPageTransition(edge: .trailing))
+                    .transition(.opacity)
                 }
             }
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared || reduceMotion ? 0 : 10)
+            .pageSelectionMotion(page)
         }
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.liquidSpring, reduceMotion: reduceMotion
-            ),
-            value: page
-        )
         .onAppear {
             if DemoMode.current == .connectPage {
                 serverText = "https://your-hermes.example.com"
@@ -164,13 +152,6 @@ struct ConnectView: View {
                    !stored.isEmpty {
                     username = stored
                 }
-            }
-            withAnimation(
-                MotionTokens.resolved(
-                    MotionTokens.entrance, reduceMotion: reduceMotion
-                )
-            ) {
-                appeared = true
             }
         }
         .sheet(isPresented: $showSelfCheck) {
@@ -201,15 +182,7 @@ struct ConnectView: View {
             }
             .fullscreenPopBridge()
         }
-        .onChange(of: scenePhase) { _, newPhase in
-            guard newPhase == .active, page == .notifications else {
-                return
-            }
-            Task {
-                notificationState =
-                    await NotificationPermissionGate.currentState()
-            }
-        }
+
     }
 
     // MARK: - 冷感靛蓝极简背景氛围（克制中性底 + 顶部微弱冷光）
@@ -232,32 +205,8 @@ struct ConnectView: View {
         }
     }
 
-    private func connectPageTransition(edge: Edge) -> AnyTransition {
-        if reduceMotion { return .opacity }
-        return .asymmetric(
-            insertion: .opacity.combined(with: .move(edge: edge)),
-            removal: .opacity.combined(
-                with: .move(edge: edge == .trailing ? .leading : .trailing)
-            )
-        )
-    }
-
-    private var connectSuccessTransition: AnyTransition {
-        if reduceMotion { return .opacity }
-        return .asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.95)),
-            removal: .opacity
-        )
-    }
-
     private func goToPage(_ next: Page) {
-        withAnimation(
-            MotionTokens.resolved(
-                MotionTokens.liquidSpring, reduceMotion: reduceMotion
-            )
-        ) {
-            page = next
-        }
+        page = next
     }
 
     // MARK: - 主连接页（单屏极简：顶部流体光球 + 登录卡片 + 体验模式）
@@ -309,6 +258,7 @@ struct ConnectView: View {
 
             connectionButton
                 .padding(.top, OneDayMetrics.spacingXL)
+                .id("loginAction")
 
             Button {
                 Haptics.selection()
@@ -368,7 +318,7 @@ struct ConnectView: View {
                 .padding(.top, OneDayMetrics.spacingXS)
 
             VStack(spacing: OneDayMetrics.spacingXS) {
-                Text("OneDay")
+                Text(L10n.string("有天"))
                     .font(.largeTitle.weight(.bold))
                     .tracking(-0.6)
                     .foregroundStyle(Palette.ink)
@@ -498,6 +448,12 @@ struct ConnectView: View {
         .accessibilityLabel(L10n.string(title))
     }
 
+    private func revealLoginAction(_ proxy: ScrollViewProxy) {
+        withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+            proxy.scrollTo("loginAction")
+        }
+    }
+
     private var passwordFields: some View {
         VStack(spacing: 0) {
             ServerAddressFieldRow(text: $serverText)
@@ -506,7 +462,7 @@ struct ConnectView: View {
             GroupDivider()
             ServerSecretFieldRow(
                 label: "密码", text: $password,
-                placeholder: "面板登录密码"
+                placeholder: "面板登录密码", onFocusChange: { passwordFocused = $0 }
             )
         }
         .odGroup()
@@ -816,8 +772,8 @@ struct ConnectView: View {
         VStack(spacing: 0) {
             DynamicPresenceOrbView(diameter: 112, motion: .milestone)
                 .matchedGeometryEffect(id: "connectOrb", in: connectHeroNS)
-                .scaleEffect(successHeroReady ? 1.0 : 0.88)
-                .opacity(successHeroReady ? 1 : 0.4)
+
+
                 .frame(height: 164)
                 .padding(.top, OneDayMetrics.spacingXL)
 
@@ -826,8 +782,8 @@ struct ConnectView: View {
                 .tracking(-0.4)
                 .foregroundStyle(Palette.ink)
                 .multilineTextAlignment(.center)
-                .opacity(successHeroReady ? 1 : 0)
-                .offset(y: successHeroReady ? 0 : 8)
+
+
 
             Text(L10n.format(
                 "%@ 实例在线，现在可以开始工作。", appState.agentDisplayName
@@ -836,7 +792,7 @@ struct ConnectView: View {
             .foregroundStyle(Palette.inkSecondary)
             .multilineTextAlignment(.center)
             .padding(.top, OneDayMetrics.spacingXS)
-            .opacity(successHeroReady ? 1 : 0)
+
 
             if let serviceInfo {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
@@ -872,184 +828,28 @@ struct ConnectView: View {
                     .strokeBorder(indigoAccent.opacity(0.14), lineWidth: 1)
                 }
                 .padding(.top, OneDayMetrics.spacingXL)
-                .opacity(successHeroReady ? 1 : 0)
+
             }
 
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
-                nextItem(
-                    systemImage: "cpu",
-                    title: firstRunSetupNeeded ? "模型与工作台初始化" : "形象与配置",
-                    detail: firstRunSetupNeeded
-                        ? "接下来可快速核对默认模型与设备权限，随时可跳过"
-                        : "稍后可在设置里自定义光球配色与智能体档案"
-                )
-                nextItem(
-                    systemImage: "shield",
-                    title: "设备权限",
-                    detail: firstRunSetupNeeded
-                        ? "所有权限按需开启，数据仅在本机与自有服务器间流转"
-                        : (notificationsSegmentNeeded
-                            ? "通知接下来会单独询问，其余需要时逐项开启"
-                            : "默认关闭，需要时逐项开启")
-                )
-            }
-            .padding(.top, OneDayMetrics.spacingXL)
-            .opacity(successHeroReady ? 1 : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Group {
-                if firstRunSetupNeeded {
-                    VStack(spacing: OneDayMetrics.spacingXS) {
-                        Button {
-                            Haptics.selection()
-                            goToPage(.firstRunSetup)
-                        } label: {
-                            Text("初始化模型与权限")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Color.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: OneDayMetrics.primaryButtonHeight)
-                                .background(
-                                    indigoAccent,
-                                    in: Capsule(style: .continuous)
-                                )
-                                .shadow(
-                                    color: indigoAccent.opacity(0.24),
-                                    radius: 10,
-                                    y: 4
-                                )
-                        }
-                        .buttonStyle(.odPressable)
-
-                        Button {
-                            Haptics.light()
-                            if let baseURL = appState.config?.baseString {
-                                FirstRunOnboardingPersistence.markCompleted(for: baseURL)
-                            }
-                            appState.activatePreparedConnection()
-                        } label: {
-                            Text("跳过引导，直接进入工作台")
-                                .font(.callout.weight(.medium))
-                                .foregroundStyle(Palette.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                                .frame(minHeight: OneDayMetrics.minTapTarget)
-                        }
-                        .buttonStyle(.odPressable)
-                    }
-                } else if notificationsSegmentNeeded {
-                    Button {
-                        goToPage(.notifications)
-                    } label: {
-                        Text("继续")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: OneDayMetrics.primaryButtonHeight)
-                            .background(
-                                indigoAccent,
-                                in: Capsule(style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.odPressable)
-                } else {
-                    Button {
-                        appState.activatePreparedConnection()
-                    } label: {
-                        Text("进入工作台")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: OneDayMetrics.primaryButtonHeight)
-                            .background(
-                                indigoAccent,
-                                in: Capsule(style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.odPressable)
+            VStack(spacing: OneDayMetrics.spacingXS) {
+                Button {
+                    appState.activatePreparedConnection()
+                } label: {
+                    Text("进入工作台")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: OneDayMetrics.minTapTarget)
                 }
+                .buttonStyle(.borderedProminent)
+                Button("配置模型与权限") { goToPage(.firstRunSetup) }
+                    .frame(minHeight: OneDayMetrics.minTapTarget)
             }
             .padding(.top, OneDayMetrics.spacingXL)
-            .opacity(successHeroReady ? 1 : 0)
-            .offset(y: successHeroReady ? 0 : 10)
+
+
         }
         .frame(maxWidth: .infinity)
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.liquidSpring, reduceMotion: reduceMotion
-            ),
-            value: successHeroReady
-        )
-        .onAppear {
-            successHeroReady = false
-            if reduceMotion {
-                successHeroReady = true
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    successHeroReady = true
-                }
-            }
-        }
-        .task {
-            if notificationState == nil {
-                notificationState =
-                    await NotificationPermissionGate.currentState()
-            }
-        }
-    }
 
-    private var firstRunSetupNeeded: Bool {
-        guard !appState.isDemo, let baseURL = appState.config?.baseString else {
-            return false
-        }
-        return !FirstRunOnboardingPersistence.isCompleted(for: baseURL)
-    }
-
-    private var notificationsSegmentNeeded: Bool {
-        guard let notificationState else { return false }
-        return OnboardingGuide.neededSegments(
-            hasConnection: true,
-            notificationState: notificationState
-        ).contains(.notifications)
-    }
-
-    // MARK: - 通知权限段
-
-    private var notificationsPage: some View {
-        NotificationGuideView(
-            state: notificationState ?? .notDetermined,
-            advanceTitle: L10n.string("进入工作台"),
-            onRequest: {
-                Task {
-                    notificationState = await NotificationPermissionGate
-                        .requestAccess()
-                }
-            },
-            onOpenSettings: {
-                NotificationPermissionGate.openSystemSettings()
-            },
-            onAdvance: {
-                appState.activatePreparedConnection()
-            }
-        )
-        .padding(.top, OneDayMetrics.spacingXXL)
-    }
-
-    private func nextItem(
-        systemImage: String, title: String, detail: String
-    ) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
-            Image(systemName: systemImage)
-                .font(.system(size: FrameworkIcon.fileGlyphSize))
-                .foregroundStyle(indigoAccent)
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                Text(L10n.string(title))
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                Text(L10n.string(detail))
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-            }
-        }
     }
 
     // MARK: - 帮助页（冷感靛蓝极简指南）
@@ -1208,7 +1008,6 @@ struct ConnectView: View {
         guard !isConnecting else { return }
         formError = nil
         failure = nil
-        successHeroReady = false
         guard let config = ServerConfig(rawInput: serverText) else {
             formError = OnboardingFailure(
                 step: .addressFormat, kind: .invalidAddress
@@ -1219,14 +1018,9 @@ struct ConnectView: View {
             Haptics.error()
             return
         }
+        let previousServer = appState.lastConnectedBaseURL
         stepStates = [.addressFormat: .done]
-        withAnimation(
-            MotionTokens.resolved(
-                MotionTokens.liquidSpring, reduceMotion: reduceMotion
-            )
-        ) {
-            page = .connecting
-        }
+        goToPage(.connecting)
         isConnecting = true
         Task {
             defer { isConnecting = false }
@@ -1260,15 +1054,16 @@ struct ConnectView: View {
                 }
                 serviceInfo = info
                 Haptics.success()
-                if !reduceMotion {
-                    try? await Task.sleep(for: .milliseconds(360))
+                let offer = FirstRunOnboardingPersistence.shouldOfferSetup(
+                    for: config.baseString, previousServer: previousServer
+                )
+                if !appState.isDemo {
+                    FirstRunOnboardingPersistence.markCompleted(for: config.baseString)
                 }
-                withAnimation(
-                    MotionTokens.resolved(
-                        MotionTokens.liquidSpring, reduceMotion: reduceMotion
-                    )
-                ) {
-                    page = .success
+                if offer {
+                    goToPage(.success)
+                } else {
+                    appState.activatePreparedConnection()
                 }
             } catch let failureError as OnboardingFailure {
                 if let current {

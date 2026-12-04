@@ -275,7 +275,7 @@ public enum DrawerMotion {
     /// 写点——同报告 §2.1）
     /// §351 起容器不再按本派生逐帧写帧（刚体化：
     /// 三层帧钉全幅、内嵌改整卡 transform 等效，
-    /// 见 cardScaleY/cardLeadingShift 与 DESIGN
+    /// 见 cardScaleY 与 DESIGN
     /// §351）；本派生退为几何口径档案——值不变、
     /// 单测保留（新旧等价关系由 cardScaleY 的派
     /// 生式保证）
@@ -312,23 +312,12 @@ public enum DrawerMotion {
         cardVerticalInset * min(max(progress, 0), 1)
     }
 
-    /// 卡面横向内缩（§351，深色接缝中间层）：深色
-    /// 随 progress 线性行进至 DrawerCardGeometry.
-    /// darkCardLeadingInset、浅色恒 0。卡面（裁切
-    /// 层＋投影层）以 transform 右移此值、内容宿主
-    /// 反向平移抵消（窗口位移对内容透明、与 §202
-    /// 反向补偿同构）；露出带读前景底色 Palette.
-    /// drawerBackdrop（深 #191919）
-    public static func cardLeadingShift(
+    /// 白色蒙层只覆盖前景页。深色轻抬黑位，浅色弱化非活动页面的正文。
+    public static func contentWashOpacity(
         progress: CGFloat, appearance: ShadowAppearance
     ) -> CGFloat {
-        switch appearance {
-        case .dark:
-            return DrawerCardGeometry.darkCardLeadingInset
-                * min(max(progress, 0), 1)
-        case .light:
-            return 0
-        }
+        let peak: CGFloat = appearance == .dark ? 0.10 : 0.48
+        return peak * min(max(progress, 0), 1)
     }
 
     /// 卡面纵向刚体缩放（§351）：K1 纵向内嵌改整

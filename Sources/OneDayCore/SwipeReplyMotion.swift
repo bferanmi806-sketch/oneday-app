@@ -58,6 +58,14 @@ import Foundation
 public enum SwipeReplyMotion {
     /// 起滑线：手势 minimumDistance 与「开始写
     /// 位移」的横向分量线同值（Stream 同式）
+    public static func replyTranslation(_ distance: CGFloat) -> CGFloat {
+        max(0, min(distance, 64) + max(0, distance - 64) * 0.15)
+    }
+
+    public static func commitsReply(distance: CGFloat, velocity: CGFloat) -> Bool {
+        distance >= 64 || (distance >= 24 && velocity >= 650)
+    }
+
     public static let minimumDistance: CGFloat = 30
     /// 途中触发线：拖动 offset 越过此值即触发引
     /// 用（不等松手；同时是箭头武装态与显形进度

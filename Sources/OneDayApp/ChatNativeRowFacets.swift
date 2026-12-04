@@ -72,7 +72,7 @@ struct ChatEntryHeightSnapshot {
         sourceQuote = entry.sourceQuote
         reasoning = entry.reasoning
         toolCard = entry.toolCard
-        remoteImagePaths = entry.remoteImagePaths
+        remoteImagePaths = entry.additionalRemoteImages(local: entry.allImageDatas)
         remoteFilePaths = entry.remoteFilePaths
         imageDatas = entry.allImageDatas
         echoKey = entry.echoKey

@@ -287,7 +287,8 @@ final class ChatPreLayoutStep1Tests: XCTestCase {
         let mainChat = try source("Sources/OneDayApp/ChatView.swift")
         let sendChat = try source("Sources/OneDayApp/ChatView+SendAndOutbox.swift")
         let overlaysChat = try source("Sources/OneDayApp/ChatView+OverlaysAndModifiers.swift")
-        let chatView = mainChat + "\n" + sendChat + "\n" + overlaysChat
+        let mainline = try source("Sources/OneDayApp/ChatView+MainlineAndSync.swift")
+        let chatView = mainline + "\n" + mainChat + "\n" + sendChat + "\n" + overlaysChat
         let composerSrc = try source(
             "Sources/OneDayApp/ChatNativeRowHeight.swift"
         )

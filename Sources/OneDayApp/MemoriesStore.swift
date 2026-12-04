@@ -131,7 +131,6 @@ final class MemoriesStore {
 
     private func fetchNativeEntries(appState: AppState) async throws -> [BridgeMemoryEntry] {
         var result: [BridgeMemoryEntry] = []
-        let now = Date().timeIntervalSince1970
         let sources: [(path: String, target: MemoryTarget)] = [
             ("MEMORY.md", .memory),
             ("USER.md", .user),
@@ -149,7 +148,7 @@ final class MemoriesStore {
                 }
                 throw error
             }
-            let parsed = Self.parseMarkdownMemory(text: text, target: source.target, now: now)
+            let parsed = Self.parseMarkdownMemory(text: text, target: source.target)
             for item in parsed {
                 result.append(item.entry)
                 details[item.entry.id] = item.detail
@@ -159,13 +158,16 @@ final class MemoriesStore {
     }
 
     private static func parseMarkdownMemory(
-        text: String, target: MemoryTarget, now: Double
+        text: String, target: MemoryTarget
     ) -> [(entry: BridgeMemoryEntry, detail: BridgeMemoryEntryDetail)] {
         var items: [(BridgeMemoryEntry, BridgeMemoryEntryDetail)] = []
         let lines = text.components(separatedBy: .newlines)
+        var seen = Set<String>()
         for raw in lines {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), !trimmed.hasPrefix(">"),
+                  !trimmed.hasPrefix("|"), !trimmed.hasPrefix("<!--"),
+                  !trimmed.contains("（待填写"), !trimmed.hasSuffix("**："), !trimmed.hasSuffix("**:") else { continue }
             guard !MemoryEntryPresentation.isStructuralLine(trimmed) else { continue }
             var body = trimmed
             if body.hasPrefix("- ") || body.hasPrefix("* ") {
@@ -177,7 +179,8 @@ final class MemoriesStore {
             guard !cleaned.isEmpty else { continue }
             let digest = MemoryDigest.sha256Hex(body)
             let id = MemoryDigest.entryID(forContent: body)
-            let title = String(cleaned.prefix(48))
+            guard seen.insert(id).inserted else { continue }
+            let title = cleaned
             let summary = cleaned.count > 120
                 ? String(cleaned.prefix(120)) + "…"
                 : cleaned
@@ -186,7 +189,7 @@ final class MemoriesStore {
                 targetRaw: target.rawValue,
                 title: title,
                 summary: summary,
-                updatedAt: now,
+                updatedAt: 0,
                 digest: digest
             )
             let detail = BridgeMemoryEntryDetail(
@@ -194,7 +197,7 @@ final class MemoriesStore {
                 targetRaw: target.rawValue,
                 title: title,
                 summary: summary,
-                updatedAt: now,
+                updatedAt: 0,
                 digest: digest,
                 content: body
             )

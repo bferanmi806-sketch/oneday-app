@@ -86,7 +86,21 @@ struct LedgerDetailView: View {
         if let detail = store.detail, detail.id == item.id {
             return detail
         }
-        return item
+        return store.receiptItem(id: item.id) ?? store.items.first(where: { $0.id == item.id }) ?? item
+    }
+
+    private var visibleMainSteps: [ActivityStepRecord] {
+        let live = store.liveSteps[item.id] ?? []
+        let stored = store.receipts[item.id]?.savedSteps ?? []
+        let steps = live.isEmpty ? stored : live
+        var byID = Dictionary(sessionStepRecords.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = steps.map { step in
+            guard let transcript = byID.removeValue(forKey: step.id) else { return step }
+            return transcript.status == .running && step.status != .running ? step : transcript
+        } + sessionStepRecords.filter { byID[$0.id] != nil }
+        let stopped = !current.status.isActive
+        return ordered.map { $0.displayed(afterRunStopped: stopped) }
+
     }
 
     private var sessionTarget: String? {
@@ -100,6 +114,24 @@ struct LedgerDetailView: View {
     var body: some View {
         List {
             cardSection
+            if current.origin == "task_receipt", let runID = current.runId {
+                let decided = Set(appState.hubRecentToolDecisions.map(\.runRequestKey))
+                let pending = appState.hubLiveToolApprovals.filter { !decided.contains($0.runRequestKey) }
+                let approvals = (pending + appState.hubRecentToolDecisions)
+                    .filter { $0.runID == runID && ($0.sessionID == nil || $0.sessionID == sessionTarget) }
+                if !approvals.isEmpty {
+                    Section("工具审批") {
+                        ForEach(approvals, id: \.runRequestKey) { record in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(record.isPending ? "需要批准" : ExecApprovalChoiceCopy.decidedLabel(for: record))
+                                    .font(.subheadline.weight(.semibold))
+                                Text(verbatim: record.description.isEmpty ? record.command : record.description)
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
             if current.kind == .kanban {
                 kanbanSection
             }
@@ -132,10 +164,13 @@ struct LedgerDetailView: View {
                         dismiss()
                     }
                     .accessibilityLabel("关闭")
+                    .accessibilityIdentifier("hub.activity.close")
                 }
             }
         }
         .task {
+            appState.restoreApprovalHistory()
+            if let receipt = store.receipts[item.id] { store.summarize(receipt) }
             // 监测条目不走台账详情面：它的详情本体是
             // 监测详情（枢纽行下钻直达），本页只服务
             // 工作条目（按 id 契约识别，见
@@ -155,11 +190,16 @@ struct LedgerDetailView: View {
             }
             .fullscreenPopBridge()
         }
-        .sheet(item: $selectedStep) { record in
-            NavigationStack {
-                ActivityStepDetailView(record: record)
+        .navigationDestination(isPresented: Binding(
+            get: { selectedStep != nil },
+            set: { if !$0 { selectedStep = nil } }
+        )) {
+            if let selectedStep {
+                let latest = (visibleMainSteps + childStepGroups.flatMap(\.steps)).first {
+                    $0.id == selectedStep.id && $0.sessionID == selectedStep.sessionID
+                }
+                ActivityStepDetailView(record: latest ?? selectedStep.displayed(afterRunStopped: !current.status.isActive))
             }
-            .fullscreenPopBridge()
         }
     }
 
@@ -180,7 +220,8 @@ struct LedgerDetailView: View {
     private var displaySubtitle: String? {
         if let summary = current.summary?
             .trimmingCharacters(in: .whitespacesAndNewlines),
-           !summary.isEmpty {
+           !summary.isEmpty,
+           !ActivityStepPresentation.isDuplicateTitle(summary, title: displayTitle) {
             return summary
         }
         return nil
@@ -329,11 +370,7 @@ struct LedgerDetailView: View {
         while !Task.isCancelled {
             // detailGone 时仍信列表快照的进行中——条目
             // 404 不代表活干完了
-            let active = store.detailGone
-                ? item.status.isActive
-                : ((store.detail?.id == item.id
-                    ? store.detail?.status.isActive
-                    : nil) ?? item.status.isActive)
+            let active = current.status.isActive
             guard active else { return }
             try? await Task.sleep(for: .seconds(3))
             if Task.isCancelled { return }
@@ -375,7 +412,7 @@ struct LedgerDetailView: View {
         // 在」——run 会话的真身就在 transcript 里。
         // 本体 404 才置 sessionGone，其余失败静默走
         // 空态重试口，不许把网络抖动说成记录不在
-        let messages: [SessionMessage]
+        var messages: [SessionMessage]
         do {
             messages = try await appState.performAdmin({
                 client, cfg in
@@ -394,6 +431,23 @@ struct LedgerDetailView: View {
             return
         } catch {
             return
+        }
+        if item.id.hasPrefix("turn:") {
+            let receipt = store.receipts[item.id]
+            let entry = appState.runLedger.entries.first { $0.runID == item.runId && $0.sessionID == sessionID }
+            let candidates = messages.indices.filter { messages[$0].role == "user" }
+            let matching = candidates.filter { messages[$0].content == entry?.userText }
+            let anchor = receipt?.anchor.flatMap { id in candidates.first { messages[$0].id == Double(id) } }
+                ?? (matching.count == 1 ? matching.first : nil)
+            if let anchor {
+                let end = candidates.first(where: { $0 > anchor }) ?? messages.endIndex
+                messages = Array(messages[anchor..<end])
+            } else {
+                let ids = Set(receipt?.stepIDs ?? [])
+                messages = messages.filter { row in
+                    ids.contains(row.toolCallID ?? "") || row.toolCalls.contains { ids.contains($0.id) }
+                }
+            }
         }
         sessionGone = false
         // 问答原文：零工具会话没有工具步可列，如实
@@ -443,7 +497,7 @@ struct LedgerDetailView: View {
             return !short.hasPrefix("session_")
                 && short != "todo"
         }
-        await loadChildSessionSteps(mainSessionID: sessionID)
+        if !item.id.hasPrefix("turn:") { await loadChildSessionSteps(mainSessionID: sessionID) }
     }
 
     /// 子会话步账（SUBAGENT 分组）：会话列表里
@@ -611,9 +665,9 @@ struct LedgerDetailView: View {
             .listRowInsets(
                 EdgeInsets(
                     top: OneDayMetrics.spacingS,
-                    leading: OneDayMetrics.spacingSM,
+                    leading: OneDayMetrics.spacingL - 4,
                     bottom: OneDayMetrics.spacingS,
-                    trailing: OneDayMetrics.spacingSM
+                    trailing: OneDayMetrics.spacingL - 4
                 )
             )
             .listRowBackground(Color.clear)
@@ -646,6 +700,7 @@ struct LedgerDetailView: View {
                     distinctFrom: displaySubtitle,
                     serverNow: serverNow
                 ) {
+                    Divider()
                     Text(paragraph)
                         .font(.subheadline)
                         .foregroundStyle(Palette.ink)
@@ -667,36 +722,28 @@ struct LedgerDetailView: View {
                         .foregroundStyle(Palette.inkSecondary)
                 }
             }
+            Divider()
+            if let progress = ActivityStepPresentation.progressLine(
+                visibleMainSteps + childStepGroups.flatMap(\.steps),
+                running: current.status.isActive
+            ) {
+                Label(progress, systemImage: current.status.isActive ? "arrow.trianglehead.2.clockwise.rotate.90" : "checkmark")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(current.status.isActive ? Palette.inkSecondary : Palette.successText)
+                    .padding(.vertical, OneDayMetrics.spacingXS)
+            }
             stepsBlock(serverNow: serverNow)
             if let reason = current.failReason {
                 failBlock(reason)
             }
-            metaLine(serverNow: serverNow)
-            if let target = sessionTarget {
-                Button {
-                    onOpenSession(target)
-                } label: {
-                    Text("打开会话")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.tintSkyInk)
+            if chrome != .bottomSheet {
+                metaLine(serverNow: serverNow)
+                if let target = sessionTarget {
+                    Button("打开会话") { onOpenSession(target) }
                 }
-                .buttonStyle(.plain)
-                .padding(.top, OneDayMetrics.spacingXS)
             }
         }
-        .padding(OneDayMetrics.spacingM)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(
-                cornerRadius: 20,
-                style: .continuous
-            )
-            .fill(Palette.surface)
-            .shadow(
-                color: Palette.shadowBase.opacity(0.06),
-                radius: 16, y: 4
-            )
-        )
     }
 
     /// Muse 卡首时刻：终态结束时、活跃态开始时（与列表第三行同口径）
@@ -717,6 +764,11 @@ struct LedgerDetailView: View {
         // 本轮最终助手回复要点 → 服务端会话的
         // last_activity_description（合成条目时入
         // detailSummary）；两者皆无则不显这一段
+        if current.origin == "task_receipt" {
+            guard let summary = current.detailSummary, !summary.isEmpty,
+                  summary != subtitle else { return nil }
+            return summary
+        }
         if current.origin == "hermes_native",
            let reply = ActivityRunSummary.make(
                finalAssistantText: sessionQA.last {
@@ -741,7 +793,7 @@ struct LedgerDetailView: View {
     /// history → 空态。会话现场优先于空文案。
     @ViewBuilder
     private func stepsBlock(serverNow: Double) -> some View {
-        if !sessionStepRecords.isEmpty || !childStepGroups.isEmpty {
+        if !visibleMainSteps.isEmpty || !childStepGroups.isEmpty {
             activityStepsContent
         } else if let rows = threadStepRows(serverNow: serverNow) {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
@@ -753,6 +805,8 @@ struct LedgerDetailView: View {
                 segmentLabel("MAIN")
                 sessionStepsContent(sessionToolCards)
             }
+        } else if current.origin == "task_receipt", !current.status.isActive {
+            Text("本次任务没有记录工具步骤").font(.subheadline).foregroundStyle(Palette.inkMuted)
         } else if !sessionQA.isEmpty {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                 segmentLabel("MAIN")
@@ -813,7 +867,7 @@ struct LedgerDetailView: View {
     /// 组＋SUBAGENT 分组，行点开进详情页整份档案
     private var activityStepsContent: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            segmentLabel("MAIN")
+            segmentLabel(visibleMainSteps.contains { $0.parentSessionID != nil } ? L10n.string("执行步骤") : "MAIN")
             activityMainSteps
             ForEach(childStepGroups) { group in
                 segmentLabel(group.label)
@@ -838,13 +892,14 @@ struct LedgerDetailView: View {
 
     private var activityMainSteps: some View {
         let keepTail = 4
-        let hidden = max(0, sessionStepRecords.count - keepTail)
-        let shown: [ActivityStepRecord] = {
-            if showEarlierSteps || hidden == 0 {
-                return sessionStepRecords
-            }
-            return Array(sessionStepRecords.suffix(keepTail))
-        }()
+        let steps = visibleMainSteps
+        let recentIDs = Set(steps.suffix(keepTail).map(\.id))
+        let compact = steps.filter {
+            ($0.status == .running || recentIDs.contains($0.id))
+                && !ActivityStepPresentation.isRoutineDirectoryChange($0)
+        }
+        let hidden = steps.count - compact.count
+        let shown = showEarlierSteps ? steps : compact
         return VStack(alignment: .leading, spacing: 0) {
             if hidden > 0, !showEarlierSteps {
                 earlierStepsButton(count: hidden)
@@ -865,10 +920,12 @@ struct LedgerDetailView: View {
         Button {
             selectedStep = record
         } label: {
-            ActivityStepRowView(
-                record: record, isLast: isLast, showsRail: true,
-                bottomSpacing: isLast ? 0 : OneDayMetrics.spacingSM
-            )
+            HStack(alignment: .top) {
+                ActivityStepRowView(record: record, isLast: isLast, showsRail: true,
+                    bottomSpacing: isLast ? 0 : OneDayMetrics.spacingSM)
+                DisclosureChevron(font: .caption)
+                    .accessibilityHidden(true)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -882,10 +939,10 @@ struct LedgerDetailView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.role == "user" ? "你" : "软圆")
+                    Text(entry.role == "user" ? "你" : appState.agentDisplayName)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Palette.inkMuted)
-                    Text(entry.text)
+                    MarkdownText(entry.text)
                         .font(.subheadline)
                         .foregroundStyle(Palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1380,8 +1437,8 @@ struct LedgerDetailView: View {
 
     private var statusChipBackground: Color {
         switch current.status {
-        case .completed: return Palette.successText
-        case .failed: return Palette.danger
+        case .completed: return Palette.successText.opacity(0.12)
+        case .failed: return Palette.danger.opacity(0.12)
         case .running, .queued, .blockedApproval:
             return Palette.ink
         case .cancelled, .stale, .other:
@@ -1391,6 +1448,8 @@ struct LedgerDetailView: View {
 
     private var statusChipForeground: Color {
         switch current.status {
+        case .completed: return Palette.successText
+        case .failed: return Palette.danger
         case .cancelled, .stale, .other:
             return Palette.inkSecondary
         default:

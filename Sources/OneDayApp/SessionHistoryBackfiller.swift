@@ -11,21 +11,70 @@ import SwiftData
 /// 具卡 role="tool" 不进发送上下文（send 组装只
 /// 取 user/assistant 正文）。
 enum SessionHistoryInserter {
-    /// 一页原始消息落盘（导入首开口径：不过滤、全
-    /// 落——去重在消息 id 层由调用方先行）
+    /// 同一线程的 user 服务端行号唯一。优先保留本机发送对象及其草稿/发件箱身份。
+    static func repairUserImageRows(in thread: ChatThread, context: ModelContext) {
+        var rows: [Int: ChatEntry] = [:]
+        var changed = false
+        for entry in thread.entries where entry.role == "user" {
+            if entry.clientMessageID == nil, !entry.remoteImagePaths.isEmpty,
+               entry.content.contains("[screenshot") || entry.content.contains("[image]") {
+                let cleaned = SessionHistoryImport.removingImagePlaceholders(
+                    entry.content, imageCount: entry.remoteImagePaths.count)
+                if cleaned != entry.content { entry.content = cleaned; changed = true }
+            }
+            guard let id = entry.serverRowID else { continue }
+            guard let previous = rows[id] else { rows[id] = entry; continue }
+            let keepEntry = entry.clientMessageID != nil && previous.clientMessageID == nil
+                || (entry.clientMessageID == previous.clientMessageID && entry.imageData != nil && previous.imageData == nil)
+            let (keeper, duplicate) = keepEntry ? (entry, previous) : (previous, entry)
+            rows[id] = keeper
+            if keeper.imageData == nil { keeper.imageData = duplicate.imageData }
+            if keeper.imageDatasData == nil { keeper.imageDatasData = duplicate.imageDatasData }
+            if keeper.remoteImagePaths.isEmpty { keeper.remoteImagePathsData = duplicate.remoteImagePathsData }
+            if keeper.remoteFilePaths.isEmpty { keeper.remoteFilePathsData = duplicate.remoteFilePathsData }
+            if keeper.reactions.isEmpty { keeper.applyReactions(duplicate.reactions) }
+            context.delete(duplicate)
+            changed = true
+        }
+        if changed { try? context.save() }
+    }
+
+    /// 先按行号合并最新版本，再处理正文、附件与选项；已缓存的普通气泡也服从 hidden。
+    static func visiblePage(_ messages: [SessionMessage], thread: ChatThread, context: ModelContext) -> [SessionMessage] {
+        let visible = SessionHistoryImport.visibleTranscript(messages)
+        let hidden = Set(messages.lazy.filter { $0.displayKind == "hidden" }.compactMap { Int(exactly: $0.id) })
+            .subtracting(visible.compactMap { Int(exactly: $0.id) })
+        if !hidden.isEmpty {
+            var removed = false
+            for entry in thread.entries where !entry.isSystemAnchored && (entry.role == "user" || entry.role == "assistant") {
+                if let id = entry.serverRowID, id > 0, hidden.contains(id) {
+                    context.delete(entry)
+                    removed = true
+                }
+            }
+            if removed {
+                thread.historyLoadedCount = thread.entries.count
+                try? context.save()
+            }
+        }
+        return visible
+    }
+
+    /// 首次导入同样先执行可见性规则。
     @discardableResult
     static func insert(
         messages: [SessionMessage], into thread: ChatThread,
         context: ModelContext
     ) -> Int {
-        let attachments = messages.flatMap(\.attachments)
+        let visible = visiblePage(messages, thread: thread, context: context)
+        let attachments = visible.flatMap(\.attachments)
         if !attachments.isEmpty {
             Task { @MainActor in
                 DeliveryStore.shared.ingest(attachments)
             }
         }
         return insert(
-            items: SessionHistoryImport.richItems(from: messages),
+            items: SessionHistoryImport.richItems(from: visible),
             into: thread, context: context
         )
     }
@@ -37,7 +86,11 @@ enum SessionHistoryInserter {
         items: [SessionHistoryImport.RichItem],
         into thread: ChatThread, context: ModelContext
     ) -> Int {
+        var knownUsers = Set(thread.entries.compactMap { $0.role == "user" ? $0.serverRowID : nil })
+        var inserted = 0
         for item in items {
+            if item.role == "user", let id = item.serverRowID, !knownUsers.insert(id).inserted { continue }
+            inserted += 1
             let chatEntry = ChatEntry(
                 role: item.role, content: item.content,
                 thread: thread, sourceQuote: item.sourceQuote,
@@ -62,7 +115,7 @@ enum SessionHistoryInserter {
             chatEntry.applyReactions(item.reactions)
             context.insert(chatEntry)
         }
-        return items.count
+        return inserted
     }
 
     /// 回补对账（台账 187）：拉回项与既有条目按回补
@@ -87,7 +140,9 @@ enum SessionHistoryInserter {
             guard var queue = byFingerprint[print],
                   !queue.isEmpty
             else { continue }
-            let entry = queue.removeFirst()
+            guard let match = queue.firstIndex(where: { $0.serverRowID == rowID })
+                ?? queue.firstIndex(where: { $0.serverRowID == nil }) else { continue }
+            let entry = queue.remove(at: match)
             byFingerprint[print] = queue
             if entry.serverRowID == nil {
                 entry.serverRowID = rowID
@@ -199,6 +254,8 @@ enum SessionHistoryInserter {
         }
         var removed = 0
         for group in groups.values where group.count > 1 {
+            // 不同行号是两次真实发送，即使正文和时间戳相同。
+            guard Set(group.compactMap(\.serverRowID)).count <= 1 else { continue }
             let ranked = group.sorted { lhs, rhs in
                 if (lhs.quote != nil) != (rhs.quote != nil) {
                     return lhs.quote != nil
@@ -395,8 +452,7 @@ final class SessionHistoryBackfiller {
         // 本地线程尾位复核才入覆盖层
         var seedCandidate: (serverRowID: Int, options: MessageOptions)?
         func ingest(_ page: [SessionMessage]) {
-            let ordered = SessionHistoryPagePlanner
-                .chronological(page)
+            let ordered = SessionHistoryPagePlanner.chronological(SessionHistoryInserter.visiblePage(page, thread: thread, context: context))
             seedCandidate = OptionsCardLogic
                 .seedCandidate(in: ordered)
             let items = SessionHistoryImport.richItems(
@@ -545,7 +601,7 @@ final class SessionHistoryBackfiller {
             }
         }
         guard !page.isEmpty else { return 0 }
-        let ordered = SessionHistoryPagePlanner.chronological(page)
+        let ordered = SessionHistoryPagePlanner.chronological(SessionHistoryInserter.visiblePage(page, thread: thread, context: context))
         let seedCandidate = OptionsCardLogic.seedCandidate(in: ordered)
         let items = SessionHistoryImport.richItems(from: ordered)
         seedVaultBlocks(thread: thread, items: items)

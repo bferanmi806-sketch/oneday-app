@@ -14,7 +14,7 @@ final class ActivityStepsTests: XCTestCase {
             rawResult: #"{"output":"/tmp/work","exit_code":0}"#,
             resultFailed: false, exitCode: 0
         )
-        XCTAssertEqual(line, "在 /tmp/work 运行了〈pwd〉，已完成")
+        XCTAssertEqual(line, "确认了工作目录〈/tmp/work〉，已完成")
     }
 
     func testTerminalLineFailureCarriesExitCode() {
@@ -24,7 +24,7 @@ final class ActivityStepsTests: XCTestCase {
             rawResult: #"{"output":"boom","exit_code":2}"#,
             resultFailed: true, exitCode: 2
         )
-        XCTAssertEqual(line, "运行了〈make test〉，失败（退出码 2）")
+        XCTAssertEqual(line, "运行了〈make test〉，未成功（退出码 2）")
     }
 
     func testTerminalLineRunningHasNoStatusTail() {
@@ -285,7 +285,7 @@ final class ActivityStepsTests: XCTestCase {
         XCTAssertEqual(record.endedAt, 1_005)
         XCTAssertEqual(record.output, "/tmp/work")
         XCTAssertEqual(
-            record.contentLine, "在 /tmp/work 运行了〈pwd〉，已完成"
+            record.contentLine, "确认了工作目录〈/tmp/work〉，已完成"
         )
         XCTAssertEqual(record.sessionID, "s1")
         XCTAssertNil(record.parentSessionID)
@@ -302,7 +302,7 @@ final class ActivityStepsTests: XCTestCase {
         XCTAssertEqual(records.first?.exitCode, 3)
         XCTAssertEqual(
             records.first?.contentLine,
-            "在 /tmp/work 运行了〈pwd〉，失败（退出码 3）"
+            "确认了工作目录〈/tmp/work〉，未成功（退出码 3）"
         )
     }
 
@@ -314,7 +314,7 @@ final class ActivityStepsTests: XCTestCase {
         XCTAssertEqual(records.first?.status, .running)
         XCTAssertNil(records.first?.endedAt)
         XCTAssertEqual(
-            records.first?.contentLine, "在 /tmp/work 运行了〈pwd〉"
+            records.first?.contentLine, "确认了工作目录〈/tmp/work〉"
         )
     }
 
@@ -435,5 +435,26 @@ final class ActivityStepsTests: XCTestCase {
         )
         let text = String(data: data, encoding: .utf8)!
         return String(text.dropFirst().dropLast())
+    }
+}
+
+extension ActivityStepsTests {
+    func testProgressSummaryReflectsObservedStepStatesOnly() {
+        let steps = [
+            ActivityStepRecord(id: "ok", sessionID: "s", parentSessionID: nil, toolName: "read_file", title: "读取文件",
+                contentLine: "读取了文件", arguments: nil, output: nil, outputTruncated: false,
+                startedAt: 1, endedAt: 2, status: .succeeded, exitCode: nil),
+            ActivityStepRecord(id: "failed", sessionID: "s", parentSessionID: nil, toolName: "terminal", title: "运行命令",
+                contentLine: "未成功", arguments: nil, output: nil, outputTruncated: false,
+                startedAt: 2, endedAt: 3, status: .failed, exitCode: 2),
+        ]
+        XCTAssertEqual(ActivityStepPresentation.progressLine(steps, running: false),
+                       "已记录 2 步 · 1 步成功 · 1 步失败")
+        XCTAssertTrue(ActivityStepPresentation.isRoutineDirectoryChange(
+            ActivityStepRecord(id: "cd", sessionID: "s", parentSessionID: nil, toolName: "terminal", title: "运行命令",
+                contentLine: "切换目录", arguments: #"{"command":"cd /opt/hermes","workdir":"/opt/hermes"}"#,
+                output: nil, outputTruncated: false, startedAt: 1, endedAt: 2,
+                status: .succeeded, exitCode: 0)
+        ))
     }
 }

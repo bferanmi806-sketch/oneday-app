@@ -5,6 +5,18 @@ import XCTest
 /// user/assistant 有正文者、保原序；工具/系统消息与
 /// 空正文不进本地线程（不渲染、不进上下文重放）。
 final class SessionHistoryImportTests: XCTestCase {
+    func testImageReplayMarkersNormalizeWithBothPathFormats() {
+        for ref in ["[Image attached at: /tmp/photo.jpg]", "@image:`/tmp/photo.jpg`"] {
+            for marker in ["[screenshot]", "[screenshot detail=low]", "[screenshot detail=high]", "[screenshot detail=auto]", "[image]"] {
+                let value = SessionHistoryImport.normalizedUserContent("正文\n\n\(ref)\n\(marker)")
+                XCTAssertEqual(value.text, "正文")
+                XCTAssertEqual(value.imagePaths, ["/tmp/photo.jpg"])
+            }
+        }
+        XCTAssertEqual(SessionHistoryImport.normalizedUserContent("字面原文\n[screenshot]").text,
+                       "字面原文\n[screenshot]")
+    }
+
     private func messages(_ json: String) throws -> [SessionMessage] {
         let data = Data(json.utf8)
         return try JSONDecoder()
@@ -370,13 +382,12 @@ final class SessionHistoryImportTests: XCTestCase {
             ),
         ]
         let local = [
-            RunTranscriptLocalEntry(
-                role: "user", content: "今天聊什么",
-                at: Date(timeIntervalSince1970: 1_700_000_000)
+            (content: "今天聊什么",
+                createdAt: Date(timeIntervalSince1970: 1_700_000_000)
             ),
         ]
         let missing = RunTranscriptSettle.missingUserMessages(
-            in: messages, localUserEntries: local
+            messages: messages, localUserEntries: local
         )
         XCTAssertTrue(missing.isEmpty)
     }
@@ -396,13 +407,12 @@ final class SessionHistoryImportTests: XCTestCase {
             ),
         ]
         let local = [
-            RunTranscriptLocalEntry(
-                role: "user", content: "我的看法",
-                at: Date(timeIntervalSince1970: 1_700_000_100)
+            (content: "我的看法",
+                createdAt: Date(timeIntervalSince1970: 1_700_000_100)
             ),
         ]
         let missing = RunTranscriptSettle.missingUserMessages(
-            in: messages, localUserEntries: local
+            messages: messages, localUserEntries: local
         )
         XCTAssertTrue(missing.isEmpty)
     }

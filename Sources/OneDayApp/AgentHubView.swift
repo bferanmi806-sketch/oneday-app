@@ -24,11 +24,10 @@ import SwiftUI
 /// §名下状态行（2026-11-27）：增 onTap 回调——
 /// 身份段模型按钮点按时触发（宿主传开面动作）
 struct HubModelEntry {
-    let groups: [ChatModelGroup]
-    let current: ChatModelChoice
+    let current: () -> ChatModelChoice
     /// 当前模型触发标签（宿主按 ModelDisplay-
     /// Names 同源派生，行尾展示）
-    let currentLabel: String
+    var currentLabel: String { ModelDisplayNames.triggerLabel(for: current().model) }
     let onSelect: (ChatModelChoice) -> Void
     /// 点按入口回调（§名下状态行）：身份段模型
     /// 按钮点按时触发，宿主传 `{ showModelPicker = true }`
@@ -249,6 +248,7 @@ struct AgentHubView: View {
                     content(hubStore)
                 }
                 .background(Palette.pageBG)
+                .background { HubRootEdgeReturn(onReturn: closeHub) }
             }
             .fullscreenPopBridge()
         }
@@ -340,11 +340,16 @@ struct AgentHubView: View {
     private func content(_ store: AgentHubStore) -> some View {
         VStack(spacing: 0) {
             header(store)
-            if let modelEntry {
+            if let modelEntry, segment != .identity {
                 modelEntryRow(modelEntry)
             }
             segmentPicker(store)
-            segmentContent(store)
+            ZStack(alignment: .top) {
+                segmentContent(store)
+                    .id(segment)
+                    .transition(.opacity)
+            }
+            .pageSelectionMotion(segment)
         }
         // 中枢自绘 hero 页头——根段不许再挂系统
         // navigationTitle（电脑格曾自设标题，
@@ -363,16 +368,14 @@ struct AgentHubView: View {
                 // 径由用户删顶栏令覆盖），顶栏侧同名
                 // 逻辑已整删、全 App 只剩这一处
                 ChatModelPickerView(
-                    groups: modelEntry.groups,
-                    current: modelEntry.current,
-                    onSelect: { choice in
-                        modelEntry.onSelect(choice)
-                        showModelPicker = false
-                    },
+                    groups: appState.pickerModelGroups,
+                    current: modelEntry.current(),
+                    onSelect: modelEntry.onSelect,
                     onHideGroup: { group in
                         requestHideProviderGroup(group)
                     }
                 )
+                .task { await appState.refreshModelCatalog() }
                 .overlay(alignment: .top) {
                     if let undo = hideUndo {
                         FloatingToastView(
@@ -414,7 +417,6 @@ struct AgentHubView: View {
     /// 选择模型紧凑胶囊（居中轻胶囊，避免与下方分段条形成两条大胶囊叠罗汉）
     private func modelEntryRow(_ entry: HubModelEntry) -> some View {
         Button {
-            Haptics.impact(.light)
             showModelPicker = true
         } label: {
             HStack(spacing: OneDayMetrics.spacingXS) {
@@ -582,31 +584,37 @@ struct AgentHubView: View {
     /// §474 胶囊线同源收口），无短语即回落状态词，
     /// 不许再起第二套状态源
     private func statusLine(_ store: AgentHubStore) -> some View {
-        // §477 呈现对齐：字档主黑（墨色口径保留）；
-        // §500 订正：§477 注记的参照量测 ≈19–20 系
-        // 误记——实测 ≈17 regular，字档回 .body 17
-        // regular（hub-type-measurement-20261124.md）
-        HStack(spacing: OneDayMetrics.rowInnerGap) {
-            if let livePhrase = appState.capsuleActivityPhrase {
-                ProgressView()
-                    .controlSize(.mini)
-                Text(livePhrase)
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-            } else if !store.statusText.isEmpty {
-                // §449（03:19 去重）：状态点删除——
-                // 本簇 presence 只以文案呈现（参照中
-                // 枢状态行同为纯文案、无点）；词的派
-                // 生与语义不动
-                // §474：statusText 空串（运行中无待审
-                // 批）＝本行不呈现，不留空行占位
-                Text(store.statusText)
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
+        let phrase = appState.capsuleActivityPhrase
+        let replying = ["回复中", "正在撰写回复", "正在回复"].contains(phrase ?? "")
+        let pending = !appState.hubLiveToolApprovals.isEmpty || (store.isOnline && !store.statusText.isEmpty)
+        let title = replying ? "正在回复" : phrase ?? (pending ? "需要批准" : store.isOnline ? "已连接" : store.statusText)
+        let symbol: String = {
+            if phrase != nil, let category = appState.liveToolCategory { return category.symbol }
+            if replying { return "keyboard" }
+            switch title {
+            case "需要批准", "等待确认": return "info.circle.fill"
+            case "已连接": return "bolt.circle.fill"
+            case "思考中": return "brain"
+            case "等待选择": return "list.bullet"
+            case "读取本机数据": return "iphone"
+            case "整理结果": return "text.badge.checkmark"
+            case "停止中": return "stop.circle"
+            case "排队中": return "clock"
+            default: return phrase == nil ? "antenna.radiowaves.left.and.right" : "sparkles"
             }
+        }()
+        let waiting = ["需要批准", "等待确认", "等待选择"].contains(title)
+        let ended = ["已完成", "已失败", "已停止", "已取消", "已中断"].contains(title)
+        return HStack(spacing: OneDayMetrics.spacingXS) {
+            Image(systemName: symbol)
+                .modifier(ActivityIconMotion(running: phrase != nil && !waiting && !ended, waiting: waiting))
+                .foregroundStyle(symbol == "info.circle.fill" ? Palette.tintSkyInk :
+                                    symbol == "bolt.circle.fill" ? Palette.successText : Palette.ink)
+                .accessibilityHidden(true)
+            Text(title).foregroundStyle(Palette.ink).lineLimit(1)
         }
+        .font(.body)
+        .accessibilityElement(children: .combine)
     }
 
     /// 头像＋编辑角标（L2，用户定案④打包）：头像
@@ -711,9 +719,7 @@ struct AgentHubView: View {
                     HStack(spacing: 4) {
                         Image(systemName: item.systemImage)
                             .font(.system(size: 15, weight: selected ? .semibold : .regular))
-                        Text(item.title)
-                            .font(.caption.weight(selected ? .semibold : .medium))
-                            .lineLimit(1)
+
                     }
                     .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
                     .frame(maxWidth: .infinity)

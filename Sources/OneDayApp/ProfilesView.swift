@@ -52,25 +52,29 @@ struct ProfilesView: View {
 
     var body: some View {
         List {
-            SettingsHeroCard(
-                symbol: "person.crop.circle.fill",
-                tint: Color(hex: 0x007AFF),
-                title: "档案",
-                subtitle: "不同场景用不同档案。",
-                statusText: activeName.map { "当前：\($0)" },
-                statusTone: activeName != nil ? .healthy : .neutral
-            )
+            Section {
+                NavigationLink(value: SettingsRoute.identity) {
+                    HStack(spacing: 14) {
+                        AgentPresenceAvatar(diameter: 48, motion: .idle)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(appState.agentDisplayName).font(.headline)
+                            Text("形象与名称").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
 
             if !profiles.isEmpty {
-                Section {
+                DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
                         .init(title: "配置档案", value: "\(profiles.count)"),
                         .init(title: "当前使用", value: activeName ?? "default", valueColor: Palette.primary),
                         .init(title: "运行中网关", value: "\(profiles.filter { $0.gatewayRunning == true }.count)"),
                     ])
                 }
+                .foregroundStyle(Palette.ink)
                 .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
                     ForEach(profiles) { profile in
@@ -122,12 +126,9 @@ struct ProfilesView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("档案")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -583,6 +584,7 @@ struct CreateProfileSheet: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("新建档案")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -715,6 +717,8 @@ struct ImportProfileSheet: View {
                     }
                 }
             }
+            .settingsFormLayout()
+            .pageSelectionMotion(mode)
             .navigationTitle("导入档案")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
-export DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer
-cd /Users/yangminjie/build/oneday
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+cd /Users/yangminjie/build/oneday-app
 
 # Prefer iPhone 17 if available, else first available iPhone
 DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ && /Shutdown|Booted/ {print $2; exit}')"
@@ -20,7 +20,7 @@ xcodebuild \
   -scheme OneDayApp \
   -configuration Debug \
   -destination "id=$DEVICE_ID" \
-  -derivedDataPath /Users/yangminjie/build/oneday/.derivedData \
+  -derivedDataPath /Users/yangminjie/build/oneday-app/.derivedData \
   build | tee /tmp/oneday-welcome-build.log | rg -e 'error:|warning:.*ConnectView|BUILD SUCCEEDED|BUILD FAILED' || true
 
 if ! rg -q 'BUILD SUCCEEDED' /tmp/oneday-welcome-build.log; then
@@ -29,7 +29,7 @@ if ! rg -q 'BUILD SUCCEEDED' /tmp/oneday-welcome-build.log; then
   exit 1
 fi
 
-APP="$(find /Users/yangminjie/build/oneday/.derivedData/Build/Products/Debug-iphonesimulator -name 'OneDayApp.app' -maxdepth 2 | head -1)"
+APP="$(find /Users/yangminjie/build/oneday-app/.derivedData/Build/Products/Debug-iphonesimulator -name 'OneDayApp.app' -maxdepth 2 | head -1)"
 if [[ -z "$APP" ]]; then
   echo "App product not found" >&2
   exit 1

@@ -73,15 +73,6 @@ struct ServerDetailView: View {
                 statusTone: heroTone
             )
 
-            MultiGatewaySection { newAddress, newKey in
-                serverText = newAddress
-                apiKeyText = newKey
-                hasRetested = true
-                retestFailed = false
-                saveResult = "已热切换至 \(newAddress)"
-                saveFailed = false
-            }
-
             // —— 大厂主路径：已连接摘要 + 一键测试 ——
             Section {
                 HStack(spacing: OneDayMetrics.spacingSM) {
@@ -119,10 +110,6 @@ struct ServerDetailView: View {
                         Spacer()
                         if isRetesting {
                             ProgressView().controlSize(.small)
-                        } else {
-                            Text("测试")
-                                .font(.body)
-                                .foregroundStyle(Palette.primary)
                         }
                     }
                     .frame(minHeight: 52)
@@ -139,6 +126,15 @@ struct ServerDetailView: View {
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            MultiGatewaySection { newAddress, newKey in
+                serverText = newAddress
+                apiKeyText = newKey
+                hasRetested = true
+                retestFailed = false
+                saveResult = "已热切换至 \(newAddress)"
+                saveFailed = false
+            }
 
             // —— 仅异常或用户主动点开时才要密码 ——
             if !isHealthy || showPasswordReauth || !appState.hasSavedPassword {
@@ -302,10 +298,7 @@ struct ServerDetailView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .confirmAlert(
             isPresented: $showDisconnectConfirm,
             title: "断开连接？",
@@ -315,7 +308,7 @@ struct ServerDetailView: View {
             appState.disconnect()
         }
         .navigationTitle("服务器")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .onAppear {
             hydrateFields()
             // 进页即尝试 cookie 换钥：已登录就不应再逼输密码

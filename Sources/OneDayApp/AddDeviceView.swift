@@ -43,12 +43,9 @@ struct AddDeviceView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("添加设备")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
     }
 
     private var phaseStatusText: String {
@@ -357,12 +354,9 @@ struct AuthSessionsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("登录会话")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .appToast($toast)
         .refreshable {
             await loadSessions()

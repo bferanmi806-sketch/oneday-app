@@ -71,13 +71,13 @@ struct DelegationRoutingView: View {
             }
 
             content
+            if let message = store.refreshError {
+                Section { InlineError(message) }
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("委派路由")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task { await store.load(ops: ops) }
         .refreshable { await store.load(ops: ops) }
         .sheet(isPresented: $showModelEditor) {
@@ -86,9 +86,10 @@ struct DelegationRoutingView: View {
                     routes: routing.modelRoutes,
                     defaultRoute: routing.modelRouteDefault
                 ) { routes, defaultRoute in
-                    await store.saveModelMap(
+                    let saved = await store.saveModelMap(
                         ops: ops, routes: routes, defaultRoute: defaultRoute
                     )
+                    return saved ? nil : (store.note ?? "暂时无法保存，请重试。")
                 }
             }
         }
@@ -99,9 +100,10 @@ struct DelegationRoutingView: View {
                     defaultRoute: routing.profileRouteDefault,
                     profiles: routing.profiles
                 ) { routes, defaultRoute in
-                    await store.saveProfileRoutes(
+                    let saved = await store.saveProfileRoutes(
                         ops: ops, routes: routes, defaultRoute: defaultRoute
                     )
+                    return saved ? nil : (store.note ?? "暂时无法保存，请重试。")
                 }
             }
         }
@@ -269,12 +271,13 @@ struct DelegationModelRoutesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var drafts: [Draft]
     @State private var defaultRoute: String?
+    @State private var isSaving = false
     @State private var problem: String?
-    let onSave: ([DelegationModelRoute], String?) async -> Void
+    let onSave: ([DelegationModelRoute], String?) async -> String?
 
     init(
         routes: [DelegationModelRoute], defaultRoute: String?,
-        onSave: @escaping ([DelegationModelRoute], String?) async -> Void
+        onSave: @escaping ([DelegationModelRoute], String?) async -> String?
     ) {
         _drafts = State(initialValue: routes.map { route in
             var route = route
@@ -335,14 +338,17 @@ struct DelegationModelRoutesEditor: View {
                     }
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
+            .settingsFormLayout()
             .navigationTitle("模型路线")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(isSaving ? "保存中…" : "保存") {
                         let routes = drafts.map(\.route)
                         let problems = DelegationValidation.modelRouteProblems(
                             routes: routes, defaultRoute: defaultRoute
@@ -351,11 +357,16 @@ struct DelegationModelRoutesEditor: View {
                             problem = first
                             return
                         }
+                        guard !isSaving else { return }
+                        problem = nil
+                        isSaving = true
                         Task {
-                            await onSave(routes, defaultRoute)
-                            dismiss()
+                            let failure = await onSave(routes, defaultRoute)
+                            isSaving = false
+                            if let failure { problem = failure } else { dismiss() }
                         }
                     }
+                    .disabled(isSaving)
                 }
             }
         }
@@ -373,14 +384,15 @@ struct DelegationProfileRoutesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var drafts: [Draft]
     @State private var defaultRoute: String?
+    @State private var isSaving = false
     @State private var problem: String?
     let profiles: [String]
-    let onSave: ([DelegationProfileRoute], String?) async -> Void
+    let onSave: ([DelegationProfileRoute], String?) async -> String?
 
     init(
         routes: [DelegationProfileRoute], defaultRoute: String?,
         profiles: [String],
-        onSave: @escaping ([DelegationProfileRoute], String?) async -> Void
+        onSave: @escaping ([DelegationProfileRoute], String?) async -> String?
     ) {
         _drafts = State(initialValue: routes.map { Draft(route: $0) })
         _defaultRoute = State(initialValue: defaultRoute)
@@ -430,14 +442,17 @@ struct DelegationProfileRoutesEditor: View {
                     }
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
+            .settingsFormLayout()
             .navigationTitle("档案路线")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(isSaving ? "保存中…" : "保存") {
                         let routes = drafts.map(\.route)
                         let problems = DelegationValidation.profileRouteProblems(
                             routes: routes, defaultRoute: defaultRoute,
@@ -447,11 +462,16 @@ struct DelegationProfileRoutesEditor: View {
                             problem = first
                             return
                         }
+                        guard !isSaving else { return }
+                        problem = nil
+                        isSaving = true
                         Task {
-                            await onSave(routes, defaultRoute)
-                            dismiss()
+                            let failure = await onSave(routes, defaultRoute)
+                            isSaving = false
+                            if let failure { problem = failure } else { dismiss() }
                         }
                     }
+                    .disabled(isSaving)
                 }
             }
         }

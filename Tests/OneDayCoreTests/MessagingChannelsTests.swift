@@ -51,6 +51,14 @@ final class MessagingChannelsTests: XCTestCase {
         )
     }
 
+    func testDuplicatePlatformIDsPreserveFirstState() {
+        let response = MessagingPlatformsResponse(platforms: [
+            entry("telegram"), entry(""), entry("telegram", running: false), entry("email")
+        ])
+        XCTAssertEqual(response.platforms.map(\.id), ["telegram", "email"])
+        XCTAssertTrue(response.platforms[0].gatewayRunning)
+    }
+
     func testConnectedMappingAndIdentityFlag() {
         let response = MessagingPlatformsResponse(platforms: [
             entry("telegram", envVars: [

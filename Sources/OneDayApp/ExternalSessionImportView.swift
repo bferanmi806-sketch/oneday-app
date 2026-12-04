@@ -214,16 +214,16 @@ struct ExternalSessionImportView: View {
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                TextEditor(text: $pastedText)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(minHeight: 96)
-                    .scrollContentBackground(.hidden)
-                Button("解析粘贴的内容") {
-                    parseRawData(Data(pastedText.utf8))
+                DisclosureGroup("粘贴 JSON / Markdown") {
+                    TextEditor(text: $pastedText).accessibilityLabel("JSON / Markdown")
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(minHeight: 96)
+                        .scrollContentBackground(.hidden)
+                    Button("解析粘贴的内容") {
+                        parseRawData(Data(pastedText.utf8))
+                    }
+                    .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } header: {
-                SettingsSectionHeader("或直接粘贴 JSON / Markdown")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -300,12 +300,9 @@ struct ExternalSessionImportView: View {
                 .listRowBackground(Palette.surface)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("导入")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: [.json, .plainText, .text],

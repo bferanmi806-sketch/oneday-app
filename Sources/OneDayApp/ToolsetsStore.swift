@@ -44,6 +44,7 @@ final class ToolsetsStore {
     /// 语气、良性结果用普通语气
     private(set) var note: String?
     private(set) var noteIsProblem = false
+    private(set) var refreshError: String?
 
     // MARK: 详情（细调）
 
@@ -87,13 +88,20 @@ final class ToolsetsStore {
             let response = try await appState.performGateway { client, config, apiKey in
                 try await client.toolsets(config: config, apiKey: apiKey)
             }
+            guard !Task.isCancelled else { return }
             list = response
             state = .ready
-        } catch let error as HermesError {
-            state = .failed(error.userMessage)
-            return
+            refreshError = nil
         } catch {
-            state = .failed("工具集清单没读出来，请稍后再试。")
+            guard !Task.isCancelled else { return }
+            let failure = error as? HermesError
+            let message = failure?.userMessage ?? "工具集清单没读出来，请稍后再试。"
+            if case .ready = state, failure?.isTransient ?? true {
+                refreshError = message
+            } else {
+                refreshError = nil
+                state = .failed(message)
+            }
             return
         }
         await reloadConfigTruth(appState: appState)

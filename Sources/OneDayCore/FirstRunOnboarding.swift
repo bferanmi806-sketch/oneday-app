@@ -255,6 +255,15 @@ public enum FirstRunOnboardingPersistence {
             .lowercased()
     }
 
+    /// Call after successful authentication, with the last server captured before login updates it.
+    /// Older installs may have connected before the onboarding preference existed.
+    public static func shouldOfferSetup(for baseURL: String, previousServer: String?,
+                                        defaults: UserDefaults = .standard) -> Bool {
+        let key = normalizedServerKey(baseURL)
+        guard !key.isEmpty, previousServer.map(normalizedServerKey) != key else { return false }
+        return !isCompleted(for: baseURL, defaults: defaults)
+    }
+
     public static func isCompleted(
         for baseURL: String,
         defaults: UserDefaults = .standard

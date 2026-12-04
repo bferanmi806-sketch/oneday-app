@@ -48,6 +48,27 @@ struct ACPEditorApprovalView: View {
             )
 
             Section {
+                if approvals.isEmpty {
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        Image(systemName: "checkmark.seal")
+                            .foregroundStyle(Palette.success)
+                        Text("当前没有待批复的桌面 IDE 修改请求。")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .padding(.vertical, 4)
+                } else {
+                    ForEach($approvals) { $item in
+                        approvalCard($item)
+                    }
+                }
+            } header: {
+                SettingsSectionHeader("待审批的 IDE 修改（\(approvals.filter { $0.decision == .pending }.count)）")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
                 Toggle(isOn: $acpEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("启用 ACP 编辑器直连协议")
@@ -90,43 +111,22 @@ struct ACPEditorApprovalView: View {
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
-                if approvals.isEmpty {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        Image(systemName: "checkmark.seal")
-                            .foregroundStyle(Palette.success)
-                        Text("当前没有待批复的桌面 IDE 修改请求。")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .padding(.vertical, 4)
-                } else {
-                    ForEach($approvals) { $item in
-                        approvalCard($item)
-                    }
-                }
-            } header: {
-                SettingsSectionHeader("待审批的 IDE 修改（\(approvals.filter { $0.decision == .pending }.count)）")
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
-                ForEach(supportedEditors, id: \.name) { editor in
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: editor.symbol, color: .blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(editor.name)
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text(editor.detail)
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                DisclosureGroup("支持的桌面编辑器") {
+                    ForEach(supportedEditors, id: \.name) { editor in
+                        HStack(spacing: OneDayMetrics.spacingSM) {
+                            SettingsRowIcon(symbol: editor.symbol, color: .blue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(editor.name)
+                                    .font(.rowTitleL)
+                                    .foregroundStyle(Palette.ink)
+                                Text(editor.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkSecondary)
+                            }
                         }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
                 }
-            } header: {
-                SettingsSectionHeader("支持的桌面编辑器")
             } footer: {
                 Text("在桌面端运行 `hermes acp --bridge` 即可自动将待审批修改同步到本页与通知中心。")
                     .font(.caption)
@@ -144,12 +144,9 @@ struct ACPEditorApprovalView: View {
                 .listRowBackground(Color.clear)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("编辑器")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task { await loadFromServer() }
         .refreshable { await loadFromServer() }
     }

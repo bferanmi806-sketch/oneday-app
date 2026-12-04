@@ -290,10 +290,7 @@ struct ReasoningEffortSheet: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("推理强度与 Fast")
         .navigationBarTitleDisplayMode(.inline)
     }

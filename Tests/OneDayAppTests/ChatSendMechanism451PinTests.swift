@@ -139,11 +139,19 @@ final class ChatSendMechanism451PinTests: XCTestCase {
     private func makeConnectedAppState(
         mainThreadID: UUID, script: RunsScript
     ) async throws -> AppState {
+        // The seeded history belongs to this fixture server.
+        UserDefaults.standard.set("https://sendmechpin.test", forKey: "oneday.lastConnectedBaseURL")
         let appState = AppState(
             client: ScriptedRunsClient(
                 recorder: CatalogCallRecorder(), runs: script
             ),
             demoMode: .off
+        )
+        try await appState.connectDirect(
+            config: try XCTUnwrap(
+                ServerConfig(rawInput: "https://sendmechpin.test")
+            ),
+            apiKey: "sendmech-pin-key"
         )
         appState.sessionLedger.designateMainThread(mainThreadID)
         // 2026-11-30 清扫改钉：sendmech* 已入污染 id 拦截表，改用合规主线前缀
@@ -153,12 +161,6 @@ final class ChatSendMechanism451PinTests: XCTestCase {
         appState.sideChats.setLastThreadID(mainThreadID)
         ledgerStore = appState.runLedger
         connectedState = appState
-        try await appState.connectDirect(
-            config: try XCTUnwrap(
-                ServerConfig(rawInput: "https://sendmechpin.test")
-            ),
-            apiKey: "sendmech-pin-key"
-        )
 
         // 探针（0.51.0 修复轮，判读 release-0510-red12-triage）：
         // connectDirect 已把 apiKey 经 KeychainStore.save 落盘，

@@ -61,6 +61,39 @@ final class FeedIdeasProbeUITests: XCTestCase {
         emit(lines + ["VERDICT=IDEAS-DONE"])
     }
 
+    func testIdeaAndGoalPagesOpenFromTabs() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        for (index, title) in [(2, "点子"), (3, "目标")] {
+            tapTab(app, index: index, label: title)
+            XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 12))
+            shot(app, name: index == 2 ? "ideas-layout" : "goals-layout")
+        }
+    }
+
+    func testQuickTaskAtAccessibilitySize() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        tapTab(app, index: 3, label: "目标")
+        let add = app.buttons["添加待办"].firstMatch
+        if !add.waitForExistence(timeout: 3) { app.buttons["创建目标"].firstMatch.tap() }
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let field = app.textFields["待办名称"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let save = app.buttons["保存"]
+        XCTAssertFalse(save.isEnabled)
+        field.tap()
+        field.typeText("Review")
+        XCTAssertTrue(save.isEnabled)
+        shot(app, name: "goal-quick-add-accessibility")
+        app.buttons["取消"].tap()
+        XCTAssertFalse(field.exists)
+    }
+
     private func tapTab(_ app: XCUIApplication, index: Int, label: String) {
         let tabBar = app.tabBars.firstMatch
         _ = tabBar.waitForExistence(timeout: 10)
@@ -90,5 +123,21 @@ final class FeedIdeasProbeUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
         print(text)
+    }
+}
+
+extension FeedIdeasProbeUITests {
+    func testTaskRowsOpenHermesTaskDetailAndReturnWithEdgeSwipe() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        tapTab(app, index: 3, label: "目标")
+        let task = app.staticTexts["给相册照片按月份归档"]
+        XCTAssertTrue(task.waitForExistence(timeout: 20))
+        task.tap()
+        XCTAssertTrue(app.navigationBars["任务详情"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["kanban.task.body"].waitForExistence(timeout: 5))
+        app.swipeRight()
+        XCTAssertTrue(app.staticTexts["目标"].waitForExistence(timeout: 10))
     }
 }

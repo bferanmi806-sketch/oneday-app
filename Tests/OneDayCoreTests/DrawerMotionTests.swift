@@ -301,22 +301,13 @@ final class DrawerMotionTests: XCTestCase {
 
     // MARK: - §351 刚体派生（横向内缩＋纵向 scale 等效）
 
-    func testCardLeadingShiftDarkOnlyLinearClamped() {
-        XCTAssertEqual(DrawerCardGeometry.darkCardLeadingInset, 16)
-        XCTAssertEqual(
-            DrawerMotion.cardLeadingShift(progress: 0, appearance: .dark), 0)
-        XCTAssertEqual(
-            DrawerMotion.cardLeadingShift(progress: 0.5, appearance: .dark), 8)
-        XCTAssertEqual(
-            DrawerMotion.cardLeadingShift(progress: 1, appearance: .dark), 16)
-        // 越界钳制（橡皮筋段不放大内缩）
-        XCTAssertEqual(
-            DrawerMotion.cardLeadingShift(progress: 2, appearance: .dark), 16)
-        // 浅色恒 0（无中间层、接缝走 §345 柔影）
-        XCTAssertEqual(
-            DrawerMotion.cardLeadingShift(progress: 0.5, appearance: .light), 0)
-        XCTAssertEqual(
-            DrawerMotion.cardLeadingShift(progress: 1, appearance: .light), 0)
+    func testContentWashFollowsOpeningProgress() {
+        for (appearance, peak): (DrawerMotion.ShadowAppearance, CGFloat) in [(.light, 0.48), (.dark, 0.10)] {
+            for p: CGFloat in [-1, 0, 0.5, 1, 2] {
+                XCTAssertEqual(DrawerMotion.contentWashOpacity(progress: p, appearance: appearance),
+                               peak * min(max(p, 0), 1), accuracy: 0.001)
+            }
+        }
     }
 
     /// scaleY 等效与旧帧几何逐值一致：卡面纵向跨

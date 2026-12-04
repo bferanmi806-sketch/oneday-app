@@ -43,18 +43,9 @@ struct CrashReportsView: View {
             )
 
             Section {
-                SettingsKPIRow(items: [
-                    .init(title: "本机记录", value: "\(records.count)", valueColor: records.isEmpty ? Palette.successText : Palette.warningText),
-                    .init(title: "服务端已上报", value: "\(serverItems.count)"),
-                ])
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
                 Picker("来源", selection: $selectedTab) {
                     ForEach(Tab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(tab.rawValue + " · " + String(tab == .local ? records.count : serverItems.count)).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -113,12 +104,10 @@ struct CrashReportsView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
+        .pageSelectionMotion(selectedTab)
         .navigationTitle("崩溃报告")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .appToast($toast)
         .task {
             let uploaded = await CrashDiagnosticsCollector.shared.uploadPendingIfNeeded(appState: appState)

@@ -32,11 +32,13 @@ struct MemoryMarkdownEditorSheet: View {
         }
     }
 
+    @State private var preview = true
     @State private var activeTab: MemoryDocTab = .memory
     @State private var drafts: [MemoryDocTab: String] = [:]
     @State private var requireWriteApproval = true
     @State private var pendingDiffs: [MemoryPendingDiffItem] = []
     @State private var isLoading = false
+    @State private var hasLoadedDocuments = false
     @State private var isSaving = false
     @State private var feedback: String?
 
@@ -134,14 +136,18 @@ struct MemoryMarkdownEditorSheet: View {
                 }
 
                 Section {
-                    if isLoading {
+                    if !hasLoadedDocuments && feedback == nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text("正在读取服务端记忆文档…")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSecondary)
                         }
+                    } else if !hasLoadedDocuments {
+                        Button("重新读取") { Task { await loadFromServer() } }
                     } else {
+                        Picker("显示方式", selection: $preview) { Text("阅读").tag(true); Text("编辑").tag(false) }.pickerStyle(.segmented)
+                        if preview { MarkdownText(drafts[activeTab] ?? "") } else {
                         TextEditor(text: Binding(
                             get: { drafts[activeTab] ?? "" },
                             set: { drafts[activeTab] = $0 }
@@ -149,6 +155,7 @@ struct MemoryMarkdownEditorSheet: View {
                         .font(.system(.footnote, design: .monospaced))
                         .frame(minHeight: 240)
                         .scrollContentBackground(.hidden)
+                        }
                     }
                 } header: {
                     SettingsSectionHeader("\(activeTab.rawValue) 正文编辑")
@@ -162,6 +169,7 @@ struct MemoryMarkdownEditorSheet: View {
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
+            .pageSelectionMotion(activeTab)
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
@@ -176,7 +184,7 @@ struct MemoryMarkdownEditorSheet: View {
                     Button(isSaving ? "保存中…" : "保存") {
                         Task { await saveToServer() }
                     }
-                    .disabled(isSaving)
+                    .disabled(isSaving || !hasLoadedDocuments)
                 }
             }
         }
@@ -192,11 +200,14 @@ struct MemoryMarkdownEditorSheet: View {
     }
 
     private func loadFromServer() async {
-        guard !isLoading else { return }
+        guard !isLoading, !hasLoadedDocuments else { return }
+        feedback = nil
         isLoading = true
         defer { isLoading = false }
-        guard appState.config != nil else { return }
-        if let raw = try? await appState.readDashboardConfig() {
+        guard appState.config != nil else { feedback = "当前未连接到服务端。"; return }
+        do {
+            let raw = try await appState.readDashboardConfig()
+            guard !Task.isCancelled else { return }
             if let memoryCfg = raw["memory"]?.objectValue {
                 if let approval = memoryCfg["require_write_approval"]?.boolValue {
                     requireWriteApproval = approval
@@ -207,6 +218,10 @@ struct MemoryMarkdownEditorSheet: View {
                     if let s = files["soul_md"]?.stringValue { drafts[.soul] = s }
                 }
             }
+            hasLoadedDocuments = true
+        } catch {
+            if !Task.isCancelled { feedback = (error as? HermesError)?.userMessage ?? "文档没读出来，请重试。" }
+            return
         }
         if drafts[.memory] == nil {
             drafts[.memory] = "# MEMORY.md\n\n- 记录长期项目约定、架构偏好与关键决策\n"

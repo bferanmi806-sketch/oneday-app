@@ -71,6 +71,7 @@ final class DrawerRigidBodyTests: XCTestCase {
         XCTAssertEqual(
             clipView.transform.d, 848.0 / 852.0, accuracy: 0.0001)
         XCTAssertEqual(clipView.transform.a, 1, accuracy: 0.0001)
+        XCTAssertEqual(clipView.transform.tx, 0, accuracy: 0.001)
         XCTAssertEqual(shadowView.transform, clipView.transform)
         XCTAssertEqual(
             contentView.transform.tx, -clipView.transform.tx,

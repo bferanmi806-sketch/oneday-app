@@ -19,20 +19,20 @@ import XCTest
 /// 位同形（组版/真机帧同口径复核）。
 final class FeedIdeasRenderProbeTests: XCTestCase {
 
-    func testPostGalleryOpensSelectedImageInPostOrder() throws {
-        let first = try XCTUnwrap(URL(string: "https://example.com/first.jpg"))
-        let second = try XCTUnwrap(URL(string: "https://example.com/second.jpg"))
-        let images = [first.absoluteString, "", first.absoluteString, second.absoluteString]
-            .map { BridgeFeedImage(url: $0, sourceUrl: "") }
-
-        let session = try XCTUnwrap(ImageViewerSession(
-            feedImages: images, selectedURL: second, previewLongEdge: 1600
-        ))
-        XCTAssertEqual(session.initialIndex, 1)
-        XCTAssertEqual(session.items.map(\.source), [
-            .publicURL(first, previewLongEdge: 1600),
-            .publicURL(second, previewLongEdge: 1600),
-        ])
+    @MainActor
+    func testPostGalleryCombinesInlineAndAttachedPhotosOnce() throws {
+        let post = BridgeFeedPost(id: "post", kind: .research, title: "标题",
+            body: "![插图](https://example.com/first.jpg)\n正文",
+            images: ["first", "second", "second"].map {
+                BridgeFeedImage(url: "https://example.com/\($0).jpg", sourceUrl: "")
+            }, createdAt: 0)
+        let content = MarkdownText.articleContent(post.body)
+        XCTAssertEqual(content.text, "正文")
+        for compact in [true, false] {
+            let body = ArticleBody(post: post, compact: compact) { _ in }
+            XCTAssertEqual(body.photoItems(inline: content.images).map { $0.viewerItem.id },
+                ["public-https://example.com/first.jpg", "public-https://example.com/second.jpg"])
+        }
     }
 
     @MainActor
@@ -76,7 +76,7 @@ final class FeedIdeasRenderProbeTests: XCTestCase {
         var body: some View {
             VStack(spacing: 0) {
                 ContentPageHeader(
-                    onOpenHub: {}
+                    showHub: .constant(false)
                 ) {
                     PageHeaderCircleButton(
                         symbol: "slider.horizontal.3",

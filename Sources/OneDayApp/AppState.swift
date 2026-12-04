@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import OneDayCore
 import SwiftUI
 
@@ -71,9 +72,11 @@ final class AppState {
     /// 密码只放钥匙串，不进这里，也不回填到输入框。
     private(set) var lastDashboardUsername: String? =
         UserDefaults.standard.string(forKey: "oneday.lastDashboardUsername")
-    /// 切服本地 SwiftData 清理信号令牌（RootView 监听后清空 ChatThread）
-    private(set) var pendingServerSwitchPurgeToken = 0
-    private var hasPendingServerSwitchPurge = false
+    private(set) var chatAccountID: String?
+    private var accountDefaults: UserDefaults?
+    private(set) var accountGeneration = UUID()
+    static let legacyChatOwnerKey = "oneday.chat.legacyOwner.v1"
+
     /// 管理面 401 静默重登单飞任务，避免并发请求同时触发多次登录与重复登出
     private var silentReloginTask: Task<SilentReloginOutcome, Never>?
     /// 对话网关 401 单飞静默换票任务（用已存密码重登面板 → /api/env/reveal 拉最新 API_SERVER_KEY）
@@ -87,12 +90,6 @@ final class AppState {
         case transientError(Error)
     }
 
-    /// 消费待执行的切服 SwiftData 清理标记（由 RootView 唯一调用）
-    func consumePendingServerSwitchPurge() -> Bool {
-        guard hasPendingServerSwitchPurge else { return false }
-        hasPendingServerSwitchPurge = false
-        return true
-    }
     /// 连接状态快照（总表 156，DESIGN §394）：阶段＋尝
     /// 试次数＋人话原因的单源持有点——OverviewBridge-
     /// Store 探活链唯一喂入、自检面等呈现层只读；判定
@@ -103,12 +100,15 @@ final class AppState {
     /// sifier.activityPhrase 派生），聊天页头身份胶囊
     /// 第二行与中枢状态行同读此值——两面同源同口径；
     /// 无工具在飞恒 nil，两面各自回落既有状态口径
-    var liveActivityPhrase: String?
-    /// 对话流里抛出的待确认工具审批（中枢「审核」段
-    /// 聚合用）：本机当前见过的 pending；与可选的
-    /// GET /v1/approvals 投影合并去重。裁决后或终态
-    /// 清掉对应 requestID。
-    private(set) var hubLiveToolApprovals: [ExecApprovalRecord] = []
+    var liveActivityPhrase: String? {
+        didSet { liveToolCategory = nil }
+    }
+    private(set) var liveToolCategory: ToolCardCategory?
+
+    func showLiveTool(_ phrase: String, category: ToolCardCategory) {
+        liveActivityPhrase = phrase
+        liveToolCategory = category
+    }
     /// 本机近期已决工具审批（中枢「近期已决」回落）：
     /// 服务端投影缺席时仍能翻到刚刚批过的几条
     private(set) var hubRecentToolDecisions: [ExecApprovalRecord] = []
@@ -123,36 +123,56 @@ final class AppState {
         liveActivityPhrase ?? agentStatusPhrase
     }
 
-    /// 对话内抛出待确认工具审批 → 中枢审核段可见
-    func publishHubLiveToolApproval(
-        prompt: RunApprovalPrompt,
-        sessionID: String?,
-        runID: String?
-    ) {
-        let record = ExecApprovalRecord(
-            requestID: prompt.requestID,
-            runID: runID,
-            sessionID: sessionID,
-            answerable: false, // 裁决走对话内 /v1/runs/{id}/approval
-            command: prompt.command,
-            description: prompt.description,
-            choices: prompt.choices,
-            status: "pending",
-            createdAt: Date().timeIntervalSince1970
-        )
-        hubLiveToolApprovals.removeAll { $0.requestID == record.requestID }
-        hubLiveToolApprovals.insert(record, at: 0)
+    private var approvalArchiveURL: URL? {
+        guard !isDemo, let config else { return nil }
+        if config.username?.isEmpty != false, let chatAccountID {
+            return URL.applicationSupportDirectory.appending(path: "OneDay-approvals-\(chatAccountID).json")
+        }
+        let key = config.baseString + "|" + (config.username ?? "")
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return URL.applicationSupportDirectory.appending(path: "OneDay-approvals-\(digest).json")
     }
 
-    /// 对话内审批结束／终态 → 从中枢待批摘掉；可选落近期已决
+    func restoreApprovalHistory() {
+        guard let url = approvalArchiveURL, let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode([ExecApprovalRecord].self, from: data) else { return }
+        mergeApprovalHistory(saved, persist: false)
+    }
+
+    func mergeApprovalHistory(_ records: [ExecApprovalRecord], persist: Bool = true) {
+        var merged = Dictionary(hubRecentToolDecisions.map { ($0.runRequestKey, $0) }, uniquingKeysWith: { first, _ in first })
+        for record in records where !record.isPending {
+            let pending = runLedger.entries.first { $0.runID == record.runID }?.pendingApprovals.first { $0.prompt.requestID == record.id }
+            if persist, let run = record.runID, let pending,
+               record.decidedAt.map({ $0 >= pending.createdAt.timeIntervalSince1970 }) ?? true {
+                runLedger.clearApproval(runID: run, requestID: record.id)
+            }
+            if !persist, merged[record.runRequestKey] != nil { continue }
+            merged[record.runRequestKey] = record
+        }
+        hubRecentToolDecisions = merged.values.sorted {
+            ($0.decidedAt ?? $0.createdAt ?? 0, $0.id) > ($1.decidedAt ?? $1.createdAt ?? 0, $1.id)
+        }
+        guard persist, !records.isEmpty, let url = approvalArchiveURL else { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(hubRecentToolDecisions).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch { ChatDiagTrace.record("审批历史写入失败：\(error.localizedDescription)") }
+    }
+
     func clearHubLiveToolApproval(
-        requestID: String,
-        decidedChoice: String? = nil
+        requestID: String, runID: String?, sequence: Int? = nil,
+        decidedChoice: String? = nil,
+        confirmedRecord: ExecApprovalRecord? = nil
     ) {
-        guard let existing = hubLiveToolApprovals.first(where: {
-            $0.requestID == requestID
-        }) else { return }
-        hubLiveToolApprovals.removeAll { $0.requestID == requestID }
+        let existing = confirmedRecord ?? hubLiveToolApprovals.first {
+            $0.requestID == requestID && $0.runID == runID
+        }
+        if let runID {
+            let accepted = runLedger.clearApproval(runID: runID, requestID: requestID, sequence: sequence)
+            if sequence != nil && !accepted { return }
+        }
+        guard let existing else { return }
         if let decidedChoice {
             let decided = ExecApprovalRecord(
                 requestID: existing.requestID,
@@ -167,11 +187,8 @@ final class AppState {
                 createdAt: existing.createdAt,
                 decidedAt: Date().timeIntervalSince1970
             )
-            hubRecentToolDecisions.removeAll { $0.requestID == requestID }
-            hubRecentToolDecisions.insert(decided, at: 0)
-            if hubRecentToolDecisions.count > 30 {
-                hubRecentToolDecisions = Array(hubRecentToolDecisions.prefix(30))
-            }
+            restoreApprovalHistory()
+            mergeApprovalHistory([decided])
         }
     }
 
@@ -385,11 +402,11 @@ final class AppState {
     }
 
     func persistSessionModelChoices() {
-        AppPreferences.saveSessionModelChoices(sessionModelChoices)
+        if let accountDefaults { AppPreferences.saveSessionModelChoices(sessionModelChoices, defaults: accountDefaults) }
     }
 
     private func loadSessionModelChoices() {
-        sessionModelChoices = AppPreferences.loadSessionModelChoices()
+        sessionModelChoices = accountDefaults.map { AppPreferences.loadSessionModelChoices(defaults: $0) } ?? [:]
     }
 
     /// 已下线模型落回提示（0.32.1，F05 止血）：旧全局
@@ -570,16 +587,39 @@ final class AppState {
             runningThreadIDs.remove(threadID)
             return
         }
+        let generation = accountGeneration
         runningThreadIDs.insert(threadID)
         backgroundRunWatchers[threadID] = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.backgroundRunWatchers[threadID] = nil }
-            let deadline = Date().addingTimeInterval(300)
-            while !Task.isCancelled && Date() < deadline {
+            let progress = Task { @MainActor in
+                guard let entry = self.runLedger.entries(forThreadID: threadID).first(where: { $0.runID == runID }) else { return }
+                let ledger = self.sharedLedgerStore()
+                ledger.openArchive(config)
+                var cursor = ledger.receipts.values.first { $0.run == runID && $0.session == entry.sessionID }?.lastProgressSequence ?? -1
+                while !Task.isCancelled && self.accountGeneration == generation {
+                    let stream = self.client.runEvents(config: config, apiKey: apiKey, runID: runID, lastSeq: cursor, onEnd: nil)
+                    for await envelope in stream {
+                        guard !Task.isCancelled, self.accountGeneration == generation,
+                              self.runLedger.entries(forThreadID: threadID).contains(where: { $0.runID == runID }) else { return }
+                        if let seq = envelope.seq {
+                            if seq <= cursor { continue }
+                            cursor = seq
+                        }
+                        ledger.recordProgress(envelope, entry: entry, config: config)
+                        if case .terminal = envelope.event { return }
+                    }
+                    try? await Task.sleep(for: .seconds(4))
+                }
+            }
+            defer { progress.cancel() }
+            defer {
+                if !Task.isCancelled && self.accountGeneration == generation { self.backgroundRunWatchers[threadID] = nil }
+            }
+            while !Task.isCancelled && self.accountGeneration == generation {
                 try? await Task.sleep(for: .seconds(2.5))
                 if Task.isCancelled { return }
                 // 若该线程已从 runLedger 摘除（例如被前台接管完成），直接收口
-                if self.runLedger.entry(forThreadID: threadID) == nil {
+                guard let entry = self.runLedger.entries(forThreadID: threadID).first(where: { $0.runID == runID }) else {
                     self.runningThreadIDs.remove(threadID)
                     return
                 }
@@ -587,6 +627,8 @@ final class AppState {
                     let status = try await self.client.runStatus(
                         config: config, apiKey: apiKey, runID: runID
                     )
+                    guard !Task.isCancelled, self.accountGeneration == generation else { return }
+                    if let status { self.reconcileRunApprovals(status, entry: entry) }
                     switch status {
                     case .some(let value) where value.status.isTerminal:
                         let failed = value.status == .failed || value.status == .cancelled
@@ -621,7 +663,7 @@ final class AppState {
                     continue
                 }
             }
-            self.runningThreadIDs.remove(threadID)
+            if !Task.isCancelled && self.accountGeneration == generation { self.runningThreadIDs.remove(threadID) }
         }
     }
 
@@ -669,18 +711,18 @@ final class AppState {
     /// 同批退役。第 90 条收尾起兼持主线钦定/归档列/
     /// 三张关联表与分页装配核，原 ServerSession-
     /// Catalog 转发壳整件删除（B-07）
-    let sessionLedger: SessionLedger
+    private(set) var sessionLedger: SessionLedger
 
     /// 旁聊呈现保活状态（0.7.0）：标题覆盖/落点记忆/
     /// 草稿/滚动锚，演示模式纯内存不落盘（见
     /// SideChatStore）；主线钦定/归档/关联三账已迁
     /// 账本（第 90 条收尾）
-    let sideChats: SideChatStore
+    private(set) var sideChats: SideChatStore
     /// 未落定 run 账本（0.31.0）：生成中切后台/杀进程
     /// 后靠它恢复对账（ChatView 驱动消费）
-    let runLedger: RunLedgerStore
+    private(set) var runLedger: RunLedgerStore
     /// 发件箱自动重试记账（台账 154，DESIGN §336）
-    let outboxRetry: OutboxRetryStore
+    private(set) var outboxRetry: OutboxRetryStore
     /// 推送登记（总表 138，DESIGN §397）：远程推送的
     /// App 侧准备面——登记状态机＋令牌快照＋就绪报告；
     /// RootView 三处与伴生探测同拍 synchronize
@@ -707,7 +749,7 @@ final class AppState {
     private(set) var selfDecidedApprovalIDs: Set<String> =
         AppPreferences.loadSelfDecidedApprovalIDs()
     /// 本地单一真源协调器（#38）：收口凭据/账本/发件箱/偏好边界
-    let localStore: LocalStoreCoordinator
+    private(set) var localStore: LocalStoreCoordinator
 
     /// 全局共享的枢纽 store（0.36.21，审批卡包）：聊
     /// 天内就地审批卡与枢纽审核段必须读同一份 /pending
@@ -800,7 +842,7 @@ final class AppState {
                 selfDecidedApprovalIDs.sorted().suffix(200)
             )
         }
-        AppPreferences.saveSelfDecidedApprovalIDs(selfDecidedApprovalIDs)
+        if let accountDefaults { AppPreferences.saveSelfDecidedApprovalIDs(selfDecidedApprovalIDs, defaults: accountDefaults) }
     }
     /// 云电脑接管态（0.10.0，P3 互斥的客户端半边）：
     /// BrowserFaceView 在接管开关变化时回写（施工图
@@ -831,7 +873,7 @@ final class AppState {
     /// 值在本机只剩带时间戳的缓存副本，全 App 露脸面
     /// 经下方收敛口读缓存，不再各自拼回落链、更不许
     /// 写死字面名
-    let agentProfileStore = AgentProfileStore()
+    private(set) var agentProfileStore = AgentProfileStore()
 
     /// 上次头像仓同步尝试时刻（呈现跟随节流）：开枢
     /// 纽/开抽屉也成了触发点后防高频打仓，30 秒内不
@@ -897,11 +939,11 @@ final class AppState {
         self.realClient = client
         self.client = client
         isDemo = demoMode.isDemo
-        let persisted = !demoMode.isDemo
-        let sideChatsStore = SideChatStore(persisted: persisted)
-        let ledgerStore = SessionLedger(persisted: persisted)
-        let runLedgerStore = RunLedgerStore(persisted: persisted)
-        let outboxRetryStore = OutboxRetryStore(persisted: persisted)
+        // An authenticated account installs its durable stores during restore or login.
+        let sideChatsStore = SideChatStore(persisted: false)
+        let ledgerStore = SessionLedger(persisted: false)
+        let runLedgerStore = RunLedgerStore(persisted: false)
+        let outboxRetryStore = OutboxRetryStore(persisted: false)
         sideChats = sideChatsStore
         sessionLedger = ledgerStore
         runLedger = runLedgerStore
@@ -911,7 +953,7 @@ final class AppState {
             sideChats: sideChatsStore,
             runLedger: runLedgerStore,
             outboxRetry: outboxRetryStore,
-            isPersisted: persisted
+            isPersisted: false
         )
         deviceSession = DeviceSessionController()
         deviceSync = DeviceSyncController()
@@ -1023,13 +1065,15 @@ final class AppState {
         }
         let storedUsername = KeychainStore.read(account: CredentialKey.username)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        config.username = storedUsername.isEmpty
-            ? lastDashboardUsername
-            : storedUsername
+        config.username = storedUsername.isEmpty ? nil : storedUsername
         self.config = config
         if !storedKey.isEmpty { sessionAPIKey = storedKey }
         if !storedPassword.isEmpty { sessionPassword = storedPassword }
-        ServerStorageScope.shared.activate(baseURL: config.baseString)
+        if UserDefaults.standard.string(forKey: Self.legacyChatOwnerKey) == nil {
+            let verified = !storedUsername.isEmpty && storedUsername == lastDashboardUsername && base == lastConnectedBaseURL
+            UserDefaults.standard.set(verified ? config.localAccountID(gatewayKey: storedKey) : "unassigned", forKey: Self.legacyChatOwnerKey)
+        }
+        activateChatAccount(config, key: storedKey)
         if lastConnectedBaseURL == nil {
             lastConnectedBaseURL = config.baseString
             UserDefaults.standard.set(
@@ -1111,7 +1155,7 @@ final class AppState {
             }
             KeychainStore.save(trimmedKey, account: CredentialKey.apiKey)
         }
-        MultiGatewayStore.shared.ensureCurrentRecorded(config: config, apiKey: trimmedKey)
+        if !isDemo { MultiGatewayStore.shared.ensureCurrentRecorded(config: config, apiKey: trimmedKey) }
     }
 
     /// #1 短时票据自动换票入口：优先返回有效的 odt1.* 短时票据；
@@ -1142,16 +1186,20 @@ final class AppState {
         if let existing = tokenRefreshTask {
             return await existing.value
         }
+        let generation = accountGeneration
         let task = Task<ShortLivedTokenPair?, Never> { @MainActor in
+            guard self.accountGeneration == generation else { return nil }
             do {
                 let next = try await self.client.refreshShortLivedToken(
                     config: config,
                     refreshToken: pair.refreshToken
                 )
+                guard self.accountGeneration == generation else { return nil }
                 self.shortLivedTokenPair = next
                 KeychainStore.saveShortLivedTokenPair(next)
                 return next
             } catch let error as HermesError {
+                guard self.accountGeneration == generation else { return nil }
                 if case .serverError(_, let status, let code) = error,
                    status == 401,
                    (code == "session_revoked" || code == "refresh_token_reused" || code == "refresh_token_expired") {
@@ -1166,6 +1214,7 @@ final class AppState {
         }
         tokenRefreshTask = task
         let result = await task.value
+        guard accountGeneration == generation else { return nil }
         tokenRefreshTask = nil
         return result
     }
@@ -1173,6 +1222,7 @@ final class AppState {
     /// 主动以当前长期登录钥换取一对短时票据并持久化到 Keychain
     @discardableResult
     func enableShortLivedToken() async throws -> ShortLivedTokenPair {
+        let generation = accountGeneration
         guard let config, let key = apiKey else {
             throw HermesError.sessionExpired
         }
@@ -1183,6 +1233,7 @@ final class AppState {
             deviceName: UIDevice.current.name,
             appVersion: version
         )
+        guard self.config == config, generation == accountGeneration else { throw CancellationError() }
         if !isDemo {
             shortLivedTokenPair = pair
             KeychainStore.saveShortLivedTokenPair(pair)
@@ -1224,21 +1275,6 @@ final class AppState {
         return false
     }
 
-    /// 多网关切换：用已存面板密码登录新地址（密码权威，无预存钥时走此路径）。
-    func connectSavedPasswordToGateway(_ config: ServerConfig) async throws {
-        guard let password, !password.isEmpty else {
-            throw HermesError.sessionExpired
-        }
-        let user = resolvedDashboardUsername()
-        guard !user.isEmpty else {
-            throw HermesError.sessionExpired
-        }
-        _ = try await connectWithPassword(
-            config: config, username: user, password: password
-        )
-        activatePreparedConnection()
-    }
-
     private var username: String? {
         if isDemo { return "" }
         return KeychainStore.read(account: CredentialKey.username)
@@ -1277,9 +1313,13 @@ final class AppState {
                !user.isEmpty {
                 KeychainStore.save(user, account: CredentialKey.username)
                 rememberDashboardUsername(user)
+            } else {
+                KeychainStore.delete(account: CredentialKey.username)
             }
         }
-        prepareForConnectedServer(config)
+        sessionPassword = password
+        sessionAPIKey = apiKey
+        prepareForConnectedServer(config, key: apiKey)
         self.config = config
         phase = .connected
         noteCredentialsRecovered()
@@ -1309,14 +1349,18 @@ final class AppState {
         let isSameServer = lastConnectedBaseURL.map {
             Self.normalizedServerKey($0) == Self.normalizedServerKey(config.baseString)
         } ?? false
-        if !isSameServer {
+        var config = config
+        let reuseDashboard = isSameServer && self.apiKey == apiKey && (config.username == nil || config.username == username)
+        config.username = reuseDashboard ? username : nil
+        if !reuseDashboard {
+            if !isDemo { client.clearCookies(config: config) }
             sessionPassword = nil
             if !isDemo {
                 KeychainStore.delete(account: CredentialKey.username)
                 KeychainStore.delete(account: CredentialKey.password)
             }
         }
-        prepareForConnectedServer(config)
+        prepareForConnectedServer(config, key: apiKey)
         self.config = config
         persistGatewayCredentials(apiKey: apiKey, baseURL: config.baseString)
         phase = .connected
@@ -1398,7 +1442,7 @@ final class AppState {
             let options = try? await client.modelOptions(config: config)
             var connectedConfig = config
             connectedConfig.username = username
-            prepareForConnectedServer(connectedConfig)
+            prepareForConnectedServer(connectedConfig, key: fetchedKey)
             self.config = connectedConfig
             // 先落内存+钥匙串（可观察），再二次 reveal；失败不阻断已验证钥
             persistGatewayCredentials(
@@ -1453,7 +1497,10 @@ final class AppState {
             step = .serviceInfo
             onStep(step)
             let status = try? await client.status(config: config)
-            prepareForConnectedServer(config)
+            var config = config
+            if !isDemo { client.clearCookies(config: config) }
+            config.username = nil
+            prepareForConnectedServer(config, key: apiKey)
             self.config = config
             sessionPassword = nil
             if !isDemo {
@@ -1564,32 +1611,66 @@ final class AppState {
     // MARK: - 跨服务器数据隔离与认证失效全局熔断
 
     private static func normalizedServerKey(_ raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            .lowercased()
+        ServerConfig(rawInput: raw)?.canonicalAddress ?? raw
     }
 
-    /// 新服务器连接落盘前调用：若目标地址与上次连接的服务器不同，
-    /// 自动清空上一台服务器的全部本地缓存与 SwiftData 会话（跨服零残留）；
-    /// 若是同一服务器重登（例如改密码后重登），则完整保留本地历史。
-    private func prepareForConnectedServer(_ newConfig: ServerConfig) {
+    private func activateChatAccount(_ config: ServerConfig, key: String) {
+        let id = config.localAccountID(gatewayKey: key)
+        let legacy = UserDefaults.standard.string(forKey: Self.legacyChatOwnerKey) == id
+        ServerStorageScope.shared.activate(namespace: legacy ? ServerStorageScope.serverHash(for: config.baseString) : id)
+        guard chatAccountID != id else { return }
+        let defaults = legacy ? UserDefaults.standard : UserDefaults(suiteName: "oneday.chat." + id)!
+        installChatStores(defaults: defaults, keyPrefix: legacy ? "" : id + ".")
+        agentProfileStore = AgentProfileStore(
+            defaults: defaults,
+            directory: legacy ? nil : ServerStorageScope.shared.applicationSupportDirectory(subdirectory: "AgentProfile")
+        )
+        chatAccountID = id
+    }
+
+    private func installChatStores(defaults: UserDefaults?, keyPrefix: String) {
+        accountGeneration = UUID()
+        accountDefaults = defaults
+        loadSessionModelChoices()
+        selfDecidedApprovalIDs = defaults.map { AppPreferences.loadSelfDecidedApprovalIDs(defaults: $0) } ?? []
+        lifecycleOrchestrationInFlight = false
+        lastSceneActiveLifecyclePassAt = nil
+        appRunReconcilePassInFlight = false
+        for task in backgroundRunWatchers.values { task.cancel() }
+        backgroundRunWatchers.removeAll()
+        runningThreadIDs = []
+        unreadThreadIDs = []
+        foregroundRunThreadIDs = []
+        appSettlingEntryIDs = []
+        tailSyncInFlightThreadIDs = []
+        silentGatewayKeyRefreshTask?.cancel()
+        silentGatewayKeyRefreshTask = nil
+        silentReloginTask?.cancel()
+        silentReloginTask = nil
+        tokenRefreshTask?.cancel()
+        tokenRefreshTask = nil
+        sessionLedger = SessionLedger(defaults: defaults, identityStore: defaults == nil ? MemoryIdentityValueStore() : KeychainIdentityValueStore(prefix: keyPrefix))
+        sideChats = SideChatStore(defaults: defaults)
+        runLedger = RunLedgerStore(defaults: defaults)
+        outboxRetry = OutboxRetryStore(defaults: defaults)
+        localStore = LocalStoreCoordinator(sessionLedger: sessionLedger, sideChats: sideChats,
+                                          runLedger: runLedger, outboxRetry: outboxRetry, isPersisted: defaults != nil)
+        sessionDeletions.ledger = sessionLedger
+    }
+
+    private func prepareForConnectedServer(_ newConfig: ServerConfig, key: String) {
         authExpiredNotice = nil
-        let previousBaseURL = lastConnectedBaseURL
-        let didSwitchServer = !isDemo
-            && previousBaseURL != nil
-            && !(previousBaseURL?.isEmpty ?? true)
-            && Self.normalizedServerKey(previousBaseURL ?? "") != Self.normalizedServerKey(newConfig.baseString)
         if !isDemo {
-            ServerStorageScope.shared.activate(baseURL: newConfig.baseString)
-        }
-        if didSwitchServer {
-            if let prev = previousBaseURL {
-                ServerStorageScope.shared.purgeCaches(forBaseURL: prev)
-                ServerStorageScope.shared.purgeApplicationSupport(forBaseURL: prev)
-                ServerStorageScope.shared.purgeDefaults(forBaseURL: prev)
+            let defaults = UserDefaults.standard
+            if defaults.string(forKey: Self.legacyChatOwnerKey) == nil {
+                defaults.set("unassigned", forKey: Self.legacyChatOwnerKey)
             }
-            ServerStorageScope.shared.purgeLegacySharedCaches()
-            purgePreviousServerState()
+            let oldNamespace = ServerStorageScope.shared.activeHash
+            activateChatAccount(newConfig, key: key)
+            if oldNamespace != ServerStorageScope.shared.activeHash {
+                clearShortLivedToken()
+                purgePreviousServerState()
+            }
         }
         lastConnectedBaseURL = newConfig.baseString
         if !isDemo {
@@ -1600,14 +1681,9 @@ final class AppState {
         }
     }
 
-    /// 清空上一台服务器的全部内存态、持久化侧账、磁盘文件/缩略图/元数据缓存与待清理 SwiftData 令牌
+    /// 切换当前界面的派生状态；聊天数据库与发件箱由账号独立持有。
     private func purgePreviousServerState() {
         resetSessionScope()
-        agentProfileStore.resetForServerSwitch()
-        sessionLedger.resetForServerSwitch()
-        sideChats.resetForServerSwitch()
-        runLedger.resetForServerSwitch()
-        outboxRetry.resetForServerSwitch()
         ChatFileStore.shared.resetForServerSwitch()
         FileThumbnailStore.shared.resetForServerSwitch()
         FileMetadataStore.shared.resetForServerSwitch()
@@ -1629,17 +1705,10 @@ final class AppState {
         chatModelGroups = []
         gatewayAliases = []
         providerModelTotal = nil
-        sessionModelChoices = [:]
-        persistSessionModelChoices()
-        selfDecidedApprovalIDs = []
-        AppPreferences.saveSelfDecidedApprovalIDs([])
-        hubLiveToolApprovals = []
         hubRecentToolDecisions = []
         liveActivityPhrase = nil
         agentStatusPhrase = nil
 
-        hasPendingServerSwitchPurge = true
-        pendingServerSwitchPurgeToken += 1
     }
 
     /// 同服登录后服务端真源对账。
@@ -1739,6 +1808,7 @@ final class AppState {
         KeychainStore.delete(account: CredentialKey.apiKey)
         KeychainStore.deleteShortLivedTokenPair()
         resetSessionScope()
+        leaveChatAccount()
         config = nil
         phase = .needsConnection
     }
@@ -1750,7 +1820,9 @@ final class AppState {
         if let existing = silentReloginTask {
             return await existing.value
         }
+        let generation = accountGeneration
         let task = Task<SilentReloginOutcome, Never> { @MainActor in
+            guard self.accountGeneration == generation else { return .transientError(CancellationError()) }
             do {
                 try await self.client.login(
                     config: config,
@@ -1774,6 +1846,7 @@ final class AppState {
         }
         silentReloginTask = task
         let outcome = await task.value
+        guard accountGeneration == generation else { return .transientError(CancellationError()) }
         silentReloginTask = nil
         return outcome
     }
@@ -1786,12 +1859,16 @@ final class AppState {
     func performAdmin<T>(
         _ operation: (HermesClientProtocol, ServerConfig) async throws -> T
     ) async throws -> T {
+        let generation = accountGeneration
         guard let config else {
             throw HermesError.sessionExpired
         }
         do {
-            return try await operation(client, config)
+            let result = try await operation(client, config)
+            guard generation == accountGeneration, self.config == config else { throw CancellationError() }
+            return result
         } catch let error as HermesError where error.isHTTPUnauthorized {
+            guard generation == accountGeneration, self.config == config else { throw CancellationError() }
             guard let password else {
                 // 无密码的直登用户：管理面 401 不整号踢下线，挂修复提示
                 gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
@@ -1800,14 +1877,17 @@ final class AppState {
                 )
                 throw HermesError.sessionExpired
             }
-            switch await performSilentReloginSingleFlight(
-                config: config, password: password
-            ) {
+            let outcome = await performSilentReloginSingleFlight(config: config, password: password)
+            guard generation == accountGeneration, self.config == config else { throw CancellationError() }
+            switch outcome {
             case .succeeded:
                 // 密码重登成功 → 立刻静默换票（实现：reveal API_SERVER_KEY）
                 _ = await syncAPIKeyFromDashboardSessionIfPossible()
+                guard generation == accountGeneration, self.config == config else { throw CancellationError() }
                 do {
-                    return try await operation(client, config)
+                    let result = try await operation(client, config)
+                    guard generation == accountGeneration, self.config == config else { throw CancellationError() }
+                    return result
                 } catch let retryError as HermesError where retryError.isHTTPUnauthorized {
                     // 已证明密码有效；二次 401 多半是端点权限/瞬时问题，禁止清钥匙串踢回引导
                     gatewayAuthIssueMessage = PasswordAuthority.userFacingIssue(
@@ -1845,6 +1925,7 @@ final class AppState {
     /// 供「刚密码登录成功」与「静默重登成功」共用，避免漏同步 API_SERVER_KEY。
     @discardableResult
     func syncAPIKeyFromDashboardSessionIfPossible() async -> String? {
+        let generation = accountGeneration
         guard !isDemo, let config else { return nil }
         guard let fetchedRaw = try? await client.revealEnvVar(
             config: config, key: "API_SERVER_KEY"
@@ -1856,6 +1937,7 @@ final class AppState {
         guard (try? await client.models(config: config, apiKey: fetchedKey)) != nil else {
             return nil
         }
+        guard generation == accountGeneration, self.config == config else { return nil }
         let previous = apiKey
         persistGatewayCredentials(apiKey: fetchedKey)
         if previous != fetchedKey {
@@ -1878,10 +1960,9 @@ final class AppState {
     /// 发送前就绪：有可用钥就过；否则换票。避免「服务器页已通、发送却报缺钥」。
     @discardableResult
     func ensureGatewayKeyReadyForSend() async -> String? {
-        if let key = apiKey, !key.isEmpty, await gatewayKeyStillValid(key) {
-            gatewayAuthIssueMessage = nil
-            return key
-        }
+        // 由目标接口确认凭据；每次发消息前探测模型目录会引入一次往返，
+        // 并把目录暂不可用误报为聊天鉴权失败。
+        if let key = apiKey, !key.isEmpty { return key }
         if let refreshed = await refreshGatewayAPIKeySilentlyIfPossible() {
             gatewayAuthIssueMessage = nil
             return refreshed
@@ -1903,19 +1984,22 @@ final class AppState {
         if let existing = silentGatewayKeyRefreshTask {
             return await existing.value
         }
+        let generation = accountGeneration
         let task = Task<String?, Never> { @MainActor in
+            guard self.accountGeneration == generation else { return nil }
             // ⓪ 现有钥仍有效：绝不打 reveal（防 30s 内 5 次限流）
             if let current = self.apiKey, !current.isEmpty,
                await self.gatewayKeyStillValid(current) {
                 self.gatewayAuthIssueMessage = nil
                 return current
             }
+            guard self.accountGeneration == generation else { return nil }
             // ① cookie 仍有效：直接 reveal
             if let key = await self.syncAPIKeyFromDashboardSessionIfPossible() {
                 return key
             }
             // ② cookie 冷了：有密码才静默重登再 reveal
-            guard let config = self.config,
+            guard self.accountGeneration == generation, let config = self.config,
                   let password = self.password, !password.isEmpty else {
                 return nil
             }
@@ -1923,13 +2007,14 @@ final class AppState {
                 config: config,
                 password: password
             )
-            guard case .succeeded = loginOutcome else {
+            guard self.accountGeneration == generation, case .succeeded = loginOutcome else {
                 return nil
             }
             return await self.syncAPIKeyFromDashboardSessionIfPossible()
         }
         silentGatewayKeyRefreshTask = task
         let result = await task.value
+        guard accountGeneration == generation else { return nil }
         silentGatewayKeyRefreshTask = nil
         return result
     }
@@ -1940,6 +2025,7 @@ final class AppState {
     func performGateway<T>(
         _ operation: (HermesClientProtocol, ServerConfig, String) async throws -> T
     ) async throws -> T {
+        let generation = accountGeneration
         guard let config else {
             throw HermesError.sessionExpired
         }
@@ -1949,8 +2035,10 @@ final class AppState {
         } else {
             throw HermesError.apiKeyRejected
         }
+        guard generation == accountGeneration, self.config == config else { throw CancellationError() }
         do {
             let result = try await operation(client, config, initialKey)
+            guard generation == accountGeneration, self.config == config else { throw CancellationError() }
             if gatewayAuthIssueMessage != nil {
                 gatewayAuthIssueMessage = nil
             }
@@ -1959,6 +2047,7 @@ final class AppState {
             if case .apiKeyRejected = error { return true }
             return error.isHTTPUnauthorized
         }() {
+            guard generation == accountGeneration, self.config == config else { throw CancellationError() }
             let detail = error.diagnosticDetail ?? String(describing: error)
             ChatDiagTrace.record("gateway 鉴权拒绝 \(detail)")
             // 先换票再试：/v1/models 可能被缓存/CDN 误报仍有效，不能据此
@@ -1971,6 +2060,7 @@ final class AppState {
                 } else {
                     refreshedStillValid = await gatewayKeyStillValid(refreshedKey)
                 }
+                guard generation == accountGeneration, self.config == config else { throw CancellationError() }
                 if refreshedStillValid {
                     do {
                         let retried = try await operation(client, config, refreshedKey)
@@ -1979,7 +2069,8 @@ final class AppState {
                             "gateway 换票后重试成功 keyChanged=\(changed)"
                         )
                         return retried
-                    } catch {
+                    } catch let retryError as HermesError where retryError.isHTTPUnauthorized {
+                        let error = retryError
                         let failDetail = (error as? HermesError)?.diagnosticDetail
                             ?? error.localizedDescription
                         ChatDiagTrace.record("gateway 换票后仍失败 \(failDetail)")
@@ -2089,9 +2180,20 @@ final class AppState {
     /// 进入交互体验模式（连接页「先体验一下」）：
     /// 切换为只读冻结的 DemoHermesClient，配合根层独立内存 SwiftData 容器，
     /// 绝不读写 Keychain，也不污染本机真实服务器数据。
+    private func leaveChatAccount() {
+        chatAccountID = nil
+        installChatStores(defaults: nil, keyPrefix: "")
+        ServerStorageScope.shared.activate(namespace: "signed-out")
+        agentProfileStore = AgentProfileStore(defaults: UserDefaults(suiteName: "oneday.profile.signed-out")!, directory: ServerStorageScope.shared.cachesDirectory(subdirectory: "AgentProfile"))
+        ChatFileStore.shared.resetForServerSwitch()
+        FileMetadataStore.shared.resetForServerSwitch()
+        FileThumbnailStore.shared.resetForServerSwitch()
+    }
+
     func enterInteractiveDemo() {
         guard !isDemo else { return }
         resetSessionScope()
+        leaveChatAccount()
         client = DemoHermesClient()
         isDemo = true
         isInteractiveDemo = true
@@ -2147,6 +2249,7 @@ final class AppState {
         sessionPassword = nil
         credentialsGraceUntil = nil
         KeychainStore.clearAll()
+        leaveChatAccount()
         config = nil
         phase = .needsConnection
     }
@@ -2201,19 +2304,25 @@ extension AppState {
            Date().timeIntervalSince(last) < 20 {
             return
         }
+        let generation = accountGeneration
         lifecycleOrchestrationInFlight = true
-        defer { lifecycleOrchestrationInFlight = false }
+        defer { if accountGeneration == generation { lifecycleOrchestrationInFlight = false } }
         if trigger == "sceneActive" {
             lastSceneActiveLifecyclePassAt = Date()
         }
         ChatDiagTrace.record("LifecycleCoordinator pass trigger=\(trigger)")
         _ = await bootstrapSessionCredentialsIfNeeded()
+        guard generation == accountGeneration, !Task.isCancelled else { return }
         _ = await refreshCapabilitiesRegistryIfNeeded()
+        guard generation == accountGeneration, !Task.isCancelled else { return }
         await refreshIdentitySurfaces()
+        guard generation == accountGeneration, !Task.isCancelled else { return }
         if let reconcileSessions {
             await reconcileSessions()
         }
+        guard generation == accountGeneration, !Task.isCancelled else { return }
         await reconcileAllRunsAtAppLevel(context: modelContext)
+        guard generation == accountGeneration, !Task.isCancelled else { return }
         await flushTasteSignalOutboxIfNeeded()
     }
 }
