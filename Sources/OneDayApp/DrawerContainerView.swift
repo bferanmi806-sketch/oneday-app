@@ -466,7 +466,7 @@ final class DrawerContainerController: UIViewController,
         let bounds = view.bounds
         // 防首次零尺寸帧把抽屉位置错算到 x=0 或建出空宿主
         guard bounds.width > 0, bounds.height > 0 else { return }
-        let newTravel = min(bounds.width, 360, max(280, bounds.width - view.safeAreaInsets.right - 52))
+        let newTravel = min(bounds.width, 320, max(280, bounds.width - view.safeAreaInsets.right - 52))
         let travelChanged = newTravel != travel
         travel = newTravel
         // 抽屉未变换几何口径不变（原点 0/宽 travel/
