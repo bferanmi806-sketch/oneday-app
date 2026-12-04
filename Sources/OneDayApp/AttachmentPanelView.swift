@@ -411,6 +411,10 @@ private struct AttachmentPanelHeightModifier: ViewModifier {
 /// 能力（有意为之、非遗漏）：sheet 的上拉 .large
 /// 档与下滑关闭——前者与照片条横滚手势冲突、后
 /// 者由点背景关闭＋动作行/确认钮承接。
+/// 2026-12-05（层级修复线）：本件的装配宿主由聊天
+/// 页 .overlay 提升为窗口级（见文件末 Attachment-
+/// PanelWindowHost 头注）——本件的呈现状态机与动
+/// 画口径一字未动，只换被托管的窗口层级。
 struct AttachmentPanelOverlay: View {
     @Binding var isPresented: Bool
     /// 相机格点选（面板内透传，下同）
@@ -558,5 +562,114 @@ struct AttachmentPanelOverlay: View {
             progress = 0
             finish()
         }
+    }
+}
+
+// MARK: - 窗口级呈现宿主（2026-12-05 层级修复线）
+
+/// 附件面板窗口级呈现宿主：把 AttachmentPanel-
+/// Overlay 托管进一只独立 UIWindow（前台场景、层
+/// 级 .normal＋1、透明底），使压暗与面板罩住全
+/// 屏——含 TabView 原生底栏，面板底边直达屏底。
+///
+/// 定因（先生 305 包真机截图点名）：旧挂点是
+/// chatScaffold 上的 .overlay（ChatView.swift）——
+/// 覆盖层几何被聊天页帧封顶（本文件 Geometry-
+/// Reader 取宿主尺寸、ZStack 底锚）；而底部导航
+/// 栏是 ContentView TabView 的原生底栏，由
+/// TabView 宿主在格内容层级之外渲染，页内
+/// overlay 层级上够不到它：面板底锚落在底栏上
+/// 方、压暗不到底栏，整条底栏未压暗地露在面板
+/// 下方。参照（Muse）是压暗＋面板罩全屏、面板
+/// 底边直达屏幕底缘。
+///
+/// 口径：
+/// - 覆盖层本体（量测弹簧／压暗 0.23／顶角 40／
+///   贴合高与长高跟随／五条动作接线／收起回调时
+///   序）一字不动，本件只换宿主层级，不藏导航
+///   栏、不改其状态——底栏在覆盖层之下被压暗；
+/// - 窗在宿主（ChatView）首现时惰性安装、常驻可
+///   见、触摸按面板在场态开关：覆盖层的开关动画
+///   由其自身 onChange 驱动，须在呈现旗翻转前已
+///   在活层级里——且隐藏窗口不跑其视图的更新循
+///   环，装在隐藏窗里 onChange 永不点火、面板永
+///   不升起（本线探针第一轮实证），故窗恒可见、
+///   与旧 .overlay 挂点同条件；面板不在场时窗禁
+///   触摸（install／收起完成点关、呈现边沿开），
+///   透明窗不挡下层任何操作；
+/// - 本窗从不 makeKey：主窗恒为 key——覆盖层读
+///   keyWindow 底部安全区（34）的旧路径不变；键
+///   盘窗口层级在本窗之上，触发侧「先收键盘再升
+///   面板」的旧序不变；
+/// - 收起真完成点（覆盖层 onDismissed）先藏窗、
+///   再由宿主执行待登记动作：后续 sheet／选图器
+///   在主窗呈现，不被本窗压住；藏后本窗不拦截触
+///   摸、不压任何呈现；
+/// - 外观三档由 AppearanceWindowStyle.apply 单源
+///   写全部窗口：建窗后按当前档补调一次，新窗即
+///   刻同档；之后的切换该函数遍历全部窗口、本窗
+///   自动在列。
+@MainActor
+final class AttachmentPanelWindowHost {
+    private var window: UIWindow?
+    private var hostingController: UIHostingController<AnyView>?
+
+    /// 安装（幂等）：已有窗时只换根视图——宿主重
+    /// 建（如演示模式容器切换）后绑定与闭包须换
+    /// 新，窗本体复用；覆盖层在呈现旗为假时换根无
+    /// 可见变化（其在场态随旧根销毁、新根以收起态
+    /// 起步，与呈现旗一致）
+    func install(rootView: AnyView) {
+        if let hostingController {
+            hostingController.rootView = rootView
+            window?.isHidden = false
+            window?.isUserInteractionEnabled = false
+            return
+        }
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first {
+            $0.activationState == .foregroundActive
+        } ?? scenes.first
+        guard let scene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .normal + 1
+        window.backgroundColor = .clear
+        let hostingController = UIHostingController(
+            rootView: rootView
+        )
+        hostingController.view.backgroundColor = .clear
+        window.rootViewController = hostingController
+        // 常驻可见（见头注：隐藏窗不点火 onChange）；
+        // 面板不在场时禁触摸，透明窗不挡下层操作
+        window.isUserInteractionEnabled = false
+        window.isHidden = false
+        self.window = window
+        self.hostingController = hostingController
+        // 外观补档：建窗晚于上次 apply 时新窗不在写
+        // 入列，按当前档位重调单源 applier 补齐（该
+        // 函数遍历全部窗口、主窗同值重写无副作用）
+        AppearanceWindowStyle.apply(
+            UserDefaults.standard.string(
+                forKey: "appearanceMode"
+            ) ?? AppearanceMode.system.rawValue
+        )
+    }
+
+    /// 呈现边沿开窗触摸：覆盖层开场动画随呈现旗边
+    /// 沿在窗内同拍起跑；窗恒可见（见头注），此处
+    /// 只开触摸——压暗在场期间全屏触摸归面板（点
+    /// 背景关闭的模态语义不变）
+    func show() {
+        window?.isHidden = false
+        window?.isUserInteractionEnabled = true
+    }
+
+    /// 关窗触摸：收起真完成点与宿主消失兜底共用——
+    /// 面板已撤出层级，此后透明窗不拦截任何触摸、
+    /// 不压任何后续呈现；窗本体保持可见（覆盖层
+    /// 状态机须留在活窗口里待下一次边沿）
+    func hide() {
+        window?.isUserInteractionEnabled = false
     }
 }
