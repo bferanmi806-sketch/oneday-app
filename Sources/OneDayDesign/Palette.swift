@@ -1404,12 +1404,24 @@ public enum OneDayMetrics {
     public static let drawerNavRowHeight: CGFloat = 44
     /// 设置页行最小高（对齐 Apple HIG / ChatGPT iOS 原生分组列表行高 48pt）
     public static let settingsRowHeight: CGFloat = 48
-    /// 设置页组间距（对齐 Apple iOS 原生 insetGrouped 卡片组距 20pt）
-    public static let settingsSectionSpacing: CGFloat = 20
+    /// 设置页组间距（样式线 2026-12-05：对齐参照设置页
+    /// 段间距 28——SettingsContent 段间 gap 口径；旧值
+    /// 20 为 iOS 原生 insetGrouped 组距，自此让位）
+    public static let settingsSectionSpacing: CGFloat = 28
     /// 设置页统一行盒（对齐 Apple iOS 原生 insetGrouped 卡片内边距 16pt）
     public static var settingsRowInsets: EdgeInsets {
         EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     }
+    /// 设置页横边距（样式线 2026-12-05：对齐参照设置页
+    /// 页容器横边距 16；旧布局函数写死 20 自此收编）
+    public static let settingsPageHorizontalMargin: CGFloat = 16
+    /// 设置页顶部留白（样式线 2026-12-05：对齐参照设置
+    /// 页容器顶部 20）
+    public static let settingsPageTopMargin: CGFloat = 20
+    /// 设置段卡圆角（样式线 2026-12-05：对齐参照 grouped
+    /// 圆角 16；全 App 通用 odGroup 的 containerCorner
+    /// 23 不动，本值只供 odSettingsGroup 消费）
+    public static let settingsGroupCorner: CGFloat = 16
     /// 分区外距（组节奏定版，DESIGN-V2 §3.2「分区标题
     /// 上 28 下 8」）：手搓页 SectionLabel 之上的留白
     /// 与页末最后一组之下的收尾留白同值同族——下 8

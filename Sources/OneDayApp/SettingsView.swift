@@ -85,7 +85,9 @@ struct SettingsView: View {
                 prompt: Text("搜索设置")
             )
             .listStyle(.insetGrouped)
-            .listSectionSpacing(24)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
+            .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 56)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
@@ -1619,8 +1621,9 @@ extension View {
 
     func settingsFormLayout() -> some View {
         formStyle(.grouped)
-            .listSectionSpacing(24)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
+            .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
@@ -1630,8 +1633,9 @@ extension View {
     /// 列表负责分组和安全区；内容的最小行高随系统辅助字号继续增长。
     func settingsListLayout() -> some View {
         listStyle(.insetGrouped)
-            .listSectionSpacing(24)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
+            .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 54)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
