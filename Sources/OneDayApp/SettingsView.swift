@@ -1107,14 +1107,17 @@ struct MonthlyTokenBudgetSection: View {
     /// 本体内嵌本节时关掉，防自跳自
     let opensUsageDetail: Bool
     @AppStorage private var lastRead: Double
+    @AppStorage private var monthly: Int
     @AppStorage private var daily: Int
     @AppStorage private var weekly: Int
+    @State private var editBudget = false
     private let scope: String
 
     init(server: String?, scope: String, opensUsageDetail: Bool = false) {
         self.server = server
         self.scope = scope
         self.opensUsageDetail = opensUsageDetail
+        _monthly = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
         _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
         _lastRead = AppStorage(wrappedValue: 0, "usage.read." + scope)
@@ -1138,6 +1141,16 @@ struct MonthlyTokenBudgetSection: View {
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
                     BudgetMeter(period: period, scope: scope, date: timeline.date)
+                }
+                if !opensUsageDetail {
+                    // budget edit entry lives only on the usage detail page
+                    // (user ruling 2026-12-05 03:51): settings top panel keeps
+                    // no buttons and taps through; chat alert gets no button.
+                    Button(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算") {
+                        editBudget = true
+                    }.buttonStyle(.borderless).foregroundStyle(Palette.primary)
+                    .frame(minHeight: 44)
+                    .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
                 }
             }
             .padding(.vertical, 12)
