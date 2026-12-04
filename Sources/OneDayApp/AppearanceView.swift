@@ -338,7 +338,10 @@ struct AppearanceView: View {
                     .environment(\.avatarStaticFrame, true)
                 Text(appState.agentDisplayName)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    // 与 AI 正文同走 Palette.aiBubbleText 单源：
+                    // 旧写法写死 Palette.ink 不吃字色覆盖，预览
+                    // 顶行永远不变（2026-12-05 第 3 问）
+                    .foregroundStyle(aiCardTextColor)
                 Spacer()
             }
             .accessibilityHidden(true)

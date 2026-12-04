@@ -478,16 +478,17 @@ public enum Palette {
         return themedColor(light: pair.light, dark: pair.dark)
     }
 
-    /// 用户泡上的文字：若用户设置了自定义字体颜色且与当前用户气泡底色对比度 ≥ 3.2:1，
-    /// 则同步生效；若与深色实心泡冲突，自动回落 WCAG 高对比字色防隐身
+    /// 用户泡上的文字：用户设了自定义字体颜色时同步生效；
+    /// 对比度不足 3.2:1 时走 adaptedTextHex 保色相步进适配到达标，
+    /// 不再整色回落自动墨色——旧回落会把鲜艳字色直接换成默认墨色，
+    /// 预览与聊天里都表现为「换了没变化」（2026-12-05 第 3 问定因）
     public static var userBubbleText: Color {
         let pair = resolvedUserBubbleHexPair
         if let override = AppearancePreferences.textColorOverride() {
-            let lightContrast = wcagContrastRatio(override, pair.light)
-            let darkContrast = wcagContrastRatio(override, pair.dark)
-            let lightHex = lightContrast >= 3.2 ? override : wcagContrastInkHex(forBackgroundHex: pair.light)
-            let darkHex = darkContrast >= 3.2 ? override : wcagContrastInkHex(forBackgroundHex: pair.dark)
-            return themedColor(light: lightHex, dark: darkHex)
+            return themedColor(
+                light: adaptedTextHex(override, againstBackground: pair.light, forDark: false, minContrast: 3.2),
+                dark: adaptedTextHex(override, againstBackground: pair.dark, forDark: true, minContrast: 3.2)
+            )
         }
         if AppearancePreferences.userBubbleOverride() != nil {
             return themedColor(
@@ -511,17 +512,42 @@ public enum Palette {
         return (hi + 0.05) / (lo + 0.05)
     }
 
-    /// 自定义字体颜色在深/浅底色上的温和可读适配：保留色相，仅当对比度不足时按极性提亮或加深
-    private static func adaptedTextHex(_ hex: UInt32, againstBackground bgHex: UInt32, forDark dark: Bool) -> UInt32 {
-        if wcagContrastRatio(hex, bgHex) >= 3.5 {
+    /// 自定义字体颜色在深/浅底色上的温和可读适配：保留色相与饱和，
+    /// 仅当对比度不足时沿亮度轴「最小步进」提亮/加深到达标为止——
+    /// 旧做法一步跳到固定亮度（浅档 0.22／暗档 0.90）会把鲜艳色
+    /// 压成近黑/近白，用户在预览里看不出换了色（2026-12-05 第 3 问
+    /// 定因）；步进适配让所选颜色以最接近原色的形态呈现，聊天与
+    /// 外观预览共用本函数，所见即所得。步进到底仍不达标时回落
+    /// WCAG 最优墨色保底（理论极值，正常色域内不会走到）。
+    private static func adaptedTextHex(
+        _ hex: UInt32, againstBackground bgHex: UInt32,
+        forDark dark: Bool, minContrast: Double = 3.5
+    ) -> UInt32 {
+        if wcagContrastRatio(hex, bgHex) >= minContrast {
             return hex
         }
-        let (h, s, _) = rgbToHSB(hex)
+        let (h, s, b) = rgbToHSB(hex)
+        let steps = 24
         if dark {
-            return hsbToRGBHex(h: h, s: min(s, 0.45), b: 0.90)
+            // 暗底：逐步提亮
+            for i in 1...steps {
+                let nb = b + (0.98 - b) * Double(i) / Double(steps)
+                let candidate = hsbToRGBHex(h: h, s: s, b: nb)
+                if wcagContrastRatio(candidate, bgHex) >= minContrast {
+                    return candidate
+                }
+            }
         } else {
-            return hsbToRGBHex(h: h, s: min(s, 0.75), b: 0.22)
+            // 浅底：逐步加深
+            for i in 1...steps {
+                let nb = b * (1.0 - 0.96 * Double(i) / Double(steps))
+                let candidate = hsbToRGBHex(h: h, s: s, b: nb)
+                if wcagContrastRatio(candidate, bgHex) >= minContrast {
+                    return candidate
+                }
+            }
         }
+        return wcagContrastInkHex(forBackgroundHex: bgHex)
     }
 
     /// WCAG 2.1 官方 sRGB 相对亮度（0.0 = 纯黑, 1.0 = 纯白）
