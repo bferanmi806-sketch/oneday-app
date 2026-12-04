@@ -5,18 +5,6 @@ import XCTest
 /// 标题文案（流式计时/落盘秒数/无数据不编数）。
 final class ReasoningPresentationTests: XCTestCase {
 
-    func testShowsTextOnlyWhenStreamingOrExpanded() {
-        XCTAssertTrue(
-            ReasoningPresentation.showsText(isStreaming: true, expanded: false)
-        )
-        XCTAssertTrue(
-            ReasoningPresentation.showsText(isStreaming: false, expanded: true)
-        )
-        XCTAssertFalse(
-            ReasoningPresentation.showsText(isStreaming: false, expanded: false)
-        )
-    }
-
     func testStreamingHeaderWithoutElapsed() {
         XCTAssertEqual(
             ReasoningPresentation.header(isStreaming: true, seconds: nil, elapsed: nil),

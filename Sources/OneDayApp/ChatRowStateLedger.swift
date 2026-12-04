@@ -5,8 +5,7 @@ import OneDayCore
 /// 视图 @State 里」的状态统一上提到 ChatView 持有——
 /// 行高改 .absolute 回喂后，合成器必须看得见每一份
 /// 影响高度的状态，否则合成高与呈现高必然分叉。本
-/// 账本只收两类：①展开覆盖（ReasoningBlock／工具
-/// 卡／工具组的展开态——相位默认仍由各视图按既有
+/// 账本只收两类：①展开覆盖（工具卡／工具组的展开态——相位默认仍由各视图按既有
 /// 口径现算，账本只存用户点按覆盖值）；②审批详情
 /// 四态（展开/加载中/详情本体/错误文案——详情数据
 /// 本就来自 AgentHubStore 的 loadDetail，落账后合成
@@ -22,7 +21,7 @@ import OneDayCore
 @Observable
 final class ChatRowStateLedger {
     /// 展开覆盖：键→用户点按定下的展开值；无键＝跟
-    /// 视图相位默认（ReasoningBlock）或收起（工具卡）
+    /// 视图相位默认或收起（工具卡）
     private(set) var expansionOverrides: [String: Bool] = [:]
     /// 审批详情四态：记录 id→状态
     private(set) var approvalDetails: [String: ApprovalDetailState] = [:]
@@ -129,20 +128,6 @@ enum ChatRowStateKeys {
     /// 源（本轮用户条目派生）
     static func liveReasoningTurn(_ token: String) -> String {
         "reasoning-live-\(token)"
-    }
-
-    /// 过程单元按轮键（2026-12-05 单元化）：直播与
-    /// 落定共用同一派生——token 与过程单元行键同源
-    /// （本轮用户条目），展开覆盖跨落定接缝不丢、
-    /// 换轮不串扰
-    static func processTurn(_ token: String) -> String {
-        "process-turn-\(token)"
-    }
-
-    /// 过程单元·独立留痕组键（无正文回合的留痕组
-    /// 单独成单元时）：以组首条目派生，与行键同源
-    static func processTraceGroup(_ groupID: UUID) -> String {
-        "process-trace-\(groupID.uuidString)"
     }
 
     static func toolEntry(_ entryID: UUID) -> String {

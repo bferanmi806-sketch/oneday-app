@@ -73,14 +73,6 @@ public enum SymbolMotionRegistry {
             reduceMotion: "系统符号过渡自理（平台行为）"
         ),
         SymbolMotionSite(
-            id: "SM-3",
-            file: "Sources/OneDayApp/ReasoningBlock.swift",
-            component: "思考块展开/收起 chevron 上下翻转",
-            kind: .stateIndicator,
-            status: .registered,
-            reduceMotion: "Reduce Motion 时瞬时切换（组件头注在案）"
-        ),
-        SymbolMotionSite(
             id: "SM-4",
             file: "Sources/OneDayApp/ActivityStepViews.swift",
             component: "ActivityIconMotion 运行中状态图标 .pulse 循环脉动",
@@ -157,22 +149,6 @@ public enum SymbolMotionRegistry {
             file: "Sources/OneDayApp/SettingsView.swift",
             component: "设置值复制行 doc.on.doc↔对勾",
             kind: .feedbackReplace,
-            status: .registered,
-            reduceMotion: "系统符号过渡自理（平台行为）"
-        ),
-        SymbolMotionSite(
-            id: "SM-14",
-            file: "Sources/OneDayApp/ChatView.swift",
-            component: "工具状态行头 状态图标 进行中↔完成↔失败 形变切换",
-            kind: .stateIndicator,
-            status: .registered,
-            reduceMotion: "系统符号过渡自理（平台行为）"
-        ),
-        SymbolMotionSite(
-            id: "SM-15",
-            file: "Sources/OneDayApp/ChatView.swift",
-            component: "过程单元展开/收起 chevron right↔down 形变切换",
-            kind: .stateIndicator,
             status: .registered,
             reduceMotion: "系统符号过渡自理（平台行为）"
         ),

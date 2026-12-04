@@ -711,6 +711,6 @@ struct TypingDots: View {
     }
 }
 
-/// 流式光标已移至 StreamingText.swift（与流式渐显组件
-/// 同文件，文末词元同流排布）。
+/// 流式光标与渐显已并入块级流式呈现（正文由
+/// StreamingLiveText 承载，入场计划在 Core 裁定）。
 

@@ -164,18 +164,6 @@ final class ChatLiveTurnStore {
     }
 }
 
-/// 气泡内的观察壳：`content` 在**本视图**的 body 里求值，
-/// 于是 `store.timeline` 的逐字变化只让这一小块重绘，
-/// 不惊动外面的列表
-struct LiveTurnObservedBody<Content: View>: View {
-    let store: ChatLiveTurnStore
-    @ViewBuilder let content: (LiveTurnTimeline) -> Content
-
-    var body: some View {
-        content(store.timeline)
-    }
-}
-
 /// 尾行局部观察壳：只订阅 `publishedText`，父级 ChatView
 /// 不因逐字增量失效
 struct StreamingLiveStoreView: View {

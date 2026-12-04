@@ -46,9 +46,8 @@ import Foundation
 /// 「回复呈现」节的「打字动画」开关已于 §503 退役
 /// ——打字渐显定死常开（ChatView 入场计划恒传 true，
 /// 仍服从 Reduce Motion 的恒压过）。本枚举保留为键
-/// 名档案（退役元件 StreamingText 仍引本键名、键名
-/// 字面量单源纪律不破）；isEnabled 自 §503 起无生
-/// 产消费方
+/// 名档案（键名字面量单源纪律不破）；isEnabled
+/// 自 §503 起无生产消费方
 public enum StreamingTypewriterFeature {
     public static let defaultsKey = "chat.streaming.typewriter"
 
