@@ -1168,7 +1168,7 @@ struct MonthlyTokenBudgetSection: View {
             } header: {
                 SettingsSectionHeader("限额")
             }
-            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
         }
     }
@@ -1192,7 +1192,7 @@ struct MonthlyTokenBudgetSection: View {
     private var planLimitContent: some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             PlanLimitWindows(scope: scope, date: timeline.date)
-                .padding(.vertical, 8)
+                .padding(.vertical, 12)
                 .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
                     await fetchAndRecord(date: timeline.date)
                 }

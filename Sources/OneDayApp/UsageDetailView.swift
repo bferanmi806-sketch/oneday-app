@@ -79,7 +79,7 @@ struct UsageDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
             serverStatusSection
             MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
@@ -96,7 +96,7 @@ struct UsageDetailView: View {
                 .sensoryFeedback(.selection, trigger: days)
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
             if days == 0 {
                 Section {
@@ -147,6 +147,11 @@ struct UsageDetailView: View {
             }
         }
         .settingsListLayout()
+        // 本页间距照参照用量页自身口径（server-usage-screen：内容
+        // 栈 gap-4＝16、内容顶 pt-3＝12），不用设置页的大间距
+        // （28/20）——在共用 settingsListLayout 之后以本页覆盖收口
+        .listSectionSpacing(16)
+        .contentMargins(.top, 12, for: .scrollContent)
         .navigationTitle("用量")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(force: true); await loadServerStatus() }
@@ -213,7 +218,8 @@ struct UsageDetailView: View {
             SettingsSectionHeader("机器")
         }
         .listRowBackground(Palette.surface)
-        .listRowInsets(OneDayMetrics.settingsRowInsets)
+        // 卡内横距照参照 machine-usage-summary 的 px-2＝8（纵距 py-3＝12 在行内）
+        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
     }
 
     /// 环色口径照 OpenBot 合同包原文 machineMetricTone
@@ -308,7 +314,7 @@ struct UsageDetailView: View {
             ? "—" : AdminFormat.count(totals.tokens)
         let costText = totals.totalEstimatedCost.map(money) ?? "—"
         return Section {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 20) {
                 Text(rangeCaption)
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
@@ -320,7 +326,7 @@ struct UsageDetailView: View {
             }
         }
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
 
     private func totalCard(label: String, value: String) -> some View {
@@ -397,7 +403,7 @@ struct UsageDetailView: View {
             index.isMultiple(of: max(1, Int(ceil(Double(series.count) / 5)))) ? day.day : nil
         }
         return Section {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 Picker("统计指标", selection: $metric) {
                     Text("Token").tag(Metric.tokens)
                         .accessibilityIdentifier("usage.metric.tokens")
@@ -461,7 +467,7 @@ struct UsageDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 16)
         } header: {
             SettingsSectionHeader("每日用量")
         }
@@ -575,7 +581,7 @@ struct UsageDetailView: View {
             .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
 
     private func load(force: Bool = false) async {
