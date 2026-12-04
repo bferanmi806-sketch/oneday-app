@@ -322,7 +322,7 @@ struct SettingsView: View {
     // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), onOpenUsage: { path.append(.usage) })
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -1102,20 +1102,15 @@ enum TokenBudgetPolicy {
 struct MonthlyTokenBudgetSection: View {
     @Environment(AppState.self) private var appState
     let server: String?
-    var onOpenUsage: (() -> Void)?
-    @State private var editBudget = false
     @AppStorage private var lastRead: Double
     @AppStorage private var daily: Int
     @AppStorage private var weekly: Int
-    @AppStorage private var monthly: Int
     private let scope: String
 
-    init(server: String?, scope: String, onOpenUsage: (() -> Void)? = nil) {
+    init(server: String?, scope: String) {
         self.server = server
-        self.onOpenUsage = onOpenUsage
         self.scope = scope
         _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
-        _monthly = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
         _lastRead = AppStorage(wrappedValue: 0, "usage.read." + scope)
     }
@@ -1127,11 +1122,6 @@ struct MonthlyTokenBudgetSection: View {
                     ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
                         BudgetMeter(period: period, scope: scope, date: timeline.date)
                     }
-                    Button(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算") {
-                        editBudget = true
-                    }.buttonStyle(.borderless).foregroundStyle(Palette.primary)
-                    .frame(minHeight: 44)
-                    .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
                 }
                 .padding(.vertical, 12)
                 .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
@@ -1145,12 +1135,6 @@ struct MonthlyTokenBudgetSection: View {
                           server == appState.config?.baseString else { return }
                     if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
                 }
-            }
-            if let onOpenUsage {
-                Button(action: onOpenUsage) {
-                    HStack { Text("查看用量"); Spacer(); Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
-                        .contentShape(Rectangle()).frame(minHeight: 44)
-                }.foregroundStyle(Palette.primary).accessibilityLabel("查看用量")
             }
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
