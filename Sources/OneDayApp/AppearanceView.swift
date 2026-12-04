@@ -286,7 +286,8 @@ struct AppearanceSwatchPressStyle: ButtonStyle {
 /// 先生双目标口径重构（用户／助手两侧的气泡色与
 /// 字体色各自可设），内容只用咱们真实存在的行型
 /// 与能力）：
-/// - 顶部常驻实时预览卡＋分段页签（主题／颜色／背景）；
+/// - 预览卡＋分段页签居滚动流之首（随内容滚动、
+///   不钉顶，第五轮）＋三页签（主题／颜色／背景）；
 /// - 状态隔离：页面本体不持有任何外观存储键，改色只
 ///   触发对应组视图与预览卡各自重绘，不整页重建；
 ///   预览卡不挂 .id 强制拆建（旧 previewRenderKey
@@ -304,49 +305,60 @@ struct AppearanceView: View {
     @State private var activeColorTarget: AppearanceColorTarget?
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: OneDayMetrics.spacingSM) {
-                AppearancePreviewCard()
-                Picker("外观分组", selection: $selectedTab) {
-                    ForEach(AppearanceTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+        // 预览进滚动流（2026-12-05 第五轮，照参照
+        // appearance-settings-screen 的单滚动容器
+        // 结构：预览卡＋分段与各段同属一个 List，
+        // 上下滚动时预览跟着内容走、滚出画面，不
+        // 再钉顶——旧「固定头＋独立 List」退役）
+        List {
+            Section {
+                VStack(spacing: 12) {
+                    AppearancePreviewCard()
+                    Picker("外观分组", selection: $selectedTab) {
+                        ForEach(AppearanceTab.allCases) { tab in
+                            Text(tab.rawValue).tag(tab)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .odSensoryFeedback(.selection, trigger: selectedTab)
                 }
-                .pickerStyle(.segmented)
-                .odSensoryFeedback(.selection, trigger: selectedTab)
+                .listRowInsets(EdgeInsets(
+                    top: 6, leading: 0, bottom: 2, trailing: 0
+                ))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingS)
-            .padding(.bottom, OneDayMetrics.spacingSM)
-            .background(Palette.settingsBG)
-            Divider()
-            List {
-                switch selectedTab {
-                case .theme:
-                    AppearanceModeSection()
-                    AppearanceThemePackSection()
-                    AppearanceDarkThemeStyleSection()
-                    AppearanceTextSizeSection()
-                    AppearanceAppIconRowSection()
-                case .colors:
-                    AppearanceMessageColorSection { target in
-                        activeColorTarget = target
-                    }
-                    AppearanceChatBackgroundSection { target in
-                        activeColorTarget = target
-                    }
-                case .backdrop:
-                    AppearancePatternSection()
-                    AppearanceBackgroundStrengthSection()
+            switch selectedTab {
+            case .theme:
+                AppearanceModeSection()
+                AppearanceThemePackSection()
+                AppearanceDarkThemeStyleSection()
+                AppearanceTextSizeSection()
+                AppearanceAppIconRowSection()
+            case .colors:
+                AppearanceMessageColorSection { target in
+                    activeColorTarget = target
                 }
+                AppearanceChatBackgroundSection { target in
+                    activeColorTarget = target
+                }
+            case .backdrop:
+                AppearancePatternSection()
+                AppearanceBackgroundStrengthSection()
+            }
 
-                AppearanceResetSection()
-            }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-            .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            AppearanceResetSection()
         }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(Palette.settingsBG)
+        // 滚动边缘柔化（参照 sheet 栈 scrollEdge-
+        // Effects 的 soft 口径：顶随设置页既有先例、
+        // 底补 soft——「呼吸」呈现层构成之一，机制
+        // 对照见交卷）
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
         .background(Palette.settingsBG)
         .overlay {
             AppearanceThemeSweepOverlay()
@@ -422,6 +434,10 @@ private struct AppearancePreviewCard: View {
     private var bubbleFillStyleRaw = ChatBubbleFillStyle.solid.rawValue
     @AppStorage(AppearanceStorageKeys.chatDarkBackgroundStyle)
     private var darkBackgroundStyleRaw = ChatDarkBackgroundStyle.standard.rawValue
+    // 消息颜色模式（第五轮新键）：同为订阅——用
+    // 户泡填充按模式分流，改模式须触发本卡重绘
+    @AppStorage(AppearanceStorageKeys.chatMessageColorMode)
+    private var messageColorModeRaw = ""
 
     private var mode: AppearanceMode {
         AppearanceMode(rawValue: appearanceModeRaw) ?? .system
@@ -455,6 +471,7 @@ private struct AppearancePreviewCard: View {
         let _ = aiTextColorOverrideRaw
         let _ = bubbleFillStyleRaw
         let _ = darkBackgroundStyleRaw
+        let _ = messageColorModeRaw
         let _ = accentOverrideRaw
         let _ = chatThemeID
         GeometryReader { geo in
@@ -867,6 +884,8 @@ private struct AppearanceThemeDotRow: View {
     private var bgPatternRaw = "none"
     @AppStorage(AppearanceStorageKeys.chatBackground)
     private var chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
+    @AppStorage(AppearanceStorageKeys.chatMessageColorMode)
+    private var messageColorModeRaw = ""
 
     private var isDark: Bool {
         switch AppearanceMode(rawValue: appearanceModeRaw) ?? .system {
@@ -884,6 +903,7 @@ private struct AppearanceThemeDotRow: View {
             || textColorOverrideRaw >= 0
             || aiTextColorOverrideRaw >= 0
             || bgPatternRaw != "none"
+            || messageColorModeRaw != ""
     }
 
     var body: some View {
@@ -943,6 +963,7 @@ private struct AppearanceThemeDotRow: View {
         bgColorOverrideRaw = -1
         textColorOverrideRaw = -1
         aiTextColorOverrideRaw = -1
+        messageColorModeRaw = ""
         bgPatternRaw = "none"
         chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
     }
@@ -1175,6 +1196,12 @@ private struct AppearanceColorDot: View {
     let hex: UInt32
     let label: String
     let selected: Bool
+    /// 对勾字号（消息颜色卡内点阵照参照原值 18；
+    /// 其余消费点保持旧默认 14）
+    var checkPointSize: CGFloat = 14
+    /// 发丝描边（参照消息点阵无边、背景段点阵带
+    /// 边；浅色点靠它兜可见性，旧消费点默认带）
+    var showsRing: Bool = true
     let action: () -> Void
 
     var body: some View {
@@ -1186,12 +1213,14 @@ private struct AppearanceColorDot: View {
                 .fill(AppearanceHex.color(hex))
                 .frame(width: 32, height: 32)
                 .overlay {
-                    Circle().strokeBorder(Palette.hairline, lineWidth: 1)
+                    if showsRing {
+                        Circle().strokeBorder(Palette.hairline, lineWidth: 1)
+                    }
                 }
                 .overlay {
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: checkPointSize, weight: .bold))
                             .foregroundStyle(AppearanceHex.color(
                                 Palette.wcagContrastInkHex(forBackgroundHex: hex)
                             ))
@@ -1277,27 +1306,118 @@ private struct AppearanceColorPickerRow: View {
     }
 }
 
-// MARK: - 消息颜色（双目标：用户／助手各气泡色＋字体色）
+// MARK: - 消息颜色（参照 MessageColorSection 单卡形态）
 
-/// 颜色页签消息颜色段（2026-12-05 第四轮，先生双
-/// 目标口径）：参照是单目标（只设用户气泡），咱们
-/// 两侧都要能设——段内分「用户颜色」「助手颜色」
-/// 两个目标块，每块两组：气泡颜色、字体颜色；每组
-/// ＝预设点阵（32pt、距 12；气泡组首位「默认」点、
-/// 字体组首位「自动」点）＋「颜色」取色行。色值全
-/// 用咱们现行预设目录，不搬参照色板。存储键各自
-/// 独立：用户气泡＝chatUserBubbleOverride（沿用）、
-/// 助手气泡＝chatAIBubbleOverride（沿用既有键，本
-/// 轮起由点阵／取色直写、不再经强调色派生）、用户
-/// 字体＝chatTextColorOverride（Q3 既有机制）、助
-/// 手字体＝chatAITextColorOverride（本轮新键）。
-/// 字体色「自动」＝未设键、Palette 按气泡底色适
-/// 配可读色；选了具体色按用户的来（经 Q3 保色相
-/// 适配保底可读）。气泡样式（纯色／淡色）保留为段
-/// 内一行：参照的显隐条件是 mode != none，咱们无
-/// 全局 mode——淡色档混合公式作用于用户气泡的实
-/// 际填充（含主题默认色），恒有效，故此行常驻
-/// （双目标适配口径）
+/// 消息颜色预设点阵（2026-12-05 第五轮，先生亲
+/// 令照参照预设表原值落码：packages/brand 的
+/// CHAT_COLOR_PRESETS——值、个数（11）、顺序逐
+/// 一对应；默认自定义色＝其中 blue #4699FE，与
+/// 参照 model/message-color.ts 的 DEFAULT_
+/// CUSTOM_MESSAGE_COLOR 同值同口径）
+private enum MessageColorPresetCatalog {
+    static let defaultCustomHex: UInt32 = 0x4699FE
+
+    static let presets: [(id: String, name: String, hex: UInt32)] = [
+        ("red", "红", 0xF75D59),
+        ("orange", "橙", 0xEB7007),
+        ("yellow", "黄", 0xE5A50A),
+        ("green", "绿", 0x07B655),
+        ("cyan", "青", 0x0EAFA2),
+        ("sky", "天蓝", 0x06A8D3),
+        ("blue", "蓝", 0x4699FE),
+        ("indigo", "靛蓝", 0x8688FF),
+        ("violet", "紫", 0xB474F4),
+        ("magenta", "品红", 0xDC63C6),
+        ("pink", "粉", 0xF05B93),
+    ]
+}
+
+/// 消息颜色瓷砖图（参照 settings-pictures 的
+/// MessageColorPicture 逐项对位：右上主条——顶
+/// 22%、右 10pt、宽 56%、高 18、圆角 9（右下
+/// 3）；左下副条——底 34%、左 10pt、宽 52%、
+/// 高 16、圆角 9（左下 3）、发丝面；左下小
+/// 方——底 14%、左 10pt、边 14、圆角 5、次级
+/// 墨 55%）。主条填充按档：无颜色＝次级墨 55%
+/// 素面；助手颜色＝当前主题气泡色；自定义颜色
+/// ＝当前自定义色（跟随选中预设／取色实时变，
+/// 参照同行为）。参照 agent 档的黄→蓝→绿轮播
+/// 演示是多助手场景，咱们单主题取主题气泡色定
+/// 版，差异记交卷。场景底走咱们 Palette.surface
+/// （与主题模式图卡同面）
+private struct AppearanceMessageColorPicture: View {
+    let mode: MessageColorMode
+    let agentHex: UInt32
+    let customHex: UInt32
+
+    private var mainFill: Color {
+        switch mode {
+        case .none: return Palette.inkSecondary.opacity(0.55)
+        case .agent: return AppearanceHex.color(agentHex)
+        case .custom: return AppearanceHex.color(customHex)
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                Palette.surface
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 9, bottomLeadingRadius: 9,
+                    bottomTrailingRadius: 3, topTrailingRadius: 9,
+                    style: .continuous
+                )
+                .fill(mainFill)
+                .frame(width: w * 0.56, height: 18)
+                .offset(x: w - 10 - w * 0.56, y: h * 0.22)
+                UnevenRoundedRectangle(
+                    topLeadingRadius: 9, bottomLeadingRadius: 3,
+                    bottomTrailingRadius: 9, topTrailingRadius: 9,
+                    style: .continuous
+                )
+                .fill(Palette.hairline)
+                .frame(width: w * 0.52, height: 16)
+                .offset(x: 10, y: h * 0.66 - 16)
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Palette.inkSecondary.opacity(0.55))
+                    .frame(width: 14, height: 14)
+                    .offset(x: 10, y: h * 0.86 - 14)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 颜色页签消息颜色段（2026-12-05 第五轮，照参
+/// 照 appearance-settings-screen 的 Message-
+/// ColorSection 单卡形态整段重做——v4 的「用户
+/// 颜色／助手颜色」双大块平铺整段撤除）：整段
+/// 收进一张分组卡，卡内自上而下＝
+/// 1. 三档瓷砖行（无颜色／助手颜色／自定义颜
+///    色：瓷砖＋标签＋22pt 单选圈，几何同主题
+///    模式图卡行）；
+/// 2. 自定义档才出的预设点阵（参照预设表 11
+///    色原值，32pt、距 12、对勾 18、无描边）；
+/// 3. 自定义档才出的「颜色」取色行；
+/// 4. 非无颜色档才出的气泡样式行（纯色／淡色，
+///    参照显隐条件 mode != none 原口径）；
+/// 5. 咱们多出的三组（先生口径「咱们就是多了
+///    一个字体颜色而已」＋04:13 双目标令）：助
+///    手气泡、用户字体、助手字体——每组同形态
+///    ＝小字组名＋点阵（字体组首位「自动」点）
+///    ＋「颜色」取色行，全部收进同一张卡的行
+///    列，不再平铺大块。
+/// 段脚注用参照 messageColorFooter 官方中文原
+/// 文。存储：模式＝新键 chatMessageColorMode
+/// （未设按覆盖在否派生，存量零变化）；自定义
+/// 色沿用 chatUserBubbleOverride；助手气泡＝
+/// chatAIBubbleOverride、用户字体＝chatText-
+/// ColorOverride、助手字体＝chatAITextColor-
+/// Override，键名与语义一律沿 v4 不动。字体色
+/// 「自动」＝未设键、Palette 按气泡底色适配可
+/// 读色（readableOn 同口径）
 private struct AppearanceMessageColorSection: View {
     @Environment(\.colorScheme) private var systemScheme
 
@@ -1305,6 +1425,8 @@ private struct AppearanceMessageColorSection: View {
     private var appearanceModeRaw = AppearanceMode.system.rawValue
     @AppStorage(AppearanceStorageKeys.chatTheme)
     private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatMessageColorMode)
+    private var messageColorModeRaw = ""
     @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride)
     private var userBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride)
@@ -1334,6 +1456,23 @@ private struct AppearanceMessageColorSection: View {
         ChatThemes.theme(forID: chatThemeID)
     }
 
+    /// 当前模式：已设键读键，未设按用户气泡覆
+    /// 盖在否派生（与 AppearancePreferences 的
+    /// messageColorMode 同口径，呈现单源在彼）
+    private var mode: MessageColorMode {
+        if let stored = MessageColorMode(rawValue: messageColorModeRaw) {
+            return stored
+        }
+        return userBubbleOverrideRaw >= 0 ? .custom : .agent
+    }
+
+    /// 当前自定义色：覆盖在位取覆盖，否则参照
+    /// 默认自定义色（预设表 blue）
+    private var customHex: UInt32 {
+        AppearanceHex.valid(userBubbleOverrideRaw)
+            ?? MessageColorPresetCatalog.defaultCustomHex
+    }
+
     private func overrideRaw(for kind: AppearanceColorKind) -> Int {
         switch kind {
         case .userBubble: return userBubbleOverrideRaw
@@ -1360,7 +1499,7 @@ private struct AppearanceMessageColorSection: View {
     }
 
     /// 某键当前值是取色器自选色（不在预设内）时，
-    /// 点阵里补一颗已选点（与旧节同口径）
+    /// 点阵里补一颗已选点（组点阵沿 v4 口径）
     private func customPickerHex(for kind: AppearanceColorKind) -> UInt32? {
         guard let current = AppearanceHex.valid(overrideRaw(for: kind)) else {
             return nil
@@ -1369,8 +1508,8 @@ private struct AppearanceMessageColorSection: View {
         return presets.contains(where: { $0.hex == current }) ? nil : current
     }
 
-    /// 气泡样式绑定：真变才发 selection 震（参照源
-    /// 码 style 行 onChange 的判变口径）
+    /// 气泡样式绑定：真变才发 selection 震（参照
+    /// 源码 style 行 onChange 的判变口径）
     private var bubbleFillStyleBinding: Binding<ChatBubbleFillStyle> {
         Binding(
             get: {
@@ -1386,54 +1525,141 @@ private struct AppearanceMessageColorSection: View {
 
     var body: some View {
         Section {
-            targetBlock(
-                title: "用户颜色", bubbleKind: .userBubble, fontKind: .textColor
-            )
-            targetBlock(
-                title: "助手颜色", bubbleKind: .aiBubble, fontKind: .aiTextColor
-            )
-            HStack {
-                Text("气泡样式")
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                Spacer()
-                Picker("气泡样式", selection: bubbleFillStyleBinding) {
-                    ForEach(ChatBubbleFillStyle.allCases, id: \.rawValue) { style in
-                        Text(style.displayName).tag(style)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
+            tilesRow
+            if mode == .custom {
+                presetGridRow
+                pickerRow(kind: .userBubble)
             }
+            if mode != .none {
+                bubbleStyleRow
+            }
+            groupGridRow(label: "助手气泡颜色", kind: .aiBubble, leadIsAuto: false)
+            pickerRow(kind: .aiBubble)
+            groupGridRow(label: "用户字体颜色", kind: .textColor, leadIsAuto: true)
+            pickerRow(kind: .textColor)
+            groupGridRow(label: "助手字体颜色", kind: .aiTextColor, leadIsAuto: true)
+            pickerRow(kind: .aiTextColor)
         } header: {
             SettingsSectionHeader("消息颜色")
         } footer: {
-            Text("字体颜色未指定时，按气泡颜色自动适配可读色，保证清晰可读。")
+            Text("选择助手颜色时，助手对话中你的消息使用该助手的颜色。选择自定义颜色时，所有对话中你的消息使用你选的颜色。文字颜色会自动调整，保持清晰可读。")
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
         .listRowBackground(Palette.surface)
     }
 
-    private func targetBlock(
-        title: String,
-        bubbleKind: AppearanceColorKind,
-        fontKind: AppearanceColorKind
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-            colorGroup(label: "气泡颜色", kind: bubbleKind, leadIsAuto: false)
-            Divider()
-            colorGroup(label: "字体颜色", kind: fontKind, leadIsAuto: true)
+    // MARK: 瓷砖行
+
+    private var tilesRow: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(MessageColorMode.allCases) { item in
+                modeTile(item)
+            }
         }
         .listRowInsets(EdgeInsets(
-            top: 16, leading: 16, bottom: 16, trailing: 16
+            top: 16, leading: 16, bottom: 12, trailing: 16
         ))
     }
 
-    private func colorGroup(
+    private func modeTile(_ item: MessageColorMode) -> some View {
+        let selected = mode == item
+        return Button {
+            Haptics.selection()
+            if !selected { messageColorModeRaw = item.rawValue }
+        } label: {
+            VStack(spacing: 8) {
+                AppearanceMessageColorPicture(
+                    mode: item,
+                    agentHex: isDark ? theme.bubbleDark : theme.bubbleLight,
+                    customHex: customHex
+                )
+                .aspectRatio(1.3, contentMode: .fit)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                }
+                Text(item.displayName)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                AppearanceRadioCircle(selected: selected)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AppearanceCardPressStyle())
+        .accessibilityLabel(item.displayName + (selected ? "，已选" : ""))
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    // MARK: 预设点阵与取色行
+
+    /// 预设点阵（参照原值：flex-wrap、距 12、行
+    /// 内距 16/12；点 32pt、对勾 18、无描边）
+    private var presetGridRow: some View {
+        AppearanceFlowLayout(spacing: 12) {
+            ForEach(MessageColorPresetCatalog.presets, id: \.id) { preset in
+                AppearanceColorDot(
+                    hex: preset.hex,
+                    label: "自定义颜色 \(preset.name)",
+                    selected: customHex == preset.hex,
+                    checkPointSize: 18, showsRing: false
+                ) {
+                    userBubbleOverrideRaw = Int(preset.hex)
+                }
+            }
+        }
+        .listRowInsets(EdgeInsets(
+            top: 12, leading: 16, bottom: 12, trailing: 16
+        ))
+    }
+
+    /// 「颜色」取色行：用户气泡行只在自定义档出
+    /// （当前值＝customHex）；其余组行当前值＝各
+    /// 自有效色。点开取色 sheet 由页面统一处理
+    /// （写穿 kind 的存储键，订阅自动同步）
+    private func pickerRow(kind: AppearanceColorKind) -> some View {
+        let hex = kind == .userBubble ? customHex : effectiveHex(kind)
+        return AppearanceColorPickerRow(
+            targetTitle: kind.title,
+            currentHex: hex
+        ) {
+            onCustomColor(AppearanceColorTarget(
+                kind: kind, initialHex: hex
+            ))
+        }
+    }
+
+    // MARK: 气泡样式行
+
+    private var bubbleStyleRow: some View {
+        HStack {
+            Text("气泡样式")
+                .font(.body)
+                .foregroundStyle(Palette.ink)
+            Spacer()
+            Picker("气泡样式", selection: bubbleFillStyleBinding) {
+                ForEach(ChatBubbleFillStyle.allCases, id: \.rawValue) { style in
+                    Text(style.displayName).tag(style)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+        }
+    }
+
+    // MARK: 组点阵（助手气泡／字体颜色×2）
+
+    /// 组点阵行：小字组名＋点阵（首位「默认」点
+    /// 或字体组「自动」点＋咱们现行预设目录＋自
+    /// 选色补点），形态与预设点阵行同（32pt、距
+    /// 12、对勾 18、无描边）
+    private func groupGridRow(
         label: String, kind: AppearanceColorKind, leadIsAuto: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1452,7 +1678,8 @@ private struct AppearanceMessageColorSection: View {
                     AppearanceColorDot(
                         hex: kind.defaultHex(theme: theme, isDark: isDark),
                         label: "\(kind.title) 默认",
-                        selected: overrideRaw(for: kind) < 0
+                        selected: overrideRaw(for: kind) < 0,
+                        checkPointSize: 18, showsRing: false
                     ) {
                         setOverride(kind, -1)
                     }
@@ -1461,7 +1688,8 @@ private struct AppearanceMessageColorSection: View {
                     AppearanceColorDot(
                         hex: swatch.hex,
                         label: "\(kind.title) \(swatch.name)",
-                        selected: AppearanceHex.valid(overrideRaw(for: kind)) == swatch.hex
+                        selected: AppearanceHex.valid(overrideRaw(for: kind)) == swatch.hex,
+                        checkPointSize: 18, showsRing: false
                     ) {
                         setOverride(kind, Int(swatch.hex))
                     }
@@ -1470,19 +1698,15 @@ private struct AppearanceMessageColorSection: View {
                     AppearanceColorDot(
                         hex: customHex,
                         label: "\(kind.title) 自定义",
-                        selected: true
+                        selected: true,
+                        checkPointSize: 18, showsRing: false
                     ) {}
                 }
             }
-            AppearanceColorPickerRow(
-                targetTitle: kind.title,
-                currentHex: effectiveHex(kind)
-            ) {
-                onCustomColor(AppearanceColorTarget(
-                    kind: kind, initialHex: effectiveHex(kind)
-                ))
-            }
         }
+        .listRowInsets(EdgeInsets(
+            top: 12, leading: 16, bottom: 12, trailing: 16
+        ))
     }
 }
 
@@ -1564,7 +1788,7 @@ private struct AppearanceChatBackgroundSection: View {
                 }
             }
             .listRowInsets(EdgeInsets(
-                top: 16, leading: 16, bottom: 12, trailing: 16
+                top: 12, leading: 16, bottom: 12, trailing: 16
             ))
             AppearanceColorPickerRow(
                 targetTitle: "背景颜色",
@@ -1774,6 +1998,8 @@ private struct AppearanceResetSection: View {
     private var bgPatternRaw = "none"
     @AppStorage(AppearanceStorageKeys.chatBackground)
     private var chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
+    @AppStorage(AppearanceStorageKeys.chatMessageColorMode)
+    private var messageColorModeRaw = ""
 
     private var hasAnyCustomOverride: Bool {
         accentOverrideRaw >= 0
@@ -1783,6 +2009,7 @@ private struct AppearanceResetSection: View {
             || textColorOverrideRaw >= 0
             || aiTextColorOverrideRaw >= 0
             || bgPatternRaw != "none"
+            || messageColorModeRaw != ""
     }
 
     var body: some View {
@@ -1796,6 +2023,7 @@ private struct AppearanceResetSection: View {
                     bgColorOverrideRaw = -1
                     textColorOverrideRaw = -1
                     aiTextColorOverrideRaw = -1
+                    messageColorModeRaw = ""
                     bgPatternRaw = "none"
                     chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
                 } label: {
