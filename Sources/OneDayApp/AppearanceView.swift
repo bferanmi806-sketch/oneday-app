@@ -71,12 +71,19 @@ struct AppearanceView: View {
     @AppStorage(AppearanceStorageKeys.chatBackgroundPattern)
     private var bgPatternRaw = "none"
 
+    /// 页签组织（2026-12-05 第 2 问，对齐 OpenBot 外观页）：
+    /// 主题（模式/主题图卡/字号/App 图标）／色彩（气泡/
+    /// 强调/字色）／背景（底色/纹理）；顶部预览恒常驻
     private enum AppearanceTab: String, CaseIterable, Identifiable {
+        case theme = "主题"
         case colors = "色彩"
-        case surface = "背景与字体"
+        case backdrop = "背景"
         var id: String { rawValue }
     }
-    @State private var selectedTab: AppearanceTab = .colors
+    @State private var selectedTab: AppearanceTab = .theme
+    /// 当前备用图标名（nil＝默认主图标）：进页与切换
+    /// 后回读系统真值，不自存第二份状态
+    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
 
     private enum ColorTargetKind: String, Identifiable {
         case aiBubble, userBubble, accent, textColor, background
@@ -231,9 +238,12 @@ struct AppearanceView: View {
             Divider()
             List {
                 switch selectedTab {
-                case .colors:
+                case .theme:
                     modeSection
                     themeSection
+                    textSizeSection
+                    appIconSection
+                case .colors:
                     colorPaletteSection(
                         kind: .aiBubble,
                         title: "AI 气泡",
@@ -258,7 +268,6 @@ struct AppearanceView: View {
                         presets: Self.accentPresets,
                         overrideRaw: $accentOverrideRaw
                     )
-                case .surface:
                     colorPaletteSection(
                         kind: .textColor,
                         title: "字体颜色",
@@ -267,7 +276,7 @@ struct AppearanceView: View {
                         presets: Self.textColorPresets,
                         overrideRaw: $textColorOverrideRaw
                     )
-                    textSizeSection
+                case .backdrop:
                     colorPaletteSection(
                         kind: .background,
                         title: "背景颜色",
@@ -681,6 +690,94 @@ struct AppearanceView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label + (selected ? "，已选" : ""))
+    }
+
+    // MARK: - App 图标切换（2026-12-05 第 2 问）
+
+    private struct AppIconOption: Identifiable {
+        /// nil＝主图标（默认）；非 nil 须与 appiconset
+        /// 名、Project.swift 的 ASSETCATALOG_COMPILER_
+        /// ALTERNATE_APPICON_NAMES 清单逐字同名
+        let iconName: String?
+        let displayName: String
+        let thumbAsset: String
+        var id: String { iconName ?? "__default" }
+    }
+
+    private static let appIconOptions: [AppIconOption] = [
+        .init(iconName: nil, displayName: "默认", thumbAsset: "IconThumb-Default"),
+        .init(iconName: "AppIcon-MorningBlue", displayName: "晨蓝", thumbAsset: "IconThumb-MorningBlue"),
+        .init(iconName: "AppIcon-SunriseOrange", displayName: "旭橙", thumbAsset: "IconThumb-SunriseOrange"),
+        .init(iconName: "AppIcon-NightGold", displayName: "夜金", thumbAsset: "IconThumb-NightGold"),
+        .init(iconName: "AppIcon-InkBlack", displayName: "墨黑", thumbAsset: "IconThumb-InkBlack"),
+        .init(iconName: "AppIcon-PaperCream", displayName: "纸米", thumbAsset: "IconThumb-PaperCream"),
+        .init(iconName: "AppIcon-ForestGreen", displayName: "森绿", thumbAsset: "IconThumb-ForestGreen"),
+        .init(iconName: "AppIcon-DuskPurple", displayName: "暮紫", thumbAsset: "IconThumb-DuskPurple"),
+        .init(iconName: "AppIcon-SakuraPink", displayName: "樱粉", thumbAsset: "IconThumb-SakuraPink"),
+    ]
+
+    /// 图标网格一节（OpenBot 外观页 AppIconSection 同位）：
+    /// 缩略图＋中文名＋当前选中描边，点选即真切换
+    private var appIconSection: some View {
+        Section {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
+                spacing: 10
+            ) {
+                ForEach(Self.appIconOptions) { option in
+                    appIconButton(option)
+                }
+            }
+            .padding(.vertical, OneDayMetrics.spacingXS)
+        } header: {
+            SettingsSectionHeader("App 图标")
+        }
+        .listRowBackground(Palette.surface)
+        .onAppear {
+            currentIconName = UIApplication.shared.alternateIconName
+        }
+    }
+
+    private func appIconButton(_ option: AppIconOption) -> some View {
+        let selected = currentIconName == option.iconName
+        return Button {
+            guard UIApplication.shared.supportsAlternateIcons,
+                  !selected
+            else { return }
+            Haptics.selection()
+            UIApplication.shared.setAlternateIconName(option.iconName) { error in
+                guard error == nil else { return }
+                Task { @MainActor in
+                    currentIconName = option.iconName
+                }
+            }
+        } label: {
+            VStack(spacing: 6) {
+                Image(option.thumbAsset)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 52, height: 52)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                selected ? Palette.primary : Palette.hairline,
+                                lineWidth: selected ? 2.2 : 1
+                            )
+                    }
+                Text(option.displayName)
+                    .font(.caption2)
+                    .foregroundStyle(selected ? Palette.primary : Palette.ink)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            option.displayName + (selected ? "，当前图标" : "")
+        )
     }
 
     // MARK: - 背景形状（纹理）

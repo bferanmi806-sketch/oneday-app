@@ -137,7 +137,17 @@ let project = Project(
                 .external(name: "Highlightr"),
                 .external(name: "EventSource"),
                 .external(name: "MCP"),
-            ]
+            ],
+            // 备用 App 图标（2026-12-05 第 2 问）：8 款
+            // appiconset 与主图标同进资产目录编译，名字
+            // 清单在此登记，外观页经 setAlternateIconName
+            // 按同名切换（清单与资产目录、AppearanceView
+            // 选项表三处同源同名，改一处须同步三处）
+            settings: .settings(base: [
+                "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+                "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "AppIcon-MorningBlue AppIcon-SunriseOrange AppIcon-NightGold AppIcon-InkBlack AppIcon-PaperCream AppIcon-ForestGreen AppIcon-DuskPurple AppIcon-SakuraPink",
+                "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS": "YES",
+            ]),
         ),
         .target(
             // OneDay macOS 客户端（原生 SwiftUI，非
