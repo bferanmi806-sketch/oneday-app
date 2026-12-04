@@ -29,108 +29,294 @@ struct AppIconOption: Identifiable {
     }
 }
 
-/// App 图标选择页（外观页图标行的下钻页，OpenBot
-/// /settings/app-icon 同位）：网格陈列全部图标，点选
-/// 即真调 setAlternateIconName 切换，选中态回读系统
-/// 真值。触感对位 OpenBot 图标页：点选（＝它的提交
-/// 动作）发 impact(soft)（app-icon-settings-screen
-/// .tsx:229），失败发 notification error（同文件
-/// :232，本仓 Haptics.error 同型）。
-///
-/// 与 OpenBot 的形态差异（如实记账）：它的图标页是
-/// Skia 3D 旋转木马（拖拽吸附弹簧 400ms/阻尼 0.8、
-/// 按距离旋转 0.28rad/缩放 0.34/模糊 5pt），选的是
-/// 同一 Logo 的颜色变体；OneDay 是 9 个独立整图图标，
-/// 按施工简报用网格页——木马的连续拖拽量纲在此无
-/// 对应物，只对齐点选/失败两处触感与「当前」态呈现。
+/// App 图标选择页（2026-12-05 轮播轮）：全屏轮播，
+/// 形态与参数照参照源码 app-icon-settings-screen
+/// .tsx 原实现——顶部滚动数字计数、图标沿斜率
+/// SLOPE 0.42 的斜行排布、按距变换（旋转 0.28rad/
+/// 缩放 0.34/模糊 5pt/1.5 距外渐隐）、拖拽橡皮筋
+/// 0.35、松手以速度预判落点（velocity×0.15）＋
+/// SNAP 弹簧（400ms／阻尼比 0.8）吸附、跨档发
+/// selection 震、底部按钮点按才真切换（impact
+/// soft；失败 notification error；当前项禁用显
+/// 「当前图标」）。图标本体换咱们 9 个真实图标
+/// （主图标＋8 备用），名字用咱们的。此前「轮播
+/// 不适配咱们」的判断经先生 2026-12-05 口径作废。
 struct AppIconPickerView: View {
-    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let columns = Array(
-        repeating: GridItem(.flexible(), spacing: OneDayMetrics.spacingM),
-        count: 3
-    )
+    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
+    /// 轮播连续进度（源码 progress 同义：整数位＝当前
+    /// 图标，拖拽期为小数）
+    @State private var progress: Double = 0
+    @State private var dragStart: Double?
+    @State private var errorText: String?
+
+    private static let last = Double(AppIconOption.all.count - 1)
+    /// SNAP 弹簧（源码原值：duration 400ms、damping-
+    /// Ratio 0.8 → SwiftUI spring(duration:bounce:)
+    /// 的 bounce 0.2）
+    private var snapAnimation: Animation {
+        reduceMotion
+            ? .easeOut(duration: 0.2)
+            : .spring(duration: 0.4, bounce: 0.2)
+    }
+
+    private var index: Int {
+        min(AppIconOption.all.count - 1, max(0, Int(progress.rounded())))
+    }
+
+    private var selectedOption: AppIconOption {
+        AppIconOption.all[index]
+    }
+
+    private var isCurrentSelected: Bool {
+        selectedOption.iconName == currentIconName
+    }
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: OneDayMetrics.spacingL) {
-                ForEach(AppIconOption.all) { option in
-                    iconCell(option)
+        GeometryReader { geo in
+            let width = geo.size.width
+            let size = min(width * 0.4, 168)
+            let spacing = width * 0.4
+            let canvasHeight = spacing * 0.42 * 2 + size * 0.95
+            VStack(spacing: OneDayMetrics.spacingL) {
+                counter
+                    .padding(.top, OneDayMetrics.spacingS)
+                carousel(width: width, size: size, spacing: spacing)
+                    .frame(height: canvasHeight)
+                VStack(spacing: OneDayMetrics.spacingS) {
+                    Text(selectedOption.displayName)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .id(index)
+                        .transition(.opacity)
+                    Text("在主屏幕上以所选图标呈现 OneDay，点按下方按钮生效。")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
                 }
+                .animation(
+                    .timingCurve(0.23, 1, 0.32, 1, duration: 0.2),
+                    value: index
+                )
+                applyButton
+                    .padding(.horizontal, OneDayMetrics.pageGutter)
+                if let errorText {
+                    Text(errorText)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, OneDayMetrics.pageGutter)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .padding(.top, OneDayMetrics.spacingL)
-
-            Text("点选即更换主屏幕上的 App 图标。")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-                .padding(.top, OneDayMetrics.spacingL)
+            .frame(maxWidth: .infinity)
         }
         .background(Palette.settingsBG)
         .navigationTitle("App 图标")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             currentIconName = UIApplication.shared.alternateIconName
+            let start = AppIconOption.all.firstIndex(
+                where: { $0.iconName == currentIconName }
+            ) ?? 0
+            progress = Double(start)
+        }
+        .onChange(of: index) { _, _ in
+            // 跨档即发 selection 震（源码 useAnimated-
+            // Reaction → step 的 haptics.selection 同位）
+            Haptics.selection()
         }
     }
 
-    private func iconCell(_ option: AppIconOption) -> some View {
-        let selected = currentIconName == option.iconName
-        return Button {
-            guard UIApplication.shared.supportsAlternateIcons,
-                  !selected
-            else { return }
-            Haptics.impact(.soft)
-            UIApplication.shared.setAlternateIconName(option.iconName) { error in
-                if error != nil {
-                    Haptics.error()
-                    return
-                }
-                Task { @MainActor in
-                    // 回读系统真值，不拿点选意图冒充结果
-                    currentIconName = UIApplication.shared.alternateIconName
-                }
-            }
-        } label: {
-            VStack(spacing: OneDayMetrics.spacingS) {
+    // MARK: 计数（滚动数字，DIGIT_SPRING 350ms/0.9）
+
+    private var counter: some View {
+        HStack(spacing: 2) {
+            RollingDigit(digit: (index + 1) / 10)
+            RollingDigit(digit: (index + 1) % 10)
+            Text(" / 09")
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("第 \(index + 1) 个，共 9 个")
+    }
+
+    // MARK: 轮播
+
+    private func carousel(width: CGFloat, size: CGFloat, spacing: CGFloat) -> some View {
+        ZStack {
+            ForEach(Array(AppIconOption.all.enumerated()), id: \.element.id) { offset, option in
+                let distance = Double(offset) - progress
+                let offsetX = distance * spacing
                 Image(option.thumbAsset)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 72, height: 72)
+                    .frame(width: size, height: size)
                     .clipShape(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(
+                            cornerRadius: size * 0.225,
+                            style: .continuous
+                        )
                     )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(
-                                selected ? Palette.primary : Palette.hairline,
-                                lineWidth: selected ? 2.2 : 1
-                            )
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if selected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(Palette.primary)
-                                .background(Palette.surface, in: Circle())
-                                .offset(x: 5, y: -5)
-                        }
-                    }
-                Text(option.displayName)
-                    .font(.subheadline)
-                    .foregroundStyle(selected ? Palette.primary : Palette.ink)
-                if selected {
-                    Text("当前")
-                        .font(.caption2)
-                        .foregroundStyle(Palette.inkSecondary)
+                    .shadow(
+                        color: .black.opacity(0.12),
+                        radius: 12, y: 6
+                    )
+                    .rotationEffect(
+                        .radians(
+                            reduceMotion
+                                ? 0
+                                : min(2, max(-2, distance)) * 0.28
+                        )
+                    )
+                    .scaleEffect(1 - min(abs(distance), 1.6) * 0.34)
+                    .blur(
+                        radius: reduceMotion
+                            ? 0
+                            : min(abs(distance), 2) * 5
+                    )
+                    .opacity(
+                        1 - min(1, max(0, (abs(distance) - 1.5) / 0.6))
+                    )
+                    .offset(x: offsetX, y: -offsetX * 0.42)
+                    .zIndex(10 - abs(distance))
+            }
+        }
+        .frame(width: width)
+        .contentShape(Rectangle())
+        .gesture(dragGesture(spacing: spacing))
+        .simultaneousGesture(tapGesture(width: width, size: size))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("App 图标")
+        .accessibilityValue("\(selectedOption.displayName)，第 \(index + 1) 个，共 9 个")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: moveTo(index + 1)
+            case .decrement: moveTo(index - 1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func dragGesture(spacing: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                if dragStart == nil { dragStart = progress }
+                let raw = (dragStart ?? progress)
+                    - Double(value.translation.width) / spacing
+                progress = rubberBand(raw)
+            }
+            .onEnded { value in
+                dragStart = nil
+                // 落点预判（源码原式：round(progress ＋
+                // velocity/spacing × 0.15)）
+                let velocity = -Double(value.velocity.width) / spacing
+                let target = min(
+                    Self.last,
+                    max(0, (progress + velocity * 0.15).rounded())
+                )
+                withAnimation(snapAnimation) {
+                    progress = target
                 }
             }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+    }
+
+    private func tapGesture(width: CGFloat, size: CGFloat) -> some Gesture {
+        SpatialTapGesture()
+            .onEnded { value in
+                let offset = Double(value.location.x) - Double(width) / 2
+                guard abs(offset) > Double(size) / 2 else { return }
+                moveTo(index + (offset > 0 ? 1 : -1))
+            }
+    }
+
+    private func moveTo(_ target: Int) {
+        let clamped = min(AppIconOption.all.count - 1, max(0, target))
+        withAnimation(snapAnimation) {
+            progress = Double(clamped)
         }
-        .buttonStyle(AppearanceCardPressStyle())
-        .accessibilityLabel(
-            option.displayName + (selected ? "，当前图标" : "")
+    }
+
+    /// 橡皮筋（源码 rubberBand 同式：越界段 ×0.35）
+    private func rubberBand(_ value: Double) -> Double {
+        if value < 0 { return value * 0.35 }
+        if value > Self.last { return Self.last + (value - Self.last) * 0.35 }
+        return value
+    }
+
+    // MARK: 生效按钮
+
+    private var applyButton: some View {
+        Button {
+            applySelected()
+        } label: {
+            Text(isCurrentSelected ? "当前图标" : "使用此图标")
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, OneDayMetrics.spacingSM + 2)
+                .background {
+                    Capsule().fill(
+                        isCurrentSelected ? Palette.surface : Palette.primary
+                    )
+                }
+                .foregroundStyle(
+                    isCurrentSelected ? Palette.inkSecondary : Color.white
+                )
+        }
+        .disabled(isCurrentSelected || !UIApplication.shared.supportsAlternateIcons)
+        .animation(
+            .timingCurve(0.23, 1, 0.32, 1, duration: 0.2),
+            value: isCurrentSelected
         )
+        .accessibilityLabel(
+            isCurrentSelected ? "当前图标" : "使用 \(selectedOption.displayName) 图标"
+        )
+    }
+
+    private func applySelected() {
+        let option = selectedOption
+        guard UIApplication.shared.supportsAlternateIcons,
+              option.iconName != currentIconName
+        else { return }
+        errorText = nil
+        Haptics.impact(.soft)
+        UIApplication.shared.setAlternateIconName(option.iconName) { error in
+            if error != nil {
+                Haptics.error()
+                Task { @MainActor in
+                    errorText = "更换失败，请稍后再试。"
+                }
+                return
+            }
+            Task { @MainActor in
+                // 回读系统真值，不拿点选意图冒充结果
+                currentIconName = UIApplication.shared.alternateIconName
+            }
+        }
+    }
+}
+
+/// 滚动数字（源码 Counter 的 DIGIT_SPRING 原值：
+/// duration 350ms、dampingRatio 0.9 → bounce 0.1；
+/// 位高 DIGIT_HEIGHT 34）
+private struct RollingDigit: View {
+    let digit: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0...9, id: \.self) { value in
+                Text("\(value)")
+                    .font(.system(size: 28, weight: .medium))
+                    .monospacedDigit()
+                    .frame(height: 34)
+            }
+        }
+        .offset(y: -CGFloat(digit) * 34)
+        .frame(height: 34)
+        .clipped()
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: digit)
     }
 }
