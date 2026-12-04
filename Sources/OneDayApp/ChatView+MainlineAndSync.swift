@@ -1372,7 +1372,7 @@ extension ChatView {
         }
     }
 
-    func send() {
+    func send(vaultReceiptService: String? = nil) {
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
         let draft = input
         let files = attachments.map(\.id)
@@ -1382,11 +1382,23 @@ extension ChatView {
         withChatBudget {
             guard draft == input, files == attachments.map(\.id), quote == pendingQuote,
                   feed == pendingFeedQuote, source == pendingSourceQuote else { return }
-            sendAfterBudgetCheck()
+            sendAfterBudgetCheck(vaultReceiptService: vaultReceiptService)
         }
     }
 
-    private func sendAfterBudgetCheck() {
+    /// 凭据回执发送（密码卡提交成功回调专用）：回
+    /// 执文本照常经普通发送通道投递——服务端收到
+    /// 的内容与模型上下文一字不变；仅落盘条目多带
+    /// vaultReceiptService 标记，呈现层据此不渲染
+    /// 为用户气泡（回执的用户可见形态只有密码卡自
+    /// 身的状态卡，见 ChatEntry.vaultReceiptService）
+    func sendVaultReceipt(service: String, envKeys: [String]) {
+        let keysText = envKeys.joined(separator: ", ")
+        input = "已将 \(service) 的安全凭据写入环境变量（\(keysText)），请执行 /reload 或直接读取对应环境变量继续刚才的任务。"
+        send(vaultReceiptService: service)
+    }
+
+    private func sendAfterBudgetCheck(vaultReceiptService: String? = nil) {
         #if DEBUG
         let tapTime = ContinuousClock.now
         #endif
@@ -1563,7 +1575,8 @@ extension ChatView {
         let newEntry = ChatEntry(
             role: "user", content: text, thread: thread,
             imageData: imageDatas.first, imageDatas: imageDatas,
-            quote: quote, sourceQuote: combinedSourceQuote
+            quote: quote, sourceQuote: combinedSourceQuote,
+            vaultReceiptService: vaultReceiptService
         )
         #if DEBUG
         ChatLagProbe.trackSend(id: newEntry.id, start: tapTime)

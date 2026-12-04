@@ -9,13 +9,14 @@ import SwiftData
 /// ——续聊导入时把服务端会话 id 落在 serverSessionID，
 /// 再点同一条服务端会话按 id 找回本线程、不重复导入。
 /// §332（根治版包 3）版本链：本文件两模型（Chat-
-/// Thread/ChatEntry）是**现行版本 ChatSchemaV3** 的
-/// 模型集（台账 154 升版：ChatEntry 加 client-
-/// MessageID 可选字段）。V1/V2 已复制冻结在 Chat-
-/// SchemaV1Models.swift／ChatSchemaV2Models.swift、
-/// 永不再改；下一次结构变更同规程：冻结 V3、新模
-/// 型进 ChatSchemaV4 并在 ChatMigrationPlan 追加迁
-/// 移段（见 ChatSchema.swift）。指纹由 Schema-
+/// Thread/ChatEntry）是**现行版本 ChatSchemaV4** 的
+/// 模型集（凭据回执升版：ChatEntry 加 vault-
+/// ReceiptService 可选字段）。V1/V2/V3 已复制冻结
+/// 在 ChatSchemaV1Models.swift／ChatSchemaV2-
+/// Models.swift／ChatSchemaV3Models.swift、永不再
+/// 改；下一次结构变更同规程：冻结 V4、新模型进
+/// ChatSchemaV5 并在 ChatMigrationPlan 追加迁移段
+/// （见 ChatSchema.swift）。指纹由 Schema-
 /// FoundationAppTests 钉死，原地改动必然在 CI 触
 /// 发红。
 @Model
@@ -299,6 +300,17 @@ final class ChatEntry {
     /// 目与历史存量条目恒 nil（可选＋默认 nil、
     /// SwiftData 轻量迁移，随 ChatSchemaV3 升版）
     var clientMessageID: String? = nil
+    /// 凭据回执标记（ChatSchemaV4 升版）：非 nil 即
+    /// 本条是密码卡提交成功后由 App 合成、经普通发
+    /// 送通道投递的回执消息，值＝凭据请求的服务标
+    /// 识（只作呈现判别与诊断，绝不含凭据明文）。
+    /// 与回响族（echoKey 等）纪律相反：本条 role 恒
+    /// "user"、照常发往服务端、照常进发送上下文
+    /// （模型必须收到「凭据已写入」回执才能续行）——
+    /// 标记只管呈现：渲染计划不为本条成行，用户可
+    /// 见回执只有密码卡自身的状态卡（可选＋默认
+    /// nil、SwiftData 轻量迁移，同 clientMessageID 先例）
+    var vaultReceiptService: String? = nil
     /// 聊天可靠性包（2026-11-13）：发送投递状态——
     /// nil＝已投递/不适用；"pending"＝本条已在本地
     /// 落盘成形、但服务端尚未受理（发送准备阶段的
@@ -313,7 +325,7 @@ final class ChatEntry {
     var createdAt: Date
     var thread: ChatThread?
 
-    init(role: String, content: String, thread: ChatThread? = nil, imageData: Data? = nil, imageDatas: [Data] = [], quote: MessageQuote? = nil, sourceQuote: SourceQuote? = nil, reasoning: String? = nil, reasoningSeconds: Double? = nil, toolCard: ToolCard? = nil, remoteImagePaths: [String] = [], remoteFilePaths: [String] = [], echoKey: String? = nil, approvalKey: String? = nil, traceKey: String? = nil, traceSnapshot: TraceEchoSnapshot? = nil) {
+    init(role: String, content: String, thread: ChatThread? = nil, imageData: Data? = nil, imageDatas: [Data] = [], quote: MessageQuote? = nil, sourceQuote: SourceQuote? = nil, reasoning: String? = nil, reasoningSeconds: Double? = nil, toolCard: ToolCard? = nil, remoteImagePaths: [String] = [], remoteFilePaths: [String] = [], echoKey: String? = nil, approvalKey: String? = nil, traceKey: String? = nil, traceSnapshot: TraceEchoSnapshot? = nil, vaultReceiptService: String? = nil) {
         id = UUID()
         self.role = role
         self.content = content
@@ -362,6 +374,7 @@ final class ChatEntry {
         self.echoKey = echoKey
         self.approvalKey = approvalKey
         self.traceKey = traceKey
+        self.vaultReceiptService = vaultReceiptService
         traceEchoData = traceSnapshot.flatMap {
             try? JSONEncoder().encode($0)
         }
@@ -378,6 +391,14 @@ final class ChatEntry {
     /// 另起平行判断
     var isSystemAnchored: Bool {
         echoKey != nil || approvalKey != nil || traceKey != nil
+    }
+
+    /// 凭据回执谓词：与 isSystemAnchored 分工——回
+    /// 执条目是真 user 轮（服务端记录与发送上下文
+    /// 都照常），只是不上屏成气泡；呈现层（渲染计
+    /// 划）单点引本谓词，不许各处另写判别
+    var isVaultReceipt: Bool {
+        vaultReceiptService != nil
     }
 
     /// 回响呈现快照解码（§229；无或损坏为 nil——

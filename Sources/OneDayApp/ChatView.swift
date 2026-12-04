@@ -5897,8 +5897,13 @@ struct ChatView: View {
         // D3/D2（DESIGN §352）：乐观隐藏集只在本计
         // 划层过滤（存储一字不动）；隐藏集入缓存戳
         // 比对，集变即计划重算、不许吃旧计划
+        // 凭据回执条目同理只在本计划层过滤（存储与
+        // 服务端记录一字不动）：回执是给模型的真
+        // user 轮、照常发送与进上下文，但不上屏成
+        // 气泡——用户可见回执只有密码卡自身的状态卡
         let sorted = thread.sortedEntries.filter {
             !rewindHiddenEntryIDs.contains($0.id)
+                && !$0.isVaultReceipt
         }
         // 回复署名跟随同轮用户的 @ 提及，排序完成后一次记录邻接关系。
         var precedingUsers: [UUID: ChatEntry] = [:]
@@ -7355,9 +7360,7 @@ struct ChatView: View {
                        threadID: threadID, serverRowID: rowID
                    ) {
                     VaultRequestCardView(block: vaultBlock) { service, envKeys in
-                        let keysText = envKeys.joined(separator: ", ")
-                        input = "已将 \(service) 的安全凭据写入环境变量（\(keysText)），请执行 /reload 或直接读取对应环境变量继续刚才的任务。"
-                        send()
+                        sendVaultReceipt(service: service, envKeys: envKeys)
                     }
                     .modifier(messageMenu(for: entry))
                 }
@@ -7367,9 +7370,7 @@ struct ChatView: View {
                 if !fallbackVaultIDs.isEmpty {
                     ForEach(fallbackVaultIDs, id: \.self) { reqID in
                         VaultRequestCardView(requestID: reqID) { service, envKeys in
-                            let keysText = envKeys.joined(separator: ", ")
-                            input = "已将 \(service) 的安全凭据写入环境变量（\(keysText)），请执行 /reload 或直接读取对应环境变量继续刚才的任务。"
-                            send()
+                            sendVaultReceipt(service: service, envKeys: envKeys)
                         }
                         .modifier(messageMenu(for: entry))
                     }
@@ -9531,7 +9532,7 @@ struct ChatView: View {
             onFocusChange: { focused in
                 composerFocused = focused
             },
-            onSend: send,
+            onSend: { send() },
             onStop: requestRunStop,
             onMicTap: { currentDraft in
                 composerFocusHandle.dismiss()
@@ -9708,7 +9709,7 @@ struct ComposerBarLayout: Layout {
         // symbolEffect（0.3.0 口径不变）
         let isStopDisc = trailingState == .stop
         return Button {
-            trailingState.activateDisc(onSend: send, onStop: requestRunStop)
+            trailingState.activateDisc(onSend: { send() }, onStop: requestRunStop)
         } label: {
             Image(systemName: isStopDisc ? "stop.fill" : "arrow.up")
                 .font(.system(size: isStopDisc ? FrameworkIcon.miniGlyphSize : FrameworkIcon.smallGlyphSize, weight: .bold))

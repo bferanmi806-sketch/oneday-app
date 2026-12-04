@@ -5,7 +5,7 @@ import SwiftData
 /// 演进只许走版本链——任何结构变更必须新开下一
 /// 版本并在 ChatMigrationPlan 追加迁移段，不许原
 /// 地改已冻结版本的模型定义。指纹由 SchemaFoun-
-/// dationAppTests 钉死（两版的存储属性全集逐一
+/// dationAppTests 钉死（各版的存储属性全集逐一
 /// 登记，原地改动必然触发红）。
 ///
 /// 版本沿革：
@@ -22,7 +22,13 @@ import SwiftData
 /// - V3（3.0.0）：台账 154 消息级幂等——Chat-
 ///   Entry 加 clientMessageID（发件箱出队幂等
 ///   身份，可选带默认值，V2→V3 走轻量迁移
-///   段）。现行模型本体在 ChatStore.swift。
+///   段）。凭据回执升版时已按规程复制冻结为独
+///   立定义（ChatSchemaV3Models.swift，嵌套于
+///   本枚举），永不再改。
+/// - V4（4.0.0）：凭据回执呈现——ChatEntry 加
+///   vaultReceiptService（密码卡回执条目标记，
+///   可选带默认值，V3→V4 走轻量迁移段）。现
+///   行模型本体在 ChatStore.swift。
 enum ChatSchemaV1: VersionedSchema {
     static var versionIdentifier: Schema.Version {
         Schema.Version(1, 0, 0)
@@ -63,6 +69,21 @@ enum ChatSchemaV3: VersionedSchema {
     static let versionTag = "3.0.0"
 
     static var models: [any PersistentModel.Type] {
+        // 嵌套冻结副本（ChatSchemaV3Models.swift）：
+        // 无限定名在本枚举作用域内先解到嵌套类型
+        [ChatThread.self, ChatEntry.self]
+    }
+}
+
+enum ChatSchemaV4: VersionedSchema {
+    static var versionIdentifier: Schema.Version {
+        Schema.Version(4, 0, 0)
+    }
+
+    /// 备份命名用的版本字面（同 V1 口径）
+    static let versionTag = "4.0.0"
+
+    static var models: [any PersistentModel.Type] {
         // 现行模型本体（ChatStore.swift）：本枚举无
         // 嵌套同名类型，无限定名解到全局现行模型
         [ChatThread.self, ChatEntry.self]
@@ -71,15 +92,15 @@ enum ChatSchemaV3: VersionedSchema {
 
 /// 当前版本别名：容器工厂只许引用本别名指向的版
 /// 本立 Schema；升版时改指新版一处即可
-typealias CurrentChatSchema = ChatSchemaV3
+typealias CurrentChatSchema = ChatSchemaV4
 
 /// 迁移计划（§332）：版本序列与逐级迁移段的唯一
-/// 声明处。V1→V2、V2→V3 都只有带默认值的可选字段
-/// 新增，走轻量迁移段（SwiftData 推断迁移）——不
-/// 许绕过计划直接换 Schema 打开旧库
+/// 声明处。V1→V2、V2→V3、V3→V4 都只有带默认
+/// 值的可选字段新增，走轻量迁移段（SwiftData 推
+/// 断迁移）——不许绕过计划直接换 Schema 打开旧库
 enum ChatMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [ChatSchemaV1.self, ChatSchemaV2.self, ChatSchemaV3.self]
+        [ChatSchemaV1.self, ChatSchemaV2.self, ChatSchemaV3.self, ChatSchemaV4.self]
     }
 
     static var stages: [MigrationStage] {
@@ -91,6 +112,10 @@ enum ChatMigrationPlan: SchemaMigrationPlan {
             .lightweight(
                 fromVersion: ChatSchemaV2.self,
                 toVersion: ChatSchemaV3.self
+            ),
+            .lightweight(
+                fromVersion: ChatSchemaV3.self,
+                toVersion: ChatSchemaV4.self
             ),
         ]
     }
