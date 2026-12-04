@@ -188,11 +188,14 @@ struct UsageDetailView: View {
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    /// 环色口径：常态灰（参照 muted）、≥80% 警告、≥90% 危险
-    /// （参照合同包阈值未随源码，以 80/90 常规档代之）
+    /// 环色口径照 OpenBot 合同包原文 machineMetricTone
+    /// （packages/contracts/src/ipc-machine-resources.ts:36-62）：
+    /// 默认警戒线 level 磁盘/内存各 90；percent < level 常态，
+    /// percent >= max(95, level + 10) 危险（level=90 代入即 ≥100），其余警告
     private func metricTone(_ percent: Double) -> (ring: Color, text: Color) {
-        if percent >= 90 { return (Palette.danger, Palette.danger) }
-        if percent >= 80 { return (Palette.warning, Palette.warningText) }
+        let level = 90.0
+        if percent >= max(95, level + 10) { return (Palette.danger, Palette.danger) }
+        if percent >= level { return (Palette.warning, Palette.warningText) }
         return (Palette.inkSecondary, Palette.ink)
     }
 
