@@ -322,7 +322,7 @@ struct SettingsView: View {
     // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true)
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -1102,14 +1102,19 @@ enum TokenBudgetPolicy {
 struct MonthlyTokenBudgetSection: View {
     @Environment(AppState.self) private var appState
     let server: String?
+    /// 设置页顶卡整卡点按进用量详情（沿用本页
+    /// NavigationLink(value:) 导航）；UsageDetailView
+    /// 本体内嵌本节时关掉，防自跳自
+    let opensUsageDetail: Bool
     @AppStorage private var lastRead: Double
     @AppStorage private var daily: Int
     @AppStorage private var weekly: Int
     private let scope: String
 
-    init(server: String?, scope: String) {
+    init(server: String?, scope: String, opensUsageDetail: Bool = false) {
         self.server = server
         self.scope = scope
+        self.opensUsageDetail = opensUsageDetail
         _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
         _lastRead = AppStorage(wrappedValue: 0, "usage.read." + scope)
@@ -1117,27 +1122,37 @@ struct MonthlyTokenBudgetSection: View {
 
     var body: some View {
         Section {
-            TimelineView(.periodic(from: .now, by: 60)) { timeline in
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
-                        BudgetMeter(period: period, scope: scope, date: timeline.date)
-                    }
+            if opensUsageDetail {
+                NavigationLink(value: SettingsRoute.usage) {
+                    panelContent.foregroundStyle(Palette.ink)
                 }
-                .padding(.vertical, 12)
-                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
-                    guard let server else { return }
-                    let age = Date().timeIntervalSince1970 - lastRead
-                    guard !(0..<FreshnessGate.standardListTTL).contains(age)
-                            || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
-                    let generation = appState.accountGeneration
-                    let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
-                    guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
-                          server == appState.config?.baseString else { return }
-                    if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
-                }
+            } else {
+                panelContent
             }
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+    }
+
+    private var panelContent: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
+                    BudgetMeter(period: period, scope: scope, date: timeline.date)
+                }
+            }
+            .padding(.vertical, 12)
+            .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                guard let server else { return }
+                let age = Date().timeIntervalSince1970 - lastRead
+                guard !(0..<FreshnessGate.standardListTTL).contains(age)
+                        || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
+                let generation = appState.accountGeneration
+                let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
+                guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
+                      server == appState.config?.baseString else { return }
+                if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+            }
+        }
     }
 }
 
