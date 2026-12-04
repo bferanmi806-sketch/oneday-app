@@ -1121,14 +1121,16 @@ private struct AppearanceTextSizeSection: View {
 /// 图标名＋箭头，点进独立选择页（app-icon-row.tsx
 /// 的藏法：一行入口、选择页另开）。行按压发
 /// impact(soft)（settings-content.tsx:218 的
-/// SettingsRow 口径，以手势同发近似导航行按压点）
+/// SettingsRow 口径；触感与呈页同在 Button action（急修口径）
 private struct AppearanceAppIconRowSection: View {
     @State private var currentIconName: String? = UIApplication.shared.alternateIconName
+    @State private var showPicker = false
 
     var body: some View {
         Section {
-            NavigationLink {
-                AppIconPickerView()
+            Button {
+                Haptics.impact(.soft)
+                showPicker = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     Image(AppIconOption.option(forIconName: currentIconName).thumbAsset)
@@ -1143,13 +1145,15 @@ private struct AppearanceAppIconRowSection: View {
                     Text(AppIconOption.option(forIconName: currentIconName).displayName)
                         .font(.body)
                         .foregroundStyle(Palette.inkSecondary)
+                    DisclosureChevron(font: .footnote.weight(.semibold))
                 }
                 .frame(minHeight: OneDayMetrics.minTapTarget)
                 .contentShape(Rectangle())
             }
-            .simultaneousGesture(
-                TapGesture().onEnded { Haptics.impact(.soft) }
-            )
+            .buttonStyle(.settingsRow)
+            .navigationDestination(isPresented: $showPicker) {
+                AppIconPickerView()
+            }
             .onAppear {
                 // 进页回读系统真值（与 OpenBot 行的
                 // loadAppIcon 同口径，不自存第二份状态）

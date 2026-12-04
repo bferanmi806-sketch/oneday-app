@@ -324,7 +324,7 @@ struct SettingsView: View {
     // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true)
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true, onOpenUsage: { path.append(.usage) })
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -875,7 +875,7 @@ struct SettingsView: View {
     }
 
     /// 导航行（唯一行组件，2026-12-04 收敛）：图标＋
-    /// 题＋可选副行＋可选值位，披露箭头由系统提供。
+    /// 题＋可选副行＋可选值位，披露箭头显式补。
     /// 此前 navRow／valueNavRow／statusNavRow 三件各写
     /// 一遍 HStack，行高与字阶分散；现全部走本口——
     /// 副行承载状态，值位承载当前设置，窄屏与大字号
@@ -888,7 +888,10 @@ struct SettingsView: View {
         value: String? = nil,
         route: SettingsRoute
     ) -> some View {
-        NavigationLink(value: route) {
+        Button {
+            Haptics.impact(.soft)
+            path.append(route)
+        } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(icon, color: color)
                 ViewThatFits(in: .horizontal) {
@@ -915,18 +918,18 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(Palette.ink)
+                Spacer(minLength: OneDayMetrics.spacingS)
+                DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
             .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
+        .buttonStyle(.settingsRow)
         .settingsSeparatorToIconEdge()
-        // 设置行点按触感（2026-12-05 触感替换第 1 批，对齐
-        // OpenBot SettingsRow＝impact soft）：NavigationLink
-        // 无 action 钩子，与导航同发的手势承担；按下视觉走
-        // List 系统高亮（原生等价）
-        .simultaneousGesture(
-            TapGesture().onEnded { Haptics.impact(.soft) }
-        )
+        // 触感与导航同在 Button action 内（301 急修：点按手势
+        // 挂 NavigationLink 本体曾吞掉导航——手势识别成功后
+        // Link 在 List 内的点按被取消，只剩触感；Button 行是
+        // 不抢手势的标准形态，与 searchRow 同式）
     }
 
     @ViewBuilder
@@ -1112,10 +1115,13 @@ enum TokenBudgetPolicy {
 struct MonthlyTokenBudgetSection: View {
     @Environment(AppState.self) private var appState
     let server: String?
-    /// 设置页顶卡整卡点按进用量详情（沿用本页
-    /// NavigationLink(value:) 导航）；UsageDetailView
+    /// 设置页顶卡整卡点按进用量详情（宿主以闭包注入
+    /// path 程序化导航）；UsageDetailView
     /// 本体内嵌本节时关掉，防自跳自
     let opensUsageDetail: Bool
+    /// 顶卡导航动作（宿主 SettingsView 注入：append .usage
+    /// 路由）；未注入时回落 NavigationLink（无手势版）
+    let onOpenUsage: (() -> Void)?
     @AppStorage private var lastRead: Double
     @AppStorage private var monthly: Int
     @AppStorage private var daily: Int
@@ -1123,10 +1129,11 @@ struct MonthlyTokenBudgetSection: View {
     @State private var editBudget = false
     private let scope: String
 
-    init(server: String?, scope: String, opensUsageDetail: Bool = false) {
+    init(server: String?, scope: String, opensUsageDetail: Bool = false, onOpenUsage: (() -> Void)? = nil) {
         self.server = server
         self.scope = scope
         self.opensUsageDetail = opensUsageDetail
+        self.onOpenUsage = onOpenUsage
         _monthly = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
         _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
@@ -1138,12 +1145,19 @@ struct MonthlyTokenBudgetSection: View {
             if opensUsageDetail {
             // 设置页顶栏：紧凑面板形态（另一处参照），整卡点按进用量详情
             Section {
-                NavigationLink(value: SettingsRoute.usage) {
-                    panelContent.foregroundStyle(Palette.ink)
+                if let onOpenUsage {
+                    Button {
+                        Haptics.impact(.soft)
+                        onOpenUsage()
+                    } label: {
+                        panelContent.foregroundStyle(Palette.ink)
+                    }
+                    .buttonStyle(.settingsRow)
+                } else {
+                    NavigationLink(value: SettingsRoute.usage) {
+                        panelContent.foregroundStyle(Palette.ink)
+                    }
                 }
-                .simultaneousGesture(
-                    TapGesture().onEnded { Haptics.impact(.soft) }
-                )
             }
             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
             } else {
