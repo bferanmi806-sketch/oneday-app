@@ -5,8 +5,7 @@ import OneDayCore
 /// 视图 @State 里」的状态统一上提到 ChatView 持有——
 /// 行高改 .absolute 回喂后，合成器必须看得见每一份
 /// 影响高度的状态，否则合成高与呈现高必然分叉。本
-/// 账本只收两类：①展开覆盖（ReasoningBlock／工具
-/// 卡／工具组的展开态——相位默认仍由各视图按既有
+/// 账本只收两类：①展开覆盖（工具卡／工具组的展开态——相位默认仍由各视图按既有
 /// 口径现算，账本只存用户点按覆盖值）；②审批详情
 /// 四态（展开/加载中/详情本体/错误文案——详情数据
 /// 本就来自 AgentHubStore 的 loadDetail，落账后合成
@@ -22,7 +21,7 @@ import OneDayCore
 @Observable
 final class ChatRowStateLedger {
     /// 展开覆盖：键→用户点按定下的展开值；无键＝跟
-    /// 视图相位默认（ReasoningBlock）或收起（工具卡）
+    /// 视图相位默认或收起（工具卡）
     private(set) var expansionOverrides: [String: Bool] = [:]
     /// 审批详情四态：记录 id→状态
     private(set) var approvalDetails: [String: ApprovalDetailState] = [:]

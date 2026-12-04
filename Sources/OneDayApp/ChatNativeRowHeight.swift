@@ -33,9 +33,9 @@ import UIKit
 /// 适配器与摘要函数碰——核心在后台算出与主线
 /// 程同步算逐值同高，由对拍测试钉住
 struct ChatNativeRowHeightComposer {
-    /// 回合头（2026-12-04，与 ReasoningBlock 头同高）：
+    /// 回合头（2026-12-04）：
     /// 头行视觉是 captionText 一行，但命中域按
-    /// minTapTarget 外扩，与思考块头行一致；行高取
+    /// minTapTarget 外扩；行高取
     /// 两者较大值。前身「泡下状态行」
     /// （outboxStatusRowHeight）随行退役
     var outboxActivityRowHeight: CGFloat {

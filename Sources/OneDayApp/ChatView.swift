@@ -6210,11 +6210,11 @@ struct ChatView: View {
     }
 
     /// 回合头状态（2026-12-04，对齐大厂回合容器）：
-    /// 与 ReasoningBlock 同一个头，只是状态不同——
+    /// 与思考摘要头同一个头，只是状态不同——
     /// 发送中 → 思考中（计时）→ 已思考。没有第二套
     /// 状态系统，也没有额外一行装饰；思考文本未到
     /// 时由本状态占住头部，文本到达后交回
-    /// ReasoningBlock（同一位置、同一视觉）
+    /// 思考摘要行（同一位置、同一视觉）
     enum AgentActivity: Equatable {
         case sending
         case thinking
@@ -6289,10 +6289,10 @@ struct ChatView: View {
             : Self.outboxWaitingStatusText(for: entry.sendState)
     }
 
-    /// 回合头（与 ReasoningBlock 同一视觉语言：
+    /// 回合头（与思考摘要头同一视觉语言：
     /// brain 图标＋captionText＋次级色）。思考中这一
     /// 态走同一计时函数 ReasoningPresentation.header，
-    /// 秒数与 ReasoningBlock 同源，换装不跳变
+    /// 秒数同源，换装不跳变
     @ViewBuilder
     func bubble(_ entry: ChatEntry) -> some View {
         if entry.traceKey != nil {
