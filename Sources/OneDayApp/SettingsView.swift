@@ -1124,16 +1124,26 @@ struct MonthlyTokenBudgetSection: View {
     }
 
     var body: some View {
-        Section {
+        Group {
             if opensUsageDetail {
+            // 设置页顶栏：紧凑面板形态（另一处参照），整卡点按进用量详情
+            Section {
                 NavigationLink(value: SettingsRoute.usage) {
                     panelContent.foregroundStyle(Palette.ink)
                 }
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
             } else {
-                panelContent
+            // 用量详情页：照参照 PlanLimitsSummary 的限额段形态
+            Section {
+                planLimitContent
+                budgetEntryRow
+            } header: {
+                SettingsSectionHeader("限额")
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
             }
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
     }
 
     private var panelContent: some View {
@@ -1142,28 +1152,206 @@ struct MonthlyTokenBudgetSection: View {
                 ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
                     BudgetMeter(period: period, scope: scope, date: timeline.date)
                 }
-                if !opensUsageDetail {
-                    // budget edit entry lives only on the usage detail page
-                    // (user ruling 2026-12-05 03:51): settings top panel keeps
-                    // no buttons and taps through; chat alert gets no button.
-                    Button(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算") {
-                        editBudget = true
-                    }.buttonStyle(.borderless).foregroundStyle(Palette.primary)
-                    .frame(minHeight: 44)
-                    .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
-                }
             }
             .padding(.vertical, 12)
             .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
-                guard let server else { return }
-                let age = Date().timeIntervalSince1970 - lastRead
-                guard !(0..<FreshnessGate.standardListTTL).contains(age)
-                        || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
-                let generation = appState.accountGeneration
-                let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
-                guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
-                      server == appState.config?.baseString else { return }
-                if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+                await fetchAndRecord(date: timeline.date)
+            }
+        }
+    }
+
+    /// 用量详情页的限额段（参照 plan-limits-summary：名行左缩进环宽＋间距，
+    /// 环＋窗口行；窗口行＝「周期 · 剩余 N%」＋右侧重置时间）
+    private var planLimitContent: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            PlanLimitWindows(scope: scope, date: timeline.date)
+                .padding(.vertical, 8)
+                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                    await fetchAndRecord(date: timeline.date)
+                }
+        }
+    }
+
+    /// 预算编辑入口（先生 2026-12-05 03:51 口径：入口必须在、只落用量详情页）：
+    /// 照参照 SettingsRow 形态——行式、先 soft 触感再动作、按下 opacity 0.6
+    private var budgetEntryRow: some View {
+        Button {
+            Haptics.impact(.soft)
+            editBudget = true
+        } label: {
+            HStack {
+                Text(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算")
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.inkSecondary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SettingsRowPressStyle())
+        .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
+    }
+
+    /// 拉近 32 天用量并把各周期已用量落盘（设置面板与详情限额段共用同一口径）
+    private func fetchAndRecord(date: Date) async {
+        guard let server else { return }
+        let age = Date().timeIntervalSince1970 - lastRead
+        guard !(0..<FreshnessGate.standardListTTL).contains(age)
+                || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(date) else { return }
+        let generation = appState.accountGeneration
+        let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
+        guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
+              server == appState.config?.baseString else { return }
+        if !TokenBudgetPolicy.record(fetched, scope: scope, now: date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+    }
+}
+
+/// 参照 SettingsRow 的按压形态：按下 opacity 0.6、无缩放
+private struct SettingsRowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// 限额段窗口块：34pt 同心环（照 plan-limit-ring 的几何比：描边 2.25/34、
+/// 环间距 4.5/34，外圈起依次为月/周/日）＋各窗口行。环弧＝已用比，
+/// 环色与行色同走窗口色调（充裕 success／剩余 <20% warning／超出 danger）。
+private struct PlanLimitWindows: View {
+    @AppStorage private var monthLimit: Int
+    @AppStorage private var weekLimit: Int
+    @AppStorage private var dayLimit: Int
+    @AppStorage private var monthUsed: Double
+    @AppStorage private var weekUsed: Double
+    @AppStorage private var dayUsed: Double
+
+    init(scope: String, date: Date) {
+        _monthLimit = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
+        _weekLimit = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
+        _dayLimit = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
+        _monthUsed = AppStorage(wrappedValue: -1, TokenPeriod.month.usedKey(scope, date))
+        _weekUsed = AppStorage(wrappedValue: -1, TokenPeriod.week.usedKey(scope, date))
+        _dayUsed = AppStorage(wrappedValue: -1, TokenPeriod.day.usedKey(scope, date))
+    }
+
+    private struct Window {
+        let period: TokenPeriod
+        let limit: Int
+        let used: Double
+    }
+
+    /// 月窗口恒在；周/日窗口设了限额才进列（与设置面板同一过滤口径）
+    private var windows: [Window] {
+        [
+            Window(period: .month, limit: monthLimit, used: monthUsed),
+            Window(period: .week, limit: weekLimit, used: weekUsed),
+            Window(period: .day, limit: dayLimit, used: dayUsed),
+        ].filter { $0.period == .month || $0.limit > 0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("本月 Token 用量")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .padding(.leading, 46) // 环 34＋间距 12，照参照名行缩进口径
+            HStack(alignment: .center, spacing: 12) {
+                PlanLimitRings(windows: windows.map { (ratio: usedRatio($0), color: tone($0).ring) })
+                    .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(windows, id: \.period) { window in
+                        windowLine(window)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func usedRatio(_ window: Window) -> Double {
+        guard window.limit > 0, window.used >= 0 else { return 0 }
+        return window.used / Double(window.limit)
+    }
+
+    /// 剩余占比（未设预算/待统计为 nil）
+    private func remainingPercent(_ window: Window) -> Double? {
+        guard window.limit > 0, window.used >= 0 else { return nil }
+        return (Double(window.limit) - window.used) / Double(window.limit) * 100
+    }
+
+    private func tone(_ window: Window) -> (ring: Color, text: Color) {
+        guard let remaining = remainingPercent(window) else {
+            return (Palette.inkSecondary, Palette.ink)
+        }
+        if remaining <= 0 { return (Palette.danger, Palette.danger) }
+        if remaining < 20 { return (Palette.warning, Palette.warningText) }
+        return (Palette.success, Palette.ink)
+    }
+
+    private func windowLine(_ window: Window) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(lineText(window))
+                .font(.subheadline)
+                .foregroundStyle(tone(window).text)
+                .monospacedDigit()
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if window.limit > 0 {
+                Text("重置 " + Self.resetFormatter.string(from: resetDate(window.period)))
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func lineText(_ window: Window) -> String {
+        let title = window.period.title
+        if window.limit == 0 { return "\(title) · 未设预算" }
+        if window.used < 0 { return "\(title) · 待统计" }
+        let remaining = remainingPercent(window) ?? 0
+        let percent = { (value: Double) in
+            value.formatted(.number.precision(.fractionLength(0...1)).locale(AppLocale.uiLocale))
+        }
+        if remaining < 0 { return "\(title) · 已超出 \(percent(-remaining))%" }
+        return "\(title) · 剩余 \(percent(remaining))%"
+    }
+
+    /// 重置时间格式照参照 PLAN_LIMIT_RESET_FORMAT：月/日＋时:分
+    private static let resetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = AppLocale.uiLocale
+        formatter.setLocalizedDateFormatFromTemplate("MMMdHHmm")
+        return formatter
+    }()
+
+    /// 周期重置点＝下个周期起点（与 TokenPeriod.start 同一历法口径）
+    private func resetDate(_ period: TokenPeriod) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        let unit: Calendar.Component = period == .day ? .day : period == .week ? .weekOfYear : .month
+        return calendar.dateInterval(of: unit, for: Date())!.end
+    }
+}
+
+/// 同心环组：外圈起逐环内缩（描边 2.25、环间距 4.5，照 plan-limit-ring 比例）
+private struct PlanLimitRings: View {
+    let windows: [(ratio: Double, color: Color)]
+
+    var body: some View {
+        ZStack {
+            ForEach(windows.indices, id: \.self) { index in
+                let inset = CGFloat(index) * 4.5
+                Circle()
+                    .stroke(Palette.ink.opacity(0.15), lineWidth: 2.25)
+                    .padding(inset)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(max(windows[index].ratio, 0), 1)))
+                    .stroke(windows[index].color, style: StrokeStyle(lineWidth: 2.25, lineCap: .round))
+                    .padding(inset)
+                    .rotationEffect(.degrees(-90))
             }
         }
     }

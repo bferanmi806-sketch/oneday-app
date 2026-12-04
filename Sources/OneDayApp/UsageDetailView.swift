@@ -14,8 +14,9 @@ final class UsageSnapshots {
     var periods: [Int: Period] = [:]
 }
 
-/// 用量详情（照参照 App 用量页构成重排：服务器状态置顶 → 预算限额 →
-/// 周期切换 → 总量双卡 → 每日图 → 活动 → Token 明细 → 按模型分布 → 口径脚注；
+/// 用量详情（照参照 App 用量页 server-usage-screen 构成：内容区 LargeTitle
+/// （caption＝服务器名＋大标题「用量」）→ 机器 → 限额 → 周期切换 → 报告
+/// （日期行 → 总量双卡 → 每日折线 → 活动 → Token 明细 → 按模型分布 → 口径脚注）；
 /// 数据仍走 Hermes 现行 analytics / status 接口，拿不到的字段如实缺席）
 struct UsageDetailView: View {
     @Environment(AppState.self) private var appState
@@ -51,8 +52,35 @@ struct UsageDetailView: View {
     @State private var serverStatus: ServerStatus?
     @State private var serverStatusFailed = false
 
+    /// caption＝服务器名（参照 LargeTitle 的 caption；客户端没有服务器别名，
+    /// 以当前连接的 host 为名）
+    private var serverCaption: String? {
+        guard let base = appState.config?.baseString,
+              let host = URLComponents(string: base)?.host, !host.isEmpty else { return nil }
+        return host
+    }
+
     var body: some View {
         List {
+            // LargeTitle（参照 large-title：caption＋大标题置内容区顶部，
+            // 导航栏只留小标题「用量」）
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let serverCaption {
+                        Text(serverCaption)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Text("用量")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(Palette.ink)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+
             serverStatusSection
             MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
 
@@ -119,8 +147,8 @@ struct UsageDetailView: View {
             }
         }
         .settingsListLayout()
-        .navigationTitle("用量统计")
-        .modifier(SettingsDetailTitle())
+        .navigationTitle("用量")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(force: true); await loadServerStatus() }
         .task(id: "\(days)-\(queryDays)") { await load() }
         .task(id: appState.config?.baseString ?? "") { await loadServerStatus() }
@@ -138,31 +166,31 @@ struct UsageDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             } else if let status = serverStatus {
-                VStack(alignment: .leading, spacing: 12) {
-                    let memoryPercent = status.memory?.resolvedUsedPercent
-                    let diskPercent = status.disk?.resolvedUsedPercent
-                    if memoryPercent != nil || diskPercent != nil {
-                        HStack(spacing: 8) {
-                            if let memoryPercent, let memory = status.memory {
-                                metricItem(
-                                    percent: memoryPercent, label: "内存", icon: "memorychip",
-                                    detail: sizeDetail(memory)
-                                )
-                            }
-                            if let diskPercent, let disk = status.disk {
-                                metricItem(
-                                    percent: diskPercent, label: "磁盘", icon: "internaldrive",
-                                    detail: sizeDetail(disk)
-                                )
-                            }
+                // 参照 MachineUsageSummary：段内只有一行——每项 flex-1 居中，
+                // 36pt 环＋右侧百分比/名称；无读数的项不出、不留空位
+                let memoryPercent = status.memory?.resolvedUsedPercent
+                let diskPercent = status.disk?.resolvedUsedPercent
+                if memoryPercent != nil || diskPercent != nil {
+                    HStack(spacing: 8) {
+                        if let memoryPercent, let memory = status.memory {
+                            metricItem(
+                                percent: memoryPercent, label: "内存", icon: "memorychip",
+                                detail: sizeDetail(memory)
+                            )
+                        }
+                        if let diskPercent, let disk = status.disk {
+                            metricItem(
+                                percent: diskPercent, label: "磁盘", icon: "internaldrive",
+                                detail: sizeDetail(disk)
+                            )
                         }
                     }
-                    statusRow("版本", value: status.version ?? "—")
-                    statusRow("网关", value: ServerLabels.gatewayStateWord(for: status))
-                    statusRow("连接", value: connectionWord(status))
-                    statusRow("整体状态", value: overallWord(status))
+                    .padding(.vertical, 12)
+                } else {
+                    Text("服务器没返回内存 / 磁盘读数。")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
-                .padding(.vertical, 4)
             } else if serverStatusFailed {
                 HStack {
                     Text("服务器状态没读出来")
@@ -182,7 +210,7 @@ struct UsageDetailView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         } header: {
-            SettingsSectionHeader("服务器状态")
+            SettingsSectionHeader("机器")
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -244,39 +272,6 @@ struct UsageDetailView: View {
         return "已用 \(format(used)) / 共 \(format(totalMB))"
     }
 
-    private func statusRow(_ title: String, value: String) -> some View {
-        LabeledContent {
-            Text(value)
-                .font(.rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
-        } label: {
-            Text(title)
-                .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
-        }
-    }
-
-    private func connectionWord(_ status: ServerStatus) -> String {
-        switch status.platforms["api_server"]?.state?.lowercased() {
-        case "connected": return "已连接"
-        case "disconnected": return "未连接"
-        case "error", "failed": return "异常"
-        case let other?: return other
-        case nil: return "—"
-        }
-    }
-
-    private func overallWord(_ status: ServerStatus) -> String {
-        switch status.overall?.lowercased() {
-        case "ok", "ready": return "正常"
-        case "degraded", "warning": return "降级"
-        case "error", "failed": return "异常"
-        case let other?: return other
-        case nil: return "—"
-        }
-    }
-
     private func loadServerStatus() async {
         guard let config = appState.config else { return }
         do {
@@ -287,28 +282,39 @@ struct UsageDetailView: View {
         }
     }
 
-    // MARK: - 总量双卡（参照：区间说明行＋Token/费用两张大卡）
+    // MARK: - 总量双卡（参照 AgentUsageReport：日期行＋Token/费用两张大卡）
 
+    /// 日期行照参照：居中、带年份＋时区（如「2026年11月6日 – 2026年12月5日 · Asia/Shanghai」）
     private var rangeCaption: String {
         let end = days == 0 ? endDate : Date()
         let start = days == 0 ? startDate
             : Calendar.current.date(byAdding: .day, value: -(days - 1), to: end) ?? end
-        return AdminFormat.day(start) + " – " + AdminFormat.day(end)
+        let day = { (date: Date) in
+            date.formatted(.dateTime.year().month().day().locale(AppLocale.uiLocale))
+        }
+        return day(start) + " – " + day(end) + " · " + TimeZone.current.identifier
+    }
+
+    /// 费用格式照参照 money()：US$ 前缀、固定 4 位小数、不分组（US$3.0731 / US$0.0000）
+    private func money(_ value: Double) -> String {
+        "US$" + value.formatted(
+            .number.precision(.fractionLength(4)).grouping(.never).locale(Locale(identifier: "en_US"))
+        )
     }
 
     private func totalsSection(_ usage: UsageAnalytics) -> some View {
         let totals = usage.totals
         let tokensText = totals.totalInput == nil && totals.totalOutput == nil
             ? "—" : AdminFormat.count(totals.tokens)
-        let costText = totals.totalEstimatedCost.map(AdminFormat.cost) ?? "—"
+        let costText = totals.totalEstimatedCost.map(money) ?? "—"
         return Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text(rangeCaption)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                 HStack(spacing: 12) {
-                    totalCard(label: "总 Token", value: tokensText)
+                    totalCard(label: "不含缓存读取的 Token", value: tokensText)
                     totalCard(label: "估算费用", value: costText)
                 }
             }
@@ -320,10 +326,10 @@ struct UsageDetailView: View {
     private func totalCard(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.footnote)
+                .font(.caption)
                 .foregroundStyle(Palette.inkSecondary)
             Text(value)
-                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
+                .font(.system(size: 24, weight: .semibold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
@@ -334,7 +340,7 @@ struct UsageDetailView: View {
         .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.22), value: value)
     }
 
-    // MARK: - 每日（参照：指标分段＋柱图＋选中日汇总行）
+    // MARK: - 每日（参照：指标分段＋折线图＋选中日汇总行）
 
     private func amount(_ day: UsageAnalytics.Day) -> Double? {
         if metric == .cost { return day.estimatedCost }
@@ -343,21 +349,43 @@ struct UsageDetailView: View {
 
     private func formatted(_ value: Double?) -> String {
         guard let value else { return "—" }
-        return metric == .cost ? AdminFormat.cost(value) : AdminFormat.count(value)
+        return metric == .cost ? money(value) : AdminFormat.count(value)
     }
 
-    /// 纵轴刻度照参照：Token 紧凑计数、费用美元
+    /// 纵轴刻度照参照 axisValue：Token 紧凑计数（最多 1 位小数）、
+    /// 费用美元最多 2 位有效数字
+    private static let axisCostFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "USD"
+        formatter.usesSignificantDigits = true
+        formatter.minimumSignificantDigits = 1
+        formatter.maximumSignificantDigits = 2
+        return formatter
+    }()
+
     private func axisFormatted(_ value: Double) -> String {
-        if metric == .cost { return AdminFormat.cost(value) }
+        if metric == .cost { return Self.axisCostFormatter.string(from: value as NSNumber) ?? "—" }
         return value.formatted(
             .number.notation(.compactName).precision(.significantDigits(1...2)).locale(AppLocale.uiLocale)
         )
     }
 
+    /// 纵轴刻度照参照 usage-chart 的 scale()：粗步长取 1/2/2.5/5/10 档，
+    /// 顶格 = 步长 × 3，共 4 档（0 / step / 2step / 3step）
+    private func yAxisTicks(for series: [UsageAnalytics.Day]) -> [Double] {
+        let maxValue = series.compactMap(amount).max() ?? 0
+        guard maxValue > 0 else { return [0] }
+        let rough = maxValue / 3
+        let magnitude = pow(10, floor(log10(rough)))
+        let step = [1.0, 2.0, 2.5, 5.0, 10.0].first { $0 * magnitude >= rough }.map { $0 * magnitude } ?? 10 * magnitude
+        return [0, step, step * 2, step * 3]
+    }
+
     private func daySummary(_ day: UsageAnalytics.Day) -> String {
         let tokens = day.inputTokens == nil && day.outputTokens == nil
             ? "—" : AdminFormat.count(day.tokens)
-        let cost = day.estimatedCost.map(AdminFormat.cost) ?? "—"
+        let cost = day.estimatedCost.map(money) ?? "—"
         let sessions = day.sessions.map(AdminFormat.count) ?? "—"
         return "\(AdminFormat.usageDay(day.day))：Token \(tokens) · 估算费用 \(cost) · 会话 \(sessions)"
     }
@@ -381,18 +409,34 @@ struct UsageDetailView: View {
                 .accessibilityLabel("统计指标")
 
                 if series.isEmpty {
-                    Text("当前周期暂无每日记录")
+                    Text(metric == .cost ? "当前周期暂无每日费用记录" : "当前周期暂无每日记录")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 160)
                 } else {
+                    // 折线照参照 usage-chart：单调平滑曲线＋面积填充、
+                    // 右轴 4 档紧凑刻度、选中日竖线＋圆点
+                    let ticks = yAxisTicks(for: series)
                     Chart(series) { day in
-                        BarMark(x: .value("日期", day.day), y: .value(metric.rawValue, amount(day) ?? 0))
-                            .foregroundStyle(selected == nil || selected?.day == day.day ? Palette.primary : Palette.primary.opacity(0.3))
-                            .cornerRadius(3)
+                        let value = amount(day) ?? 0
+                        AreaMark(x: .value("日期", day.day), y: .value(metric.rawValue, value))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(Palette.primary.opacity(0.10))
+                        LineMark(x: .value("日期", day.day), y: .value(metric.rawValue, value))
+                            .interpolationMethod(.monotone)
+                            .foregroundStyle(Palette.primary)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
                             .accessibilityLabel(AdminFormat.usageDay(day.day))
                             .accessibilityValue(formatted(amount(day)))
+                        if selectedDay == day.day {
+                            RuleMark(x: .value("日期", day.day))
+                                .foregroundStyle(Palette.inkSecondary.opacity(0.35))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            PointMark(x: .value("日期", day.day), y: .value(metric.rawValue, value))
+                                .foregroundStyle(Palette.primary)
+                                .symbolSize(36)
+                        }
                     }
+                    .chartYScale(domain: 0...(ticks.last ?? 1))
                     .chartXAxis {
                         AxisMarks(values: labels) { tick in
                             AxisValueLabel {
@@ -401,7 +445,7 @@ struct UsageDetailView: View {
                         }
                     }
                     .chartYAxis {
-                        AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { tick in
+                        AxisMarks(position: .trailing, values: ticks) { tick in
                             AxisGridLine().foregroundStyle(Palette.hairline)
                             AxisValueLabel {
                                 if let value = tick.as(Double.self) { Text(axisFormatted(value)) }
@@ -410,11 +454,12 @@ struct UsageDetailView: View {
                     }
                     .chartXSelection(value: $selectedDay)
                     .frame(height: 160)
-
-                    Text(selected.map(daySummary) ?? "点按某一天查看当日明细")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
                 }
+
+                // 汇总行照参照：选中日出合计，未选给提示行，无数据提示换周期
+                Text(selected.map(daySummary) ?? (series.isEmpty ? "换个周期试试。" : "选择某一天即可查看其合计。"))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
             }
             .padding(.vertical, 12)
         } header: {
@@ -497,7 +542,7 @@ struct UsageDetailView: View {
         var parts: [String] = []
         if let provider = model.provider, !provider.isEmpty { parts.append(provider) }
         parts.append("\(AdminFormat.count(model.tokens)) Token")
-        if let cost = model.estimatedCost { parts.append(AdminFormat.cost(cost)) }
+        if let cost = model.estimatedCost { parts.append(money(cost)) }
         return parts.joined(separator: " · ")
     }
 
