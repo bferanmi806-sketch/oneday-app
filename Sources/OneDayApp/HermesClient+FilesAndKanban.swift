@@ -10,21 +10,18 @@ extension HermesClient {
     func listApprovals(
         config: ServerConfig, apiKey: String
     ) async throws -> ApprovalsListResponse {
-        // 原生 Hermes 的工具审批在对话内走 POST /v1/runs/{run_id}/approval，
-        // 跨会话待批聚合端点上游尚未合入，此处返回干净空表避免 404 报错。
-        ApprovalsListResponse(
-            object: "list",
-            approvals: [],
-            pendingCount: 0,
-            ledgerDegraded: false
-        )
+        try await getJSON(config: config, path: "/v1/approvals", endpoint: "审批记录", bearer: apiKey)
     }
 
     func resolveApproval(
         config: ServerConfig, apiKey: String,
         requestID: String, choice: String, reason: String?
     ) async throws {
-        // 对话内审批直接走 respondRunApproval（POST /v1/runs/{run_id}/approval）
+        var body: [String: JSONValue] = ["choice": .string(choice)]
+        if let reason { body["reason"] = .string(reason) }
+        let id = requestID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? requestID
+        try await sendJSON(config: config, path: "/v1/approvals/\(id)", method: "POST",
+                           endpoint: "提交审批", body: body, bearer: apiKey)
     }
 
     func routeProbe(
@@ -119,12 +116,20 @@ extension HermesClient {
     }
 
     func fileData(config: ServerConfig, path: String) async throws -> Data {
-        let request = URLRequest(
+        try await fileData(config: config, path: path, revalidate: false)
+    }
+
+    func fileData(config: ServerConfig, path: String, revalidate: Bool) async throws -> Data {
+        var request = URLRequest(
             url: url(
                 config: config, path: "/api/files/download",
                 query: [URLQueryItem(name: "path", value: path)]
             )
         )
+        if revalidate {
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
         let (data, http) = try await dataRequest(request)
         guard http.statusCode == 200 else {
             throw HermesError.unexpectedStatus(endpoint: L10n.string("文件下载"), status: http.statusCode)
@@ -617,12 +622,30 @@ extension HermesClient {
         )
     }
 
+    func kanbanCreatePersonalTask(config: ServerConfig, board: String, title: String, body: String,
+                                  idempotencyKey: String) async throws -> KanbanTask {
+        try await kanbanSendDecoding(
+            config: config, path: "\(kanbanBase)/tasks", method: "POST",
+            endpoint: L10n.string("创建个人待办"), query: kanbanQuery(board: board),
+            body: ["title": .string(title), "body": .string(body), "triage": .bool(true), "idempotency_key": .string(idempotencyKey)]
+        )
+    }
+
     func kanbanDispatch(
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         try await kanbanSendDecoding(
             config: config, path: "\(kanbanBase)/dispatch", method: "POST",
             endpoint: L10n.string("任务派发"), query: kanbanQuery(board: board)
+        )
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        try await kanbanSend(
+            config: config, path: "\(kanbanBase)/tasks/\(id)", method: "PATCH",
+            endpoint: L10n.string("完成任务"), query: kanbanQuery(board: board),
+            body: ["status": .string("done"), "result": .string(result), "summary": .string(summary)]
         )
     }
 

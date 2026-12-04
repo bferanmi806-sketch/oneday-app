@@ -94,6 +94,15 @@ final class KanbanModelsTests: XCTestCase {
         XCTAssertNotNil(snapshot.tasks[0].createdAt)
     }
 
+    func testRepeatedTasksAcrossColumnsKeepFirstRow() throws {
+        let json = """
+        {"columns":[{"tasks":[{"id":"a","title":"First"},{}]},{"tasks":[{"id":"a","title":"Again"},{"id":"b"}]}]}
+        """
+        let snapshot = try decoder.decode(KanbanBoardSnapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(snapshot.tasks.map(\.id), ["a", "b"])
+        XCTAssertEqual(snapshot.tasks.first?.title, "First")
+    }
+
     func testBoardDictColumnsShape() throws {
         let snapshot = try decoder.decode(
             KanbanBoardSnapshot.self, from: Data(boardDictJSON.utf8)

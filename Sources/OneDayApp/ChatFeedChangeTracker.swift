@@ -100,6 +100,7 @@ struct ChatFeedEntryBasis {
     let sources: [MessageSource]
     let highlighted: Bool
     let styleKey: String
+    var joins = ChatBubbleJoins()
     let feedHeight: CGFloat
     let heightIsProvisional: Bool
 }
@@ -129,6 +130,7 @@ final class ChatNativeRowValueCache {
         var sources: [MessageSource]
         var highlighted: Bool
         var styleKey: String
+        let joins: ChatBubbleJoins
         var feedHeight: CGFloat
         var heightIsProvisional: Bool
 
@@ -141,6 +143,7 @@ final class ChatNativeRowValueCache {
             showsUnreadDivider = basis.showsUnreadDivider
             sources = basis.sources
             highlighted = basis.highlighted
+            joins = basis.joins
             styleKey = basis.styleKey
             feedHeight = basis.feedHeight
             heightIsProvisional = basis.heightIsProvisional
@@ -157,6 +160,7 @@ final class ChatNativeRowValueCache {
                     == basis.showsUnreadDivider
                 && sources == basis.sources
                 && highlighted == basis.highlighted
+                && joins == basis.joins
                 && styleKey == basis.styleKey
         }
 

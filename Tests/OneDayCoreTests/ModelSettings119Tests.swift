@@ -376,19 +376,19 @@ final class ModelListGovernanceTests: XCTestCase {
 
     func testUnderThresholdShowsAll() {
         let p = ModelListGovernance.presentation(
-            models: models(40), query: "", expanded: false
+            models: models(6), query: "", expanded: false
         )
-        XCTAssertEqual(p.shown.count, 40)
+        XCTAssertEqual(p.shown.count, 6)
         XCTAssertEqual(p.hiddenCount, 0)
         XCTAssertFalse(p.isFiltering)
     }
 
-    func testOverThresholdFoldsAtForty() {
+    func testLargeCatalogFoldsToSixRows() {
         let p = ModelListGovernance.presentation(
             models: models(132), query: "", expanded: false
         )
-        XCTAssertEqual(p.shown.count, 40)
-        XCTAssertEqual(p.hiddenCount, 92)
+        XCTAssertEqual(p.shown.count, 6)
+        XCTAssertEqual(p.hiddenCount, 126)
         XCTAssertEqual(p.matchCount, 132)
     }
 

@@ -167,6 +167,39 @@ final class ModelManagementStore {
 
     // MARK: - 默认模型（旧行为平移：候选校验＋写回）
 
+    private(set) var pendingDefault: DefaultPickSelection?
+    private var queuedDefault: DefaultPickSelection?
+
+    /// 先更新勾选，同一时间只写一个默认值；快速连点时继续提交最后的选择。
+    @discardableResult
+    func selectDefault(_ selection: DefaultPickSelection, appState: AppState) -> Task<Void, Never>? {
+        let alreadySaving = pendingDefault != nil
+        pendingDefault = selection
+        queuedDefault = selection
+        guard !alreadySaving else { return nil }
+        let account = appState.accountGeneration
+        return Task {
+            defer {
+                queuedDefault = nil
+                pendingDefault = nil
+            }
+            while let next = queuedDefault, account == appState.accountGeneration {
+                queuedDefault = nil
+                switch next {
+                case .gateway(let model):
+                    switch defaultAssignment?.owner {
+                    case .named, .other:
+                        await setDefaultViaGateway(model: model, appState: appState)
+                    case .gateway, .unknown, nil:
+                        await setDefaultModel(model, appState: appState)
+                    }
+                case .provider(let entry, let model):
+                    await setDefaultModel(provider: entry, model: model, appState: appState)
+                }
+            }
+        }
+    }
+
     func setDefaultModel(_ model: String, appState: AppState) async {
         guard ModelCatalog.isWritable(
             model, candidates: appState.availableModels
@@ -176,8 +209,8 @@ final class ModelManagementStore {
         }
         do {
             try await writeBack(appState: appState) { $0["model"] = .string(model) }
+            defaultAssignment = MainModelAssignment(owner: .gateway, model: model)
             appState.noteDefaultModel(model)
-            notice = L10n.format("默认模型已切换为 %@。", model)
         } catch {
             notice = (error as? HermesError)?.userMessage ?? L10n.string("切换失败，请稍后再试。")
         }
@@ -272,10 +305,13 @@ final class ModelManagementStore {
                 ?? L10n.string("切换失败，请稍后再试。")
             return
         }
+        defaultAssignment = MainModelAssignment(
+            owner: MainModelAssignment.isGatewayIdentity(entry.name) ? .gateway : .named(entry.name),
+            model: model
+        )
         appState.noteDefaultModel(model)
         appState.invalidateModelCatalog()
         await load(appState: appState, forceCatalog: true)
-        notice = L10n.format("默认模型已切换为 %@。", model)
     }
 
     /// 默认在具名服务商时，从主卡把默认切回网关：
@@ -474,7 +510,10 @@ final class ModelManagementStore {
         appState: AppState,
         _ mutate: (inout [String: JSONValue]) -> Void
     ) async throws {
-        var updated = rawConfig
+        var updated = try await appState.performAdmin { client, config in
+            try await client.rawConfig(config: config)
+        }
+        let previousProviders = updated["providers"]
         mutate(&updated)
         try await appState.performAdmin { client, config in
             try await client.updateConfig(config: config, newConfig: updated)
@@ -482,7 +521,11 @@ final class ModelManagementStore {
         rawConfig = updated
         // §368：config 写成功即失效目录（服务商增删/
         // 辅助分配都经此底座，目录分组随注册表变）
-        appState.invalidateModelCatalog()
+        if previousProviders != updated["providers"] {
+            await appState.refreshModelCatalogForced()
+        } else {
+            appState.invalidateModelCatalog()
+        }
     }
 }
 

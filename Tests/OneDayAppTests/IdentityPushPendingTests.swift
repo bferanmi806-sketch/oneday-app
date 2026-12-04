@@ -23,14 +23,14 @@ final class IdentityPushPendingTests: XCTestCase {
         "identity.namePushPending", "identity.avatarPushPending",
     ]
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         clearIdentityDefaults()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         clearIdentityDefaults()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func clearIdentityDefaults() {
@@ -213,28 +213,12 @@ final class IdentityPushPendingTests: XCTestCase {
         let code = try codeLines(source(
             "Sources/OneDayApp/AppState+Identity.swift"
         ))
-        let preset = segment(
-            code, from: "func selectAvatarPreset(id: String)"
-        )
-        XCTAssertTrue(
-            preset.contains("markAvatarPushPending()"),
-            "换预置头像写穿失败未置待推标记"
-        )
-        XCTAssertTrue(
-            preset.contains("ChatDiagTrace.record"),
-            "换预置头像写穿失败未留诊断留痕"
-        )
-        let custom = segment(
-            code, from: "func setCustomAvatar(imageData: Data)"
-        )
-        XCTAssertTrue(
-            custom.contains("markAvatarPushPending()"),
-            "换图片头像写穿失败未置待推标记"
-        )
-        XCTAssertTrue(
-            custom.contains("ChatDiagTrace.record"),
-            "换图片头像写穿失败未留诊断留痕"
-        )
+        XCTAssertTrue(segment(code, from: "func selectAvatarPreset").contains("try commitAvatar("))
+        XCTAssertTrue(segment(code, from: "func setCustomAvatar").contains("try commitAvatar("))
+        XCTAssertTrue(segment(code, from: "private func commitAvatar").contains("markAvatarPushPending()"))
+        let sync = try codeLines(source("Sources/OneDayApp/AgentAvatarSync.swift"))
+        XCTAssertTrue(sync.contains("identity-avatar-push-failed"))
+
     }
 
     /// 刷新消费方把守：待推在身时名字走 adopt 先推

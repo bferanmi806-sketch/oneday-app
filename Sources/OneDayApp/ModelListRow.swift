@@ -24,14 +24,15 @@ struct ModelListRow: View {
     var onSelect: (() -> Void)? = nil
 
     var body: some View {
-        if let onSelect {
-            Button { onSelect() } label: { content }
+        if let onSelect, !isCurrent {
+            Button {
+                Haptics.selection()
+                onSelect()
+            } label: { content }
                 .buttonStyle(.odPressable)
-                .accessibilityAddTraits(
-                    isCurrent ? .isSelected : []
-                )
+
         } else {
-            content
+            content.accessibilityAddTraits(isCurrent ? .isSelected : [])
         }
     }
 

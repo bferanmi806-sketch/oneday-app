@@ -30,7 +30,14 @@ struct ReactionSettingsView: View {
                 .tint(Palette.primary)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
-                if aiSelfRowVisible {
+            } header: {
+                SettingsSectionHeader(L10n.string("消息反应"))
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            if aiSelfRowVisible {
+                Section {
                     Toggle(isOn: $aiSelfReactionsEnabled) {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             SettingsRowIcon(symbol: "sparkles")
@@ -41,23 +48,18 @@ struct ReactionSettingsView: View {
                     }
                     .tint(Palette.primary)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-            } header: {
-                SettingsSectionHeader(L10n.string("消息反应"))
+                } header: { SettingsSectionHeader("智能体") }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .task {
             await appState.refreshSelfReactionsAvailability()
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("互动")
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: floatingBarEnabled)
-        .sensoryFeedback(.selection, trigger: aiSelfReactionsEnabled)
+        .modifier(SettingsDetailTitle())
+        .odSensoryFeedback(.selection, trigger: floatingBarEnabled)
+        .odSensoryFeedback(.selection, trigger: aiSelfReactionsEnabled)
     }
 }

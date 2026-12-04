@@ -185,3 +185,23 @@ final class ChatCardProtocolTests: XCTestCase {
         XCTFail("expected card payload, got \(result)", file: file, line: line)
     }
 }
+
+extension ChatCardProtocolTests {
+    func testWorkspaceHTMLCardReferenceIsShortAndPathValidated() throws {
+        let marker = """
+        [[card:html_ref|{"id":"demo-card","path":"/opt/data/workspace/cards/demo.html"}]]
+        """
+        let cards = ChatCardCodec.validCards(from: marker)
+        guard case .htmlReference(let reference)? = cards.first else {
+            return XCTFail("Workspace HTML card reference should be rendered")
+        }
+        XCTAssertEqual(reference.path, "/opt/data/workspace/cards/demo.html")
+        XCTAssertEqual(ChatCardCodec.strippingCardMarkers(from: marker), "")
+        XCTAssertEqual(ChatCardHeightEstimate.height(for: .htmlReference(reference)), 220)
+
+        XCTAssertTrue(ChatCardCodec.validCards(from:
+            #"[[card:html_ref|{"path":"/tmp/private.html"}]]"#).isEmpty)
+        XCTAssertTrue(ChatCardCodec.validCards(from:
+            #"[[card:html_ref|{"path":"/opt/data/workspace/cards/../config.yaml"}]]"#).isEmpty)
+    }
+}

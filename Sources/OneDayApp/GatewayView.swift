@@ -208,7 +208,11 @@ struct GatewayView: View {
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-                systemSection
+                NavigationLink {
+                    List { systemSection }.settingsListLayout().navigationTitle("系统资源")
+                } label: {
+                    Label("系统资源", systemImage: "cpu").foregroundStyle(Palette.ink)
+                }
             } else if let errorMessage {
                 Section {
                     InlineError(errorMessage)
@@ -224,12 +228,9 @@ struct GatewayView: View {
                 .listRowBackground(Palette.surface)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("网关")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .refreshable { await load() }
         .task { await load() }
         // 287 件六：余下三态（重启/停止/清认证）走统

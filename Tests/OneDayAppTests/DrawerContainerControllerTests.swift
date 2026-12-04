@@ -50,7 +50,7 @@ final class DrawerContainerControllerTests: XCTestCase {
         // 占比 2026-11-21 样板对齐包改 0.79（现行版
         // 截图实测 317pt/402pt，见 DrawerCardGeometry
         // .travelWidthFraction 注）
-        XCTAssertEqual(controller.travel, 393 * 0.79, accuracy: 0.5)
+        XCTAssertEqual(controller.travel, 341, accuracy: 0.5)
     }
 
     /// 抽屉宿主视图＝容器 view 的第一个子视图（底层
@@ -66,14 +66,14 @@ final class DrawerContainerControllerTests: XCTestCase {
     /// 首次布局后即成立）、开态归 0、关回 −travel；
     /// 动画路径 model 值同口径（动画闭包以目标值调
     /// applyOffset、双层同拍落位）
-    func testDrawerLayerLockstepsWithForeground() {
-        XCTAssertEqual(drawerTx, -controller.travel, accuracy: 0.5)
+    func testDrawerParallaxReturnsToRest() {
+        XCTAssertEqual(drawerTx, -24, accuracy: 0.5)
         XCTAssertEqual(foregroundTx, 0, accuracy: 0.5)
         controller.setDrawer(true, animated: false)
         XCTAssertEqual(drawerTx, 0, accuracy: 0.5)
         XCTAssertEqual(foregroundTx, controller.travel, accuracy: 0.5)
         controller.setDrawer(false, animated: false)
-        XCTAssertEqual(drawerTx, -controller.travel, accuracy: 0.5)
+        XCTAssertEqual(drawerTx, -24, accuracy: 0.5)
         controller.setDrawer(true, animated: true)
         XCTAssertEqual(
             drawerTx, 0, accuracy: 0.5,
@@ -413,18 +413,18 @@ extension DrawerContainerControllerTests {
         // 派生呈现几何与旧帧口径逐值等价（浅色横移
         // 0、纵向 scaleY＝848/852）
         XCTAssertEqual(clip.frame.origin.x, 0, accuracy: 0.5)
-        XCTAssertEqual(clip.frame.origin.y, 2, accuracy: 0.5)
+        XCTAssertEqual(clip.frame.origin.y, 0, accuracy: 0.5)
         XCTAssertEqual(clip.frame.width, 393, accuracy: 0.5)
-        XCTAssertEqual(clip.frame.height, 852 - 4, accuracy: 0.5)
-        XCTAssertEqual(clip.transform.d, 848.0 / 852.0, accuracy: 0.0001)
+        XCTAssertEqual(clip.frame.height, 852, accuracy: 0.5)
+        XCTAssertEqual(clip.transform.d, 1, accuracy: 0.0001)
         XCTAssertEqual(clip.transform.tx, 0, accuracy: 0.001)
         XCTAssertEqual(content.frame, foreground.bounds)
         XCTAssertEqual(content.transform, .identity)
-        XCTAssertEqual(clip.layer.cornerRadius, 54.5, accuracy: 0.5)
+        XCTAssertEqual(clip.layer.cornerRadius, max(34, controller.view.safeAreaInsets.top, controller.view.safeAreaInsets.bottom), accuracy: 0.5)
         // 投影层锁步：同几何同 transform 同半径
         XCTAssertEqual(shadow.frame, clip.frame)
         XCTAssertEqual(shadow.transform, clip.transform)
-        XCTAssertEqual(shadow.layer.cornerRadius, 54.5, accuracy: 0.5)
+        XCTAssertEqual(shadow.layer.cornerRadius, max(34, controller.view.safeAreaInsets.top, controller.view.safeAreaInsets.bottom), accuracy: 0.5)
         XCTAssertNil(foreground.layer.shadowPath)
         XCTAssertNil(clip.layer.shadowPath)
         // §351 显式阴影路径：开态非 nil、包围盒＝
@@ -434,11 +434,11 @@ extension DrawerContainerControllerTests {
             XCTAssertEqual(box.width, 393, accuracy: 0.5)
             XCTAssertEqual(box.height, 852, accuracy: 0.5)
         }
-        XCTAssertEqual(shadow.layer.shadowRadius, 18, accuracy: 0.5)
-        XCTAssertEqual(shadow.layer.shadowOffset.width, -4, accuracy: 0.5)
+        XCTAssertEqual(shadow.layer.shadowRadius, 32, accuracy: 0.5)
+        XCTAssertEqual(shadow.layer.shadowOffset.width, -12, accuracy: 0.5)
         XCTAssertEqual(shadow.layer.shadowOffset.height, 0, accuracy: 0.5)
         XCTAssertEqual(
-            shadow.layer.shadowOpacity, 0.22, accuracy: 0.01,
+            shadow.layer.shadowOpacity, 0.28, accuracy: 0.01,
             "浅色开态柔影峰值（§202 定值、D4 浅色保留口径）")
         XCTAssertEqual(
             clip.layer.shadowOpacity, 0, accuracy: 0.01,
@@ -446,8 +446,8 @@ extension DrawerContainerControllerTests {
 
         window.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
         controller.view.layoutIfNeeded()
-        XCTAssertEqual(clip.frame.origin.y, 2, accuracy: 0.5)
-        XCTAssertEqual(clip.frame.height, 393 - 4, accuracy: 0.5)
+        XCTAssertEqual(clip.frame.origin.y, 0, accuracy: 0.5)
+        XCTAssertEqual(clip.frame.height, 393, accuracy: 0.5)
         XCTAssertEqual(clip.bounds.height, 393, accuracy: 0.5)
 
         controller.setDrawer(false, animated: false)
@@ -489,34 +489,21 @@ extension DrawerContainerControllerTests {
         controller.setDrawer(true, animated: false)
         controller.view.layoutIfNeeded()
         XCTAssertEqual(
-            shadow.layer.shadowOpacity, 0, accuracy: 0.01,
-            "深色开态阴影应归零")
-        // §351 深色接缝中间层：卡面（裁切层）横移
-        // 16 露出前景底色、内容宿主反向抵消；前景
-        // 底色深档解析＝#191919（25/255）
+            shadow.layer.shadowOpacity, 0.28, accuracy: 0.01,
+            "深色开态保留侧边阴影")
         let foreground = controller.view.subviews[1]
         let clip = foreground.subviews[1]
-        let content = clip.subviews[0]
-        XCTAssertEqual(clip.transform.tx, 16, accuracy: 0.5)
-        XCTAssertEqual(shadow.transform.tx, 16, accuracy: 0.5)
-        XCTAssertEqual(content.transform.tx, -16, accuracy: 0.5)
-        let backdrop = foreground.backgroundColor?.resolvedColor(
-            with: UITraitCollection(userInterfaceStyle: .dark))
-        XCTAssertNotNil(backdrop)
-        if let backdrop {
-            var r: CGFloat = 0, g: CGFloat = 0
-            var b: CGFloat = 0, a: CGFloat = 0
-            backdrop.getRed(&r, green: &g, blue: &b, alpha: &a)
-            XCTAssertEqual(r, 25.0 / 255.0, accuracy: 0.01)
-            XCTAssertEqual(g, 25.0 / 255.0, accuracy: 0.01)
-            XCTAssertEqual(b, 25.0 / 255.0, accuracy: 0.01)
-        }
+        XCTAssertEqual(clip.transform.tx, 0, accuracy: 0.001)
+        XCTAssertEqual(shadow.transform, clip.transform)
+        XCTAssertEqual(clip.subviews[0].transform, .identity)
+        XCTAssertEqual(foreground.backgroundColor, .clear)
+        XCTAssertEqual(clip.subviews.last?.alpha ?? 0, 0.5, accuracy: 0.001)
         parent.setOverrideTraitCollection(
             UITraitCollection(userInterfaceStyle: .light),
             forChild: controller)
         controller.view.layoutIfNeeded()
         XCTAssertEqual(
-            shadow.layer.shadowOpacity, 0.22, accuracy: 0.01,
+            shadow.layer.shadowOpacity, 0.28, accuracy: 0.01,
             "切回浅色后阴影应按当前 offset 重派生恢复")
         XCTAssertEqual(
             clip.transform.tx, 0, accuracy: 0.5,
@@ -572,7 +559,11 @@ extension DrawerContainerControllerTests {
         let nav = UINavigationController(
             rootViewController: UIViewController())
         nav.pushViewController(UIViewController(), animated: false)
+        let host = controller.children.first { $0.view === contentHostView }
+        XCTAssertNotNil(host)
+        host?.addChild(nav)
         contentHostView?.addSubview(nav.view)
+        nav.didMove(toParent: host)
         XCTAssertFalse(
             controller.gestureRecognizerShouldBegin(edgePanRecognizer))
         // 非左缘识别器不归场景门管（恒放行）

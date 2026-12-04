@@ -50,30 +50,19 @@ struct EnvVarDetailView: View {
                     ) {
                         Task { await reveal() }
                     }
-                    Button(role: .destructive) {
-                        showDeleteConfirm = true
-                    } label: {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            Image(systemName: "trash.circle")
-                                .font(.body)
-                                .foregroundStyle(Palette.danger)
-                                .frame(width: OneDayMetrics.iconSlot, alignment: .leading)
-                                .accessibilityHidden(true)
-                            Text("删除")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.danger)
-                            Spacer()
-                        }
-                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.odPressable)
+
                 }
             } header: {
                 SettingsSectionHeader("操作")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            if entry.isSet {
+                Section {
+                    Button("删除", role: .destructive) { showDeleteConfirm = true }
+                }
+            }
 
             if let notice {
                 Section {
@@ -84,10 +73,7 @@ struct EnvVarDetailView: View {
                 .listRowBackground(Palette.surface)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle(entry.key)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showEditor) {

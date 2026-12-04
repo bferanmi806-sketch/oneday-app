@@ -375,6 +375,7 @@ private struct AddOpsHookSheet: View {
                     TextField("事件名（如 session_start / pre_tool_call）", text: $event)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("事件名")
                     if !validEvents.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 6) {
@@ -393,9 +394,11 @@ private struct AddOpsHookSheet: View {
                         .font(.callout.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("Shell 命令")
                     TextField("工具匹配器 Matcher（可选）", text: $matcher)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("工具匹配器 Matcher")
                     Toggle("同时写入服务端同意白名单（立即生效）", isOn: $approve)
                 }
 
@@ -405,6 +408,7 @@ private struct AddOpsHookSheet: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("新增运维钩子")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -21,11 +21,11 @@ enum ChatSpecialistReplyLayout: Equatable {
 
 /// 纯函数解析器：从助手 Markdown 正文及上文 `@分身` 上下文识别分身署名与多专家分项观点
 enum ChatSpecialistReplyParser {
-    private static let synthesisHeadings: Set<String> = [
+    nonisolated private static let synthesisHeadings: Set<String> = [
         "综合结论", "最终结论", "总结", "汇总", "汇总结论", "综合建议", "执行建议", "结论"
     ]
 
-    static func parse(
+    nonisolated static func parse(
         markdown: String,
         inferredSingleProfile: ProfileItem? = nil
     ) -> ChatSpecialistReplyLayout {
@@ -37,10 +37,23 @@ enum ChatSpecialistReplyParser {
         var sections: [(heading: String, isMentionHeading: Bool, isSynthesis: Bool, lines: [String])] = []
         var preambleLines: [String] = []
 
+        var fence: (marker: Character, count: Int)?
         for line in lines {
-            if let heading = extractHeading(from: line) {
+            let stripped = line.drop(while: { $0 == " " || $0 == "\t" })
+            let marker = stripped.first
+            let count = stripped.prefix { $0 == marker }.count
+            let wasFenced = fence != nil
+            if let marker, (marker == "`" || marker == "~"), count >= 3 {
+                if let open = fence {
+                    if open.marker == marker && count >= open.count && stripped.dropFirst(count).allSatisfy(\.isWhitespace) { fence = nil }
+                } else {
+                    fence = (marker, count)
+                }
+            }
+            if !wasFenced, fence == nil, let heading = extractHeading(from: line),
+               heading.hasPrefix("@") || synthesisHeadings.contains(heading) {
                 let clean = heading.trimmingCharacters(in: .whitespacesAndNewlines)
-                let isSynth = synthesisHeadings.contains(where: { clean.contains($0) })
+                let isSynth = synthesisHeadings.contains(clean)
                 let isMention = clean.hasPrefix("@")
                 let normalizedTitle = isMention ? String(clean.dropFirst()).trimmingCharacters(in: .whitespaces) : clean
                 sections.append((
@@ -73,11 +86,11 @@ enum ChatSpecialistReplyParser {
             let preamble = preambleLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             let synthesisText: String
             if !synthesisBlocks.isEmpty {
-                synthesisText = synthesisBlocks.joined(separator: "\n\n")
+                synthesisText = ([preamble] + synthesisBlocks).filter { !$0.isEmpty }.joined(separator: "\n\n")
             } else if !preamble.isEmpty {
                 synthesisText = preamble
             } else {
-                synthesisText = "以上 \(specialistItems.count) 位专家分身已完成并行分析，点开上方卡片可查看各位分身的详细论证。"
+                synthesisText = ""
             }
             return .multiSpecialist(specialists: specialistItems, synthesis: synthesisText)
         }
@@ -107,7 +120,7 @@ enum ChatSpecialistReplyParser {
         return .plain
     }
 
-    private static func extractHeading(from line: String) -> String? {
+    nonisolated private static func extractHeading(from line: String) -> String? {
         let s = line.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("### ") {
             return String(s.dropFirst(4))
@@ -179,7 +192,7 @@ struct ChatSpecialistEyebrowView: View {
 struct ChatSpecialistPerspectivesDeckView: View {
     let specialists: [ChatSpecialistSection]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isExpanded = false
+    @Binding var isExpanded: Bool
 
     private var summaryNames: String {
         specialists.map(\.name).joined(separator: " · ")
@@ -272,8 +285,7 @@ struct ChatSpecialistPerspectivesDeckView: View {
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
             }
-            Text(specialist.body)
-                .font(.footnote)
+            MarkdownText(specialist.body.isEmpty ? "本段没有正文" : specialist.body)
                 .foregroundStyle(Palette.bodyInk)
                 .fixedSize(horizontal: false, vertical: true)
         }

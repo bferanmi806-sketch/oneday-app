@@ -155,17 +155,20 @@ struct ProfileDetailEditSheet: View {
                     TextField("Provider（如 custom / anthropic / openai）", text: $editedProvider)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .settingsFieldLabel("Provider")
                     TextField("Model ID（如 claude-sonnet-4-6）", text: $editedModel)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .settingsFieldLabel("Model ID")
 
                     if !availableModels.isEmpty {
                         Picker("从服务器可用模型快选", selection: $editedModel) {
-                            Text("保持当前输入").tag(editedModel)
+                            if !availableModels.contains(editedModel) { Text("保持当前输入").tag(editedModel) }
                             ForEach(availableModels, id: \.self) { modelID in
                                 Text(modelID).tag(modelID)
                             }
                         }
+                        .pickerStyle(.navigationLink)
                     }
                 } header: {
                     Text("分身专属模型")
@@ -181,11 +184,14 @@ struct ProfileDetailEditSheet: View {
                     }
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
+            .settingsFormLayout()
             .navigationTitle("编辑分身")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isSaving ? "保存中…" : "保存") {
@@ -198,7 +204,7 @@ struct ProfileDetailEditSheet: View {
                 if let options = try? await appState.performAdmin({ client, config in
                     try await client.modelOptions(config: config)
                 }) {
-                    availableModels = Array(options.prefix(40))
+                    availableModels = options
                 }
             }
         }
@@ -226,6 +232,7 @@ struct ProfileDetailEditSheet: View {
     }
 
     private func saveAll() async {
+        guard !isSaving else { return }
         isSaving = true
         inlineError = nil
         defer { isSaving = false }

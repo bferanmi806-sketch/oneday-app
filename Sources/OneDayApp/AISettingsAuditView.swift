@@ -75,7 +75,7 @@ struct AISettingsAuditView: View {
                 tint: Palette.tintGreenInk,
                 title: "审计",
                 subtitle: "每次改动都留底，可回滚。",
-                statusText: events.isEmpty ? "暂无变更" : "AI 变更 \(agentMutationCount) 次",
+                statusText: isLoading || errorMessage != nil ? nil : events.isEmpty ? "暂无变更" : "AI 变更 \(agentMutationCount) 次",
                 statusTone: agentMutationCount > 0 ? .warning : .healthy
             )
 
@@ -130,18 +130,15 @@ struct AISettingsAuditView: View {
                     }
                 }
             } header: {
-                SettingsSectionHeader("变更时间线（最新在前）")
+                SettingsSectionHeader("变更记录")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: filter)
         .navigationTitle("审计")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .refreshable { await loadEvents() }
         .task { await loadEvents() }
     }

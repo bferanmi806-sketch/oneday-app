@@ -31,8 +31,8 @@ struct ServerSessionDetailView: View {
     var body: some View {
         List {
             if let session {
-                metaSection(session)
                 recordsSection
+                metaSection(session)
                 if !readOnly {
                     dangerSection
                 }
@@ -61,8 +61,9 @@ struct ServerSessionDetailView: View {
         // 标题走统一管线（0.18.0：服务端标题＞本地派
         // 生＞未命名，与抽屉/管理页同源），原始标题只
         // 留元信息组
+        .settingsListLayout()
         .navigationTitle(detailTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task { await load() }
         // 287 件六归一：与抽屉/管理行同一口径；本机
         // 记录不受影响的区分保留为正文第二句

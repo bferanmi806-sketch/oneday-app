@@ -10,6 +10,7 @@ struct ChatLiveRunDockView: View {
     let liveToolCards: [ToolCard]
     let canSteer: Bool
     let pendingApproval: RunApprovalPrompt?
+    var approvalSubmitting = false
     let pendingClarify: RunClarifyPrompt?
     /// 客户端工具现调的只读状态卡数据（2026-12-02
     /// 试点）：执行自动完成、卡只负责「让用户看见
@@ -170,6 +171,7 @@ struct ChatLiveRunDockView: View {
             // 运行中实时审批卡片（POST /v1/runs/{id}/approval）
             if let approval = pendingApproval {
                 liveApprovalCard(approval)
+                    .disabled(approvalSubmitting)
                     .transition(
                         reduceMotion
                             ? .opacity
@@ -326,68 +328,50 @@ struct ChatLiveRunDockView: View {
 
     @ViewBuilder
     private func liveApprovalCard(_ approval: RunApprovalPrompt) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            Divider().overlay(Palette.warning.opacity(0.35))
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "shield.lefthalf.filled.badge.checkmark")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.warning)
-                Text(approval.description)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.tintOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+            Label("需要批准", systemImage: "shield")
+                .font(.headline)
+            Text(approval.description)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
             if !approval.command.isEmpty {
-                Text(approval.command)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(3)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-
-            HStack(spacing: OneDayMetrics.spacingS) {
-                if approval.choices.contains("once") {
-                    Button("仅本次允许") {
-                        onRespondApproval(approval, "once")
+                DisclosureGroup("查看详情") {
+                    ScrollView {
+                        Text(verbatim: approval.command)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(Palette.primary, in: Capsule())
-                    .buttonStyle(.odPressable)
+                    .frame(maxHeight: 150)
                 }
-                if approval.choices.contains("session") {
-                    Button("本会话允许") {
-                        onRespondApproval(approval, "session")
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.tintSkyInk)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(Palette.tintSky, in: Capsule())
-                    .buttonStyle(.odPressable)
-                }
-                Spacer(minLength: 0)
-                Button("拒绝") {
-                    onRespondApproval(approval, "deny")
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.danger)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(Palette.danger.opacity(0.12), in: Capsule())
-                .buttonStyle(.odPressable)
+                .font(.subheadline)
             }
+            Divider()
+            ForEach(approval.choices.filter { $0 == "once" || $0 == "session" }, id: \.self) { choice in
+                approvalAction(choice == "once" ? "允许一次" : "本会话允许", primary: true) {
+                    onRespondApproval(approval, choice)
+                }
+            }
+            if approval.choices.contains("always") {
+                approvalAction("总是允许", primary: true) { onRespondApproval(approval, "always") }
+            }
+            if approval.choices.contains("deny") {
+                approvalAction("拒绝", primary: false) { onRespondApproval(approval, "deny") }
+            }
+            if approvalSubmitting { ProgressView() }
         }
+        .padding(OneDayMetrics.spacingM)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner))
+    }
+
+    private func approvalAction(_ title: LocalizedStringKey, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.body.weight(.semibold))
+                .foregroundStyle(primary ? .white : Palette.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(primary ? Palette.primary : Palette.bubbleFill, in: Capsule())
+        }
+        .buttonStyle(.odPressable)
     }
 
     /// 客户端工具状态卡：图标随类目（定位/日历/提

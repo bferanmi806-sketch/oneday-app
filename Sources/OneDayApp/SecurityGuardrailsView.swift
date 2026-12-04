@@ -167,6 +167,13 @@ struct SecurityGuardrailsView: View {
                     .padding(.vertical, 4)
                 }
 
+            } header: {
+                SettingsSectionHeader("网站访问策略")
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+            Section {
                 Toggle(isOn: $osvScanEnabled) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: "shippingbox.and.arrow.backward.fill", color: Palette.tintOrangeInk)
@@ -183,45 +190,29 @@ struct SecurityGuardrailsView: View {
                 .tint(Palette.primary)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } header: {
-                SettingsSectionHeader("网络边界与供应链防护")
+                SettingsSectionHeader("依赖安全")
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            Section {
-                Button {
-                    Task { await saveGuardrails() }
-                } label: {
-                    HStack {
-                        Spacer()
-                        if isSaving {
-                            ProgressView().controlSize(.small)
-                        }
-                        Text(isSaving ? "正在同步安全策略…" : "保存安全护栏配置")
-                            .font(.rowTitleL.weight(.medium))
-                            .foregroundStyle(Palette.primary)
-                        Spacer()
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-                .disabled(isSaving || isLoading)
-            } footer: {
-                if let statusMessage {
+            if let statusMessage {
+                Section {
                     Text(statusMessage)
                         .font(.footnote)
                         .foregroundStyle(isError ? Palette.danger : Palette.successText)
                 }
             }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: websitePolicy)
         .navigationTitle("护栏")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isSaving ? "正在保存…" : "保存") { Task { await saveGuardrails() } }
+                    .disabled(isSaving || isLoading)
+            }
+        }
         .task { await loadGuardrails() }
     }
 

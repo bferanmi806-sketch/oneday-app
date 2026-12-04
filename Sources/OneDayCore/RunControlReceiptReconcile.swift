@@ -196,7 +196,8 @@ public enum RunControlReceiptReconcile {
             // 同 ID 再核代次：代次已换说明挂着的是
             // 后一代的同名请求，本卡这张已了结
             if let mine = promptGeneration,
-               let live = status.approvalExecutionGeneration,
+               let live = status.pendingControls.first(where: { $0.kind == "approval" && $0.promptID == requestID })?.executionGeneration
+                ?? (status.approvalRequestID == requestID ? status.approvalExecutionGeneration : nil),
                mine != live {
                 return false
             }

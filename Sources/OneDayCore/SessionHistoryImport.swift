@@ -11,6 +11,52 @@ import Foundation
 /// 时的上下文重放（原文查看走「会话信息」页的工具调用
 /// 摘要行＋DisclosureGroup，不在此处落盘）。
 public enum SessionHistoryImport {
+    // Hermes 0.23.5 session_rules/turns.py。固定控制帧按全文识别，普通引用保留。
+    private static let recoveryMessages: Set<String> = [
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+        "[System: The previous response was cut off by a network error mid-stream. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+        "[System: Your previous response contained only internal reasoning and never produced a visible answer or tool call. Do not keep thinking. Produce your final answer as plain text now (or make the tool call you were planning).]",
+        "[System: Continue now. Execute the required tool calls and only send your final answer after completing the task.]",
+        "[System: Your previous message ended the turn with a fragment that is not a usable answer. If the task is unfinished, continue it and then give the complete answer. If that fragment WAS your complete answer, send it again exactly as before.]",
+        "Your previous turn indicated a tool call but none was included. Do not narrate a plan or restate intent — issue the actual tool call now to continue the task.",
+        "You just executed tool calls but returned an empty response. Please process the tool results above and continue with the task.",
+    ]
+
+    public static func isRecoveryEnvelope(role: String, content: String) -> Bool {
+        guard role == "user", let first = content.first(where: { !$0.isWhitespace }),
+              first == "[" || first == "Y" else { return false }
+        let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if recoveryMessages.contains(text) { return true }
+        if text.hasPrefix("[System:"), text.hasSuffix("]") {
+            return text.hasPrefix("[System: Your previous tool call ")
+                || text.hasPrefix("[System: The active model for this chat has changed to ")
+                || text.hasPrefix("[System: This conversation is now being answered on a different interface: ")
+                || text.hasPrefix("[System: The skills available in this conversation changed after its system prompt was built.")
+        }
+        return text.hasPrefix("[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted")
+            || text.hasPrefix("[Your active task list was preserved across context compression]\n")
+    }
+
+    public static func isVisibleMessage(_ message: SessionMessage) -> Bool {
+        message.displayKind != "hidden" && !isRecoveryEnvelope(role: message.role, content: message.content)
+    }
+
+    /// 重叠分页/重放出现同一行时只保留最新投影，保持首次出现的位置。
+    public static func visibleTranscript(_ messages: [SessionMessage]) -> [SessionMessage] {
+        var rows: [SessionMessage] = []
+        var positions: [Double: Int] = [:]
+        for message in messages {
+            if message.id > 0, let index = positions[message.id] {
+                rows[index] = message
+            } else {
+                if message.id > 0 { positions[message.id] = rows.count }
+                rows.append(message)
+            }
+        }
+        return rows.filter(isVisibleMessage)
+    }
+
     /// 一条可导入消息（角色／正文／服务端时间戳换算的日期）
     public struct Entry: Equatable, Sendable {
         public let role: String
@@ -27,7 +73,7 @@ public enum SessionHistoryImport {
     public static func importableEntries(
         from messages: [SessionMessage]
     ) -> [Entry] {
-        messages.compactMap { message in
+        visibleTranscript(messages).compactMap { message in
             guard message.role == "user" || message.role == "assistant",
                   !message.content.trimmingCharacters(
                       in: .whitespacesAndNewlines
@@ -163,6 +209,22 @@ public enum SessionHistoryImport {
         public var allPaths: [String] { imagePaths + fileRefs }
     }
 
+    /// Hermes 保存多模态输入时为每张图写一个占位行。只消费有附件佐证的尾行，
+    /// 保留用户在普通文本、引用或代码中书写的相同字样。
+    public static func removingImagePlaceholders(_ text: String, imageCount: Int) -> String {
+        guard imageCount > 0, text.contains("[") else { return text }
+        let markers: Set<String> = ["[screenshot]", "[screenshot detail=low]",
+            "[screenshot detail=high]", "[screenshot detail=auto]", "[image]"]
+        var cleaned = text
+        for _ in 0..<imageCount {
+            let trimmed = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+            let line = trimmed.split(separator: "\n", omittingEmptySubsequences: false).last
+            guard let line, markers.contains(line.trimmingCharacters(in: .whitespacesAndNewlines)) else { break }
+            cleaned = String(trimmed.dropLast(line.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return cleaned
+    }
+
     public static func normalizedUserContent(
         _ content: String, knownQuoteTexts: Set<String> = []
     ) -> NormalizedUserContent {
@@ -186,8 +248,9 @@ public enum SessionHistoryImport {
         // Content 拼在线格式首、落服务端历史后随回
         // 流进来；在此拆回（正文，引用槽位），不许
         // 再让线格式原文混进正文直进气泡
+        let body = removingImagePlaceholders(imageParsed.text, imageCount: imagePaths.count)
         if let parsed = MessageQuote.parse(
-            wireContent: imageParsed.text,
+            wireContent: body,
             knownQuoteTexts: knownQuoteTexts
         ) {
             return NormalizedUserContent(
@@ -203,7 +266,7 @@ public enum SessionHistoryImport {
         // 引用同槽互斥（消息引用不命中才试本族）；
         // 在此拆回（正文，来源引用槽位）
         if let sourceParsed = SourceQuote.parse(
-            wireContent: imageParsed.text
+            wireContent: body
         ) {
             return NormalizedUserContent(
                 text: sourceParsed.body,
@@ -213,7 +276,7 @@ public enum SessionHistoryImport {
             )
         }
         return NormalizedUserContent(
-            text: imageParsed.text,
+            text: body,
             imagePaths: imagePaths,
             fileRefs: attached.fileRefs
         )
@@ -235,6 +298,7 @@ public enum SessionHistoryImport {
         // 收敛包：引用拆解的校验集＝本批消息的呈现正
         // 文集——被引消息多半同批在场，拆解可据实校
         // 验切点（MessageQuote.parse 的歧义口径）
+        let messages = visibleTranscript(messages)
         let knownQuoteTexts = Set(messages.map { message in
             message.role == "user"
                 ? normalizedUserContent(message.content).text

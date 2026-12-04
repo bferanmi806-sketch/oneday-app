@@ -1,7 +1,7 @@
 import Foundation
 import OneDayCore
 
-/// 工作台账按天＋会话聚合快照（第 3 项，照抄
+/// 工作台账按天展示独立任务（第 3 项，照抄
 /// FeedListSnapshot 模式）：按天分组与会话聚
 /// 合一趟算齐，列表 body 消费快照不再每帧重算
 /// （2000 条旧口径单趟 ≈17ms）；同时附带成员→
@@ -33,7 +33,7 @@ struct LedgerListSnapshot: Equatable {
         var index: [String: String] = [:]
         index.reserveCapacity(items.count)
         for group in dayGroups {
-            let sessionGroups = LedgerBoard.sessionGroups(group.items)
+            let sessionGroups = group.items.map { LedgerSessionGroup(representative: $0, members: [$0]) }
             sections.append(
                 LedgerDaySessionSection(
                     title: group.title,

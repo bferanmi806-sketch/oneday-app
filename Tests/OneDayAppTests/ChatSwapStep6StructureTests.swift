@@ -133,7 +133,8 @@ final class ChatSwapStep6StructureTests: XCTestCase {
         let sendChat = try source("Sources/OneDayApp/ChatView+SendAndOutbox.swift")
         let overlaysChat = try source("Sources/OneDayApp/ChatView+OverlaysAndModifiers.swift")
         let headerChat = try source("Sources/OneDayApp/ChatView+HeaderAndActions.swift")
-        let combined = mainChat + "\n" + sendChat + "\n" + overlaysChat + "\n" + headerChat
+        let follow = try source("Sources/OneDayApp/ChatView+ScrollFollow.swift")
+        let combined = follow + "\n" + mainChat + "\n" + sendChat + "\n" + overlaysChat + "\n" + headerChat
         let chatView = codeLines(combined)
         for name in [
             "func scrollToBottom(",

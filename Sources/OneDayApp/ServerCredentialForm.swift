@@ -87,6 +87,7 @@ struct ServerSecretFieldRow: View {
     @Binding var text: String
     var placeholder: String
     var demoObscured = false
+    var onFocusChange: ((Bool) -> Void)?
 
     @State private var isRevealed = false
     @FocusState private var isFocused: Bool
@@ -107,6 +108,7 @@ struct ServerSecretFieldRow: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($isFocused)
+                    .onChange(of: isFocused) { _, focused in onFocusChange?(focused) }
                     Button {
                         isRevealed.toggle()
                     } label: {

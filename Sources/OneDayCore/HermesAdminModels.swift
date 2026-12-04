@@ -1564,6 +1564,45 @@ public struct UsageAnalytics: Decodable, Sendable {
     public let daily: [Day]
     public let totals: Totals
 
+    /// Hermes 的 days 查询为滚动窗口；月度展示按接口返回的公历日期桶归集。
+    public func monthToDate(_ date: Date = Date()) -> (tokens: Double?, cost: Double?) {
+        let components = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
+        guard let year = components.year, let month = components.month else { return (nil, nil) }
+        let prefix = String(format: "%04d-%02d-", year, month)
+        let rows = daily.filter { $0.day.hasPrefix(prefix) }
+        if rows.isEmpty {
+            guard !daily.isEmpty || totals.totalSessions == 0 else { return (nil, nil) }
+            return (0, 0)
+        }
+        let tokens = rows.contains { $0.inputTokens != nil || $0.outputTokens != nil }
+            ? rows.reduce(0.0) { $0 + $1.tokens } : nil
+        let costs = rows.compactMap(\.estimatedCost)
+        return (tokens, costs.count == rows.count ? costs.reduce(0, +) : nil)
+    }
+
+    /// Both endpoints of the range are inclusive Hermes calendar-day labels.
+    public func restricted(to range: ClosedRange<String>) -> Self {
+        let rows = daily.filter { range.contains($0.day) }
+        func sum<T: AdditiveArithmetic>(_ key: KeyPath<Day, T?>) -> T? {
+            let values = rows.compactMap { $0[keyPath: key] }
+            if rows.isEmpty && daily.isEmpty && totals.totalSessions != 0 { return nil }
+            return values.count == rows.count ? values.reduce(.zero, +) : nil
+        }
+        return Self(daily: rows, totals: Totals(totalInput: sum(\.inputTokens),
+            totalOutput: sum(\.outputTokens), totalSessions: sum(\.sessions),
+            totalAPICalls: sum(\.apiCalls), totalEstimatedCost: sum(\.estimatedCost)))
+    }
+
+    private init(daily: [Day], totals: Totals) {
+        self.daily = daily
+        self.totals = totals
+    }
+
+    public static func dayKey(_ date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
     public struct Day: Decodable, Sendable, Identifiable {
         public let day: String
         public let inputTokens: Double?

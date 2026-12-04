@@ -383,62 +383,34 @@ struct GoalCheckBox: View {
     let done: Bool
     var onToggle: () -> Void
 
+    var busy = false
+    var title = ""
+
     var body: some View {
         Button(action: onToggle) {
-            ZStack {
-                RoundedRectangle(cornerRadius: OneDayMetrics.radiusCheckbox, style: .continuous)
-                    .fill(done ? Palette.ink : Color.clear)
-                RoundedRectangle(cornerRadius: OneDayMetrics.radiusCheckbox, style: .continuous)
-                    .strokeBorder(
-                        done ? Color.clear
-                            : Color(UIColor.opaqueSeparator),
-                        lineWidth: 1.5
-                    )
-                if done {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .bold))
-                        .foregroundStyle(.white)
+            Group {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(done ? Palette.primary : Palette.inkSecondary)
                 }
             }
-            // §485：视觉框/命中域/布局三层分开——内
-            // 层 frame 22 钉死绘制（旧实现形状无自
-            // 身 frame、直接撑满 44 命中框绘制，
-            // .padding(-11) 只缩布局不缩绘制、实
-            // 渲 44＝参照 2 倍，审计 D5）；外层
-            // frame 44＋contentShape 只承载命中；
-            // .padding(-11) 只抵消命中层布局占
-            // 用、绘制不经它缩放（0.36.0 的 44 命
-            // 中口径 A11Y-V1/T1 不变）。描边改系
-            // 统 separator 档浓度＝UIColor
-            // .opaqueSeparator（实色 #C6C6C8，审
-            // 计 D4 定版 ≈#C7C7CC 档；0.36.1
-            // odGroup 描边同因改挂此色收口先例）：
-            // 半透明 separator 在 iOS 26 解析
-            // α＝0.12、压白实渲 #E8E8E8 与旧
-            // hairline（#EEEEF0、白底对比
-            // ≈1.1:1 等于没画，审计 D4）几乎无
-            // 别——量测实证见 GoalsCopy478
-            // MeasureTests
-            .frame(width: 22, height: 22)
-            .frame(
-                width: OneDayMetrics.minTapTarget,
-                height: OneDayMetrics.minTapTarget
-            )
+            .padding(.top, 2)
+            .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget, alignment: .top)
             .contentShape(Rectangle())
-            .padding(-11)
         }
         .buttonStyle(.odPressable)
-        // 开关语义（A11Y-V5）：动作标签＋状态值，
-        // VoiceOver 能读出「这是什么开关、现在什么
-        // 状态」，不再是无标签裸按钮
-        .accessibilityLabel(done ? "重新打开目标" : "标记目标完成")
-        .accessibilityValue(done ? "已完成" : "未完成")
-        // 触感矩阵（0.36.2，规格 §2.3/§2.5）：勾选
-        // 完成＝notification success；只在 未完成→
-        // 完成 边沿响（done 是回读确认后的真状态，
-        // 响在落定刻）；取消勾选不对称、不加
-        .sensoryFeedback(.success, trigger: done) { old, new in
-            !old && new
+        .disabled(busy)
+        .accessibilityLabel(
+            done
+                ? Text("重新打开目标：\(title)")
+                : Text("标记目标完成：\(title)")
+        )
+        .accessibilityValue(done ? Text("已完成") : Text("未完成"))
+        .odSensoryFeedback(.success, trigger: done) { oldValue, newValue in
+            !oldValue && newValue
         }
     }
 }
@@ -459,6 +431,7 @@ func goalActivityDotColor(
 }
 
 struct GoalRowView: View {
+    @Environment(AppState.self) private var appState
     let store: GoalsStore
     let goal: BridgeGoal
     let summary: String
@@ -466,90 +439,59 @@ struct GoalRowView: View {
     var onToggleStatus: () -> Void
     var onEdit: () -> Void
     var onDelete: () -> Void
+    var onSetCategory: (GoalCategory?) -> Void = { _ in }
 
     var body: some View {
-        // §485：横向间距 spacingSM 12→spacingS 8
-        // （参照量测：框右缘→标题左缘 ≈8pt，审计
-        // R5/R6）；复选框删 spacingMicro 顶补丁——
-        // 视觉框回 22 后布局顶与标题首行同顶（顶
-        // 差 ≤3pt，审计 §四.4），补丁式对齐退役
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-            GoalCheckBox(done: goal.status == .completed) {
-                onToggleStatus()
-            }
-            .disabled(acting)
+        HStack(alignment: .top, spacing: 10) {
+            GoalCheckBox(done: goal.status == .completed, onToggle: onToggleStatus, busy: acting, title: goal.title)
+                .disabled(acting)
+
             NavigationLink {
-                GoalDetailView(store: store, goalID: goal.id)
+                if store.organizationRows.first(where: { $0.id == goal.id })?.isTask == true {
+                    KanbanTaskDetailView(store: appState.sharedKanbanStore(), taskID: goal.id)
+                } else {
+                    GoalDetailView(store: store, goalID: goal.id)
+                }
             } label: {
-                VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(goal.title)
-                        // §364（台账 23，用户 2026-11-22
-                        // 裁定）：行题同点子/动态例，改用
-                        // contentListTitle（Title3 档
-                        // semibold），破 C14 单轨——对位
-                        // Muse 实测约 21pt semibold
-                        .font(.contentListTitle)
-                        .foregroundStyle(Palette.bodyInk)
-                        // §485：lineLimit 2→1（照 Muse
-                        // 目标页参照：标题单行呈现、长题
-                        // 尾截断，审计 D7/R6）
-                        .lineLimit(1)
+                        .font(.title3.weight(.semibold))
+                        .strikethrough(goal.status == .completed)
+                        .foregroundStyle(goal.status == .completed ? Palette.inkSecondary : Palette.ink)
                         .multilineTextAlignment(.leading)
-                    if !summary.isEmpty {
-                        Text(summary)
-                            // §485：字阶 .body 17→rowSub-
-                            // title 15（参照 ≈15–16pt 档，
-                            // 审计 D8/R7）；lineSpacing
-                            // -1 把行 pitch 自 20 压到
-                            // 19±1（参照实测 19.0/18.7）
-                            .font(.rowSubtitle)
+                    if let category = goal.category
+                        ?? store.organizationRows.first(where: { $0.id == goal.id })?.category {
+                        Text(category.title + (goal.category == nil ? " · 建议" : ""))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(Palette.inkSecondary)
-                            .lineSpacing(-1)
-                            // §364：截断 2→3 行（对位 Muse 2–3 行）
-                            // §453 改判 4 行：用户 2026-11-24
-                            // 截图实证 Muse 现状摘要全显可达
-                            // 4 行，3 行会腰斩最新进展条目
-                            // §485 再改判 3 行：全抄审计逐
-                            // 帧量测参照摘要 ≤3 行、块高
-                            // ≤57pt（D8/R7），§453 的 4
-                            // 行口径就此被覆盖
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Palette.fillQuaternary, in: Capsule())
                     }
-                    // 活动行（GD-1 呈现，§238）：桥派生
-                    // 的关联任务活动——状态点＋label 一
-                    // 行（照 Linear 名单行 health 信号
-                    // 的摆法：小状态信号＋最近进展）。
-                    // 只对进行中目标且真有关联任务时
-                    // 显；无关联/旧桥无 activity 时整行
-                    // 不出，不拿别的数据脑补
-                    if goal.status == .active,
-                       let activity = goal.activity,
-                       activity.linkedCount > 0 {
-                        HStack(
-                            spacing: OneDayMetrics.spacingMicro
-                        ) {
-                            Circle()
-                                .fill(
-                                    goalActivityDotColor(
-                                        activity.state
-                                    )
-                                )
-                                .frame(width: 7, height: 7)
-                            Text(activity.label)
-                                .font(.footnote)
-                                .foregroundStyle(
-                                    Palette.inkSecondary
-                                )
-                                .lineLimit(1)
+                    if let activity = goal.activity, activity.linkedCount > 0 {
+                        HStack(spacing: 6) {
+                            Circle().fill(goalActivityDotColor(activity.state)).frame(width: 6, height: 6)
+                            Text(activity.label.isEmpty ? activity.state.title : activity.label)
+                        }
+                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
+                        if goal.status == .active, let task = activity.focusTask, !task.title.isEmpty, task.title != goal.title, task.title != summary {
+                            Label(task.title, systemImage: "arrow.right").font(.subheadline)
+                                .foregroundStyle(Palette.ink).lineLimit(2)
                         }
                     }
+                    if !summary.isEmpty { ArticleBody(summary, summaryLines: 3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.odPressable)
             Menu {
+                Menu("设置分类") {
+                    Button("未分类") { onSetCategory(nil) }
+                    ForEach(GoalCategory.creationOrder, id: \.self) { category in
+                        Button(category.title) { onSetCategory(category) }
+                    }
+                }
                 Button {
                     onEdit()
                 } label: {
@@ -573,7 +515,6 @@ struct GoalRowView: View {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Palette.inkMuted)
-                    .rotationEffect(.degrees(90))
                     .frame(
                         width: OneDayMetrics.minTapTarget,
                         height: OneDayMetrics.minTapTarget
@@ -587,4 +528,143 @@ struct GoalRowView: View {
         }
     }
 
+}
+
+/// Shared hierarchy and category filtering for personal tasks and AI tasks.
+struct GoalOrganizerView: View {
+    @Environment(AppState.self) private var app
+    let store: GoalsStore
+    var parent: String?
+    @State private var newFolder = ""
+    @State private var namingFolder = false
+    @State private var moving: GoalPlacement?
+
+    private var layout: GoalOrganizer { store.organizer }
+    private var board: String { store.organizationBoard }
+    private var rows: [GoalPlacement] {
+        store.organizationRows.filter { $0.parent == parent }
+    }
+    private func title(_ row: GoalPlacement) -> String {
+        row.folderName ?? store.goal(id: row.id)?.title ?? row.id
+    }
+
+    var body: some View {
+        List {
+            if let error = layout.error {
+                Section { Text(error).foregroundStyle(Palette.danger) }
+            }
+            if !layout.ready && layout.error == nil {
+                ProgressView("正在读取清单…")
+            } else {
+                ForEach(rows) { row in
+                    HStack {
+                        if row.folderName != nil {
+                            NavigationLink {
+                                GoalOrganizerView(store: store, parent: row.id)
+                            } label: {
+                                Label(title(row), systemImage: "folder")
+                            }
+                        } else {
+                            NavigationLink {
+                                if row.isTask {
+                                    KanbanTaskDetailView(store: app.sharedKanbanStore(), taskID: row.id)
+                                } else {
+                                    GoalDetailView(store: store, goalID: row.id)
+                                }
+                            } label: {
+                                Label(title(row), systemImage: store.goal(id: row.id)?.status == .completed ? "checkmark.circle" : "circle")
+                            }
+                        }
+                        Menu {
+                            Button("移动到…", systemImage: "folder") { moving = row }
+                            if row.folderName == nil {
+                                Menu("设置分类") {
+                                    Button("未分类") { updateCategory(row, nil) }
+                                    ForEach(GoalCategory.creationOrder, id: \.self) { category in
+                                        Button(category.title) { updateCategory(row, category) }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel(Text("整理\(title(row))"))
+                    }
+                }
+                .onMove(perform: reorder)
+                if rows.isEmpty && layout.ready { Text("这里还没有事项").foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle(parent.flatMap { layout.records[$0]?.folderName ?? store.goal(id: $0)?.title } ?? "我的清单")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                EditButton()
+                Button("新建文件夹", systemImage: "folder.badge.plus") {
+                    newFolder = ""
+                    namingFolder = true
+                }
+            }
+        }
+        .disabled(layout.busy)
+        .task(id: board) { await layout.load(app: app, board: board) }
+        .refreshable { await layout.load(app: app, board: board) }
+        .alert("新建文件夹", isPresented: $namingFolder) {
+            TextField("文件夹名称", text: $newFolder)
+            Button("取消", role: .cancel) {}
+            Button("创建") {
+                let name = newFolder.trimmingCharacters(in: .whitespacesAndNewlines)
+                let row = GoalPlacement(id: "folder-" + UUID().uuidString, parent: parent,
+                                        position: (rows.last?.position ?? 0) + 1024, folderName: name, category: nil)
+                Task { await layout.save(row, app: app, board: board) }
+            }
+            .disabled(newFolder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .sheet(item: $moving) { row in
+            NavigationStack {
+                List {
+                    Button("清单顶层") { move(row, into: nil) }
+                    ForEach(store.organizationRows.filter { layout.canMove(row.id, into: $0.id) && (row.folderName == nil || $0.folderName != nil) }) { candidate in
+                        Button { move(row, into: candidate.id) } label: {
+                            Label(title(candidate), systemImage: candidate.folderName == nil ? "checklist" : "folder")
+                        }
+                    }
+                    if let error = layout.error { Text(error).foregroundStyle(Palette.danger) }
+                }
+                .disabled(layout.busy)
+                .navigationTitle("移动到")
+                .toolbar { Button("取消") { moving = nil } }
+            }
+        }
+    }
+
+    private func updateCategory(_ row: GoalPlacement, _ category: GoalCategory?) {
+        var updated = row
+        updated.category = category
+        updated.categoryIsExplicit = true
+        Task { _ = await layout.save(updated, app: app, board: board) }
+    }
+
+    private func move(_ row: GoalPlacement, into destination: String?) {
+        var updated = row
+        updated.parent = destination
+        updated.position = (store.organizationRows.last { $0.parent == destination }?.position ?? 0) + 1024
+        Task {
+            if await layout.save(updated, app: app, board: board) { moving = nil }
+        }
+    }
+
+    private func reorder(_ offsets: IndexSet, to destination: Int) {
+        guard offsets.count == 1, let source = offsets.first else { return }
+        var ordered = rows
+        var changed = ordered.remove(at: source)
+        let index = destination > source ? destination - 1 : destination
+        let left = index > 0 ? ordered[index - 1].position : (ordered.first?.position ?? 0) - 2048
+        let right = index < ordered.count ? ordered[index].position : left + 2048
+        changed.position = (left + right) / 2
+        if left < changed.position && changed.position < right {
+            Task { await layout.save(changed, app: app, board: board) }
+        } else {
+            layout.error = "相邻事项的位置已重合，请先将其中一项移至末尾。"
+        }
+    }
 }

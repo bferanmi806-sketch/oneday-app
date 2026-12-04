@@ -135,7 +135,14 @@ struct ContentView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selection: MainTab = .chat
+    @Observable final class TabSelection {
+        var value: MainTab = .chat
+    }
+    @State private var tabSelection = TabSelection()
+    private var selection: MainTab {
+        get { tabSelection.value }
+        nonmutating set { tabSelection.value = newValue }
+    }
     /// 总览桥状态（0.6.0）：壳层持有，聊天页顶栏与枢纽
     /// sheet 共同消费；前台 30 秒轮询由下方 scenePhase 驱动
     @State private var overviewStore = OverviewBridgeStore()
@@ -200,7 +207,7 @@ struct ContentView: View {
 
     var body: some View {
         DrawerContainer(
-            selection: $selection,
+            selection: Binding(get: { selection }, set: { selection = $0 }),
             presented: appState.router.drawerPresented
         ) {
             // §502 灰底根治：中枢卡拖动时底层处理挂本
@@ -212,6 +219,8 @@ struct ContentView: View {
                 progress: appState.hubCardProgress
             ) {
                 tabView
+                    // 聊天输入区自行跟随键盘，五项标签栏继续贴屏幕底部。
+                    .ignoresSafeArea(.keyboard, edges: selection == .chat ? .bottom : [])
             }
         }
         // 症三定因修复（2026-11-12，探针实证 docs/
@@ -422,6 +431,9 @@ struct ContentView: View {
                     }
                     appState.triggerTabRetap(target)
                 } else {
+                    #if DEBUG
+                    ChatLagProbe.beginNavigation("tab-\(newTab)")
+                    #endif
                     selection = newTab
                 }
             }
@@ -454,6 +466,9 @@ struct ContentView: View {
                 // 本格，其余格与壳层结构不动
                 NavigationStack {
                     ChatView(overviewStore: overviewStore)
+                    #if DEBUG
+                    .onAppear { ChatLagProbe.reachedNavigation("tab-chat", metric: "tab-chat-appear") }
+                    #endif
                 }
                 .fullscreenPopBridge()
                 .tint(.primary)
@@ -463,6 +478,9 @@ struct ContentView: View {
 
             Tab(value: MainTab.feed) {
                 FeedView()
+                    #if DEBUG
+                    .onAppear { ChatLagProbe.reachedNavigation("tab-feed", metric: "tab-feed-appear") }
+                    #endif
                     .tint(.primary)
             } label: {
                 tabLabel(TabBarSymbols.feed)
@@ -470,6 +488,9 @@ struct ContentView: View {
 
             Tab(value: MainTab.ideas) {
                 IdeasView()
+                    #if DEBUG
+                    .onAppear { ChatLagProbe.reachedNavigation("tab-ideas", metric: "tab-ideas-appear") }
+                    #endif
                     .tint(.primary)
             } label: {
                 tabLabel(TabBarSymbols.ideas)
@@ -477,6 +498,9 @@ struct ContentView: View {
 
             Tab(value: MainTab.goals) {
                 GoalsView()
+                    #if DEBUG
+                    .onAppear { ChatLagProbe.reachedNavigation("tab-goals", metric: "tab-goals-appear") }
+                    #endif
                     .tint(.primary)
             } label: {
                 tabLabel(TabBarSymbols.goals)
@@ -484,6 +508,9 @@ struct ContentView: View {
 
             Tab(value: MainTab.files) {
                 DeliverablesView()
+                    #if DEBUG
+                    .onAppear { ChatLagProbe.reachedNavigation("tab-files", metric: "tab-files-appear") }
+                    #endif
                     .tint(.primary)
             } label: {
                 tabLabel(TabBarSymbols.files)
@@ -575,7 +602,7 @@ struct ContentView: View {
 
     private func tabLabelBody(_ pair: TabSymbolPair) -> some View {
         Label {
-            Text(pair.title)
+            Text(L10n.string(pair.title))
         } icon: {
             // §403（§382 B1 落地）：图标脱离 symbol 身
             // 份、改模板图资产——iOS 26 宿主在条目构建
@@ -622,7 +649,7 @@ struct ContentView: View {
         // 保留（对资产图无作用、对未来混入的 symbol
         // 仍生效），与 TabView 外层 L1 同口径。
         .environment(\.symbolVariants, .none)
-        .accessibilityLabel(pair.title)
+        .accessibilityLabel(L10n.string(pair.title))
     }
 }
 

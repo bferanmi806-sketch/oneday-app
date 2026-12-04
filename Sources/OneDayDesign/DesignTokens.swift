@@ -176,6 +176,23 @@ public enum MotionTokens {
     }
 }
 
+/// Localize animation to an actual page or pane selection; data refreshes do not trigger it.
+private struct PageSelectionMotion<Value: Equatable>: ViewModifier {
+    let selection: Value
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(MotionTokens.resolved(MotionTokens.pageCrossfade, reduceMotion: reduceMotion),
+                          value: selection)
+    }
+}
+
+public extension View {
+    func pageSelectionMotion<Value: Equatable>(_ selection: Value) -> some View {
+        modifier(PageSelectionMotion(selection: selection))
+    }
+}
+
 // MARK: - 分段控件落值（保留自制件的几何档案）
 
 /// 自制分段控件的尺寸真源（0.36.2，体验三件规格
@@ -217,6 +234,10 @@ public enum SegmentedControlSpec {
 public enum ImageViewerSpec {
     /// 卡左右边距（卡宽＝屏宽 − 2×本值）
     public static let cardHorizontalMargin: CGFloat = 16
+    /// 卡态最多占可视高度的比例；长图近全屏显示，避免被压成中央窄条
+    public static let cardMaxHeightRatio: CGFloat = 0.90
+    /// 顶部留白比例，与顶部玻璃控件保持呼吸空间
+    public static let cardTopOffsetRatio: CGFloat = 0.05
     /// 卡圆角
     public static let cardCorner: CGFloat = 16
     /// 关闭圆钮直径（兼命中域，≥44 口径同值）

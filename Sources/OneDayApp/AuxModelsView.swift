@@ -49,10 +49,7 @@ struct AuxModelsView: View {
             }
             .listRowBackground(Color.clear)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("辅助模型")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -115,7 +112,7 @@ struct AuxModelsView: View {
                 slot: slot, choice: .follow, current: current,
                 label: "跟随主模型"
             )
-            Section("默认服务商") {
+            Menu("默认服务商") {
                 ForEach(appState.availableModels, id: \.self) { model in
                     optionButton(
                         slot: slot,
@@ -125,7 +122,7 @@ struct AuxModelsView: View {
                 }
             }
             ForEach(store.userProviders, id: \.name) { provider in
-                Section(provider.name) {
+                Menu(provider.name) {
                     ForEach(provider.models, id: \.self) { model in
                         optionButton(
                             slot: slot,

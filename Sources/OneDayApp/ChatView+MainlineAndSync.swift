@@ -73,13 +73,13 @@ extension ChatView {
     /// user/assistant（过滤口径在 Core seedTranscript，
     /// 此处先把条目拍平成 Core 的 SeedEntry 形态，
     /// 时间戳带本地落盘时刻）
-    static func seedEntries(of thread: ChatThread) -> [SeedEntry] {
+    static func seedEntries(of thread: ChatThread, excluding entryID: UUID? = nil) -> [SeedEntry] {
         // 聊天可靠性包：待发条目（服务端尚未受理）不
         // 进种子——种子是「服务端应有的历史」，待发
         // 消息只能由它自己的（重）发送轮作尾条投递，
         // 混进种子会绕过投递状态、在服务端落一份本
         // 地却仍标待发的双账
-        thread.sortedEntries.filter { !$0.isPendingSend }.map {
+        thread.sortedEntries.filter { !$0.isPendingSend && $0.id != entryID }.map {
             SeedEntry(
                 role: $0.role, content: $0.content,
                 timestamp: $0.createdAt.timeIntervalSince1970
@@ -351,7 +351,7 @@ extension ChatView {
             try? modelContext.save()
         }
         let seed = seedSnapshot
-            ?? mainThread.map(Self.seedEntries(of:)) ?? []
+            ?? mainThread.map { Self.seedEntries(of: $0) } ?? []
         do {
             let outcome = try await performLink(
                 desiredID: wantedID, title: SideChatStore.mainTitle,
@@ -998,7 +998,7 @@ extension ChatView {
     func insertHuntedWindow(
         _ messages: [SessionMessage], into thread: ChatThread
     ) {
-        let ordered = SessionHistoryPagePlanner.chronological(messages)
+        let ordered = SessionHistoryPagePlanner.chronological(SessionHistoryInserter.visiblePage(messages, thread: thread, context: modelContext))
         let items = SessionHistoryImport.richItems(from: ordered)
         SessionHistoryInserter.reconcileReactions(
             items: items, entries: thread.entries
@@ -1056,7 +1056,7 @@ extension ChatView {
             messages: messages, into: thread, context: modelContext
         )
         let items = SessionHistoryImport.richItems(from: messages)
-        if !messages.flatMap(\.attachments).isEmpty
+        if !SessionHistoryImport.visibleTranscript(messages).flatMap(\.attachments).isEmpty
             || Self.richItemsAffectFileLibrary(items) {
             appState.noteFileLibraryChanged()
         }
@@ -1232,8 +1232,9 @@ extension ChatView {
                     scheduleHistoryBackfillIfNeeded(thread: thread)
                     return .importedNew
                 }
+                let visible = SessionHistoryInserter.visiblePage(page, thread: thread, context: modelContext)
                 let fresh = SessionHistoryPagePlanner.unseen(
-                    page, seenIDs: seenIDs
+                    visible, seenIDs: seenIDs
                 )
                 seenIDs.formUnion(page.map(\.id))
                 if !fresh.isEmpty {
@@ -1241,9 +1242,9 @@ extension ChatView {
                         SessionHistoryPagePlanner.chronological(fresh),
                         into: thread
                     )
-                    try? modelContext.save()
-                    importingLoadedCount = seenIDs.count
                 }
+                try? modelContext.save()
+                importingLoadedCount = seenIDs.count
                 nextOffset = SessionHistoryPagePlanner.nextOffset(
                     currentOffset: offset, receivedCount: page.count
                 )
@@ -1341,7 +1342,54 @@ extension ChatView {
         }
     }
 
+    func withChatBudget(_ action: @escaping @MainActor () -> Void) {
+        guard TokenBudgetPolicy.enabled(scope: TokenBudgetPolicy.scope(appState)) else { action(); return }
+        guard !checkingBudget else { return }
+        checkingBudget = true
+        let thread = currentThreadID
+        let owner = appState.accountGeneration
+        Task { @MainActor in
+            defer { checkingBudget = false }
+            let message = await TokenBudgetPolicy.check(appState)
+            guard thread == currentThreadID, owner == appState.accountGeneration else { return }
+            if let message { budgetNotice = message } else { action() }
+        }
+    }
+
+    func consumeGoalTaskHandoffIfNeeded() {
+        guard let request = appState.router.goalTaskHandoffRequest,
+              currentThreadID == request.threadID,
+              !consumedGoalTaskHandoffs.contains(request.id) else { return }
+        consumedGoalTaskHandoffs.insert(request.id)
+        appState.router.goalTaskHandoffRequest = nil
+        input = request.prompt
+        appState.sideChats.setDraft(request.prompt, for: request.threadID)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard currentThreadID == request.threadID else { return }
+            composerFocusHandle.focus()
+            send()
+        }
+    }
+
     func send() {
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else { return }
+        let draft = input
+        let files = attachments.map(\.id)
+        let quote = pendingQuote
+        let feed = pendingFeedQuote
+        let source = pendingSourceQuote
+        withChatBudget {
+            guard draft == input, files == attachments.map(\.id), quote == pendingQuote,
+                  feed == pendingFeedQuote, source == pendingSourceQuote else { return }
+            sendAfterBudgetCheck()
+        }
+    }
+
+    private func sendAfterBudgetCheck() {
+        #if DEBUG
+        let tapTime = ContinuousClock.now
+        #endif
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let pending = attachments
         // 0.4.1：引用随本条发送，起手先快照、随即清除
@@ -1415,6 +1463,7 @@ extension ChatView {
         // 起旧轮未落定不再退回：条目落位待发、同落
         // 盘点响；结果点不变：完成 .success / 失败
         // .error
+        guard let thread = ensureThread() else { return }
         input = ""
         attachments = []
         pendingQuote = nil
@@ -1423,17 +1472,6 @@ extension ChatView {
         pendingSourceQuote = nil
         errorMessage = nil
         dismissNotice()
-        guard let thread = ensureThread() else {
-            // 0.27.0：定位失败整轮不发——输入与附件原
-            // 样退回发送舱（错误文案已由 ensureThread
-            // 置好），不许把消息落进别的线程
-            input = text
-            attachments = pending
-            pendingQuote = quote
-            pendingFeedQuote = feedQuote
-            pendingSourceQuote = sourceQuote
-            return
-        }
         // 常驻分身本地生命周期命令拦截（/spawn、/close @分身名、关闭分身等）：
         // 本地即时生效，不浪费一次模型请求
         if pending.isEmpty, unsentEditTargetID == nil,
@@ -1527,7 +1565,13 @@ extension ChatView {
             imageData: imageDatas.first, imageDatas: imageDatas,
             quote: quote, sourceQuote: combinedSourceQuote
         )
+        #if DEBUG
+        ChatLagProbe.trackSend(id: newEntry.id, start: tapTime)
+        #endif
+        nativeHandle.beginOutgoingBubble(newEntry.id)
         modelContext.insert(newEntry)
+        preparingSend = newEntry
+        sendPinToken += 1
         sessionSentEntryIDs.insert(newEntry.id)
         // 修法 A：发送时立即快照附件数据到 @State，
         // 绕过 SwiftData 刷新竞态
@@ -1700,26 +1744,13 @@ extension ChatView {
 
     /// 推断本条助手回复对应的单分身署名（当紧邻的上一条用户消息明确点名 1 位常驻分身且未 `@全员` 时）
     func inferredSingleSpecialistProfile(for entry: ChatEntry) -> ProfileItem? {
-        let roster = mergedMentionProfiles(for: currentThread?.id.uuidString)
-        guard !roster.isEmpty,
-              let entries = currentThread?.sortedEntries,
-              let idx = entries.firstIndex(where: { $0.id == entry.id }),
-              idx > 0
-        else { return nil }
-        for cursor in stride(from: idx - 1, through: 0, by: -1) {
-            let candidate = entries[cursor]
-            if candidate.role == "user" {
-                let resolved = ChatMentionQuery.resolveTargets(
-                    in: candidate.content,
-                    knownProfiles: roster
-                )
-                if !resolved.mentionsAll && resolved.matchedProfiles.count == 1 {
-                    return resolved.matchedProfiles[0]
-                }
-                return nil
-            }
+        guard let user = precedingUserForVisibleReply(entry), user.content.contains("@") || user.content.contains("＠") else {
+            return nil
         }
-        return nil
+        let roster = mergedMentionProfiles(for: currentThreadID?.uuidString)
+        let resolved = ChatMentionQuery.resolveTargets(in: user.content, knownProfiles: roster)
+        guard !resolved.mentionsAll, resolved.matchedProfiles.count == 1 else { return nil }
+        return resolved.matchedProfiles.first
     }
 
     /// 出站上下文组装（send 与失败重发共用出口）：
@@ -1741,46 +1772,18 @@ extension ChatView {
         text: String, quote: MessageQuote?,
         sourceQuote: SourceQuote?
     ) -> [ChatMessage] {
-        var context = thread.sortedEntries
-            .filter {
-                ($0.role == "user" || $0.role == "assistant")
-                    && !$0.isSystemAnchored
-            }
-            .suffix(20).map { entry in
-            // 尾条恒以本轮出站成品为准：text 含 @ 提及组装；
-            // 按条目原文组装会把提及组装整段丢掉（图片条
-            // 因下方重组分支独用 text 而幸免）。本机上下
-            // 文注入（位置/时间/日历/提醒）自带外通道包
-            // （2026-12-02）起不再进 text——方括号块改走
-            // SubmitJob.instructions → runs 的 instruc-
-            // tions 字段（performSubmit 组装），正文与服
-            // 务端存档只剩原话；此前拼正文口径下服务端存
-            // 档带块的存量行，回读判同走规范化剥离
-            // （DeviceContextBlock），不在此处处理。
-            let isTail = entry.id == tailEntry.id
-            return ChatMessage(
-                role: entry.role,
-                content: MessageQuote.outgoingContent(
-                    userText: isTail ? text : entry.content,
-                    quote: isTail ? quote : entry.quote,
-                    sourceQuote: isTail ? sourceQuote : entry.sourceQuote
-                )
-            )
+        let entries = thread.sortedEntries
+        let history = entries.prefix { $0.id != tailEntry.id }.reversed().lazy
+            .filter { ($0.role == "user" || $0.role == "assistant") && !$0.isSystemAnchored }
+            .prefix(19)
+        var context: [ChatMessage] = history.reversed().map { entry in
+            ChatMessage(role: entry.role, content: MessageQuote.outgoingContent(
+                userText: entry.content, quote: entry.quote, sourceQuote: entry.sourceQuote
+            ))
         }
-        let imageDatas = tailEntry.allImageDatas
-        if !imageDatas.isEmpty, let last = context.last, last.role == "user" {
-            let urls = imageDatas.map {
-                "data:image/jpeg;base64,\($0.base64EncodedString())"
-            }
-            context[context.count - 1] = ChatMessage(
-                role: "user",
-                text: MessageQuote.outgoingContent(
-                    userText: text, quote: quote,
-                    sourceQuote: sourceQuote
-                ),
-                imageDataURLs: urls
-            )
-        }
+        context.append(ChatMessage(role: "user", content: MessageQuote.outgoingContent(
+            userText: text, quote: quote, sourceQuote: sourceQuote
+        )))
         return context
     }
 

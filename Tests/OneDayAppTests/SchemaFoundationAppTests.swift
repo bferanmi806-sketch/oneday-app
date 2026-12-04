@@ -80,6 +80,103 @@ final class SchemaFoundationAppTests: XCTestCase {
         }
     }
 
+    func testAccountSwitchPreservesHistoryDraftsAttachmentsAndRejectsLateResponse() async throws {
+        let state = AppState(client: CountingCatalogClient(recorder: CatalogCallRecorder()), demoMode: .off)
+        let dir = try tempDir()
+        let containers = AccountChatContainers(legacyURL: dir.appendingPathComponent("default.store"), defaults: scratchDefaults())
+        var first = try XCTUnwrap(ServerConfig(rawInput: "https://account-test-\(UUID().uuidString).invalid"))
+        first.username = "Alice"
+        var second = first
+        second.username = "alice"
+        let threadID = UUID()
+        let path = "shared/receipt.txt"
+        let payload = Data("first account".utf8)
+        defer { state.disconnect() }
+
+        try await state.connect(config: first, password: "fixture", apiKey: "fixture")
+        let owner = try XCTUnwrap(state.chatAccountID)
+        let store = try XCTUnwrap(containers.open(accountID: owner).container)
+        store.mainContext.insert(ChatThread(title: "Only Alice"))
+        try store.mainContext.save()
+        state.sideChats.setDraft("draft A", for: threadID)
+        state.outboxRetry.noteAutoAttempt(entryID: threadID, at: Date(), jitterUnit: 0)
+        state.agentProfileStore.applyName("Profile A", serverUpdatedAt: nil)
+        ChatFileStore.shared.seedLocal(path: path, data: payload)
+        let firstImage = RemoteImageRequestFactory.originalRequest(path: path, mtime: 1).url
+        let started = expectation(description: "request belongs to A")
+        let (release, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        let stale = Task {
+            try await state.performAdmin { _, _ in
+                started.fulfill()
+                for await _ in release { break }
+                return "stale"
+            }
+        }
+        await fulfillment(of: [started], timeout: 2)
+        try await state.connect(config: second, password: "fixture", apiKey: "fixture")
+        XCTAssertNotEqual(owner, state.chatAccountID)
+        let b = try XCTUnwrap(containers.open(accountID: state.chatAccountID).container)
+        XCTAssertTrue(try b.mainContext.fetch(FetchDescriptor<ChatThread>()).isEmpty)
+        XCTAssertNil(state.sideChats.draft(for: threadID))
+        XCTAssertNil(state.outboxRetry.record(for: threadID))
+        XCTAssertNil(state.agentProfileStore.nameCache)
+        XCTAssertNil(ChatFileStore.shared.localURL(for: path))
+        XCTAssertNotEqual(firstImage, RemoteImageRequestFactory.originalRequest(path: path, mtime: 1).url)
+        state.sideChats.setDraft("draft B", for: threadID)
+        var otherServer = try XCTUnwrap(ServerConfig(rawInput: "https://another-\(UUID().uuidString).invalid"))
+        otherServer.username = first.username
+        try await state.connect(config: otherServer, password: "fixture", apiKey: "fixture")
+        let third = try XCTUnwrap(containers.open(accountID: state.chatAccountID).container)
+        XCTAssertTrue(try third.mainContext.fetch(FetchDescriptor<ChatThread>()).isEmpty)
+        XCTAssertNil(state.sideChats.draft(for: threadID))
+        try await state.connect(config: first, password: "new fixture", apiKey: "rotated")
+        XCTAssertEqual(owner, state.chatAccountID)
+        let reopened = try XCTUnwrap(containers.open(accountID: owner).container)
+        XCTAssertEqual(try reopened.mainContext.fetch(FetchDescriptor<ChatThread>()).map(\.title), ["Only Alice"])
+        XCTAssertEqual(state.sideChats.draft(for: threadID), "draft A")
+        XCTAssertEqual(state.outboxRetry.record(for: threadID)?.attempts, 1)
+        XCTAssertNotNil(state.agentProfileStore.nameCache)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(ChatFileStore.shared.localURL(for: path))), payload)
+        continuation.yield(())
+        do { _ = try await stale.value; XCTFail("Old response accepted after switching twice") }
+        catch is CancellationError { }
+    }
+
+    func testSavedGatewayMigrationAndTwoAccountsAtOneAddress() throws {
+        let defaults = scratchDefaults()
+        let legacy = SavedGatewayInstance(name: "Old", serverAddress: "https://test.invalid", apiKey: "fixture")
+        defaults.set(try JSONEncoder().encode([legacy]), forKey: MultiGatewayStore.storageKey)
+        let store = MultiGatewayStore(defaults: defaults)
+        defer { for item in store.instances { store.delete(id: item.id) } }
+        var config = try XCTUnwrap(ServerConfig(rawInput: legacy.serverAddress))
+        for user in ["Alice", "alice"] {
+            config.username = user
+            store.ensureCurrentRecorded(config: config, apiKey: "shared-gateway-key")
+        }
+        let metadata = try JSONDecoder().decode([SavedGatewayInstance].self, from: XCTUnwrap(defaults.data(forKey: MultiGatewayStore.storageKey)))
+        XCTAssertEqual(metadata.count, 3)
+        XCTAssertTrue(metadata.allSatisfy { $0.apiKey.isEmpty })
+        let restored = MultiGatewayStore(defaults: defaults)
+        XCTAssertEqual(Set(restored.instances.compactMap(\.accountID)).count, 3)
+        XCTAssertEqual(restored.instances.first { $0.id == legacy.id }?.apiKey, "fixture")
+    }
+
+    func testOldStoreIsOnlyOpenedForItsRecordedOwner() throws {
+        let defaults = scratchDefaults()
+        let url = try tempDir().appendingPathComponent("default.store")
+        let existing = try XCTUnwrap(ChatModelContainerBootstrapFactory.makePersistent(storeURL: url).container)
+        existing.mainContext.insert(ChatThread(title: "Previous history"))
+        try existing.mainContext.save()
+        let resolver = AccountChatContainers(legacyURL: url, defaults: defaults)
+        let other = try XCTUnwrap(resolver.open(accountID: "other").container)
+        XCTAssertTrue(try other.mainContext.fetch(FetchDescriptor<ChatThread>()).isEmpty)
+        defaults.set("owner", forKey: AppState.legacyChatOwnerKey)
+        let restored = resolver.open(accountID: "owner")
+        XCTAssertNotNil(restored.backupStoreURL)
+        XCTAssertEqual(try XCTUnwrap(restored.container).mainContext.fetch(FetchDescriptor<ChatThread>()).map(\.title), ["Previous history"])
+    }
+
     // MARK: - ① 指纹（V1 冻结＋V2 现行，两版全集钉死）
 
     func testSchemaFingerprintsPinnedForV1V2AndV3() {

@@ -10,6 +10,8 @@
 
 **OneDay 是开源版的 Muse：住在你自己 [Hermes](https://github.com/NousResearch/hermes-agent) 服务器上的个人智能体 iOS 客户端。**
 
+OneDay 是基于 Hermes Agent 0.23.5 开发的原生 iOS 应用。
+
 商业助理把智能体和数据放在别人的云上。OneDay 反过来：智能体是自托管的 Hermes，App 原生直连你的服务器——对话、旁观任务、审批高危操作、浏览文件、管理模型，中间没有第三方云。
 
 住在里面的助手叫 **天天**——记得你说过的每一句「有天我会」，陪你把「有天」过成「这一天」。

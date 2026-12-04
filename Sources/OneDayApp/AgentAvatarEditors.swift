@@ -70,14 +70,11 @@ struct AgentAvatarEditorView: View {
         NavigationStack {
             List {
                 previewSection
-                motionPreviewSection
                 orbPaletteSection
                 photoPickerSection
+                motionPreviewSection
             }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-            .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .settingsListLayout()
             .navigationTitle("动态头像")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -321,6 +318,7 @@ struct AgentAvatarEditorView: View {
     }
 
     private func selectPreset(_ preset: AgentAvatarPreset) {
+        photoItem = nil
         previewPresetID = preset.id
         previewIsCustom = false
         guard store.currentAvatarSelection
@@ -342,16 +340,19 @@ struct AgentAvatarEditorView: View {
         guard let data = try? await item.loadTransferable(
             type: Data.self
         ) else {
+            guard photoItem == item else { return }
             errorText = L10n.string("这张图读不出来，换一张试试。")
             photoItem = nil
             return
         }
+        guard photoItem == item else { return }
         previewIsCustom = true
         previewPresetID = nil
         isSaving = true
         do {
             try await appState.setCustomAvatar(imageData: data)
         } catch {
+            syncPreviewFromStore()
             errorText = identityWriteErrorText(error)
         }
         isSaving = false
@@ -422,6 +423,7 @@ struct AgentNameEditorView: View {
                     }
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("编辑名称")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

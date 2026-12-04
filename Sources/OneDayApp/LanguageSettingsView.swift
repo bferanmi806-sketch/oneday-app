@@ -7,53 +7,29 @@ struct LanguageSettingsView: View {
     @AppStorage(LanguageStorageKeys.appLanguage)
     private var appLanguageRaw = AppLanguagePreference.system.rawValue
 
-    private var languagePreference: AppLanguagePreference {
-        AppLanguagePreference(rawValue: appLanguageRaw) ?? .system
-    }
-
     var body: some View {
         List {
             Section {
-                ForEach(AppLanguagePreference.allCases) { item in
-                    let selected = item == languagePreference
-                    Button {
-                        appLanguageRaw = item.rawValue
-                    } label: {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            Text(L10n.string(item.displayKey))
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Spacer()
-                            if selected {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.primary)
-                                    .transition(.scale.combined(with: .opacity))
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                        .contentShape(Rectangle())
+                Picker(selection: $appLanguageRaw) {
+                    ForEach(AppLanguagePreference.allCases) { language in
+                        Text(L10n.string(language.displayKey))
+                            .tag(language.rawValue)
                     }
-                    .buttonStyle(.odPressable)
-                    .animation(.snappy(duration: 0.2), value: selected)
-                    .accessibilityLabel(
-                        L10n.string(item.displayKey)
-                            + (selected ? "，已选" : "")
-                    )
+                } label: {
+                    Label(L10n.string("应用语言"), systemImage: "globe")
+                        .font(.body)
+                        .foregroundStyle(Palette.ink)
                 }
-            } header: {
-                SettingsSectionHeader(L10n.string("应用语言"))
+                .pickerStyle(.menu)
+                .accessibilityLabel(L10n.string("应用语言"))
+            } footer: {
+                Text(L10n.string("更改后会立即应用到 OneDay。"))
             }
             .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-            .sensoryFeedback(.selection, trigger: appLanguageRaw)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .odSensoryFeedback(.selection, trigger: appLanguageRaw)
+        .settingsListLayout()
         .navigationTitle(L10n.string("语言"))
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
     }
 }

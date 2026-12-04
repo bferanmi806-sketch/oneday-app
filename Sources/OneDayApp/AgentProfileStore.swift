@@ -80,8 +80,12 @@ final class AgentProfileStore {
 
     private var cachedAvatarImage: UIImage?
 
-    init() {
-        let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    private let imageURL: URL
+
+    init(defaults: UserDefaults = .standard, directory: URL? = nil) {
+        self.defaults = defaults
+        imageURL = (directory ?? Self.profileDirURL).appendingPathComponent("avatar-cache.jpg")
         let decoder = JSONDecoder()
         var loadedName: IdentityNameCache?
         var loadedAvatar: IdentityAvatarCache?
@@ -108,7 +112,7 @@ final class AgentProfileStore {
             avatarPush = defaults.bool(
                 forKey: Keys.avatarPushPending
             )
-        } else if Self.hasLegacyLedger(defaults) {
+        } else if directory == nil && Self.hasLegacyLedger(defaults) {
             // 旧账迁移（§253 一次性）：最后一判在 Core
             let migration = Self.migrateLegacy(defaults)
             loadedName = migration.nameCache
@@ -148,13 +152,14 @@ final class AgentProfileStore {
         }
         guard needsDiskLoad || needsOffscreenRender else { return }
 
+        let url = imageURL
         Task { @MainActor [weak self] in
             if needsDiskLoad {
                 let loaded = await Task.detached(priority: .userInitiated) {
-                    Self.loadCachedAvatarFile()
+                    Self.loadCachedAvatarFile(at: url)
                 }.value
                 guard let self else { return }
-                if case .image(_) = self.avatarCache?.selection, let loaded {
+                if self.avatarCache?.selection == currentCache?.selection, self.cachedAvatarImage == nil, let loaded {
                     self.cachedAvatarImage = loaded
                     self.avatarUIImage = loaded
                     self.revision += 1
@@ -231,7 +236,7 @@ final class AgentProfileStore {
     func markNamePushed() {
         guard namePushPending else { return }
         namePushPending = false
-        UserDefaults.standard.set(
+        defaults.set(
             false, forKey: Keys.namePushPending
         )
     }
@@ -244,13 +249,12 @@ final class AgentProfileStore {
     func markNamePushPending() {
         guard !namePushPending else { return }
         namePushPending = true
-        UserDefaults.standard.set(
+        defaults.set(
             true, forKey: Keys.namePushPending
         )
     }
 
     private func persistName() {
-        let defaults = UserDefaults.standard
         if let nameCache,
            let data = try? JSONEncoder().encode(nameCache) {
             defaults.set(data, forKey: Keys.nameCache)
@@ -265,10 +269,10 @@ final class AgentProfileStore {
     /// 形态时保留既有缓存图（同条目只刷时刻不重下
     /// 载）。cache 为 nil＝仓明确没有当前头像，清缓
     /// 存、呈现回落缺省预置
+    @discardableResult
     func applyAvatarFromSync(
         cache: IdentityAvatarCache?, imageData: Data?
-    ) {
-        let defaults = UserDefaults.standard
+    ) -> Bool {
         var newImage = cachedAvatarImage
         if let imageData {
             guard let prepared = Self.preparedCustomAvatar(
@@ -280,18 +284,20 @@ final class AgentProfileStore {
             else {
                 // 图制备失败：整份不动（保上次缓存），
                 // 不许拿坏图把呈现打空
-                return
+                return false
             }
             do {
+                try FileManager.default.createDirectory(at: imageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try jpeg.write(
-                    to: Self.cachedAvatarFileURL, options: .atomic
+                    to: imageURL, options: .atomic
                 )
             } catch {
-                return
+                return false
             }
             newImage = prepared
         }
-        let changed = cache != avatarCache
+        let previousSelection = avatarCache?.selection
+        let changed = previousSelection != cache?.selection || imageData != nil
         avatarCache = cache
         if case .image(_) = cache?.selection {
             cachedAvatarImage = newImage
@@ -299,7 +305,7 @@ final class AgentProfileStore {
             cachedAvatarImage = nil
             if cache?.selection != nil || imageData == nil {
                 try? FileManager.default.removeItem(
-                    at: Self.cachedAvatarFileURL
+                    at: imageURL
                 )
             }
         }
@@ -309,8 +315,14 @@ final class AgentProfileStore {
         } else if cache == nil {
             defaults.removeObject(forKey: Keys.avatarCache)
         }
-        refreshAvatarImage()
-        if changed { revision += 1 }
+        if changed {
+            refreshAvatarImage()
+            revision += 1
+        }
+        if case .image = cache?.selection, cachedAvatarImage == nil {
+            scheduleDeferredAvatarHydration()
+        }
+        return true
     }
 
     /// 待推写穿成功后清标记（AgentAvatarSync 在推成
@@ -318,7 +330,7 @@ final class AgentProfileStore {
     func markAvatarPushed() {
         guard avatarPushPending else { return }
         avatarPushPending = false
-        UserDefaults.standard.set(
+        defaults.set(
             false, forKey: Keys.avatarPushPending
         )
     }
@@ -331,7 +343,7 @@ final class AgentProfileStore {
     func markAvatarPushPending() {
         guard !avatarPushPending else { return }
         avatarPushPending = true
-        UserDefaults.standard.set(
+        defaults.set(
             true, forKey: Keys.avatarPushPending
         )
     }
@@ -339,7 +351,7 @@ final class AgentProfileStore {
     /// 待推写穿用的缓存图原始字节（已是制备过的
     /// JPEG，直接上仓）；无图回 nil
     func cachedAvatarImageData() -> Data? {
-        try? Data(contentsOf: Self.cachedAvatarFileURL)
+        try? Data(contentsOf: imageURL)
     }
 
     /// 缓存图在盘（同条目免重下载的判据）
@@ -349,7 +361,6 @@ final class AgentProfileStore {
 
     /// 切换不同服务器时清空旧服务器的名字与头像缓存，避免把旧服身份带入新服
     func resetForServerSwitch() {
-        let defaults = UserDefaults.standard
         nameCache = nil
         avatarCache = nil
         cachedAvatarImage = nil
@@ -359,7 +370,7 @@ final class AgentProfileStore {
         defaults.removeObject(forKey: Keys.avatarCache)
         defaults.removeObject(forKey: Keys.namePushPending)
         defaults.removeObject(forKey: Keys.avatarPushPending)
-        try? FileManager.default.removeItem(at: Self.cachedAvatarFileURL)
+        try? FileManager.default.removeItem(at: imageURL)
         refreshAvatarImage()
         revision += 1
     }
@@ -649,8 +660,8 @@ final class AgentProfileStore {
         profileDirURL.appendingPathComponent("avatar-ai.jpg")
     }
 
-    nonisolated private static func loadCachedAvatarFile() -> UIImage? {
-        guard let data = try? Data(contentsOf: cachedAvatarFileURL)
+    nonisolated private static func loadCachedAvatarFile(at url: URL) -> UIImage? {
+        guard let data = try? Data(contentsOf: url)
         else { return nil }
         return UIImage(data: data)
     }

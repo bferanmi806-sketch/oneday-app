@@ -271,7 +271,7 @@ public struct HealthDetailedResponse: Decodable, Sendable {
 /// 网关把内存批准队列投影到账本；pending 在读时对活
 /// 队列复核。旧客户端只读计数时仍可解码（approvals
 /// 缺省为空）。
-public struct ExecApprovalRecord: Decodable, Sendable, Identifiable, Equatable {
+public struct ExecApprovalRecord: Codable, Sendable, Identifiable, Equatable {
     public let requestID: String
     public let sessionKey: String?
     public let runID: String?
@@ -291,6 +291,11 @@ public struct ExecApprovalRecord: Decodable, Sendable, Identifiable, Equatable {
     public let statusCause: String?
 
     public var id: String { requestID }
+    /// Local list and archive identity; Hermes still receives the original request ID.
+    public var runRequestKey: String {
+        let run = runID ?? ""
+        return "\(run.utf8.count):\(run)\(requestID)"
+    }
     public var isPending: Bool { status == "pending" }
 
     enum CodingKeys: String, CodingKey {
@@ -380,6 +385,8 @@ public enum ExecApprovalChoiceCopy {
         switch record.status {
         case "approved", "resolved":
             switch record.choice {
+            case "deny": return L10n.string("已拒绝")
+            case nil where record.status == "resolved": return L10n.string("已处理")
             case "session": return L10n.string("已批准 · 本次会话内总是允许")
             case "always": return L10n.string("已批准 · 总是允许")
             default: return L10n.string("已批准")

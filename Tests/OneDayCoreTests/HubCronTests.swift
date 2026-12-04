@@ -15,6 +15,19 @@ final class HubCronTests: XCTestCase {
         CronHubClassifier.classify(try job(json)).kind
     }
 
+    func testUpcomingExcludesOfficialInstallsAndPreservesPersonalNamesakes() throws {
+        let preset = try decoder.decode(QuickDeployCronPreset.self, from: Data(
+            #"{"name":"每日早报","schedule":"0 8 * * *","prompt":"官方流程"}"#.utf8))
+        let jobs = try [
+            #"{"id":"renamed","name":"改过名字"}"#,
+            #"{"id":"legacy","name":"每日早报","prompt":"官方流程"}"#,
+            #"{"id":"personal","name":"每日早报","prompt":"提醒我看日程"}"#,
+            #"{"id":"managed","is_system":true}"#
+        ].map(job)
+        let groups = CronHubClassifier.grouped(jobs, deployedIDs: ["renamed"], bundledPresets: [preset])
+        XCTAssertEqual(groups.flatMap(\.items).map(\.id), ["personal"])
+    }
+
     /// 对象型 interval（分钟）→ 间隔组＋秒数换算
     func testObjectIntervalMinutes() throws {
         let item = CronHubClassifier.classify(try job("""

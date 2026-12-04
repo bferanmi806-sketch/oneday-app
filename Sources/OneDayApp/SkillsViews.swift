@@ -1313,8 +1313,7 @@ struct SkillDetailView: View {
                             .frame(minHeight: 280)
                             .scrollContentBackground(.hidden)
                     } else if let content {
-                        Text(content)
-                            .font(.metaMonospaced)
+                        MarkdownText(content)
                             .foregroundStyle(Palette.ink)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

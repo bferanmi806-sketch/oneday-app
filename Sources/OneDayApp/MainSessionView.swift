@@ -27,6 +27,40 @@ struct MainSessionView: View {
             )
 
             Section {
+                Button {
+                    Task {
+                        await appState.sessionLedger.rediscoverMainline(appState: appState)
+                    }
+                } label: {
+                    HStack(spacing: OneDayMetrics.spacingSM) {
+                        SettingsRowIcon(symbol: "arrow.clockwise", color: Palette.primary)
+                        Text("重新发现主线")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.primary)
+                        Spacer()
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+
+                Button {
+                    onClose?()
+                    onRequestChat?()
+                } label: {
+                    HStack {
+                        Spacer()
+                        Label("继续主线对话", systemImage: "bubble.left.and.text.bubble.right.fill")
+                            .font(.rowTitleL.weight(.semibold))
+                            .foregroundStyle(.white)
+                        Spacer()
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .listRowBackground(Palette.primary)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            }
+            Section {
                 SettingsValueRow(
                     symbol: "person.crop.circle",
                     tint: .blue,
@@ -124,47 +158,10 @@ struct MainSessionView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
-            Section {
-                Button {
-                    Task {
-                        await appState.sessionLedger.rediscoverMainline(appState: appState)
-                    }
-                } label: {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "arrow.clockwise", color: Palette.primary)
-                        Text("重新发现主线")
-                            .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
-                        Spacer()
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-                .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-                Button {
-                    onClose?()
-                    onRequestChat?()
-                } label: {
-                    HStack {
-                        Spacer()
-                        Label("继续主线对话", systemImage: "bubble.left.and.text.bubble.right.fill")
-                            .font(.rowTitleL.weight(.semibold))
-                            .foregroundStyle(.white)
-                        Spacer()
-                    }
-                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                }
-                .listRowBackground(Palette.primary)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
-            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("主会话")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
     }
 
     private func syncStatusText(_ sync: MainSyncStatus) -> String {

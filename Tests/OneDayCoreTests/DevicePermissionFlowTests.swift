@@ -55,8 +55,8 @@ final class DevicePermissionFlowTests: XCTestCase {
         XCTAssertEqual(denied?.isSyncQuery, false)
 
         let switchOff = PermissionNotice.parse(arguments: [
-            "source": .string("clipboard"),
-            "tool": .string("clipboard_get"),
+            "source": .string("location"),
+            "tool": .string("location_current"),
             "resumeToken": .string("park-bbbb"),
             "blockerLayer": .string("agentSwitch"),
             "state": .string("granted"),

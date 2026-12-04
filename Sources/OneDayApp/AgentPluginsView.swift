@@ -62,7 +62,6 @@ struct AgentPluginsView: View {
                 statusTone: .healthy
             )
 
-            kpiSection
             searchAndTabsSection
 
             if let notice {
@@ -100,13 +99,12 @@ struct AgentPluginsView: View {
                     catalogListSection
                 }
             }
+            kpiSection
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .pageSelectionMotion(activeTab)
+        .settingsListLayout()
         .navigationTitle("插件")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -583,6 +581,7 @@ private struct InstallCustomPluginSheet: View {
                         .foregroundStyle(Palette.inkSecondary)
                 }
             }
+            .settingsFormLayout()
             .navigationTitle("安装外部插件")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

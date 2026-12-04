@@ -75,18 +75,19 @@ struct WebhooksView: View {
             }
 
             content
+            if let message = store.refreshError {
+                Section { InlineError(message) }
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("外部事件")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.load(ops: ops) }
         .refreshable { await store.load(ops: ops) }
         .sheet(isPresented: $showCreate) {
             WebhookCreateForm { input in
-                await store.create(ops: ops, input: input)
+                let saved = await store.create(ops: ops, input: input)
+                return saved ? nil : (store.note ?? "暂时无法保存，请重试。")
             }
         }
         .confirmAlert(
@@ -262,8 +263,9 @@ struct WebhookCreateForm: View {
     @State private var deliver = "log"
     @State private var deliverChatID = ""
     @State private var deliverOnly = false
+    @State private var isSaving = false
     @State private var problem: String?
-    let onCreate: (WebhookCreateInput) async -> Void
+    let onCreate: (WebhookCreateInput) async -> String?
 
     var body: some View {
         NavigationStack {
@@ -277,25 +279,33 @@ struct WebhookCreateForm: View {
                 }
                 Section("订阅") {
                     TextField("名字（如 github-push）", text: $name)
+                        .settingsFieldLabel("名字")
                     TextField("说明（可选）", text: $routeDescription)
+                        .settingsFieldLabel("说明")
                     TextField("事件（逗号分隔，留空＝全部）", text: $eventsText)
+                        .settingsFieldLabel("事件")
                 }
                 Section("收到事件后") {
                     TextField("投递目标（log＝只记录，或平台名如 telegram）", text: $deliver)
+                        .settingsFieldLabel("投递目标")
                     TextField("投递聊天 ID（可选，配平台名时用）", text: $deliverChatID)
+                        .settingsFieldLabel("投递聊天 ID")
                     Toggle("只投递、不让 Hermes 再加工", isOn: $deliverOnly)
                     TextField("给 Hermes 的话（收到事件时照此处理）", text: $prompt, axis: .vertical)
                         .lineLimit(3...6)
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
+            .settingsFormLayout()
             .navigationTitle("新建订阅")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("建订阅") {
+                    Button(isSaving ? "创建中…" : "创建") {
                         var input = WebhookCreateInput(name: name)
                         input.routeDescription = routeDescription
                         input.events = eventsText
@@ -310,11 +320,16 @@ struct WebhookCreateForm: View {
                             problem = first
                             return
                         }
+                        guard !isSaving else { return }
+                        problem = nil
+                        isSaving = true
                         Task {
-                            await onCreate(input)
-                            dismiss()
+                            let failure = await onCreate(input)
+                            isSaving = false
+                            if let failure { problem = failure } else { dismiss() }
                         }
                     }
+                    .disabled(isSaving)
                 }
             }
         }

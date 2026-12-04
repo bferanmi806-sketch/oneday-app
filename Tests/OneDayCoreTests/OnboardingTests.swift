@@ -10,6 +10,21 @@ final class OnboardingTests: XCTestCase {
 
     // MARK: - 四步齐全与顺序
 
+    func testSetupOfferIsScopedToSuccessfulServerConnections() {
+        let suite = "onboarding-test-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let server = "https://example.test"
+        func offers(_ address: String, previous: String? = nil) -> Bool {
+            FirstRunOnboardingPersistence.shouldOfferSetup(for: address, previousServer: previous, defaults: defaults)
+        }
+        XCTAssertTrue(offers(server))
+        XCTAssertFalse(offers(server + "/", previous: server))
+        FirstRunOnboardingPersistence.markCompleted(for: server, defaults: defaults)
+        XCTAssertFalse(offers(server, previous: "https://another.test"))
+        XCTAssertTrue(offers("https://another.test", previous: server))
+    }
+
     func testStepsAreFourInOrder() {
         XCTAssertEqual(
             OnboardingStep.allCases,

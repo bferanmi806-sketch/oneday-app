@@ -26,12 +26,15 @@ struct EnvVarEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    FieldRow(label: "键") {
+                    if let existingKey {
+                        LabeledContent("键", value: existingKey)
+                            .textSelection(.enabled)
+                    } else {
                         TextField("如 DEEPSEEK_API_KEY", text: $key)
                             .font(.system(.body, design: .monospaced))
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
-                            .disabled(existingKey != nil)
+                            .settingsFieldLabel("键")
                     }
                     FieldRow(label: "值") {
                         SecureField("输入新值", text: $value)
@@ -49,6 +52,7 @@ struct EnvVarEditorView: View {
                     .listRowBackground(Palette.surface)
                 }
             }
+            .settingsFormLayout()
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)

@@ -9,10 +9,12 @@ import Highlightr
 #endif
 
 private final class MarkdownParsedDocumentBox: NSObject {
+    let cleanedText: String
     let images: [MarkdownInlineImage]
     let segments: [MarkdownMessageSegment]
 
-    init(images: [MarkdownInlineImage], segments: [MarkdownMessageSegment]) {
+    init(cleanedText: String, images: [MarkdownInlineImage], segments: [MarkdownMessageSegment]) {
+        self.cleanedText = cleanedText
         self.images = images
         self.segments = segments
     }
@@ -43,7 +45,7 @@ private final class MarkdownParsedDocumentCache: @unchecked Sendable {
         let media = extractImages(content)
         let blocks = MarkdownParser.parse(media.cleanedText)
         let segments = MarkdownMessageAssembler.segments(from: blocks)
-        let box = MarkdownParsedDocumentBox(images: media.images, segments: segments)
+        let box = MarkdownParsedDocumentBox(cleanedText: media.cleanedText, images: media.images, segments: segments)
         cache.setObject(box, forKey: key)
         return box
     }
@@ -56,6 +58,7 @@ private final class MarkdownParsedDocumentCache: @unchecked Sendable {
 /// 内联图片（base64 data URL、https URL、服务端路径）。
 struct MarkdownText: View {
     let content: String
+    let showsInlineImages: Bool
     let onSelectionChange: ((Bool) -> Void)?
     let allowsDirectSelection: Bool
     let segmentProducts: [Int: NSAttributedString]?
@@ -68,6 +71,7 @@ struct MarkdownText: View {
 
     init(
         _ content: String,
+        showsInlineImages: Bool = true,
         onSelectionChange: ((Bool) -> Void)? = nil,
         segmentProducts: [Int: NSAttributedString]? = nil,
         allowsDirectSelection: Bool = true,
@@ -76,6 +80,7 @@ struct MarkdownText: View {
         onOpenImageGallery: ((ImageViewerSession) -> Void)? = nil
     ) {
         self.content = content
+        self.showsInlineImages = showsInlineImages
         self.onSelectionChange = onSelectionChange
         self.segmentProducts = segmentProducts
         self.allowsDirectSelection = allowsDirectSelection
@@ -92,7 +97,7 @@ struct MarkdownText: View {
         let images = parsed.images
         let segments = parsed.segments
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-            if !images.isEmpty {
+            if showsInlineImages && !images.isEmpty {
                 ForEach(images) { img in
                     MarkdownInlineImageView(
                         image: img,
@@ -145,6 +150,11 @@ struct MarkdownText: View {
         pattern: #"!\[([^\]]*)\]\(([^)\s]+)\)"#,
         options: []
     )
+
+    static func articleContent(_ text: String) -> (text: String, images: [MarkdownInlineImage]) {
+        let parsed = MarkdownParsedDocumentCache.shared.resolve(content: text, extractImages: extractInlineImages(from:))
+        return (parsed.cleanedText, parsed.images)
+    }
 
     private static func extractInlineImages(
         from raw: String
@@ -740,7 +750,7 @@ struct MarkdownText: View {
     }
 }
 
-private struct MarkdownInlineImage: Identifiable {
+struct MarkdownInlineImage: Identifiable {
     static let previewLongEdge = 1200
     enum Source {
         case base64(Data)
@@ -783,7 +793,7 @@ private struct MarkdownInlineImage: Identifiable {
     }
 }
 
-private struct MarkdownInlineImageView: View {
+struct MarkdownInlineImageView: View {
     let image: MarkdownInlineImage
     var onOpen: (() -> Void)?
 
@@ -878,6 +888,10 @@ private struct MarkdownInlineImageView: View {
                 content().contentShape(Rectangle())
             }
             .buttonStyle(.odPressable)
+            .overlay {
+                ZoomSourceAnchor(sourceID: image.viewerItem.id)
+                    .allowsHitTesting(false)
+            }
             .accessibilityLabel(image.alt.isEmpty ? L10n.string("图片") : image.alt)
             .accessibilityHint(L10n.string("查看大图"))
         } else {
@@ -1230,3 +1244,32 @@ private struct InlineWebCodeBlockCard: View {
     }
 }
 
+
+
+extension MessageQuote {
+    /// 先解析再截断，避免预览在粗体、链接或代码标记中间切开。
+    nonisolated func preview(maxLength: Int = 60) -> AttributedString {
+        guard role == "assistant", let parsed = try? AttributedString(markdown: content) else {
+            return AttributedString(summary(maxLength: maxLength))
+        }
+        var preview = AttributedString()
+        var count = 0
+        var lastBlock: PresentationIntent?
+        var needsSpace = false
+        for run in parsed.runs {
+            let block = run.presentationIntent
+            if count > 0 && block != lastBlock { needsSpace = true }
+            lastBlock = block
+            for character in parsed[run.range].characters {
+                if character.isWhitespace { needsSpace = count > 0; continue }
+                if count + (needsSpace ? 1 : 0) >= maxLength { preview.append(AttributedString("…")); return preview }
+                if needsSpace { preview.append(AttributedString(" ")); count += 1; needsSpace = false }
+                var piece = AttributedString(String(character))
+                piece.inlinePresentationIntent = run.inlinePresentationIntent
+                preview.append(piece)
+                count += 1
+            }
+        }
+        return preview
+    }
+}

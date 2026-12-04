@@ -54,10 +54,12 @@ final class OverviewBridgeStore {
         archive = items
     }
 
+    private static let archiveWriteQueue = DispatchQueue(label: "site.didichou.oneday.notification-archive", qos: .utility)
+
     private func persistArchive() {
         let snapshot = archive
         let url = Self.archiveFileURL
-        Task.detached(priority: .utility) {
+        Self.archiveWriteQueue.async {
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? data.write(to: url, options: .atomic)
         }
@@ -219,9 +221,10 @@ final class OverviewBridgeStore {
         foregroundServerSessionID: String? = nil,
         userSessionIDs: Set<String> = []
     ) async {
+        let scope = ServerStorageScope.shared.activeHash
         notificationsFailed = false
         demoMode = appState.isDemo
-        guard appState.config != nil else {
+        guard let sourceConfig = appState.config else {
             notifications = []
             notificationsLoaded = true
             notificationsFailed = true
@@ -238,6 +241,7 @@ final class OverviewBridgeStore {
                 let briefingsPath = root.isEmpty ? "briefings" : "\(root)/briefings"
                 return try await client.files(config: config, path: briefingsPath)
             }
+            guard appState.config == sourceConfig else { return }
             let mdFiles = listing.entries
                 .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
                 .sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }
@@ -267,8 +271,9 @@ final class OverviewBridgeStore {
             installLoadedNotifications(loaded)
             notificationsLoaded = true
             absorbIntoArchive(notifications)
-            await NotificationTierAlerter.consume(items: notifications)
+            await NotificationTierAlerter.consume(items: notifications, scope: scope)
         } catch {
+            guard appState.config == sourceConfig else { return }
             if !notificationsLoaded {
                 installLoadedNotifications([])
             }

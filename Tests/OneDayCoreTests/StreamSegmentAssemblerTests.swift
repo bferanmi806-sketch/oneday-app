@@ -9,6 +9,31 @@ import XCTest
 /// 口合并/巡查/新段首字立即发布）随步 E 退役——
 /// 累积器无发布态，每拍入账即精确。
 final class StreamSegmentAssemblerTests: XCTestCase {
+    func testSnapshotPreservesMarkdownWhitespace() {
+        var assembler = StreamSegmentAssembler()
+        let original = "    first  \n    "
+        XCTAssertTrue(assembler.applyCumulativeSnapshot(original))
+        XCTAssertEqual(assembler.currentFullText, original)
+        _ = assembler.sealCurrentSegment()
+        assembler.offer("\nnext")
+        XCTAssertTrue(assembler.applyCumulativeSnapshot(original + "\nnext  \n"))
+        XCTAssertEqual(assembler.currentFullText, "\nnext  \n")
+    }
+
+    func testToolBoundariesFixSegmentIDsBeforeDisplayDrain() {
+        var assembler = StreamSegmentAssembler()
+        var order: [StreamSegmentAssembler.OrderItem] = [.text]
+        assembler.offer("A")
+        XCTAssertEqual(assembler.sealCurrentSegment(recording: &order), "A")
+        order += [.tool("t1"), .text]
+        assembler.offer("B")
+        XCTAssertEqual(assembler.sealCurrentSegment(recording: &order), "B")
+        order.append(.tool("t2"))
+        XCTAssertNil(assembler.sealCurrentSegment(recording: &order))
+        XCTAssertEqual(order, [.sealedText(0), .tool("t1"), .sealedText(1), .tool("t2")])
+        XCTAssertEqual(assembler.sealedSegments, ["A", "B"])
+    }
+
 
     /// 第 93 条事故原文回放：A＝落库 4640 段全文、
     /// B＝4643 段全文（主线服务端取证原样），分片
@@ -62,6 +87,18 @@ final class StreamSegmentAssemblerTests: XCTestCase {
 
     /// 封段后新段从空起步：首个增量只入新段、不
     /// 带上一段任何字
+    func testTerminalOutputMayContainOnlyLastVisibleMessage() {
+        var assembler = StreamSegmentAssembler()
+        var order: [StreamSegmentAssembler.OrderItem] = [.text]
+        XCTAssertNil(assembler.sealCurrentSegment(recording: &order))
+        XCTAssertTrue(order.isEmpty)
+        assembler.offer("我查一下")
+        assembler.sealCurrentSegment(recording: &order)
+        assembler.offer("查到")
+        assembler.applyTerminalOutput("查到了")
+        XCTAssertEqual(assembler.fullSegments, ["我查一下", "查到了"])
+    }
+
     func testNewSegmentStartsEmptyAfterSeal() {
         var assembler = StreamSegmentAssembler()
         assembler.offer("甲")

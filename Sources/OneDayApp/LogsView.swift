@@ -85,7 +85,7 @@ struct LogsView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .top, spacing: 8) {
                                 Circle()
-                                    .fill(isErr ? Palette.danger : (isWarn ? Palette.warning : Palette.primary))
+                                    .fill(isErr ? Palette.danger : (isWarn ? Palette.warning : Palette.inkMuted))
                                     .frame(width: 7, height: 7)
                                     .padding(.top, 6)
                                     .accessibilityHidden(true)
@@ -116,12 +116,9 @@ struct LogsView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("日志")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 // 2026-12-02：日志面此前没有任何出口

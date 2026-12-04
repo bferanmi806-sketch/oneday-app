@@ -9,7 +9,8 @@ import SwiftUI
 struct ContentPageHeader<Trailing: View>: View {
     @Environment(AppState.self) private var appState
 
-    var onOpenHub: () -> Void
+    @Namespace private var hubZoomNamespace
+    @Binding var showHub: Bool
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
@@ -21,8 +22,13 @@ struct ContentPageHeader<Trailing: View>: View {
                 characterPresetID: appState.agentCharacterPresetID,
                 avatarRevision: appState.agentProfileStore.revision,
                 liveActivityPhrase: appState.capsuleActivityPhrase,
-                onOpenHub: onOpenHub
+                hubZoomNamespace: hubZoomNamespace,
+                onOpenHub: { showHub = true }
             )
+            .frame(maxWidth: .infinity, alignment: .center)
+            .hubCover(isPresented: $showHub, namespace: hubZoomNamespace) {
+                AgentHubView()
+            }
             HStack(alignment: .top, spacing: 0) {
                 PageHeaderCircleButton(
                     symbol: "line.3.horizontal",

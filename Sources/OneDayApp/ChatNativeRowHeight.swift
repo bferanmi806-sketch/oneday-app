@@ -33,6 +33,11 @@ import UIKit
 /// 适配器与摘要函数碰——核心在后台算出与主线
 /// 程同步算逐值同高，由对拍测试钉住
 struct ChatNativeRowHeightComposer {
+    /// 发件箱状态行是用户气泡下的独立一行，与消息槽同列。
+    var outboxStatusRowHeight: CGFloat {
+        OneDayMetrics.spacingS + OneDayMetrics.spacingMicro
+            + spec(.caption1)
+    }
     /// 防御兜底高（§329）：单值常量、沿旧占位常
     /// 量语义，只在合成整体不可达时用。
     /// nonisolated：ChatNativeRow 的默认参数在
@@ -1621,12 +1626,11 @@ struct ChatNativeRowHeightComposer {
     // MARK: - 文件牌族
 
     /// FileChip 本体高（§452.2 微信式定宽卡）：
-    /// 卡宽 = min(252, 行宽)；高 = 纵内距 10×2＋
-    /// max(视觉位 50, 名列高)；名列 = 名（.body
-    /// semibold ≤2 行，宽 = 卡宽−内距 12×2−间距
-    /// 8−视觉位 40）＋spacingXS＋副行 caption 一
-    /// 行。卡面无菜单（长按承载），旧菜单 44 项退
-    /// 役。notice 反馈行对合成不可见（§329 残留
+    /// 卡宽 = min(FileCardMetrics.cardWidth, 行宽)；高 = 纵内距 10×2＋
+    /// max(视觉位高, 名列高)；名列 = 名（.subheadline
+    /// semibold ≤2 行）＋副行 caption。宽度扣除两侧
+    /// 列间距和右侧箭头，确保预估换行与卡面一致。
+    /// notice 反馈行对合成不可见（§329 残留
     /// ⑴、溢出＜行间距、不入账）
     func fileChipHeight(
         path: String, width: CGFloat
@@ -1635,10 +1639,11 @@ struct ChatNativeRowHeightComposer {
         let cardWidth = min(FileCardMetrics.cardWidth, width)
         let nameWidth = cardWidth
             - FileCardMetrics.horizontalPadding * 2
-            - FileCardMetrics.columnSpacing
+            - FileCardMetrics.columnSpacing * 2
             - FileCardMetrics.visualWidth
+            - FileCardMetrics.trailingAccessoryWidth
         let nameHeight = weightedHeight(
-            name, .body, .semibold,
+            name, .subheadline, .semibold,
             width: nameWidth, lineLimit: 2
         )
         let columnHeight = nameHeight
@@ -2014,7 +2019,7 @@ struct ChatNativeRowHeightComposer {
             )
             var block = 16 + max(
                 goalHeight,
-                swiftLineHeight(plainFont(.caption2)) + 3
+                symbolHeight("sparkles", style: .caption2, weight: .regular) + 3
             )
             if task.profile != nil || !task.toolsets.isEmpty {
                 block += OneDayMetrics.spacingXS
@@ -3130,15 +3135,12 @@ struct ChatNativeRowHeightComposer {
         var total = OneDayMetrics.spacingM + OneDayMetrics.minTapTarget + 10
         let cardTextWidth = max(120, contentWidth - 28 - 36 - 12 - 20)
         for text in texts {
-            let subtitleHeight = min(
-                plainHeight(L10n.string(text), .footnote, width: cardTextWidth),
-                36
-            )
+            let subtitleHeight = plainHeight(L10n.string(text), .footnote, width: cardTextWidth, lineLimit: 2)
             // 标题行约 20pt + 间距 3pt + 副标 + 上下内距 24pt，兜底 minHeight 68pt
-            total += max(68, 20 + 3 + subtitleHeight + 24)
+            total += max(68, spec(.subheadline) + 3 + subtitleHeight + 24)
         }
         if texts.count > 1 {
-            total += 10 * CGFloat(texts.count - 1)
+            total += CGFloat(texts.count - 1) / max(1, displayScale)
         }
         return total
     }
@@ -3409,6 +3411,7 @@ struct ChatNativeRowHeightComposer {
             // 尾通用支只剩「无解析器命中」的防御兜
             // 底（此形态条目不进行列，见 ChatView
             // isInlineInteractiveToolCard 过滤）
+            if GoalToolReceipt(card: card) != nil { return total + 44 }
             if let items = TodoChecklistParser
                 .parse(from: card) {
                 return total + todoCardHeight(
@@ -3576,17 +3579,15 @@ struct ChatNativeRowHeightComposer {
         // Spacer 相邻处不另计默认间距（Spacer 本身
         // 即间距、相邻 stack spacing 被吸收）——旧
         // 稿多扣 8pt 令正文宽窄一档、长文虚高 3 行
-        // §407（预排版步骤 1）：发送状态自此不进高
-        // 度输入——失败钮/待发标记改 overlay 挂正
-        // 文列左侧让位区（ChatView.sendStateMark），
-        // 列宽恒按终态形态计、状态翻转同内容同高
-        // （ChatPreLayoutStep1Tests 钉测把守）；旧
-        // 失败扣列宽 52＋待发加槽＋失败 max 44 三
+        // §407（预排版步骤 1）：发送状态不进高度输
+        // 入——失败行与队列状态行都在气泡下方、按
+        // 状态行高单独加算（outboxStatusRowHeight），
+        // 气泡本体列宽恒按终态形态计、状态翻转同内
+        // 容同高（ChatPreLayoutStep1Tests 钉测把守）；
+        // 旧失败扣列宽 52＋待发加槽＋失败 max 44 三
         // 项一并退役
-        let columnWidth = contentWidth
-            - OneDayMetrics.bubbleSideInset
-        let textWidth = columnWidth
-            - OneDayMetrics.bubblePaddingH * 2
+        let columnWidth = OneDayMetrics.userBubbleMaxWidth(contentWidth: contentWidth)
+        let textWidth = OneDayMetrics.proseTextWidth(contentWidth: contentWidth, isUser: true)
         var slots: [CGFloat] = []
         if let quote = entry.quote {
             slots.append(messageQuoteHeight(
@@ -3594,7 +3595,7 @@ struct ChatNativeRowHeightComposer {
                     for: quote.role,
                     assistantName: agentDisplayName
                 ),
-                summary: quote.summary(maxLength: 80),
+                summary: String(quote.preview(maxLength: 80).characters),
                 columnWidth: columnWidth,
                 nameSingleLine: false
             ))
@@ -3676,7 +3677,6 @@ struct ChatNativeRowHeightComposer {
             slots.append(
                 ceil(textHeight)
                     + OneDayMetrics.bubblePaddingV * 2
-                    + 2
             )
         }
         if !entry.remoteFilePaths.isEmpty {
@@ -3869,11 +3869,21 @@ struct ChatNativeRowHeightComposer {
                 && deliverySplit.deliveryIDs.isEmpty
                 && scans.cloudComputer.targets.isEmpty
                 && wholePathRef == nil) {
-            slots.append(
-                ceil(markdownHeight(displayText))
-                    + OneDayMetrics.bubblePaddingV * 2
-                    + 2
-            )
+            let padding = OneDayMetrics.bubblePaddingV * 2 + 2
+            // 首次入屏按实际卡面估算；显示后列表取宿主的实测高度。
+            var nested = self
+            nested.productSegmentHeights = nil
+            switch displayText.contains("@") ? ChatSpecialistReplyParser.parse(markdown: displayText) : .plain {
+            case .plain:
+                slots.append(ceil(markdownHeight(displayText)) + padding)
+            case .singleSpecialist(_, _, let body):
+                slots.append(20 + 6 + ceil(nested.markdownHeight(body)) + padding)
+            case .multiSpecialist(_, let synthesis):
+                let header = 20 + max(22, swiftLineHeight(weightedFont(.caption1, .semibold))
+                    + 2 + swiftLineHeight(plainFont(.caption2)))
+                let summary = synthesis.isEmpty ? 0 : OneDayMetrics.spacingS + ceil(nested.markdownHeight(synthesis)) + padding
+                slots.append(header + summary)
+            }
         }
         let fileRefs = FileRefDetector
             .detectStandaloneAnchored(

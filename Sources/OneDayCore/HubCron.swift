@@ -122,10 +122,14 @@ public enum CronHubClassifier {
     /// 系统任务过滤：先按 isSystemTask 过滤系统任务，只保留
     /// 用户可见任务进入分组。
     public static func grouped(
-        _ jobs: [CronJob], lastRuns: [String: Date] = [:]
+        _ jobs: [CronJob], lastRuns: [String: Date] = [:],
+        deployedIDs: Set<String> = [], bundledPresets: [QuickDeployCronPreset] = []
     ) -> [(kind: HubCronKind, items: [HubCronItem])] {
         // 过滤系统任务：只保留用户任务
-        let userJobs = jobs.filter { !isSystemTask($0) }
+        let userJobs = jobs.filter { job in
+            !isSystemTask(job) && !deployedIDs.contains(job.id)
+                && !bundledPresets.contains { $0.name == job.name && $0.prompt == job.prompt }
+        }
         let items = userJobs.map { job in
             classify(job, lastRunOverride: lastRuns[job.id])
         }

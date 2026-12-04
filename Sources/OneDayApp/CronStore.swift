@@ -35,8 +35,11 @@ final class CronStore {
     /// 已成功拉过至少一次（区分「空名单」与「未加载」）
     private(set) var hasLoaded = false
     /// 名单的来源服务器标识（配置变更失效判定）
-    private var loadedForConfig: String?
-    private var lastRunsLoadedForConfig: String?
+    private var refreshID: UUID?
+    private var loadingConfig: ServerConfig?
+    private var jobsRevision = 0
+    private var loadedForConfig: ServerConfig?
+    private var lastRunsLoadedForConfig: ServerConfig?
 
     init(appState: AppState) {
         self.appState = appState
@@ -44,18 +47,41 @@ final class CronStore {
 
     /// 枢纽概览分组（Core 分类器单源派生：分组/组内
     /// 序/间隔人话全在 CronHubClassifier，本店只喂数）
-    var hubGroups: [(kind: HubCronKind, items: [HubCronItem])] {
-        CronHubClassifier.grouped(jobs, lastRuns: lastRuns)
+    private static let bundledPresets: [QuickDeployCronPreset] = {
+        guard let url = Bundle.main.url(forResource: QuickDeployKitPackage.bundledResourceName, withExtension: "zip"),
+              let data = try? Data(contentsOf: url),
+              let kit = try? QuickDeployKitPackage.parse(archiveData: data, sourceName: "官方配置包")
+        else { return [] }
+        return kit.cronPresets
+    }()
+    private var deploymentRevision = 0
+
+    private static func deploymentKey(_ config: ServerConfig) -> String {
+        "upcoming.deployedJobIDs." + config.baseString + "|" + (config.username ?? "")
     }
 
-    private var currentConfigKey: String? {
-        appState.config?.baseString
+    func noteOfficialDeployment(jobID: String, config: ServerConfig) {
+        let key = Self.deploymentKey(config)
+        var ids = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        if ids.insert(jobID).inserted {
+            UserDefaults.standard.set(Array(ids), forKey: key)
+            deploymentRevision += 1
+        }
     }
+
+    var hubGroups: [(kind: HubCronKind, items: [HubCronItem])] {
+        _ = deploymentRevision
+        let ids = appState.config.flatMap { UserDefaults.standard.stringArray(forKey: Self.deploymentKey($0)) } ?? []
+        return CronHubClassifier.grouped(jobs, lastRuns: lastRuns,
+            deployedIDs: Set(ids), bundledPresets: Self.bundledPresets)
+    }
+
+    private var currentConfigKey: ServerConfig? { appState.config }
 
 /// §416 新鲜度普查豁免：本店是范式源头——会话级单拉＋配置键失效＋写后 refresh 显式同步，严于 TTL 门，接门非等价（判定表见 DESIGN §416）
     /// 按需加载：已加载且服务器没变即跳过；在飞不重入
     func loadIfNeeded() async {
-        guard !isLoading else { return }
+        if isLoading, loadingConfig == currentConfigKey { return }
         if hasLoaded, loadedForConfig == currentConfigKey { return }
         await refresh()
     }
@@ -63,14 +89,26 @@ final class CronStore {
     /// 强制重拉（下拉刷新/写动作后同步）：失败保留
     /// 上次名单、只立失败旗，不拿空数组冒充无任务
     func refresh() async {
-        guard !isLoading else { return }
+        let config = currentConfigKey
+        let request = UUID()
+        refreshID = request
+        loadingConfig = config
+        if loadedForConfig != config {
+            jobs = []
+            lastRuns = [:]
+            hasLoaded = false
+            lastRunsLoadedForConfig = nil
+        }
         isLoading = true
-        defer { isLoading = false }
+        defer { if refreshID == request { isLoading = false } }
         do {
             let fetched = try await appState.performAdmin { client, config in
                 try await client.cronJobs(config: config)
             }
-            jobs = fetched
+            guard refreshID == request, config == currentConfigKey else { return }
+            var seen = Set<String>()
+            jobs = fetched.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+            jobsRevision += 1
             loadFailed = false
             errorMessage = nil
             hasLoaded = true
@@ -81,6 +119,7 @@ final class CronStore {
             lastRuns = [:]
             lastRunsLoadedForConfig = nil
         } catch {
+            guard refreshID == request, config == currentConfigKey else { return }
             loadFailed = true
             if !hasLoaded {
                 errorMessage = (error as? HermesError)?.userMessage
@@ -95,21 +134,25 @@ final class CronStore {
     /// §3.5——不为每个 job 拉）；失败静默降级（概览
     /// 少一行上次运行，不整段报错）
     func loadLastRunsIfNeeded() async {
+        guard let config = currentConfigKey, loadedForConfig == config else { return }
         if lastRunsLoadedForConfig == currentConfigKey,
            !jobs.isEmpty {
             return
         }
-        for job in jobs {
-            let item = CronHubClassifier.classify(job)
+        let revision = jobsRevision
+        var complete = true
+        for item in hubGroups.flatMap(\.items) {
+            let job = item.job
             guard item.kind == .interval,
                   item.lastRunAt == nil,
                   lastRuns[job.id] == nil else { continue }
             if let runs = try? await appState.performAdmin({ client, config in
                 try await client.cronRuns(config: config, id: job.id, limit: 1)
-            }), let latest = runs.compactMap(\.startedDate).max() {
-                lastRuns[job.id] = latest
-            }
+            }) {
+                guard revision == jobsRevision, config == currentConfigKey else { return }
+                lastRuns[job.id] = runs.compactMap(\.startedDate).max()
+            } else { complete = false }
         }
-        lastRunsLoadedForConfig = currentConfigKey
+        if complete, revision == jobsRevision, config == currentConfigKey { lastRunsLoadedForConfig = config }
     }
 }

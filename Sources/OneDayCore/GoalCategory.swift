@@ -107,3 +107,24 @@ public enum GoalCategory: String, Sendable, Equatable, Codable,
         }
     }
 }
+
+/// A conservative local fallback for unclassified goals and to-dos.
+/// The user can always change the suggestion in the organizer.
+public enum GoalCategorySuggestion {
+    public static func infer(from text: String) -> GoalCategory? {
+        let value = text.lowercased()
+        let terms: [(GoalCategory, [String])] = [
+            (.health, ["睡", "跑步", "运动", "健身", "减肥", "体检", "饮食", "健康", "sleep", "workout", "exercise", "fitness"]),
+            (.relationships, ["家人", "父母", "孩子", "朋友", "伴侣", "关系", "联系", "陪伴", "family", "friend", "relationship"]),
+            (.finance, ["预算", "存钱", "理财", "投资", "账单", "收入", "财务", "finance", "budget", "saving"]),
+            (.career, ["工作", "项目", "客户", "面试", "简历", "产品", "上线", "职业", "事业", "career", "project", "work"]),
+            (.interest, ["阅读", "读书", "旅行", "绘画", "音乐", "摄影", "爱好", "兴趣", "旅行", "travel", "reading", "hobby"]),
+            (.efficiency, ["整理", "清理", "自动化", "效率", "习惯", "计划", "清单", "automation", "organize", "productivity"]),
+        ]
+        let matches = terms.enumerated().filter { _, entry in
+            entry.1.contains { value.contains($0) }
+        }
+        guard matches.count == 1, let match = matches.first else { return nil }
+        return match.element.0
+    }
+}

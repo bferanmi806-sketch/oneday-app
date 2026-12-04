@@ -110,8 +110,13 @@ final class ToolsetsScript: @unchecked Sendable {
 /// 增删方法时照 gen_scripted.py 同式重跑对齐（编译器以协议
 /// 一致性报错兜底）。
 struct ScriptedToolsetsClient: HermesClientProtocol {
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     /// 工具集脚本盒（引用型，跨值拷贝存活）
     var toolsetsScript = ToolsetsScript()
+    var temporaryWorkspace: URL?
 
     func health(config: ServerConfig) async throws -> HealthResponse {
         throw HermesError.unreachable("离线桩")
@@ -748,7 +753,16 @@ struct ScriptedToolsetsClient: HermesClientProtocol {
     }
 
     func files(config: ServerConfig, path: String?) async throws -> FilesListing {
-        throw HermesError.unreachable("离线桩")
+        guard let root = temporaryWorkspace else { throw HermesError.unreachable("离线桩") }
+        let url = path.map { URL(fileURLWithPath: $0) } ?? root
+        guard FileManager.default.fileExists(atPath: url.path) else { throw HermesError.unexpectedStatus(endpoint: "files", status: 404) }
+        let urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])
+        let entries = try urls.map { file in
+            ["name": file.lastPathComponent, "path": file.path,
+             "is_directory": try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory ?? false] as [String: Any]
+        }
+        return try JSONDecoder().decode(FilesListing.self, from: JSONSerialization.data(withJSONObject:
+            ["path": url.path, "locked_root": root.path, "entries": entries]))
     }
 
     func deleteFile(config: ServerConfig, path: String, recursive: Bool) async throws {
@@ -756,13 +770,16 @@ struct ScriptedToolsetsClient: HermesClientProtocol {
     }
 
     func fileData(config: ServerConfig, path: String) async throws -> Data {
-        throw HermesError.unreachable("离线桩")
+        guard temporaryWorkspace != nil else { throw HermesError.unreachable("离线桩") }
+        return try Data(contentsOf: URL(fileURLWithPath: path))
     }
 
     func uploadFile(
         config: ServerConfig, path: String, dataURL: String, overwrite: Bool
     ) async throws {
-        throw HermesError.unreachable("离线桩")
+        guard temporaryWorkspace != nil, let encoded = dataURL.split(separator: ",").last,
+              let bytes = Data(base64Encoded: String(encoded)) else { throw HermesError.unreachable("离线桩") }
+        try bytes.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
 
     func uploadAttachment(
@@ -779,7 +796,8 @@ struct ScriptedToolsetsClient: HermesClientProtocol {
     }
 
     func makeDirectory(config: ServerConfig, path: String) async throws {
-        throw HermesError.unreachable("离线桩")
+        guard temporaryWorkspace != nil else { throw HermesError.unreachable("离线桩") }
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
     }
 
     func systemStats(config: ServerConfig) async throws -> SystemStats {
@@ -817,6 +835,11 @@ struct ScriptedToolsetsClient: HermesClientProtocol {
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         throw HermesError.unreachable("离线桩")
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.unreachable("offline stub")
     }
 
     func kanbanPatchTaskStatus(

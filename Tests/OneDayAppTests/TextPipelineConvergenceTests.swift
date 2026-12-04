@@ -202,8 +202,8 @@ final class TextPipelineConvergenceTests: XCTestCase {
             }
         }
         XCTAssertEqual(
-            hits, ["SessionLedger.swift"],
-            "§392/B 类防回潮：分页装配调用点全仓恰一处且归账本，实测 \(hits)"
+            hits.sorted(), ["DeliverablesView.swift", "SessionLedger.swift"],
+            "全量分页归会话账本，资源库单页读取近期会话的附件，实测 \(hits)"
         )
     }
 }

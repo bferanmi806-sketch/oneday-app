@@ -144,10 +144,7 @@ struct TerminalBackendConfigSheet: View {
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-            .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .settingsListLayout()
             .navigationTitle("\(backend.displayLabel) 参数")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

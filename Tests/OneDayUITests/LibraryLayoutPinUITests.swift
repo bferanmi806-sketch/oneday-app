@@ -15,6 +15,69 @@ final class LibraryLayoutPinUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testLoadedGridCardsStayWithinTheirColumns() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let library = app.tabBars.firstMatch.buttons.element(boundBy: 4)
+        XCTAssertTrue(library.waitForExistence(timeout: 15))
+        library.tap()
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "library.grid.file."))
+        try XCTSkipUnless(cards.element(boundBy: 1).waitForExistence(timeout: 12), "需要两张可见的资源卡片")
+        let left = cards.element(boundBy: 0).frame
+        let right = cards.element(boundBy: 1).frame
+        XCTAssertEqual(left.minY, right.minY, accuracy: 1)
+        XCTAssertEqual(left.width, right.width, accuracy: 1)
+        XCTAssertLessThan(left.maxX, right.minX)
+        XCTAssertLessThanOrEqual(right.maxX, app.frame.maxX)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "resource-grid"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.tabBars.buttons.element(boundBy: 0).tap()
+    }
+
+    func testVisibleChatBubbleHasNativeMenu() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 15))
+        let win = app.frame
+        let text = try XCTUnwrap(list.textViews.allElementsBoundByIndex.last { element in
+            let frame = element.frame
+            return frame.width > 30 && frame.midY > 160 && frame.midY < win.maxY - 170 && element.isHittable
+        })
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: -5, dy: 0)).press(forDuration: 1)
+        XCTAssertTrue(app.buttons["复制"].firstMatch.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "chat-menu-bubble"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    func testTallAssistantBubblePreview() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 15))
+        let visible = app.frame.insetBy(dx: 16, dy: 155)
+        let cells = list.cells.allElementsBoundByIndex.map { $0.frame.intersection(visible) }
+        let rect = try XCTUnwrap(cells.max(by: { $0.height < $1.height }))
+        try XCTSkipUnless(rect.height > 145, "需要屏内的多段回复")
+        let before = XCTAttachment(screenshot: app.screenshot())
+        before.name = "chat-menu-rich-before"
+        before.lifetime = .keepAlways
+        add(before)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: rect.midX, dy: rect.midY)).press(forDuration: 1)
+        let copyAppeared = app.buttons["复制"].firstMatch.waitForExistence(timeout: 4)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "chat-menu-rich-bubble"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(copyAppeared)
+    }
+
     func testHeaderPinnedInContentAndEmptyStates() {
         let app = XCUIApplication()
         app.launchArguments = [

@@ -69,6 +69,15 @@ public struct StreamingSmoothQueue: Equatable {
     /// 未消费的出队预算（字，可带小数结转）
     private var budget: Double = 0
 
+    private var pauseUntil: TimeInterval?
+    private static let pauseBacklogLimit = 48
+
+    private static func pause(after ch: Character) -> TimeInterval? {
+        if "。！？.!?…".contains(ch) { return 0.10 }
+        if "，；：,;:".contains(ch) { return 0.05 }
+        return nil
+    }
+
     public init() {}
 
     /// 是否还有未显积压
@@ -87,6 +96,7 @@ public struct StreamingSmoothQueue: Equatable {
         if fullText != targetText {
             targetText = fullText
             if !fullText.hasPrefix(publishedText) {
+                pauseUntil = nil
                 publishedText = ""
                 lastTickAt = nil
                 publishCount = 0
@@ -111,6 +121,7 @@ public struct StreamingSmoothQueue: Equatable {
     /// pendingSeal 等本口 hasUnpublished 转假）
     public mutating func beginDrain() {
         guard hasUnpublished else { return }
+        pauseUntil = nil
         isDraining = true
     }
 
@@ -118,6 +129,7 @@ public struct StreamingSmoothQueue: Equatable {
     /// 与封段硬截止兜底用；活跃流不许走本口）
     @discardableResult
     public mutating func flush() -> String? {
+        pauseUntil = nil
         guard publishedText != targetText else {
             return nil
         }
@@ -165,7 +177,18 @@ public struct StreamingSmoothQueue: Equatable {
             if isDraining { isDraining = false }
             return nil
         }
-        guard let last = lastTickAt else {
+        var elapsedFrom = lastTickAt
+        if let deadline = pauseUntil {
+            if backlog <= Self.pauseBacklogLimit && !isDraining {
+                if now < deadline {
+                    lastTickAt = now
+                    return nil
+                }
+                elapsedFrom = max(elapsedFrom ?? deadline, deadline)
+            }
+            pauseUntil = nil
+        }
+        guard let last = elapsedFrom else {
             // 首拍：只释放第一个词单元，立刻有字、
             // 不整段甩出（§494 旧钉规矩平移）
             lastTickAt = now
@@ -176,6 +199,7 @@ public struct StreamingSmoothQueue: Equatable {
                 unitEnd, Self.firstReleaseCap, targetText.count
             )
             guard end > 0 else { return nil }
+            notePunctuation(in: targetText.prefix(end), backlog: backlog, now: now)
             return commit(String(targetText.prefix(end)))
         }
         let dt = min(
@@ -199,8 +223,13 @@ public struct StreamingSmoothQueue: Equatable {
             if unitLength <= Self.maxAtomicUnit {
                 guard Double(unitLength) <= remaining
                 else { break }
+                let unitStart = end
                 end = unitEnd
                 remaining -= Double(unitLength)
+                if backlog <= Self.pauseBacklogLimit && !isDraining {
+                    notePunctuation(in: targetText.dropFirst(unitStart).prefix(unitLength), backlog: backlog, now: now)
+                    if pauseUntil != nil { remaining = 0; break }
+                }
             } else {
                 // 超长单元按字消费：预算够多少走多少
                 let take = min(unitLength, Int(remaining))
@@ -213,6 +242,13 @@ public struct StreamingSmoothQueue: Equatable {
         guard end > start else { return nil }
         budget = remaining
         return commit(String(targetText.prefix(end)))
+    }
+
+    private mutating func notePunctuation(in unit: Substring, backlog: Int, now: TimeInterval) {
+        guard backlog <= Self.pauseBacklogLimit, !isDraining,
+              let last = unit.last(where: { !$0.isWhitespace && !"”’）)]}".contains($0) }),
+              let duration = Self.pause(after: last) else { return }
+        pauseUntil = now + duration
     }
 
     private mutating func commit(
@@ -251,14 +287,14 @@ public struct StreamingSmoothQueue: Equatable {
         }
         let first = text[idx]
         idx = text.index(after: idx)
-        if isCJK(first) {
+        if isCJK(first) || "，。！？；：".contains(first) {
             return text.distance(
                 from: text.startIndex, to: idx
             )
         }
         while idx < text.endIndex {
             let ch = text[idx]
-            if ch.isWhitespace || isCJK(ch) { break }
+            if ch.isWhitespace || isCJK(ch) || "，。！？；：".contains(ch) { break }
             idx = text.index(after: idx)
         }
         // 拉丁词后随空白并进本单元

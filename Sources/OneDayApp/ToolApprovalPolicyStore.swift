@@ -69,7 +69,7 @@ final class ToolApprovalPolicyStore: TenantResettable {
 
     func resetForServerSwitch() {
         policies = [:]
-        ScopedUserDefaults.shared.removeObject(forKey: storageKey)
+        load()
     }
 
     func tier(for connectorKey: String) -> ToolApprovalTier {

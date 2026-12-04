@@ -139,22 +139,24 @@ final class ChatQueueSendPinTests: XCTestCase {
     private func makeConnectedAppState(
         mainThreadID: UUID
     ) async throws -> AppState {
+        // The seeded history belongs to this fixture server.
+        UserDefaults.standard.set("https://queuepin.test", forKey: "oneday.lastConnectedBaseURL")
         let appState = AppState(
             client: CountingCatalogClient(
                 recorder: CatalogCallRecorder()
             ),
             demoMode: .off
         )
-        appState.sessionLedger.designateMainThread(mainThreadID)
-        appState.sideChats.setLastThreadID(mainThreadID)
-        ledgerStore = appState.runLedger
-        connectedState = appState
         try await appState.connectDirect(
             config: try XCTUnwrap(
                 ServerConfig(rawInput: "https://queuepin.test")
             ),
             apiKey: "queue-pin-test-key"
         )
+        appState.sessionLedger.designateMainThread(mainThreadID)
+        appState.sideChats.setLastThreadID(mainThreadID)
+        ledgerStore = appState.runLedger
+        connectedState = appState
 
         // 探针（0.51.0 修复轮，判读 release-0510-red12-triage）：
         // connectDirect 已把 apiKey 经 KeychainStore.save 落盘，

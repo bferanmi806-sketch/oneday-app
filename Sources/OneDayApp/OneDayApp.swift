@@ -86,6 +86,7 @@ enum ChatModelContainerBootstrapFactory {
         let result = make(
             primary: {
                 do {
+                    try FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     return try ModelContainer(
                         for: schema,
                         migrationPlan: ChatMigrationPlan.self,
@@ -166,6 +167,66 @@ enum ChatModelContainerBootstrapFactory {
     }
 }
 
+/// Bind the old store in place so SQLite sidecars stay together. Only its recorded owner can open it.
+@MainActor
+final class AccountChatContainers {
+    private let legacyURL: URL
+    private let defaults: UserDefaults
+    private var currentID: String?
+    private var current: ChatModelContainerBootstrap?
+
+    init(legacyURL: URL = ModelConfiguration(schema: Schema(versionedSchema: CurrentChatSchema.self)).url,
+         defaults: UserDefaults = .standard) {
+        self.legacyURL = legacyURL
+        self.defaults = defaults
+    }
+
+    private var openGeneration = 0
+
+    func open(accountID: String?) -> ChatModelContainerBootstrap {
+        if currentID == accountID, let current { return current }
+        let result: ChatModelContainerBootstrap
+        if let accountID {
+            let isLegacyOwner = defaults.string(forKey: AppState.legacyChatOwnerKey) == accountID
+            let url = isLegacyOwner ? legacyURL : legacyURL.deletingLastPathComponent()
+                .appendingPathComponent("ChatAccounts", isDirectory: true)
+                .appendingPathComponent(accountID, isDirectory: true)
+                .appendingPathComponent("history.store")
+            result = ChatModelContainerBootstrapFactory.makePersistent(storeURL: url)
+        } else {
+            result = ChatModelContainerBootstrapFactory.make(isStoredInMemoryOnly: true)
+        }
+        currentID = accountID
+        current = result
+        return result
+    }
+
+    func openAsync(accountID: String?) async -> ChatModelContainerBootstrap {
+        if currentID == accountID, let current { return current }
+        openGeneration += 1
+        let generation = openGeneration
+        let isLegacyOwner = accountID.map {
+            defaults.string(forKey: AppState.legacyChatOwnerKey) == $0
+        } ?? false
+        let url = accountID.map { id in
+            isLegacyOwner ? legacyURL : legacyURL.deletingLastPathComponent()
+                .appendingPathComponent("ChatAccounts", isDirectory: true)
+                .appendingPathComponent(id, isDirectory: true)
+                .appendingPathComponent("history.store")
+        }
+        let result = await Task.detached(priority: .userInitiated) {
+            if let url {
+                return ChatModelContainerBootstrapFactory.makePersistent(storeURL: url)
+            }
+            return ChatModelContainerBootstrapFactory.make(isStoredInMemoryOnly: true)
+        }.value
+        guard generation == openGeneration else { return result }
+        currentID = accountID
+        current = result
+        return result
+    }
+}
+
 @main
 struct OneDayApp: App {
     @State private var appState: AppState
@@ -176,7 +237,9 @@ struct OneDayApp: App {
     @UIApplicationDelegateAdaptor(PushAppDelegate.self)
     private var pushAppDelegate
     @State private var storeFallbackNoticeDismissed = false
-    private let modelBootstrap: ChatModelContainerBootstrap
+    private let accountContainers = AccountChatContainers()
+    private let demoBootstrap: ChatModelContainerBootstrap?
+    @State private var preparedBootstrap: PreparedChatBootstrap?
     /// 运行时交互体验模式专用内存库（懒创建，退出时销毁，绝不写入本机磁盘库）
     private let interactiveDemoContainerBox = InteractiveDemoContainerBox()
     /// 语言覆盖档（§145）：设置页外观·语言 Picker
@@ -213,7 +276,14 @@ struct OneDayApp: App {
 #endif
         // 演示模式（截图验收环）：启动参数触发，换假客户端＋
         // 内存库，正常启动路径与持久化口径零变化。
+        #if DEBUG
+        // XCTest loads hosted unit tests into the app process. Keep its background
+        // scene off the real account while tests mount their own configured roots.
+        let isUnitTestHost = ProcessInfo.processInfo.environment["XCTestBundlePath"]?.hasSuffix("OneDayAppTests.xctest") == true
+        let demo: DemoMode = isUnitTestHost ? .connectPage : DemoMode.current
+        #else
         let demo = DemoMode.current
+        #endif
         _appState = State(initialValue: AppState(
             client: demo.isDemo ? DemoHermesClient() : HermesClient(),
             demoMode: demo
@@ -221,9 +291,10 @@ struct OneDayApp: App {
         // §237 P10：建库走可降级工厂——原库失败降
         // 级内存库＋明示，原库文件保留不删；不再用
         // try! 让一次库故障把整个 App 砖死。
-        modelBootstrap = ChatModelContainerBootstrapFactory.make(
-            isStoredInMemoryOnly: demo.isDemo
-        )
+        demoBootstrap = demo.isDemo ? ChatModelContainerBootstrapFactory.make(isStoredInMemoryOnly: true) : nil
+        if let container = demoBootstrap?.container {
+            DemoSeeder.seedIfNeeded(context: container.mainContext)
+        }
     }
 
     var body: some Scene {
@@ -232,9 +303,43 @@ struct OneDayApp: App {
         }
     }
 
+    private struct PreparedChatBootstrap {
+        let owner: String
+        let bootstrap: ChatModelContainerBootstrap
+    }
+
     /// 根内容（容器分叉＋存储降级条）。
     @ViewBuilder
     private var rootSceneContent: some View {
+        let owner = appState.chatAccountID
+        if appState.phase == .needsConnection, demoBootstrap == nil {
+            ConnectView()
+                .environment(appState)
+                .environment(\.locale, AppLocale.uiLocale)
+                .pageSelectionMotion(appState.phase)
+        } else if let demoBootstrap {
+            readyRootContent(demoBootstrap, owner: "demo")
+        } else if let preparedBootstrap,
+                  preparedBootstrap.owner == (owner ?? "local") {
+            readyRootContent(preparedBootstrap.bootstrap,
+                             owner: preparedBootstrap.owner)
+        } else {
+            StartupPreparationView()
+                .task(id: owner ?? "local") {
+                    let key = owner ?? "local"
+                    let result = await accountContainers.openAsync(accountID: owner)
+                    guard !Task.isCancelled,
+                          (appState.chatAccountID ?? "local") == key else { return }
+                    preparedBootstrap = PreparedChatBootstrap(owner: key, bootstrap: result)
+                }
+        }
+    }
+
+    @ViewBuilder
+    private func readyRootContent(
+        _ modelBootstrap: ChatModelContainerBootstrap,
+        owner: String
+    ) -> some View {
         let activeContainer = appState.isInteractiveDemo
             ? interactiveDemoContainerBox.container
             : modelBootstrap.container
@@ -256,7 +361,7 @@ struct OneDayApp: App {
                     // Core 格式化与各页缓存的语言形态在切
                     // 换瞬间全体换档，不留半吊子混排
                     .environment(\.locale, AppLocale.uiLocale)
-                    .id("\(appLanguageRaw)-\(appState.isInteractiveDemo ? "demo" : "live")")
+                    .id(appLanguageRaw)
                     .modelContainer(container)
                     .onChange(of: appState.isInteractiveDemo) { _, isInteractive in
                         if !isInteractive {
@@ -410,6 +515,10 @@ struct RootView: View {
     @AppStorage(AppearanceStorageKeys.chatTextSize)
     private var chatTextSizeRaw = ChatTextSizeTier.system.rawValue
 
+    private var workspaceIdentity: String {
+        appState.isInteractiveDemo ? "demo" : appState.chatAccountID ?? "local"
+    }
+
     var body: some View {
         _ = appearanceModeRaw
         _ = chatThemeRaw
@@ -418,12 +527,14 @@ struct RootView: View {
         _ = chatBackgroundRaw
         _ = bubbleStyleRaw
         _ = chatTextSizeRaw
-        return Group {
+        return ZStack {
             switch appState.phase {
             case .needsConnection:
                 ConnectView()
+                    .transition(.opacity)
             case .connected:
                 ContentView()
+                    .id(workspaceIdentity)
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if appState.isInteractiveDemo {
                             InteractiveDemoBanner {
@@ -432,11 +543,10 @@ struct RootView: View {
                             }
                         }
                     }
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
-        // 0.4.0（审计 §1.1／§8 一期）：根层 pageCrossfade
-        // 注入已删——自研动效不许在根层给系统切换强加动
-        // 画，连接态切换呈现回系统默认
+        .pageSelectionMotion(appState.phase)
         .onChange(of: appearanceModeRaw, initial: true) { _, raw in
             AppearanceWindowStyle.apply(raw)
         }
@@ -459,15 +569,6 @@ struct RootView: View {
                     context: modelContext,
                     reason: "sceneBackground"
                 )
-            }
-        }
-        .onChange(of: appState.phase == .connected) { _, connected in
-            if connected {
-                purgeLocalChatsIfServerSwitched()
-                Task {
-                    await appState.refreshIdentitySurfaces()
-                    await reconcileSessionsAfterConnectIfNeeded()
-                }
             }
         }
         .onChange(of: appState.credentialsRecoveredEpoch) { _, _ in
@@ -494,39 +595,12 @@ struct RootView: View {
                 )
             }
         }
-        .onChange(of: appState.pendingServerSwitchPurgeToken) { _, _ in
-            purgeLocalChatsIfServerSwitched()
-        }
-        .task {
-            purgeLocalChatsIfServerSwitched()
+        .task(id: appState.phase == .connected ? workspaceIdentity : nil) {
             await appState.runLifecycleOrchestrationPass(
                 trigger: "coldLaunch",
                 modelContext: modelContext
             ) {
                 await reconcileSessionsAfterConnectIfNeeded()
-            }
-            if appState.isDemo {
-                DemoSeeder.seedIfNeeded(context: modelContext)
-            }
-        }
-    }
-
-    /// 切换到不同服务器时在后台 @ModelActor 事务中清空本地 SwiftData 聊天线程与消息，
-    /// 防止跨服务器串数据且不阻塞主线程 UI；同一服务器改密码重登不会触发此清理。
-    private func purgeLocalChatsIfServerSwitched() {
-        guard appState.consumePendingServerSwitchPurge() else { return }
-        lastSessionReconcileKey = nil
-        let container = modelContext.container
-        Task.detached(priority: .userInitiated) {
-            let actor = ChatPersistenceActor(modelContainer: container)
-            do {
-                _ = try await actor.purgeAllThreads()
-            } catch {
-                await MainActor.run {
-                    ChatDiagTrace.record(
-                        "切换服务器后台清理本地会话失败：\(error.localizedDescription)"
-                    )
-                }
             }
         }
     }
@@ -538,11 +612,13 @@ struct RootView: View {
               !appState.isDemo,
               let base = appState.config?.baseString
         else { return }
-        let key = "\(base)#\(appState.credentialsRecoveredEpoch)"
+        let generation = appState.accountGeneration
+        let key = "\(base)#\(generation)#\(appState.credentialsRecoveredEpoch)"
         guard lastSessionReconcileKey != key else { return }
         lastSessionReconcileKey = key
         // 先确保面板 cookie / 网关票可用，再拉名单
         _ = await appState.bootstrapSessionCredentialsIfNeeded()
+        guard generation == appState.accountGeneration, !Task.isCancelled else { return }
         await appState.sessionLedger.reconcileAfterConnect(
             appState: appState,
             modelContext: modelContext
@@ -558,12 +634,42 @@ private final class InteractiveDemoContainerBox {
     var container: ModelContainer? {
         if let cached { return cached }
         let created = ChatModelContainerBootstrapFactory.make(isStoredInMemoryOnly: true).container
+        if let created { DemoSeeder.seedIfNeeded(context: created.mainContext) }
         cached = created
         return created
     }
 
     func reset() {
         cached = nil
+    }
+}
+
+/// Keep the first interactive frame branded while the persistent chat store
+/// is backed up, migrated and opened.
+private struct StartupPreparationView: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            Image("LaunchMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 68, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
+            Text(L10n.string("有天"))
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Palette.bodyInk)
+            ProgressView()
+                .controlSize(.small)
+                .tint(Palette.inkSecondary)
+                .padding(.top, 2)
+            Text("正在准备你的工作区…")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.pageBG.ignoresSafeArea())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("startup.preparingWorkspace")
     }
 }
 

@@ -9,8 +9,15 @@ struct SavedGatewayInstance: Identifiable, Codable, Equatable, Sendable {
     var name: String
     var serverAddress: String
     var apiKey: String
+    var username: String? = nil
     var note: String = ""
     var lastConnectedAt: Date?
+
+    var accountID: String? {
+        guard var config = ServerConfig(rawInput: serverAddress) else { return nil }
+        config.username = username
+        return config.localAccountID(gatewayKey: apiKey)
+    }
 }
 
 /// 多网关实例本地仓（自动同步记录当前已连接网关，支持新增、编辑、删除与一键切换）。
@@ -19,18 +26,23 @@ struct SavedGatewayInstance: Identifiable, Codable, Equatable, Sendable {
 final class MultiGatewayStore {
     static let shared = MultiGatewayStore()
 
-    private static let storageKey = "oneday.multi.gateway.instances.v1"
+    static let storageKey = "oneday.multi.gateway.instances.v1"
 
     var instances: [SavedGatewayInstance] = []
 
-    private init() {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         load()
     }
 
     func ensureCurrentRecorded(config: ServerConfig?, apiKey: String?) {
         guard let config else { return }
         let normalized = config.baseString
-        if let idx = instances.firstIndex(where: { $0.serverAddress == normalized }) {
+        let key = apiKey ?? ""
+        let owner = config.localAccountID(gatewayKey: key)
+        if let idx = instances.firstIndex(where: { $0.accountID == owner }) {
             instances[idx].lastConnectedAt = Date()
             if let apiKey, !apiKey.isEmpty {
                 instances[idx].apiKey = apiKey
@@ -40,7 +52,8 @@ final class MultiGatewayStore {
                 SavedGatewayInstance(
                     name: config.host,
                     serverAddress: normalized,
-                    apiKey: apiKey ?? "",
+                    apiKey: key,
+                    username: config.username,
                     note: "当前主网关",
                     lastConnectedAt: Date()
                 ),
@@ -50,31 +63,55 @@ final class MultiGatewayStore {
         save()
     }
 
-    func upsert(_ instance: SavedGatewayInstance) {
+    @discardableResult
+    func upsert(_ instance: SavedGatewayInstance) -> Bool {
+        let previous = instances
         if let idx = instances.firstIndex(where: { $0.id == instance.id }) {
             instances[idx] = instance
         } else {
             instances.append(instance)
         }
-        save()
+        guard save() else { instances = previous; return false }
+        return true
     }
 
     func delete(id: UUID) {
         instances.removeAll { $0.id == id }
-        save()
+        if save() { KeychainStore.delete(account: Self.keyName(id)) }
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: Self.storageKey),
-              let decoded = try? JSONDecoder().decode([SavedGatewayInstance].self, from: data)
-        else { return }
-        instances = decoded
+        guard let data = defaults.data(forKey: Self.storageKey),
+              let decoded = try? JSONDecoder().decode([SavedGatewayInstance].self, from: data) else { return }
+        let needsMigration = decoded.contains { !$0.apiKey.isEmpty }
+        instances = decoded.map { saved in
+            var item = saved
+            if item.apiKey.isEmpty { item.apiKey = KeychainStore.read(account: Self.keyName(item.id)) ?? "" }
+            return item
+        }
+        if needsMigration { save() }
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(instances) {
-            UserDefaults.standard.set(data, forKey: Self.storageKey)
+    private static func keyName(_ id: UUID) -> String { "savedGateway." + id.uuidString }
+
+    /// Verify each legacy key in Keychain before replacing the old metadata archive.
+    @discardableResult
+    private func save() -> Bool {
+        var metadata = instances
+        for index in metadata.indices {
+            let item = metadata[index]
+            if !item.apiKey.isEmpty {
+                let name = Self.keyName(item.id)
+                if KeychainStore.read(account: name) != item.apiKey {
+                    KeychainStore.save(item.apiKey, account: name)
+                    guard KeychainStore.read(account: name) == item.apiKey else { return false }
+                }
+            }
+            metadata[index].apiKey = ""
         }
+        guard let data = try? JSONEncoder().encode(metadata) else { return false }
+        defaults.set(data, forKey: Self.storageKey)
+        return true
     }
 }
 
@@ -91,11 +128,14 @@ struct MultiGatewaySection: View {
     @State private var newAddress = ""
     @State private var newAPIKey = ""
     @State private var newNote = ""
+    @State private var loginTarget: SavedGatewayInstance?
+    @State private var loginName = ""
+    @State private var loginPassword = ""
 
     var body: some View {
         Section {
             ForEach(store.instances) { item in
-                let isActive = item.serverAddress == appState.config?.baseString
+                let isActive = item.accountID == appState.chatAccountID
                 Button {
                     if !isActive {
                         Task { await switchTo(item) }
@@ -107,7 +147,7 @@ struct MultiGatewaySection: View {
                                 .font(.rowTitleL)
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
-                            Text(item.serverAddress)
+                            Text(item.username.map { "\($0) · \(item.serverAddress)" } ?? item.serverAddress)
                                 .font(.caption.monospaced())
                                 .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
@@ -128,6 +168,7 @@ struct MultiGatewaySection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(switchingID != nil || appState.isDemo)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !isActive {
                         Button("删除", role: .destructive) {
@@ -171,26 +212,71 @@ struct MultiGatewaySection: View {
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
         .onAppear {
+            guard !appState.isDemo else { return }
             store.ensureCurrentRecorded(config: appState.config, apiKey: appState.apiKey)
         }
-        .sheet(isPresented: $showAddSheet) {
+        .sheet(item: $loginTarget, onDismiss: { loginPassword = "" }) { item in
+            NavigationStack {
+                Form {
+                    Text(item.serverAddress)
+                    TextField("用户名", text: $loginName).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("密码", text: $loginPassword)
+                }
+                .navigationTitle("登录网关")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { loginTarget = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("登录") {
+                            guard let config = ServerConfig(rawInput: item.serverAddress) else { return }
+                            let name = loginName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let password = loginPassword
+                            loginTarget = nil
+                            switchingID = item.id
+                            Task {
+                                defer { switchingID = nil }
+                                do {
+                                    _ = try await appState.connectWithPassword(config: config, username: name, password: password)
+                                    appState.activatePreparedConnection()
+                                    onSwitched(config.baseString, appState.apiKey ?? "")
+                                } catch {
+                                    switchError = (error as? OnboardingFailure)?.advice() ?? error.localizedDescription
+                                }
+                            }
+                        }
+                        .disabled(loginPassword.isEmpty || loginName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showAddSheet, onDismiss: { newAPIKey = "" }) {
             NavigationStack {
                 Form {
                     Section("网关信息") {
                         TextField("名称（如：家庭 Mac / 东京 VPS）", text: $newName)
+                            .settingsFieldLabel("名称")
                         TextField("网关地址（https://...）", text: $newAddress)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
+                            .settingsFieldLabel("网关地址")
+                        TextField("备注（可选）", text: $newNote)
+                            .settingsFieldLabel("备注")
+                    }
+                    Section {
                         SecureField("API 密钥（可选，高级）", text: $newAPIKey)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .settingsFieldLabel("API 密钥")
+                    } footer: {
                         Text("日常请切换后到「当前服务器」用密码登录；此处密钥仅供无面板账号的网关。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                        TextField("备注（可选）", text: $newNote)
                     }
                 }
+                .settingsFormLayout()
                 .navigationTitle("添加 Hermes 网关")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -203,7 +289,7 @@ struct MultiGatewaySection: View {
                             let trimmedName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !trimmedAddress.isEmpty else { return }
                             let normalized = ServerConfig(rawInput: trimmedAddress)?.baseString ?? trimmedAddress
-                            store.upsert(
+                            let saved = store.upsert(
                                 SavedGatewayInstance(
                                     name: trimmedName.isEmpty ? (ServerConfig(rawInput: trimmedAddress)?.host ?? normalized) : trimmedName,
                                     serverAddress: normalized,
@@ -211,8 +297,11 @@ struct MultiGatewaySection: View {
                                     note: newNote.trimmingCharacters(in: .whitespacesAndNewlines)
                                 )
                             )
-                            Haptics.success()
                             showAddSheet = false
+                            if saved { Haptics.success() } else {
+                                switchError = L10n.string("网关凭据未能保存至钥匙串，请重试。")
+                                Haptics.error()
+                            }
                         }
                         .disabled(newAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -229,25 +318,18 @@ struct MultiGatewaySection: View {
             Haptics.error()
             return
         }
+        if item.username != nil || item.apiKey.isEmpty {
+            loginName = item.username ?? ""
+            loginPassword = ""
+            loginTarget = item
+            return
+        }
         switchingID = item.id
         defer { switchingID = nil }
         do {
             let trimmedKey = item.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmedKey.isEmpty {
-                // 密码权威：无预存钥时用已存面板密码登录该地址
-                guard appState.hasSavedPassword else {
-                    switchError = "请先到「当前服务器」用密码登录该网关。"
-                    Haptics.error()
-                    return
-                }
-                try await appState.connectSavedPasswordToGateway(config)
-                store.ensureCurrentRecorded(config: config, apiKey: appState.apiKey)
-                onSwitched(config.baseString, appState.apiKey ?? "")
-            } else {
-                try await appState.connectDirect(config: config, apiKey: trimmedKey)
-                store.ensureCurrentRecorded(config: config, apiKey: trimmedKey)
-                onSwitched(config.baseString, trimmedKey)
-            }
+            try await appState.connectDirect(config: config, apiKey: trimmedKey)
+            onSwitched(config.baseString, trimmedKey)
             Haptics.success()
         } catch {
             switchError = (error as? HermesError)?.userMessage

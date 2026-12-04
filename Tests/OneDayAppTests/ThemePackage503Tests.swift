@@ -85,7 +85,7 @@ final class ThemePackage503Tests: XCTestCase {
         XCTAssertFalse(appearance.contains("Palette.pageBG"))
         // 主题卡片列（带名）与强调色点列在位
         XCTAssertTrue(appearance.contains("themeCard"))
-        XCTAssertTrue(appearance.contains("ChatAccentPresets.values"))
+        XCTAssertTrue(appearance.contains("presets: Self.accentPresets"))
         XCTAssertTrue(appearance.contains("跟随主题"))
         // 聊天页背景层同面（双面同源的另一半）
         let chat = try sourceText("Sources/OneDayApp/ChatView.swift")

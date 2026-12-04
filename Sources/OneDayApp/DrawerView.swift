@@ -3,8 +3,7 @@ import OneDayDesign
 import SwiftData
 import SwiftUI
 
-/// 抽屉（侧边栏）。0.36.3：面板底由纯色实板改系
-/// 统朦胧材质（用户 18:31 点名，详见 body 内注）。
+/// 抽屉使用实色面板，名单在底部玻璃控件下滚动。
 /// 0.19.0 照 Muse 本体侧边栏重构，
 /// 当日两轮口径（用户 2026-11-09 22:26 首令＋22:45
 /// 纠正，现行以纠正为准）：
@@ -84,29 +83,8 @@ import SwiftUI
 ///   账；未配对行带状态小字＋chevron（本区唯一带
 ///   chevron 的行形态），状态来自伴生频道桥回读
 ///   （ChannelStatusStore），读不到不猜、行尾留空。
-/// - 承载沿 0.17.0：壳层（ContentView.DrawerShell）
-///   以覆盖形态自左滑入盖在静止内容之上（§156 订
-///   正：覆盖式壳层已退役，本面改由 UIKit 抽屉容
-///   器底层宿主静止承载、主页面右移露出本面；本面
-///   根结构与回调口径一字未动），本面根
-///   ScrollView＋头尾 safeAreaBar 注册结构不变；头
-///   尾固定实色条是 0.6.1「两端 E11 带全删」后的定
-///   式：内容从实色条下方滑过被遮、条面与面板同色
-///   一贯，不许再挂任何自绘渐变带/模糊层（E11 已
-///   注销）。（0.36.5 订正：底条 0.20.0 已改浮置、
-///   顶 safeAreaBar 注册本版整块取消——标题改浮
-///   层、只有文字本体，见 body 内 D3 注；本段与
-///   下文 0.20.0 注中「顶条维持实色注册」只存沿革。
-///   0.36.27 再订正：底条浮置＋霜层退役、改注册名
-///   单 safeAreaBar 走纯系统朦胧，见 body 内注。
-///   2026-11-22 抽屉量测对齐包三订正：顶注册恢复
-///   ——身份行改挂 safeAreaBar(edge: .top)＋名单
-///   顶缘 .soft 渐隐（Muse 钉顶＋渐隐带机制，主
-///   线量测定案，见 body 内 D3 订正注）；「头尾固
-///   定实色条」旧定式中顶条一侧自此为注册栏＋系
-///   统渐隐，仍不许自绘渐变带/模糊层（E11 纪律不
-///   变，渐隐走系统边缘效果非自绘）。同包：旁聊
-///   行（本地＋未收养）行尾时间整段删除。）
+/// - 抽屉由 UIKit 宿主承载。身份行固定在顶部，名单占满其余空间；
+///   搜索和操作按钮通过名单的底部安全区栏定位。
 /// - 结构归位第二批（2026-11-20，用户亲批结构纲
 ///   要 D0-1/D1-1/D2-1）：名单结构改定为——主线
 ///   行（独立行、动作沿旧）→「旁聊」分区（升 L1
@@ -134,21 +112,6 @@ struct DrawerView: View {
     var onSelectTab: (ContentView.MainTab) -> Void
     /// 关抽屉（壳层执行：弹簧归位＋状态回写）
     var onClose: () -> Void
-
-    /// 顶部标题带高（0.36.5 立、2026-11-22 抽屉
-    /// 量测对齐包退役）：旧制名单顶部空程（con-
-    /// tentMargins）与标题浮层共用一数 56。本包
-    /// 身份行改挂名单 .safeAreaBar(edge: .top)
-    /// 注册（见 body 注），带高改由身份行本体构
-    /// 成（顶距 8＋头像 44＋底距 4＝56，与旧空程
-    /// 逐点恒等、静止布局不变），本令牌随手排空
-    /// 程退役、不再有第二写点（同日 B 项追加后
-    /// 页头只留名字大标题、带高改 49，见身份行
-    /// 注）。沿革：§157 口径
-    /// 72→2026-11-21 样板对齐包改 56（身份行顶
-    /// 距 24→8；样板标题墨顶距安全区顶实测
-    /// 13.7pt、本面名字墨顶 20.1，Δ6.4 是头像
-    /// 44 同行居中的固有量，见交卷对位表）
 
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
@@ -211,30 +174,7 @@ struct DrawerView: View {
             records
         )
         let rows = makeSideRows(records: records)
-        // 0.36.27（§97 件三，用户 03:54 拍板「抽屉朦
-        // 胧与聊天页一样走纯系统路线比较好点」）：底
-        // 条改注册为名单 ScrollView 的 .safeAreaBar
-        // (edge: .bottom)——与聊天页发送舱同构，朦胧
-        // 由名单 .scrollEdgeEffectStyle(.soft, for:
-        // .bottom) 在注册栏高内发放，零自绘。0.20.0
-        // 的浮置构造（ZStack 浮置＋ultraThinMaterial
-        // 霜层＋LinearGradient 渐隐 mask＋霜层实色回
-        // 退分支）整套退役；名单 .ignoresSafeArea
-        // (.bottom) 与手排末行避让（padding 84）随之
-        // 退役，末行避让改由注册留位＋contentMargins
-        // 底 8 承接。底条三件本体与落点（indicator
-        // 线上方 4pt）不变、不给注册 bar 自加 back-
-        // ground（WWDC25-323 口径）；顶部标题浮层当
-        // 时不动（0.36.5 定版——已于 2026-11-22 抽
-        // 屉量测对齐包改顶注册，见 D3 订正注）。
-        // Reduce Transparency 下
-        // 边缘效果由系统自理（系统自动增不透明），
-        // 霜层时代的手排实色回退随霜层一并删除（理
-        // 由见 DESIGN §97.3）
-        // 根治底条漂移到中间的布局 Bug：
-        // 原先使用 ZStack + ScrollView.safeAreaBar(edge: .bottom/.top) 在隐藏 UIHostingController
-        // 首次显现时，ScrollView 偶发按内容固有高度塌缩，导致 safeAreaBar 挂在侧边栏正中间。
-        // 改为确定性 VStack(spacing: 0)：顶栏钉顶 + 中间 ScrollView 强制占满剩余高度 + 底条恒定钉底。
+        // 固定页头，列表占满剩余高度，短名单与搜索空态的底栏也贴底。
         return VStack(spacing: 0) {
             drawerIdentityRow
 
@@ -255,27 +195,13 @@ struct DrawerView: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
-
-            drawerBottomBar
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                drawerBottomBar
+            }
         }
         .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
-        // 面板底穿过上下安全区（0.4.1 第 10 修沿革：
-        // 顶边贴到屏幕顶、底边直达屏底，形态不变）
-        // §318（2026-11-17 用户拍板）：面板底改**不透
-        // 明实色**——0.36.3 的 thinMaterial 半透定案
-        // 作废。出处：用户当日亲递 Muse 侧边栏基准
-        // （纯黑实色、全幅盖严、主内容透出为零）并点
-        // 名「这个就很好」；半透档在 .64 真机帧里呈深
-        // 灰且动画中段叠加柔边/露底后「盖不严」观感
-        // 成立（诊断 drawer-broken-diagnosis-
-        // 20261117.md §5-①）。落色走 Palette.chat-
-        // Surface 既有口径（浅 #FCFCFC／深 system-
-        // Background 纯黑——与旧实板、减透明回退同
-        // 档），全开与动画中段均零透出；减透明回退
-        // 分支随材质退役（实色本体即回退终点、无分
-        // 支可言）。私有 variableBlur 永不碰（E11
-        // 已注销）
+        // 面板遮住后方聊天页；底栏玻璃采样的是抽屉自己的名单。
         .background {
             drawerBackdrop
                 .ignoresSafeArea(edges: [.top, .bottom])
@@ -1636,24 +1562,7 @@ struct DrawerView: View {
 
     // MARK: - 底条
 
-    /// 抽屉底部浮动条（0.3.6 立宪，§21.3）：左右圆钮
-    /// （左设置/右新建）＋中间同高搜索胶囊——搜索只
-    /// 服务旁聊区名单、贴在其脚下（本地过滤，见文件
-    /// 头 22:45 口径）。
-    /// 0.19.0 改：下边距拆双计改固定 4——0.4.5 手算口
-    /// 径（壳层量测的窗口底 inset＋4＝约 38pt）的前提
-    /// 是推式时代「名单 ScrollView ignoresSafeArea
-    /// (.bottom) 后 safeAreaBar 的代抬消失」；0.17.0
-    /// 覆盖承载下本条是系统注册 bar（与顶条同结构、
-    /// 无人给顶条手算过、从无此病），bar 内容本就停
-    /// 在安全区线之上，再叠手算等于把 home indicator
-    /// 段算两遍——真机底条之下死白一大坨（用户 22:26
-    /// 截图）的可证一段即此。拆后落点与注册 bar 时代
-    /// （0.4.2–0.4.4）的固定 4pt 一致：底条底缘停在
-    /// indicator 线上方 4pt、照 Muse 样板贴底；壳
-    /// 层量测的 bottomSafeInset 入参随之退役（Drawer-
-    /// Geometry 的量测纯函数本体保留作口径档案、单
-    /// 测继续把守）
+    /// 底部安全区栏容纳设置、会话搜索和新建按钮，系统为末行留位。
     private var drawerBottomBar: some View {
         // 0.3.8 第 23 条：三件紧凑成组、件间距 8
         // 2026-11-21 样板对齐包：横边距 12→20 回样板
@@ -1723,28 +1632,7 @@ struct DrawerView: View {
             // 板实测 17.4、Δ1.4），与去放大镜同批
             .padding(.horizontal, OneDayMetrics.spacingM)
             .frame(height: OneDayMetrics.drawerBarButton)
-            // 2026-11-21 样板对齐包：材质玻璃→实色白
-            // 卡＋发丝描边＋柔影（样板三件实测：填充
-            // #FFFFFF、描边约 #E2E2E6 0.5–1pt、柔影
-            // y 约 3/blur 约 10/黑约 7%）。§162 的裸玻
-            // 璃口径（描边/柔影是第二三重分离机制）就
-            // 此只对本底条让位——样板本体即白卡形态、
-            // 用户当日亲令学全；发送舱/身份胶囊的裸
-            // 玻璃口径不动。落法：填充走 Palette.
-            // surface（浅 #FFFFFF／暗 #1C1C1E 角色等
-            // 值）、描边走 hairline（浅 #EEEEF0 对样
-            // 板 Δ约 8 级、暗 opaqueSeparator）、柔影
-            // shadowBase 8%/半径 10/y 3
-            .background {
-                Capsule().fill(Palette.surface)
-            }
-            .overlay {
-                Capsule().stroke(Palette.hairline, lineWidth: 1)
-            }
-            .shadow(
-                color: Palette.shadowBase.opacity(0.06),
-                radius: 3, x: 0, y: 1
-            )
+            .glassEffect(.regular, in: Capsule())
             drawerRoundButton(
                 systemName: "square.and.pencil",
                 label: "新建会话"
@@ -1755,6 +1643,12 @@ struct DrawerView: View {
                     createThreadAndClose()
                 }
             }
+        }
+        // 在扩展行高和外边距之前对齐搜索框与圆钮的上沿。
+        .background {
+            BottomControlBackdrop()
+                .padding(.horizontal, -OneDayMetrics.drawerInset)
+                .ignoresSafeArea(edges: .bottom)
         }
         .frame(height: DrawerGeometry.bottomBarRowHeight)
         .padding(.horizontal, OneDayMetrics.drawerInset)
@@ -1780,19 +1674,7 @@ struct DrawerView: View {
                     width: OneDayMetrics.drawerBarButton,
                     height: OneDayMetrics.drawerBarButton
                 )
-                // 2026-11-21 样板对齐包：与搜索胶囊同
-                // 改实色白卡＋发丝描边＋柔影（口径见
-                // 胶囊处注，§162 裸玻璃只对本底条让位）
-                .background {
-                    Circle().fill(Palette.surface)
-                }
-                .overlay {
-                    Circle().stroke(Palette.hairline, lineWidth: 1)
-                }
-                .shadow(
-                    color: Palette.shadowBase.opacity(0.06),
-                    radius: 3, x: 0, y: 1
-                )
+                .glassEffect(.regular.interactive(), in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.odPressable)

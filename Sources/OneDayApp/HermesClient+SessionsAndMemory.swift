@@ -479,7 +479,7 @@ extension HermesClient {
             config: config, path: "/api/sessions/\(id)/messages",
             endpoint: L10n.string("服务端会话消息")
         )
-        return response.messages
+        return SessionHistoryImport.visibleTranscript(response.messages)
     }
 
     func sessionMessagesPage(

@@ -32,13 +32,11 @@ enum StarterSuggestionsAssembly {
         let impressions = StarterSuggestionMarks.impressionCounts()
 
         let cronStore = appState.sharedCronStore()
-        let libraryStore = appState.sharedLibraryListStore()
         let goalsStore = appState.sharedGoalsStore()
         let sessions = appState.sessionLedger.visibleSessions
         let liveApprovals = appState.hubLiveToolApprovals
 
         let anyReady = cronStore.hasLoaded
-            || libraryStore.deliverables != nil
             || goalsStore.loadState == .ready
             || !sessions.isEmpty
             || !liveApprovals.isEmpty
@@ -53,9 +51,10 @@ enum StarterSuggestionsAssembly {
         }
 
         // 0) 真实目标/看板信号（卡住目标 > 进行中目标）
-        let activeGoals = goalsStore.goals.filter { $0.status == .active }
+        let activeGoals = goalsStore.goals.filter { $0.status == .active }.sorted { $0.updatedAt > $1.updatedAt }
+        let review = goalsStore.awaitingReview.first
         let blockedGoalItem = activeGoals.first { goal in
-            goal.activity?.state == .blocked || (goal.activity?.failedCount ?? 0) > 0
+            goal.id != review?.id && goal.activity?.state == .blocked
         }
         let blockedGoal = blockedGoalItem.map { goal in
             StarterContext.BlockedGoal(
@@ -65,8 +64,7 @@ enum StarterSuggestionsAssembly {
             )
         }
         let activeGoalItem = activeGoals
-            .filter { $0.id != blockedGoalItem?.id }
-            .sorted { $0.updatedAt > $1.updatedAt }
+            .filter { $0.id != blockedGoalItem?.id && $0.id != review?.id }
             .first
         let activeGoal = activeGoalItem.map { goal in
             StarterContext.ActiveGoal(id: goal.id, title: goal.title)
@@ -85,7 +83,8 @@ enum StarterSuggestionsAssembly {
         }
 
         // 2) 定时任务：最近异常＋未来 24 小时将跑个数
-        let failed = cronStore.jobs
+        let userJobs = cronStore.hubGroups.flatMap { $0.items.map(\.job) }
+        let failed = userJobs
             .filter { $0.enabled && !($0.lastError ?? "").isEmpty }
             .max {
                 (AdminFormat.iso($0.lastRunAt) ?? .distantPast)
@@ -98,7 +97,7 @@ enum StarterSuggestionsAssembly {
                 token: $0.lastRunAt ?? ""
             )
         }
-        let upcomingCount = cronStore.jobs.filter { job in
+        let upcomingCount = userJobs.filter { job in
             guard job.enabled,
                   let next = AdminFormat.iso(job.nextRunAt)
             else { return false }
@@ -129,7 +128,7 @@ enum StarterSuggestionsAssembly {
             .sorted { $0.hoursAgo < $1.hoursAgo }
 
         let calendar = Calendar.current
-        return StarterContext(
+        var context = StarterContext(
             pendingApprovals: pendingApprovals,
             failedCronJob: failedContext,
             blockedGoal: blockedGoal,
@@ -143,12 +142,27 @@ enum StarterSuggestionsAssembly {
             impressionCounts: impressions,
             explorationSeed: explorationSeed
         )
+        let goalsByID = Dictionary(uniqueKeysWithValues: activeGoals.map { ($0.id, $0) })
+        let linked = appState.sharedIdeasStore().pendingIdeas
+            .filter { idea in
+                guard let id = idea.goalId, goalsByID[id] != nil else { return false }
+                return (idea.expiresAt ?? .greatestFiniteMagnitude) > now.timeIntervalSince1970
+            }
+            .max { $0.createdAt < $1.createdAt }
+        if let linked, let id = linked.goalId, let goal = goalsByID[id] {
+            context.linkedIdea = .init(id: linked.id, title: linked.title, goalTitle: goal.title)
+        }
+        context.reviewGoal = review.map { .init(id: $0.id, title: $0.title) }
+        return context
     }
 
     // MARK: - 加载触发（纯原生 Hermes：并发加载官方定时任务与可见会话目录）
 
     static func loadContextIfNeeded(appState: AppState) async {
-        await appState.sharedCronStore().loadIfNeeded()
+        async let schedules: Void = appState.sharedCronStore().loadIfNeeded()
+        async let goals: Void = appState.sharedGoalsStore().loadIfNeeded(appState: appState)
+        async let ideas: Void = appState.sharedIdeasStore().loadIfNeeded(appState: appState)
+        _ = await (schedules, goals, ideas)
     }
 
     // MARK: - 闭环反馈记账（点击正反馈 / 不感兴趣负反馈 / 曝光疲劳）
@@ -246,9 +260,8 @@ enum StarterSuggestionMarks {
     }
 
     static func resetForServerSwitch() {
-        cached = StarterSuggestionMarkBook()
+        cached = nil
         lastRecordedBatchKey = nil
-        ScopedUserDefaults.shared.removeObject(forKey: defaultsKey)
     }
 
     private static func save(_ updated: StarterSuggestionMarkBook) {

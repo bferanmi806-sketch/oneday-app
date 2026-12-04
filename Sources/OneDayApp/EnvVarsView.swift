@@ -33,15 +33,15 @@ struct EnvVarsView: View {
             )
 
             if !entries.isEmpty {
-                Section {
+                DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
                         .init(title: "全部凭证", value: "\(entries.count)"),
                         .init(title: "已配置", value: "\(setCount)", valueColor: Palette.successText),
                         .init(title: "待补充", value: "\(unsetCount)", valueColor: unsetCount > 0 ? Palette.inkSecondary : Palette.inkMuted),
                     ])
                 }
+                .foregroundStyle(Palette.ink)
                 .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if entryGroups.isEmpty {
                     Section {
@@ -92,13 +92,10 @@ struct EnvVarsView: View {
                 .listRowBackground(Palette.surface)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .searchable(text: $searchText, prompt: Text("搜索凭证或密钥"))
         .navigationTitle("凭证库")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

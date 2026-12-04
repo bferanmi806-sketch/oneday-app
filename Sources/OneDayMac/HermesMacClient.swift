@@ -317,7 +317,7 @@ struct HermesMacClient: Sendable {
             ],
             endpoint: "服务端会话消息"
         )
-        return response.messages.sorted { $0.id < $1.id }
+        return response.messages.filter(SessionHistoryImport.isVisibleMessage).sorted { $0.id < $1.id }
     }
 
     /// POST /api/sessions（网关面 Bearer 建会话，

@@ -47,11 +47,11 @@ struct MoaView: View {
             }
 
             content
+            if let message = store.refreshError {
+                Section { InlineError(message) }
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("多模型会商")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.load(ops: ops) }
@@ -68,7 +68,10 @@ struct MoaView: View {
                     // 整图保存口径：以当前真值为底，改名先
                     // 摘旧名、落新预设、按需改默认，再整图
                     // 交 MoaStore 保存（图外名字＝删除）
-                    guard var edited = store.config else { return }
+                    guard var edited = store.config else { return "请刷新会商配置后重试。" }
+                    if savedName != editingName, edited.presets[savedName] != nil {
+                        return "已有同名会商预设，请换一个名字。"
+                    }
                     if let original = editingName, original != savedName {
                         edited.presets.removeValue(forKey: original)
                         if edited.defaultPreset == original {
@@ -80,7 +83,8 @@ struct MoaView: View {
                     }
                     edited.presets[savedName] = saved
                     if makeDefault { edited.defaultPreset = savedName }
-                    await store.save(ops: ops, edited: edited)
+                    let saved = await store.save(ops: ops, edited: edited)
+                    return saved ? nil : (store.note ?? "暂时无法保存，请重试。")
                 }
             }
         }
@@ -165,7 +169,7 @@ struct MoaView: View {
                 if !preset.enabled {
                     Text("已停用")
                         .font(.caption)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 DisclosureChevron(font: .caption)
@@ -197,15 +201,16 @@ struct MoaPresetEditor: View {
     @State private var makeDefault: Bool
     @State private var refs: [SlotDraft]
     @State private var aggregator: MoaSlot
+    @State private var isSaving = false
     @State private var problem: String?
     let mainModels: [String]
     let namedProviders: [ProviderRegistry.Entry]
-    let onSave: (MoaPreset, String, Bool) async -> Void
+    let onSave: (MoaPreset, String, Bool) async -> String?
 
     init(
         preset: MoaPreset, name: String, isDefault: Bool,
         mainModels: [String], namedProviders: [ProviderRegistry.Entry],
-        onSave: @escaping (MoaPreset, String, Bool) async -> Void
+        onSave: @escaping (MoaPreset, String, Bool) async -> String?
     ) {
         self.original = preset
         _name = State(initialValue: name)
@@ -238,6 +243,7 @@ struct MoaPresetEditor: View {
                 }
                 Section("预设") {
                     TextField("预设名（如 careful）", text: $name)
+                        .settingsFieldLabel("预设名")
                     Toggle("启用这个预设", isOn: $enabled)
                     Toggle("设为默认预设", isOn: $makeDefault)
                 }
@@ -258,14 +264,17 @@ struct MoaPresetEditor: View {
                     slotFields($aggregator)
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
+            .settingsFormLayout()
             .navigationTitle(name.isEmpty ? "会商预设" : name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(isSaving ? "保存中…" : "保存") {
                         let preset = draftPreset
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
                         if trimmed.isEmpty {
@@ -276,11 +285,16 @@ struct MoaPresetEditor: View {
                             problem = first
                             return
                         }
+                        guard !isSaving else { return }
+                        problem = nil
+                        isSaving = true
                         Task {
-                            await onSave(preset, trimmed, makeDefault)
-                            dismiss()
+                            let failure = await onSave(preset, trimmed, makeDefault)
+                            isSaving = false
+                            if let failure { problem = failure } else { dismiss() }
                         }
                     }
+                    .disabled(isSaving)
                 }
             }
         }
@@ -292,7 +306,7 @@ struct MoaPresetEditor: View {
     @ViewBuilder
     private func slotFields(_ slot: Binding<MoaSlot>) -> some View {
         Menu {
-            Section("默认服务商") {
+            Menu("默认服务商") {
                 ForEach(mainModels, id: \.self) { model in
                     Button(model) {
                         slot.wrappedValue.provider = "custom"
@@ -301,7 +315,7 @@ struct MoaPresetEditor: View {
                 }
             }
             ForEach(namedProviders, id: \.name) { provider in
-                Section(provider.name) {
+                Menu(provider.name) {
                     ForEach(provider.models, id: \.self) { model in
                         Button(model) {
                             slot.wrappedValue.provider = provider.name

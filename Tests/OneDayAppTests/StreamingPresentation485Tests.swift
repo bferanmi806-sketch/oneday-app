@@ -72,7 +72,7 @@ final class StreamingPresentation485Tests: XCTestCase {
             from: "func followRunEvents(",
             to: "func sealStreamSegment()"
         )
-        XCTAssertTrue(follow.contains("streamAssembler.offer(delta)"))
+        XCTAssertTrue(follow.contains("streamAssembler.offer(delta, messageID: envelope.visibleMessageID)"))
         XCTAssertTrue(
             follow.contains("offerStreamPublish()"),
             "delta 分支须同点喂队列")
@@ -98,7 +98,7 @@ final class StreamingPresentation485Tests: XCTestCase {
         // 令牌同段在席（晋级与队列复位在收尾函数
         // 内、位于本段范围内）
         XCTAssertTrue(
-            seal.contains("sealCurrentSegment()"),
+            seal.contains("sealCurrentSegment(recording: &liveOrder)"),
             "封段拍须先由装配器封段")
         XCTAssertTrue(
             seal.contains("promoteSealedSegmentToTimeline"),

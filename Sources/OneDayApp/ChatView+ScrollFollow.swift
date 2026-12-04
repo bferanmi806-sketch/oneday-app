@@ -162,8 +162,7 @@ extension ChatView {
         sendFrameRestickLogged = false
         bottomDistanceRecorder.contentEndVisible = false
         awayUnread.resetAll()
-        guard let newID else { return }
-        restoreThreadPosition(for: newID)
+        // .task(id: currentThreadID) 在目标视图挂载后统一恢复位置。
     }
 
     /// 入线程恢复（新承载）：扩展锚（条目 id＋条内

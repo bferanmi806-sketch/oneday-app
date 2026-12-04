@@ -14,6 +14,7 @@ public enum ChatCardKind: String, Codable, Sendable, CaseIterable {
     case imagePick = "image_pick"
     case connect = "connect"
     case html = "html"
+    case htmlReference = "html_ref"
     case schedule = "schedule"
     case map = "map"
     case letter = "letter"
@@ -50,6 +51,7 @@ public enum ChatCardPayload: Equatable, Sendable {
     case imagePick(ChatImagePickCard)
     case connect(ChatConnectCard)
     case html(ChatHTMLCard)
+    case htmlReference(ChatHTMLReferenceCard)
     case schedule(ChatScheduleCard)
     case letter(ChatLetterCard)
     case map(ChatMapCard)
@@ -218,6 +220,22 @@ public struct ChatConnectCard: Codable, Equatable, Sendable {
     public var isValid: Bool {
         !service.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !authURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+public struct ChatHTMLReferenceCard: Codable, Equatable, Sendable {
+    public let id: String
+    public let path: String
+
+    public init(id: String = UUID().uuidString, path: String) {
+        self.id = id
+        self.path = path
+    }
+
+    public var isValid: Bool {
+        path.utf8.count <= 1024 && FileRefDetector.isInDownloadRoot(path)
+            && !SensitiveFilePolicy.isSensitive(fileName: (path as NSString).lastPathComponent)
+            && (path as NSString).pathExtension.lowercased() == "html"
     }
 }
 
@@ -798,6 +816,9 @@ public enum ChatCardCodec {
             case .html:
                 let card = try JSONDecoder().decode(ChatHTMLCard.self, from: data)
                 return card.isValid ? .card(.html(card)) : .textFallback(json)
+            case .htmlReference:
+                let card = try JSONDecoder().decode(ChatHTMLReferenceCard.self, from: data)
+                return card.isValid ? .card(.htmlReference(card)) : .textFallback(json)
             case .schedule:
                 let card = try JSONDecoder().decode(ChatScheduleCard.self, from: data)
                 return card.isValid ? .card(.schedule(card)) : .textFallback(json)
@@ -1069,7 +1090,7 @@ public enum ChatCardHeightEstimate {
             return 16 + Double(rows) * 104 + 16
         case .connect:
             return 140
-        case .html:
+        case .html, .htmlReference:
             return 220
         case .schedule(let card):
             let n = max(card.events.count, 1)

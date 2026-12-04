@@ -136,17 +136,9 @@ struct HostPTYTerminalView: View {
         }
         .background(terminalCanvasBG)
         .navigationTitle("Hermes 终端会话")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    outputBuffer = ""
-                    Haptics.selection()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .accessibilityLabel("清空终端输出")
-
                 Button {
                     if connectionState == .connected {
                         disconnect()
@@ -157,6 +149,13 @@ struct HostPTYTerminalView: View {
                     Image(systemName: connectionState == .connected ? "bolt.slash.fill" : "bolt.fill")
                 }
                 .accessibilityLabel(connectionState == .connected ? "断开终端会话" : "重连终端会话")
+                Menu {
+                    Toggle("新会话", isOn: $startFresh)
+                    Button("清空终端输出") { outputBuffer = ""; Haptics.selection() }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("更多操作")
             }
         }
         .onAppear {
@@ -189,12 +188,6 @@ struct HostPTYTerminalView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Toggle("新会话", isOn: $startFresh)
-                .labelsHidden()
-                .tint(Palette.primary)
-            Text("新会话")
-                .font(.caption)
-                .foregroundStyle(terminalInkSecondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

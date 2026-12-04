@@ -61,7 +61,7 @@ final class SmokeGateUITests: XCTestCase {
         let app = XCUIApplication()
         var args = ["-odDemoMode"]
         if pinChineseLocale {
-            args += ["-AppleLanguages", "(zh-Hans)"]
+            args += ["-appLanguage", "zh-Hans", "-AppleLanguages", "(zh-Hans)"]
         }
         args += extra
         app.launchArguments = args
@@ -148,7 +148,7 @@ final class SmokeGateUITests: XCTestCase {
         closeLabel: String = "关闭设置",
         line: UInt = #line
     ) {
-        let sideHeader = app.buttons["旁聊"]
+        let sideHeader = app.buttons.matching(NSPredicate(format: "label IN %@", gearLabels)).firstMatch
         if !sideHeader.exists {
             // 抽屉未开才走开启钮：开态下内容面被
             // DrawerContainerView.syncAccessibility
@@ -263,22 +263,18 @@ final class SmokeGateUITests: XCTestCase {
     private func openLabSingleSectionToggle(
         _ app: XCUIApplication, line: UInt = #line
     ) -> XCUIElement {
-        let aboutRow = app.descendants(matching: .any)
-            .matching(NSPredicate(
-                format: "label == %@", "关于 OneDay"
-            )).firstMatch
-        XCTAssertTrue(
-            scrollSettings(app, until: aboutRow),
-            "设置内关于 OneDay 行应可达", line: line
-        )
-        aboutRow.tap()
-        let toggle = app.switches.matching(NSPredicate(
-            format: "label CONTAINS %@", "单 section"
-        )).firstMatch
-        XCTAssertTrue(
-            scrollSettings(app, until: toggle),
-            "内部实验单 section 开关应可达", line: line
-        )
+        let developer = app.buttons["开发者"].firstMatch
+        XCTAssertTrue(scrollSettings(app, until: developer), line: line)
+        developer.tap()
+        let diagnostics = app.buttons.matching(NSPredicate(format: "label == %@", "诊断"))
+        diagnostics.firstMatch.tap()
+        XCTAssertTrue(diagnostics.element(boundBy: 1).waitForExistence(timeout: 8), line: line)
+        diagnostics.element(boundBy: 1).tap()
+        let experiments = app.buttons["实验开关"].firstMatch
+        XCTAssertTrue(scrollSettings(app, until: experiments), line: line)
+        experiments.tap()
+        let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "单段列表")).firstMatch
+        XCTAssertTrue(scrollSettings(app, until: toggle), line: line)
         return toggle
     }
 
@@ -298,10 +294,11 @@ final class SmokeGateUITests: XCTestCase {
     }
 
     /// 自关于页返回设置根并关设置
-    private func closeSettingsFromAbout(
+    private func closeSettingsFromDiagnostics(
         _ app: XCUIApplication, line: UInt = #line
     ) {
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
         let close = app.buttons["关闭设置"]
         XCTAssertTrue(
             close.waitForExistence(timeout: 10),
@@ -338,7 +335,7 @@ final class SmokeGateUITests: XCTestCase {
             app.state, .runningForeground,
             "拨关单 section 后 App 必须存活"
         )
-        closeSettingsFromAbout(app)
+        closeSettingsFromDiagnostics(app)
         openFirstSeededThread(app)
         XCTAssertTrue(
             waitForAnyText(app, seedMarkers, timeout: 25),
@@ -352,7 +349,7 @@ final class SmokeGateUITests: XCTestCase {
             tapSwitchAndWait(toggleBack, to: "1")
         }
         XCTAssertEqual(toggleBack.value as? String, "1")
-        closeSettingsFromAbout(app)
+        closeSettingsFromDiagnostics(app)
     }
 
     /// 预置关闭首帧：启动参数域预置 chatListSingle-
@@ -495,60 +492,50 @@ final class SmokeGateUITests: XCTestCase {
     /// 欢迎面已改分叉版式（台账 193 引导小包），旧
     /// 「开始连接」钮不复存在，主路大按钮为「连接
     /// 已有服务器」。
+    func testPasswordFocusKeepsPasswordAndSubmitAboveKeyboard() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoConnect", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let field = app.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 6))
+        let submit = app.buttons["connect.submit"]
+        let visible = NSPredicate { _, _ in
+            let top = keyboard.frame.minY
+            return top < app.frame.maxY && field.isHittable && submit.isHittable
+                && submit.frame.maxY <= top && field.frame.minY >= app.frame.minY
+        }
+        wait(for: [expectation(for: visible, evaluatedWith: submit)], timeout: 6)
+    }
+
     func testSmokeA1ConnectFirstRun() {
         let app = XCUIApplication()
-        // 语言钉中文：连接页按钮走词条库本地化，CI 英文
-        // 模拟器上不钉则以英文渲染、按中文查必然超时
-        // （run 43612107391 实证）。
-        app.launchArguments = [
-            "-odDemoConnect", "-AppleLanguages", "(zh-Hans)",
-        ]
+        app.launchArguments = ["-odDemoConnect", "-appLanguage", "zh-Hans",
+                               "-oneday.lastConnectedBaseURL", "https://previous.example",
+                               "-oneday.firstRunOnboarding.completedServers.v1", "()"]
         app.launch()
-        let start = app.buttons["connect.existingServer"]
-        XCTAssertTrue(
-            start.waitForExistence(timeout: 25),
-            "连接页欢迎面首帧应渲染（分叉主路钮在场）"
-        )
-        start.tap()
         let connect = app.buttons["connect.submit"]
-        XCTAssertTrue(
-            connect.waitForExistence(timeout: 12),
-            "登录面应渲染出连接钮（表单真装配）"
-        )
-        XCTAssertTrue(
-            app.textFields.count + app.secureTextFields.count >= 2,
-            "登录面表单字段应在场"
-        )
+        XCTAssertTrue(connect.waitForExistence(timeout: 12))
         connect.tap()
-        // 成功页须手动点主按钮才进主界面（ConnectView
-        // successPage：无自动跳转；run 43634025826
-        // 实证：点连接后 35 秒轮询 drawer.open 永不
-        // 到，因停在成功页）。按钮永不出现＝探活失
-        // 败，先在此分清。按钮文案现行是「继续」
-        // （2026-11-23 活树实证：成功页「已连接／
-        // Hermes 已就绪」＋主按钮「继续」；旧审计记
-        // 的「开始聊天」已不符，两名并查防文案再漂）。
-        let begin = app.buttons.matching(NSPredicate(
-            format: "label IN %@", ["继续", "开始聊天"]
-        )).firstMatch
-        XCTAssertTrue(
-            begin.waitForExistence(timeout: 35),
-            "探活成功后应出现成功页主按钮（未出现＝探活失败）"
-        )
-        begin.tap()
-        // r3 定因（§401）：成功页之后还有一页通知引
-        // 导（「允许通知／暂时跳过」），点「暂时跳
-        // 过」才进主界面；引导页若未出现（口径变更）
-        // 则直达主界面、跳过本步。
-        let skip = app.buttons["暂时跳过"]
-        if skip.waitForExistence(timeout: 10) {
-            skip.tap()
-        }
-        XCTAssertTrue(
-            app.buttons["drawer.open"]
-                .waitForExistence(timeout: 25),
-            "首连全流程走完应进主界面"
-        )
+        let enter = app.buttons["进入工作台"]
+        XCTAssertTrue(enter.waitForExistence(timeout: 25))
+        XCTAssertTrue(app.buttons["配置模型与权限"].exists)
+        enter.tap()
+        XCTAssertTrue(app.buttons["drawer.open"].waitForExistence(timeout: 20))
+    }
+
+    func testReturningLoginEntersWorkspaceDirectly() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoConnect", "-appLanguage", "zh-Hans",
+                               "-oneday.lastConnectedBaseURL", "https://your-hermes.example.com"]
+        app.launch()
+        let connect = app.buttons["connect.submit"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 12))
+        connect.tap()
+        XCTAssertTrue(app.buttons["drawer.open"].waitForExistence(timeout: 25))
+        XCTAssertFalse(app.buttons["配置模型与权限"].exists)
     }
 
     // MARK: - A-4 文件网格模式首帧
@@ -566,7 +553,7 @@ final class SmokeGateUITests: XCTestCase {
     /// 另断空态文案不在场（collect 空集才会出空态）。
     func testSmokeA4FilesGridFirstFrame() {
         let app = launchDemo(["-files.displayMode", "grid"])
-        let tab = app.tabBars.buttons["资源库"]
+        let tab = app.tabBars.buttons["资料"]
         XCTAssertTrue(tab.waitForExistence(timeout: 25))
         tab.tap()
         XCTAssertTrue(
@@ -615,9 +602,9 @@ final class SmokeGateUITests: XCTestCase {
             ["-appLanguage", "en"], pinChineseLocale: false
         )
         XCTAssertTrue(
-            app.tabBars.buttons["聊天"]
+            app.tabBars.buttons["Chat"]
                 .waitForExistence(timeout: 25),
-            "英文态底栏应在场（标题硬编码中文，不本地化）"
+            "英文态应显示 Chat 标签"
         )
         openSettings(
             app, gearLabels: ["Settings", "设置"],

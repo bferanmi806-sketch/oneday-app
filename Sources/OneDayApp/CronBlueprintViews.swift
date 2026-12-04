@@ -65,7 +65,7 @@ struct CronBlueprintPickerView: View {
 
     var onCreated: () -> Void = {}
 
-    @State private var blueprints: [CronBlueprint] = []
+    @State private var blueprints: [CronBlueprint]?
     @State private var isLoading = true
     @State private var errorMessage: String?
 
@@ -73,7 +73,7 @@ struct CronBlueprintPickerView: View {
     private var groups: [(category: String, items: [CronBlueprint])] {
         var order: [String] = []
         var dict: [String: [CronBlueprint]] = [:]
-        for blueprint in blueprints {
+        for blueprint in blueprints ?? [] {
             if dict[blueprint.category] == nil { order.append(blueprint.category) }
             dict[blueprint.category, default: []].append(blueprint)
         }
@@ -83,7 +83,7 @@ struct CronBlueprintPickerView: View {
     var body: some View {
         NavigationStack {
             List {
-                if isLoading {
+                if isLoading && blueprints == nil {
                     Section {
                         HStack(spacing: OneDayMetrics.spacingS) {
                             ProgressView()
@@ -93,14 +93,14 @@ struct CronBlueprintPickerView: View {
                         }
                     }
                     .listRowBackground(Color.clear)
-                } else if let errorMessage, blueprints.isEmpty {
+                } else if let errorMessage, blueprints == nil {
                     Section {
                         InlineError(errorMessage)
                         Button("重试") { Task { await load() } }
                             .buttonStyle(.odSecondary)
                     }
                     .listRowBackground(Color.clear)
-                } else if blueprints.isEmpty {
+                } else if blueprints?.isEmpty == true {
                     Section {
                         ContentUnavailableView(
                             "暂无模板",
@@ -128,6 +128,9 @@ struct CronBlueprintPickerView: View {
                         .listRowBackground(Palette.surface)
                         .listRowInsets(OneDayMetrics.settingsRowInsets)
                     }
+                }
+                if let errorMessage, blueprints != nil {
+                    Section { InlineError(errorMessage) }
                 }
             }
             .listStyle(.insetGrouped)

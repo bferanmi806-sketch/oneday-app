@@ -19,7 +19,9 @@ final class DrawerMotionProbeTests: XCTestCase {
         try await super.setUp()
         layoutCounter = LayoutCounter()
         controller = DrawerContainerController()
-        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive })
+        window = UIWindow(windowScene: scene)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         controller.view.layoutIfNeeded()

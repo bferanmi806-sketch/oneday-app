@@ -21,8 +21,12 @@ final class OutboxRetryStore {
         static let records = "outboxRetry.records"
     }
 
-    init(persisted: Bool) {
-        defaults = persisted ? .standard : nil
+    convenience init(persisted: Bool) {
+        self.init(defaults: persisted ? .standard : nil)
+    }
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
         guard let defaults,
               let data = defaults.data(forKey: Key.records),
               let decoded = try? JSONDecoder().decode(

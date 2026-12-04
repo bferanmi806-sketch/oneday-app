@@ -29,6 +29,19 @@ final class ServerConfigTests: XCTestCase {
         XCTAssertEqual(config?.host, "your-hermes.example.com")
     }
 
+    func testAccountIsolationPreservesCaseAndUsesKeyOnlyWhenUnnamed() throws {
+        var a = try XCTUnwrap(ServerConfig(rawInput: "https://EXAMPLE.com:443/Work/"))
+        var b = try XCTUnwrap(ServerConfig(rawInput: "https://example.com/Work"))
+        a.username = "Alice"
+        b.username = "Alice"
+        XCTAssertEqual(a.localAccountID(gatewayKey: "old"), b.localAccountID(gatewayKey: "new"))
+        b.username = "alice"
+        XCTAssertNotEqual(a.localAccountID(gatewayKey: "key"), b.localAccountID(gatewayKey: "key"))
+        let unnamed = try XCTUnwrap(ServerConfig(rawInput: "https://example.com/Work"))
+        XCTAssertNotEqual(unnamed.localAccountID(gatewayKey: "first"), unnamed.localAccountID(gatewayKey: "second"))
+        XCTAssertNotEqual(a.canonicalAddress, ServerConfig(rawInput: "https://example.com/work")?.canonicalAddress)
+    }
+
     func testInvalidInputs() {
         XCTAssertNil(ServerConfig(rawInput: ""))
         XCTAssertNil(ServerConfig(rawInput: "   "))

@@ -41,26 +41,23 @@ public struct ChatRenderPlanKey: Equatable {
     /// 当日零点（跨日失效用）
     public let dayStamp: Date
 
-    /// 由条目投影集造键：投影先按 id 排序再逐条入
-    /// 哈希——入参顺序（关系数组的未定序）不影响键
+    /// 逐条哈希再交换律累加。关系数组重排仍命中，构键只需一次遍历。
     public static func make(
         threadID: UUID,
         entries: [EntryStub],
         dayStamp: Date
     ) -> ChatRenderPlanKey {
-        var hasher = Hasher()
-        hasher.combine(entries.count)
-        let ordered = entries.sorted {
-            $0.id.uuidString < $1.id.uuidString
-        }
-        for stub in ordered {
+        var fingerprint = 0
+        for stub in entries {
+            var hasher = Hasher()
             hasher.combine(stub.id)
             hasher.combine(stub.hasToolCardData)
             hasher.combine(stub.createdAt)
+            fingerprint &+= hasher.finalize()
         }
         return ChatRenderPlanKey(
             threadID: threadID,
-            fingerprint: hasher.finalize(),
+            fingerprint: fingerprint,
             entryCount: entries.count,
             dayStamp: dayStamp
         )

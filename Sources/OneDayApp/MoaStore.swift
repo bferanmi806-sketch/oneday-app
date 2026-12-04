@@ -36,41 +36,50 @@ final class MoaStore {
     }
 
 /// §416 新鲜度普查豁免：config 编辑面（ops 注入）——读待编辑现值、写后回读对账（判定表见 DESIGN §416）
+    private(set) var refreshError: String?
+
     func load(ops: MoaOperations) async {
-        if case .ready = state {
-            // 已有真值时刷新不闪空
-        } else {
-            state = .loading
-        }
+        if config == nil { state = .loading }
         do {
-            state = .ready(try await ops.load())
-        } catch let error as HermesError {
-            if case .sessionExpired = error {
-                state = .notLoggedIn
-            } else {
-                state = .failed(error.userMessage)
-            }
+            let fresh = try await ops.load()
+            guard !Task.isCancelled else { return }
+            state = .ready(fresh)
+            refreshError = nil
         } catch {
-            state = .failed("读取会商配置失败，请稍后再试。")
+            guard !Task.isCancelled else { return }
+            let failure = error as? HermesError
+            let message = failure?.userMessage ?? "读取会商配置失败，请稍后再试。"
+            if case .sessionExpired? = failure {
+                refreshError = nil
+                state = .notLoggedIn
+            } else if case .ready = state, failure?.isTransient ?? true {
+                refreshError = message
+            } else {
+                refreshError = nil
+                state = .failed(message)
+            }
         }
     }
 
     /// 保存整图：预检不过不发；采纳回执真值后核对名集
-    func save(ops: MoaOperations, edited: MoaConfig) async {
-        guard config != nil, !isWriting else { return }
+    @discardableResult
+    func save(ops: MoaOperations, edited: MoaConfig) async -> Bool {
+        guard config != nil, !isWriting else { return false }
         let problems = edited.allProblems()
         guard problems.isEmpty else {
             setNote(problems[0], problem: true)
-            return
+            return false
         }
         isWriting = true
         defer { isWriting = false }
         do {
             let normalized = try await ops.save(edited)
             state = .ready(normalized)
-            if normalized.presetNames == edited.presetNames
+            if normalized.presets == edited.presets
+                && normalized.defaultPreset == edited.defaultPreset
                 && normalized.effectivePresetName == edited.effectivePresetName {
                 setNote("会商配置已保存", problem: false)
+                return true
             } else {
                 setNote("服务端受理了保存，但回读对不上，先按服务端原样显示。", problem: true)
             }
@@ -79,6 +88,7 @@ final class MoaStore {
         } catch {
             setNote("保存会商配置失败，请稍后再试。", problem: true)
         }
+        return false
     }
 
     private func setNote(_ text: String, problem: Bool) {

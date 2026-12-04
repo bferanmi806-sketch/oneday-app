@@ -21,24 +21,28 @@ protocol IdentityValueStore: AnyObject {
 /// Keychain 形态（生产）：薄封 KeychainStore，键名
 /// 见 IdentityKey
 final class KeychainIdentityValueStore: IdentityValueStore {
+    private let prefix: String
+
+    init(prefix: String = "") { self.prefix = prefix }
+
     func string(forKey key: String) -> String? {
-        KeychainStore.read(account: key)
+        KeychainStore.read(account: prefix + key)
     }
 
     func bool(forKey key: String) -> Bool {
-        KeychainStore.read(account: key) == "1"
+        KeychainStore.read(account: prefix + key) == "1"
     }
 
     func set(_ value: String?, forKey key: String) {
         if let value {
-            KeychainStore.save(value, account: key)
+            KeychainStore.save(value, account: prefix + key)
         } else {
-            KeychainStore.delete(account: key)
+            KeychainStore.delete(account: prefix + key)
         }
     }
 
     func set(_ value: Bool, forKey key: String) {
-        KeychainStore.save(value ? "1" : "0", account: key)
+        KeychainStore.save(value ? "1" : "0", account: prefix + key)
     }
 }
 
@@ -184,11 +188,13 @@ final class SessionLedger {
             "sideChats.failedArchiveSessionIDs"
         static let ideaThreadIDs = "sideChats.ideaThreadIDs"
         static let goalThreadIDs = "sideChats.goalThreadIDs"
+        static let assistantTaskThreads = "sideChats.assistantTaskThreads"
         static let feedDiscussPostIDs =
             "sideChats.feedDiscussPostIDs"
     }
 
     init(persisted: Bool = true) {
+        deletions = SessionDeletionEngine(defaults: persisted ? .standard : nil)
         defaults = persisted ? .standard : nil
         identityStore = persisted
             ? KeychainIdentityValueStore()
@@ -200,6 +206,7 @@ final class SessionLedger {
     /// 份键迁移（旧值搬运＋幂等）与认领落存，不碰真
     /// 实 Keychain 与标准侧账
     init(defaults: UserDefaults?, identityStore: IdentityValueStore) {
+        deletions = SessionDeletionEngine(defaults: defaults)
         self.defaults = defaults
         self.identityStore = identityStore
         loadPersistedState()
@@ -273,6 +280,7 @@ final class SessionLedger {
         goalThreadIDs = decode(
             [String: String].self, Key.goalThreadIDs
         ) ?? [:]
+        assistantTaskThreads = decode([String: String].self, Key.assistantTaskThreads) ?? [:]
         feedDiscussPostIDs = decode(
             [String: String].self, Key.feedDiscussPostIDs
         ) ?? [:]
@@ -386,7 +394,7 @@ final class SessionLedger {
     /// 栏删/落定收口/失败恢复全在此一台，队列是待
     /// 删集的唯一真相（各面过滤只读本队列，经本店
     /// 构建名单时一处过滤）
-    let deletions = SessionDeletionEngine()
+    let deletions: SessionDeletionEngine
     /// 可见段展示名单（archived=exclude 拉全、待删
     /// 集已过滤——与旧 ServerSessionCatalog.visible-
     /// Sessions 逐字同义，目录壳转发读本列）
@@ -911,6 +919,7 @@ final class SessionLedger {
         let keep = Set(threadIDs.map(\.uuidString))
         let ideas = ideaThreadIDs.filter { keep.contains($0.value) }
         let goals = goalThreadIDs.filter { keep.contains($0.value) }
+        let handoffs = assistantTaskThreads.filter { keep.contains($0.key) }
         let discusses = feedDiscussPostIDs.filter { keep.contains($0.key) }
         if ideas.count != ideaThreadIDs.count {
             ideaThreadIDs = ideas
@@ -919,6 +928,10 @@ final class SessionLedger {
         if goals.count != goalThreadIDs.count {
             goalThreadIDs = goals
             persist(goalThreadIDs, Key.goalThreadIDs)
+        }
+        if handoffs.count != assistantTaskThreads.count {
+            assistantTaskThreads = handoffs
+            persist(assistantTaskThreads, Key.assistantTaskThreads)
         }
         if discusses.count != feedDiscussPostIDs.count {
             feedDiscussPostIDs = discusses
@@ -937,6 +950,7 @@ final class SessionLedger {
     /// 委派任务的进展与完成回响落进这个线程（绑定模式
     /// 与点子采纳的 ideaThreadIDs 同形，§122）
     private(set) var goalThreadIDs: [String: String] = [:]
+    private(set) var assistantTaskThreads: [String: String] = [:]
     /// 动态讨论待发信号（FA-1）：线程 id → 帖 id。
     /// 点「讨论」建旁聊时落盘；该线程第一条用户消息
     /// 发出后 ChatView 据此发一记 discuss 信号并销
@@ -963,6 +977,21 @@ final class SessionLedger {
     func linkThread(_ threadID: UUID, forGoalID goalID: String) {
         goalThreadIDs[goalID] = threadID.uuidString
         persist(goalThreadIDs, Key.goalThreadIDs)
+    }
+
+    func linkAssistantTaskThread(_ threadID: UUID, taskID: String) {
+        goalThreadIDs[taskID] = threadID.uuidString
+        assistantTaskThreads[threadID.uuidString] = taskID
+        persist(goalThreadIDs, Key.goalThreadIDs)
+        persist(assistantTaskThreads, Key.assistantTaskThreads)
+    }
+
+    func assistantTaskID(forThreadID threadID: UUID) -> String? {
+        assistantTaskThreads[threadID.uuidString]
+    }
+
+    func assistantTaskID(forThreadID threadID: String) -> String? {
+        assistantTaskThreads[threadID]
     }
 
     /// 讨论建聊时登记：线程的第一条用户消息要替这
@@ -1086,6 +1115,7 @@ final class SessionLedger {
         modelContext: ModelContext
     ) async {
         guard !appState.isDemo, appState.phase == .connected else { return }
+        let generation = appState.accountGeneration
         let threadsBefore = (try? modelContext.fetch(
             FetchDescriptor<ChatThread>()
         )) ?? []
@@ -1095,6 +1125,7 @@ final class SessionLedger {
                 localThreads: threadsBefore,
                 modelContext: modelContext
             )
+            guard generation == appState.accountGeneration else { return }
             let threadsAfter = (try? modelContext.fetch(
                 FetchDescriptor<ChatThread>()
             )) ?? []
@@ -1130,9 +1161,11 @@ final class SessionLedger {
         appState: AppState, localThreads: [ChatThread],
         modelContext: ModelContext
     ) async throws -> [String] {
+        let generation = appState.accountGeneration
         let epochAtStart = listFreshnessEpoch
         let visibleFetch = try await Self
             .fetchAll(appState: appState, archived: "exclude")
+        guard generation == appState.accountGeneration else { throw CancellationError() }
         let visible = visibleFetch.sessions
         // §232：待删集不进展示与目录（服务端此刻仍
         // 有其行，不过滤会被重拉带回）；对账存活集
@@ -1155,6 +1188,7 @@ final class SessionLedger {
         }
         let archivedFetch = try await Self
             .fetchAll(appState: appState, archived: "only")
+        guard generation == appState.accountGeneration else { throw CancellationError() }
         let archived = archivedFetch.sessions
         archivedSessions = archived.filter {
             !pendingDeletions.contains($0.id)
@@ -1487,6 +1521,7 @@ final class SessionLedger {
         failedArchiveSessionIDs = []
         ideaThreadIDs = [:]
         goalThreadIDs = [:]
+        assistantTaskThreads = [:]
         feedDiscussPostIDs = [:]
         migrationFailures = []
 

@@ -396,6 +396,21 @@ final class ChatFeedChangeSetStep1Tests: XCTestCase {
 
     // MARK: - ③ 影子账非空转（陈旧基必须被抓）
 
+    func testNeighborJoinReconfiguresAnOtherwiseUnchangedUserBubble() {
+        let tracker = ChatFeedChangeTracker()
+        let entry = makeEntry(1, role: "user")
+        let first = entryRow(entry)
+        _ = feed(tracker, rows: [first], bases: [basis(for: entry)])
+        var joinedBasis = basis(for: entry)
+        joinedBasis.joins = ChatBubbleJoins(above: false, below: true)
+        var revision = first.revision
+        revision.addFlag(true)
+        let joined = ChatNativeRow(key: first.key, entryID: entry.id, revision: revision,
+                                   height: first.height, makeView: { AnyView(EmptyView()) })
+        XCTAssertEqual(feed(tracker, rows: [joined], bases: [joinedBasis]).updated, [first.key])
+        XCTAssertEqual(tracker.shadowLedger.diffCount, 0)
+    }
+
     func testShadowLedgerCatchesStaleBasisDisagreement() {
         let tracker = ChatFeedChangeTracker()
         let a = makeEntry(1)

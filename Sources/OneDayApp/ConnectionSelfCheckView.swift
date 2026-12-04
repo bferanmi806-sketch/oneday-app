@@ -36,7 +36,7 @@ struct ConnectionSelfCheckView: View {
             }
         }
         .navigationTitle("连接自检")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
     }
 
     private func checkList(target: Target) -> some View {
@@ -92,10 +92,7 @@ struct ConnectionSelfCheckView: View {
             }
             .listRowBackground(Color.clear)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 // 2026-12-02 通则：自检结果面补完整导

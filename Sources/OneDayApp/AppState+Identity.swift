@@ -71,7 +71,7 @@ extension AppState {
         let paths = await identityFileCandidatePaths()
         let hits = await withTaskGroup(of: (Int, IdentityNameHit?).self) { group in
             for (index, path) in paths.enumerated() {
-                group.addTask { @MainActor in
+                group.addTask { @MainActor @Sendable in
                     guard let data = try? await self.performAdmin({ client, config in
                         try await client.fileData(config: config, path: path)
                     }),
@@ -135,6 +135,7 @@ extension AppState {
     private func adoptFetchedIdentityName(
         _ fetched: (name: String, updatedAt: Date?)
     ) async {
+        let generation = accountGeneration
         if agentProfileStore.namePushPending,
            let pending = agentProfileStore.cachedName {
             if pending == fetched.name {
@@ -143,7 +144,9 @@ extension AppState {
                 // 工作区 IDENTITY／SOUL 已是多源胜出名且
                 // 与迁移待推不同＝AI 已改名；丢掉待推，
                 // 勿把旧「大宝」写穿回去盖掉新名
-                if let workspace = await fetchWorkspaceFileIdentity(),
+                let workspace = await fetchWorkspaceFileIdentity()
+                guard generation == accountGeneration else { return }
+                if let workspace,
                    workspace.name == fetched.name,
                    workspace.name != pending {
                     agentProfileStore.markNamePushed()
@@ -156,9 +159,12 @@ extension AppState {
                 let pushed = (try? await writeAgentNameDirect(
                     pending
                 )) != nil
+                guard generation == accountGeneration else { return }
                 if pushed {
                     agentProfileStore.markNamePushed()
-                    if let again = await fetchResolvedIdentityName() {
+                    let again = await fetchResolvedIdentityName()
+                    guard generation == accountGeneration else { return }
+                    if let again {
                         agentProfileStore.applyName(
                             again.name, serverUpdatedAt: again.updatedAt
                         )
@@ -182,8 +188,8 @@ extension AppState {
     func resolveIdentityNameIfNeeded() async {
         guard !identityNameResolved, config != nil else { return }
         identityNameResolved = true
-        guard let fetched = await fetchResolvedIdentityName()
-        else { return }
+        let generation = accountGeneration
+        guard let fetched = await fetchResolvedIdentityName(), generation == accountGeneration else { return }
         await adoptFetchedIdentityName(fetched)
     }
 
@@ -201,13 +207,14 @@ extension AppState {
         if !force, let last = lastIdentityRefreshAt,
            Date().timeIntervalSince(last) < 30 { return }
         lastIdentityRefreshAt = Date()
-        guard let fetched = await fetchResolvedIdentityName()
-        else { return }
+        let generation = accountGeneration
+        guard let fetched = await fetchResolvedIdentityName(), generation == accountGeneration else { return }
         identityNameResolved = true
         await adoptFetchedIdentityName(fetched)
         // 对话落定等 force 路径：工作区已改名、档案
         // soul 仍旧时，把档案标题也写齐，避免中枢只
         // 读 profileSoul 的 bio／下一次误回落旧名
+        guard generation == accountGeneration else { return }
         if force {
             await reconcileProfileSoulNameIfNeeded(fetched.name)
         }
@@ -222,11 +229,12 @@ extension AppState {
         _ resolvedName: String
     ) async {
         guard config != nil, !isDemo else { return }
-        guard let profile = await fetchProfileSoulIdentity()
+        let generation = accountGeneration
+        guard let profile = await fetchProfileSoulIdentity(), generation == accountGeneration
         else { return }
         guard profile.name != resolvedName else { return }
         guard let workspace = await fetchWorkspaceFileIdentity(),
-              workspace.name == resolvedName
+              generation == accountGeneration, workspace.name == resolvedName
         else { return }
         _ = try? await writeAgentNameDirect(resolvedName)
     }
@@ -307,11 +315,13 @@ extension AppState {
                 Self.agentNameWriteMessage(error)
             )
         }
+        let generation = accountGeneration
         let outcome: (previousName: String, replacedTitle: Bool)
         do {
             let profiles = try await performAdmin { client, config in
                 try await client.profiles(config: config)
             }
+            guard generation == accountGeneration else { throw CancellationError() }
             guard let profile = profiles.first(where: {
                 $0.isDefault == true
             }) ?? profiles.first else {
@@ -336,6 +346,7 @@ extension AppState {
                         L10n.string("身份名保存失败，请稍后再试。")
                     )
                 }
+                guard generation == self.accountGeneration else { throw CancellationError() }
                 try await client.updateProfileSoul(
                     config: config, name: profile.name,
                     content: updated
@@ -445,10 +456,15 @@ extension AppState {
             )
         }
         agentProfileStore.applyName(validated, serverUpdatedAt: nil)
+        let generation = accountGeneration
+        let store = agentProfileStore
+        store.markNamePushPending()
         Task {
+            guard generation == accountGeneration else { return }
             do {
                 try await writeAgentNameDirect(validated)
             } catch {
+                guard generation == accountGeneration else { return }
                 agentProfileStore.markNamePushPending()
                 ChatDiagTrace.record(
                     "identity-name-push-failed: "
@@ -456,7 +472,10 @@ extension AppState {
                 )
                 return
             }
-            if let fetched = await fetchResolvedIdentityName(),
+            guard generation == accountGeneration else { return }
+            let fetched = await fetchResolvedIdentityName()
+            guard generation == accountGeneration else { return }
+            if let fetched,
                fetched.name == validated {
                 // 整链落定：顺手清掉历史待推（本次写穿
                 // 已把现行名推上并回读核实）
@@ -474,88 +493,23 @@ extension AppState {
         }
     }
 
-    /// 换预置头像：本机立刻生效即完成；写穿 Hermes＋
-    /// 回读整链移出用户等待路径（迟钝治理）：原先编辑
-    /// 器要等约 9 趟顺序往返（addAvatarPreset 的状态
-    /// 读/写各含两趟工作区根解析＋一趟文件请求、再加
-    /// 强制同步回读一轮）才熄「正在保存…」。现后台静
-    /// 默跟进，链内次序与口径不变；失败不回滚本机、
-    /// 不再向编辑器抛网络类错误，但置待推标记＋诊断
-    /// 留痕（2026-12-02 接通，审计 8a）——本机选择自
-    /// 此为待推真源，后续同步触发点 AgentAvatarSync
-    /// 先推后读、不被仓旧指针盖回（旧口径失败纯静默
-    /// 无标记，换头像会悄悄变回去）。
+    /// 先提交本机选择，再由单个同步任务按选择顺序写入工作区。
     func selectAvatarPreset(id: String) async throws {
-        let resolved = AgentAvatarPreset.resolve(id: id).id
-        agentProfileStore.applyAvatarFromSync(
-            cache: IdentityAvatarCache(
-                selection: .preset(id: resolved),
-                itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
-            ),
-            imageData: nil
-        )
-        guard let config, !isDemo else { return }
-        Task {
-            do {
-                try await IdentityBridgeClient().addAvatarPreset(
-                    config: config, presetID: resolved
-                )
-                await syncAgentAvatarFromBridge(force: true)
-            } catch {
-                agentProfileStore.markAvatarPushPending()
-                ChatDiagTrace.record(
-                    "identity-avatar-preset-push-failed: "
-                        + identityPushFailureTag(error)
-                )
-                return
-            }
-        }
+        try commitAvatar(selection: .preset(id: AgentAvatarPreset.resolve(id: id).id), data: nil)
     }
 
-    /// 换图片头像：本机立刻生效即完成；写穿＋回读整
-    /// 链移出用户等待路径（迟钝治理）：原先编辑器要
-    /// 等约 15 趟顺序往返（传图→读状态→写状态，每
-    /// 步各含两趟工作区根解析；强制同步因本机条目
-    /// id 与仓内 id 不一致还会把刚传上去的图整张下
-    /// 载回来）才熄「正在保存…」。现后台静默跟进，
-    /// 链内次序与口径不变；失败不回滚本机、不再向
-    /// 编辑器抛网络类错误，但置待推标记＋诊断留痕
-    /// （2026-12-02 接通，审计 8a）——本机图自此为待
-    /// 推真源（图字节已落盘缓存，待推重推取
-    /// cachedAvatarImageData），后续同步触发点先推
-    /// 后读、不被仓旧指针盖回。图片读不了仍是本机
-    /// 同步校验、当场抛回编辑器。
     func setCustomAvatar(imageData: Data) async throws {
-        guard let jpeg = AgentProfileStore.preparedAvatarJPEG(
-            from: imageData
-        ) else {
-            throw IdentityBridgeError.failed(
-                L10n.string("这张图片读不了，换一张试试。")
-            )
+        try commitAvatar(selection: .image(itemID: "local-custom"), data: imageData)
+    }
+
+    private func commitAvatar(selection: IdentityAvatarSelection, data: Data?) throws {
+        let cache = IdentityAvatarCache(selection: selection, itemID: nil, serverUpdatedAt: nil, cachedAt: Date())
+        guard agentProfileStore.applyAvatarFromSync(cache: cache, imageData: data) else {
+            throw IdentityBridgeError.failed(L10n.string("头像没有保存成功，请重试。"))
         }
-        agentProfileStore.applyAvatarFromSync(
-            cache: IdentityAvatarCache(
-                selection: .image(itemID: "local-custom"),
-                itemID: nil, serverUpdatedAt: Date(), cachedAt: Date()
-            ),
-            imageData: jpeg
-        )
-        guard let config, !isDemo else { return }
-        Task {
-            do {
-                try await IdentityBridgeClient().addAvatarImage(
-                    config: config, imageData: jpeg
-                )
-                await syncAgentAvatarFromBridge(force: true)
-            } catch {
-                agentProfileStore.markAvatarPushPending()
-                ChatDiagTrace.record(
-                    "identity-avatar-image-push-failed: "
-                        + identityPushFailureTag(error)
-                )
-                return
-            }
-        }
+        guard !isDemo else { return }
+        agentProfileStore.markAvatarPushPending()
+        Task { await syncAgentAvatarFromBridge(force: true) }
     }
 
     /// 露脸面头像单一出口：档案解析图（预置/符号盘/

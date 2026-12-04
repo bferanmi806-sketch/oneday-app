@@ -24,8 +24,9 @@ final class ChatNativeFollowSourceTests: XCTestCase {
         super.tearDown()
     }
 
-    private func assemble() {
-        let win = UIWindow(
+    private func assemble(in scene: UIWindowScene? = nil) {
+        let activeScene = scene ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let win = activeScene.map(UIWindow.init(windowScene:)) ?? UIWindow(
             frame: CGRect(x: 0, y: 0, width: 402, height: 874)
         )
         let root = UIViewController()
@@ -121,6 +122,28 @@ final class ChatNativeFollowSourceTests: XCTestCase {
 
     // MARK: - 源一：数据到达（dataChange）
 
+    func testOwnSendMovesVisibleHistoryAndNewBubbleTogether() throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "系统已开启减弱动态效果")
+        assemble(in: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        let history = rows(30)
+        apply(history)
+        drain(0.5)
+        let id = UUID()
+        handle.beginOutgoingBubble(id)
+        let sent = ChatNativeRow(key: "outgoing", entryID: id, revision: ChatNativeRowRevision(),
+            height: 46, makeView: { AnyView(Text("收到").frame(height: 46)) })
+        apply(history + [sent])
+        let layout = try XCTUnwrap(controller.collectionView.collectionViewLayout as? ChatMessageCollectionLayout)
+        let path = try XCTUnwrap(layout.outgoingIndexPath)
+        let initial = try XCTUnwrap(layout.initialLayoutAttributesForAppearingItem(at: path))
+        XCTAssertLessThan(initial.transform.a, 1)
+        XCTAssertGreaterThan(initial.transform.ty, 0)
+        drain(0.7)
+        XCTAssertNil(layout.outgoingIndexPath)
+        XCTAssertEqual(layout.layoutAttributesForItem(at: path)?.transform, .identity)
+        XCTAssertLessThanOrEqual(abs(handle.latestDistance), 1)
+    }
+
     func testDataChangeAtBottomStaysPinned() {
         assemble()
         apply(rows(30))
@@ -130,13 +153,6 @@ final class ChatNativeFollowSourceTests: XCTestCase {
             "冷开须贴底，实测 \(handle.latestDistance)"
         )
         apply(rows(31))
-        // dataChange 源的生产链不在控制器自发钉底：
-        // ChatView 以在底事实经贴底单口（Bottom-
-        // StickCoordinator）下达 scrollToBottom、
-        // 控制器以落点意图钉住（其余三源才是控制
-        // 器布局拍自发保底）。本用例如实镜像该链：
-        // 在底事实成立→下达同一命令→钉底成立
-        handle.scrollToBottom(animated: false)
         drain(0.8)
         XCTAssertLessThanOrEqual(
             abs(handle.latestDistance), 0.5,
@@ -144,13 +160,43 @@ final class ChatNativeFollowSourceTests: XCTestCase {
         )
     }
 
+    func testGrowingLiveReplyFollowsUntilReaderScrollsAwayAndResumesAtLatest() {
+        assemble()
+        let key = StreamingRowIdentity.streamRowKey(userEntryID: "follow-test")
+        func publish(height: CGFloat, settled: Bool = false) {
+            let tail = ChatNativeRow(key: key, entryID: settled ? UUID() : nil,
+                revision: ChatNativeRowRevision(parts: [.real(Double(height)), .flag(settled)]),
+                height: height, makeView: { AnyView(Text("回复").frame(height: height)) })
+            apply(rows(30) + [tail])
+            drain(0.35)
+        }
+        publish(height: 70)
+        publish(height: 210)
+        publish(height: 370)
+        XCTAssertLessThanOrEqual(abs(handle.latestDistance), 1)
+        let list = controller.collectionView
+        controller.scrollViewWillBeginDragging(list)
+        scrollUpFromBottom(by: 300)
+        controller.scrollViewDidEndDragging(list, willDecelerate: false)
+        let readingOffset = list.contentOffset.y
+        publish(height: 530)
+        XCTAssertEqual(list.contentOffset.y, readingOffset, accuracy: 1)
+        controller.scrollToBottom(animated: false)
+        publish(height: 720, settled: true)
+        XCTAssertLessThanOrEqual(abs(handle.latestDistance), 1)
+    }
+
     func testDataChangeOffBottomDoesNotYank() {
         assemble()
         apply(rows(30))
         drain(1.2)
+        let list = controller.collectionView
+        controller.scrollViewWillBeginDragging(list)
         scrollUpFromBottom(by: 400)
+        controller.scrollViewDidEndDragging(list, willDecelerate: false)
         drain(0.5)
         let before = controller.collectionView.contentOffset.y
+        XCTAssertGreaterThan(handle.latestDistance, 100)
         apply(rows(31))
         drain(0.8)
         XCTAssertEqual(

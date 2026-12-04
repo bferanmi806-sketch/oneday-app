@@ -501,6 +501,70 @@ final class ChatNativeListR2AssemblyTests: XCTestCase {
         return nil
     }
 
+    func testAccessoryChangesKeepEditorFrameAndIdentity() throws {
+        assemble()
+        apply(rows: [])
+        let focus = ComposerFocusHandle()
+        func card(draft: String, attachments: Int, quoted: Bool) -> AnyView {
+            let row = ChatView.ComposerBarLayout(draft: draft) {
+                Color.clear
+                ComposerTextView(text: .constant(draft), focusHandle: focus, onFocusChange: { _ in }, caretColor: .systemBlue)
+                Color.clear
+            }
+            return AnyView(ChatComposerCardView(
+                editBannerArmed: false, onCancelEditSent: {},
+                quoteBarView: quoted ? AnyView(Text("引用").frame(height: 32)) : nil,
+                attachmentsCount: attachments,
+                attachmentsStripView: attachments > 0 ? AnyView(Text("photo.jpg").frame(height: CGFloat(attachments * 40))) : nil,
+                onRemoveLinkPreview: {}, quoteSlotOccupied: quoted, composerRowView: AnyView(row),
+                composerShape: AnyShape(Capsule()), onComposerTap: {}, composerCapsuleHeight: .constant(46)
+            ))
+        }
+        func editor(in root: UIView) -> UITextView? {
+            if let view = root as? UITextView, view.accessibilityIdentifier == "composerField" { return view }
+            return root.subviews.lazy.compactMap { editor(in: $0) }.first
+        }
+        controller.applyComposer(view: card(draft: "发送", attachments: 0, quoted: false))
+        postKeyboard(name: UIResponder.keyboardWillShowNotification, top: 540, duration: 0)
+        drain(0.5)
+        let field = try XCTUnwrap(editor(in: window))
+        let initial = field.convert(field.bounds, to: window)
+        for (draft, attachments, quoted) in [("发送", 1, false), ("发送", 2, true), ("", 0, false)] {
+            controller.applyComposer(view: card(draft: draft, attachments: attachments, quoted: quoted))
+            for delay in [0.03, 0.08, 0.12, 0.20] {
+                drain(delay)
+                XCTAssertTrue(field === editor(in: window))
+                let frame = field.convert(field.bounds, to: window)
+                XCTAssertEqual(frame.minY, initial.minY, accuracy: 1, "attachments=\(attachments) t=\(delay) host=\(String(describing: controller.composerHost?.view.frame)) local=\(field.convert(field.bounds, to: controller.composerHost?.view))")
+                if let layer = field.layer.presentation(), let root = window.layer.presentation() {
+                    let shown = layer.convert(layer.bounds, to: root)
+                    XCTAssertEqual(shown.minY, initial.minY, accuracy: 1)
+                }
+                XCTAssertEqual(frame.minX, initial.minX, accuracy: 1)
+                XCTAssertEqual(frame.height, initial.height, accuracy: 1)
+            }
+        }
+    }
+
+    func testLongLetterReaderScrollsToEndAtAccessibilitySize() throws {
+        assemble()
+        let body = (0..<60).map { "第\($0)段 今日进展与明日安排。" }.joined(separator: "\n\n")
+        let card = ChatLetterCard(subject: "简报", salutation: "早上好", body: body, signoff: "最后一行", date: nil)
+        let reader = UIHostingController(rootView: ChatLetterReader(card: card).environment(\.dynamicTypeSize, .accessibility2))
+        controller.present(reader, animated: false)
+        drain(0.4)
+        func findScroll(_ view: UIView) -> UIScrollView? {
+            if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height * 2 { return scroll }
+            return view.subviews.lazy.compactMap(findScroll).first
+        }
+        let scroll = try XCTUnwrap(findScroll(reader.view))
+        let end = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+        scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+        drain(0.1)
+        XCTAssertEqual(scroll.contentOffset.y, end, accuracy: 1)
+        reader.dismiss(animated: false)
+    }
+
     func testComposerSoftWrapAndAttachmentGrowAboveKeyboard() throws {
         assemble()
         apply(rows: [])

@@ -42,25 +42,25 @@ struct ToolsetsSettingsView: View {
             )
 
             if let list = store.list {
-                Section {
+                DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
                         .init(title: "工具集", value: "\(list.data.count)"),
                         .init(title: "已启用", value: "\(enabledToolsetCount)", valueColor: Palette.successText),
                         .init(title: "终端后端", value: "\(store.backends?.backends.count ?? 0)"),
                     ])
                 }
+                .foregroundStyle(Palette.ink)
                 .listRowBackground(Palette.surface)
-                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
             content
+            if let message = store.refreshError {
+                Section { InlineError(message) }
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("工具集")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task {
             await store.load(appState: appState)
             await loadToolSearchConfig()
@@ -419,10 +419,7 @@ struct ToolsetDetailView: View {
             }
             detailSections
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle(row?.displayLabel ?? name)
         .navigationBarTitleDisplayMode(.inline)
         .task {

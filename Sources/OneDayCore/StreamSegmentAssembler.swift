@@ -1,32 +1,20 @@
 import Foundation
 
-/// 流式分段装配器（0.50.53，第 93 条；§409 步 E
-/// 随闸瘦身）：一轮 run 的正文不是一条文本，而是
-/// 被工具调用切开的若干助理段（服务端落库即一段
-/// 一条消息：段 A 正文→工具→段 B 正文）。段的身
-/// 份以服务端事件序为准：tool.started 是段边界信
-/// 号，边界到达即封存当前段、下一段增量进新累积器。
-///
-/// 病根（第 93 条定案）：旧装配只有一只整轮单缓冲
-/// 的发布闸，followRunEvents 的工具事件分支从不
-/// 封段——跨工具边界后，新段增量继续拼进上一段的
-/// 缓冲，直播呈现里上一段全文被带进下一段（半截
-/// 落盘后再重挂 events 时更与已落盘条目同屏双份
-/// 呈现）。修法不是呈现层去重，而是装配层按段分
-/// 开：每段一只独立累积器，封段后旧段只读、新段
-/// 从空起步。
-///
-/// §409 步 E：段内发布语义（窗口合并/快照/collect-
-/// Due/flush）随 StreamPublishGate 瘦身一并删除，
-/// 时刻参数全删；fullSegments/mergedFullText 口径
-/// 与第 93 条账本逐字不变——半截落盘按段成条与
-/// 落定兜底合并都读这里。
+/// 按可见消息身份和交互卡片记录正文边界。后台活动只更新进度。
+/// 没有消息 ID 的连续增量留在当前段，落定后以会话记录的可见行校正。
 public struct StreamSegmentAssembler: Equatable {
     /// 已封存段的全文（按事件序，只读）：封段时取
     /// 当前段精确全文，非空才入列——空段不存在
     public private(set) var sealedSegments: [String] = []
     /// 当前打开段的累积器（本段增量在此入账）
     public private(set) var currentGate = StreamPublishGate()
+
+    private var openMessageID: String?
+
+    public func startsNewMessage(id: String?) -> Bool {
+        guard let id, let openMessageID else { return false }
+        return hasCurrentContent && id != openMessageID
+    }
 
     public init() {}
 
@@ -59,7 +47,8 @@ public struct StreamSegmentAssembler: Equatable {
     }
 
     /// 喂入当前段一个增量（立即入账）
-    public mutating func offer(_ delta: String) {
+    public mutating func offer(_ delta: String, messageID: String? = nil) {
+        if let messageID, !delta.isEmpty { openMessageID = messageID }
         currentGate.offer(delta)
     }
 
@@ -73,8 +62,28 @@ public struct StreamSegmentAssembler: Equatable {
     public mutating func sealCurrentSegment() -> String? {
         let text = currentGate.fullText
         guard !text.isEmpty else { return nil }
+        openMessageID = nil
         sealedSegments.append(text)
         currentGate.reset()
+        return text
+    }
+
+    public enum OrderItem: Equatable {
+        case reasoning, text, sealedText(Int), tool(String)
+    }
+
+    /// 事件到达时就固定段号。显示队列稍后排空时只负责呈现。
+    public mutating func sealCurrentSegment(recording order: inout [OrderItem]) -> String? {
+        let index = sealedSegments.count
+        guard let text = sealCurrentSegment() else {
+            order.removeAll { $0 == .text }
+            return nil
+        }
+        if let open = order.firstIndex(of: .text) {
+            order[open] = .sealedText(index)
+        } else {
+            order.append(.sealedText(index))
+        }
         return text
     }
 
@@ -95,6 +104,15 @@ public struct StreamSegmentAssembler: Equatable {
         if !current.isEmpty {
             currentGate.offer(current)
         }
+    }
+
+    /// 终态 output 可能只包含最后一条消息。已有可见边界时保留前段。
+    public mutating func applyTerminalOutput(_ output: String) {
+        guard !output.isEmpty else { return }
+        if applyCumulativeSnapshot(output) { return }
+        if !hasCurrentContent && sealedSegments.last == output { return }
+        currentGate.reset()
+        currentGate.offer(output)
     }
 
     /// 累积快照应用（2026-12-02 同轮去重包）：状态
@@ -123,21 +141,21 @@ public struct StreamSegmentAssembler: Equatable {
     public mutating func applyCumulativeSnapshot(
         _ snapshot: String
     ) -> Bool {
-        let text = snapshot.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
-        guard !text.isEmpty else { return false }
-        var rest = text[...]
-        for segment in sealedSegments {
-            rest = Self.consumeSeparator(rest)
-            guard rest.hasPrefix(segment) else {
-                return false
+        guard !snapshot.isEmpty else { return false }
+        var rest = snapshot[...]
+        for (index, segment) in sealedSegments.enumerated() {
+            if !rest.hasPrefix(segment), index > 0 {
+                rest = Self.consumeSeparator(rest)
             }
+            guard rest.hasPrefix(segment) else { return false }
             rest = rest.dropFirst(segment.count)
         }
-        let remainder = String(
-            Self.consumeSeparator(rest)
-        )
+        // 已收到的打开段前缀可以区分正文换行和序列化分隔符。
+        if !sealedSegments.isEmpty,
+           currentFullText.isEmpty || !rest.hasPrefix(currentFullText) {
+            rest = Self.consumeSeparator(rest)
+        }
+        let remainder = String(rest)
         currentGate.reset()
         if !remainder.isEmpty {
             currentGate.offer(remainder)

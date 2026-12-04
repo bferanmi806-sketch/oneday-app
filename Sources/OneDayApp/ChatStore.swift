@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import OneDayCore
 import os
@@ -111,15 +112,17 @@ final class ChatThread {
     /// 定曾以本地轮次结束时刻重盖戳——双时钟混
     /// 排、多段回复首段被盖晚戳沉底，正是乱序病灶
     var sortedEntries: [ChatEntry] {
-        entries.sorted { a, b in
-            switch (a.serverRowID, b.serverRowID) {
-            case let (x?, y?):
-                if x != y { return x < y }
-                return a.createdAt < b.createdAt
-            default:
-                return a.createdAt < b.createdAt
+        // 每条记录只读一次排序字段；SwiftData 的属性访问不放进比较器。
+        let rows = entries.compactMap { entry -> (entry: ChatEntry, row: Int?, date: Date)? in
+            if entry.role == "user", SessionHistoryImport.isRecoveryEnvelope(role: "user", content: entry.content) {
+                return nil
             }
+            return (entry, entry.serverRowID, entry.createdAt)
         }
+        return rows.sorted { a, b in
+            if let x = a.row, let y = b.row, x != y { return x < y }
+            return a.date < b.date
+        }.map(\.entry)
     }
 
     /// 种子同步态（§331）：原文落盘、枚举呈现——
@@ -462,14 +465,14 @@ final class ChatEntry {
 
     /// 未获服务端确认的在途发送（§414 增补，断网
     /// 发送态规格 5.3）：呈现层单点谓词——气泡浅
-    /// 色态与 sendStateMark 时钟共用此口，不再读
-    /// deliveryState（该字段保留存量兼容与种子/
-    /// 半截守卫语义，不再承担呈现）。判据只认发
-    /// 送状态机：remainsInQueue 四态（queued/
-    /// uploading/linking/sending）在途未确认；失
-    /// 败态由红感叹号分工、泡体回正常色，故同式
-    /// 排除 sendFailed（.failed 的 remainsInQueue
-    /// 为真、靠此项摘出）；delivered/无状态为假
+    /// 色态共用此口，不再读 deliveryState（该字段
+    /// 保留存量兼容与种子/半截守卫语义，不再承担
+    /// 呈现）。判据只认发送状态机：remainsInQueue
+    /// 四态（queued/uploading/linking/sending）在途
+    /// 未确认；败态由泡下失败行分工、泡体回正常
+    /// 色，故同式排除 sendFailed（.failed 的
+    /// remainsInQueue 为真、靠此项摘出）；delivered/
+    /// 无状态为假
     var isUnconfirmedSend: Bool {
         // 发送失败机制包（双轴语义）：.accepted 仍在
         // 发件箱记账内（remainsInQueue 为真），但服务
@@ -650,6 +653,26 @@ final class ChatEntry {
     @Transient var remoteImagePathsCacheValue: [String]? = nil
     @Transient var remoteImagePathsCacheSource: Data? = nil
 
+    @Transient private var digestSource: [Data]? = nil
+    @Transient private var localImageDigests: Set<String> = []
+
+    /// Hermes native-inputs 目录名为原图 SHA-256。同一张图优先显示本地原件。
+    func additionalRemoteImages(local: [Data]) -> [String] {
+        let paths = remoteImagePaths
+        guard role == "user", !local.isEmpty, paths.contains(where: { $0.contains("/native-inputs/") }) else { return paths }
+        if digestSource != local {
+            localImageDigests = Set(local.map { data in
+                SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            })
+            digestSource = local
+        }
+        return paths.filter { path in
+            let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
+            return directory.deletingLastPathComponent().lastPathComponent != "native-inputs"
+                || !localImageDigests.contains(directory.lastPathComponent)
+        }
+    }
+
     /// 服务端图片路径（历史导入消息用；结果按
     /// 源数据缓存，见 remoteImagePathsCache*）
     var remoteImagePaths: [String] {
@@ -790,21 +813,6 @@ actor ChatPersistenceActor {
         subsystem: "site.didichou.oneday",
         category: "persistence"
     )
-
-    /// 切换服务器时在后台事务中批量删除上一台服务器的全部本地会话与消息
-    @discardableResult
-    func purgeAllThreads() throws -> Int {
-        let descriptor = FetchDescriptor<ChatThread>()
-        let threads = try modelContext.fetch(descriptor)
-        let count = threads.count
-        guard count > 0 else { return 0 }
-        for thread in threads {
-            modelContext.delete(thread)
-        }
-        try modelContext.save()
-        Self.logger.info("Background purged \(count) ChatThreads on server switch")
-        return count
-    }
 
     /// 后台批量删除指定线程（避免主线程逐条 delete + save 卡帧）
     @discardableResult

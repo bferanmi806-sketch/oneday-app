@@ -23,6 +23,56 @@ final class HistoryConvergeFixTests: XCTestCase {
         return container
     }
 
+    func testTailSyncNeverMaterializesHiddenHistoryAsBubbles() async throws {
+        let context = try makeContainer().mainContext
+        let thread = ChatThread(title: "历史同步")
+        thread.serverSessionID = "session-hidden-test"
+        context.insert(thread)
+        let stale = ChatEntry(role: "assistant", content: "旧缓存", thread: thread)
+        stale.serverRowID = 3
+        context.insert(stale)
+        try context.save()
+        let script = RunsScript()
+        script.messages = [
+            SessionMessage(id: 1, role: "user", content: "正常问题"),
+            SessionMessage(id: 2, role: "user", content: "内部消息", displayKind: "hidden"),
+            SessionMessage(id: 3, role: "assistant", content: "旧缓存"),
+            SessionMessage(id: 3, role: "assistant", content: "内部回复", displayKind: "hidden"),
+            SessionMessage(id: 4, role: "assistant", content: "正常回复")
+        ]
+        let state = AppState(client: ScriptedRunsClient(recorder: CatalogCallRecorder(), runs: script), demoMode: .connected)
+        let sync = SessionHistoryBackfiller(appState: state)
+        for _ in 0..<2 { _ = await sync.syncTail(thread: thread, context: context) }
+        let stored = try context.fetch(FetchDescriptor<ChatEntry>())
+        XCTAssertEqual(Set(stored.map(\.content)), ["正常问题", "正常回复"])
+        XCTAssertEqual(stored.count, 2)
+    }
+
+    func testImageReplayRepairKeepsLocalOriginalAndDistinctServerRows() throws {
+        let context = try makeContainer().mainContext
+        let thread = ChatThread(title: "图片")
+        context.insert(thread)
+        let original = ChatEntry(role: "user", content: "正文", thread: thread)
+        original.imageData = Data("abc".utf8)
+        original.serverRowID = 9
+        original.clientMessageID = UUID().uuidString
+        context.insert(original)
+        let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        let path = "/cache/native-inputs/\(hash)/image.jpg"
+        let paths = [path, "/another/photo.jpg"]
+        let echo = ChatEntry(role: "user", content: "正文\n[screenshot]", thread: thread, remoteImagePaths: paths)
+        echo.serverRowID = 9
+        context.insert(echo)
+        let repeated = ChatEntry(role: "user", content: "正文", thread: thread)
+        repeated.serverRowID = 10
+        context.insert(repeated)
+        try context.save()
+        for _ in 0..<2 { SessionHistoryInserter.repairUserImageRows(in: thread, context: context) }
+        XCTAssertEqual(Set(thread.entries.map(\.id)), [original.id, repeated.id])
+        XCTAssertEqual(original.remoteImagePaths, paths)
+        XCTAssertEqual(original.additionalRemoteImages(local: original.allImageDatas), [paths[1]])
+    }
+
     private let epoch = Date(timeIntervalSince1970: 1762000400)
 
     /// 本地原条：干净正文＋引用槽位（发送时落盘形态）

@@ -5,6 +5,14 @@ import XCTest
 /// 回执 schema 未冻结，解码覆盖常见包络；分段只认结构
 /// 标题，不许语义猜写、不许按段落数硬切冒充风格。
 final class HubSoulTests: XCTestCase {
+    func testIdentityFieldsMatch中文AndEnglishMarkdown() {
+        let fields = SoulSectionParser.identityFields("- **Name:** 天天\n- **风格**：简明\n- **Emoji:** 🐕")
+        XCTAssertEqual(fields["name"], "天天")
+        XCTAssertEqual(fields["vibe"], "简明")
+        XCTAssertEqual(fields["emoji"], "🐕")
+        XCTAssertEqual(MemoryEntryPresentation.fieldParts(of: "安静时段：22:30 – 08:00").value, "22:30 – 08:00")
+    }
+
     private let decoder = JSONDecoder()
 
     private func decode(_ json: String) throws -> ProfileSoulDocument {

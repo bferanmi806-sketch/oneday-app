@@ -15,6 +15,12 @@ final class NotificationTierTests: XCTestCase {
         )
     }
 
+    func testFirstAlertAfterEmptyBaselineAndDuplicateReplay() {
+        let event = item(id: "alert", kind: "task_failed")
+        let plan = NotificationAlertPlanner.plan(items: [event, event], seenIDs: [], hasBaseline: true) { _ in true }
+        XCTAssertEqual(plan.directives.map(\.notificationID), ["alert"])
+    }
+
     // MARK: - 分类（结构信号）
 
     func testCategoryFromStructuralSignals() {

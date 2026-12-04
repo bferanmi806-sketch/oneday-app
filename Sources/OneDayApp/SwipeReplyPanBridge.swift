@@ -71,7 +71,7 @@ import UIKit
 /// handlePan 自此只消费已锁定横向的位移与收尾。
 struct SwipeReplyPanInstaller: UIViewRepresentable {
     var onPanChanged: (CGFloat) -> Void
-    var onPanEnded: () -> Void
+    var onPanEnded: (Bool) -> Void
 
     func makeUIView(
         context: Context
@@ -134,19 +134,8 @@ final class DirectionLockPanGestureRecognizer:
         translationX dx: CGFloat,
         translationY dy: CGFloat
     ) -> PreBeginVerdict {
-        guard max(abs(dx), abs(dy))
-            >= SwipeReplyMotion.directionLockDistance
-        else { return .observe }
-        switch SwipeReplyMotion.determineDirection(
-            translationX: dx, translationY: dy
-        ) {
-        case .horizontal:
-            return .begin
-        case .vertical:
-            return .fail
-        case .undetermined:
-            return abs(dx) > abs(dy) ? .fail : .observe
-        }
+        if dx < -8 || abs(dy) > 12 { return .fail }
+        return dx >= 16 ? .begin : .observe
     }
 
     /// 触摸起始点（识别器视图坐标系＝宿主滚动
@@ -233,7 +222,7 @@ final class SwipeReplyPanInstallerView: UIView,
     UIGestureRecognizerDelegate
 {
     var onPanChanged: ((CGFloat) -> Void)?
-    var onPanEnded: (() -> Void)?
+    var onPanEnded: ((Bool) -> Void)?
 
     private weak var installedScrollView: UIScrollView?
     private var pan: DirectionLockPanGestureRecognizer?
@@ -241,8 +230,6 @@ final class SwipeReplyPanInstallerView: UIView,
 
     // MARK: - 触觉状态（换代包 7）
 
-    private var hasTriggeredHaptic = false
-    private var currentOffset: CGFloat = 0
 
     static let recognizerName = "OneDaySwipeReplyPan"
 
@@ -346,50 +333,22 @@ final class SwipeReplyPanInstallerView: UIView,
                 in: recognizer.view
             )
             processPanTranslation(translation.x)
-            checkAndTriggerHaptic(translation.x)
-
-        case .ended, .cancelled, .failed:
+        case .ended:
+            processPanEnd(distance: recognizer.translation(in: recognizer.view).x,
+                          velocity: recognizer.velocity(in: recognizer.view).x)
+        case .cancelled, .failed:
             processPanEnd()
-            hasTriggeredHaptic = false
-            currentOffset = 0
-
         default:
             break
         }
     }
 
-    /// 触觉反馈检查（换代包 7）：越过触发线
-    /// （60pt）时给 soft 触觉、带回程 re-arm 迟
-    /// 滞（回拖到 55pt 以下重新武装、防抖）
-    private func checkAndTriggerHaptic(_ translationX: CGFloat) {
-        let offset = SwipeReplyMotion.dragOffset(
-            translationWidth: translationX,
-            currentOffset: currentOffset
-        )
-        currentOffset = offset
-
-        // 越过触发线且未触发过
-        if !hasTriggeredHaptic && SwipeReplyMotion.shouldTrigger(offset: offset) {
-            hasTriggeredHaptic = true
-            Haptics.impact(.soft)
-        }
-
-        // 回程 re-arm：回拖到 rearm 线以下重新武装
-        if hasTriggeredHaptic && offset < SwipeReplyMotion.hapticRearmThreshold {
-            hasTriggeredHaptic = false
-        }
-    }
-
-    /// 拖动处理（与识别器动作的接缝：单测以合成
-    /// 位移直调本口验回调链，触摸 plumbing 本身
-    /// 归 UIKit、无可自验面）
     func processPanTranslation(_ translationX: CGFloat) {
         onPanChanged?(translationX)
     }
 
-    /// 拖动收尾（松手/取消/失败同口：呈现层回位）
-    func processPanEnd() {
-        onPanEnded?()
+    func processPanEnd(distance: CGFloat = 0, velocity: CGFloat = 0) {
+        onPanEnded?(SwipeReplyMotion.commitsReply(distance: distance, velocity: velocity))
     }
 
     // MARK: - UIGestureRecognizerDelegate（仲裁）

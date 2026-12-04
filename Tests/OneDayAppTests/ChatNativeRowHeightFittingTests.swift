@@ -31,6 +31,16 @@ import XCTest
 @MainActor
 final class ChatNativeRowHeightFittingTests: XCTestCase {
 
+    func testImagePreparationPreservesQuotedMultilineTailAndPhotoOrder() async throws {
+        let text = "引用上一条\n第一行\n第二行"
+        let encoded = try await ChatView.attachOutgoingImages(
+            [Data([0x01]), Data([0x02])], to: ChatMessage(role: "user", content: text)
+        )
+        XCTAssertEqual(encoded, ChatMessage(role: "user", text: text, imageDataURLs: [
+            "data:image/jpeg;base64,AQ==", "data:image/jpeg;base64,Ag=="
+        ]))
+    }
+
     private let screenW: CGFloat = 402
     private var contentW: CGFloat { screenW - 40 }
     private var textW: CGFloat {
@@ -131,6 +141,63 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
                 )
                 .environment(\.dynamicTypeSize, .large)
         )
+    }
+
+    func testAssistantProseHugsShortRepliesAndWrapsLongReplies() {
+        let cap: CGFloat = 300
+        func measure(_ text: String, streaming: Bool) -> CGSize {
+            let host = UIHostingController(rootView: AssistantProseLayout(maxWidth: cap) {
+                Group {
+                    if streaming {
+                        StreamingLiveText(text: text, entrancePlan: .instant, publishGeneration: 1)
+                    } else {
+                        MarkdownText(text)
+                    }
+                }
+                .padding(.horizontal, OneDayMetrics.bubblePaddingH)
+            })
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+            window.rootViewController = host
+            window.isHidden = false
+            host.view.layoutIfNeeded()
+            defer { window.isHidden = true }
+            return host.sizeThatFits(in: CGSize(width: 390, height: 2000))
+        }
+        for streaming in [true, false] {
+            let short = measure("行，之后我就直接说事。", streaming: streaming)
+            XCTAssertGreaterThan(short.width, 60)
+            XCTAssertLessThan(short.width, cap - 40)
+            XCTAssertLessThan(measure("好。\nOK", streaming: streaming).width, short.width)
+            let long = measure(String(repeating: "这是一条比较长的回复。", count: 12), streaming: streaming)
+            XCTAssertEqual(long.width, cap, accuracy: 1)
+            XCTAssertGreaterThan(long.height, short.height * 2)
+        }
+    }
+
+    func testReusedNativeBubbleShrinksAfterLongReply() {
+        let row = ChatNativeProseContentView(frame: CGRect(x: 0, y: 0, width: 350, height: 500))
+        let window = UIWindow(frame: row.frame)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        controller.view.addSubview(row)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let font = UIFont.preferredFont(forTextStyle: .body)
+        for isUser in [false, true] {
+            for text in [String(repeating: "长回复。", count: 60), "行，之后我就直接说事。", "好。\nOK"] {
+                let attributed = NSAttributedString(string: text, attributes: [.font: font])
+                row.apply(ChatNativeProsePayload(isUser: isUser, attributedText: attributed, dividerText: nil,
+                    bubbleFillColor: .white, linkColor: .blue, dividerTextColor: .gray, dividerFont: font,
+                    bubbleCornerRadius: 16, bubblePaddingH: 12, bubblePaddingV: 8, bubbleSpacingBelowDivider: 0,
+                    bubbleOpacity: 1, highlightBackgroundColor: nil, highlightCornerRadius: 0,
+                    onSelectionChange: nil, onOpenURL: nil, onSwipeReply: nil))
+                window.layoutIfNeeded()
+                row.layoutIfNeeded()
+                XCTAssertEqual(row.bubbleView.bounds.width,
+                               min(ceil(attributed.size().width) + 24, 350 * (isUser ? OneDayMetrics.userBubbleMaxWidthFraction : OneDayMetrics.bubbleMaxWidthFraction)),
+                               accuracy: 1)
+            }
+        }
     }
 
     private func assertMarkdownFit(
@@ -309,10 +376,8 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         // 泡}}——栈间距由系统默认决定、与合成器
         // 的 stackGap 假设无关，是独立读数
         let rowView = AnyView(
-            HStack {
-                Spacer(
-                    minLength: OneDayMetrics.bubbleSideInset
-                )
+            HStack(spacing: 0) {
+                Spacer(minLength: contentW - OneDayMetrics.userBubbleMaxWidth(contentWidth: contentW))
                 VStack(
                     alignment: .trailing,
                     spacing: OneDayMetrics.spacingXS
@@ -1657,8 +1722,8 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
             let gap = try frame(at: index + 1).minY
                 - frame(at: index).maxY
             XCTAssertEqual(
-                gap, OneDayMetrics.spacingL, accuracy: 2.0,
-                "行 \(index) 间隙须 24±2，实测 \(gap)"
+                gap, index == 5 ? OneDayMetrics.chatGroupGap : OneDayMetrics.spacingL, accuracy: 2.0,
+                "行 \(index) 的组内／组间间距错误，实测 \(gap)"
             )
         }
 
@@ -1818,8 +1883,8 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
             let gap = try frame(at: index + 1).minY
                 - frame(at: index).maxY
             XCTAssertEqual(
-                gap, OneDayMetrics.spacingL, accuracy: 2.0,
-                "行 \(index) 间隙须 24±2，实测 \(gap)"
+                gap, index == 5 ? OneDayMetrics.chatGroupGap : OneDayMetrics.spacingL, accuracy: 2.0,
+                "行 \(index) 的组内／组间间距错误，实测 \(gap)"
             )
         }
 

@@ -152,15 +152,14 @@ public enum NotificationAlertPlanner {
     public static func plan(
         items: [OverviewNotification],
         seenIDs: Set<String>,
+        hasBaseline: Bool? = nil,
         isCategoryEnabled: (NotificationTier.Category) -> Bool
     ) -> Plan {
-        let isBaseline = seenIDs.isEmpty
+        let isBaseline = !(hasBaseline ?? !seenIDs.isEmpty)
         var newSeen = seenIDs
         var directives: [Directive] = []
         for item in items {
-            newSeen.insert(item.id)
-            guard !isBaseline, !item.read,
-                  !seenIDs.contains(item.id) else { continue }
+            guard !item.id.isEmpty, newSeen.insert(item.id).inserted, !isBaseline, !item.read else { continue }
             let category = NotificationTier.category(for: item)
             guard isCategoryEnabled(category) else { continue }
             let tier = NotificationTier.tier(for: category)

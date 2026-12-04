@@ -211,6 +211,7 @@ public enum SettingsDestination: Equatable, Sendable {
     case customEndpoints
     /// Agent 插件市场
     case plugins
+    case cloudComputers, proactiveAutomation, developerSettings
 }
 
 public struct SettingsCatalogEntry: Equatable, Sendable, Identifiable {
@@ -442,6 +443,24 @@ public enum SettingsCatalog {
             keywords: ["断开", "退出登录", "disconnect"],
             destination: .disconnect, showsInBrowse: false
         ),
+        SettingsCatalogEntry(
+            id: "cloudComputers", group: .serverAndWorkspace, title: "云电脑",
+            summary: "已登记主机", keywords: ["电脑", "主机", "SSH"], destination: .cloudComputers, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "proactiveAutomation", group: .agent, title: "主动提醒",
+            summary: "动态与点子", keywords: ["主动", "自动化"], destination: .proactiveAutomation, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "developerSettings", group: .serverAndWorkspace, title: "开发者",
+            summary: "诊断、运行、安全与工作台", keywords: ["高级", "运维", "developer"], destination: .developerSettings, showsInBrowse: false
+        ),
+        SettingsCatalogEntry(
+            id: "devicePermissions", group: .preferences,
+            title: "设备权限", summary: "管理定位、日历和提醒事项的访问权限",
+            keywords: ["权限", "定位", "日历", "提醒事项", "permission"],
+            destination: .devicePermissions, showsInBrowse: false
+        ),
         // 偏好与权限（prototype-2 新组）
         SettingsCatalogEntry(
             id: "appearance", group: .preferences,
@@ -481,8 +500,8 @@ public enum SettingsCatalog {
         SettingsCatalogEntry(
             id: "connectors", group: .preferences,
             title: "连接器",
-            summary: "外部服务与设备能力",
-            keywords: ["外部服务", "设备", "远程电脑", "mcp", "connector"],
+            summary: "管理外部服务连接",
+            keywords: ["外部服务", "连接器", "mcp", "connector"],
             destination: .connectors
         ),
         // 消息渠道：根页「扩展」组手写行直达；目录只

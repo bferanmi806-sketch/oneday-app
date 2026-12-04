@@ -299,6 +299,7 @@ struct AppearanceView: View {
                     .listRowBackground(Palette.surface)
                 }
             }
+            .pageSelectionMotion(selectedTab)
             .listStyle(.insetGrouped)
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
@@ -432,7 +433,7 @@ struct AppearanceView: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
-        .sensoryFeedback(.selection, trigger: appearanceModeRaw)
+        .odSensoryFeedback(.selection, trigger: appearanceModeRaw)
     }
 
     private var themeSection: some View {
@@ -455,7 +456,7 @@ struct AppearanceView: View {
             SettingsSectionHeader("主题")
         }
         .listRowBackground(Palette.surface)
-        .sensoryFeedback(.selection, trigger: chatThemeID)
+        .odSensoryFeedback(.selection, trigger: chatThemeID)
     }
 
     private func themeCard(_ item: ChatTheme) -> some View {
@@ -740,7 +741,7 @@ struct AppearanceView: View {
             SettingsSectionHeader("背景纹理")
         }
         .listRowBackground(Palette.surface)
-        .sensoryFeedback(.selection, trigger: bgPatternRaw)
+        .odSensoryFeedback(.selection, trigger: bgPatternRaw)
     }
 
     // MARK: - 字体大小
@@ -758,7 +759,7 @@ struct AppearanceView: View {
             SettingsSectionHeader("字体大小")
         }
         .listRowBackground(Palette.surface)
-        .sensoryFeedback(.selection, trigger: chatTextSizeRaw)
+        .odSensoryFeedback(.selection, trigger: chatTextSizeRaw)
     }
 
     // MARK: - 工具

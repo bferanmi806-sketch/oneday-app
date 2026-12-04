@@ -28,12 +28,9 @@ struct IdentityDetailView: View {
             localProfileSection
             activitySection
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("形象与名称")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .sheet(item: $editorSheet) { item in
             switch item {
             case .avatar:
@@ -50,39 +47,16 @@ struct IdentityDetailView: View {
 
     private var heroSection: some View {
         Section {
-            VStack(spacing: OneDayMetrics.spacingS) {
-                AgentPresenceAvatar(
-                    diameter: 64,
-                    motion: .idle
-                )
-                .overlay {
-                    Circle().stroke(Palette.hairline, lineWidth: 0.5)
+            HStack(spacing: 16) {
+                AgentPresenceAvatar(diameter: 52, motion: .idle).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(appState.agentDisplayName).font(.headline)
+                    Text(detailStyleLabel).font(.subheadline).foregroundStyle(Palette.inkSecondary)
                 }
-                .accessibilityHidden(true)
-
-                HStack(alignment: .center, spacing: 8) {
-                    Text(appState.agentDisplayName)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                    SettingsStatusPill(
-                        text: appState.connectionStatus.phaseWord,
-                        tone: statusTone
-                    )
-                }
-
-                HStack(spacing: 5) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Palette.inkSecondary)
-                    Text(detailStyleLabel)
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
+                Spacer()
+                SettingsStatusPill(text: appState.connectionStatus.phaseWord, tone: statusTone)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
             .accessibilityElement(children: .combine)
         }
         .listRowBackground(Palette.surface)

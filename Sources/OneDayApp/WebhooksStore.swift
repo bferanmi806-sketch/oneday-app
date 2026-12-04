@@ -43,36 +43,43 @@ final class WebhooksStore {
     }
 
 /// §416 新鲜度普查豁免：config 编辑面（ops 注入）——读待编辑现值、写后回读对账（判定表见 DESIGN §416）
+    private(set) var refreshError: String?
+
     func load(ops: WebhooksOperations) async {
-        if case .ready = state {
-            // 已有真值时刷新不闪空
-        } else {
-            state = .loading
-        }
+        if page == nil { state = .loading }
         do {
-            state = .ready(try await ops.load())
-        } catch let error as HermesError {
-            if case .sessionExpired = error {
-                state = .notLoggedIn
-            } else {
-                state = .failed(error.userMessage)
-            }
+            let fresh = try await ops.load()
+            guard !Task.isCancelled else { return }
+            state = .ready(fresh)
+            refreshError = nil
         } catch {
-            state = .failed("读取外部事件失败，请稍后再试。")
+            guard !Task.isCancelled else { return }
+            let failure = error as? HermesError
+            let message = failure?.userMessage ?? "读取外部事件失败，请稍后再试。"
+            if case .sessionExpired? = failure {
+                refreshError = nil
+                state = .notLoggedIn
+            } else if case .ready = state, failure?.isTransient ?? true {
+                refreshError = message
+            } else {
+                refreshError = nil
+                state = .failed(message)
+            }
         }
     }
 
     /// 建订阅：本地预检先行；回执密钥存 oneTimeSecret；
     /// 回读名单出现同名才算建成
-    func create(ops: WebhooksOperations, input: WebhookCreateInput) async {
-        guard page != nil else { return }
+    @discardableResult
+    func create(ops: WebhooksOperations, input: WebhookCreateInput) async -> Bool {
+        guard page != nil else { return false }
         let problems = input.problems
         guard problems.isEmpty else {
             setNote(problems[0], problem: true)
-            return
+            return false
         }
         let name = WebhookCreateInput.normalizedName(input.name)
-        guard !actingNames.contains(name) else { return }
+        guard !actingNames.contains(name) else { return false }
         actingNames.insert(name)
         defer { actingNames.remove(name) }
         do {
@@ -80,18 +87,26 @@ final class WebhooksStore {
             if let secret = receipt.secret, !secret.isEmpty {
                 oneTimeSecret = (name: receipt.route.name, secret: secret)
             }
-            let fresh = try await ops.load()
+            let fresh: WebhooksPage
+            do {
+                fresh = try await ops.load()
+            } catch {
+                setNote("订阅已创建，暂时无法刷新名单。请下拉刷新。", problem: true)
+                return true
+            }
             state = .ready(fresh)
             if fresh.subscriptions.contains(where: { $0.name == receipt.route.name }) {
                 setNote("订阅「\(receipt.route.name)」已建好", problem: false)
             } else {
                 setNote("服务端受理了新建，但回读名单里还没有它，先按服务端原样显示。", problem: true)
             }
+            return true
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
             setNote("新建订阅失败，请稍后再试。", problem: true)
         }
+        return false
     }
 
     /// 删订阅：回读消失才算删掉

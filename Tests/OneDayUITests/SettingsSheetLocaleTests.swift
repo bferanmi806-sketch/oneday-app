@@ -28,6 +28,252 @@ final class SettingsSheetLocaleTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testSettingsGroupsAndNotificationControls() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10))
+        let root = XCTAttachment(screenshot: app.screenshot())
+        root.name = "settings-home"
+        root.lifetime = .keepAlways
+        add(root)
+
+        let row = app.buttons["通知"].firstMatch
+        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.navigationBars["通知"].waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(app.switches.count, 4)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        app.buttons["关闭设置"].tap()
+    }
+
+    func testModelPickerFromSettingsAtLargeTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        let models = app.buttons.containing(.staticText, identifier: "模型").firstMatch
+        for _ in 0..<4 where !models.isHittable { app.swipeUp() }
+        models.tap()
+        XCTAssertTrue(app.navigationBars["模型"].waitForExistence(timeout: 8))
+        let picker = app.buttons.containing(.staticText, identifier: "默认模型").firstMatch
+        for _ in 0..<4 where !picker.isHittable { app.swipeUp() }
+        picker.tap()
+        XCTAssertTrue(app.navigationBars["默认模型"].waitForExistence(timeout: 8))
+    }
+
+    func testSettingsUsageSearchAndDeveloperReturn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        app.buttons["查看用量"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        app.buttons["搜索设置"].firstMatch.tap()
+        let field = app.textFields["搜索设置"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("权限")
+        XCTAssertTrue(app.buttons.containing(.staticText, identifier: "设备权限").firstMatch.waitForExistence(timeout: 8))
+        app.buttons["取消"].firstMatch.tap()
+        let developer = app.buttons["开发者"].firstMatch
+        for _ in 0..<8 where !developer.isHittable { app.swipeUp() }
+        developer.tap()
+        XCTAssertTrue(app.navigationBars["开发者"].waitForExistence(timeout: 8))
+        app.buttons["运行"].firstMatch.tap()
+        tapSettingsRow("工具集", app: app)
+        XCTAssertTrue(app.navigationBars["工具集"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["开发者"].waitForExistence(timeout: 8))
+    }
+
+    func testSettingsOverviewAndUsageLink() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "settings-overview"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["查看用量"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
+        let metric = app.buttons["统计指标"].firstMatch
+        XCTAssertTrue(metric.waitForExistence(timeout: 8))
+        do {
+            let detail = XCTAttachment(screenshot: app.screenshot())
+            detail.name = "usage-detail"
+            detail.lifetime = .keepAlways
+            add(detail)
+            metric.tap()
+            app.buttons["usage.metric.cost"].firstMatch.tap()
+            XCTAssertEqual(metric.value as? String, "估算费用")
+            app.buttons["自定义"].firstMatch.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["usage.startDate"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.descendants(matching: .any)["usage.endDate"].firstMatch.exists)
+        }
+
+    }
+
+    func testTokenBudgetAndProfileEntry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        XCTAssertTrue(app.buttons["drawer.open"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["topbar.voiceCall"].exists)
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        let edit = app.buttons.matching(NSPredicate(format: "label IN %@", ["设置预算", "调整预算"])).firstMatch
+        edit.tap()
+        let field = app.textFields["budget.amount"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), app.debugDescription)
+        field.tap()
+        let original = field.value as? String ?? ""
+        if original.allSatisfy(\.isNumber), !original.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count))
+        }
+        field.typeText("12345")
+        app.navigationBars["Token 预算"].buttons["保存"].tap()
+        XCTAssertTrue(app.navigationBars["Token 预算"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["调整预算"].firstMatch.waitForExistence(timeout: 6))
+        app.buttons["查看用量"].tap()
+        let adjust = app.buttons["调整预算"].firstMatch
+        for _ in 0..<6 where !adjust.isHittable { app.swipeUp() }
+        adjust.tap()
+        app.textFields["budget.amount"].firstMatch.tap()
+        XCTAssertEqual(app.textFields["budget.amount"].firstMatch.value as? String, "12345")
+        let restore = original.allSatisfy(\.isNumber) && !original.isEmpty ? original : "0"
+        app.textFields["budget.amount"].firstMatch.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + restore)
+        app.navigationBars["Token 预算"].buttons["保存"].tap()
+        XCTAssertTrue(app.navigationBars["Token 预算"].waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
+        tapSettingsRow("档案", app: app)
+        let identity = app.buttons.containing(.staticText, identifier: "形象与名称").firstMatch
+        XCTAssertTrue(identity.waitForExistence(timeout: 8))
+        identity.tap()
+        XCTAssertTrue(app.navigationBars["形象与名称"].exists)
+    }
+
+    func testReminderSettingsAndSupportPages() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        for name in ["主动提醒", "帮助", "关于"] {
+            XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 8))
+            tapSettingsRow(name, app: app)
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8))
+            switch name {
+            case "主动提醒":
+                app.buttons.containing(.staticText, identifier: "每日主动动态").firstMatch.tap()
+                XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 8))
+                app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            case "帮助":
+                app.buttons["反馈与支持"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["提交反馈"].firstMatch.exists)
+            default:
+                XCTAssertTrue(app.staticTexts["基于 Hermes Agent 的原生应用"].firstMatch.exists)
+            }
+            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        }
+    }
+
+    private func tapSettingsRow(_ name: String, app: XCUIApplication) {
+        let list = app.collectionViews.firstMatch
+        let row = list.buttons[name].firstMatch
+        for _ in 0..<9 {
+            if row.exists, row.isHittable {
+                let y = row.frame.midY
+                if y > app.frame.minY + 174 && y < app.frame.maxY - 72 {
+                    row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+                    return
+                }
+                if y <= app.frame.minY + 174 { list.swipeDown(); continue }
+            }
+            list.swipeUp()
+        }
+        row.tap()
+    }
+
+
+    func testDevicePermissionsAndServiceConnections() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        tapSettingsRow("连接器", app: app)
+        XCTAssertTrue(app.navigationBars["连接器"].waitForExistence(timeout: 6))
+        app.buttons["已连接"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["日历"].exists)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        tapSettingsRow("设备权限", app: app)
+        XCTAssertTrue(app.navigationBars["设备与权限"].waitForExistence(timeout: 6))
+    }
+
+    func testDeployAndCronFromCompactDeveloperMenu() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        tapSettingsRow("开发者", app: app)
+        XCTAssertFalse(app.buttons["部署包"].exists)
+        app.buttons["运行"].firstMatch.tap()
+        tapSettingsRow("部署包", app: app)
+        let scope = app.buttons.containing(.staticText, identifier: "安装范围").firstMatch
+        scope.tap()
+        XCTAssertTrue(app.navigationBars["安装范围"].waitForExistence(timeout: 8))
+        app.buttons["完成"].firstMatch.tap()
+        app.buttons["查看安装清单"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["安装清单"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        tapSettingsRow("定时任务", app: app)
+        XCTAssertTrue(app.navigationBars["定时任务"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["统计"].exists)
+    }
+
+    func testMemoryAndAccountWorkflows() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        for (name, action) in [("频道配对","消息中继"), ("记忆","长期记忆"), ("账号授权","密钥测试")] {
+            tapSettingsRow(name, app: app)
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8))
+            app.buttons[action].firstMatch.tap()
+            if name == "记忆" {
+                XCTAssertTrue(app.navigationBars[action].waitForExistence(timeout: 8))
+                app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            } else if name == "账号授权" {
+                XCTAssertTrue(app.secureTextFields.firstMatch.exists)
+            } else {
+                XCTAssertTrue(app.buttons["生成绑定码"].firstMatch.exists)
+            }
+            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        }
+    }
+
+    func testHomeNotificationSheetOpens() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "通知")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["通知"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["关闭"].exists)
+    }
+
     /// 英文例：复现 A6——英文档下点齿轮，设置 sheet 应升起。
     func testSettingsSheetPresentsInEnglishLocale() {
         let app = launchDemo(["-appLanguage", "en"])

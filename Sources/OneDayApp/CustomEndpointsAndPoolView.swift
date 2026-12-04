@@ -10,10 +10,12 @@ struct CustomEndpointsAndPoolView: View {
     @Environment(AppState.self) private var appState
 
     @State private var selectedSegment = 0
-    @State private var endpoints: [CustomModelEndpoint] = []
+    @State private var loadedEndpoints: [CustomModelEndpoint]?
+    private var endpoints: [CustomModelEndpoint] { loadedEndpoints ?? [] }
     @State private var currentProvider: String?
-    @State private var poolGroups: [CredentialPoolProviderGroup] = []
-    @State private var loading = false
+    @State private var loadedPool: [CredentialPoolProviderGroup]?
+    private var poolGroups: [CredentialPoolProviderGroup] { loadedPool ?? [] }
+    @State private var loadID: UUID?
     @State private var errorText: String?
     @State private var showAddEndpointSheet = false
     @State private var showAddPoolKeySheet = false
@@ -39,6 +41,11 @@ struct CustomEndpointsAndPoolView: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
 
+            if selectedSegment == 0 {
+                endpointsContent
+            } else {
+                credentialPoolContent
+            }
             if let errorText {
                 Section {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
@@ -47,19 +54,11 @@ struct CustomEndpointsAndPoolView: View {
                 }
                 .listRowBackground(Palette.surface)
             }
-
-            if selectedSegment == 0 {
-                endpointsContent
-            } else {
-                credentialPoolContent
-            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .pageSelectionMotion(selectedSegment)
+        .settingsListLayout()
         .navigationTitle("端点")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -100,14 +99,14 @@ struct CustomEndpointsAndPoolView: View {
     @ViewBuilder
     private var endpointsContent: some View {
         Section {
-            if loading && endpoints.isEmpty {
+            if loadedEndpoints == nil && errorText == nil {
                 HStack {
                     ProgressView()
                     Text("正在加载自定义端点…")
                         .font(.rowSubtitle)
                         .foregroundStyle(Palette.inkSecondary)
                 }
-            } else if endpoints.isEmpty {
+            } else if loadedEndpoints?.isEmpty == true {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("暂未配置自定义模型端点")
                         .font(.rowTitleL)
@@ -184,7 +183,7 @@ struct CustomEndpointsAndPoolView: View {
 
     @ViewBuilder
     private var credentialPoolContent: some View {
-        if loading && poolGroups.isEmpty {
+        if loadedPool == nil && errorText == nil {
             Section {
                 HStack {
                     ProgressView()
@@ -194,7 +193,7 @@ struct CustomEndpointsAndPoolView: View {
                 }
             }
             .listRowBackground(Palette.surface)
-        } else if poolGroups.isEmpty {
+        } else if loadedPool?.isEmpty == true {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("凭据池为空")
@@ -254,21 +253,25 @@ struct CustomEndpointsAndPoolView: View {
     }
 
     private func loadAll() async {
-        loading = true
-        errorText = nil
-        defer { loading = false }
+        let id = UUID()
+        loadID = id
 
         do {
             let epResp = try await appState.performAdmin { client, config in
                 try await client.customEndpoints(config: config)
             }
-            endpoints = epResp.endpoints
+            guard !Task.isCancelled, loadID == id else { return }
+            loadedEndpoints = epResp.endpoints
             currentProvider = epResp.currentProvider
 
-            poolGroups = try await appState.performAdmin { client, config in
+            let pool = try await appState.performAdmin { client, config in
                 try await client.credentialPool(config: config)
             }
+            guard !Task.isCancelled, loadID == id else { return }
+            loadedPool = pool
+            errorText = nil
         } catch {
+            guard !Task.isCancelled, loadID == id else { return }
             errorText = error.localizedDescription
         }
     }
@@ -278,6 +281,7 @@ struct CustomEndpointsAndPoolView: View {
             try await appState.performAdmin { client, config in
                 try await client.activateCustomEndpoint(config: config, endpointID: endpoint.id)
             }
+            await appState.refreshModelCatalogForced()
             Haptics.success()
             await loadAll()
         } catch {
@@ -290,6 +294,7 @@ struct CustomEndpointsAndPoolView: View {
             try await appState.performAdmin { client, config in
                 try await client.deleteCustomEndpoint(config: config, endpointID: endpoint.id)
             }
+            await appState.refreshModelCatalogForced()
             Haptics.success()
             await loadAll()
         } catch {
@@ -331,14 +336,20 @@ private struct AddCustomEndpointSheet: View {
             Form {
                 Section("端点信息") {
                     TextField("名称（如 My vLLM / OneAPI）", text: $name)
+                        .settingsFieldLabel("名称")
                     TextField("Base URL（如 https://api.example.com/v1）", text: $baseURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .settingsFieldLabel("Base URL")
+                }
+                Section("凭据与模型") {
                     SecureField("API Key（可选）", text: $apiKey)
+                        .settingsFieldLabel("API Key")
                     TextField("默认模型 ID（可点下方校验自动拉取）", text: $model)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("默认模型 ID")
                     Toggle("保存后设为全局默认端点", isOn: $makeDefault)
                 }
 
@@ -376,16 +387,14 @@ private struct AddCustomEndpointSheet: View {
                                     .foregroundStyle(Palette.inkSecondary)
                             }
                             if !result.models.isEmpty {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 6) {
-                                        ForEach(result.models.prefix(8), id: \.self) { candidate in
-                                            Button(candidate) {
-                                                model = candidate
-                                                Haptics.selection()
-                                            }
-                                            .font(.caption2.monospaced())
-                                            .buttonStyle(.bordered)
+                                DisclosureGroup("可选模型（\(result.models.count)）") {
+                                    ForEach(result.models, id: \.self) { candidate in
+                                        Button(candidate) {
+                                            model = candidate
+                                            Haptics.selection()
                                         }
+                                        .font(.callout.monospaced())
+                                        .buttonStyle(.borderless)
                                     }
                                 }
                             }
@@ -401,11 +410,14 @@ private struct AddCustomEndpointSheet: View {
                     }
                 }
             }
+            .disabled(saving)
+            .interactiveDismissDisabled(saving)
+            .settingsFormLayout()
             .navigationTitle("新增自定义端点")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "保存中…" : "保存") {
@@ -445,6 +457,7 @@ private struct AddCustomEndpointSheet: View {
     }
 
     private func save() async {
+        guard !saving else { return }
         saving = true
         errorText = nil
         defer { saving = false }
@@ -461,6 +474,7 @@ private struct AddCustomEndpointSheet: View {
                     makeDefault: makeDefault
                 )
             }
+            await appState.refreshModelCatalogForced()
             Haptics.success()
             await onSaved()
             dismiss()
@@ -491,6 +505,7 @@ private struct AddCredentialPoolKeySheet: View {
                     TextField("供应商标识（如 openai / openrouter）", text: $provider)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .settingsFieldLabel("供应商标识")
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(commonProviders, id: \.self) { slug in
@@ -507,6 +522,7 @@ private struct AddCredentialPoolKeySheet: View {
 
                 Section("密钥详情") {
                     TextField("备注名（如 主账号 Key 2，可选）", text: $label)
+                        .settingsFieldLabel("备注名")
                     SecureField("API Key", text: $apiKey)
                 }
 
@@ -518,11 +534,14 @@ private struct AddCredentialPoolKeySheet: View {
                     }
                 }
             }
+            .disabled(saving)
+            .interactiveDismissDisabled(saving)
+            .settingsFormLayout()
             .navigationTitle("添加凭据池密钥")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saving ? "添加中…" : "添加") {
@@ -539,6 +558,7 @@ private struct AddCredentialPoolKeySheet: View {
     }
 
     private func save() async {
+        guard !saving else { return }
         saving = true
         errorText = nil
         defer { saving = false }

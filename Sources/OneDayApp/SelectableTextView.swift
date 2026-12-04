@@ -750,8 +750,9 @@ struct SelectableTextRepresentable: UIViewRepresentable {
         uiView: SelectableUITextView,
         context: Context
     ) -> CGSize? {
-        Self.measuredSize(
-            attributed: attributed, proposal: proposal
+        let width = proposal.width ?? max(1, ceil(attributed.size().width))
+        return Self.measuredSize(
+            attributed: attributed, proposal: ProposedViewSize(width: width, height: proposal.height)
         )
     }
 

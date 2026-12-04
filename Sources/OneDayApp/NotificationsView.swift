@@ -56,8 +56,6 @@ struct NotificationsView: View {
     /// 批回执先查本机锚定条目/会话绑定，命中走原对
     /// 话落点、未命中回 §123 枢纽落点
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.accessibilityReduceMotion)
-    private var reduceMotion
 
 
     /// 通知分类筛选胶囊（Batch 5 #52）：纯本页呈现态，与全部/未读正交组合
@@ -116,11 +114,64 @@ struct NotificationsView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
+                if filter == .all, categoryFilter == .all || categoryFilter == .task,
+                   let first = appState.sharedGoalsStore().awaitingReview.first {
+                    NavigationLink {
+                        List(appState.sharedGoalsStore().awaitingReview) { goal in
+                            NavigationLink(goal.title) {
+                                if appState.sharedGoalsStore().isKanbanBacked {
+                                    KanbanTaskDetailView(store: appState.sharedKanbanStore(), taskID: goal.id)
+                                } else {
+                                    GoalDetailView(store: appState.sharedGoalsStore(), goalID: goal.id)
+                                }
+                            }
+                        }
+                        .navigationTitle("待验收")
+                    } label: {
+                        HStack {
+                            Image(systemName: "checklist")
+                            VStack(alignment: .leading) {
+                                Text("待验收（\(appState.sharedGoalsStore().awaitingReview.count)）").font(.headline)
+                                Text(first.title).font(.subheadline).lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal).frame(minHeight: 56)
+                    }
+                }
+                let completedTasks = appState.sharedGoalsStore().recentlyCompletedAssistantTasks
+                if !completedTasks.isEmpty {
+                    VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                        Text("AI 已交付")
+                            .font(.headline)
+                            .foregroundStyle(Palette.bodyInk)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ForEach(completedTasks) { goal in
+                            NavigationLink {
+                                KanbanTaskDetailView(store: appState.sharedKanbanStore(), taskID: goal.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(goal.title).font(.body.weight(.semibold))
+                                    Text(goal.latestEntry?.body ?? goal.note)
+                                        .font(.footnote)
+                                        .foregroundStyle(Palette.inkSecondary)
+                                        .lineLimit(2)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.vertical, OneDayMetrics.spacingXS)
+                        }
+                    }
+                    .padding(.horizontal, OneDayMetrics.pageGutter)
+                    .padding(.vertical, OneDayMetrics.spacingS)
+                }
                 content
             }
             .background(Palette.settingsBG)
             .navigationTitle("通知")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if store.notificationsLoaded,
                    !store.notificationsFailed,
@@ -146,6 +197,18 @@ struct NotificationsView: View {
                             .font(.system(size: 14, weight: .semibold))
                     }
                     .accessibilityLabel("关闭")
+                }
+            }
+            .task {
+                let goals = appState.sharedGoalsStore()
+                await goals.loadIfNeeded(appState: appState)
+                await goals.organizer.load(app: appState, board: goals.organizationBoard)
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(30))
+                    if Task.isCancelled { break }
+                    async let refreshGoals: Void = goals.load(appState: appState)
+                    async let refreshLayout: Void = goals.organizer.load(app: appState, board: goals.organizationBoard)
+                    _ = await (refreshGoals, refreshLayout)
                 }
             }
             .task {
@@ -175,37 +238,23 @@ struct NotificationsView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            HStack {
-                Text(subtitleText)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
-                Spacer()
-            }
             if store.notificationsLoaded, !store.notificationsFailed,
                !store.historyNotifications.isEmpty {
-                filterBar
-                categoryFilterBar
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        filterBar
+                        categoryFilterBar
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        filterBar
+                        categoryFilterBar
+                    }
+                }
             }
         }
         .padding(.horizontal, ListRowSpec.horizontalPadding)
         .padding(.top, OneDayMetrics.spacingXS)
         .padding(.bottom, OneDayMetrics.spacingS)
-    }
-
-    /// 副标题按面态分形（与原型同口径）：加载中/失败/
-    /// 真空各有其词，列表态走 Core 实算（N 条未读/已
-    /// 全部读过）
-    private var subtitleText: String {
-        if !store.notificationsLoaded {
-            return String(localized: "正在获取最新通知…")
-        }
-        if store.notificationsFailed {
-            return String(localized: "通知暂时无法获取")
-        }
-        if store.historyNotifications.isEmpty {
-            return String(localized: "Hermes 简报与重要提醒会出现在这里")
-        }
-        return NotificationDetail.subtitle(unreadCount: unreadCount)
     }
 
     /// 筛选条（2026-11-15 第 88 条收口）：自制分段
@@ -228,59 +277,25 @@ struct NotificationsView: View {
                 .tag(NotificationDetail.Filter.unread)
         }
         .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: filter)
+        .odSensoryFeedback(.selection, trigger: filter)
     }
 
-    /// 分类筛选胶囊条（Batch 5 #52）：横向轻量胶囊，配合全部/未读快速定位审批、监测与任务
     private var categoryFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: OneDayMetrics.spacingS) {
+        Menu {
+            Picker("类别", selection: $categoryFilter) {
                 ForEach(CategoryFilter.allCases) { category in
-                    let isSelected = categoryFilter == category
-                    let count = category == .all
-                        ? baseFilteredItems.count
-                        : baseFilteredItems.filter { category.matches($0) }.count
-                    Button {
-                        guard categoryFilter != category else { return }
-                        Haptics.selection()
-                        withAnimation(
-                            MotionTokens.resolved(
-                                MotionTokens.swap, reduceMotion: reduceMotion
-                            )
-                        ) {
-                            categoryFilter = category
-                        }
-                    } label: {
-                        HStack(spacing: OneDayMetrics.spacingXS) {
-                            Text(category.rawValue)
-                                .font(.footnote.weight(isSelected ? .semibold : .medium))
-                            if category != .all, count > 0 {
-                                Text("\(count)")
-                                    .font(.caption2.weight(.semibold))
-                                    .monospacedDigit()
-                                    .opacity(isSelected ? 0.9 : 0.7)
-                            }
-                        }
-                        .foregroundStyle(isSelected ? Palette.primary : Palette.inkSecondary)
-                        .padding(.horizontal, OneDayMetrics.spacingSM)
-                        .padding(.vertical, 6)
-                        .background(
-                            isSelected ? Palette.primaryTint : Palette.surface,
-                            in: Capsule()
-                        )
-                        .overlay {
-                            Capsule()
-                                .strokeBorder(
-                                    isSelected ? Palette.primary.opacity(0.28) : Palette.hairline,
-                                    lineWidth: 1
-                                )
-                        }
-                    }
-                    .buttonStyle(.odPressable)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    Text(LocalizedStringKey(category.rawValue)).tag(category)
                 }
             }
+        } label: {
+            Label(categoryFilter == .all ? L10n.string("类别") : L10n.string(categoryFilter.rawValue),
+                  systemImage: "line.3.horizontal.decrease")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.ink)
+                .fixedSize()
+                .frame(minHeight: OneDayMetrics.minTapTarget)
         }
+        .odSensoryFeedback(.selection, trigger: categoryFilter)
     }
 
     // MARK: - 内容面（四态：骨架/失败/空/列表）
@@ -311,7 +326,7 @@ struct NotificationsView: View {
             ContentUnavailableView(
                 "暂无通知",
                 systemImage: "bell",
-                description: Text("Hermes 生成的工作区简报、定时任务进展与系统提醒会出现在这里")
+                description: Text("需要你处理的审批和重要进展会出现在这里")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if visibleItems.isEmpty {
@@ -513,56 +528,11 @@ struct NotificationsView: View {
         )
     }
 
-    /// 图标砖：36pt、radiusTile 连续圆角；着色按类——
-    /// 裁决已批准＝绿砖/已驳回＝红砖（结果色先于类别
-    /// 色）、监测＝天蓝砖、任务＝紫砖、其余＝橙砖；未
-    /// 读一律升强调砖（primaryTint＋primary 字形）；
-    /// 字形 18pt
+    /// 列表与详情共用同一类目符号，未读由标题、圆点和朗读标签表达。
     private func iconTile(
         _ item: OverviewNotification
     ) -> some View {
-        let kind = NotificationDetail.iconKind(for: item)
-        let symbol: String
-        let fill: Color
-        let glyph: Color
-        switch kind {
-        case .decision:
-            symbol = "doc.text"
-            if !item.read {
-                fill = Palette.primaryTint
-                glyph = Palette.primary
-            } else {
-                switch NotificationDetail.outcome(for: item) {
-                case .rejected:
-                    fill = Palette.errorSurface
-                    glyph = Palette.danger
-                default:
-                    fill = Palette.tintGreen
-                    glyph = Palette.success
-                }
-            }
-        case .monitor:
-            symbol = "waveform.path.ecg"
-            fill = item.read ? Palette.tintSky : Palette.primaryTint
-            glyph = item.read ? Palette.tintSkyInk : Palette.primary
-        case .task:
-            symbol = "checklist"
-            fill = item.read ? Palette.tintLavender : Palette.primaryTint
-            glyph = item.read ? Palette.tintLavenderInk : Palette.primary
-        case .other:
-            symbol = "bell"
-            fill = item.read ? Palette.tintOrange : Palette.primaryTint
-            glyph = item.read ? Palette.tintOrangeInk : Palette.primary
-        }
-        return Image(systemName: symbol)
-            .symbolRenderingMode(.hierarchical)
-            .font(.system(size: FrameworkIcon.fileGlyphSize))
-            .foregroundStyle(glyph)
-            .frame(width: 36, height: 36)
-            .background(fill, in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.radiusTile,
-                style: .continuous
-            ))
+        NotificationGlyph(item: item, size: 36)
             .accessibilityHidden(true)
     }
 
@@ -760,10 +730,7 @@ private struct NotificationDetailView: View {
         .background(Palette.pageBG)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("通知详情")
-                    .font(.headline)
-            }
+            ToolbarItem(placement: .principal) { Text("通知详情").font(.headline) }
         }
         .task {
             // 点行即标已读：进页触发（行点按与本页推
@@ -785,43 +752,7 @@ private struct NotificationDetailView: View {
     private func detailSymbol(
         _ item: OverviewNotification
     ) -> some View {
-        let kind = NotificationDetail.iconKind(for: item)
-        let symbol: String
-        let fill: Color
-        let glyph: Color
-        switch kind {
-        case .decision:
-            symbol = "doc.text"
-            switch NotificationDetail.outcome(for: item) {
-            case .rejected:
-                fill = Palette.errorSurface
-                glyph = Palette.danger
-            default:
-                fill = Palette.tintGreen
-                glyph = Palette.success
-            }
-        case .monitor:
-            symbol = "waveform.path.ecg"
-            fill = Palette.tintSky
-            glyph = Palette.tintSkyInk
-        case .task:
-            symbol = "checklist"
-            fill = Palette.tintLavender
-            glyph = Palette.tintLavenderInk
-        case .other:
-            symbol = "bell"
-            fill = Palette.tintOrange
-            glyph = Palette.tintOrangeInk
-        }
-        return Image(systemName: symbol)
-            .symbolRenderingMode(.hierarchical)
-            .font(.system(size: FrameworkIcon.tabGlyphSize))
-            .foregroundStyle(glyph)
-            .frame(width: 48, height: 48)
-            .background(fill, in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.radiusPreview,
-                style: .continuous
-            ))
+        NotificationGlyph(item: item, size: 44)
             .accessibilityHidden(true)
     }
 
@@ -1030,5 +961,25 @@ private enum NotificationDestinationFlow {
         guard appState.router.requestHubDestination(destination)
         else { return }
         dismiss()
+    }
+}
+
+private struct NotificationGlyph: View {
+    let item: OverviewNotification
+    let size: CGFloat
+
+    var body: some View {
+        let symbol = switch NotificationDetail.iconKind(for: item) {
+        case .decision: "checkmark.shield"
+        case .monitor: "waveform.path.ecg"
+        case .task: "checklist"
+        case .other: "bell"
+        }
+        Image(systemName: symbol)
+            .symbolRenderingMode(.monochrome)
+            .font(.body.weight(.medium))
+            .foregroundStyle(Palette.ink)
+            .frame(width: size, height: size)
+            .background(Palette.fillQuaternary, in: RoundedRectangle(cornerRadius: size / 3))
     }
 }

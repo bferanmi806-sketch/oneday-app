@@ -187,9 +187,9 @@ final class LayoutProductService: @unchecked Sendable {
         assistantText: String = ""
     ) -> CGFloat {
         if isUser {
-            return screenWidth
-                - OneDayMetrics.bubblePaddingH * 2
-                - OneDayMetrics.bubbleSideInset
+            return OneDayMetrics.proseTextWidth(
+                contentWidth: screenWidth - 2 * OneDayMetrics.chatMessageGutter, isUser: true
+            )
         }
         return LayoutProductPlan.hasWideSegments(
             forAssistantText: assistantText

@@ -26,6 +26,10 @@ final class KanbanLearningCallRecorder: @unchecked Sendable {
 }
 
 struct CountingKanbanLearningClient: HermesClientProtocol {
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     var recorder: KanbanLearningCallRecorder
     /// rawConfig 应答延迟（秒）：并发单飞测靠它让多
     /// 个触发真重叠在飞
@@ -738,6 +742,11 @@ struct CountingKanbanLearningClient: HermesClientProtocol {
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         throw HermesError.unreachable("离线桩")
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.unreachable("offline stub")
     }
 
     func kanbanPatchTaskStatus(

@@ -17,6 +17,222 @@ final class HubPresentationProbeTests: XCTestCase {
         continueAfterFailure = true
     }
 
+    func testChatHubDismissesByCloseAndRightSwipe() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        let source = app.buttons["topbar.identityCapsule"]
+        XCTAssertTrue(source.waitForExistence(timeout: 15))
+        for swipe in [false, true] {
+            source.tap()
+            let close = app.buttons["关闭"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 5))
+            if swipe {
+                let window = app.windows.firstMatch
+                let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.48))
+                let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55))
+                edge.press(forDuration: 0.1, thenDragTo: end)
+            } else {
+                close.tap()
+            }
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(source.isHittable)
+        }
+    }
+
+    func testConnectedPresetSurvivesRelaunch() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OD_AVATAR_PROBE"] == "1")
+        let app = XCUIApplication()
+        func openEditor() {
+            app.buttons["topbar.identityCapsule"].firstMatch.tap()
+            app.buttons["编辑头像与名称"].firstMatch.tap()
+            app.buttons["更换虚拟形象"].firstMatch.tap()
+        }
+        app.launch()
+        openEditor()
+        let initial = app.buttons["昼夜自动，已选"].firstMatch
+        try XCTSkipUnless(initial.exists, "仅在能恢复原预设的设备上测试")
+        app.buttons["星星"].firstMatch.tap()
+        app.buttons["完成"].firstMatch.tap()
+        app.buttons["关闭"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 4)
+        app.terminate()
+        app.launch()
+        openEditor()
+        XCTAssertTrue(app.buttons["星星，已选"].firstMatch.exists)
+        if app.buttons["昼夜自动"].firstMatch.exists {
+            app.buttons["昼夜自动"].firstMatch.tap()
+        }
+        XCTAssertTrue(initial.exists)
+        app.buttons["完成"].firstMatch.tap()
+        app.buttons["关闭"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 3)
+    }
+
+    /// 手动真机联调会创建临时旁聊，常规测试套件跳过。
+    func testConnectedStreamingReply() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["OD_LIVE_PROBE"] == "1")
+        let app = XCUIApplication()
+        app.launchArguments = ["-odLiveReplyProbe"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["新建会话"].firstMatch.tap()
+        let placeholder = app.staticTexts["发消息…"].firstMatch
+        XCTAssertTrue(placeholder.waitForExistence(timeout: 10))
+        let frame = placeholder.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        app.typeText("Write a short paragraph about spring. End with SPRING-END. No tools.")
+        app.buttons["发送"].firstMatch.tap()
+        let reply = app.descendants(matching: .any).matching(NSPredicate(
+            format: "(label CONTAINS %@ OR value CONTAINS %@) AND NOT (label CONTAINS %@ OR value CONTAINS %@)",
+            "SPRING-END", "SPRING-END", "No tools", "No tools")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 100))
+    }
+
+    func testEachTabDisplaysItsOwnContent() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        let tabs = app.tabBars.firstMatch.buttons
+        XCTAssertTrue(tabs.element(boundBy: 4).waitForExistence(timeout: 15))
+        for _ in 0..<2 {
+            for (index, title) in ["动态", "点子", "目标", "资源库"].enumerated() {
+                let tab = tabs.element(boundBy: index + 1)
+                let start = ContinuousClock.now
+                tab.tap()
+                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 12), title)
+                print("TAB_CONTENT_READY", title, start.duration(to: .now))
+            }
+        }
+        tabs.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["drawer.open"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testOpenExistingSideThreadAndReturn() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let menu = app.buttons["drawer.open"].firstMatch
+        menu.tap()
+        let side = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "drawer.row.side.local.")).firstMatch
+        try XCTSkipUnless(side.exists && side.isHittable, "需要一个可见的本地旁聊")
+        side.tap()
+        let ready = NSPredicate(format: "isHittable == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 12), .completed)
+        menu.tap()
+        app.buttons["主线聊天"].firstMatch.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 12), .completed)
+    }
+
+    func testContentTabHubsReturnToTheirSource() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        let tabs = app.tabBars.firstMatch.buttons
+        XCTAssertEqual(tabs.count, 5)
+        for index in 1..<5 {
+            let tab = tabs.element(boundBy: index)
+            tab.tap()
+            let source = app.buttons["topbar.identityCapsule"].firstMatch
+            XCTAssertTrue(source.waitForExistence(timeout: 8))
+            source.tap()
+            let close = app.buttons["关闭"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 8))
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(tab.isSelected)
+        }
+    }
+
+    func testSideSwipeReturnsFromActivityThenHub() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        let identity = app.buttons["topbar.identityCapsule"].firstMatch
+        XCTAssertTrue(identity.waitForExistence(timeout: 15))
+        identity.tap()
+        let row = app.buttons["hub.activity.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let close = app.buttons["hub.activity.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        let window = app.windows.firstMatch
+        func rightSwipe(_ y: CGFloat) {
+            window.coordinate(withNormalizedOffset: .init(dx: 0.025, dy: y))
+                .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: .init(dx: 0.88, dy: y)))
+        }
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        let grab = window.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: (close.frame.midY - 22) / window.frame.height))
+        grab.press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(row.isHittable)
+        rightSwipe(0.5)
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: identity)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 6), .completed)
+    }
+
+    func testIdentityOverviewOpensStructuredDocument() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        app.buttons["topbar.identityCapsule"].firstMatch.tap()
+        app.buttons["身份"].firstMatch.tap()
+        let profile = app.buttons["hub.identityProfile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 8))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "identity-overview"
+        shot.lifetime = .keepAlways
+        add(shot)
+        profile.tap()
+        XCTAssertTrue(app.navigationBars["IDENTITY.md"].waitForExistence(timeout: 5))
+    }
+
+    func testNewSideChatAndReturnToMain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        let menu = app.buttons["drawer.open"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        app.buttons["新建会话"].firstMatch.tap()
+        let ready = NSPredicate(format: "isHittable == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 8), .completed)
+        menu.tap()
+        app.buttons["主线聊天"].firstMatch.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 8), .completed)
+    }
+
+    func testPendingAndDecidedApprovalDetailsOpen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        app.buttons["topbar.identityCapsule"].firstMatch.tap()
+        app.buttons["审核"].firstMatch.tap()
+        for id in ["hub.approval.pending", "hub.approval.history"] {
+            let row = app.buttons[id].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+            if !row.isHittable { app.swipeUp() }
+            row.tap()
+            let bar = app.navigationBars["审核详情"]
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            bar.buttons.firstMatch.tap()
+        }
+    }
+
+    func testAttachmentSheetShowsLibraryAndActions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        app.buttons["添加附件"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["查看全部"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["拍照"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["添加文件"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["添加视频"].firstMatch.isHittable)
+    }
+
     func testHubTabBarAndOpenTiming() throws {
         var lines: [String] = []
         let app = XCUIApplication()

@@ -58,6 +58,12 @@ final class ReportCardHistoryTests: XCTestCase {
         XCTAssertEqual(merged.first?.id, "fresh")
     }
 
+    func testRepeatedRowsWithinEitherSourceAreMergedOnce() {
+        let first = item("a", at: "2026-11-14T01:00:00Z")
+        let old = item("b", at: "2026-11-13T01:00:00Z")
+        XCTAssertEqual(ReportCardHistory.merge(live: [first, first], archived: [first, old, old]), [first, old])
+    }
+
     func testEmptyInputs() {
         XCTAssertEqual(
             ReportCardHistory.merge(live: [], archived: []), [])

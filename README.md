@@ -10,6 +10,8 @@
 
 **OneDay is an open-source Muse: a personal AI companion that lives on your own [Hermes](https://github.com/NousResearch/hermes-agent) server.**
 
+OneDay is a native iOS app developed against Hermes Agent 0.23.5.
+
 Commercial assistants keep your agent — and your data — in someone else's cloud. OneDay flips that: Hermes is self-hosted; this app is the native iOS client. Chat, watch work, approve actions, browse files, manage models — straight to *your* host.
 
 The assistant inside is **Tiantian （天天）** — it remembers every “one day I will…” you have ever said, and helps you turn someday into today.

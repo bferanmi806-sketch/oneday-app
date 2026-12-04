@@ -335,63 +335,65 @@ struct ChatScheduleCardView: View {
 
 struct ChatLetterCardView: View {
     let card: ChatLetterCard
-    @State private var expanded = false
+    @State private var showingFullText = false
 
     var body: some View {
         MuseCardChrome(corner: 4) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 if !card.subject.isEmpty {
-                    Text(card.subject)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                    Text(card.subject).font(.title3.weight(.semibold)).lineLimit(2)
                 }
                 if let salutation = card.salutation, !salutation.isEmpty {
-                    Text(salutation)
-                        .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                    Text(salutation).foregroundStyle(Palette.inkSecondary).lineLimit(1)
                 }
-                Text(card.body)
-                    .font(.body)
-                    .foregroundStyle(Palette.ink)
-                    .lineSpacing(4)
-                    .lineLimit(expanded ? nil : 8)
-
-                if card.body.count > 220 {
-                    Button(expanded ? "收起" : "展开全文") {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            expanded.toggle()
-                        }
-                    }
+                Text(verbatim: card.body)
+                    .font(.body).lineSpacing(4).lineLimit(4)
+                Button("展开全文") { showingFullText = true }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.primary)
-                }
-
-                HStack {
-                    if let signoff = card.signoff, !signoff.isEmpty {
-                        Text(signoff)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    Spacer()
-                    if let date = card.date, !date.isEmpty {
-                        Text(date)
-                            .font(.caption)
-                            .foregroundStyle(Palette.inkMuted)
-                    }
-                }
-                .padding(.top, 4)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("chat.letter.open")
             }
             .padding(20)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Palette.surface,
-                        Palette.primaryTint.opacity(0.25),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [Palette.surface, Palette.primaryTint.opacity(0.25)],
+                                       startPoint: .top, endPoint: .bottom))
+        }
+        .sheet(isPresented: $showingFullText) {
+            ChatLetterReader(card: card)
+                .presentationDetents([.large])
+        }
+    }
+}
+
+struct ChatLetterReader: View {
+    let card: ChatLetterCard
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let salutation = card.salutation, !salutation.isEmpty { Text(salutation) }
+                    MarkdownText(card.body)
+                    if let signoff = card.signoff, !signoff.isEmpty {
+                        Text(signoff).foregroundStyle(Palette.inkSecondary)
+                    }
+                    if let date = card.date, !date.isEmpty {
+                        Text(date).font(.footnote).foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
+            .accessibilityIdentifier("chat.letter.reader")
+            .navigationTitle(card.subject.isEmpty ? L10n.string("简报") : card.subject)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(role: .close) { dismiss() }.accessibilityLabel("关闭")
+                }
+            }
         }
     }
 }
@@ -904,50 +906,81 @@ struct ChatFlightCardView: View {
 
 struct ChatHTMLCardView: View {
     let card: ChatHTMLCard
-    @State private var isWebViewMounted = false
+    @State private var showingDocument = false
+    @State private var showingSource = false
 
     var body: some View {
         MuseCardChrome(corner: 16) {
-            if isWebViewMounted {
-                ChatHTMLWidgetWebView(html: Self.wrappedHTML(card.html))
-                    .frame(height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            } else {
-                // P1 流畅度根治：聊天流内默认不急切挂载 WKWebView，
-                // 避免滚动经过 HTML 卡片时拉起独立 WebContent 进程导致掉帧。
-                Button {
-                    isWebViewMounted = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "sparkles.rectangle.stack")
-                            .font(.title3)
-                            .foregroundStyle(Palette.primary)
-                            .frame(width: 40, height: 40)
-                            .background(
-                                Palette.primaryTint.opacity(0.45),
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            )
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("交互式卡片")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
-                            Text("点击加载交互内容")
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                        Spacer(minLength: 0)
-                        Text("加载")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.onPrimary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Palette.primary, in: Capsule())
+            Button {
+                showingDocument = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles.rectangle.stack")
+                        .font(.title3)
+                        .foregroundStyle(Palette.primary)
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Palette.primaryTint.opacity(0.45),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("交互式卡片")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text("点击加载交互内容")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSecondary)
                     }
-                    .padding(14)
-                    .contentShape(Rectangle())
+                    Spacer(minLength: 0)
+                    Text("加载")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.onPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Palette.primary, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .padding(14)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+        }
+        .sheet(isPresented: $showingDocument) {
+            NavigationStack {
+                ChatHTMLWidgetWebView(html: Self.wrappedHTML(card.html))
+                    .navigationTitle("交互式卡片")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("查看源码", systemImage: "chevron.left.forwardslash.chevron.right") {
+                                showingSource = true
+                            }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(role: .close) { showingDocument = false }.accessibilityLabel("关闭")
+                        }
+                    }
+            }
+            .fullscreenPopBridge()
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showingSource) {
+            NavigationStack {
+                ScrollView {
+                    Text(card.html)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(OneDayMetrics.pageGutter)
+                }
+                .navigationTitle("卡片源码")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(role: .close) { showingSource = false }
+                    }
+                }
+            }
+            .fullscreenPopBridge()
         }
     }
 
@@ -959,6 +992,7 @@ struct ChatHTMLCardView: View {
         return """
         <!DOCTYPE html><html><head>
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src data:;">
         <style>
           :root {
             --od-bg: #FFFFFF; --od-ink: #111111;
@@ -1052,6 +1086,8 @@ struct MuseChatCardsStack: View {
                     ChatConnectCardView(card: card) { onOpenURL($0) }
                 case .html(let card):
                     ChatHTMLCardView(card: card)
+                case .htmlReference(let card):
+                    ChatHTMLReferenceCardView(card: card)
                 case .schedule(let card):
                     ChatScheduleCardView(card: card)
                 case .letter(let card):
@@ -1068,6 +1104,85 @@ struct MuseChatCardsStack: View {
                     ChatFlightCardView(card: card, onReply: onReply)
                 }
             }
+        }
+    }
+}
+
+
+private struct ChatHTMLReferenceCardView: View {
+    let card: ChatHTMLReferenceCard
+    @Environment(AppState.self) private var appState
+    @State private var html: String?
+    @State private var loading = false
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let html {
+                ChatHTMLCardView(card: ChatHTMLCard(id: card.id, html: html))
+            } else {
+                MuseCardChrome(corner: 16) {
+                    HStack(spacing: 10) {
+                        if loading { ProgressView().controlSize(.small) }
+                        Image(systemName: failure == nil ? "rectangle.on.rectangle" : "exclamationmark.arrow.circlepath")
+                            .foregroundStyle(Palette.inkSecondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(failure == nil ? "交互卡片" : "卡片暂时无法打开")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text(failure ?? "正在从工作区读取已生成的内容")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                        if failure != nil {
+                            Button("重试") { Task { await load() } }
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                    .padding(14)
+                    .frame(minHeight: 72)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .task(id: card.id) { await load() }
+    }
+
+    @MainActor
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        failure = nil
+        defer { loading = false }
+        do {
+            let root = try await appState.performAdmin { client, config in
+                try await HermesWorkspaceRoot.resolve(using: client, config: config, requireVerifiedRoot: true)
+            }
+            guard !root.isEmpty else {
+                failure = "当前 Hermes 工作区尚未就绪。"
+                return
+            }
+            let normalizedRoot = URL(fileURLWithPath: root).standardizedFileURL.path
+            let normalizedPath = URL(fileURLWithPath: card.path).standardizedFileURL.path
+            guard normalizedPath.hasPrefix(normalizedRoot + "/"),
+                  URL(fileURLWithPath: normalizedPath).pathExtension.lowercased() == "html" else {
+                failure = "卡片文件路径不在当前工作区内。"
+                return
+            }
+            let data = try await appState.performAdmin { client, config in
+                try await client.fileData(config: config, path: normalizedPath)
+            }
+            guard data.count <= ChatHTMLCard.maxBytes,
+                  let source = String(data: data, encoding: .utf8),
+                  !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                failure = "卡片文件为空或超过大小限制。"
+                return
+            }
+            html = source
+        } catch {
+            failure = (error as? HermesError)?.userMessage ?? "无法从工作区读取卡片文件。"
         }
     }
 }

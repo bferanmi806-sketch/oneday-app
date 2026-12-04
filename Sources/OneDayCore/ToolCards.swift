@@ -95,6 +95,29 @@ public struct ToolCard: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+public struct GoalToolReceipt: Equatable, Sendable {
+    public let taskID: String
+    public let board: String?
+    public let title: String
+
+    public init?(card: ToolCard) {
+        guard !card.resultFailed, let result = card.result,
+              let fields = ToolArguments.dictionary(from: result),
+              fields["ok"] as? Bool == true,
+              let id = ToolArguments.string(fields, "task_id") else { return nil }
+        switch card.toolName {
+        case "kanban_create": title = "已创建任务"
+        case "kanban_complete": title = "已完成任务"
+        case "kanban_request_review": title = "任务待验收"
+        case "kanban_block": title = "任务已暂停"
+        case "kanban_comment": title = "已记录进展"
+        default: return nil
+        }
+        taskID = id
+        board = card.arguments.flatMap(ToolArguments.dictionary).flatMap { ToolArguments.string($0, "board") }
+    }
+}
+
 // MARK: - 参数 JSON 小工具
 
 enum ToolArguments {
@@ -356,6 +379,13 @@ public enum ToolCardClassifier {
     ) -> String? {
         let trimmed = preview.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        if short == "terminal" || short == "shell" {
+            let command = (ToolArguments.dictionary(from: trimmed)?["command"] as? String) ?? trimmed
+            let executable = command.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+            if ["git", "xcodebuild", "swift", "curl", "ls", "rg", "python3", "npm", "tuist"].contains(executable) {
+                return executable
+            }
+        }
         // 网页类：仅提取干净域名（如 github.com）
         if short.hasPrefix("browser"),
            let url = URL(string: trimmed),
@@ -801,6 +831,29 @@ public enum AttachedImageRef {
     public static func parse(
         _ content: String
     ) -> (text: String, paths: [String]) {
+        // 新版 Hermes 在文本部件中单列 @image: 路径，另附真正的图片部件。
+        if content.contains("@image:"), content.contains("[screenshot") || content.contains("[image]") {
+            var refs: [String] = []
+            var kept: [String] = []
+            for line in content.components(separatedBy: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("@image:") {
+                    var path = String(trimmed.dropFirst(7))
+                    if path.hasPrefix("`"), path.hasSuffix("`"), path.count > 1 {
+                        path = String(path.dropFirst().dropLast())
+                    }
+                    if path.hasPrefix("/") {
+                        refs.append(path)
+                        continue
+                    }
+                }
+                kept.append(line)
+            }
+            if !refs.isEmpty {
+                let legacy = parse(kept.joined(separator: "\n"))
+                return (legacy.text, refs + legacy.paths)
+            }
+        }
         guard content.contains("[Image attached at:") else {
             return (content, [])
         }

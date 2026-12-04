@@ -52,7 +52,7 @@ final class BridgeConvergenceStructureTests: XCTestCase {
             "身份桥改名端点回潮"
         )
         let appState = try codeLines(source(
-            "Sources/OneDayApp/AppState.swift"
+            "Sources/OneDayApp/AppState+Identity.swift"
         ))
         XCTAssertFalse(
             appState.contains(".setName("),
@@ -62,7 +62,7 @@ final class BridgeConvergenceStructureTests: XCTestCase {
 
     func testDirectNameWritePathPresent() throws {
         let appState = try codeLines(source(
-            "Sources/OneDayApp/AppState.swift"
+            "Sources/OneDayApp/AppState+Identity.swift"
         ))
         XCTAssertTrue(appState.contains("writeAgentNameDirect"))
         // 纯原生模式下改名直写官方 /api/profiles/{name}/soul，

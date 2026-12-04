@@ -192,12 +192,8 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
             "真 DrawerView 内未找到名单 ScrollView"
         )
         XCTAssertEqual(
-            list.adjustedContentInset.top, 108, accuracy: 2,
-            "名单 adjustedContentInset.top 应为 108（顶注册栏高 49＋宿主安全区 59）；"
-                + "实测 adjusted=\(list.adjustedContentInset.top)、"
-                + "contentInset.top=\(list.contentInset.top)、"
-                + "帧顶=\(list.convert(list.bounds, to: window).minY)"
-                + "——宿主安全区派生若被清零 adjusted 回 49"
+            list.convert(list.bounds, to: window).minY + list.adjustedContentInset.top,
+            108, accuracy: 2, "名单首行应避开顶部安全区和操作栏"
         )
 
         // 底条落位：搜索字段（底条三件中的平台视图）
@@ -250,9 +246,8 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
                 + "adjusted=\(list.adjustedContentInset.top)"
         )
         XCTAssertEqual(
-            list.adjustedContentInset.top, 108, accuracy: 2,
-            "名单 adjustedContentInset.top 应仍为 108（顶注册栏高 49＋宿主安全区 59）；"
-                + "实测 adjusted=\(list.adjustedContentInset.top)"
+            list.convert(list.bounds, to: window).minY + list.adjustedContentInset.top,
+            108, accuracy: 2, "名单首行应避开顶部安全区和操作栏"
         )
     }
 
@@ -342,18 +337,8 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
         )
     }
 
-    /// §351 深色接缝三段台阶（像素验收）：深色开
-    /// 态接缝应呈 Muse 量测的三段——抽屉面
-    /// #000000 → 中间带 #191919（卡面横向内缩
-    /// 16pt 露出前景底色、带全高恒定）→ 卡面
-    /// #2C2C2E。装配同剖面替身口径（两侧不透明
-    /// 色面：抽屉侧 chatSurface 深档 #000、内容
-    /// 侧 bubbleFill 深档 #2C2C2E＝用户截图卡面
-    /// 采样值）；外观走父级 setOverrideTrait-
-    /// Collection（裸窗 overrideUserInterface-
-    /// Style 不达根 trait，见 DrawerContainer-
-    /// ControllerTests 同注）
-    func testOpenDrawerDarkSeamThreeBands() throws {
+    /// 深色抽屉打开后，主页的淡白蒙层应均匀覆盖到边缘。
+    func testOpenDrawerDarkForegroundWashReachesEdge() throws {
         let controller = DrawerContainerController()
         controller.drawerBuilder = { _ in
             AnyView(Palette.chatSurface.ignoresSafeArea())
@@ -400,24 +385,12 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
             r(at: CGPoint(x: seam - 40, y: midY)), 6,
             "抽屉面应 ≈#000000，实测 "
                 + "\(r(at: CGPoint(x: seam - 40, y: midY)))")
-        // 第二段：中间带（接缝 +8、带心）落 25±6
-        let band = r(at: CGPoint(x: seam + 8, y: midY))
-        XCTAssertTrue(
-            (19...31).contains(band),
-            "中间带应落 #191919 带（19–31）；实测 \(band)")
-        // 中间带全高：上/下两处同带
-        for y: CGFloat in [200, 700] {
-            let v = r(at: CGPoint(x: seam + 8, y: y))
-            XCTAssertTrue(
-                (19...31).contains(v),
-                "中间带 y=\(Int(y)) 应同落 #191919 带；实测 \(v)")
-        }
-        // 第三段：卡面（接缝 +24、已过 16pt 带）
-        // ≈#2C2C2E（44±6）
         let card = r(at: CGPoint(x: seam + 24, y: midY))
-        XCTAssertTrue(
-            (38...50).contains(card),
-            "卡面应落 #2C2C2E 带（38–50）；实测 \(card)")
+        XCTAssertGreaterThan(card, 24, "前景卡面应与深色抽屉形成可见的明度差")
+        for y: CGFloat in [200, midY, 700] {
+            let edge = r(at: CGPoint(x: seam + 8, y: y))
+            XCTAssertEqual(edge, card, accuracy: 3, "卡面边缘应与主体连续")
+        }
     }
 
     /// §318 材质定案量测：面板实色零透出（背后纯红

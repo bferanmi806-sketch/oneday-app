@@ -22,12 +22,14 @@ struct HubAuditSection: View {
     @State private var actingIDs: Set<String> = []
     @State private var confirmClearPending = false
 
+    @State private var inspectedApproval: ExecApprovalRecord?
+
     var body: some View {
         List {
             pendingToolSection
-            pendingPairingSection
             recentDecidedSection
-            approvedPairingSection
+            if pairing?.pending.isEmpty == false { pendingPairingSection }
+            if pairing?.approved.isEmpty == false { approvedPairingSection }
 
             if let notice {
                 Section {
@@ -47,10 +49,59 @@ struct HubAuditSection: View {
             }
         }
         .listStyle(.plain)
+        .navigationDestination(isPresented: Binding(get: { inspectedApproval != nil },
+            set: { if !$0 { inspectedApproval = nil } })) {
+            if let inspectedApproval {
+            let record = mergedDecided.first { $0.runRequestKey == inspectedApproval.runRequestKey }
+                ?? mergedPendingTools.first { $0.runRequestKey == inspectedApproval.runRequestKey }
+            if let record {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    let tint = record.isPending ? Palette.tintSkyInk :
+                        (record.status == "denied" || record.choice == "deny" ? Palette.danger :
+                            (record.status == "approved" || record.status == "resolved" ? Palette.successText : Palette.inkSecondary))
+                    Label(record.isPending ? "需要批准" : ExecApprovalChoiceCopy.decidedLabel(for: record),
+                          systemImage: "circle.fill")
+                        .font(.caption.bold()).foregroundStyle(tint)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                    Text(actionCopy(record).title)
+                        .font(.headline)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(actionCopy(record).detail)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let date = record.decidedAt ?? record.createdAt {
+                        Text(Date(timeIntervalSince1970: date), format: .dateTime.month().day().hour().minute())
+                            .font(.caption).foregroundStyle(Palette.inkSecondary)
+                    }
+                    Divider()
+                    DisclosureGroup("查看原始请求") {
+                    if !record.description.isEmpty { Text(verbatim: record.description) }
+                    if !record.command.isEmpty { Text(verbatim: record.command).textSelection(.enabled) }
+                    if let source = record.source { LabeledContent("来源", value: source) }
+                    if let run = record.runID { LabeledContent("任务", value: run) }
+                    if let expiry = record.expiresAt {
+                        LabeledContent("请求有效期") { Text(Date(timeIntervalSince1970: expiry), format: .dateTime.month().day().hour().minute()) }
+                    }
+                    if let reason = record.statusCause { Text(reason) }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }.navigationTitle("审核详情").navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
+            } else {
+                ContentUnavailableView("此请求已结束等待", systemImage: "checkmark.circle")
+            }
+            }
+        }
         .refreshable {
             await refreshAll()
         }
         .task {
+            appState.restoreApprovalHistory()
             await refreshAll()
         }
         .confirmAlert(
@@ -68,13 +119,14 @@ struct HubAuditSection: View {
     private var mergedPendingTools: [ExecApprovalRecord] {
         var byID: [String: ExecApprovalRecord] = [:]
         for record in remoteApprovals?.pending ?? [] {
-            byID[record.requestID] = record
+            byID[record.runRequestKey] = record
         }
         // 本机对话流优先（人话描述更新、可跳会话）
-        for record in appState.hubLiveToolApprovals {
-            byID[record.requestID] = record
+        let decidedIDs = Set((remoteApprovals?.decided ?? []).map(\.runRequestKey) + appState.hubRecentToolDecisions.map(\.runRequestKey))
+        for record in appState.hubLiveToolApprovals where byID[record.runRequestKey] == nil && !decidedIDs.contains(record.runRequestKey) {
+            byID[record.runRequestKey] = record
         }
-        return byID.values.sorted {
+        return byID.values.filter { !decidedIDs.contains($0.runRequestKey) }.sorted {
             ($0.createdAt ?? 0) > ($1.createdAt ?? 0)
         }
     }
@@ -94,21 +146,15 @@ struct HubAuditSection: View {
                         : "工具审批会在对话里弹出；跨会话列表暂不可用"
                 )
             } else {
-                ForEach(pending) { record in
+                ForEach(pending, id: \.runRequestKey) { record in
                     toolApprovalRow(record, pending: true)
                 }
             }
         } header: {
-            Text("待你确认")
+            Text("需要审核")
                 .font(.system(size: OneDayMetrics.hubTitleSize, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .textCase(nil)
-        } footer: {
-            if pending.isEmpty {
-                Text("高危命令与工具确认仍会出现在当前对话；此处汇总待办，并可跳回对应会话。")
-                    .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
-            }
         }
     }
 
@@ -117,10 +163,10 @@ struct HubAuditSection: View {
     private var mergedDecided: [ExecApprovalRecord] {
         var byID: [String: ExecApprovalRecord] = [:]
         for record in remoteApprovals?.decided ?? [] {
-            byID[record.requestID] = record
+            byID[record.runRequestKey] = record
         }
         for record in appState.hubRecentToolDecisions {
-            byID[record.requestID] = record
+            byID[record.runRequestKey] = record
         }
         return byID.values.sorted {
             ($0.decidedAt ?? $0.createdAt ?? 0)
@@ -130,17 +176,17 @@ struct HubAuditSection: View {
 
     @ViewBuilder
     private var recentDecidedSection: some View {
-        let decided = Array(mergedDecided.prefix(20))
+        let decided = mergedDecided
         Section {
             if decided.isEmpty {
                 quietRow("暂无近期已决记录")
             } else {
-                ForEach(decided) { record in
+                ForEach(decided, id: \.runRequestKey) { record in
                     toolApprovalRow(record, pending: false)
                 }
             }
         } header: {
-            Text("近期已决")
+            Text("批准记录")
                 .font(.system(size: OneDayMetrics.hubTitleSize, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .textCase(nil)
@@ -151,12 +197,10 @@ struct HubAuditSection: View {
     private func toolApprovalRow(
         _ record: ExecApprovalRecord, pending: Bool
     ) -> some View {
-        let busy = actingIDs.contains(record.requestID)
+        let busy = appState.runLedger.approvalSubmissions.contains(record.runRequestKey)
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             Button {
-                if let sessionID = record.sessionID, !sessionID.isEmpty {
-                    onOpenSession(sessionID)
-                }
+                inspectedApproval = record
             } label: {
                 HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
                     Image(systemName: pending
@@ -167,61 +211,53 @@ struct HubAuditSection: View {
                         .frame(width: 26)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(toolTitle(record))
+                        Text(actionCopy(record).title)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Palette.ink)
                             .multilineTextAlignment(.leading)
-                        Text(toolSubtitle(record, pending: pending))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(actionCopy(record).detail)
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .lineLimit(2)
+                        if !pending {
+                            let when = (record.decidedAt ?? record.createdAt).map { Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)) }
+                            Text([ExecApprovalChoiceCopy.decidedLabel(for: record), when].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(Palette.inkMuted)
+                        }
                     }
                     Spacer(minLength: 0)
-                    if record.sessionID != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.inkMuted)
+                    Group {
+                        DisclosureChevron(font: .caption.weight(.semibold))
                             .padding(.top, 4)
                     }
                 }
             }
-            .buttonStyle(.plain)
-            .disabled(record.sessionID == nil)
+            .contentShape(Rectangle())
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier(pending ? "hub.approval.pending" : "hub.approval.history")
 
             if pending, record.answerable, !record.choices.isEmpty {
-                HStack(spacing: OneDayMetrics.spacingS) {
+                VStack(spacing: 8) {
                     ForEach(primaryChoices(record.choices), id: \.self) { choice in
                         if let title = ExecApprovalChoiceCopy.title(for: choice) {
-                            if choice == "deny" {
-                                Button(busy ? "处理中" : title, role: .destructive) {
-                                    Task { await decideRemote(record, choice: choice) }
-                                }
-                                .font(.subheadline.weight(.medium))
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .disabled(busy)
-                            } else {
-                                Button(busy ? "处理中" : title) {
-                                    Task { await decideRemote(record, choice: choice) }
-                                }
-                                .font(.subheadline.weight(.medium))
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                                .disabled(busy)
+                            Button {
+                                Task { await decideRemote(record, choice: choice) }
+                            } label: {
+                                Text(busy ? "处理中" : title)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(choice == "deny" ? Palette.ink : .white)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(choice == "deny" ? Palette.bubbleFill : Palette.primary, in: Capsule())
                             }
+                            .buttonStyle(.odPressable)
+                            .disabled(busy)
                         }
-                    }
-                    if record.sessionID != nil {
-                        Button("去对话") {
-                            if let sessionID = record.sessionID {
-                                onOpenSession(sessionID)
-                            }
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
                     }
                 }
+                .padding(.leading, 26 + OneDayMetrics.spacingSM)
             } else if pending, record.sessionID != nil {
                 Button("去对话确认") {
                     if let sessionID = record.sessionID {
@@ -238,35 +274,13 @@ struct HubAuditSection: View {
         .padding(.vertical, OneDayMetrics.spacingXS)
     }
 
-    private func toolTitle(_ record: ExecApprovalRecord) -> String {
-        let desc = record.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !desc.isEmpty { return desc }
-        let cmd = record.command.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !cmd.isEmpty { return cmd }
-        return "工具审批"
-    }
-
-    private func toolSubtitle(
-        _ record: ExecApprovalRecord, pending: Bool
-    ) -> String {
-        var parts: [String] = []
-        if !pending {
-            parts.append(ExecApprovalChoiceCopy.decidedLabel(for: record))
-        }
-        let cmd = record.command.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !cmd.isEmpty, cmd != toolTitle(record) {
-            parts.append(cmd)
-        }
-        if let sessionID = record.sessionID, !sessionID.isEmpty {
-            parts.append("会话 \(sessionID.prefix(8))")
-        }
-        return parts.isEmpty ? (pending ? "等待确认" : "已处理") : parts.joined(separator: " · ")
+    private func actionCopy(_ record: ExecApprovalRecord) -> ApprovalActionCopy {
+        ApprovalActionCopy(command: record.command, description: record.description, patterns: record.patternKeys)
     }
 
     private func primaryChoices(_ choices: [String]) -> [String] {
-        let preferred = ["once", "deny", "session", "always"]
-        let ordered = preferred.filter { choices.contains($0) }
-        return ordered.isEmpty ? Array(choices.prefix(2)) : Array(ordered.prefix(2))
+        ["once", "session", "always", "deny"].filter { choices.contains($0) }
+
     }
 
     // MARK: - 待批消息平台配对
@@ -400,13 +414,20 @@ struct HubAuditSection: View {
 
     private func loadApprovals() async {
         guard appState.phase == .connected,
-              !appState.isDemo,
               appState.config != nil
         else { return }
+        if appState.isDemo, let config = appState.config {
+            remoteApprovals = try? await appState.client.listApprovals(config: config, apiKey: "demo")
+            return
+        }
         do {
-            remoteApprovals = try await appState.performGateway { client, config, apiKey in
+            let originalConfig = appState.config
+            let response = try await appState.performGateway { client, config, apiKey in
                 try await client.listApprovals(config: config, apiKey: apiKey)
             }
+            guard appState.config == originalConfig else { return }
+            remoteApprovals = response
+            appState.mergeApprovalHistory(response.decided)
             approvalsAvailable = true
         } catch {
             // 官方原生可能无此投影面——静默降级，本机
@@ -419,30 +440,23 @@ struct HubAuditSection: View {
     private func decideRemote(
         _ record: ExecApprovalRecord, choice: String
     ) async {
-        guard appState.config != nil else { return }
-        actingIDs.insert(record.requestID)
+        let owner = appState.accountGeneration
         notice = nil
         errorText = nil
-        defer { actingIDs.remove(record.requestID) }
-        do {
-            try await appState.performGateway { client, config, apiKey in
-                try await client.resolveApproval(
-                    config: config, apiKey: apiKey,
-                    requestID: record.requestID,
-                    choice: choice, reason: nil
-                )
-            }
-            appState.clearHubLiveToolApproval(
-                requestID: record.requestID, decidedChoice: choice
-            )
-            await loadApprovals()
+        let serverListed = remoteApprovals?.pending.contains { $0.runRequestKey == record.runRequestKey && $0.answerable && $0.choices.contains(choice) } == true
+        let outcome = await appState.submitToolApproval(record, choice: choice, serverListed: serverListed)
+        guard owner == appState.accountGeneration else { return }
+        switch outcome {
+        case .sent:
             notice = choice == "deny" ? "已拒绝此操作。" : "已批准继续执行。"
             Haptics.success()
-        } catch {
-            errorText = (error as? HermesError)?.userMessage
-                ?? "裁决失败，请下拉刷新或去对话确认。"
+        case .deliveredAfterReconcile:
+            notice = L10n.string("此请求已结束等待")
+        case .stillPending(let error), .unconfirmed(let error):
+            errorText = (error as? HermesError)?.userMessage ?? L10n.string("审批响应尚未确认，请刷新后重试")
             Haptics.error()
         }
+        await loadApprovals()
     }
 
     private func approve(_ req: PairingPendingEntry) async {
@@ -508,6 +522,8 @@ struct HubAuditSection: View {
     private func quietRow(_ text: String) -> some View {
         Text(text)
             .font(.body)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(Palette.inkSecondary)
             .listRowSeparator(.hidden)
             .listRowInsets(rowInsets)

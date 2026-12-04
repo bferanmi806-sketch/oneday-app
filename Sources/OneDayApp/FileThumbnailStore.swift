@@ -91,9 +91,11 @@ final class FileThumbnailStore {
     static func originalLoader(
         appState: AppState, path: String
     ) -> () async -> Data? {
-        {
+        let owner = appState.accountGeneration
+        return {
+            guard owner == appState.accountGeneration else { return nil }
             let ledger = RemoteFetchFailureLedger.shared
-            let key = "filedata:\(path)"
+            let key = "\(ServerStorageScope.shared.activeHash):filedata:\(path)"
             guard ledger.shouldFetch(
                 key: key, now: Date().timeIntervalSince1970
             ) else { return nil }
@@ -139,8 +141,9 @@ final class FileThumbnailStore {
     static func renditionLoader(
         appState: AppState, path: String
     ) -> (String) async -> Data? {
-        { kind in
-            guard let config = appState.config else { return nil }
+        let owner = appState.accountGeneration
+        return { kind in
+            guard owner == appState.accountGeneration, let config = appState.config else { return nil }
             return try? await bridgeClient.rendition(
                 config: config, path: path, width: 360,
                 kind: kind)
@@ -159,25 +162,33 @@ final class FileThumbnailStore {
         if entry.mediaKind == .audio {
             return nil
         }
+        let owner = ServerStorageScope.shared.activeHash
         let key = cacheKey(for: entry, pixel: Int(targetPixelSize))
         if let cached = memoryCache.object(forKey: key as NSString) {
             return cached
         }
         if let disk = await loadFromDisk(key: key) {
+            guard owner == ServerStorageScope.shared.activeHash else { return nil }
             memoryCache.setObject(disk, forKey: key as NSString)
             return disk
         }
         await gate.acquire()
+        guard owner == ServerStorageScope.shared.activeHash else {
+            await gate.release()
+            return nil
+        }
         let image = await generate(
             for: entry, targetPixelSize: targetPixelSize,
             loader: loader, renditionLoader: renditionLoader
         )
         await gate.release()
+        guard owner == ServerStorageScope.shared.activeHash else { return nil }
         if let image {
             memoryCache.setObject(image, forKey: key as NSString)
             await saveToDisk(image, key: key)
             // 播种管线：影音格/文件行点开查看器时，
             // 这张 360 就是首帧种子（§144）
+            guard owner == ServerStorageScope.shared.activeHash else { return nil }
             if entry.mediaKind == .image {
                 RemoteImagePipeline.shared.storeMemory(
                     image, path: entry.path,
@@ -199,7 +210,7 @@ final class FileThumbnailStore {
             // 回落原图），解码封顶＝目标像素（与旧
             // downsampledImage 封顶逐值同口径）
             HermesImageRouting.shared.register(
-                key: RemoteImageKey.make(
+                key: RemoteImageRequestFactory.routeKey(
                     path: entry.path,
                     mtime: entry.mtime ?? 0, tier: .thumb),
                 config: nil,
@@ -260,7 +271,7 @@ final class FileThumbnailStore {
     ) async -> UIImage? {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(
-                "od-thumb-\(stableHash(entry.path))",
+                "od-thumb-\(UUID().uuidString)",
                 isDirectory: true
             )
         let fileURL = directory.appendingPathComponent(entry.name)
@@ -473,56 +484,60 @@ struct FileThumbnailView: View {
     }
 
     var body: some View {
-        ZStack {
-            if let image {
-                if isPageDocument && !compact {
-                    ZStack {
-                        Palette.fieldFill
+        Color.clear.overlay {
+            ZStack {
+                if let image {
+                    if isPageDocument && !compact {
+                        ZStack {
+                            Palette.fieldFill
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                }
+                                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                                .padding(OneDayMetrics.spacingS)
+                        }
+                    } else {
                         Image(uiImage: image)
                             .resizable()
-                            .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
-                            }
-                            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-                            .padding(OneDayMetrics.spacingS)
+                            .scaledToFill()
                     }
                 } else {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
+                    FileTypeFace(
+                        entry: entry,
+                        iconHeight: compact ? 28 : 44
+                    )
                 }
-            } else {
-                FileTypeFace(
-                    entry: entry,
-                    iconHeight: compact ? 28 : 44
-                )
-            }
 
-            if entry.mediaKind == .video && image != nil {
-                ZStack {
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .frame(width: compact ? 18 : 30, height: compact ? 18 : 30)
-                    Image(systemName: "play.fill")
-                        .font(.system(size: compact ? 8 : 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .offset(x: compact ? 0.5 : 1)
+                if entry.mediaKind == .video && image != nil {
+                    ZStack {
+                        Circle()
+                            .fill(.ultraThinMaterial)
+                            .frame(width: compact ? 18 : 30, height: compact ? 18 : 30)
+                        Image(systemName: "play.fill")
+                            .font(.system(size: compact ? 8 : 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: compact ? 0.5 : 1)
+                    }
                 }
             }
         }
         .clipped()
         .task(id: entry.path) {
-            guard shouldFetchThumbnail, image == nil else { return }
-            image = await FileThumbnailStore.shared.thumbnail(
+            image = nil
+            guard shouldFetchThumbnail else { return }
+            let loaded = await FileThumbnailStore.shared.thumbnail(
                 for: entry, targetPixelSize: targetPixelSize,
                 loader: FileThumbnailStore.originalLoader(
                     appState: appState, path: entry.path),
                 renditionLoader: FileThumbnailStore.renditionLoader(
                     appState: appState, path: entry.path)
             )
+            if !Task.isCancelled { image = loaded }
         }
     }
 }

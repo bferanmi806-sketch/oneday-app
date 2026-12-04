@@ -226,7 +226,7 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
         let chatView = mainChat + "\n" + overlaysChat
         let seg = try segment(
             chatView,
-            from: ".onChange(of: currentThread?.sortedEntries.count)",
+            from: ".onChange(of: currentThread?.entries.count)",
             to: ".onChange(of: sendPinToken)"
         )
         XCTAssertTrue(seg.contains("applyBottomProximity("))

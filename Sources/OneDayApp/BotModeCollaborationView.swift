@@ -179,13 +179,10 @@ struct BotModeCollaborationView: View {
                 .listRowBackground(Palette.surface)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: selectedBotNames)
         .navigationTitle("多体协作")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task { await loadRosterProfiles() }
     }
 

@@ -63,6 +63,10 @@ enum ClientDeviceContextInjector {
 
     /// 单一权限真源判定（Opt-out 原则）：系统权限已授权时，除非用户在 App 内显式关闭过开关，
     /// 否则默认放行，彻底避免「iOS 设置里已授权定位但 AI 依然不知道位置」。
+    private static func userDisabled(_ source: DeviceSourceID) -> Bool {
+        DevicePreferences.hasExplicitAgentCallPreference(source) && !DevicePreferences.agentCallEnabled(source)
+    }
+
     static func isAllowedBySingleTruth(_ source: DeviceSourceID) -> Bool {
         let sysState = systemState(for: source)
         guard sysState.isUsable else { return false }
@@ -157,6 +161,7 @@ enum ClientDeviceContextInjector {
         ]
         for (wanted, source) in candidates
         where wanted && !excluding.contains(source) {
+            if source == .location && userDisabled(source) { continue }
             let state = systemState(for: source)
             if state == .notDetermined { return true } // JIT 按需索权
             if isAllowedBySingleTruth(source) { return true }
@@ -194,6 +199,7 @@ enum ClientDeviceContextInjector {
 
         var deniedNames: [String] = []
         for source in requestedSources {
+            if source == .location && userDisabled(source) { continue }
             let state = await requestAccessIfUndetermined(
                 for: source, sessionController: sessionController
             )

@@ -32,7 +32,7 @@ struct LocalModelsManagerView: View {
                 tint: Palette.tintLavenderInk,
                 title: "本地模型",
                 subtitle: "本机模型、GGUF 搜索与显存管理。",
-                statusText: (status?.serverRunning == true) ? "推理运行中" : "已停止",
+                statusText: status.map { $0.serverRunning == true ? "推理运行中" : "已停止" },
                 statusTone: (status?.serverRunning == true) ? .healthy : .neutral
             )
 
@@ -54,20 +54,32 @@ struct LocalModelsManagerView: View {
                 .listRowBackground(Palette.surface)
             }
 
-            hardwareAndServerSection
+            NavigationLink {
+                List { hardwareAndServerSection }
+                    .settingsListLayout()
+                    .navigationTitle("推理服务")
+                    .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                Label("推理服务", systemImage: "cpu").foregroundStyle(Palette.ink)
+            }
             if !jobs.isEmpty {
                 jobsSection
             }
             installedModelsSection
-            searchSection
-            catalogSection
+            NavigationLink {
+                List {
+                    searchSection
+                    catalogSection
+                }
+                .settingsListLayout()
+                .navigationTitle("模型目录")
+            } label: {
+                Label("查找模型", systemImage: "magnifyingglass").foregroundStyle(Palette.ink)
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("本地模型")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .refreshable { await loadAll() }
         .task { await loadAll() }
         .sheet(item: $selectedRepo) { hit in

@@ -20,13 +20,17 @@ enum NotificationTierAlerter {
     /// 序追加，截旧不截新）
     private static let seenIDsCap = 500
 
-    static func consume(items: [OverviewNotification]) async {
+    @MainActor
+    static func consume(items: [OverviewNotification], scope: String) async {
+        guard scope == ServerStorageScope.shared.activeHash else { return }
+        let prefix = ScopedUserDefaults.scopePrefix(forHash: scope)
         let defaults = UserDefaults.standard
         let orderedSeen =
-            defaults.stringArray(forKey: seenIDsKey) ?? []
+            defaults.stringArray(forKey: prefix + seenIDsKey) ?? []
+        let seeded = defaults.bool(forKey: prefix + seededKey)
         let plan = NotificationAlertPlanner.plan(
             items: items,
-            seenIDs: Set(orderedSeen),
+            seenIDs: Set(orderedSeen), hasBaseline: seeded,
             isCategoryEnabled: {
                 NotificationTierPreferences.isEnabled($0)
             }
@@ -34,25 +38,24 @@ enum NotificationTierAlerter {
         // 已提醒账先落盘：投递成败都不许下轮重复投；
         // 账按时序追加新 id（规划的 seenIDs 是集合，
         // 落盘序在此按「旧序＋本轮新增」重建）
-        let known = Set(orderedSeen)
+        var known = Set(orderedSeen)
         let appended = items
             .map(\.id)
-            .filter { !known.contains($0) }
+            .filter { !$0.isEmpty && known.insert($0).inserted }
         persistSeen(
-            orderedSeen + appended, defaults: defaults
+            orderedSeen + appended, key: prefix + seenIDsKey, defaults: defaults
         )
-        let seeded = defaults.bool(forKey: seededKey)
         if !seeded {
-            defaults.set(true, forKey: seededKey)
+            defaults.set(true, forKey: prefix + seededKey)
             return
         }
         guard !plan.directives.isEmpty else { return }
         // 只读真状态过门：未授权（含未决定）静默收场，
         // 绝不在此发授权请求（铁律）
         let state = await NotificationPermissionGate.currentState()
-        guard state.isUsable else { return }
+        guard state.isUsable, ServerStorageScope.shared.activeHash == scope else { return }
         let byID = Dictionary(
-            uniqueKeysWithValues: items.map { ($0.id, $0) }
+            items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
         let center = UNUserNotificationCenter.current()
         for directive in plan.directives {
@@ -75,7 +78,7 @@ enum NotificationTierAlerter {
                 continue
             }
             let request = UNNotificationRequest(
-                identifier: identifierPrefix + item.id,
+                identifier: identifierPrefix + scope + "-" + item.id,
                 content: content,
                 trigger: nil
             )
@@ -84,11 +87,11 @@ enum NotificationTierAlerter {
     }
 
     private static func persistSeen(
-        _ ordered: [String], defaults: UserDefaults
+        _ ordered: [String], key: String, defaults: UserDefaults
     ) {
         // 有序账截旧保新：超上限从最旧一头摘
         let capped = ordered.count > seenIDsCap
             ? Array(ordered.suffix(seenIDsCap)) : ordered
-        defaults.set(capped, forKey: seenIDsKey)
+        defaults.set(capped, forKey: key)
     }
 }

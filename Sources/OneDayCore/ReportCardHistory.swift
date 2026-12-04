@@ -23,8 +23,8 @@ public enum ReportCardHistory {
         live: [OverviewNotification],
         archived: [OverviewNotification]
     ) -> [OverviewNotification] {
-        let liveIDs = Set(live.map(\.id))
-        let combined = live + archived.filter { !liveIDs.contains($0.id) }
+        var seen = Set<String>()
+        let combined = (live + archived).filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
         let dated = combined.enumerated().map {
             (offset: $0.offset, item: $0.element,
              date: NotificationGrouping.parseCreatedAt($0.element.createdAt))

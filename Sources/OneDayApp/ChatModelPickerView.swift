@@ -8,7 +8,7 @@ import SwiftUI
 /// checkmark。顶部搜索跨组过滤（Core filtered 唯一
 /// 口径）。页脚一句作用域人话（报告 §四：比 Studio
 /// 多做一步——「只对这条对话生效」写在明处）。点行
-/// 即落本会话账并关面（回调由 ChatView 注入）；本面
+/// 即落本会话账并更新勾选，用户点完成或下拉关闭（回调由 ChatView 注入）；本面
 /// 不读不写服务端默认、不发网络请求。分组为空（清
 /// 单未就绪）时呈安静空态，不拿假数据冒充。
 /// §158 增补：分组可折叠（段头可点、账与设置面同
@@ -27,12 +27,8 @@ struct ChatModelPickerView: View {
     var onHideGroup: ((ChatModelGroup) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
-    /// 分组折叠账（§158）：与设置面共账同键（键＝组
-    /// 标题），Core SectionCollapseState 唯一口径
-    @AppStorage(SectionCollapseStorageKeys.modelSections)
-    private var collapseData: Data = Data()
+    private var disclosure = ModelProviderDisclosure()
 
     private var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespaces).isEmpty
@@ -72,15 +68,14 @@ struct ChatModelPickerView: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(displayGroups) { display in
-                    Section {
-                        if !isGroupCollapsed(display) {
+                Section {
+                    ForEach(displayGroups) { display in
+                        groupHeader(display)
+                        if !disclosure.collapsed(display.id, searching: isSearching) {
                             ForEach(display.rows) { item in
                                 row(item.choice, origin: item.originTitle)
                             }
                         }
-                    } header: {
-                        groupHeader(display)
                     }
                 }
                 Section {
@@ -92,6 +87,7 @@ struct ChatModelPickerView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .onChange(of: query) { disclosure.resetSearch() }
             .searchable(
                 text: $query,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -100,8 +96,8 @@ struct ChatModelPickerView: View {
             .navigationTitle("模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
                 }
             }
             .overlay {
@@ -147,74 +143,9 @@ struct ChatModelPickerView: View {
         var id: String { choice.id }
     }
 
-    /// 折叠判定：搜索态恒展开；其余查账，缺键走 Core
-    /// 默认态（主列展开／内置收纳组收起）
-    /// §182.3：删除当前组强制展开逻辑——用户应能折叠
-    /// 任何组（含当前模型所在组），尊重 toggle 操作
-    private func isGroupCollapsed(_ display: DisplayGroup) -> Bool {
-        if isSearching { return false }
-        return SectionCollapseState.isCollapsed(
-            key: display.group.title,
-            in: SectionCollapseState.decode(collapseData),
-            defaultCollapsed: ProviderGroupVisibility.defaultCollapsed(
-                isBuiltinBucket: display.isBuiltinBucket
-            )
-        )
-    }
-
-    private func toggleGroup(_ display: DisplayGroup) {
-        withAnimation(
-            MotionTokens.resolved(
-                MotionTokens.sectionCollapse, reduceMotion: reduceMotion
-            )
-        ) {
-            collapseData = SectionCollapseState.encode(
-                SectionCollapseState.toggled(
-                    key: display.group.title,
-                    in: SectionCollapseState.decode(collapseData),
-                    defaultCollapsed:
-                        ProviderGroupVisibility.defaultCollapsed(
-                            isBuiltinBucket: display.isBuiltinBucket
-                        )
-                )
-            ) ?? collapseData
-        }
-    }
-
-    /// 段头：标题＋计数＋chevron，整行可点（命中高
-    /// ≥44）；长按隐藏分两形——普通可隐藏组（网关组，Core
-    /// 组键非 nil）整组一项；收纳组按原组逐家列（收
-    /// 纳组不是一家、没有自己的组键，藏的是行背后的
-    /// 原组）；具名组不给（删除走设置页既有删除服务商）
     @ViewBuilder
     private func groupHeader(_ display: DisplayGroup) -> some View {
-        let collapsed = isGroupCollapsed(display)
-        // §379：段头迁原生 Button＋.odPressable
-        // （原点按手势＋自研按压修饰退役）
-        let header = Button {
-            toggleGroup(display)
-        } label: {
-            HStack(spacing: 6) {
-                Text(display.group.title)
-                Text("\(display.rows.count)")
-                    .foregroundStyle(Palette.inkSecondary)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .rotationEffect(.degrees(collapsed ? -90 : 0))
-                    .animation(
-                        MotionTokens.resolved(
-                            MotionTokens.sectionCollapse, reduceMotion: reduceMotion
-                        ),
-                        value: collapsed
-                    )
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .accessibilityLabel(display.group.title)
-        .accessibilityValue(collapsed ? "已折叠" : "已展开")
+        let header = disclosure.row(display.id, count: display.group.choices.count, searching: isSearching)
         if let onHideGroup {
             if display.isBuiltinBucket {
                 header.contextMenu {
@@ -262,7 +193,8 @@ struct ChatModelPickerView: View {
         ModelListRow(
             title: choice.model,
             subline: subline(for: choice, origin: origin),
-            isCurrent: choice == current,
+            isCurrent: choice.providerField == current.providerField &&
+                ModelDisplayNames.canonicalID(for: choice.model) == ModelDisplayNames.canonicalID(for: current.model),
             titleLineLimit: 2,
             onSelect: { onSelect(choice) }
         )
@@ -284,5 +216,51 @@ struct ChatModelPickerView: View {
             parts.append(L10n.string("默认"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// 两个选择器共用一份服务商开合偏好。搜索结果的开合只在当前搜索中生效。
+struct ModelProviderDisclosure: DynamicProperty {
+    @AppStorage(SectionCollapseStorageKeys.modelSections) private var data = Data()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var searchCollapsed: Set<String> = []
+
+    func resetSearch() { searchCollapsed.removeAll() }
+
+    func collapsed(_ title: String, searching: Bool) -> Bool {
+        searching ? searchCollapsed.contains(title) : SectionCollapseState.decode(data)[title] ?? true
+    }
+
+    private func set(_ titles: [String], collapsed: Bool, searching: Bool) {
+        if searching {
+            if collapsed { searchCollapsed.formUnion(titles) }
+            else { searchCollapsed.subtract(titles) }
+        } else {
+            var saved = SectionCollapseState.decode(data)
+            for title in titles { saved[title] = collapsed }
+            data = SectionCollapseState.encode(saved) ?? data
+        }
+    }
+
+    func row(_ title: String, count: Int, searching: Bool) -> some View {
+        let closed = collapsed(title, searching: searching)
+        return Button {
+            withAnimation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion)) {
+                set([title], collapsed: !closed, searching: searching)
+            }
+        } label: {
+            HStack {
+                Text(title)
+                Text(count, format: .number).foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: closed ? "chevron.forward" : "chevron.down")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .accessibilityValue(closed ? "已折叠" : "已展开")
     }
 }

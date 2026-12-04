@@ -1015,9 +1015,13 @@ protocol HermesClientProtocol: Sendable {
         config: ServerConfig, board: String, title: String, body: String,
         idempotencyKey: String
     ) async throws -> KanbanTask
+    func kanbanCreatePersonalTask(config: ServerConfig, board: String, title: String, body: String,
+                                  idempotencyKey: String) async throws -> KanbanTask
     /// POST /api/plugins/kanban/dispatch?board=（催派）
     func kanbanDispatch(config: ServerConfig, board: String) async throws -> KanbanDispatchReceipt
     /// PATCH /api/plugins/kanban/tasks/{id}?board= {status}
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws
     func kanbanPatchTaskStatus(
         config: ServerConfig, board: String, id: String, status: String
     ) async throws
@@ -1050,6 +1054,16 @@ protocol HermesClientProtocol: Sendable {
 /// 后续 /api/* 自动带上；进程重启后 cookie 仍在（系统持久化），
 /// 过期则由 AppState 的自动重登兜底。
 extension HermesClientProtocol {
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("完成任务"), status: 501)
+    }
+
+    func kanbanCreatePersonalTask(config: ServerConfig, board: String, title: String, body: String,
+                                  idempotencyKey: String) async throws -> KanbanTask {
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("创建个人待办"), status: 501)
+    }
+
     func setMainModel(
         config: ServerConfig, provider: String, model: String,
         baseURL: String?, apiKey: String?

@@ -93,6 +93,7 @@ struct FileOpenContent: View {
 
     @State private var phase: Phase = .ready
     @State private var previewItem: ChatFilePreviewItem?
+    @State private var inlineImageGallery: ImageViewerSession?
     @State private var downloadedData: Data?
     @State private var shareItem: FileShareItem?
     @State private var notice: String?
@@ -181,6 +182,14 @@ struct FileOpenContent: View {
             }
         }
         .background(Palette.pageBG)
+        .fullScreenCover(item: $inlineImageGallery) { session in
+            ZoomTransitionCover(
+                sourceID: session.items.indices.contains(session.initialIndex)
+                    ? session.items[session.initialIndex].id : nil
+            ) {
+                ImageViewerView(items: session.items, initialIndex: session.initialIndex)
+            }
+        }
         .navigationTitle(target.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -323,7 +332,10 @@ struct FileOpenContent: View {
         switch preview {
         case .markdown(let text):
             ScrollView {
-                MarkdownText(text)
+                MarkdownText(
+                    text,
+                    onOpenImageGallery: { inlineImageGallery = $0 }
+                )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(OneDayMetrics.pageGutter)
             }
@@ -1229,7 +1241,8 @@ struct SandboxedWebArtifactPreview: View {
                 NativeCodePreviewView(text: rawSource, language: language)
             }
         }
-        .sensoryFeedback(.selection, trigger: tab)
+        .pageSelectionMotion(tab)
+        .odSensoryFeedback(.selection, trigger: tab)
     }
 }
 

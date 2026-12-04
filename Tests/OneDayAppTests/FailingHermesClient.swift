@@ -18,6 +18,10 @@ import UIKit
 /// （overcomplexity-audit-20261114 C-13）：协议增删时只
 /// 同步签名、桩体恒抛 unreachable，不许长出行为。
 struct FailingHermesClient: HermesClientProtocol {
+    func createGatewaySessionRow(config: ServerConfig, apiKey: String, id: String, title: String?, model: String?) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     func health(config: ServerConfig) async throws -> HealthResponse {
         throw HermesError.unreachable("离线桩")
     }
@@ -691,6 +695,11 @@ struct FailingHermesClient: HermesClientProtocol {
         config: ServerConfig, board: String
     ) async throws -> KanbanDispatchReceipt {
         throw HermesError.unreachable("离线桩")
+    }
+
+    func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
+                            result: String, summary: String) async throws {
+        throw HermesError.unreachable("offline stub")
     }
 
     func kanbanPatchTaskStatus(

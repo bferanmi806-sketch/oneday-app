@@ -117,8 +117,7 @@ final class AgentProfileTests: XCTestCase {
         XCTAssertEqual(Set(ids).count, ids.count, "预置 id 不许重复")
         XCTAssertTrue(ids.contains(AgentAvatarPreset.defaultID))
         let outfitIDs: Set<String> = [
-            "yiriban", "yiriban-work", "yiriban-focus",
-            "yiriban-travel", "yiriban-sleep",
+            "yiriban", "yiriban-sun", "yiriban-moon", "yiriban-star",
         ]
         XCTAssertEqual(
             Set(AgentAvatarPreset.all.filter(\.isYiribanOutfit).map(\.id)),
@@ -136,12 +135,7 @@ final class AgentProfileTests: XCTestCase {
             XCTAssertFalse(preset.wardrobeCategories.isEmpty)
             XCTAssertFalse(preset.displayName.isEmpty)
         }
-        XCTAssertFalse(
-            AgentAvatarPreset.presets(in: .headwear).isEmpty
-        )
-        XCTAssertFalse(
-            AgentAvatarPreset.presets(in: .clothes).isEmpty
-        )
+        XCTAssertEqual(Set(AgentAvatarPreset.presets(in: .outfits).map(\.id)), outfitIDs)
     }
 
     func testPresetResolveFallsBackToDefault() {
@@ -303,7 +297,7 @@ final class AgentProfileTests: XCTestCase {
             user: .preset(id: "yiriban-focus"), userSelectedAt: Self.migT1,
             userEverSelected: true
         )
-        XCTAssertEqual(outcome.selection, .preset(id: "yiriban-work"))
+        XCTAssertEqual(outcome.selection, .preset(id: "yiriban-moon"))
         XCTAssertFalse(outcome.userWon)
     }
 
@@ -326,7 +320,7 @@ final class AgentProfileTests: XCTestCase {
             user: .default, userSelectedAt: nil,
             userEverSelected: false
         )
-        XCTAssertEqual(outcome.selection, .preset(id: "yiriban-travel"))
+        XCTAssertEqual(outcome.selection, .preset(id: "yiriban-star"))
         XCTAssertFalse(outcome.userWon)
     }
 

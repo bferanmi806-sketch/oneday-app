@@ -1,3 +1,4 @@
+import OneDayDesign
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -11,10 +12,10 @@ import UIKit
 @MainActor
 enum Haptics {
     /// 触感总开关持久化键（默认开启，设置·偏好页单一总闸）
-    static let enabledStorageKey = "preferences.haptics.enabled"
+    static let enabledStorageKey = HapticPreference.storageKey
 
     static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledStorageKey) as? Bool ?? true
+        HapticPreference.isEnabled
     }
 
     #if canImport(UIKit)

@@ -56,23 +56,7 @@ struct MessagingChannelsSettingsView: View {
             )
 
             Section {
-                hermesBuiltInRow
-            } header: {
-                SettingsSectionHeader(L10n.string("内置通道"))
-            }
-            .listRowBackground(Palette.surface)
-            .listRowInsets(OneDayMetrics.settingsRowInsets)
-
-            Section {
-                if statusStore.isLoading && visibleOfficialPlatforms.isEmpty {
-                    HStack(spacing: OneDayMetrics.spacingS) {
-                        ProgressView()
-                        Text("正在同步服务器支持的渠道…")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
-                    }
-                    .padding(.vertical, 8)
-                } else if !visibleOfficialPlatforms.isEmpty {
+                if !visibleOfficialPlatforms.isEmpty {
                     ForEach(visibleOfficialPlatforms) { platform in
                         NavigationLink {
                             DynamicMessagingChannelConfigView(
@@ -113,13 +97,18 @@ struct MessagingChannelsSettingsView: View {
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
+            Section {
+                hermesBuiltInRow
+            } header: {
+                SettingsSectionHeader(L10n.string("内置通道"))
+            }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
+
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle(L10n.string("消息渠道"))
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task {
             await statusStore.load(appState: appState)
         }
@@ -485,10 +474,7 @@ struct DynamicMessagingChannelConfigView: View {
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
     }

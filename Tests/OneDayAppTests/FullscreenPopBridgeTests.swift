@@ -269,14 +269,13 @@ final class FullscreenPopBridgeTests: XCTestCase {
                 "\(file) 不许再 push 入中枢"
             )
             XCTAssertTrue(
-                code.contains(".hubCover(isPresented: $showHub)"),
-                "\(file) 须挂统一 cover 修饰位"
-            )
-            XCTAssertTrue(
-                code.contains("HubCoverPresenter.present"),
-                "\(file) 开中枢须走统一呈现点"
+                code.contains("ContentPageHeader(showHub: $showHub)"),
+                "\(file) 须通过共同页头打开中枢"
             )
         }
+        let header = try codeLines(source("Sources/OneDayApp/ContentPageHeader.swift"))
+        XCTAssertTrue(header.contains(".hubCover(isPresented: $showHub, namespace: hubZoomNamespace)"))
+        XCTAssertTrue(header.contains("hubZoomNamespace: hubZoomNamespace"))
     }
 
     /// H1：卡片宿主的关卡手势须过让行裁决（深度
@@ -302,6 +301,12 @@ final class FullscreenPopBridgeTests: XCTestCase {
         // 2026-11-30 清扫改钉：弹窗/工具面板类 sheet 栈不要求全屏右滑返回桥，
         // 仅把守核心页面栈（主 Tab/中枢/设置/连接）
         let modalSheetAllowlist: Set<String> = [
+            "InlineAgentCardsView.swift",
+            "SettingsSupportViews.swift",
+            "HermesNativeCapabilitiesViews.swift",
+            "FeedbackView.swift",
+            "QuickDeployView.swift",
+            "LocalModelsManagerView.swift",
             "ContextMeterSheet.swift",
             "InteractivePreviewAnnotationSheet.swift",
             "AgentPluginsView.swift",

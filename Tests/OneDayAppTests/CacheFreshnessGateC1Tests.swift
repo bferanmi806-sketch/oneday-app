@@ -8,6 +8,12 @@ import XCTest
 @MainActor
 final class CacheFreshnessGateC1Tests: XCTestCase {
 
+    private func isolatedSnapshot() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
     private func makeAppState() -> AppState {
         AppState(client: DemoHermesClient(), demoMode: .connected)
     }
@@ -50,7 +56,7 @@ final class CacheFreshnessGateC1Tests: XCTestCase {
     func testFeedGateCountsRequests() async {
         let script = BridgeScript()
         let store = FeedStore(
-            client: ScriptedBridgeClient(script: script)
+            client: ScriptedBridgeClient(script: script), snapshotFileURL: isolatedSnapshot()
         )
         let appState = makeAppState()
         let t0 = Date()
@@ -77,7 +83,7 @@ final class CacheFreshnessGateC1Tests: XCTestCase {
     func testIdeasGateCountsAndWriteRefetchBypassesGate() async {
         let script = BridgeScript()
         let store = IdeasStore(
-            client: ScriptedBridgeClient(script: script)
+            client: ScriptedBridgeClient(script: script), snapshotFileURL: isolatedSnapshot()
         )
         let appState = makeAppState()
         let t0 = Date()
@@ -114,7 +120,7 @@ final class CacheFreshnessGateC1Tests: XCTestCase {
     func testGoalsGateCountsAndWriteRefetchBypassesGate() async {
         let script = BridgeScript()
         let store = GoalsStore(
-            client: ScriptedBridgeClient(script: script)
+            client: ScriptedBridgeClient(script: script), snapshotFileURL: isolatedSnapshot()
         )
         let appState = makeAppState()
         let t0 = Date()

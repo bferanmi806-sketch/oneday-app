@@ -4,60 +4,8 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// 附件面板（§147 立、§152 修订二）：「+」点开自底部
-/// 升起的 sheet，照 Muse 形态——顶部「资源库」区
-/// （左标题、右「查看全部」蓝链）＋横滑缩略图条
-/// （首格相机、其后最近照片）；下半动作行「添加文
-/// 件／添加视频」。§152 修订（用户 19:47 对照截图点
-/// 名）：定高贴内容、照片格放大近方形、照片条改
-/// 多选——点照片切换选中态（右上角勾选标记），选
-/// 了至少一张时动作行上方出「添加 N 张」确认行，
-/// 点之批量入待发附件条；未选时无确认行（与 Core
-/// addSelectedTitle 的 nil 同源）。单张快选不回
-/// 退：选 1 张点添加即走，与旧直达同效。
-/// §303（A-08 定高收口）：定高机制自 §152/§154 的
-/// 自造量测回路（本视图经 PreferenceKey 回报内容
-/// 高→宿主状态→Core 决策→.height detent）改走
-/// UIKit custom detent resolver 在呈现控制器内定
-/// 高（本文件 AttachmentSheetDetentBridge）——高
-/// 度由系统布局按内容理想尺寸单源求解，量测回
-/// 路整套退役。SwiftUI .presentationSizing
-/// (.fitted) 先行试过、经装配实测在 iPhone 底部
-/// sheet 上不改变高度（§303.1），不取。
-/// §327（小修批①，用户 2026-11-17 拍板）：精确贴
-/// 合整套退役——custom detent resolver＋安全区反
-/// 向补偿＋指纹 invalidate＋§317 过渡守卫（桥本
-/// 体）全删，定高改系统 detent 档位 [.medium,
-/// .large]（呈现口径见 attachmentPanelPresentat-
-/// ion）；面板内容不再决定 sheet 高，确认行增减
-/// 只改内容不改高。代价如实记：无库态内容约
-/// 137pt、sheet 恒半高，内容顶锚、下方留白——
-/// 换来的是定高零自造、与系统 sheet 行为全同构。
-/// D5（台账 11）修订：定高条改系统 .height() 档
-/// 位＋Core 常量纯算贴合高（三态 137/305/373＋
-/// safeArea）——确认行增减时仅当用户停在贴合档
-/// 才跟随 ±68pt，手动拉到 .large 后保持不拽回；
-/// AX 大字体回落 [.medium, .large]。代价条（下方
-/// 留白）就此注销。§327 退役四件（custom detent
-/// resolver 桥、安全区反向补偿、指纹、§317 过渡
-/// 守卫）仍不得复活。
-/// §461（2026-11-24 用户对照 Muse 形态点定）：
-/// 确认动作换位——§152 的「添加 N 张」确认行退
-/// 役，同一动作（orderedSelection 批量入条）挪到
-/// 面板底部、改整宽大按钮「添加 N 个附件」，饱和
-/// 蓝底（Palette.primarySaturated）＋白字；呈现条
-/// 件与旧行同源（未选不呈现），高度跟随差由行高
-/// 52 改按钮高 56（D5 贴合档有库已选态 373→377）。
-/// 照片条、勾选标记、文件/视频动作行、标题行一
-/// 律不动。
-///
-/// 授权纪律：照片条只同步读 PHPhotoLibrary 现态
-/// （系统授权铁律：已决定绝不重走请求、未决定也不
-/// 在此发请求——本面板不是授权流）；未授权时资源
-/// 库区整段不显，动作行照常（选图器由系统代管、
-/// 不需本 App 相册授权）。有限授权下 PHAsset 取数
-/// 天然只回已授权子集，不另过滤。缩略图与原图数
-/// 据都走 PHImageManager 既有系统通道。
+/// 附件面板始终提供相机、照片选择器、文件和视频入口。
+/// 最近照片的缩略图遵循系统完整或有限照片授权。
 struct AttachmentPanelView: View {
     /// 相机格点选（宿主收面板后开相机）
     let onCamera: () -> Void
@@ -91,6 +39,7 @@ struct AttachmentPanelView: View {
     /// 手动拉大后置真，用于判断内容变化时是否跟随）
     @State private var userSelectedLarge = false
     
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// 同步读现态（不在此发任何授权请求）
@@ -112,7 +61,7 @@ struct AttachmentPanelView: View {
     /// D5：贴合档位（按当前内容态算高）
     private var fittedDetent: PresentationDetent {
         let height = AttachmentPanel.fittedSheetHeight(
-            showsLibrary: showsLibrary,
+            showsLibrary: true,
             hasSelection: !selectedIDs.isEmpty
         )
         return .height(height)
@@ -130,10 +79,10 @@ struct AttachmentPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
-            if showsLibrary {
-                librarySection
-            }
+            librarySection
             actionRows
+                .padding(.horizontal, OneDayMetrics.spacingM)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
             if let confirmTitle = AttachmentPanel.addSelectedTitle(
                 count: selectedIDs.count
             ) {
@@ -159,12 +108,16 @@ struct AttachmentPanelView: View {
                 }
             )
         )
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
+        .presentationBackground(Color(uiColor: .secondarySystemBackground))
         .task {
             loadStrip()
             // D5：开局回贴合档
             userSelectedLarge = false
-            selectedDetent = fittedDetent
+            selectedDetent = dynamicTypeSize.isAccessibilitySize ? .medium : fittedDetent
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { loadStrip() }
         }
         .onChange(of: selectedIDs.isEmpty) { _, _ in
             // D5：确认按钮增减时，仅当用户停在贴合档才
@@ -191,6 +144,18 @@ struct AttachmentPanelView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: OneDayMetrics.spacingS) {
+                    if photoAccess == .notDetermined {
+                        Button {
+                            Task {
+                                _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+                                if !Task.isCancelled { loadStrip() }
+                            }
+                        } label: {
+                            Label("显示最近照片", systemImage: "photo.on.rectangle")
+                                .font(.subheadline)
+                                .frame(minHeight: 44)
+                        }
+                    }
                     ForEach(
                         AttachmentPanel.stripCells(photoIDs: photoIDs),
                         id: \.self
@@ -361,8 +326,11 @@ struct AttachmentPanelView: View {
     /// 集（系统收敛）；缩略图走 PHImageManager 机
     /// 会式交付、先低清后高清同格替换
     private func loadStrip() {
-        guard showsLibrary else { return }
         stripLoadGeneration += 1
+        guard showsLibrary else {
+            photoIDs = []; selectedIDs = []; thumbnails = [:]
+            return
+        }
         let generation = stripLoadGeneration
         let options = PHFetchOptions()
         options.sortDescriptors = [
@@ -377,6 +345,7 @@ struct AttachmentPanelView: View {
             assets[asset.localIdentifier] = asset
         }
         photoIDs = ids
+        selectedIDs.formIntersection(ids)
         let manager = PHImageManager.default()
         let thumbOptions = PHImageRequestOptions()
         thumbOptions.deliveryMode = .opportunistic

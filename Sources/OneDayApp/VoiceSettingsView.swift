@@ -5,7 +5,6 @@ import SwiftUI
 /// 语音与 TTS 引擎设置（大厂级 iOS 26 标准：顶部 Hero 状态卡 + 渐变徽标行 + 语速滑块 + 蓝渐变保存主按钮）
 struct VoiceSettingsView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var speechPlayer: SpeechPlayer { .shared }
     @AppStorage(VoiceSpeechPreferences.autoReadKey)
     private var autoRead = false
@@ -32,9 +31,6 @@ struct VoiceSettingsView: View {
     @State private var selectedEngine = "edge"
     @State private var voiceName = "zh-CN-XiaoxiaoNeural"
     @State private var speechRate: Double = 1.0
-    @State private var fullDuplexEnabled = false
-    @State private var vadEnabled = true
-    @State private var sttEngine = "whisper"
     @State private var isSaving = false
     @State private var saveNotice: String?
     @State private var isError = false
@@ -48,8 +44,8 @@ struct VoiceSettingsView: View {
             SettingsHeroCard(
                 symbol: "speaker.wave.2.fill",
                 tint: Color(hex: 0x5856D6),
-                title: "语音播报与通话",
-                subtitle: "音色、语速和通话。",
+                title: "语音播报",
+                subtitle: "选择朗读音色与语速。",
                 statusText: speechPlayer.availability == .unknown ? "待检测" : speechPlayer.availability.word,
                 statusTone: availabilityTone
             )
@@ -71,49 +67,8 @@ struct VoiceSettingsView: View {
                 .padding(.vertical, 3)
                 .frame(minHeight: 54)
 
-                Toggle(isOn: $fullDuplexEnabled) {
-                    HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "phone.wave.2")
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("全双工语音通话")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                            Text("支持边听边说与实时打断")
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                    }
-                }
-                .padding(.vertical, 3)
-                .frame(minHeight: 54)
-
-                if fullDuplexEnabled {
-                    Toggle(isOn: $vadEnabled) {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "ear.badge.waveform")
-                            Text("语音活动检测（VAD）")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                        }
-                    }
-                    .frame(minHeight: 52)
-
-                    Picker(selection: $sttEngine) {
-                        Text("Whisper（服务端）").tag("whisper")
-                        Text("Apple 端侧识别").tag("apple_speech")
-                        Text("Deepgram 实时流").tag("deepgram")
-                    } label: {
-                        HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "mic")
-                            Text("语音识别")
-                                .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
-                        }
-                    }
-                    .frame(minHeight: 52)
-                }
             } header: {
-                SettingsSectionHeader("播报与通话")
+                SettingsSectionHeader("自动朗读")
             } footer: {
                 Text(availabilityFooter)
                     .font(.footnote)
@@ -200,7 +155,7 @@ struct VoiceSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(isError ? Palette.danger : Palette.successText)
                 } else {
-                    Text("当前已探测服务商：\(providerText)。保存后将写入 Hermes config.yaml 的 tts / voice 配置段。")
+                    Text("当前服务商：\(providerText)。保存后更新 Hermes 的朗读设置。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
@@ -208,30 +163,18 @@ struct VoiceSettingsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
-            Section {
-                SettingsPrimaryCapsuleButton(
-                    title: isSaving ? "正在保存…" : "保存语音配置",
-                    symbol: "checkmark.circle.fill",
-                    isLoading: isSaving,
-                    isDisabled: appState.config == nil
-                ) {
-                    Task { await saveVoiceConfig() }
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        }
+        .settingsListLayout()
+        .navigationTitle("语音")
+        .modifier(SettingsDetailTitle())
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isSaving ? "正在保存…" : "保存") { Task { await saveVoiceConfig() } }
+                    .disabled(isSaving || appState.config == nil)
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
-        .animation(MotionTokens.resolved(MotionTokens.swap, reduceMotion: reduceMotion), value: fullDuplexEnabled)
-        .navigationTitle("语音")
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: autoRead)
-        .sensoryFeedback(.selection, trigger: fullDuplexEnabled)
-        .sensoryFeedback(.selection, trigger: vadEnabled)
-        .sensoryFeedback(.selection, trigger: selectedEngine)
+        .odSensoryFeedback(.selection, trigger: autoRead)
+        .odSensoryFeedback(.selection, trigger: selectedEngine)
         .task {
             await speechPlayer.refreshAvailability(appState: appState, force: true)
             await loadVoiceConfig()
@@ -275,17 +218,6 @@ struct VoiceSettingsView: View {
                 speechRate = speed
             }
         }
-        if let voice = raw["voice"]?.objectValue {
-            if let duplex = voice["full_duplex"]?.boolValue {
-                fullDuplexEnabled = duplex
-            }
-            if let vad = voice["vad_enabled"]?.boolValue {
-                vadEnabled = vad
-            }
-            if let stt = voice["stt_engine"]?.stringValue, !stt.isEmpty {
-                sttEngine = stt
-            }
-        }
         persistLocalVoicePrefs()
     }
 
@@ -294,7 +226,6 @@ struct VoiceSettingsView: View {
         prefs.set(selectedEngine, forKey: "voice.selectedProvider.v1")
         prefs.set(voiceName.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "voice.selectedVoice.v1")
         prefs.set((speechRate * 100).rounded() / 100, forKey: "voice.selectedSpeed.v1")
-        prefs.set(fullDuplexEnabled, forKey: "voice.fullDuplexEnabled.v1")
     }
 
     private func saveVoiceConfig() async {
@@ -310,19 +241,14 @@ struct VoiceSettingsView: View {
             "voice": .string(voiceName.trimmingCharacters(in: .whitespacesAndNewlines)),
             "speed": .number((speechRate * 100).rounded() / 100),
         ]
-        let voicePatch: [String: JSONValue] = [
-            "full_duplex": .bool(fullDuplexEnabled),
-            "vad_enabled": .bool(vadEnabled),
-            "stt_engine": .string(sttEngine),
-        ]
         do {
-            try await appState.applyDashboardConfig(["tts": .object(ttsPatch), "voice": .object(voicePatch)])
+            try await appState.applyDashboardConfig(["tts": .object(ttsPatch)])
             await speechPlayer.refreshAvailability(appState: appState, force: true)
             let actual = speechPlayer.lastProvider ?? ""
             if !actual.isEmpty && actual.lowercased() != selectedEngine.lowercased() {
                 saveNotice = "配置已保存，但服务端当前实际生效引擎为 \(providerText)（如未生效，请检查环境变量中是否已配置 \(selectedEngine) 的 API Key）。"
             } else {
-                saveNotice = "语音与全双工配置已同步，点上方「试听当前音色」即可验证效果。"
+                saveNotice = "朗读配置已同步，点上方「试听当前音色」即可验证效果。"
             }
             isError = false
             Haptics.success()

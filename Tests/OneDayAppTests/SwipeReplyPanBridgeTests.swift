@@ -220,16 +220,16 @@ final class SwipeReplyPanBridgeTests: XCTestCase {
         assemble(control: Control(), log: log, rowCount: 1)
         let installer = try XCTUnwrap(installerViews().first)
 
-        installer.processPanTranslation(40)
-        XCTAssertEqual(log.count, 0, "未过触发线不许触发")
         installer.processPanTranslation(70)
-        XCTAssertEqual(log.count, 1, "过线当刻触发一次")
-        installer.processPanTranslation(90)
-        XCTAssertEqual(log.count, 1, "整段拖动只触发一次")
+        XCTAssertEqual(log.count, 0)
+        installer.processPanEnd(distance: 63)
+        XCTAssertEqual(log.count, 0)
+        installer.processPanEnd(distance: 64)
+        XCTAssertEqual(log.count, 1)
+        installer.processPanEnd(distance: 24, velocity: 650)
+        XCTAssertEqual(log.count, 2)
         installer.processPanEnd()
-        installer.processPanTranslation(70)
-        XCTAssertEqual(log.count, 2, "收尾复位后可再触发")
-        installer.processPanEnd()
+        XCTAssertEqual(log.count, 2)
     }
 
     /// began 前裁决决策表（换代包 8）：0.50.79 的
@@ -259,7 +259,7 @@ final class SwipeReplyPanBridgeTests: XCTestCase {
         XCTAssertEqual(
             DirectionLockPanGestureRecognizer
                 .preBeginVerdict(
-                    translationX: 12, translationY: 3
+                    translationX: 16, translationY: 3
                 ),
             Verdict.begin
         )
@@ -267,7 +267,7 @@ final class SwipeReplyPanBridgeTests: XCTestCase {
         XCTAssertEqual(
             DirectionLockPanGestureRecognizer
                 .preBeginVerdict(
-                    translationX: 3, translationY: 12
+                    translationX: 3, translationY: 13
                 ),
             Verdict.fail
         )

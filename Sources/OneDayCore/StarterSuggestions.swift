@@ -34,6 +34,10 @@ public struct StarterSuggestion: Equatable, Sendable, Identifiable {
     public let tier: StarterSuggestionTier
     public let category: StarterSuggestionCategory
     public let reasonTag: String?
+    public enum Destination: Equatable, Sendable {
+        case chat, approvals, goal(String), session(String), idea(String)
+    }
+    public let destination: Destination
     public let score: Double
 
     public var id: String { key }
@@ -47,7 +51,7 @@ public struct StarterSuggestion: Equatable, Sendable, Identifiable {
         subtitle: String? = nil,
         category: StarterSuggestionCategory = .general,
         reasonTag: String? = nil,
-        score: Double = 0
+        destination: Destination = .chat, score: Double = 0
     ) {
         self.key = key
         self.text = text
@@ -57,6 +61,7 @@ public struct StarterSuggestion: Equatable, Sendable, Identifiable {
         self.subtitle = subtitle ?? text
         self.category = category
         self.reasonTag = reasonTag
+        self.destination = destination
         self.score = score
     }
 
@@ -150,6 +155,18 @@ public struct StarterContext: Equatable, Sendable {
     public var pendingApprovals: PendingApprovals?
     public var failedCronJob: FailedCronJob?
     public var blockedGoal: BlockedGoal?
+    public struct LinkedIdea: Equatable, Sendable {
+        public let id: String
+        public let title: String
+        public let goalTitle: String
+        public init(id: String, title: String, goalTitle: String) {
+            self.id = id
+            self.title = title
+            self.goalTitle = goalTitle
+        }
+    }
+    public var linkedIdea: LinkedIdea?
+    public var reviewGoal: ActiveGoal?
     public var activeGoal: ActiveGoal?
     /// 未来 24 小时内有定时任务要跑的个数，0＝无
     public var upcomingCronCount: Int
@@ -218,7 +235,7 @@ public enum StarterSuggestionsEngine {
         let hasLiveSignal = context.pendingApprovals != nil
             || context.failedCronJob != nil
             || context.blockedGoal != nil
-            || context.activeGoal != nil
+            || context.activeGoal != nil || context.reviewGoal != nil || context.linkedIdea != nil
             || context.upcomingCronCount > 0
             || !context.recentSessions.isEmpty
             || context.hour != nil
@@ -238,7 +255,7 @@ public enum StarterSuggestionsEngine {
                     title: "处理 \(pending.count) 条待审批",
                     subtitle: "逐条查看内容与风险，快速决定放行或驳回",
                     category: .urgent,
-                    reasonTag: "待处理"
+                    reasonTag: "待处理", destination: .approvals
                 ),
                 100.0
             ))
@@ -268,14 +285,32 @@ public enum StarterSuggestionsEngine {
                     title: "疏通卡住的目标",
                     subtitle: "诊断「\(goal.title)」当前阻塞点与下一步动作",
                     category: .urgent,
-                    reasonTag: "受阻"
+                    reasonTag: "受阻", destination: .goal(goal.id)
                 ),
                 92.0
             ))
         }
 
         // 2) 未完事项（在办目标 / 近期上下文延续 / 即将运行的定时，基分 66–78）
-        if let goal = context.activeGoal {
+        if let idea = context.linkedIdea {
+            rawCandidates.append((StarterSuggestion(
+                key: "goalIdea/\(idea.id)", text: "看看「\(idea.title)」怎样推动「\(idea.goalTitle)」。",
+                symbol: "lightbulb", tier: .unfinished, title: idea.title,
+                subtitle: "为「\(idea.goalTitle)」准备的下一步", category: .planning,
+                reasonTag: "相关点子", destination: .idea(idea.id)
+            ), 82))
+        }
+
+        if let goal = context.reviewGoal {
+            rawCandidates.append((StarterSuggestion(
+                key: "goalReview/\(goal.id)", text: "看看「\(goal.title)」的交付结果。",
+                symbol: "checklist", tier: .actionNeeded, title: "验收「\(goal.title)」",
+                subtitle: "看板已进入待验收，打开查看结果", category: .urgent,
+                reasonTag: "待验收", destination: .goal(goal.id)
+            ), 98))
+        }
+
+        if let goal = context.activeGoal, goal.id != context.reviewGoal?.id, goal.id != context.blockedGoal?.id {
             rawCandidates.append((
                 StarterSuggestion(
                     key: "goalActive/\(goal.id)",
@@ -285,7 +320,7 @@ public enum StarterSuggestionsEngine {
                     title: "跟进「\(goal.title)」",
                     subtitle: "汇总当前最新进展与下一步待办",
                     category: .planning,
-                    reasonTag: "进行中"
+                    reasonTag: "进行中", destination: .goal(goal.id)
                 ),
                 78.0
             ))
@@ -325,7 +360,7 @@ public enum StarterSuggestionsEngine {
                     title: "继续「\(shortTitle)」",
                     subtitle: "承接上次上下文，梳理结论与下一步行动",
                     category: .continuity,
-                    reasonTag: timeLabel
+                    reasonTag: timeLabel, destination: .session(session.id)
                 ),
                 max(42.0, base)
             ))
@@ -422,7 +457,7 @@ public enum StarterSuggestionsEngine {
                 subtitle: item.subtitle,
                 category: item.category,
                 reasonTag: item.reasonTag,
-                score: finalScore
+                destination: item.destination, score: finalScore
             )
             scored.append(Candidate(
                 suggestion: enriched,
@@ -450,10 +485,10 @@ public enum StarterSuggestionsEngine {
         // 第一轮：非紧急类目同类至多 1 席，保证 3 张卡视角丰富不重复
         for candidate in scored where picked.count < maxCount {
             let item = candidate.suggestion
-            guard seenTexts.insert(item.text).inserted else { continue }
             if item.tier != .actionNeeded, (categoryCounts[item.category] ?? 0) >= 1 {
                 continue
             }
+            guard seenTexts.insert(item.text).inserted else { continue }
             picked.append(item)
             categoryCounts[item.category, default: 0] += 1
         }
@@ -469,20 +504,6 @@ public enum StarterSuggestionsEngine {
         }
 
         // MARK: - Stage 4: 极端保底（连回落全被抑制时整池原样出，空态永不空白）
-        if picked.isEmpty {
-            return EmptyChatSuggestions.texts.enumerated().map { index, text in
-                let meta = fallbackMetadata(at: index, text: text)
-                return StarterSuggestion(
-                    key: "fallback/\(index)",
-                    text: text,
-                    symbol: EmptyChatSuggestions.symbols[index],
-                    tier: .fallback,
-                    title: meta.title,
-                    subtitle: meta.subtitle,
-                    category: meta.category
-                )
-            }
-        }
         return picked
     }
 

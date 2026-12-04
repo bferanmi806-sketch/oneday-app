@@ -55,6 +55,21 @@ extension ChatView {
         }
     }
 
+    /// 结果可能已被服务端接受的 sending/accepted 条目
+    /// 归 run ledger 对账。重发前先挡住可能造成重复执行
+    /// 的入口，编辑和撤回仍可由上下文菜单处理。
+    func canManuallyRetryOutboxEntry(_ entry: ChatEntry) -> Bool {
+        guard isOutboxEntry(entry) else { return false }
+        let record = appState.outboxRetry.record(for: entry.id)
+        guard record?.manualOnly != true else { return false }
+        switch entry.sendState {
+        case .queued, .uploading, .linking, .failed:
+            return true
+        case .sending, .accepted, .delivered, .none:
+            return false
+        }
+    }
+
     /// 发件箱条目的统一重发口（动作面与提交泵共
     /// 用）：失败条目走既有 resendFailedEntry；待
     /// 发与准备段中断条目先折回待发巷（markPend-
@@ -266,6 +281,17 @@ extension ChatView {
     // MARK: - §451 发送机制换代（提交泵＋消费环）
 
     /// 重发口组装（resendFailedEntry/resendPending/
+    /// 只传值类型到后台；大图编码不占发送、键盘和滚动共用的主线程。
+    @concurrent
+    static func attachOutgoingImages(_ images: [Data], to tail: ChatMessage) async throws -> ChatMessage {
+        var urls: [String] = []
+        for image in images {
+            try Task.checkCancellation()
+            urls.append("data:image/jpeg;base64,\(image.base64EncodedString())")
+        }
+        return ChatMessage(role: tail.role, text: tail.content, imageDataURLs: urls)
+    }
+
     /// 泵的无工单重组共用）：种子按非待发序位摘除
     /// 本条自身（本条只以尾条身份经 run 投递、不许
     /// 在种子里先落一份）、出站只喂本条（引用拼装
@@ -273,35 +299,10 @@ extension ChatView {
     func resendJobParts(
         thread: ChatThread, entry: ChatEntry
     ) -> (seedSnapshot: [SeedEntry], outgoing: ChatMessage) {
-        let nonPendingIDs = thread.sortedEntries
-            .filter { !$0.isPendingSend }
-            .map(\.id)
-        var seedSnapshot = Self.seedEntries(of: thread)
-        if let seedIndex = nonPendingIDs.firstIndex(
-            of: entry.id
-        ), seedIndex < seedSnapshot.count {
-            seedSnapshot.remove(at: seedIndex)
-        }
-        var outgoing = ChatMessage(
-            role: "user",
-            content: MessageQuote.outgoingContent(
-                userText: entry.content, quote: entry.quote,
-                sourceQuote: entry.sourceQuote
-            )
-        )
-        let entryImageDatas = entry.allImageDatas
-        if !entryImageDatas.isEmpty {
-            outgoing = ChatMessage(
-                role: "user",
-                text: MessageQuote.outgoingContent(
-                    userText: entry.content, quote: entry.quote,
-                    sourceQuote: entry.sourceQuote
-                ),
-                imageDataURLs: entryImageDatas.map {
-                    "data:image/jpeg;base64,\($0.base64EncodedString())"
-                }
-            )
-        }
+        let seedSnapshot = Self.seedEntries(of: thread, excluding: entry.id)
+        let outgoing = ChatMessage(role: "user", content: MessageQuote.outgoingContent(
+            userText: entry.content, quote: entry.quote, sourceQuote: entry.sourceQuote
+        ))
         return (seedSnapshot, outgoing)
     }
 
@@ -652,8 +653,14 @@ extension ChatView {
         }
         let shape: (messages: [ChatMessage], sessionID: String?)
         do {
+            var context = job.context
+            let images = userEntry.allImageDatas
+            if !images.isEmpty, let tail = context.last, tail.role == "user" {
+                context[context.count - 1] = try await Self.attachOutgoingImages(images, to: tail)
+            }
+            try Task.checkCancellation()
             shape = try await prepareSendShapeWithRetry(
-                thread: thread, fullContext: job.context,
+                thread: thread, fullContext: context,
                 seedEntries: job.seedSnapshot
             )
         } catch is CancellationError {
@@ -702,7 +709,6 @@ extension ChatView {
                     + "\(Int(Date().timeIntervalSince(started) * 1000))ms"
             )
         }
-        sendPinToken += 1
         let tail = FileSendAssembly.appendingFileRefs(
             to: shape.messages.last
                 ?? ChatMessage(role: "user", content: job.text),
@@ -734,6 +740,14 @@ extension ChatView {
             )
             presentSendFailure(kind: .authRejected)
             return .rejected
+        }
+        let owner = appState.accountGeneration
+        let protection = await TokenBudgetPolicy.check(appState)
+        guard !Task.isCancelled, owner == appState.accountGeneration else { return .stopped }
+        if let protection {
+            markTurnFailed(entry: userEntry, failureKind: .prepareFailed)
+            if currentThreadID == thread.id { budgetNotice = protection }
+            return .prepareFailed
         }
         // 发送前再确认对话钥（与服务器页同一把）；失败立刻明示，不装成「登录失效」
         guard await appState.ensureGatewayKeyReadyForSend() != nil else {
@@ -989,6 +1003,7 @@ extension ChatView {
     /// 消费环踢动口：单例防重入
     func kickConsumer() {
         guard !appState.isDemo else { return }
+        if isDrivingRun, activeRunThreadID == currentThreadID { return }
         // 若上一条被卡住的消费任务属于「其他会话」，立即让出前台消费槽位给当前会话/旁聊
         // （旧会话的 run 仍安全保存在服务端与 runLedger，切回时自动续接对账，绝不互相卡死）
         if consumeTask != nil {
@@ -996,14 +1011,11 @@ extension ChatView {
                 consumeTask?.cancel()
                 consumeTask = nil
                 isDrivingRun = false
+                activeRunUserEntryID = nil
                 activeRunThreadID = nil
                 streamingText = nil
                 handoffActiveRunToBackground(previousThreadID: activeID)
                 // 切走时清掉旧会话审批/澄清，避免挡住新会话发送
-                if let id = activeRunApproval?.requestID {
-                    appState.clearHubLiveToolApproval(requestID: id)
-                }
-                activeRunApproval = nil
                 activeRunClarify = nil
                 appState.liveActivityPhrase = nil
             } else {
@@ -1012,7 +1024,7 @@ extension ChatView {
         }
         consumeTask = Task {
             await runConsumerLoop()
-            consumeTask = nil
+            if !Task.isCancelled { consumeTask = nil }
         }
     }
 
@@ -1074,6 +1086,8 @@ extension ChatView {
         if entry.stopRequested {
             runMachine.apply(.stopRequested)
         }
+        if preparingSend?.id.uuidString == entry.userEntryID { preparingSend = nil }
+        activeRunUserEntryID = entry.userEntryID
         activeRunThreadID = thread.id
         appState.markThreadRunning(thread.id)
         lastEventSeq = -1
@@ -1155,16 +1169,22 @@ extension ChatView {
         }
         // §385（总表 163）：续接在跑的一轮同起实时
         // 活动，落定即收（与 driveRun 同口径）
-        await RunLiveActivityCenter.shared.begin(
-            taskName: thread.title
-        )
         isDrivingRun = true
+        await RunLiveActivityCenter.shared.begin(taskName: thread.title)
+        guard !Task.isCancelled, activeRunThreadID == thread.id else { return }
         appState.liveActivityPhrase = "处理中"
+        // 提交泵和冷启动恢复共用此入口。无半截的已受理轮直接接收 SSE，
+        // 已有半截时沿用恢复逻辑，避免把重放的前缀再写入已保存正文。
+        let showLive = livePartialEntryIDs.isEmpty && entry.runID != nil && !entry.stopRequested
+        streamPresentationArmed = showLive
+        let ticker = showLive ? startPublishTicker() : nil
+        defer { ticker?.cancel() }
         var mutableEntry = entry
         await reconcileRun(
             thread: thread, entry: &mutableEntry,
-            demoMode: false
+            demoMode: false, subscribeFirst: showLive
         )
+        guard !Task.isCancelled else { return }
         isDrivingRun = false
         appState.liveActivityPhrase = nil
         await RunLiveActivityCenter.shared.end()
@@ -1294,33 +1314,10 @@ extension ChatView {
             let ready = !((appState.apiKey ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             guard ready else { return }
-            // 鉴权钉死的失败条：清账并折回待发，允许立即再投
-            reviveAuthBlockedOutboxEntries(in: thread)
             outboxHousekeeping(in: thread)
             kickSubmitPump(thread: thread)
             kickConsumer()
         }
-    }
-
-    /// 凭据恢复后：把因鉴权失败钉死/卡在待发的条目折回可投递态。
-    func reviveAuthBlockedOutboxEntries(in thread: ChatThread) {
-        appState.outboxRetry.clearAuthRejectedRecords()
-        for entry in thread.sortedEntries where isOutboxEntry(entry) {
-            let kind = appState.outboxRetry.record(for: entry.id)?.lastFailureKind
-            if entry.sendFailed, kind == nil || kind == .authRejected {
-                entry.markPendingSend(in: modelContext)
-                appState.outboxRetry.clear(entryID: entry.id)
-            } else if entry.sendState == .queued
-                        || entry.sendState == .uploading
-                        || entry.sendState == .linking {
-                // 准备段卡住的条目：清退避账，允许 autoNow
-                if let record = appState.outboxRetry.record(for: entry.id),
-                   record.lastFailureKind == .authRejected || record.attempts > 0 {
-                    appState.outboxRetry.clear(entryID: entry.id)
-                }
-            }
-        }
-        try? modelContext.save()
     }
 
     /// 记账卫生（原 drain 趟首两件）：只清条目已不
@@ -1750,6 +1747,8 @@ extension ChatView {
             Task { await RunLiveActivityCenter.shared.end() }
         }
         runMachine = RunTurnStateMachine()
+        if preparingSend?.id == userEntry.id { preparingSend = nil }
+        activeRunUserEntryID = userEntry.id.uuidString
         activeRunThreadID = thread.id
         appState.markThreadRunning(thread.id)
         lastEventSeq = -1
@@ -1957,15 +1956,7 @@ extension ChatView {
         // §494：发布心跳——与发布门 32ms 节拍对齐
         // （OpenBot STREAM_WORD_INTERVAL），排空积压；
         // 与本轮同生共死（defer 取消）
-        let publishTicker = Task { @MainActor in
-            while !Task.isCancelled {
-                try? await Task.sleep(
-                    for: .milliseconds(32)
-                )
-                if Task.isCancelled { break }
-                tickStreamPublish()
-            }
-        }
+        let publishTicker = startPublishTicker()
         defer { publishTicker.cancel() }
         if case .generating(_) = runMachine.phase {
             await followRunEvents(
@@ -1978,6 +1969,18 @@ extension ChatView {
                 thread: thread, entry: &ledgerEntry,
                 demoMode: demoMode
             )
+        }
+    }
+
+    func startPublishTicker() -> Task<Void, Never> {
+        Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(
+                    for: .milliseconds(32)
+                )
+                if Task.isCancelled { break }
+                tickStreamPublish()
+            }
         }
     }
 
@@ -2017,7 +2020,7 @@ extension ChatView {
             try? await Task.sleep(for: .seconds(hangBudgetSeconds))
             worker.cancel()
         }
-        let result = await worker.value
+        let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
         watchdog.cancel()
         return result
     }
@@ -2033,7 +2036,7 @@ extension ChatView {
             || appState.liveActivityPhrase?.isEmpty == true {
             appState.liveActivityPhrase = "处理中"
         }
-        var liveToolStack: [(id: String, phrase: String)] = []
+        var liveToolStack: [(id: String, phrase: String, category: ToolCardCategory)] = []
         guard let runID = entry.runID,
               let config = appState.config,
               let apiKey = appState.apiKey else {
@@ -2044,28 +2047,32 @@ extension ChatView {
         }
         let endBox = EndBox()
         var received = false
+        let owner = appState.accountGeneration
         let stream = appState.client.runEvents(
             config: config, apiKey: apiKey,
             runID: runID, lastSeq: lastEventSeq,
             onEnd: { endBox.reason = $0 }
         )
         for await envelope in stream {
-            if Task.isCancelled { break }
+            if Task.isCancelled || owner != appState.accountGeneration || currentThreadID != thread.id { break }
             received = true
-            if let seq = envelope.seq { lastEventSeq = seq }
+            if let seq = envelope.seq {
+                if seq <= lastEventSeq { continue }
+                lastEventSeq = seq
+            }
+            appState.sharedLedgerStore().recordProgress(envelope, entry: entry, config: config)
             switch envelope.event {
             case .contentDelta(let delta),
                  .interim(let delta):
                 if !delta.isEmpty {
-                    // 0.36.10：正文首达记位（事件序编排）
-                    // 第 93 条：封段后 .text 标记已被换成
-                    // .sealedText，新段首增量在此重新记位
-                    // ——位置即新段的事件位（工具卡之后）
+                    if streamAssembler.startsNewMessage(id: envelope.visibleMessageID) {
+                        sealStreamSegment()
+                    }
                     noteLiveOrder(.text)
                     // §409 步 A/E：增量只入装配器累
                     // 积（纯累积器）；§494：同点把装
                     // 配器全文喂发布门、到拍出快照
-                    streamAssembler.offer(delta)
+                    streamAssembler.offer(delta, messageID: envelope.visibleMessageID)
                     offerStreamPublish()
                     // 机制还原（2.22.1/268）：短语是
                     // run 级的、不是工具瞬时的——正文
@@ -2093,10 +2100,6 @@ extension ChatView {
                     appState.liveActivityPhrase = "思考中"
                 }
             case .toolStarted(let id, let name, let preview):
-                // 第 93 条：工具开始＝服务端段边界——
-                // 先封当前正文段再落卡，卡后的新段增量
-                // 进新缓冲，不许再拼回本段
-                sealStreamSegment()
                 appendLiveToolCard(
                     id: id, name: name, preview: preview
                 )
@@ -2106,10 +2109,10 @@ extension ChatView {
                 let phrase = Self.liveToolActivityPhrase(
                     toolName: name, preview: preview
                 )
-                liveToolStack.append((id: id, phrase: phrase))
-                appState.liveActivityPhrase = liveToolStack.count > 1
-                    ? "\(phrase) · \(liveToolStack.count)项"
-                    : phrase
+                let category = ToolCardClassifier.category(forToolName: name)
+                liveToolStack.append((id: id, phrase: phrase, category: category))
+                appState.showLiveTool(liveToolStack.count > 1 ? "\(phrase) · \(liveToolStack.count)项" : phrase,
+                                      category: category)
             case .toolCompleted(
                 let id, let name, let preview, let failed
             ):
@@ -2119,9 +2122,8 @@ extension ChatView {
                 )
                 liveToolStack.removeAll { $0.id == id }
                 if let top = liveToolStack.last {
-                    appState.liveActivityPhrase = liveToolStack.count > 1
-                        ? "\(top.phrase) · \(liveToolStack.count)项"
-                        : top.phrase
+                    appState.showLiveTool(liveToolStack.count > 1 ? "\(top.phrase) · \(liveToolStack.count)项" : top.phrase,
+                                          category: top.category)
                 } else if activeRunApproval == nil,
                           activeRunClarify == nil {
                     // 工具一完成立刻切入「整理结果」，绝不滞留已结束的旧工具名
@@ -2134,16 +2136,20 @@ extension ChatView {
                     }
                 }
             case .approvalRequest(let prompt):
-                activeRunApproval = prompt
-                publishHubLiveToolApproval(prompt)
-                appState.liveActivityPhrase = "等待确认"
+                if activeRunApproval?.requestID != prompt.requestID { sealStreamSegment() }
+                appState.runLedger.setApproval(prompt, runID: runID, sequence: envelope.seq)
+                appState.liveActivityPhrase = "需要批准"
                 Haptics.impact(.medium)
-            case .approvalResponded:
-                if let id = activeRunApproval?.requestID {
-                    appState.clearHubLiveToolApproval(requestID: id)
+            case .approvalResponded(let requestID, let choice):
+                if let id = requestID ?? activeRunApproval?.requestID {
+                    let confirmed = choice.flatMap { ["once", "session", "always", "deny"].contains($0) ? $0 : nil }
+                    let snapshot = appState.hubLiveToolApprovals.first { $0.runID == runID && $0.id == id }
+                        ?? ExecApprovalRecord(requestID: id, runID: runID, sessionID: entry.sessionID, answerable: false)
+                    appState.clearHubLiveToolApproval(requestID: id, runID: runID, sequence: envelope.seq,
+                        decidedChoice: confirmed, confirmedRecord: snapshot)
                 }
-                activeRunApproval = nil
             case .clarifyRequest(let prompt):
+                if activeRunClarify?.requestID != prompt.requestID { sealStreamSegment() }
                 activeRunClarify = prompt
                 appState.liveActivityPhrase = "等待选择"
                 Haptics.impact(.light)
@@ -2166,22 +2172,39 @@ extension ChatView {
             case .clientToolResponded:
                 activeRunClientTool = nil
             case .terminal(let kind, let output):
+                appState.runLedger.clearApproval(runID: runID, sequence: envelope.seq)
                 appState.liveActivityPhrase = nil
-                if let id = activeRunApproval?.requestID {
-                    appState.clearHubLiveToolApproval(requestID: id)
-                }
-                activeRunApproval = nil
                 activeRunClarify = nil
                 activeRunClientTool = nil
                 terminalOutputHint = output
-                // §494：终态拍全量发布——对账落定
-                // 前直播行先呈全文（与装配器兜底逐
-                // 字一致），落定同键换装无跳变
+                if kind == .completed, streamPresentationArmed {
+                    // 快模型和代理均可能把多包挤到同一帧；让 UI 获得绘制机会后再落定。
+                    if let output, !output.isEmpty {
+                        streamAssembler.applyTerminalOutput(output)
+                    }
+                    offerStreamPublish()
+                    streamQueue.beginDrain()
+                    let deadline = ContinuousClock.now + .seconds(1.5)
+                    while (streamQueue.hasUnpublished || pendingSealText != nil),
+                          ContinuousClock.now < deadline, currentThreadID == thread.id,
+                          !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(32))
+                        tickStreamPublish()
+                    }
+                }
+                guard !Task.isCancelled, activeRunThreadID == thread.id else { return .endedIdle }
                 flushStreamPublish()
                 runMachine.apply(.statusTerminal(kind))
                 return .received
-            case .other(_):
-                continue
+            case .other:
+                if envelope.child != nil, activeRunApproval == nil, activeRunClarify == nil,
+                   let step = appState.sharedLedgerStore().receipts["turn:\(entry.sessionID):run:\(runID)"]?.currentStep {
+                    if step.status == .running {
+                        appState.showLiveTool(step.title, category: ToolCardClassifier.category(forToolName: step.toolName))
+                    } else if liveToolStack.isEmpty {
+                        appState.liveActivityPhrase = "整理结果"
+                    }
+                }
             }
         }
         // 缓冲 404：不按流断清短语、不落半截——交给
@@ -2192,6 +2215,7 @@ extension ChatView {
         // 流结束而未见终态：结果未知（非错误）。半截
         // 先落盘，进程被回收也不凭空消失；短语改「同
         // 步中」，对账继续
+        guard !Task.isCancelled, owner == appState.accountGeneration, currentThreadID == thread.id else { return .endedIdle }
         if !runMachine.isSettled,
            case .generating(_) = runMachine.phase {
             runMachine.apply(.streamLost)
@@ -2199,9 +2223,8 @@ extension ChatView {
             // （落盘条目与直播行同文、换装无回退）
             flushStreamPublish()
             persistRunPartials(thread: thread)
-            if appState.liveActivityPhrase == nil
-                || appState.liveActivityPhrase == "处理中" {
-                appState.liveActivityPhrase = "同步中"
+            if !Task.isCancelled && activeRunApproval == nil && activeRunClarify == nil {
+                appState.liveActivityPhrase = "正在同步进度"
             }
         }
         return received ? .received : .endedIdle
@@ -2213,10 +2236,10 @@ extension ChatView {
     ) -> String {
         switch status {
         case .queued: return "排队中"
-        case .waitingForApproval: return "等待确认"
+        case .waitingForApproval: return "需要批准"
         case .waitingForClientTool: return "读取本机数据"
         case .stopping: return "停止中"
-        case .running: return "同步中"
+        case .running: return "正在努力工作中"
         default: return "处理中"
         }
     }
@@ -2227,11 +2250,11 @@ extension ChatView {
     func applyActiveRunStatusSnapshot(
         _ status: RunStatusResponse
     ) {
-        if let output = status.output?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
+        if let output = status.output,
            !output.isEmpty {
-            let current = streamAssembler.mergedFullText
-            if output.count > current.count {
+            var candidate = streamAssembler
+            if candidate.applyCumulativeSnapshot(output),
+               candidate.currentFullText.count > streamAssembler.currentFullText.count {
                 noteLiveOrder(.text)
                 // 2026-12-02 同轮去重包：output 是整
                 // 轮累积全文——旧口径整段 restore 成
@@ -2242,12 +2265,8 @@ extension ChatView {
                 // 剥离、只换打开段；对不上（分叉）则
                 // 本拍不喂、装配保持，真相由 trans-
                 // cript 逐行续屏收敛
-                if !streamAssembler.applyCumulativeSnapshot(output) {
-                    ChatDiagTrace.record(
-                        "累积快照与已封存段分叉，本拍拒收"
-                            + " sealed=\(streamAssembler.sealedSegments.count)"
-                    )
-                }
+                streamAssembler = candidate
+                updateOpenAssistantPartialIfNeeded(text: candidate.currentFullText)
                 offerStreamPublish()
                 if activeRunApproval == nil,
                    activeRunClarify == nil {
@@ -2259,7 +2278,8 @@ extension ChatView {
            activeRunClarify == nil,
            appState.liveActivityPhrase == nil
             || appState.liveActivityPhrase == "处理中"
-            || appState.liveActivityPhrase == "同步中" {
+            || appState.liveActivityPhrase == "正在努力工作中"
+            || appState.liveActivityPhrase == "正在同步进度" {
             let next = Self.activeRunStatusPhrase(status.status)
             if status.output?.isEmpty == false,
                status.status == .running {
@@ -2274,13 +2294,15 @@ extension ChatView {
     func syncActiveRunFromTranscript(
         thread: ChatThread, entry: RunLedgerEntry
     ) async {
+        let account = appState.accountGeneration
         guard !entry.sessionID.isEmpty, !appState.isDemo else { return }
         guard let messages = try? await appState
             .performAdmin({ client, cfg in
                 try await client.sessionMessages(
                     config: cfg, id: entry.sessionID
                 )
-            }) else { return }
+            }), !Task.isCancelled, account == appState.accountGeneration,
+              currentThreadID == thread.id, activeRunThreadID == thread.id else { return }
         let anchorRowID = appState.transcriptAnchorRowID(
             thread: thread, entry: entry, messages: messages
         )
@@ -2288,35 +2310,37 @@ extension ChatView {
             messages: messages, anchorRowID: anchorRowID
         )
         guard settled.found else { return }
-        let texts = settled.finalTexts
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        let texts = settled.displayTexts
         let joined = texts.joined(separator: "\n\n")
         guard !joined.isEmpty else { return }
         let current = streamAssembler.mergedFullText
-        if joined.count > current.count {
-            // 多段按 sealed+current 回填，已封段晋级
-            // 成泡，直播只推打开段——避免又拼回一坨。
-            // 活跃续屏只 offer 门控，不 flush 整段。
-            if texts.count > 1 {
-                let sealed = Array(texts.dropLast())
+        let sealed = Array(texts.dropLast())
+        let changedBoundaries = sealed != streamAssembler.sealedSegments
+        let equalContent = texts.joined() == streamAssembler.fullSegments.joined()
+        if joined.count > current.count || (changedBoundaries && equalContent) {
+            if texts.count > 1 && changedBoundaries {
                 let open = texts.last ?? ""
                 streamAssembler.restore(sealed: sealed, current: open)
-                if livePartialEntryIDs.isEmpty {
-                    for part in sealed {
-                        promoteSealedSegmentToTimeline(part)
-                    }
+                var ordered: [(item: LiveOrderItem, date: Date)] = texts.indices.map { index in
+                    let date = settled.textOrigins.indices.contains(index) ? settled.textOrigins[index].date : .distantFuture
+                    return (index == texts.count - 1 ? .text : .sealedText(index), date)
                 }
+                liveToolCards = settled.toolCards.filter(Self.isUserFacingInteractiveToolCard)
+                for (index, card) in settled.toolCards.enumerated() where Self.isUserFacingInteractiveToolCard(card) {
+                    let date = settled.toolCardDates.indices.contains(index) ? settled.toolCardDates[index] : nil
+                    ordered.append((.tool(card.id), date ?? .distantFuture))
+                }
+                liveOrder = ordered.sorted { $0.date < $1.date }.map(\.item)
                 streamQueue.reset()
                 pendingSealText = nil
                 pendingSealDeadline = 0
-                noteLiveOrder(.text)
-                noteStreamPublish(
-                    streamQueue.offer(
-                        open, now: Date().timeIntervalSince1970
-                    )
-                )
-                offerStreamPublish()
+                if streamPresentationArmed {
+                    deleteLivePartialEntries(in: thread)
+                    for part in sealed { promoteSealedSegmentToTimeline(part) }
+                    offerStreamPublish()
+                } else {
+                    persistRunPartials(thread: thread)
+                }
             } else {
                 noteLiveOrder(.text)
                 // 2026-12-02 同轮去重包：单段支的
@@ -2325,8 +2349,10 @@ extension ChatView {
                 // 份的病，改走累积快照对账（无封存
                 // 段时与 restore 同效）；分叉拒收、
                 // 保持本地装配
-                _ = streamAssembler.applyCumulativeSnapshot(joined)
-                offerStreamPublish()
+                if streamAssembler.applyCumulativeSnapshot(joined) {
+                    updateOpenAssistantPartialIfNeeded(text: streamAssembler.currentFullText)
+                    offerStreamPublish()
+                }
             }
             if activeRunApproval == nil,
                activeRunClarify == nil {
@@ -2365,7 +2391,7 @@ extension ChatView {
     /// 文本与屏幕已显逐字一致、零跳变。
     func sealStreamSegment() {
         guard let sealed = streamAssembler
-            .sealCurrentSegment()
+            .sealCurrentSegment(recording: &liveOrder)
         else { return }
         // 前段 drain 尚未完成又逢新封段（工具连发
         // 之间只夹短句）：前段先强制完成，新段再
@@ -2419,32 +2445,20 @@ extension ChatView {
     }
 
     /// 封段晋级收尾（同步/排空/强制三路共用）：
-    /// 封存段落成独立助理泡、队列与直播快照归
-    /// 零、liveOrder 的 .text 标记换 .sealedText
+    /// 段号已在事件到达时确定。显示完成后落泡并释放直播行。
     func finishSealedSegmentPromotion(_ sealed: String) {
         promoteSealedSegmentToTimeline(sealed)
         streamQueue.reset()
-        liveStreamStore.reset()
+        liveStreamStore = ChatLiveStreamStore()
         livePublishedText = ""
         livePublishGeneration += 1
-        let marker = LiveOrderItem.sealedText(
-            streamAssembler.sealedSegments.count - 1
-        )
-        if let textIndex = liveOrder.firstIndex(of: .text) {
-            liveOrder[textIndex] = marker
-        } else {
-            noteLiveOrder(marker)
-        }
     }
 
     /// 封存段即时入时间线：半截助理条目，落定时由
     /// deleteTurnPartialEntries 整段替换。思考只挂
     /// 本轮第一条助理泡。
     func promoteSealedSegmentToTimeline(_ text: String) {
-        let trimmed = text.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
-        guard !trimmed.isEmpty, let thread = currentThread
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let thread = currentThread
         else { return }
         let alreadyHasAssistantPartial = thread.entries.contains {
             livePartialEntryIDs.contains($0.id) && $0.role == "assistant"
@@ -2452,7 +2466,7 @@ extension ChatView {
         let reasoningText = reasoningPublishGate.fullText
         let entry = ChatEntry(
             role: "assistant",
-            content: trimmed,
+            content: text,
             thread: thread,
             reasoning: !alreadyHasAssistantPartial
                 && !reasoningText.isEmpty
@@ -2481,7 +2495,7 @@ extension ChatView {
         let title = ToolCardClassifier.title(
             forToolName: name, arguments: ""
         ) ?? ToolCardClassifier.fallbackTitle(forToolName: name)
-        liveToolCards.append(ToolCard(
+        let card = ToolCard(
             id: cardID, toolName: name,
             category: ToolCardClassifier.category(
                 forToolName: name
@@ -2489,7 +2503,9 @@ extension ChatView {
             title: title,
             summary: ToolCardClassifier.sanitizedSummary(preview),
             result: nil, resultFailed: false
-        ))
+        )
+        if Self.isUserFacingInteractiveToolCard(card) { sealStreamSegment() }
+        liveToolCards.append(card)
         noteLiveOrder(.tool(cardID))
     }
 
@@ -2516,12 +2532,18 @@ extension ChatView {
         // 结果自带信号的并集，落定时再以 transcript
         // 信号为准重算（D3-9）
         let unwrapped = ToolResultUnwrap.unwrap(preview)
-        liveToolCards[index] = ToolCard(
+        let completed = ToolCard(
             id: old.id, toolName: old.toolName,
             category: old.category, title: old.title,
             summary: old.summary, result: unwrapped.text,
             resultFailed: failed || unwrapped.failed
         )
+        if !Self.isUserFacingInteractiveToolCard(old) && Self.isUserFacingInteractiveToolCard(completed) {
+            sealStreamSegment()
+            liveOrder.removeAll { $0 == .tool(cardID) }
+            noteLiveOrder(.tool(cardID))
+        }
+        liveToolCards[index] = completed
     }
 
     /// 对账：以服务端为准把本轮落定。链路＝（缺
@@ -2561,6 +2583,9 @@ extension ChatView {
         ) else { return false }
         if !demoMode,
            let uid = UUID(uuidString: entry.userEntryID) {
+            if let config = appState.config {
+                appState.sharedLedgerStore().archiveTermination(entry, status: .stale, config: config)
+            }
             appState.runLedger.remove(userEntryID: uid)
         }
         if let userEntry = thread.entries.first(
@@ -2577,7 +2602,7 @@ extension ChatView {
 
     func reconcileRun(
         thread: ChatThread, entry: inout RunLedgerEntry,
-        demoMode: Bool
+        demoMode: Bool, subscribeFirst: Bool = false
     ) async {
         // App 级对账分工认领：本线程在前台驱动在
         // 席期间登记，App 级对账整线程跳过——同一
@@ -2605,6 +2630,10 @@ extension ChatView {
               let apiKey = appState.apiKey else { return }
         if runMachine.phase == .unknown {
             runMachine.apply(.foregrounded)
+        }
+        if subscribeFirst {
+            await followRunEvents(thread: thread, entry: entry, demoMode: demoMode)
+            guard !Task.isCancelled, activeRunThreadID == thread.id else { return }
         }
         var deadline = Date().addingTimeInterval(600)
         // 对账分型（发送失败机制包·语义 7）：查询失
@@ -2770,6 +2799,7 @@ extension ChatView {
             // 600s 磨完给假终局；现只有客户端明确
             // 404（runStatus 返 nil）才是真 missing
             let status: RunStatusResponse?
+            let approvalSnapshot = appState.runLedger.entries.first { $0.runID == runID }
             do {
                 status = try await appState.performGateway { client, cfg, key in
                     try await client.runStatus(
@@ -2786,6 +2816,7 @@ extension ChatView {
             }
             switch status {
             case .some(let value) where value.status.isTerminal:
+                appState.runLedger.clearApproval(runID: runID)
                 terminalStatusHint = value
                 let effectiveStatus =
                     (value.status == .failed && (runMachine.stopRequested || entry.stopRequested))
@@ -2796,43 +2827,9 @@ extension ChatView {
                 runMachine.apply(.statusRunning)
                 // 兜底：恢复会话时若已处于 waiting_for_approval，但 events
                 // 缓冲未重放 approval.request，前端会长期“思考中”且无审批卡。
-                // 此时以状态词补一张通用审批卡（requestID 置空哨兵，回执时按 nil 发送）。
-                if value.status == .waitingForApproval {
-                    if activeRunApproval == nil {
-                        let prompt = RunApprovalPrompt(
-                            requestID: value.approvalRequestID ?? "fallback:\(runID)",
-                            command: value.approvalCommand ?? "",
-                            description: value.approvalDescription ?? "任务正在等待你的确认后继续执行。",
-                            choices: value.approvalChoices ?? ["once", "session", "deny"],
-                            executionGeneration: value.approvalExecutionGeneration
-                        )
-                        activeRunApproval = prompt
-                        publishHubLiveToolApproval(prompt)
-                    }
-                    appState.liveActivityPhrase = "等待确认"
-                } else if activeRunApproval?.requestID.hasPrefix("fallback:") == true {
-                    // 状态脱离 waiting 后，清理仅兜底生成的审批卡，避免滞留。
-                    if let id = activeRunApproval?.requestID {
-                        appState.clearHubLiveToolApproval(requestID: id)
-                    }
-                    activeRunApproval = nil
-                }
-                // 审批卡在屏对账（2026-12-02）：正式卡同样
-                // 要对账——回执丢失那回服务端其实已批准执
-                // 行、run 已越过等待态时，卡对应的 prompt
-                // 已不在 pending，自动退卡，不许僵尸卡滞
-                // 留屏上。快照无身份证据（判定 nil）不动卡
-                if let card = activeRunApproval,
-                   RunControlReceiptReconcile.promptStillPending(
-                       kind: .approval,
-                       promptRequestID: card.requestID,
-                       promptGeneration: card.executionGeneration,
-                       status: value
-                   ) == false {
-                    appState.clearHubLiveToolApproval(requestID: card.requestID)
-                    activeRunApproval = nil
-                    ChatDiagTrace.record("run_approval_card_retired_by_status: \(card.requestID)")
-                }
+                // 状态回读可恢复原请求；身份不全时只展示等待状态。
+                if let approvalSnapshot { appState.reconcileRunApprovals(value, entry: approvalSnapshot) }
+                if value.status == .waitingForApproval { appState.liveActivityPhrase = "需要批准" }
                 // 客户端工具恢复（照审批兜底同位）：重
                 // 进聊天时 run 若挂在 waiting_for_
                 // client_tool、events 缓冲又没重放
@@ -3085,6 +3082,11 @@ extension ChatView {
     ) {
         let userStopped = runMachine.stopRequested || entry.stopRequested
         if runMachine.terminalKind == .failed && !userStopped {
+            if !appState.isDemo, let config = appState.config {
+                let failed = SettledRunTurn(found: true, toolCards: liveToolCards, reasoning: nil,
+                    finalText: nil, failed: true, failureText: terminalStatusHint?.error)
+                appState.sharedLedgerStore().archive(entry, settled: failed, status: .failed, config: config)
+            }
             deleteTurnPartialEntries(
                 thread: thread, entry: entry
             )
@@ -3125,20 +3127,15 @@ extension ChatView {
         // 以 "\n\n" 连接，与 transcript 落定拼接同
         // 制）——旧单闸全文是跨段直接拼接，与落库
         // 形态不一致
-        let segments = streamAssembler.fullSegments
-        let fallbackText = segments.joined(separator: "\n\n")
-        let settled = SettledRunTurn(
-            found: true,
-            toolCards: liveToolCards,
-            reasoning: nil,
-            finalText: (output?.isEmpty == false)
-                ? output
-                : (fallbackText.isEmpty ? nil : fallbackText),
-            failed: false, failureText: nil,
-            finalTexts: (output?.isEmpty == false)
-                ? [output!]
-                : segments
+        var recovered = streamAssembler
+        if let output { recovered.applyTerminalOutput(output) }
+        let segments = recovered.fullSegments
+        var settled = SettledRunTurn(
+            found: true, toolCards: liveToolCards, reasoning: nil,
+            finalText: segments.isEmpty ? nil : segments.joined(separator: "\n\n"),
+            failed: false, failureText: nil, finalTexts: segments
         )
+        settled.applyLiveOrder(liveOrder, sealedCount: recovered.sealedSegments.count, at: Date())
         applySettledTurn(
             thread: thread, entry: entry, settled: settled,
             unverified: true
@@ -3206,6 +3203,11 @@ extension ChatView {
         let phase = runMachine.phase
         deleteTurnPartialEntries(thread: thread, entry: entry)
         let userStopped = runMachine.stopRequested || entry.stopRequested
+        if !appState.isDemo, let config = appState.config {
+            let status: LedgerStatus = userStopped || runMachine.terminalKind == .interrupted ? .other("interrupted") : runMachine.terminalKind == .cancelled ? .cancelled
+                : (settled.failed || runMachine.terminalKind == .failed || runMachine.terminalKind == .interrupted ? .failed : .completed)
+            appState.sharedLedgerStore().archive(entry, settled: settled, status: status, config: config)
+        }
         if settled.failed && !userStopped {
             // 基础止血包（P5/P2）：同状态合成落定——
             // 原文（终态回执＋段失败文本）只作分型输
@@ -3312,18 +3314,7 @@ extension ChatView {
         // 口，与下方 finished 分支的触感同点消费）
         // 大厂口径：多段正文各成一条泡，不再拼成一坨
         var landedAssistantEntry: ChatEntry?
-        let texts: [String] = {
-            let parts = settled.finalTexts
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            if !parts.isEmpty { return parts }
-            if let t = settled.finalText?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-               !t.isEmpty {
-                return [t]
-            }
-            return []
-        }()
+        let texts = settled.displayTexts
         // 资源库＝聊天交付真源：本轮有登记附件或正
         // 文里出现交付/MEDIA/成行路径时，通知文件页
         // 重聚合（修订号＋新鲜度同拍）
@@ -3344,10 +3335,8 @@ extension ChatView {
             if landedAssistantEntry == nil {
                 landedAssistantEntry = assistantEntry
             }
-            // 单段才钉 assistantRowID；多段各条不钉错行
-            if texts.count == 1 {
-                assistantEntry.serverRowID = settled.assistantRowID
-            }
+            let origin = settled.textOrigins.indices.contains(textIndex) ? settled.textOrigins[textIndex] : nil
+            assistantEntry.serverRowID = origin?.rowID ?? (texts.count == 1 ? settled.assistantRowID : nil)
             // 选择框 / 凭据块挂末段（段末行落点）
             if isLast {
                 if assistantEntry.serverRowID == nil,
@@ -3382,13 +3371,13 @@ extension ChatView {
                     Double(settled.toolCards.count) * 0.001
                         + 0.001
                 )
-            assistantEntry.createdAt = baseDate
+            assistantEntry.createdAt = origin?.date ?? baseDate
                 .addingTimeInterval(Double(textIndex) * 0.001)
             modelContext.insert(assistantEntry)
             if unverified || assistantEntry.serverRowID == nil {
                 UnverifiedEntryStore.shared.mark(assistantEntry.id)
             }
-            if isFirst {
+            if isLast {
                 streamSettleMap.record(
                     entryID: assistantEntry.id,
                     streamRowKey: StreamingRowIdentity
@@ -3408,6 +3397,24 @@ extension ChatView {
             // §451：清账只清本轮这条——同线程后轮的账
             // 本还等着消费环逐轮驱动
             appState.runLedger.remove(userEntryID: uid)
+        }
+        if phase == .finished, !settled.failed,
+           let taskID = appState.sessionLedger.assistantTaskID(forThreadID: thread.id),
+           (!texts.isEmpty || !settled.attachments.isEmpty) {
+            let summary = texts.joined(separator: "\n\n")
+            let files = settled.attachments.map(\.path)
+                + texts.flatMap { text in
+                    text.components(separatedBy: .newlines)
+                        .flatMap { FileRefDetector.detectStandaloneAnchored(in: $0).map(\.path) }
+                }
+            Task { @MainActor in
+                let goals = appState.sharedGoalsStore()
+                _ = await goals.completeAssistantTask(
+                    appState: appState, taskID: taskID,
+                    runID: entry.runID ?? entry.userEntryID,
+                    summary: summary, filePaths: Array(Set(files)).sorted()
+                )
+            }
         }
         // 结果触感与收尾（旧 runStream 同口径）：完成
         // 有正文给 .success；真取消给「已停止生成」
@@ -3608,9 +3615,8 @@ extension ChatView {
             case .reasoning:
                 continue
             case .sealedText(let index):
-                if segments.indices.contains(index) {
+                if segments.indices.contains(index), persistedSegments.insert(index).inserted {
                     persistSegment(segments[index])
-                    persistedSegments.insert(index)
                 }
             case .text:
                 // 当前段在 fullSegments 中的下标恒为封
@@ -3653,7 +3659,7 @@ extension ChatView {
         streamQueue.reset()
         pendingSealText = nil
         pendingSealDeadline = 0
-        liveStreamStore.reset()
+        liveStreamStore = ChatLiveStreamStore()
         livePublishedText = ""
     }
 
@@ -3684,6 +3690,7 @@ extension ChatView {
         reasoningStartedAt = nil
         sendTask = nil
         let finishedThreadID = activeRunThreadID
+        activeRunUserEntryID = nil
         activeRunThreadID = nil
         if let finishedThreadID {
             appState.finishThreadRun(
@@ -3704,10 +3711,6 @@ extension ChatView {
         // 在调用本函数之前已把半截转入条目）
         liveToolCards = []
         liveOrder = []
-        if let id = activeRunApproval?.requestID {
-            appState.clearHubLiveToolApproval(requestID: id)
-        }
-        activeRunApproval = nil
         activeRunClarify = nil
         // 第 93 条：封存段真值在装配器本体内，下
         // 一轮 driveRun 起点归零，视图侧无镜像可清
@@ -3737,6 +3740,9 @@ extension ChatView {
         if let threadID = targetThreadID,
            let entry = appState.runLedger.entry(forThreadID: threadID) {
             serverRunID = entry.runID
+            if let config = appState.config {
+                appState.sharedLedgerStore().archiveTermination(entry, status: .other("interrupted"), config: config)
+            }
             // 本地终局：摘掉本轮账本，避免「停了还在同步中」
             // 或僵尸对账继续占会话
             if let uid = UUID(uuidString: entry.userEntryID) {
@@ -3856,65 +3862,23 @@ extension ChatView {
         }
     }
 
-    /// 审批回执提交的四种收尾（2026-12-02 对账口径）：
-    /// sent＝POST 明确成功；deliveredAfterReconcile＝
-    /// POST 回执丢失/报错，但对账实证服务端已无此
-    /// prompt（已记录并执行）——与 sent 同路收尾，
-    /// 不许再弹假失败；stillPending＝对账实证 prompt
-    /// 仍挂起，留卡重试；unconfirmed＝对账也查不到，
-    /// 留卡但文案明示未确认送达
-    private enum ApprovalSubmitOutcome {
-        case sent
-        case deliveredAfterReconcile
-        case stillPending(originalError: Error)
-        case unconfirmed(originalError: Error)
-    }
-
-    /// 响应运行中等待审批的工具请求（POST /v1/runs/{id}/approval）
-    func respondActiveRunApproval(
-        runID: String, prompt: RunApprovalPrompt, choice: String
-    ) {
-        guard let config = appState.config,
-              let apiKey = appState.apiKey else { return }
+    func respondActiveRunApproval(runID: String, prompt: RunApprovalPrompt, choice: String) {
+        guard visibleRunEntry?.runID == runID, activeRunApproval == prompt,
+              let record = appState.hubLiveToolApprovals.first(where: { $0.runID == runID && $0.id == prompt.requestID }) else { return }
         Haptics.impact(.light)
-        activeRunApproval = nil
-        appState.clearHubLiveToolApproval(
-            requestID: prompt.requestID, decidedChoice: choice
-        )
+        let owner = appState.accountGeneration
         Task {
-            let outcome = await submitRunApprovalWithReconcile(
-                config: config,
-                apiKey: apiKey,
-                runID: runID,
-                prompt: prompt,
-                primaryChoice: choice
-            )
+            guard owner == appState.accountGeneration else { return }
+            let outcome = await appState.submitToolApproval(record, choice: choice)
+            guard owner == appState.accountGeneration, visibleRunEntry?.runID == runID else { return }
             switch outcome {
-            case .sent, .deliveredAfterReconcile:
-                let label = choice == "deny" ? "已拒绝此操作" : "已批准继续执行"
-                showNotice(L10n.string(label), tier: .brief)
-            case .stillPending(let originalError):
-                activeRunApproval = prompt
-                publishHubLiveToolApproval(prompt)
-                ChatDiagTrace.record("run_approval_failed: \(originalError.localizedDescription)")
-                showNotice(L10n.string("审批响应发送失败，请重试"), tier: .brief)
-            case .unconfirmed(let originalError):
-                activeRunApproval = prompt
-                publishHubLiveToolApproval(prompt)
-                ChatDiagTrace.record("run_approval_unconfirmed: \(originalError.localizedDescription)")
-                showNotice(L10n.string("网络异常，未确认是否送达，请重试"), tier: .brief)
+            case .sent:
+                showNotice(L10n.string(choice == "deny" ? "已拒绝此操作" : "已批准继续执行"), tier: .brief)
+            case .stillPending, .unconfirmed:
+                showNotice(L10n.string("审批响应尚未确认，请刷新后重试"), tier: .brief)
+            case .deliveredAfterReconcile: break
             }
         }
-    }
-
-    /// 把对话内待确认工具审批同步到中枢审核段
-    private func publishHubLiveToolApproval(_ prompt: RunApprovalPrompt) {
-        let sessionID = currentThread?.serverSessionID
-        let runID = (activeRunThreadID ?? currentThread?.id)
-            .flatMap { appState.runLedger.entry(forThreadID: $0)?.runID }
-        appState.publishHubLiveToolApproval(
-            prompt: prompt, sessionID: sessionID, runID: runID
-        )
     }
 
     /// run 控制面回执提交的四种收尾（统一对账口的
@@ -3967,123 +3931,6 @@ extension ChatView {
         case .deliveredAfterReconcile: return .deliveredAfterReconcile
         case .stillPending(let err): return .stillPending(originalError: err)
         case .unconfirmed(let err): return .unconfirmed(originalError: err)
-        }
-    }
-
-    /// 审批回执提交＋失败对账（2026-12-02）：POST 失
-    /// 败不直接判失败——回执可能已在回程丢失而服务
-    /// 端已执行（用户真机实遇）。身份预解析（兜底
-    /// 卡从预查状态补 request_id/代次）是审批面自
-    /// 己的事，解析完交统一对账口投递＋对账
-    private func submitRunApprovalWithReconcile(
-        config: ServerConfig,
-        apiKey: String,
-        runID: String,
-        prompt: RunApprovalPrompt,
-        primaryChoice: String
-    ) async -> ApprovalSubmitOutcome {
-        let effectiveRequestID = prompt.requestID.hasPrefix("fallback:")
-            ? nil
-            : prompt.requestID
-        let preStatus = try? await appState.performGateway { client, cfg, key in
-            try await client.runStatus(
-                config: cfg, apiKey: key, runID: runID
-            )
-        }
-        let requestID = effectiveRequestID ?? preStatus?.approvalRequestID
-        let generation = prompt.executionGeneration ?? preStatus?.approvalExecutionGeneration
-        let outcome = await submitRunControlWithReconcile(
-            kind: .approval,
-            traceTag: "run_approval",
-            config: config,
-            apiKey: apiKey,
-            runID: runID,
-            promptRequestID: requestID,
-            promptGeneration: generation
-        ) {
-            try await postRunApprovalWithFallbacks(
-                config: config,
-                apiKey: apiKey,
-                runID: runID,
-                requestID: requestID,
-                generation: generation,
-                primaryChoice: primaryChoice
-            )
-        }
-        switch outcome {
-        case .sent:
-            return .sent
-        case .deliveredAfterReconcile:
-            return .deliveredAfterReconcile
-        case .stillPending(let originalError):
-            return .stillPending(originalError: originalError)
-        case .unconfirmed(let originalError):
-            return .unconfirmed(originalError: originalError)
-        }
-    }
-
-    /// 审批回执 POST 本体（choice 候选回退口径不
-    /// 变：仅 400 换候选词重试，其余错误直接抛给上
-    /// 层对账）
-    private func postRunApprovalWithFallbacks(
-        config: ServerConfig,
-        apiKey: String,
-        runID: String,
-        requestID: String?,
-        generation: Int?,
-        primaryChoice: String
-    ) async throws {
-        let choices = approvalChoiceCandidates(for: primaryChoice)
-        var lastError: Error?
-        for candidate in choices {
-            do {
-                try await appState.performGateway { client, cfg, key in
-                    try await client.respondRunApproval(
-                        config: cfg,
-                        apiKey: key,
-                        runID: runID,
-                        requestID: requestID,
-                        choice: candidate,
-                        executionGeneration: generation
-                    )
-                }
-                return
-            } catch {
-                lastError = error
-                // 仅对 400 做候选重试；鉴权/网络等直接抛出
-                if !isHTTP400(error) {
-                    throw error
-                }
-            }
-        }
-        if let lastError {
-            throw lastError
-        }
-    }
-
-    private func approvalChoiceCandidates(for primary: String) -> [String] {
-        let normalized = primary.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch normalized {
-        case "once":
-            return ["once", "allow", "approve", "allow_once", "approve_once"]
-        case "session":
-            return ["session", "allow_session", "approve_session", "always", "allow", "once"]
-        case "deny":
-            return ["deny", "reject", "refuse", "disallow"]
-        default:
-            return [normalized]
-        }
-    }
-
-    private func isHTTP400(_ error: Error) -> Bool {
-        guard let hermes = error as? HermesError else { return false }
-        switch hermes {
-        case .unexpectedStatus(_, let status):
-            return status == 400
-        case .serverError(_, let status, _):
-            return status == 400
-        default:
-            return false
         }
     }
 
@@ -4285,13 +4132,10 @@ extension ChatView {
             sendTask?.cancel()
             sendTask = nil
             isDrivingRun = false
+            activeRunUserEntryID = nil
             activeRunThreadID = nil
             streamingText = nil
             handoffActiveRunToBackground(previousThreadID: activeID)
-            if let id = activeRunApproval?.requestID {
-                appState.clearHubLiveToolApproval(requestID: id)
-            }
-            activeRunApproval = nil
             activeRunClarify = nil
             appState.liveActivityPhrase = nil
         }

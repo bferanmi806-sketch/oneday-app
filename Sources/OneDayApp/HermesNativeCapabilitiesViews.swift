@@ -9,6 +9,7 @@ struct ProviderOAuthPortalView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.openURL) private var openURL
 
+    @State private var accountArea = 0
     @State private var portal: NousPortalStatus?
     @State private var providers: [OAuthProviderItem] = []
     @State private var loading = false
@@ -29,14 +30,6 @@ struct ProviderOAuthPortalView: View {
 
     var body: some View {
         List {
-            if let errorMessage {
-                Section {
-                    SettingsInlineBanner(symbol: "exclamationmark.triangle.fill", message: errorMessage, tone: .error)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            }
-
             if let feedbackMessage {
                 Section {
                     SettingsInlineBanner(symbol: "checkmark.circle.fill", message: feedbackMessage, tone: .healthy)
@@ -45,19 +38,35 @@ struct ProviderOAuthPortalView: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
 
-            portalSection
-            oauthProvidersSection
             if let active = activeSession {
                 activeOAuthSessionSection(providerID: active.providerID, session: active.session)
             }
-            keyValidationSection
+            Picker("账号授权", selection: $accountArea) {
+                Text("服务商").tag(0)
+                Text("Nous Portal").tag(1)
+                Text("密钥测试").tag(2)
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+            switch accountArea {
+            case 1: portalSection
+            case 2: keyValidationSection
+            default: oauthProvidersSection
+            }
+            if let errorMessage {
+                Section {
+                    SettingsInlineBanner(symbol: "exclamationmark.triangle.fill", message: errorMessage, tone: .error)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            }
+
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
+        .pageSelectionMotion(accountArea)
         .navigationTitle("账号授权")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .refreshable { await loadAll() }
         .task { await loadAll() }
         .onDisappear { pollTask?.cancel() }
@@ -100,7 +109,6 @@ struct ProviderOAuthPortalView: View {
         } header: {
             SettingsSectionHeader("Nous Portal")
         }
-        .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -112,7 +120,7 @@ struct ProviderOAuthPortalView: View {
                 SettingsEmptyStateCard(
                     symbol: "key.horizontal",
                     title: "暂无可授权服务商",
-                    message: "当前服务端未返回 OAuth 服务商列表，可直接用下方密钥验证。"
+                    message: "当前服务端未返回 OAuth 服务商列表，可切换到「密钥测试」。"
                 )
             } else {
                 ForEach(providers) { item in
@@ -154,7 +162,7 @@ struct ProviderOAuthPortalView: View {
                                 Task { await startLogin(providerID: item.id) }
                             }
                             .font(.footnote.weight(.semibold))
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.bordered)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -163,7 +171,6 @@ struct ProviderOAuthPortalView: View {
         } header: {
             SettingsSectionHeader("服务商授权")
         }
-        .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -224,7 +231,6 @@ struct ProviderOAuthPortalView: View {
         } header: {
             SettingsSectionHeader("进行中的授权")
         }
-        .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -272,7 +278,6 @@ struct ProviderOAuthPortalView: View {
         } header: {
             SettingsSectionHeader("密钥测试")
         }
-        .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -280,8 +285,15 @@ struct ProviderOAuthPortalView: View {
         loading = true
         errorMessage = nil
         defer { loading = false }
-        portal = try? await appState.performAdmin { client, config in
-            try await client.nousPortalStatus(config: config)
+        do {
+            let fresh = try await appState.performAdmin { client, config in
+                try await client.nousPortalStatus(config: config)
+            }
+            guard !Task.isCancelled else { return }
+            portal = fresh
+        } catch {
+            guard !Task.isCancelled else { return }
+            if portal != nil || accountArea == 1 { errorMessage = (error as? HermesError)?.userMessage ?? error.localizedDescription }
         }
         do {
             providers = try await appState.performAdmin { client, config in
@@ -412,6 +424,8 @@ struct ProviderOAuthPortalView: View {
 struct MessagingOnboardingRelayView: View {
     @Environment(AppState.self) private var appState
 
+    @State private var pairingMode = 0
+    @State private var selectedPlatform = "telegram"
     @State private var telegramBotToken = ""
     @State private var onboardingPlatform: String?
     @State private var onboardingState: MessagingOnboardingState?
@@ -442,18 +456,25 @@ struct MessagingOnboardingRelayView: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
 
-            onboardingLaunchSection
-            if let state = onboardingState, let plat = onboardingPlatform {
-                activeOnboardingSection(platform: plat, state: state)
+            Picker("频道配对", selection: $pairingMode) {
+                Text("频道配对").tag(0)
+                Text("消息中继").tag(1)
             }
-            relaySection
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+            if pairingMode == 1 {
+                relaySection
+            } else if let state = onboardingState, let plat = onboardingPlatform {
+                activeOnboardingSection(platform: plat, state: state)
+            } else {
+                onboardingLaunchSection
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
+        .pageSelectionMotion(pairingMode)
         .navigationTitle("频道配对")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .refreshable { await loadRelay() }
         .task { await loadRelay() }
         .onDisappear { pollTask?.cancel() }
@@ -461,42 +482,19 @@ struct MessagingOnboardingRelayView: View {
 
     private var onboardingLaunchSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Telegram Bot 向导")
-                    .font(.rowTitleL.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                SecureField("填入 @BotFather 发放的 Bot Token（可选）", text: $telegramBotToken)
-                    .font(.footnote.monospaced())
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("启动 Telegram 向导配对") {
-                    Task { await startOnboarding(platform: "telegram", token: telegramBotToken) }
-                }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .disabled(busy)
+            Picker("平台", selection: $selectedPlatform) {
+                Text("Telegram").tag("telegram")
+                Text("WhatsApp").tag("whatsapp")
+            }.disabled(busy)
+            if selectedPlatform == "telegram" {
+                SecureField("Bot Token（选填）", text: $telegramBotToken)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
             }
-            .padding(.vertical, 6)
-
-            HStack {
-                SettingsRowIcon(symbol: "message.badge.waveform")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("WhatsApp 扫码向导")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Text("启动服务端配对码 / 二维码并在手机端确认")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                Spacer()
-                Button("启动") {
-                    Task { await startOnboarding(platform: "whatsapp", token: nil) }
-                }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .disabled(busy)
-            }
-            .frame(minHeight: 54)
+            Button(selectedPlatform == "telegram" ? "开始 Telegram 配对" : "获取 WhatsApp 配对码") {
+                let platform = selectedPlatform
+                let token = platform == "telegram" ? telegramBotToken : nil
+                Task { await startOnboarding(platform: platform, token: token) }
+            }.disabled(busy)
         } header: {
             SettingsSectionHeader("快速配对")
         }
@@ -737,9 +735,8 @@ struct WorkspaceFilesBrowserView: View {
 
     @State private var workspaces: [ChatWorkspaceItem] = []
     @State private var currentPath = ""
-    @State private var gitRoot: String?
+    @State private var directoryRequest: UUID?
     @State private var entries: [WorkspaceFSItem] = []
-    @State private var loading = false
     @State private var errorText: String?
 
     @State private var editingFile: WorkspaceFSItem?
@@ -749,14 +746,6 @@ struct WorkspaceFilesBrowserView: View {
 
     var body: some View {
         List {
-
-            if let errorText {
-                Section {
-                    SettingsInlineBanner(symbol: "exclamationmark.triangle.fill", message: errorText, tone: .error)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            }
 
             if !workspaces.isEmpty {
                 Section {
@@ -811,9 +800,9 @@ struct WorkspaceFilesBrowserView: View {
                         }
                     }
                 }
-                if loading {
+                if currentPath.isEmpty && errorText == nil {
                     SettingsInlineLoadingRow(message: "正在读取目录…")
-                } else if entries.isEmpty {
+                } else if !currentPath.isEmpty && entries.isEmpty {
                     Text("当前目录为空。")
                         .font(.rowSubtitle)
                         .foregroundStyle(Palette.inkSecondary)
@@ -852,14 +841,21 @@ struct WorkspaceFilesBrowserView: View {
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
+            if let errorText {
+                Section {
+                    SettingsInlineBanner(symbol: "exclamationmark.triangle.fill", message: errorText, tone: .error)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("工作区")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await initialLoad() }
+        .modifier(SettingsDetailTitle())
+        .task { if currentPath.isEmpty { await initialLoad() } }
+        .refreshable {
+            if currentPath.isEmpty { await initialLoad() } else { await openDirectory(currentPath) }
+        }
         .sheet(item: $editingFile) { file in
             NavigationStack {
                 VStack(spacing: 0) {
@@ -890,35 +886,34 @@ struct WorkspaceFilesBrowserView: View {
     }
 
     private func initialLoad() async {
-        loading = true
-        errorText = nil
-        defer { loading = false }
-        workspaces = (try? await appState.performAdmin { client, config in
+        let request = UUID()
+        directoryRequest = request
+        if let discovered = try? await appState.performAdmin({ client, config in
             try await client.chatWorkspaces(config: config, scan: true)
-        }) ?? []
+        }), !Task.isCancelled, directoryRequest == request { workspaces = discovered }
         let cwd = (try? await appState.performAdmin { client, config in
             try await client.fsDefaultCwd(config: config)
         }) ?? workspaces.first?.path ?? "/"
+        guard !Task.isCancelled, directoryRequest == request else { return }
         await openDirectory(cwd)
     }
 
     private func openDirectory(_ path: String) async {
-        loading = true
-        errorText = nil
-        defer { loading = false }
+        let request = UUID()
+        directoryRequest = request
         do {
             let resp = try await appState.performAdmin { client, config in
                 try await client.fsList(config: config, path: path)
             }
+            guard !Task.isCancelled, directoryRequest == request else { return }
+            errorText = nil
             currentPath = resp.path.isEmpty ? path : resp.path
             entries = resp.entries.sorted { lhs, rhs in
                 if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
                 return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
             }
-            gitRoot = try? await appState.performAdmin { client, config in
-                try await client.fsGitRoot(config: config, path: currentPath)
-            }
         } catch {
+            guard !Task.isCancelled, directoryRequest == request else { return }
             errorText = (error as? HermesError)?.userMessage ?? error.localizedDescription
         }
     }
@@ -1074,12 +1069,9 @@ struct NativeDisplayAndEventsView: View {
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("桌面与事件")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .fullScreenCover(isPresented: $showFullScreenRFB) {
             NavigationStack {
                 Group {

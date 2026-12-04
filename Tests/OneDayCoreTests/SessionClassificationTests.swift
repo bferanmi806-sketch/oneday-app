@@ -24,7 +24,8 @@ final class SessionClassificationTests: XCTestCase {
             startedAt: nil, endedAt: nil, endReason: nil,
             messageCount: nil, toolCallCount: nil,
             inputTokens: nil, outputTokens: nil,
-            runtimeRevision: nil, runtimeGeneration: nil
+            runtimeRevision: nil, runtimeGeneration: nil,
+            parentSessionID: nil, lastActivityDescription: nil, sessionCwd: nil
         )
     }
 

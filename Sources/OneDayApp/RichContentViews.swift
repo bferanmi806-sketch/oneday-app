@@ -592,6 +592,12 @@ struct ServerRemoteImage: View {
                         cornerRadius: OneDayMetrics.radiusCard
                     )
                 )
+                .overlay {
+                    ZoomSourceAnchor(
+                        sourceID: ChatImageViewerItem(source: .remotePath(path)).id
+                    )
+                    .allowsHitTesting(false)
+                }
                 if let onOpen {
                     Button(action: onOpen) { preview.contentShape(Rectangle()) }
                         .buttonStyle(.odPressable)
@@ -887,22 +893,20 @@ struct ZoomableImageView: UIViewRepresentable {
 /// 长按仍沿用消息菜单，两路并存。大小回读改走
 /// ensureSize（D1：可见即回读一趟，不再等打开页
 /// 才补；单试口径见 FileMetadataStore）。
-/// 文件卡几何（§452.2 定版，微信式独立卡）：定宽
-/// 252、视觉位 40×50、内距 12/10——行高公式
-/// （ChatNativeRowHeight.fileChipHeight）与本处同
-/// 读这一组数，不许两处各写一份
+/// 文件卡几何：最大宽 280pt，48×56pt 视觉位，
+/// 12pt 内距与列间距。行高公式与卡片共同读取这组值。
 enum FileCardMetrics {
-    static let cardWidth: CGFloat = 252
-    static let visualWidth: CGFloat = 40
-    static let visualHeight: CGFloat = 50
+    static let cardWidth: CGFloat = 280
+    static let visualWidth: CGFloat = 48
+    static let visualHeight: CGFloat = 56
+    static let trailingAccessoryWidth: CGFloat = 8
     static let horizontalPadding: CGFloat = 12
     static let verticalPadding: CGFloat = 10
-    static let columnSpacing: CGFloat = 8
+    static let columnSpacing: CGFloat = 12
 }
 
-/// 聊天文件卡（§452.2/452.5）：微信式独立卡——名左
-/// 图右、副行只显大小、卡面无 ⋮（动作走卡片长按
-/// 菜单，与旧 ⋮ 同源 FileActionPolicy 不丢一项）。
+/// 聊天文件卡：独立文件预览卡，缩略图与类型图标在左，
+/// 文件名及类型/大小在中，打开箭头在右；长按提供文件动作。
 /// ①类（Muse 渲染集合：PDF/DOCX/图片/视频/HTML）
 /// 视觉位出真缩略（系统管线生成、失败留图标，不冒
 /// 充）；②类出扁平类型图标。下载状态学 TG 状态机
@@ -969,13 +973,17 @@ struct FileChip: View {
             }
             return "下载中…"
         case .failed:
-            return "下载失败，点按重试"
-        case .idle, .ready:
-            if let size = FileMetadataStore.shared
-                .metadata(for: path)?.size {
-                return FileSizeText.compact(size)
-            }
-            return DeliverableFileType.label(forFileName: name)
+            return "下载失败 · 点按重试"
+        case .ready:
+            let size = FileMetadataStore.shared.metadata(for: path)?.size
+                .map(FileSizeText.compact)
+            return [DeliverableFileType.label(forFileName: name), size]
+                .compactMap { $0 }.joined(separator: " · ")
+        case .idle:
+            let size = FileMetadataStore.shared.metadata(for: path)?.size
+                .map(FileSizeText.compact)
+            return [DeliverableFileType.label(forFileName: name), size, "点按打开"]
+                .compactMap { $0 }.joined(separator: " · ")
         }
     }
 
@@ -1017,23 +1025,26 @@ struct FileChip: View {
     }
 
     private var cardBody: some View {
-        HStack(spacing: FileCardMetrics.columnSpacing) {
-            VStack(
-                alignment: .leading,
-                spacing: OneDayMetrics.spacingXS
-            ) {
+        HStack(alignment: .center, spacing: FileCardMetrics.columnSpacing) {
+            visualSlot
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                 Text(name)
-                    .font(.body.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
-            visualSlot
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Palette.inkMuted)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, FileCardMetrics.horizontalPadding)
         .padding(.vertical, FileCardMetrics.verticalPadding)
@@ -1063,7 +1074,7 @@ struct FileChip: View {
                         .scaledToFill()
                 } else {
                     FileTypeIconView(
-                        fileName: name, height: 46
+                        fileName: name, height: 50
                     )
                 }
                 if entry.mediaKind == .video && thumbnail != nil {
@@ -1097,7 +1108,9 @@ struct FileChip: View {
     private var statusBadge: some View {
         switch fileState {
         case .ready:
-            EmptyView()
+            badgeSymbol("checkmark") {
+                Circle().fill(Palette.successText)
+            }
         case .idle:
             badgeSymbol("arrow.down") {
                 Circle().fill(Palette.primary)

@@ -28,8 +28,6 @@ struct FirstRunOnboardingView: View {
     @State private var heroBounceTick = 0
     /// 柔和呼吸光晕开关
     @State private var haloBreathing = false
-    /// 步进方向（控制非对称滑入/滑出方向）
-    @State private var isMovingBackward = false
 
     // 模型配置与探活状态
     @State private var modelStore = ModelManagementStore()
@@ -87,7 +85,7 @@ struct FirstRunOnboardingView: View {
         Group {
             if isPreparingFirstWow {
                 preparingFirstWowView
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .transition(.opacity)
             } else {
                 VStack(spacing: 0) {
                     topProgressHeader
@@ -98,11 +96,11 @@ struct FirstRunOnboardingView: View {
                             if machine.currentStep.isPermissionStep {
                                 permissionStepContent(machine.currentStep)
                                     .id(machine.currentStep.id)
-                                    .transition(stepTransition)
+                                    .transition(.opacity)
                             } else {
                                 modelSetupStepContent
                                     .id(FirstRunStep.modelSetup.id)
-                                    .transition(stepTransition)
+                                    .transition(.opacity)
                             }
                         }
                         .padding(.top, OneDayMetrics.spacingL)
@@ -116,14 +114,8 @@ struct FirstRunOnboardingView: View {
                 }
             }
         }
-        .animation(
-            MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
-            value: machine.currentIndex
-        )
-        .animation(
-            MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
-            value: isPreparingFirstWow
-        )
+        .pageSelectionMotion(machine.currentIndex)
+        .pageSelectionMotion(isPreparingFirstWow)
         .onAppear {
             if !reduceMotion {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -205,7 +197,6 @@ struct FirstRunOnboardingView: View {
                 if machine.currentIndex > 0 {
                     Button {
                         Haptics.light()
-                        isMovingBackward = true
                         machine.goBack()
                     } label: {
                         Image(systemName: "chevron.left")
@@ -742,19 +733,6 @@ struct FirstRunOnboardingView: View {
 
     // MARK: - 交互、测通与后台预热逻辑
 
-    private var stepTransition: AnyTransition {
-        if reduceMotion { return .opacity }
-        let enterEdge: Edge = isMovingBackward ? .leading : .trailing
-        let exitEdge: Edge = isMovingBackward ? .trailing : .leading
-        return .asymmetric(
-            insertion: .opacity
-                .combined(with: .move(edge: enterEdge))
-                .combined(with: .scale(scale: 0.97)),
-            removal: .opacity
-                .combined(with: .move(edge: exitEdge))
-        )
-    }
-
     private func currentPermissionState(for step: FirstRunStep) -> DevicePermissionState {
         if step == .notifications { return notificationPermissionState }
         guard let source = step.deviceSourceID else { return .notApplicable }
@@ -812,7 +790,6 @@ struct FirstRunOnboardingView: View {
     }
 
     private func advanceStep() {
-        isMovingBackward = false
         if !machine.advance() {
             Task { await finishWithPrewarm() }
         }

@@ -42,27 +42,28 @@ final class DelegationRoutingStore {
     // MARK: - 读
 
 /// §416 新鲜度普查豁免：config 编辑面（ops 注入）——读待编辑现值、写后回读对账（判定表见 DESIGN §416）
+    private(set) var refreshError: String?
+
     func load(ops: DelegationRoutingOperations) async {
-        if case .ready = state {
-            // 已有真值时刷新不闪空
-        } else {
-            state = .loading
-        }
+        if routing == nil { state = .loading }
         do {
             let fresh = try await ops.load()
+            guard !Task.isCancelled else { return }
             state = .ready(fresh)
-        } catch let error as HermesError {
-            handleLoadError(error)
+            refreshError = nil
         } catch {
-            state = .failed("读取委派路由失败，请稍后再试。")
-        }
-    }
-
-    private func handleLoadError(_ error: HermesError) {
-        if case .sessionExpired = error {
-            state = .notLoggedIn
-        } else {
-            state = .failed(error.userMessage)
+            guard !Task.isCancelled else { return }
+            let failure = error as? HermesError
+            let message = failure?.userMessage ?? "读取委派路由失败，请稍后再试。"
+            if case .sessionExpired? = failure {
+                refreshError = nil
+                state = .notLoggedIn
+            } else if case .ready = state, failure?.isTransient ?? true {
+                refreshError = message
+            } else {
+                refreshError = nil
+                state = .failed(message)
+            }
         }
     }
 
@@ -97,17 +98,18 @@ final class DelegationRoutingStore {
 
     /// 保存模型路由整块：本地预检（与服务端校验同义）先行，
     /// 写后回读名单与默认项逐项对账
+    @discardableResult
     func saveModelMap(
         ops: DelegationRoutingOperations,
         routes: [DelegationModelRoute], defaultRoute: String?
-    ) async {
-        guard routing != nil, !isWriting else { return }
+    ) async -> Bool {
+        guard routing != nil, !isWriting else { return false }
         let problems = DelegationValidation.modelRouteProblems(
             routes: routes, defaultRoute: defaultRoute
         )
         guard problems.isEmpty else {
             setNote(problems[0], problem: true)
-            return
+            return false
         }
         isWriting = true
         defer { isWriting = false }
@@ -115,10 +117,17 @@ final class DelegationRoutingStore {
             try await ops.setModelMap(routes, defaultRoute)
             let fresh = try await ops.load()
             state = .ready(fresh)
-            let namesMatch = fresh.modelRoutes.map(\.name) == routes.map(\.name)
+            let routesMatch = fresh.modelRoutes.count == routes.count && zip(fresh.modelRoutes, routes).allSatisfy { actual, draft in
+                var expected = draft
+                expected.originalName = actual.originalName
+                expected.pendingAPIKey = nil
+                expected.apiKeyPreview = actual.apiKeyPreview
+                return actual == expected
+            }
             let defaultMatch = fresh.modelRouteDefault == defaultRoute
-            if namesMatch && defaultMatch {
+            if routesMatch && defaultMatch {
                 setNote("模型路由已保存", problem: false)
+                return true
             } else {
                 setNote("服务端受理了保存，但回读对不上，先按服务端原样显示。", problem: true)
             }
@@ -127,21 +136,23 @@ final class DelegationRoutingStore {
         } catch {
             setNote("保存模型路由失败，请稍后再试。", problem: true)
         }
+        return false
     }
 
     /// 保存档案路由整块：同上（校验含档案必须存在）
+    @discardableResult
     func saveProfileRoutes(
         ops: DelegationRoutingOperations,
         routes: [DelegationProfileRoute], defaultRoute: String?
-    ) async {
-        guard let current = routing, !isWriting else { return }
+    ) async -> Bool {
+        guard let current = routing, !isWriting else { return false }
         let problems = DelegationValidation.profileRouteProblems(
             routes: routes, defaultRoute: defaultRoute,
             knownProfiles: current.profiles
         )
         guard problems.isEmpty else {
             setNote(problems[0], problem: true)
-            return
+            return false
         }
         isWriting = true
         defer { isWriting = false }
@@ -149,10 +160,11 @@ final class DelegationRoutingStore {
             try await ops.setProfileRoutes(routes, defaultRoute)
             let fresh = try await ops.load()
             state = .ready(fresh)
-            let namesMatch = fresh.profileRoutes.map(\.name) == routes.map(\.name)
+            let routesMatch = fresh.profileRoutes == routes
             let defaultMatch = fresh.profileRouteDefault == defaultRoute
-            if namesMatch && defaultMatch {
+            if routesMatch && defaultMatch {
                 setNote("档案路由已保存", problem: false)
+                return true
             } else {
                 setNote("服务端受理了保存，但回读对不上，先按服务端原样显示。", problem: true)
             }
@@ -161,6 +173,7 @@ final class DelegationRoutingStore {
         } catch {
             setNote("保存档案路由失败，请稍后再试。", problem: true)
         }
+        return false
     }
 
     private func setNote(_ text: String, problem: Bool) {

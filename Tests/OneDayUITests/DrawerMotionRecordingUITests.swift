@@ -9,6 +9,26 @@ final class DrawerMotionRecordingUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testDrawerShortDragReturnsThenFastSwipeOpens() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode"]
+        app.launch()
+        let open = app.buttons["drawer.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        let window = app.windows.firstMatch
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+        let short = window.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.45))
+        edge.press(forDuration: 0.08, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(open.isHittable)
+        let far = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
+        edge.press(forDuration: 0.08, thenDragTo: far, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["设置"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(open.isHittable)
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.45)).tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        XCTAssertTrue(open.isHittable)
+    }
+
     func testDriveDrawerOpenCloseThreeTimes() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode"]
@@ -16,7 +36,7 @@ final class DrawerMotionRecordingUITests: XCTestCase {
         let openButton = app.buttons["drawer.open"]
         XCTAssertTrue(
             openButton.waitForExistence(timeout: 20), "生产抽屉入口未出现")
-        let row = app.buttons["旁聊"]
+        let row = app.buttons["设置"].firstMatch
         let strip = app.windows.firstMatch.coordinate(
             withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
         for round in 1...3 {

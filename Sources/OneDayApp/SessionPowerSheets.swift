@@ -570,6 +570,7 @@ struct SessionExportHandoffSheet: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
+            .pageSelectionMotion(activeTab)
             .navigationTitle("导出与跨端转交")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

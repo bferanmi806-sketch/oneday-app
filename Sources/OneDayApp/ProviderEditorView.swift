@@ -24,6 +24,7 @@ struct ProviderEditorView: View {
     /// 拉到的模型全集（勾选制）；手填的并入 selected
     @State private var fetchedModels: [String]
     @State private var selectedModels: [String]
+    @State private var modelsExpanded = false
     @State private var manualModel = ""
     @State private var isProbing = false
     @State private var probeOutcome: ProviderConnectionOutcome?
@@ -46,22 +47,36 @@ struct ProviderEditorView: View {
 
     private var isEditing: Bool { editing != nil }
 
+    private var requiresNewKey: Bool {
+        guard let editing, apiKey.isEmpty, let old = URLComponents(string: editing.baseURL ?? ""),
+              let new = URLComponents(string: baseURL.trimmingCharacters(in: .whitespacesAndNewlines))
+        else { return false }
+        return old.scheme?.lowercased() != new.scheme?.lowercased()
+            || old.host?.lowercased() != new.host?.lowercased() || old.port != new.port
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     TextField("名字（如：某某直连）", text: $name)
                         .disabled(isEditing)
+                        .settingsFieldLabel("名字")
                     TextField("接口地址（以 /v1 结尾）", text: $baseURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .settingsFieldLabel("接口地址")
+                } header: {
+                    Text("服务商")
+                }
+                Section {
                     SecureField(
                         isEditing ? "新密钥（留空表示不改）" : "密钥",
                         text: $apiKey
                     )
                 } header: {
-                    Text("服务商")
+                    Text("密钥")
                 } footer: {
                     Text(isEditing
                         ? "名字是这家服务商的标识，不能改名；要换名字请删掉重新添加。密钥只在保存时发给你的服务端保存，App 不留存。"
@@ -80,7 +95,7 @@ struct ProviderEditorView: View {
                             }
                         }
                     }
-                    .disabled(isProbing || baseURL.isEmpty
+                    .disabled(isSaving || isProbing || baseURL.isEmpty
                         || (!isEditing && apiKey.isEmpty))
                     if let probeOutcome {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
@@ -94,23 +109,31 @@ struct ProviderEditorView: View {
                             }
                         }
                     }
-                    ForEach(fetchedModels, id: \.self) { model in
-                        Button {
-                            toggle(model)
-                        } label: {
-                            HStack {
-                                Text(model)
-                                    .font(.system(.callout, design: .monospaced))
-                                    .foregroundStyle(Palette.ink)
-                                Spacer()
-                                if selectedModels.contains(model) {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(Palette.primary)
+                    if !fetchedModels.isEmpty {
+                        DisclosureGroup(isExpanded: $modelsExpanded) {
+                            ForEach(fetchedModels, id: \.self) { model in
+                                Button {
+                                    Haptics.selection()
+                                    toggle(model)
+                                } label: {
+                                    HStack {
+                                        Text(model)
+                                            .font(.system(.callout, design: .monospaced))
+                                            .foregroundStyle(Palette.ink)
+                                        Spacer()
+                                        if selectedModels.contains(model) {
+                                            Image(systemName: "checkmark")
+                                                .foregroundStyle(Palette.primary)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.odPressable)
+                                .accessibilityAddTraits(selectedModels.contains(model) ? .isSelected : [])
                             }
-                            .contentShape(Rectangle())
+                        } label: {
+                            Text("可选模型（已选 \(selectedModels.count) / \(fetchedModels.count)）")
                         }
-                        .buttonStyle(.odPressable)
                     }
                     HStack {
                         TextField("手动填模型名", text: $manualModel)
@@ -119,11 +142,6 @@ struct ProviderEditorView: View {
                         Button("添加") { addManual() }
                             .disabled(manualModel.trimmingCharacters(
                                 in: .whitespaces).isEmpty)
-                    }
-                    if !selectedModels.isEmpty {
-                        Text("已选 \(selectedModels.count) 个：\(selectedModels.joined(separator: "、"))")
-                            .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
                     }
                     if probeOutcome?.canSaveAnyway == true {
                         Button("仍然保存") {
@@ -134,7 +152,7 @@ struct ProviderEditorView: View {
                 } header: {
                     Text("模型")
                 } footer: {
-                    Text("先填好地址与密钥，再测连接拉列表勾选；拉不到也可以手动填。")
+                    Text("保存时会自动获取模型。也可以先获取并勾选，或手动填写模型名。")
                 }
 
                 if let formProblem {
@@ -145,20 +163,25 @@ struct ProviderEditorView: View {
                     }
                 }
             }
+            .disabled(isSaving || isProbing)
+            .onChange(of: baseURL) { resetDiscovery() }
+            .onChange(of: apiKey) { resetDiscovery() }
+            .settingsFormLayout()
             .navigationTitle(isEditing ? "编辑服务商" : "添加服务商")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.disabled(isSaving || isProbing)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(isSaving ? "正在保存…" : "保存") {
                         Task { await save(anyway: false) }
                     }
-                    .disabled(isSaving)
+                    .disabled(isSaving || isProbing)
                 }
             }
         }
+        .interactiveDismissDisabled(isSaving || isProbing)
         .fullscreenPopBridge()
     }
 
@@ -173,10 +196,26 @@ struct ProviderEditorView: View {
     private func addManual() {
         let model = manualModel.trimmingCharacters(in: .whitespaces)
         guard !model.isEmpty else { return }
+        if !fetchedModels.contains(model) { fetchedModels.append(model) }
         if !selectedModels.contains(model) {
             selectedModels.append(model)
         }
         manualModel = ""
+    }
+
+    private func resetDiscovery() {
+        probeOutcome = nil
+        formProblem = nil
+        if baseURL != editing?.baseURL {
+            fetchedModels = []
+            selectedModels = []
+        }
+    }
+
+    private func acceptCatalog(_ models: [String]) {
+        let existing = Set(fetchedModels)
+        selectedModels += models.filter { !existing.contains($0) }
+        fetchedModels += models.filter { !existing.contains($0) }
     }
 
     /// 测连接：填了新密钥就用新密钥直连；编辑态没填
@@ -185,13 +224,18 @@ struct ProviderEditorView: View {
         isProbing = true
         defer { isProbing = false }
         if isEditing, apiKey.isEmpty, let editing {
+            guard !requiresNewKey else {
+                probeOutcome = .failed(message: "更换接口地址后，请填写该地址的密钥。")
+                return
+            }
+            var draft = editing
+            draft.baseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             let result = await store.fetchRefreshedModels(
-                entry: editing, appState: appState
+                entry: draft, appState: appState
             )
             probeOutcome = result.outcome
             if let models = result.models {
-                fetchedModels = models
-                selectedModels = models
+                acceptCatalog(models)
             }
             return
         }
@@ -199,9 +243,7 @@ struct ProviderEditorView: View {
             let models = try await store.probeProviderModels(
                 baseURL: baseURL, apiKey: apiKey
             )
-            fetchedModels = models
-            // 拉到的默认全选（用户可逐个取消）
-            selectedModels = models
+            acceptCatalog(models)
             probeOutcome = .connected(modelCount: models.count)
         } catch let error as ProviderProbeClient.ProbeFailure {
             probeOutcome = error.connectionOutcome
@@ -213,64 +255,44 @@ struct ProviderEditorView: View {
     }
 
     private func save(anyway: Bool) async {
-        if isEditing {
-            await saveEdit(anyway: anyway)
-            return
-        }
-        if let problem = ProviderRegistry.validateDraft(
-            name: name, baseURL: baseURL, apiKey: apiKey,
-            models: selectedModels,
-            existingNames: store.providers.map(\.name),
-            existingEnvKeys: store.providers.compactMap(\.keyEnv)
-        ) {
-            // 「仍然保存」只绕过模型为空一闸，其余照拦
-            guard anyway, problem == .noModels,
-                  probeOutcome?.canSaveAnyway == true
-            else {
-                formProblem = problem.message
-                return
-            }
-        }
-        formProblem = nil
+        guard !isSaving, !isProbing else { return }
         isSaving = true
         defer { isSaving = false }
-        let ok = await store.addProvider(
-            name: name.trimmingCharacters(in: .whitespaces),
-            baseURL: baseURL.trimmingCharacters(in: .whitespaces),
-            apiKey: apiKey,
-            models: selectedModels,
-            appState: appState
-        )
-        if ok {
-            onDone(true)
-            dismiss()
-        } else {
-            formProblem = store.notice ?? "保存没完成，请稍后再试。"
+        if requiresNewKey {
+            formProblem = "更换接口地址后，请填写该地址的密钥。"
+            return
         }
-    }
-
-    private func saveEdit(anyway: Bool) async {
-        guard let editing else { return }
-        let allowNoModels = anyway
-            && probeOutcome?.canSaveAnyway == true
-        if let problem = ProviderRegistry.validateEditDraft(
-            baseURL: baseURL, apiKey: apiKey,
-            models: selectedModels,
-            allowNoModels: allowNoModels
-        ) {
+        if !manualModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { addManual() }
+        let problem = isEditing
+            ? ProviderRegistry.validateEditDraft(baseURL: baseURL, apiKey: apiKey, models: selectedModels)
+            : ProviderRegistry.validateDraft(name: name, baseURL: baseURL, apiKey: apiKey,
+                models: selectedModels, existingNames: store.providers.map(\.name),
+                existingEnvKeys: store.providers.compactMap(\.keyEnv))
+        if let problem, problem != .noModels {
             formProblem = problem.message
             return
         }
+        if problem == .noModels, !anyway, fetchedModels.isEmpty {
+            await probe()
+            guard !selectedModels.isEmpty else {
+                formProblem = probeOutcome?.headline()
+                return
+            }
+        }
+        if selectedModels.isEmpty && !(anyway && probeOutcome?.canSaveAnyway == true) {
+            formProblem = ProviderRegistry.DraftProblem.noModels.message
+            return
+        }
         formProblem = nil
-        isSaving = true
-        defer { isSaving = false }
-        let ok = await store.updateProvider(
-            entry: editing,
-            baseURL: baseURL.trimmingCharacters(in: .whitespaces),
-            newKey: apiKey,
-            models: selectedModels,
-            appState: appState
-        )
+        let address = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ok: Bool
+        if let editing {
+            ok = await store.updateProvider(entry: editing, baseURL: address, newKey: apiKey,
+                                            models: selectedModels, appState: appState)
+        } else {
+            ok = await store.addProvider(name: name.trimmingCharacters(in: .whitespaces), baseURL: address,
+                                         apiKey: apiKey, models: selectedModels, appState: appState)
+        }
         if ok {
             onDone(true)
             dismiss()

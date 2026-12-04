@@ -162,6 +162,8 @@ final class ChatFindController {
 /// 0.50.80 热修改子菜单原生陈列；Muse 式浮排
 /// 反应条（预览上方独立药丸）另包施工
 struct MessageMenuModifier: ViewModifier {
+    @Environment(\.chatBubbleJoins) private var joins
+    var isUserBubble = false
     let isEnabled: Bool
     /// 反应浮排挂钩（DESIGN §343）：非 nil＝本挂载
     /// 点长按先走浮排（开关开＋本条可反应，路由在
@@ -194,7 +196,10 @@ struct MessageMenuModifier: ViewModifier {
                 content.contextMenu { menuContent() }
             }
         } else {
-            content
+            content.background {
+                ChatPreviewBounds(radii: joins.radii(user: isUserBubble,
+                    outer: isUserBubble ? OneDayMetrics.bubbleCorner : OneDayMetrics.assistantBubbleCorner))
+            }
         }
     }
 
@@ -336,8 +341,6 @@ struct SwipeReplyModifier: ViewModifier {
     let onReply: () -> Void
 
     @State private var dragOffset: CGFloat = 0
-    /// 整段拖动只触发一次（越线当场置位、松手复位）
-    @State private var hasTriggered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ViewBuilder
@@ -360,98 +363,30 @@ struct SwipeReplyModifier: ViewModifier {
                     // 体装在宿主滚动视图上，见
                     // SwipeReplyPanBridge）
                     .background {
-                        SwipeReplyPanInstaller(
-                            onPanChanged: { translationX in
-                                handlePanChanged(translationX)
-                            },
-                            onPanEnded: {
-                                handlePanEnded()
+                        SwipeReplyPanInstaller(onPanChanged: { distance in
+                            dragOffset = isSuppressed() ? 0 : SwipeReplyMotion.replyTranslation(distance)
+                        }, onPanEnded: { commits in
+                            withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0)) {
+                                dragOffset = 0
                             }
-                        )
+                            if commits && !isSuppressed() {
+                                Haptics.impact(.light)
+                                onReply()
+                            }
+                        })
                     }
-                    .offset(
-                        x: SwipeReplyMotion.displayOffset(
-                            for: dragOffset
-                        )
-                    )
+                    .offset(x: dragOffset)
             }
         } else {
             content
         }
     }
 
-    /// 桥回调·拖动中：只消费横向位移写 offset
-    /// （判定走 Core 单源）；越线当场触发＋触觉
-    /// （整段只一次）。起始点排除已由桥在 sho-
-    /// uldBegin 判死（识别器根本不开始），本处
-    /// 不再复查
-    /// 选区抑制在场时整段不消费：位移归零待命
-    /// （拖选字手柄的横移不许把行拖出引用位）
-    private func handlePanChanged(_ translationX: CGFloat) {
-        if isSuppressed() {
-            if dragOffset != 0 { dragOffset = 0 }
-            return
-        }
-        let newOffset = SwipeReplyMotion.dragOffset(
-            translationWidth: translationX,
-            currentOffset: dragOffset
-        )
-        dragOffset = newOffset
-        if !hasTriggered,
-           SwipeReplyMotion.shouldTrigger(
-               offset: newOffset
-           ) {
-            hasTriggered = true
-            // 轻触觉（动效宪法表 D，impact
-            // .light 落点不变）：与引用落定同
-            // 一因果链，只震这一次
-            Haptics.impact(.light)
-            onReply()
-        }
-    }
-
-    /// 桥回调·收尾：松手/取消/失败同口——复位触
-    /// 发标记、动画回位、不再判触发。选区抑制在
-    /// 场时同样只复位（抑制中不判触发，见
-    /// handlePanChanged）
-    private func handlePanEnded() {
-        hasTriggered = false
-        withAnimation(
-            MotionTokens.resolved(
-                MotionTokens.swap,
-                reduceMotion: reduceMotion
-            )
-        ) {
-            dragOffset = 0
-        }
-    }
-
-    /// 左缘回复箭头：显形进度驱动透明度与缩放，过
-    /// 线武装态换主色盘（Palette.primaryPale＋onPri-
-    /// mary 箭头——2026-11-15 第 85 条 BC-1 同类收
-    /// 口：onPrimary 的配对面恒是 primaryPale，旧
-    /// primary 盘暗档实算 2.33）——武装与触发同刻
-    /// （途中触发口径）
     private var replyArrow: some View {
-        let progress = SwipeReplyMotion.revealProgress(
-            offset: dragOffset
-        )
-        let armed = SwipeReplyMotion.shouldTrigger(
-            offset: dragOffset
-        )
-        return Image(systemName: MessageActionSymbols.reply)
-            .font(.system(size: FrameworkIcon.inlineGlyphSize, weight: .semibold))
-            .foregroundStyle(
-                armed ? Palette.onPrimary : Palette.inkSecondary
-            )
-            .frame(width: 30, height: 30)
-            .background(
-                armed ? Palette.primaryPale : Palette.fieldFill,
-                in: Circle()
-            )
-            .opacity(progress)
-            .scaleEffect(0.6 + 0.4 * progress)
-            .padding(.leading, OneDayMetrics.spacingXS)
+        Image(systemName: MessageActionSymbols.reply)
+            .font(.system(size: 22))
+            .foregroundStyle(Palette.inkSecondary)
+            .opacity(min(1, dragOffset / 64))
             .accessibilityHidden(true)
     }
 }

@@ -76,7 +76,7 @@ struct FeedbackView: View {
         }
         .background(Palette.settingsBG.ignoresSafeArea())
         .navigationTitle("意见反馈")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .toolbar {
             if isPresentedModally {
                 ToolbarItem(placement: .topBarLeading) {
@@ -127,8 +127,8 @@ struct FeedbackView: View {
     private var composerView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                categorySection
                 descriptionSection
+                categorySection
                 screenshotsSection
                 contactSection
                 diagnosticsSection
@@ -160,59 +160,16 @@ struct FeedbackView: View {
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle("反馈类型")
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 10),
-                    GridItem(.flexible(), spacing: 10),
-                ],
-                spacing: 10
-            ) {
+            Picker("反馈类型", selection: $category) {
                 ForEach(FeedbackCategory.allCases) { item in
-                    let selected = category == item
-                    Button {
-                        guard category != item else { return }
-                        Haptics.selection()
-                        withAnimation(
-                            MotionTokens.resolved(.snappy(duration: 0.22), reduceMotion: reduceMotion)
-                        ) {
-                            category = item
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: item.symbol)
-                                .font(.system(size: 16, weight: selected ? .semibold : .regular))
-                                .foregroundStyle(selected ? Palette.primary : Palette.inkSecondary)
-                                .frame(width: 22)
-                            Text(item.title)
-                                .font(.subheadline.weight(selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? Palette.primary : Palette.ink)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            if selected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(Palette.primary)
-                                    .transition(.scale.combined(with: .opacity))
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 48)
-                        .background(
-                            selected ? Palette.primary.opacity(0.09) : Palette.surface,
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(
-                                    selected ? Palette.primary.opacity(0.55) : Palette.hairline,
-                                    lineWidth: selected ? 1.25 : 0.75
-                                )
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    Label(item.title, systemImage: item.symbol).tag(item)
                 }
             }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+            .odSensoryFeedback(.selection, trigger: category)
         }
     }
 
@@ -419,9 +376,7 @@ struct FeedbackView: View {
                             Text("预览将要发送的脱敏诊断内容")
                                 .font(.footnote.weight(.medium))
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Palette.inkMuted)
+                            DisclosureChevron(font: .caption2.weight(.semibold))
                         }
                         .foregroundStyle(Palette.primary)
                         .frame(minHeight: 32)

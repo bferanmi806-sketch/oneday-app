@@ -107,13 +107,15 @@ final class FileMetadataStore {
         let parent = (key as NSString).deletingLastPathComponent
         guard !parent.isEmpty, parent != key else { return false }
         guard listingInFlight.insert(parent).inserted else { return false }
-        defer { listingInFlight.remove(parent) }
+        let owner = appState.accountGeneration
+        defer { if owner == appState.accountGeneration { listingInFlight.remove(parent) } }
         guard let listing = try? await appState.performAdmin({
             client, config in
             try await client.files(config: config, path: parent)
         }) else {
             return false
         }
+        guard owner == appState.accountGeneration else { return false }
         absorb(listing)
         return byPath[key]?.size != nil
     }
@@ -127,17 +129,20 @@ final class FileMetadataStore {
         let parent = (key as NSString).deletingLastPathComponent
         guard !parent.isEmpty, parent != key else { return }
         guard verifyInFlight.insert(key).inserted else { return }
-        defer { verifyInFlight.remove(key) }
+        let owner = appState.accountGeneration
+        defer { if owner == appState.accountGeneration { verifyInFlight.remove(key) } }
         do {
             let listing = try await appState.performAdmin {
                 client, config in
                 try await client.files(config: config, path: parent)
             }
+            guard owner == appState.accountGeneration else { return }
             absorb(listing)
             if existenceByPath[key] != .exists {
                 existenceByPath[key] = .missing
             }
         } catch {
+            guard owner == appState.accountGeneration else { return }
             existenceByPath[key] = .unverified
         }
     }

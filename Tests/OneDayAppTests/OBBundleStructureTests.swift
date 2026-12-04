@@ -46,16 +46,20 @@ final class OBBundleStructureTests: XCTestCase {
         XCTAssertTrue(graph.contains("CronJobDetailView"))
     }
 
-    // MARK: - 175 更新说明
+    // MARK: - 175 关于页版本信息
 
-    func testAboutShowsReleaseNotesFromCoreTable() throws {
-        let about = try codeLines(
+    func testHelpOmitsReleaseNotesAndAboutKeepsVersionInfo() throws {
+        let support = try codeLines(
             source("Sources/OneDayApp/SettingsSupportViews.swift")
         )
-        XCTAssertTrue(about.contains("ReleaseNotes.entries"))
-        XCTAssertTrue(
-            about.contains("CFBundleShortVersionString")
-        )
+        let helpStart = try XCTUnwrap(support.range(of: "struct HelpView")?.lowerBound)
+        let aboutStart = try XCTUnwrap(support.range(of: "struct AboutView")?.lowerBound)
+        let help = String(support[helpStart..<aboutStart])
+        let about = String(support[aboutStart...])
+        XCTAssertFalse(help.contains("ReleaseNotes.entries"))
+        XCTAssertFalse(help.contains("ReleaseEvidenceCardView"))
+        XCTAssertTrue(about.contains("ReleaseEvidenceCardView()"))
+        XCTAssertTrue(about.contains("OneDayVersionLabel.hero"))
     }
 
     // MARK: - 176 全局搜索
@@ -96,6 +100,43 @@ final class OBBundleStructureTests: XCTestCase {
         )
     }
 
+    func testProductDisplayNameLocalizesForChineseAndEnglish() throws {
+        let data = try Data(
+            contentsOf: repoRoot().appendingPathComponent(
+                "App/Resources/InfoPlist.xcstrings"
+            )
+        )
+        let catalog = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        let strings = try XCTUnwrap(catalog["strings"] as? [String: Any])
+        let displayName = try XCTUnwrap(
+            strings["CFBundleDisplayName"] as? [String: Any]
+        )
+        let localizations = try XCTUnwrap(
+            displayName["localizations"] as? [String: Any]
+        )
+
+        func value(for locale: String) throws -> String {
+            let entry = try XCTUnwrap(
+                localizations[locale] as? [String: Any]
+            )
+            let unit = try XCTUnwrap(
+                entry["stringUnit"] as? [String: Any]
+            )
+            return try XCTUnwrap(unit["value"] as? String)
+        }
+
+        XCTAssertEqual(try value(for: "zh-Hans"), "有天")
+        XCTAssertEqual(try value(for: "zh-Hant"), "有天")
+        XCTAssertEqual(try value(for: "en"), "Hodie")
+        XCTAssertEqual(try value(for: "fr"), "Hodie")
+        XCTAssertTrue(
+            try codeLines(source("Project.swift"))
+                .contains("\"CFBundleDisplayName\": \"Hodie\"")
+        )
+    }
+
     // MARK: - 177 空态编排
 
     func testEmptyStateComponentAndMigrations() throws {
@@ -118,7 +159,7 @@ final class OBBundleStructureTests: XCTestCase {
         ] {
             let text = try codeLines(source(file))
             XCTAssertTrue(
-                text.contains("ODEmptyState("),
+                text.contains(file.hasSuffix("CronViews.swift") ? "SettingsEmptyStateCard(" : "ODEmptyState("),
                 "\(file) 主空态应走编排件"
             )
         }
@@ -140,8 +181,8 @@ final class OBBundleStructureTests: XCTestCase {
             )
         }
         // 欢迎面双出口在场（主路连接＋备路部署了解）
-        XCTAssertTrue(connect.contains("连接我的 Hermes"))
-        XCTAssertTrue(connect.contains("还没有部署 Hermes？查看官方指南"))
+        XCTAssertTrue(connect.contains("connect.submit"))
+        XCTAssertTrue(connect.contains("还没有部署或连接遇到问题？查看指南"))
     }
 
     // MARK: - 178/OB-I3 失败常驻
@@ -186,7 +227,7 @@ final class OBBundleStructureTests: XCTestCase {
         // View 文件头注），bubbleCornerSection 与 chatBubble-
         // Style 键引用随之退役；Core 读口（Palette 侧断言）
         // 不动、仍由下方把守
-        XCTAssertTrue(appearance.contains("backgroundSection"))
+        XCTAssertTrue(appearance.contains("patternSection"))
         XCTAssertFalse(appearance.contains("bubbleCornerSection"))
         XCTAssertTrue(
             appearance.contains(

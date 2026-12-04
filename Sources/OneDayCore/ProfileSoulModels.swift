@@ -140,8 +140,23 @@ public struct SoulSections: Equatable, Sendable {
 }
 
 public enum SoulSectionParser {
+    public static func identityFields(_ document: String) -> [String: String] {
+        let keys = ["名字": "name", "姓名": "name", "name": "name", "角色": "character",
+                    "character": "character", "vibe": "vibe", "风格": "vibe", "emoji": "emoji", "表情": "emoji"]
+        var fields: [String: String] = [:]
+        for line in document.split(separator: "\n") {
+            var field = line.trimmingCharacters(in: .whitespaces)
+            if field.hasPrefix("- ") || field.hasPrefix("* ") { field.removeFirst(2) }
+            let parts = MemoryEntryPresentation.fieldParts(of: field.replacingOccurrences(of: "**", with: ""))
+            if let label = parts.label?.lowercased(), let key = keys[label], !parts.value.isEmpty {
+                fields[key] = parts.value
+            }
+        }
+        return fields
+    }
+
     private static let personaTitles: Set<String> = [
-        "人设", "身份", "角色", "自我定位",
+        "人设", "身份", "角色", "角色定位", "自我定位",
         "identity", "persona", "about", "profile", "core identity",
     ]
     private static let styleTitles: Set<String> = [
@@ -179,7 +194,7 @@ public enum SoulSectionParser {
 
         for line in lines {
             if let title = headingTitle(of: line) {
-                let key = normalizeTitle(title)
+                let key = normalizeTitle(title).replacingOccurrences(of: #"^\d+[.、]\s*"#, with: "", options: .regularExpression)
                 if personaTitles.contains(key) {
                     current = .persona
                     sawKnownTitle = true
@@ -190,6 +205,7 @@ public enum SoulSectionParser {
                     sawKnownTitle = true
                     continue
                 }
+                if current == .style { current = .persona }
                 // 未知标题不丢弃：标题与正文并入当前区块
                 append(line, to: current, persona: &personaParts, style: &styleParts)
                 continue
@@ -368,7 +384,7 @@ public enum SoulPresentationBuilder {
         // 只把人设本体交给结构层分段呈现；风格块是
         // 呈现本体、不在收起面
         let distilled = SoulDistillation.visibleText(
-            from: sections.displayedPersona
+            from: sections.displayedPersona.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("> 放置位置") }.joined(separator: "\n")
         )
         let allIntro = paragraphs(
             from: distilled.text,
@@ -429,7 +445,7 @@ public enum SoulPresentationBuilder {
         }
         return SoulPresentation(
             introParagraphs: intro,
-            styleParagraphs: cleanStyle,
+            styleParagraphs: Array(cleanStyle.prefix(2)),
             withheldSegmentCount: distilled.withheldCount
         )
     }

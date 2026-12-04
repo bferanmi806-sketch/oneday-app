@@ -90,12 +90,9 @@ struct PairingManagementView: View {
 
             content
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .settingsListLayout()
         .navigationTitle("配对")
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(SettingsDetailTitle())
         .task {
             await store.load(
                 operations: operations, serverBase: serverBase
@@ -198,10 +195,12 @@ struct PairingManagementView: View {
     @ViewBuilder
     private func readyContent(_ response: PairingListResponse) -> some View {
         Section {
-            SettingsKPIRow(items: [
-                .init(title: "待批准", value: "\(response.pending.count)", valueColor: response.pending.isEmpty ? Palette.ink : Palette.warningText),
-                .init(title: "已批准", value: "\(response.approved.count)", valueColor: Palette.successText),
-            ])
+            DisclosureGroup("统计") {
+                SettingsKPIRow(items: [
+                    .init(title: "待批准", value: "\(response.pending.count)", valueColor: response.pending.isEmpty ? Palette.ink : Palette.warningText),
+                    .init(title: "已批准", value: "\(response.approved.count)", valueColor: Palette.successText),
+                ])
+            }
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(settingsRowInsets)

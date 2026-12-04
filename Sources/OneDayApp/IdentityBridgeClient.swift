@@ -34,8 +34,23 @@ struct IdentityAvatarState: Codable, Sendable {
     var currentSource: String?
 
     var currentItem: Item? {
-        items.first(where: { $0.current })
-            ?? items.first(where: { $0.id == currentId })
+        items.first(where: { $0.id == currentId })
+            ?? items.first(where: { $0.current })
+    }
+
+    mutating func select(_ item: Item) {
+        var selected = item
+        selected.current = true
+        var seen = Set([item.id])
+        let history = items.filter { seen.insert($0.id).inserted }.prefix(19)
+        items = [selected] + history.map { previous in
+            var inactive = previous
+            inactive.current = false
+            return inactive
+        }
+        currentId = item.id
+        currentUpdatedAt = item.createdAt
+        currentSource = item.source
     }
 
     var currentUpdatedAtDate: Date? {
@@ -86,21 +101,23 @@ final class IdentityBridgeClient: @unchecked Sendable {
     func avatarState(config: ServerConfig) async throws -> IdentityAvatarState {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: Self.stateRelativePath)
-        guard let data = try? await hermes.fileData(config: config, path: path),
-              let state = try? JSONDecoder().decode(IdentityAvatarState.self, from: data)
-        else {
-            return IdentityAvatarState(
-                currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil
-            )
+        let data = try await hermes.fileData(config: config, path: path, revalidate: true)
+        return try JSONDecoder().decode(IdentityAvatarState.self, from: data)
+    }
+
+    private func stateForWriting(config: ServerConfig) async throws -> IdentityAvatarState {
+        do {
+            return try await avatarState(config: config)
+        } catch HermesError.unexpectedStatus(_, 404) {
+            return IdentityAvatarState(currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil)
         }
-        return state
     }
 
     func avatarImage(config: ServerConfig, id: String) async throws -> Data {
         let root = try await workspaceRoot(config: config)
         let path = fullPath(root: root, relative: "\(Self.avatarDirRelativePath)/\(id).jpg")
         do {
-            return try await hermes.fileData(config: config, path: path)
+            return try await hermes.fileData(config: config, path: path, revalidate: true)
         } catch let err as HermesError {
             throw mapError(err)
         } catch {
@@ -110,16 +127,13 @@ final class IdentityBridgeClient: @unchecked Sendable {
 
     func addAvatarPreset(
         config: ServerConfig, presetID: String
-    ) async throws {
-        var state = (try? await avatarState(config: config))
-            ?? IdentityAvatarState(currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil)
+    ) async throws -> IdentityAvatarState {
+        var state = try await stateForWriting(config: config)
+        if let current = state.currentItem, current.kind == "preset", current.presetId == presetID {
+            return state
+        }
         let now = Date().timeIntervalSince1970
         let newID = "preset-\(presetID)-\(Int(now * 1000))"
-        state.items = state.items.map { item in
-            var copy = item
-            copy.current = false
-            return copy
-        }
         let item = IdentityAvatarState.Item(
             id: newID,
             kind: "preset",
@@ -131,19 +145,14 @@ final class IdentityBridgeClient: @unchecked Sendable {
             createdAt: now,
             source: "app-user"
         )
-        state.items.insert(item, at: 0)
-        if state.items.count > 20 {
-            state.items = Array(state.items.prefix(20))
-        }
-        state.currentId = newID
-        state.currentUpdatedAt = now
-        state.currentSource = "app-user"
+        state.select(item)
         try await saveState(config: config, state: state)
+        return state
     }
 
     func addAvatarImage(
         config: ServerConfig, imageData: Data
-    ) async throws {
+    ) async throws -> IdentityAvatarState {
         let root = try await workspaceRoot(config: config)
         let now = Date().timeIntervalSince1970
         let digest = SHA256.hash(data: imageData)
@@ -160,12 +169,9 @@ final class IdentityBridgeClient: @unchecked Sendable {
             throw mapError(err)
         }
 
-        var state = (try? await avatarState(config: config))
-            ?? IdentityAvatarState(currentId: nil, items: [], currentUpdatedAt: nil, currentSource: nil)
-        state.items = state.items.map { item in
-            var copy = item
-            copy.current = false
-            return copy
+        var state = try await stateForWriting(config: config)
+        if let current = state.currentItem, current.id == newID, current.sha256 == shaHex {
+            return state
         }
         let item = IdentityAvatarState.Item(
             id: newID,
@@ -178,14 +184,9 @@ final class IdentityBridgeClient: @unchecked Sendable {
             createdAt: now,
             source: "app-user"
         )
-        state.items.insert(item, at: 0)
-        if state.items.count > 20 {
-            state.items = Array(state.items.prefix(20))
-        }
-        state.currentId = newID
-        state.currentUpdatedAt = now
-        state.currentSource = "app-user"
+        state.select(item)
         try await saveState(config: config, state: state)
+        return state
     }
 
     private func saveState(
