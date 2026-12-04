@@ -1325,6 +1325,45 @@ struct ChatView: View {
                     .transition(.opacity)
             }
         }
+        // 2026-12-05（动画线）：附件面板覆盖层呈现
+        // （量测与换代理由见 AttachmentPanelView.swift
+        // 的 AttachmentPanelOverlay 头注）；收起真完
+        // 成点承接原 sheet onDismiss 两件事——登记动
+        // 作执行（§317）＋锚重解析（台账 182）
+        .overlay {
+            AttachmentPanelOverlay(
+                isPresented: $showAttachPanel,
+                onCamera: {
+                    afterAttachPanelDismiss { showCamera = true }
+                },
+                onConfirmPhotos: { assetIDs in
+                    showAttachPanel = false
+                    Task { await loadStripPhotos(assetIDs: assetIDs) }
+                },
+                onViewAll: {
+                    afterAttachPanelDismiss { showPhotoPicker = true }
+                },
+                onAddFile: {
+                    afterAttachPanelDismiss {
+                        showDocumentPicker = true
+                    }
+                },
+                onAddVideo: {
+                    afterAttachPanelDismiss { showVideoPicker = true }
+                },
+                onDismissed: {
+                    // §317：收起真完成信号——登记的面板
+                    // 行动作在此刻才执行，呈现型动作不再
+                    // 与收起动画竞速
+                    let action = attachPanelPendingAction
+                    attachPanelPendingAction = nil
+                    action?()
+                    // 台账 182：面板收起真完成点——原生面
+                    // 静息锚离散重解析
+                    nativeHandle.reresolveAnchorsAfterPresentation()
+                }
+            )
+        }
         // R1（修正）：键盘帧更新包到达即整包入快照
         // ——动画以通知参数原值推进（曲线映射见
         // keyboardSnapshotAnimation）；快照的窗口
@@ -1848,66 +1887,21 @@ struct ChatView: View {
             videoItems = []
             Task { await loadPickedVideos(items) }
         }
-        // §147：附件面板 sheet 本体（形态见 Attach-
-        // mentPanelView）；面板内各动作先收面板、隔一
-        // 拍再呈现下一层（相机/选图器/文件桥），不与
-        // sheet 收起同帧抢呈现（同 DocumentPicker-
-        // Bridge 延拍口径）。确认入条是终结动作不
-        // 呈现下一层，直接收面板后批量取数入条（多
-        // 选逐张走单张同一取数路，§152）。
-        // §303（A-08 定高收口）：定高自 §152 的内容
-        // 实测 detent 改走 UIKit custom detent 在呈
-        // 现控制器内单源求解（面板内 Attachment-
-        // SheetDetentBridge，未授权态与确认行增减
-        // 经指纹触发重解）；§152/§154 的量测回路整
-        // 套退役：PreferenceKey 回报、宿主实测高/真
-        // 高两状态、Core 定高决策（可信下限＋75%
-        // 钳顶）、fixedSize 保真一并删除
-        // §327（小修批①）：custom detent 精确贴合整
-        // 套再退役——桥本体删除，定高改系统 detent
-        // 档位 [.medium, .large]（attachmentPanel-
-        // Presentation 单源），确认行增减不再改高。
-        // D5（台账 11）修订：定高条改系统 .height()
-        // 档＋常量纯算贴合（AttachmentPanelView 内施
-        // 加，ChatView 只留 .sheet() 本体不再调口径
-        // 配方），确认行增减仅当停在贴合档才跟随
-        .sheet(
-            isPresented: $showAttachPanel,
-            onDismiss: {
-                // §317：收起真完成信号——登记的面板行
-                // 动作在此刻才执行，呈现型动作（相机/
-                // 选图/文件桥）不再与收起动画竞速
-                let action = attachPanelPendingAction
-                attachPanelPendingAction = nil
-                action?()
-                // 台账 182：面板收起真完成点——原生
-                // 面静息锚离散重解析（呈现期间 TabView
-                // 层级/变换态变化是锚失真触发条件，须
-                // 在恢复后的层级上立即重算）
-                nativeHandle.reresolveAnchorsAfterPresentation()
-            }
-        ) {
-            AttachmentPanelView(
-                onCamera: {
-                    afterAttachPanelDismiss { showCamera = true }
-                },
-                onConfirmPhotos: { assetIDs in
-                    showAttachPanel = false
-                    Task { await loadStripPhotos(assetIDs: assetIDs) }
-                },
-                onViewAll: {
-                    afterAttachPanelDismiss { showPhotoPicker = true }
-                },
-                onAddFile: {
-                    afterAttachPanelDismiss {
-                        showDocumentPicker = true
-                    }
-                },
-                onAddVideo: {
-                    afterAttachPanelDismiss { showVideoPicker = true }
-                }
-            )
-        }
+        // §147／§317 呈现契约（沿革收口，2026-12-05
+        // 动画线）：附件面板原为系统 sheet——面板内
+        // 各动作先收面板、收起真完成点才执行登记动
+        // 作（afterAttachPanelDismiss 登记、原
+        // onDismiss 执行，§317 定案）；§303 custom
+        // detent、§327 系统档位、D5 .height() 贴合
+        // 档三代定高沿革随呈现换代整批退役。2026-12
+        // -05 起改覆盖层呈现（AttachmentPanelOver-
+        // lay，挂 chatScaffold 上方）：参照附件面板
+        // 出现动画经录屏逐帧量测为临界阻尼弹簧
+        // （response 0.35／ζ 1.0、零过冲）＋同曲线
+        // 压暗与照片条淡入，系统 sheet 曲线不可定制
+        // 故换自有呈现；收起真完成点由覆盖层完成回
+        // 调承接原 onDismiss 两件事，面板本体与五
+        // 条动作接线在覆盖层挂载点
         // 0.36.31（件二）：.fileImporter 已删——侧载
         // 设备类上其 coordinator 会死在被拆的呈现上
         // 下文里、点「打开」无反应（诊断 file-picker-
@@ -9799,6 +9793,14 @@ struct ComposerBarLayout: Layout {
         // 由面板承接（相机格/查看全部选图器/添加文件
         // 行走 DocumentPickerView，§317 状态旗呈现）
         Button {
+            // 2026-12-05（动画线）：覆盖层呈现下先收
+            // 键盘再升面板——覆盖层位于键盘窗口之下，
+            // 键盘竖着时面板会被盖住；参照家族点「＋」
+            // 亦是键盘与面板互换
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil, from: nil, for: nil
+            )
             showAttachPanel = true
         } label: {
             // 0.2.5：裸符号——撤掉 0.2.4 的玻璃圆外圈与 union
