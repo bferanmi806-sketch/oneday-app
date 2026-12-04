@@ -252,6 +252,9 @@ private struct PaletteInputKey: Hashable {
     /// 深色背景样式（2026-12-05 新维：chatBackground
     /// 深档消费，须入键）
     var darkBackgroundStyleRaw: String
+    /// 消息颜色模式（2026-12-05 外观第五轮新维：
+    /// 用户泡解析按模式分流，须入键防串值）
+    var messageColorModeRaw: String
 
     static func current() -> PaletteInputKey {
         PaletteInputKey(
@@ -268,7 +271,9 @@ private struct PaletteInputKey: Hashable {
             bubbleFillStyleRaw:
                 AppearancePreferences.bubbleFillStyle().rawValue,
             darkBackgroundStyleRaw:
-                AppearancePreferences.darkBackgroundStyle().rawValue
+                AppearancePreferences.darkBackgroundStyle().rawValue,
+            messageColorModeRaw:
+                AppearancePreferences.messageColorMode().rawValue
         )
     }
 }
@@ -377,9 +382,20 @@ private final class PalettePerfCache: @unchecked Sendable {
 }
 
 public enum Palette {
-    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT / Apple 原生层次；暗档挂 systemBackground）
+    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT /
+    /// Apple 原生层次；暗档 2026-12-05 深色分层修
+    /// 复：不再挂 systemBackground——其暗值即纯黑
+    /// #000000，页面与卡面、气泡全压成一团；改落
+    /// 咱们既有深灰 0x141416（雾灰背景暗档同值），
+    /// 与卡面 #1C1C1E、三级面 #2C2C2E 成阶梯（层
+    /// 级关系照参照深色令牌：页面底最深、面逐档
+    /// 提亮；纯黑档是 chatBackground 的独立维度、
+    /// 不经本令牌）
     public static let pageBG = appleColor(
-        light: 0xFFFFFF, dark: .systemBackground
+        light: 0xFFFFFF, dark: UIColor(
+            red: 20.0 / 255.0, green: 20.0 / 255.0,
+            blue: 22.0 / 255.0, alpha: 1
+        )
     )
     /// 卡面（纯白 #FFFFFF / 暗档 secondarySystemBackground #1C1C1E）
     public static let surface = appleColor(
@@ -481,9 +497,14 @@ public enum Palette {
     public static let fieldFill = appleColor(
         light: 0xFFFFFF, dark: .tertiarySystemBackground
     )
-    /// 聊天表面（纯净纸白 #FFFFFF / 暗档 systemBackground）
+    /// 聊天表面（纯净纸白 #FFFFFF / 暗档深灰
+    /// 0x141416——2026-12-05 深色分层修复，与
+    /// pageBG 同口径；抽屉底同源本令牌，一并生效）
     public static let chatSurface = appleColor(
-        light: 0xFFFFFF, dark: .systemBackground
+        light: 0xFFFFFF, dark: UIColor(
+            red: 20.0 / 255.0, green: 20.0 / 255.0,
+            blue: 22.0 / 255.0, alpha: 1
+        )
     )
     /// 聊天页背景（自定义背景色严格随浅/深外观自动映射，切深色必暗、切浅色必明）
     public static var chatBackground: Color {
@@ -511,10 +532,10 @@ public enum Palette {
     /// 的值源；气泡 tint 混色的所压面亦读本对——混色
     /// 须与真实背景同值）。深色背景样式 pureBlack 时
     /// 深档归纯黑（2026-12-05 新维）；standard／图案
-    /// 档的 hex 形为 (0xFFFFFF, 0x000000)——与
-    /// chatSurface 的解析值（浅 #FFFFFF／暗 system-
-    /// Background＝纯黑）逐值同，仅供混色消费，呈现
-    /// 仍走 chatSurface 语义色。
+    /// 档的 hex 形为 (0xFFFFFF, 0x141416)——与
+    /// chatSurface 的解析值逐值同（2026-12-05 深
+    /// 色分层修复后暗档同为深灰 0x141416），仅供
+    /// 混色消费，呈现仍走 chatSurface。
     private static func computeChatBackgroundHexPair()
         -> (light: UInt32, dark: UInt32)
     {
@@ -537,7 +558,7 @@ public enum Palette {
             let theme = currentChatTheme
             return finish(theme.backgroundLight, theme.backgroundDark)
         case .standard:
-            return finish(0xFFFFFF, 0x000000)
+            return finish(0xFFFFFF, 0x141416)
         case .warmPaper:
             return finish(0xFAF8F4, 0x181715)
         case .mistBlue:
@@ -559,7 +580,7 @@ public enum Palette {
         case .dots, .grid, .diagonal:
             // 图案档的底色＝定版面；纹理由 ChatBack-
             // groundSurface 在本色之上叠绘（单源）
-            return finish(0xFFFFFF, 0x000000)
+            return finish(0xFFFFFF, 0x141416)
         }
     }
 
@@ -643,9 +664,17 @@ public enum Palette {
     public static let drawerHairline = appleColor(
         light: 0xE3E3E3, dark: .opaqueSeparator
     )
-    /// 设置页底（对标大厂/iOS 26 柔和珍珠浅灰 #F6F6F7 托纯白 #FFFFFF 大圆角卡，去冷蓝紫偏色）
+    /// 设置页底（对标大厂/iOS 26 柔和珍珠浅灰
+    /// #F6F6F7 托纯白 #FFFFFF 大圆角卡，去冷蓝紫
+    /// 偏色；暗档 2026-12-05 深色分层修复：system-
+    /// GroupedBackground 暗值同为纯黑 #000000，改
+    /// 落深灰 0x141416 与 pageBG 同阶，托卡面
+    /// #1C1C1E）
     public static let settingsBG = appleColor(
-        light: 0xF6F6F7, dark: .systemGroupedBackground
+        light: 0xF6F6F7, dark: UIColor(
+            red: 20.0 / 255.0, green: 20.0 / 255.0,
+            blue: 22.0 / 255.0, alpha: 1
+        )
     )
     /// 浮层面（OpenMuse 浮件＝白卡，ui.tsx card #FFFFFF；
     /// 暗档 0.36.1 取三级面 #2C2C2E——旧派生与卡面同
@@ -694,11 +723,34 @@ public enum Palette {
     }
 
     private static func computeResolvedUserBubbleHexPair() -> (light: UInt32, dark: UInt32) {
+        // 消息颜色模式分流（2026-12-05 外观第五
+        // 轮，照参照 model/message-color.ts 口径）：
+        // none＝素面——聊天背景按 PLAIN_BUBBLE_
+        // SHARE 0.6 混入控制面（控制面取咱们既有
+        // 灰阶对：浅 slate 底 0xE8E9EC／暗三级面
+        // 0x2C2C2E，不搬参照色值），且不吃 tint
+        // （参照 none 档样式行不出、泡恒素面）；
+        // agent＝当前主题气泡色（存量默认路径）；
+        // custom＝用户自选色，未选时回参照默认自
+        // 定义色（预设表 blue 0x4699FE，本轮先生
+        // 亲令照参照预设表落码）
+        switch AppearancePreferences.messageColorMode() {
+        case .none:
+            let bg = computeChatBackgroundHexPair()
+            return (
+                light: mixHex(bg.light, 0xE8E9EC, 0.6),
+                dark: mixHex(bg.dark, 0x2C2C2E, 0.6)
+            )
+        case .agent, .custom:
+            break
+        }
         let base: (light: UInt32, dark: UInt32)
-        if let override = AppearancePreferences.userBubbleOverride() {
+        if AppearancePreferences.messageColorMode() == .custom {
+            let seed = AppearancePreferences.userBubbleOverride()
+                ?? 0x4699FE
             base = (
-                light: override,
-                dark: adaptedUserBubbleDarkHex(override)
+                light: seed,
+                dark: adaptedUserBubbleDarkHex(seed)
             )
         } else {
             let theme = currentChatTheme

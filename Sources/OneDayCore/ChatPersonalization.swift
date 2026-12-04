@@ -178,6 +178,31 @@ public enum ChatDarkBackgroundStyle: String, CaseIterable, Equatable, Sendable {
     }
 }
 
+/// 消息颜色模式（2026-12-05 外观第五轮，照参照
+/// model/message-color.ts 的 MessageColorMode
+/// 三档）：none＝用户泡素面（无颜色）／agent＝跟
+/// 随当前主题配色（助手颜色）／custom＝用户自选
+/// 色（自定义颜色，色值沿用 chatUserBubble-
+/// Override 存）。未设键时按覆盖在否派生（见
+/// AppearancePreferences.messageColorMode），存
+/// 量用户呈现零变化。呈现解析单源在 Palette 的
+/// 用户泡 hex 对计算。
+public enum MessageColorMode: String, CaseIterable, Equatable, Sendable, Identifiable {
+    case none
+    case agent
+    case custom
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .none: return "无颜色"
+        case .agent: return "助手颜色"
+        case .custom: return "自定义颜色"
+        }
+    }
+}
+
 /// 背景强度口径（2026-12-05 同轮新建，参照源码
 /// model/chat-backdrop.ts 的 CHAT_BACKDROP_STRENGTH
 /// 原值）：连续量 0.1–1.0、默认 0.55；咱们的强度维

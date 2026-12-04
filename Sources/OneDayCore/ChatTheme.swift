@@ -315,6 +315,10 @@ public enum AppearanceStorageKeys {
     /// 深色背景样式（2026-12-05 新键：standard /
     /// pureBlack，未设/脏值回 standard）
     public static let chatDarkBackgroundStyle = "chatDarkBackgroundStyle"
+    /// 消息颜色模式（2026-12-05 外观第五轮新键：
+    /// none / agent / custom；未设时按用户气泡覆
+    /// 盖在否派生，存量用户呈现零变化）
+    public static let chatMessageColorMode = "chatMessageColorMode"
     /// 背景强度（2026-12-05 新键：Double 0.1–1.0，
     /// 未设回默认 0.55＝现行呈现）
     public static let chatBackgroundStrength = "chatBackgroundStrength"
@@ -412,6 +416,39 @@ public enum AppearancePreferences {
             style.rawValue,
             forKey: AppearanceStorageKeys.chatDarkBackgroundStyle
         )
+    }
+
+    /// 消息颜色模式（2026-12-05 外观第五轮）：已
+    /// 设键读键；未设时派生——用户气泡覆盖在位＝
+    /// custom、否则 agent（参照默认 mode＝agent，
+    /// 且与咱们存量呈现逐值等价）
+    public static func messageColorMode(
+        in defaults: UserDefaults = .standard
+    ) -> MessageColorMode {
+        if let raw = defaults.string(
+            forKey: AppearanceStorageKeys.chatMessageColorMode
+        ), let mode = MessageColorMode(rawValue: raw) {
+            return mode
+        }
+        return userBubbleOverride(in: defaults) != nil
+            ? .custom : .agent
+    }
+
+    /// 写消息颜色模式；传 nil＝删键复位派生
+    public static func setMessageColorMode(
+        _ mode: MessageColorMode?,
+        in defaults: UserDefaults = .standard
+    ) {
+        if let mode {
+            defaults.set(
+                mode.rawValue,
+                forKey: AppearanceStorageKeys.chatMessageColorMode
+            )
+        } else {
+            defaults.removeObject(
+                forKey: AppearanceStorageKeys.chatMessageColorMode
+            )
+        }
     }
 
     /// 背景强度（2026-12-05）：未设回默认 0.55，
