@@ -110,7 +110,7 @@ struct GatewayView: View {
 
                 Section {
                     Button {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         pendingAction = "restart"
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
@@ -126,7 +126,7 @@ struct GatewayView: View {
                     .disabled(isActing)
 
                     Button(role: running ? .destructive : nil) {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         if running {
                             pendingAction = "stop"
                         } else {
@@ -149,7 +149,7 @@ struct GatewayView: View {
                     .disabled(isActing)
 
                     Button {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         Task { await performDrain() }
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
@@ -165,7 +165,7 @@ struct GatewayView: View {
                     .disabled(isActing)
 
                     Button {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         Task { await checkMigratePlan() }
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {

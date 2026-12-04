@@ -795,7 +795,6 @@ struct ProactiveSettingsView: View {
             Toggle(isOn: Binding(
                 get: { enabled },
                 set: { wantOn in
-                    Haptics.selection()
                     if wantOn {
                         pendingConsent = kind
                     } else {
@@ -888,7 +887,7 @@ struct ProactiveSettingsView: View {
     }
 
     private func askHermesToCustomize() {
-        Haptics.impact(.light)
+        Haptics.impact(.soft)
         let thread = ChatThread()
         modelContext.insert(thread)
         try? modelContext.save()
@@ -989,7 +988,7 @@ struct ProactiveConsentSheet: View {
             // 操作固定在说明下方，确认与取消分别可达。
             VStack(spacing: 10) {
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     onAgree(triggerImmediately)
                 } label: {
                     HStack(spacing: 8) {
@@ -1011,7 +1010,7 @@ struct ProactiveConsentSheet: View {
                 .disabled(isWorking)
 
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     onCancel()
                 } label: {
                     Text("暂不开启")
