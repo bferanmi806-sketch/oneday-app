@@ -1006,6 +1006,8 @@ protocol HermesClientProtocol: Sendable {
     func kanbanWorkflow(config: ServerConfig) async throws -> KanbanWorkflow
     /// GET /api/plugins/kanban/boards → 板 slug 清单（专属板存在性判定）
     func kanbanBoards(config: ServerConfig) async throws -> [String]
+    /// POST /api/plugins/kanban/boards（自助开通专属板，幂等，2026-12-05 方案 A）
+    func kanbanCreateBoard(config: ServerConfig) async throws
     /// GET /api/plugins/kanban/board?board=
     func kanbanBoard(config: ServerConfig, board: String) async throws -> KanbanBoardSnapshot
     /// GET /api/plugins/kanban/tasks/{id}?board=

@@ -1110,6 +1110,9 @@ extension DemoHermesClient {
         ["default", KanbanContract.boardSlug]
     }
 
+    /// 演示板恒在位，自助开通无操作（协议一致性兜底）
+    func kanbanCreateBoard(config: ServerConfig) async throws {}
+
     func kanbanBoard(
         config: ServerConfig, board: String
     ) async throws -> KanbanBoardSnapshot {

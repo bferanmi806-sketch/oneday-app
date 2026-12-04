@@ -585,6 +585,18 @@ extension HermesClient {
         return KanbanBoardList.slugs(from: value)
     }
 
+    /// 自助开通专属板（2026-12-05 先生拍板方案 A）：
+    /// POST /boards 幂等——slug 撞车返回既有板，重复
+    /// 调用无副作用；只建 KanbanContract.boardSlug
+    /// 这一块专属板，绝不碰用户默认板
+    func kanbanCreateBoard(config: ServerConfig) async throws {
+        try await kanbanSend(
+            config: config, path: "\(kanbanBase)/boards", method: "POST",
+            endpoint: L10n.string("任务板开通"),
+            body: ["slug": .string(KanbanContract.boardSlug)]
+        )
+    }
+
     func kanbanBoard(
         config: ServerConfig, board: String
     ) async throws -> KanbanBoardSnapshot {
