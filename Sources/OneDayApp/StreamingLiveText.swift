@@ -204,26 +204,22 @@ struct StreamingLiveStoreView: View {
 }
 
 /// §494 流式正文块级呈现：已闭合块走落定同路
-/// MarkdownText；尾块散文走纯文本＋尖端淡入
-/// （纯装饰——2026-12-02 换代：pacing 已收敛
-/// 到 Core 匀速队列单点，旧词级 reveal 状态机
-/// 整件退役），结构/Markdown 尾块仍整块
-/// MarkdownText。
+/// MarkdownText；尾块 2026-12-05 起同走
+/// MarkdownText（落定不抖收口：旧散文尾块走纯
+/// 文本 Text(verbatim:)＋尖端淡入，与落定渲染
+/// 两套度量、接缝必跳；尖端淡入依赖纯文本拼
+/// 接、与 MarkdownText 冲突，随之整支退役——
+/// 其曲线 150ms／bezier(0.23, 1, 0.32, 1) 与
+/// 参照源码 REVEAL_TIMING 同值，退役只因载体
+/// 冲突、非参数之误）。
 struct StreamingLiveText: View {
     let text: String
-    /// 入场计划（首批／Reduce Motion＝直显全量）
+    /// 入场计划（首批／Reduce Motion＝直显全量）；
+    /// 2026-12-05 尖端淡入退役后本视图不再消费，
+    /// 仅留作调用方契约（组装侧仍按其口径备参）
     let entrancePlan: StreamingEntrance.Plan
     /// 发布代次：变化即队列又推了一截目标正文
     let publishGeneration: Int
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// 上一拍的尾块原文（新增后缀淡入的比对基线）
-    @State private var prevTail = ""
-    /// 已稳定墨色前缀（不含正在淡入的后缀）
-    @State private var stablePrefix = ""
-    @State private var fadingWord = ""
-    @State private var fadeOpacity: Double = 1
-    @State private var fadeTask: Task<Void, Never>?
 
     var body: some View {
         let blocks = StreamingBlockSegmenter.blocks(for: text)
@@ -254,84 +250,15 @@ struct StreamingLiveText: View {
                 tailView(for: tail)
             }
         }
-        .onAppear { syncTailFade(tail) }
-        .onChange(of: publishGeneration) { _, _ in
-            syncTailFade(tail)
-        }
-        .onDisappear {
-            fadeTask?.cancel()
-            fadeTask = nil
-        }
     }
 
-    @ViewBuilder
+    /// 尾块呈现（2026-12-05 落定不抖收口）：散文
+    /// 尾块改走 MarkdownText——与落定同渲染器同
+    /// 度量，流式结束只是停住、无换装。旧纯文本
+    /// Text(verbatim:)＋尖端淡入支整支退役（见
+    /// 文件头注）
     private func tailView(for tail: String) -> some View {
-        if usesTipFade(tail) {
-            let prefix = Text(verbatim: prevTail.isEmpty ? tail : stablePrefix).foregroundStyle(Palette.bodyInk)
-            let tip = Text(verbatim: fadingWord).foregroundStyle(Palette.bodyInk.opacity(fadeOpacity))
-            Text("\(prefix)\(tip)")
-            .font(.body)
-            .multilineTextAlignment(.leading)
-        } else {
-            MarkdownText(tail)
-        }
-    }
-
-    /// 散文尾块且未开 Reduce Motion 时走尖端淡入
-    private func usesTipFade(_ tail: String) -> Bool {
-        !reduceMotion && Self.isPlainProse(tail)
-    }
-
-    /// 尖端淡入同步（2026-12-02 换代）：尾块相对
-    /// 上一拍仅前缀生长、且新增后缀 ≤12 字时，
-    /// 后缀走 150ms 淡入、余皆稳墨；首现/换段/
-    /// 整段直显/大跳一律全量稳住不淡。淡入在此
-    /// 只是装饰——推进速率由 Core 匀速队列单点
-    /// 裁定，本视图不再持有任何 pacing 状态机
-    private func syncTailFade(_ tail: String) {
-        fadeTask?.cancel()
-        let previous = prevTail
-        prevTail = tail
-        guard usesTipFade(tail),
-              entrancePlan != .instant,
-              tail != previous,
-              !previous.isEmpty,
-              tail.hasPrefix(previous)
-        else {
-            stablePrefix = tail
-            fadingWord = ""
-            fadeOpacity = 1
-            fadeTask?.cancel()
-            fadeTask = nil
-            return
-        }
-        let suffix = String(tail.dropFirst(previous.count))
-        guard !suffix.isEmpty, suffix.count <= 12 else {
-            stablePrefix = tail
-            fadingWord = ""
-            fadeOpacity = 1
-            return
-        }
-        stablePrefix = previous
-        fadingWord = suffix
-        fadeOpacity = 0.05
-        withAnimation(
-            .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
-        ) {
-            fadeOpacity = 1
-        }
-        fadeTask?.cancel()
-        fadeTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(150))
-            if Task.isCancelled { return }
-            stablePrefix = tail
-            fadingWord = ""
-        }
-    }
-
-    private static func isPlainProse(_ text: String) -> Bool {
-        let markdownSpecials = CharacterSet(charactersIn: "*_`[]#|>")
-        return text.unicodeScalars.allSatisfy { !markdownSpecials.contains($0) }
+        MarkdownText(tail)
     }
 
     // MARK: - 行高／块几何（流式分类口径）
@@ -357,19 +284,39 @@ struct StreamingLiveText: View {
         let tailKind = tail.isEmpty
             ? nil
             : blocks.last(where: { $0.isTail })?.kind
+        // 尾块同源化（2026-12-05 落定不抖收口）：
+        // 尾块与前一闭合块同属散文并段集时，落定
+        // 量测（markdownHeight 整段口径）会把两者
+        // 并成一段量——紧排段（列表项等）的段距在
+        // 装配层走 tight 口径、不是本函数的
+        // paragraphSpacing，分开量再加段距必与落
+        // 定差一截、接缝跳。故此界改合并量测（两
+        // 源以空行连接、与闭合前缀同形态），界距
+        // 不再另加；noteSeamHeight 桥保留兜底不变
+        let tailMergesWithLastPart = !tail.isEmpty
+            && tailKind?.isProseMergeable == true
+            && parts.last?.block.kind.isProseMergeable == true
         var total: CGFloat = 0
         for (index, part) in parts.enumerated() {
-            total += composer.markdownHeight(
-                part.source, wide: wide
-            )
-            total += index == parts.count - 1 && tail.isEmpty
+            let isLast = index == parts.count - 1
+            if isLast && tailMergesWithLastPart {
+                total += composer.markdownHeight(
+                    part.source + "\n\n" + tail, wide: wide
+                )
+            } else {
+                total += composer.markdownHeight(
+                    part.source, wide: wide
+                )
+            }
+            total += isLast
+                    && (tail.isEmpty || tailMergesWithLastPart)
                 ? 0
                 : gapAfter(
                     index: index, parts: parts,
                     tailKind: tailKind
                 )
         }
-        if !tail.isEmpty {
+        if !tail.isEmpty && !tailMergesWithLastPart {
             total += composer.markdownHeight(tail, wide: wide)
         }
         return total

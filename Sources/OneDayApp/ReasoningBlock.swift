@@ -68,8 +68,13 @@ struct ThinkingRow: View {
 
     private var content: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
-            ActivityDots(running: isStreaming)
-                .accessibilityHidden(true)
+            // 活动点只在进行中在席（2026-12-05 落定
+            // 摘点口径，与过程单元头行同态）：静止相
+            // 位（等待发送等）只剩文案
+            if isStreaming {
+                ActivityDots(running: true)
+                    .accessibilityHidden(true)
+            }
             Group {
                 if let label {
                     Text(label)
@@ -77,13 +82,16 @@ struct ThinkingRow: View {
                     TimelineView(
                         .periodic(from: startedAt ?? Date(), by: 0.5)
                     ) { context in
-                        Text(ReasoningPresentation.header(
-                            isStreaming: true,
-                            seconds: nil,
-                            elapsed: startedAt.map {
-                                context.date.timeIntervalSince($0)
-                            }
-                        ))
+                        LiveShimmerText(
+                            text: ReasoningPresentation.header(
+                                isStreaming: true,
+                                seconds: nil,
+                                elapsed: startedAt.map {
+                                    context.date.timeIntervalSince($0)
+                                }
+                            ),
+                            bandColor: Palette.inkMuted
+                        )
                     }
                 } else {
                     Text(ReasoningPresentation.header(
@@ -110,22 +118,58 @@ struct ThinkingRow: View {
     }
 }
 
-/// 三个小圆点：进行中依次呼吸，结束后静止——大厂活动
-/// 行的统一指示器（claude／chatgpt 同式），全仓只此一处
+/// 三个小圆点：进行中连续呼吸，结束后静止——活动
+/// 行的指示器，全仓只此一处。2026-12-05 换代：旧
+/// 每秒 3 拍阶梯跳变退役，改连续插值（见 breathing-
+/// Dots 注）；参照源码的直播头本体是文案微光、无
+/// 点阵，本件是按定版保留的在席件
 struct ActivityDots: View {
     var running: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 呼吸周期（秒）：与直播头微光同律 2.25（参照
+    /// 源码 ThinkingTextGradient 的 withTiming 时长）
+    private static let breathCycle: Double = 2.25
+
     var body: some View {
-        if running {
-            TimelineView(.periodic(from: .now, by: 1.0 / 3.0)) { context in
-                let phase = Int(
-                    context.date.timeIntervalSinceReferenceDate * 3
-                ) % 3
-                dots(highlight: phase)
+        if running && !reduceMotion {
+            TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { context in
+                breathingDots(
+                    at: context.date.timeIntervalSinceReferenceDate
+                )
             }
         } else {
             dots(highlight: nil)
         }
+    }
+
+    /// 连续呼吸（2026-12-05）：三点正弦连续插值、
+    /// 错相起伏，取值域仍 0.3…1——旧阶梯相位（每
+    /// 秒 3 拍、opacity 1↔0.3 无插值硬跳）退役。
+    /// 点阵本身在参照源码里不存在（其直播头只有
+    /// 文案微光），本参数取同周期连续化，待真机
+    /// 手感核定
+    private func breathingDots(at time: TimeInterval) -> some View {
+        HStack(spacing: 2.5) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(Palette.inkSecondary)
+                    .frame(width: 4, height: 4)
+                    .opacity(breathOpacity(index: index, at: time))
+            }
+        }
+        .frame(width: 18, alignment: .leading)
+    }
+
+    private func breathOpacity(
+        index: Int, at time: TimeInterval
+    ) -> Double {
+        let phase = time.truncatingRemainder(
+            dividingBy: Self.breathCycle
+        ) / Self.breathCycle
+        let wave = sin(2 * Double.pi * phase - Double(index) * 0.9)
+        return 0.65 + 0.35 * wave
     }
 
     private func dots(highlight: Int?) -> some View {
@@ -138,6 +182,116 @@ struct ActivityDots: View {
             }
         }
         .frame(width: 18, alignment: .leading)
+    }
+}
+
+/// 直播状态文案微光（2026-12-05 照参照源码
+/// ThinkingTextGradient 移植）：底文案恒在，一道
+/// 弱色光带自左向右扫过——周期 2250ms、缓动
+/// cubic-bezier(0.25, 0.1, 0.25, 1)、整程不回头
+/// （repeat 不反向）；光带行程映射同源：缓动进
+/// 度 0–0.18 与 0.82–1 两端停驻、0.18–0.82 扫
+/// 过；带形为 3 倍文宽的渐变层（0.3 透明→0.45
+/// 全→0.55 全→0.7 透明）。Reduce Motion 时只
+/// 出底文案。字阶与底色由调用点环境注入（同头
+/// 行口径），本件只定带色与运动
+struct LiveShimmerText: View {
+    let text: String
+    /// 光带色（参照源码的 muted 一档）
+    var bandColor: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var textWidth: CGFloat = 0
+
+    /// 微光周期（秒，参照源码 withTiming 2250ms）
+    private static let cycle: Double = 2.25
+
+    var body: some View {
+        Text(text)
+            .lineLimit(1)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { textWidth = proxy.size.width }
+                        .onChange(of: proxy.size.width) { _, newValue in
+                            textWidth = newValue
+                        }
+                }
+            }
+            .overlay {
+                if textWidth > 0 && !reduceMotion {
+                    TimelineView(
+                        .periodic(from: .now, by: 1.0 / 30.0)
+                    ) { context in
+                        Text(text)
+                            .lineLimit(1)
+                            .foregroundStyle(bandColor)
+                            .mask {
+                                bandMask(at: context.date)
+                            }
+                    }
+                }
+            }
+    }
+
+    /// 光带罩：3 倍文宽渐变层，按源码行程映射平移
+    private func bandMask(at date: Date) -> some View {
+        let width = textWidth
+        let raw = date.timeIntervalSinceReferenceDate
+            .truncatingRemainder(dividingBy: Self.cycle) / Self.cycle
+        let eased = Self.cubicBezierEase(raw)
+        let travel: Double
+        if eased <= 0.18 {
+            travel = 0
+        } else if eased >= 0.82 {
+            travel = 1
+        } else {
+            travel = (eased - 0.18) / 0.64
+        }
+        return GeometryReader { proxy in
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.3),
+                    .init(color: .black, location: 0.45),
+                    .init(color: .black, location: 0.55),
+                    .init(color: .clear, location: 0.7),
+                ],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: width * 3, height: proxy.size.height)
+            .offset(x: -2 * width * (1 - travel))
+        }
+    }
+
+    /// cubic-bezier(0.25, 0.1, 0.25, 1) 求值（参照
+    /// 源码 Easing.bezier 同参）：牛顿迭代解 x(t)
+    /// ＝x 后取 y(t)
+    private static func cubicBezierEase(_ x: Double) -> Double {
+        let x1 = 0.25, y1 = 0.1, x2 = 0.25, y2 = 1.0
+        func sampleX(_ t: Double) -> Double {
+            let u = 1 - t
+            return 3 * u * u * t * x1 + 3 * u * t * t * x2
+                + t * t * t
+        }
+        func sampleY(_ t: Double) -> Double {
+            let u = 1 - t
+            return 3 * u * u * t * y1 + 3 * u * t * t * y2
+                + t * t * t
+        }
+        func sampleDX(_ t: Double) -> Double {
+            let u = 1 - t
+            return 3 * u * u * x1 + 6 * u * t * (x2 - x1)
+                + 3 * t * t * (1 - x2)
+        }
+        var t = x
+        for _ in 0..<6 {
+            let err = sampleX(t) - x
+            if abs(err) < 1e-6 { break }
+            let d = sampleDX(t)
+            if abs(d) < 1e-6 { break }
+            t -= err / d
+        }
+        return sampleY(min(max(t, 0), 1))
     }
 }
 
