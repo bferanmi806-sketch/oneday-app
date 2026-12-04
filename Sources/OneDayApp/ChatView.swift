@@ -879,9 +879,6 @@ struct ChatView: View {
     /// 里；此前分离的 liveStreamStore/liveOrder 已并入
     @State var liveTurnStore = ChatLiveTurnStore()
 
-    /// 思考行点开后打开的全过程页（直播/落定共用一处出口）
-    @State var thinkingDetail: ThinkingDetailPayload?
-
     /// 直播思考分片的攒批箱：SSE 每个思考分片只追加到
     /// 这里，32ms 发布拍统一并入时间线。引用型、非
     /// Observable——写入不触发视图求值
@@ -1080,10 +1077,6 @@ struct ChatView: View {
             Button("返回对话", role: .cancel) {}
         } message: { Text(budgetNotice ?? "") }
         .sheet(isPresented: $editingBudget) { TokenBudgetEditor(scope: TokenBudgetPolicy.scope(appState)) }
-        // 思考行唯一出口：点开看全过程（OpenBot 同形）
-        .sheet(item: $thinkingDetail) { payload in
-            ThinkingDetailView(title: payload.title, text: payload.text)
-        }
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
@@ -3138,7 +3131,8 @@ struct ChatView: View {
                     // **用户条目**——与直播期同键同值，落定
                     // 是同一行原位换内容，不是删一行加一行
                     if let thinkingRow = settledThinkingRow(
-                        entry, turnToken: lastUserEntryID
+                        entry, turnToken: lastUserEntryID,
+                        composer: composer
                     ) {
                         rows.append(thinkingRow)
                     }
@@ -3201,7 +3195,7 @@ struct ChatView: View {
                 current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
             let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
             // 思考块／工具块先各自成行（气泡外），正文气泡最后
-            let metaRows = liveMetaRows()
+            let metaRows = liveMetaRows(composer: composer)
             rows.append(contentsOf: metaRows)
             // 思考行在席即由它承载「思考中」，活动行不再
             // 另起一行——同一件事只许有一个出口
@@ -4505,40 +4499,77 @@ struct ChatView: View {
     /// 键取本轮用户条目 id，故落定只是这一行原位换内容
     /// （思考中→已思考），不是删一行加一行
     func settledThinkingRow(
-        _ entry: ChatEntry, turnToken: UUID?
+        _ entry: ChatEntry, turnToken: UUID?,
+        composer: ChatNativeRowHeightComposer
     ) -> ChatNativeRow? {
         guard entry.reasoning != nil || entry.reasoningSeconds != nil
         else { return nil }
         let reasoning = entry.reasoning ?? ""
         let seconds = entry.reasoningSeconds
         let token = turnToken?.uuidString ?? entry.id.uuidString
+        // 展开态与呈现同读行状态账本（第 4 问）：落定
+        // 默认收起，用户点按覆盖按条目键存账、行高
+        // 合成看得见展开态——展开即重算高、不错乱
+        let expansionKey = ChatRowStateKeys.reasoningEntry(entry.id)
+        let expanded = rowStateLedger.expansionOverride(
+            for: expansionKey
+        ) ?? ReasoningPresentation.defaultExpanded(phase: .finished)
         var revision = ChatNativeRowRevision()
         revision.addText("thinking")
         revision.addText(reasoning.isEmpty ? "0" : String(reasoning.count))
         revision.addCount(seconds.map { Int($0) } ?? -1)
+        revision.addText(expanded ? "expanded" : "collapsed")
         revision.addText(nativeRowStyleKey)
         return ChatNativeRow(
             key: Self.thinkingRowKey(token: token),
             entryID: nil,
             revision: revision,
-            height: OneDayMetrics.minTapTarget,
+            height: Self.thinkingBlockHeight(
+                text: reasoning, expanded: expanded,
+                composer: composer
+            ),
             makeView: {
                 AnyView(
-                    ThinkingRow(
-                        isStreaming: false,
+                    ReasoningBlock(
+                        text: reasoning,
                         seconds: seconds,
-                        // 无原文也可点：进全过程页看到空态说明，
-                        // 不许出现「点不动」的一行
-                        onOpen: {
-                            thinkingDetail = ThinkingDetailPayload(
-                                title: "思考过程", text: reasoning
-                            )
-                        },
-                        leadingInset: OneDayMetrics.bubblePaddingH
+                        isStreaming: false,
+                        expansionKey: expansionKey,
+                        ledger: rowStateLedger
                     )
                 )
             }
         )
+    }
+
+    /// 思考块行高（与 ReasoningBlock 呈现逐项同源）：
+    /// 头行 minTapTarget＋展开时间距 spacingXS＋正文
+    /// 区高（实测高与 240pt 上限取小）。正文按
+    /// captionText（footnote）量测，宽＝内容宽−左
+    /// 缩进 bubblePaddingH−竖线 2−线文间距 spacingS；
+    /// 残差由量测台实测回喂修正
+    static func thinkingBlockHeight(
+        text: String, expanded: Bool,
+        composer: ChatNativeRowHeightComposer
+    ) -> CGFloat {
+        let header = OneDayMetrics.minTapTarget
+        guard expanded, !text.isEmpty else { return header }
+        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        let width = composer.contentWidth
+            - OneDayMetrics.bubblePaddingH - 2
+            - OneDayMetrics.spacingS
+        let attributed = NSAttributedString(
+            string: text, attributes: [.font: font]
+        )
+        let measured = ChatNativeTextMeasure.height(
+            attributed: attributed, width: width,
+            emptyLineHeight: font.lineHeight
+        )
+        return header + OneDayMetrics.spacingXS
+            + min(
+                measured,
+                CGFloat(ReasoningPresentation.maxBodyHeight)
+            )
     }
 
     /// 思考行键（直播与落定共用一个派生口）
@@ -4551,7 +4582,9 @@ struct ChatView: View {
     /// **外面**——Claude 的 Thinking 行、ChatGPT 的 Reasoned
     /// for、DeepSeek 的折叠思考段同形。行键恒定、行高恒定，
     /// 内容随结构代次换、位置不动
-    func liveMetaRows() -> [ChatNativeRow] {
+    func liveMetaRows(
+        composer: ChatNativeRowHeightComposer
+    ) -> [ChatNativeRow] {
         var out: [ChatNativeRow] = []
         let parts = liveTurnStore.structureParts
         // 思考行：一轮**只有这一行**，键取本轮用户条目
@@ -4561,33 +4594,44 @@ struct ChatView: View {
             let answering = !liveTurnStore.publishedText.isEmpty
             let token = activeRunUserEntryID
                 ?? liveStreamRowKey()
-            var revision = ChatNativeRowRevision()
-            revision.addCount(liveTurnStore.structureGeneration)
-            revision.addText(answering ? "thinking-done" : "thinking-live")
-            revision.addText(nativeRowStyleKey)
             let text = reasoning.text
             let started = Date(
                 timeIntervalSinceReferenceDate: reasoning.startedAt
             )
+            // 原位展开折叠（2026-12-05 第 4 问）：纯
+            // 思考期默认展开跟随最新、正文起流后默认
+            // 收起为一行摘要；点按覆盖按本轮键存账
+            // 本、换轮不串扰，行高与呈现同读本账
+            let expansionKey = ChatRowStateKeys.liveReasoningTurn(token)
+            let expanded = rowStateLedger.expansionOverride(
+                for: expansionKey
+            ) ?? ReasoningPresentation.defaultExpanded(
+                phase: answering ? .contentStarted : .streaming
+            )
+            var revision = ChatNativeRowRevision()
+            revision.addCount(liveTurnStore.structureGeneration)
+            revision.addText(answering ? "thinking-done" : "thinking-live")
+            revision.addText(expanded ? "expanded" : "collapsed")
+            revision.addText(nativeRowStyleKey)
             out.append(ChatNativeRow(
                 key: Self.thinkingRowKey(token: token),
                 entryID: nil,
                 revision: revision,
-                height: OneDayMetrics.minTapTarget,
+                height: Self.thinkingBlockHeight(
+                    text: text, expanded: expanded,
+                    composer: composer
+                ),
                 makeView: {
                     AnyView(
-                        ThinkingRow(
-                            isStreaming: !answering,
+                        ReasoningBlock(
+                            text: text,
                             seconds: answering
                                 ? Date().timeIntervalSince(started) : nil,
+                            isStreaming: !answering,
                             startedAt: started,
-                            // 无原文也可点：进全过程页看空态说明
-                            onOpen: {
-                                thinkingDetail = ThinkingDetailPayload(
-                                    title: "思考过程", text: text
-                                )
-                            },
-                            leadingInset: OneDayMetrics.bubblePaddingH
+                            contentStarted: answering,
+                            expansionKey: expansionKey,
+                            ledger: rowStateLedger
                         )
                     )
                 }
@@ -4754,12 +4798,7 @@ struct ChatView: View {
         }
     }
 
-    /// 泡内思考块：流式展开跟随、正文/工具起流后自动
-    /// 收起（ReasoningBlock 相位单源）；展开态记直播
-    /// 专用键，整轮恒定
-    /// 泡内思考行（OpenBot 对齐）：只占一行，点开进全过程页。
-    /// 直播期与落定期共用同一个 ThinkingRow，不再有第二套形态
-    /// 泡内工具状态行：图标（进行中／成功／失败）＋
+    /// 工具状态行：图标（进行中／成功／失败）＋
     /// 中文类名＋耗时，只占一行；交互型卡仍走直播舱
     func liveToolStatusLine(_ part: LiveTurnPart) -> some View {
         let seconds = part.roundedSeconds(now: Self.liveNow)

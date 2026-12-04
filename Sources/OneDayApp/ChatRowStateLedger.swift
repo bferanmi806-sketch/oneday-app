@@ -124,6 +124,13 @@ enum ChatRowStateKeys {
 
     static let liveReasoning = "reasoning-live"
 
+    /// 直播思考按轮键（2026-12-05 第 4 问）：展开覆
+    /// 盖只属本轮、换轮不串扰；token 与思考行键同
+    /// 源（本轮用户条目派生）
+    static func liveReasoningTurn(_ token: String) -> String {
+        "reasoning-live-\(token)"
+    }
+
     static func toolEntry(_ entryID: UUID) -> String {
         "tool-entry-\(entryID.uuidString)"
     }
