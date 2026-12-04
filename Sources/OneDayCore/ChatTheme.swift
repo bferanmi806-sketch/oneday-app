@@ -306,6 +306,15 @@ public enum AppearanceStorageKeys {
     public static let chatTextColorOverride = "chatTextColorOverride"
     /// 独立的聊天背景形状/纹理（none / dots / grid / diagonal）
     public static let chatBackgroundPattern = "chatBackgroundPattern"
+    /// 气泡填充样式（2026-12-05 新键：solid / tint，
+    /// 未设/脏值回 solid，存量用户呈现零变化）
+    public static let chatBubbleFillStyle = "chatBubbleFillStyle"
+    /// 深色背景样式（2026-12-05 新键：standard /
+    /// pureBlack，未设/脏值回 standard）
+    public static let chatDarkBackgroundStyle = "chatDarkBackgroundStyle"
+    /// 背景强度（2026-12-05 新键：Double 0.1–1.0，
+    /// 未设回默认 0.55＝现行呈现）
+    public static let chatBackgroundStrength = "chatBackgroundStrength"
 }
 
 /// 外观偏好读口（0.26.0）：UserDefaults 之上的类型化
@@ -359,6 +368,71 @@ public enum AppearancePreferences {
         defaults.set(
             style.rawValue,
             forKey: AppearanceStorageKeys.chatBubbleStyle
+        )
+    }
+
+    /// 气泡填充样式（2026-12-05）：未设/脏值回 solid
+    public static func bubbleFillStyle(
+        in defaults: UserDefaults = .standard
+    ) -> ChatBubbleFillStyle {
+        let raw = defaults.string(
+            forKey: AppearanceStorageKeys.chatBubbleFillStyle
+        )
+        return ChatBubbleFillStyle(rawValue: raw ?? "") ?? .solid
+    }
+
+    public static func setBubbleFillStyle(
+        _ style: ChatBubbleFillStyle,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(
+            style.rawValue,
+            forKey: AppearanceStorageKeys.chatBubbleFillStyle
+        )
+    }
+
+    /// 深色背景样式（2026-12-05）：未设/脏值回 standard
+    public static func darkBackgroundStyle(
+        in defaults: UserDefaults = .standard
+    ) -> ChatDarkBackgroundStyle {
+        let raw = defaults.string(
+            forKey: AppearanceStorageKeys.chatDarkBackgroundStyle
+        )
+        return ChatDarkBackgroundStyle(rawValue: raw ?? "") ?? .standard
+    }
+
+    public static func setDarkBackgroundStyle(
+        _ style: ChatDarkBackgroundStyle,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(
+            style.rawValue,
+            forKey: AppearanceStorageKeys.chatDarkBackgroundStyle
+        )
+    }
+
+    /// 背景强度（2026-12-05）：未设回默认 0.55，
+    /// 读出即夹回合法区间（与源码 parse 口径同）
+    public static func backgroundStrength(
+        in defaults: UserDefaults = .standard
+    ) -> Double {
+        guard defaults.object(
+            forKey: AppearanceStorageKeys.chatBackgroundStrength
+        ) != nil else { return ChatBackgroundStrength.default }
+        return ChatBackgroundStrength.clamped(
+            defaults.double(
+                forKey: AppearanceStorageKeys.chatBackgroundStrength
+            )
+        )
+    }
+
+    public static func setBackgroundStrength(
+        _ value: Double,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(
+            ChatBackgroundStrength.clamped(value),
+            forKey: AppearanceStorageKeys.chatBackgroundStrength
         )
     }
 

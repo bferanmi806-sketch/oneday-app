@@ -41,7 +41,7 @@ extension ChatTextSizeTier {
 }
 
 /// 可调色目标（色彩页签四项＋背景一项）：存储键、
-/// 预设与默认色口径的单一出处，节视图与取色弹窗共用
+/// 预设与默认色口径的单一出处，组视图与取色弹窗共用
 enum AppearanceColorKind: String, Identifiable {
     case aiBubble, userBubble, accent, textColor, background
     var id: String { rawValue }
@@ -163,6 +163,18 @@ enum AppearanceHex {
         Palette.wcagContrastInkHex(forBackgroundHex: hex) == 0x141416
     }
 
+    /// 两色线性混合（t＝向 b 的比例）。「助手颜色」
+    /// 派生弱面用：公式只依赖种子色本身、与明暗模式
+    /// 无关，保证派生集写入后跨模式仍可识别为同一套
+    static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let av = Double((a >> shift) & 0xFF)
+            let bv = Double((b >> shift) & 0xFF)
+            return UInt32((av + (bv - av) * t).rounded())
+        }
+        return (channel(16) << 16) | (channel(8) << 8) | channel(0)
+    }
+
     static func fromUIColor(_ ui: UIColor) -> UInt32? {
         var r: CGFloat = 0
         var g: CGFloat = 0
@@ -263,15 +275,16 @@ struct AppearanceSwatchPressStyle: ButtonStyle {
     }
 }
 
-/// 外观页（2026-12-05 第二轮，整页对齐 OpenBot 外观页
-/// appearance-settings-screen.tsx 的结构、排版与交互）：
-/// - 顶部常驻实时预览卡＋分段页签（主题／色彩／背景），
-///   结构与 OpenBot 的 Preview＋UsageSegments 同位；
+/// 外观页（2026-12-05 第三轮：主题／色彩／预览照
+/// Muse 外观页的组织抄——排版、分类、控件形态、
+/// 交互；内容只用咱们真实存在的行型与能力，不抄
+/// 咱们没有的东西，先生 2026-12-05 补正口径）：
+/// - 顶部常驻实时预览卡＋分段页签（主题／色彩／背景）；
 /// - 状态隔离：页面本体不持有任何外观存储键，改色只
-///   触发对应节视图与预览卡各自重绘，不整页重建；
-///   预览卡不再挂 .id 强制拆建（旧 previewRenderKey
-///   口径退役）——它自持全部外观键订阅，值变即原地
-///   重绘，正是 OpenBot 预览直连状态的形态。
+///   触发对应组视图与预览卡各自重绘，不整页重建；
+///   预览卡不挂 .id 强制拆建（旧 previewRenderKey
+///   口径退役）——它自持全部外观键订阅并在 body 内
+///   显式消费，值变即原地重绘。
 struct AppearanceView: View {
     private enum AppearanceTab: String, CaseIterable, Identifiable {
         case theme = "主题"
@@ -305,21 +318,16 @@ struct AppearanceView: View {
                 case .theme:
                     AppearanceModeSection()
                     AppearanceThemePackSection()
+                    AppearanceDarkThemeStyleSection()
                     AppearanceTextSizeSection()
                     AppearanceAppIconRowSection()
                 case .colors:
-                    ForEach(
-                        [AppearanceColorKind.aiBubble, .userBubble, .textColor, .accent]
-                    ) { kind in
-                        AppearanceColorSection(kind: kind) { target in
-                            activeColorTarget = target
-                        }
-                    }
-                    AppearanceColorSection(kind: .background) { target in
+                    AppearanceMessageColorSection { target in
                         activeColorTarget = target
                     }
                 case .backdrop:
                     AppearancePatternSection()
+                    AppearanceBackgroundStrengthSection()
                 }
 
                 AppearanceResetSection()
@@ -330,6 +338,9 @@ struct AppearanceView: View {
             .background(Palette.settingsBG)
         }
         .background(Palette.settingsBG)
+        .overlay {
+            AppearanceThemeSweepOverlay()
+        }
         .navigationTitle("外观")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $activeColorTarget) { target in
@@ -349,11 +360,15 @@ struct AppearanceView: View {
     }
 }
 
-/// 实时预览卡（自持全部外观键订阅，改色原地重绘；
-/// 内容与旧预览逐项同：头像＋名、用户泡、AI 卡，
-/// 全部文字走 Palette 单源、跟随字色覆盖）
+/// 实时预览卡（自持全部外观键订阅并在 body 内显式
+/// 消费，改色原地重绘）。内容口径（先生 2026-12-05
+/// 补正）：排版节奏照 Muse 预览卡，行型只用咱们
+/// 聊天里真实存在的——用户气泡、过程单元头行、AI
+/// 回复卡，渲染走 Palette 真值；人家的「例行任务
+/// 运行」「已保存记忆」行咱们聊天里没有，不编造；
+/// 说话人标示按 2026-12-05 定版（不用头像），本卡
+/// 不设头像＋名字行。
 private struct AppearancePreviewCard: View {
-    @Environment(AppState.self) private var appState
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dynamicTypeSize) private var systemTypeSize
 
@@ -394,31 +409,26 @@ private struct AppearancePreviewCard: View {
 
     private var previewIsDark: Bool { previewScheme == .dark }
 
-    private var theme: ChatTheme {
-        ChatThemes.theme(forID: chatThemeID)
-    }
-
     private var textSizeTier: ChatTextSizeTier {
         ChatTextSizeTier(rawValue: chatTextSizeRaw) ?? .system
     }
 
     var body: some View {
-        let accentHex = AppearanceHex.valid(accentOverrideRaw)
-            ?? (previewIsDark ? theme.accentDark : theme.accentLight)
-        let accent = AppearanceHex.color(accentHex)
-        let aiCardTextColor = Palette.aiBubbleText
-        VStack(spacing: OneDayMetrics.spacingSM) {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                // 静帧：预览只看一眼，头像不起 Live 动画
-                AgentPresenceAvatar(diameter: 28, motion: .idle)
-                    .environment(\.avatarStaticFrame, true)
-                Text(appState.agentDisplayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(aiCardTextColor)
-                Spacer()
-            }
-            .accessibilityHidden(true)
-
+        // 刷新链修复（2026-12-05 第三轮）：颜色覆盖键
+        // 与主题键必须在 body 内被真实读到，SwiftUI
+        // 才建依赖、改值才重绘本卡——旧版只声明订阅、
+        // body 从未读过，改色纹丝不动（根因见诊断）。
+        // 范式同 ChatBackgroundSurface 的 `let _ =`
+        // （Palette.swift:1630）；展示色仍走 Palette
+        // 静态单源，此处只建依赖、不重复算色。
+        let _ = aiBubbleOverrideRaw
+        let _ = userBubbleOverrideRaw
+        let _ = bgColorOverrideRaw
+        let _ = textColorOverrideRaw
+        let _ = accentOverrideRaw
+        let _ = chatThemeID
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+            // 用户气泡（真实行型，与聊天页同口径）
             HStack {
                 Spacer(minLength: OneDayMetrics.bubbleSideInset)
                 Text(L10n.string("帮我看下明早去车站的高铁票"))
@@ -436,32 +446,45 @@ private struct AppearancePreviewCard: View {
                     .accessibilityHidden(true)
             }
 
-            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(accent)
-                        .frame(width: 3, height: 18)
-                        .accessibilityHidden(true)
-                    Text(L10n.string("明早去车站的高铁票"))
-                        .font(.subheadline)
-                        .foregroundStyle(aiCardTextColor.opacity(0.68))
-                        .accessibilityHidden(true)
-                }
-                Text(L10n.string("订好了，9:05 发车，提前 40 分钟到站就行。"))
-                    .font(.body)
-                    .foregroundStyle(aiCardTextColor)
+            // 过程单元头行（真实行型：与聊天页落定头
+            // 同组件同文案口径——ActivityDots 静点＋
+            // ReasoningPresentation 落定摘要＋chevron；
+            // 人家预览的思考行在此位，内容用咱们真行型）
+            HStack(spacing: OneDayMetrics.spacingS) {
+                ActivityDots(running: false)
                     .accessibilityHidden(true)
+                Text(ReasoningPresentation.header(
+                    isStreaming: false, seconds: 4, elapsed: nil
+                ))
+                .font(.subheadline)
+                .foregroundStyle(Palette.inkSecondary)
+                .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, OneDayMetrics.bubblePaddingH)
-            .padding(.vertical, OneDayMetrics.bubblePaddingV)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(
-                    cornerRadius: OneDayMetrics.assistantBubbleCorner,
-                    style: .continuous
-                )
-                .fill(Palette.bubbleFill)
-            }
+            .padding(.leading, OneDayMetrics.bubblePaddingH)
+            .accessibilityHidden(true)
+
+            // AI 回复卡（真实行型：全宽卡＋纯文本，
+            // 字色走 Palette.aiBubbleText、跟随字色
+            // 覆盖——Q3 显色路径原样保留）
+            Text(L10n.string("订好了，9:05 发车，提前 40 分钟到站就行。"))
+                .font(.body)
+                .foregroundStyle(Palette.aiBubbleText)
+                .padding(.horizontal, OneDayMetrics.bubblePaddingH)
+                .padding(.vertical, OneDayMetrics.bubblePaddingV)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    RoundedRectangle(
+                        cornerRadius: OneDayMetrics.assistantBubbleCorner,
+                        style: .continuous
+                    )
+                    .fill(Palette.bubbleFill)
+                }
+                .accessibilityHidden(true)
         }
         .padding(OneDayMetrics.spacingM)
         .frame(maxWidth: .infinity)
@@ -492,36 +515,163 @@ private struct AppearancePreviewCard: View {
 }
 
 
-// MARK: - 外观模式图卡（OpenBot ThemeSection 同位）
+// MARK: - 主题切换扫过（参照源码 theme-sweep 移植）
 
-/// 模式图卡节：浅色／深色／跟随系统三张图卡（OpenBot
-/// SettingsPictureChoice 几何：等宽卡、宽高比 1.3、
-/// 卡下标签＋22pt 单选圈）。「跟随系统」卡带演示
-/// 动画——点按时深色场景 280ms 淡入、停 420ms、淡
-/// 出，浅色场景 700ms 起同周期（settings-pictures
-/// .tsx ThemePicture 的 withSequence/withDelay 原值；
-/// 其 IN_OUT＝easeInOut(quad)，以 SwiftUI easeInOut
-/// 近似，差异记于交卷对位表）。Reduce Motion 时不演。
-private struct AppearanceModeSection: View {
+/// 主题扫过层（2026-12-05 触感轮）：模式变更时一
+/// 道光谱色带 1200ms 扫过全页。参数与色谱公式照
+/// 参照源码 theme-sweep.tsx 原值移植——总时长
+/// SWEEP_MS 1200、进度线性而前沿走 easeInOut（源
+/// 码 radius 的 easeInOut 驱动同式 0.5−0.5cosπt）、
+/// alpha 包络 0.8×smoothstep(0→0.12)×(1−smooth-
+/// step(0.85→1))、色带前伸 AHEAD 0.14／后拖 BEHIND
+/// 0.32（屏高比、高斯衰减）、色谱 spectrum 余弦调
+/// 色板逐点求值、色相按 progress×0.75＋沿带距×0.9
+/// 漂移、washColor 三谱加权（0.5/0.25/0.25、偏移
+/// ∓0.18）。去深色向下扫、回浅色向上扫（源码 down
+/// 标志同向）。源码的旧屏快照着色器揭示（Skia
+/// ImageShader＋色差像差＋波纹扭曲）无系统对应
+/// API，本层只移植色带本体盖在已切换的新页上，
+/// 差异记交卷触感对位。Reduce Motion 时不演。
+private struct AppearanceThemeSweepOverlay: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @AppStorage(AppearanceStorageKeys.appearanceMode)
     private var appearanceModeRaw = AppearanceMode.system.rawValue
-    @AppStorage(AppearanceStorageKeys.chatTheme)
-    private var chatThemeID = ChatThemes.defaultID
 
-    /// 系统卡演示的深/浅覆盖层不透明度（演示专用状态，
-    /// 不落盘、不影响真实模式值）
-    @State private var demoDarkOpacity: Double = 0
-    @State private var demoLightOpacity: Double = 0
+    @State private var sweepStart: Date?
+    @State private var sweepToDark = true
+    @State private var sweepToken = 0
+
+    var body: some View {
+        ZStack {
+            if let sweepStart {
+                TimelineView(.animation) { context in
+                    let progress = min(
+                        1,
+                        max(
+                            0,
+                            context.date.timeIntervalSince(sweepStart) / 1.2
+                        )
+                    )
+                    sweepBand(progress: progress)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onChange(of: appearanceModeRaw) { _, raw in
+            startSweep(for: raw)
+        }
+    }
+
+    private func startSweep(for raw: String) {
+        guard !reduceMotion else { return }
+        let mode = AppearanceMode(rawValue: raw) ?? .system
+        sweepToDark = switch mode {
+        case .dark: true
+        case .light: false
+        case .system: systemScheme == .dark
+        }
+        sweepToken += 1
+        let token = sweepToken
+        sweepStart = Date()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1250))
+            if sweepToken == token { sweepStart = nil }
+        }
+    }
+
+    /// easeInOut（源码原式）＋smoothstep（源码原式）
+    private func easeInOut(_ t: Double) -> Double {
+        0.5 - 0.5 * cos(Double.pi * t)
+    }
+
+    private func smoothstep(_ from: Double, _ to: Double, _ value: Double) -> Double {
+        let t = min(1, max(0, (value - from) / (to - from)))
+        return t * t * (3 - 2 * t)
+    }
+
+    /// 源码 spectrum 余弦调色板
+    private func spectrum(_ t: Double) -> (r: Double, g: Double, b: Double) {
+        (
+            r: 0.74 + 0.5 * cos(2 * Double.pi * (t + 0.92)),
+            g: 0.72 + 0.52 * cos(2 * Double.pi * (t + 0.25)),
+            b: 0.76 + 0.48 * cos(2 * Double.pi * (t + 0.58))
+        )
+    }
+
+    /// 源码 washColor：三谱加权
+    private func washColor(_ t: Double) -> (r: Double, g: Double, b: Double) {
+        let a = spectrum(t)
+        let b = spectrum(t - 0.18)
+        let c = spectrum(t + 0.18)
+        return (
+            r: a.r * 0.5 + b.r * 0.25 + c.r * 0.25,
+            g: a.g * 0.5 + b.g * 0.25 + c.g * 0.25,
+            b: a.b * 0.5 + b.b * 0.25 + c.b * 0.25
+        )
+    }
+
+    private func sweepBand(progress: Double) -> some View {
+        let envelope = 0.8
+            * smoothstep(0, 0.12, progress)
+            * (1 - smoothstep(0.85, 1, progress))
+        // 前沿轨迹：向下扫自 −AHEAD 行至 1+BEHIND，
+        // 向上扫镜像（easeInOut 驱动，与源码同式）
+        let travel = 1.0 + 0.14 + 0.32
+        let eased = easeInOut(progress)
+        let front = sweepToDark
+            ? -0.14 + eased * travel
+            : 1.14 - eased * travel
+        let steps = 28
+        let stops: [Gradient.Stop] = (0...steps).map { i in
+            let u = Double(i) / Double(steps)
+            // d＝距前沿的带向距（正＝已扫过的拖尾侧）
+            let d = sweepToDark ? u - front : front - u
+            let reach = d > 0 ? 0.32 : 0.14
+            let wash = exp(-(d * d) / (reach * reach)) * envelope
+            let hue = progress * 0.75 + d * 0.9
+            let c = washColor(hue)
+            return Gradient.Stop(
+                color: Color(
+                    red: min(1, max(0, c.r)),
+                    green: min(1, max(0, c.g)),
+                    blue: min(1, max(0, c.b)),
+                    opacity: wash
+                ),
+                location: u
+            )
+        }
+        return Rectangle()
+            .fill(LinearGradient(
+                stops: stops, startPoint: .top, endPoint: .bottom
+            ))
+            .ignoresSafeArea()
+    }
+}
+
+// MARK: - 外观模式（Muse 主题页签同形态：分段控件）
+
+/// 模式节：浅色／深色／跟随系统三段分段控件（Muse
+/// 外观页主题页签的模式控件原形态；第二轮的图卡＋
+/// 系统卡演示动画退役）。脚注保留当前生效说明（跟随
+/// 系统时标明现行明暗，是咱们的真实状态信息）。
+private struct AppearanceModeSection: View {
+    @Environment(\.colorScheme) private var systemScheme
+
+    @AppStorage(AppearanceStorageKeys.appearanceMode)
+    private var appearanceModeRaw = AppearanceMode.system.rawValue
 
     private var mode: AppearanceMode {
         AppearanceMode(rawValue: appearanceModeRaw) ?? .system
     }
 
-    private var theme: ChatTheme {
-        ChatThemes.theme(forID: chatThemeID)
+    private var modeBinding: Binding<AppearanceMode> {
+        Binding(
+            get: { mode },
+            set: { appearanceModeRaw = $0.rawValue }
+        )
     }
 
     private var modeFootnote: String {
@@ -535,136 +685,36 @@ private struct AppearanceModeSection: View {
 
     var body: some View {
         Section {
-            HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+            Picker("外观模式", selection: modeBinding) {
                 ForEach([AppearanceMode.light, .dark, .system]) { item in
-                    modeCard(item)
+                    Text(item.displayName).tag(item)
                 }
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
             .listRowInsets(EdgeInsets(
-                top: OneDayMetrics.spacingM, leading: OneDayMetrics.spacingM,
+                top: OneDayMetrics.spacingSM, leading: OneDayMetrics.spacingM,
                 bottom: OneDayMetrics.spacingSM, trailing: OneDayMetrics.spacingM
             ))
-            .listRowBackground(Palette.surface)
-        } header: {
-            SettingsSectionHeader("外观模式")
         } footer: {
             Text(modeFootnote)
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
+        .listRowBackground(Palette.surface)
         .onChange(of: appearanceModeRaw) { _, raw in
             AppearanceWindowStyle.apply(raw)
         }
     }
-
-    private func modeCard(_ item: AppearanceMode) -> some View {
-        let selected = mode == item
-        return Button {
-            // OpenBot 图卡点按恒发 selection 震
-            // （settings-picture-choice.tsx:43），值
-            // 真变才写盘；系统卡每点必演演示
-            Haptics.selection()
-            if item == .system { playSystemDemo() }
-            if !selected { appearanceModeRaw = item.rawValue }
-        } label: {
-            VStack(spacing: OneDayMetrics.spacingS) {
-                ZStack {
-                    scene(dark: item == .dark)
-                    if item == .system {
-                        // 左浅右深分屏（ThemePicture 的
-                        // system 构图）＋演示覆盖层
-                        HStack(spacing: 0) {
-                            scene(dark: false)
-                            scene(dark: true)
-                        }
-                        scene(dark: true).opacity(demoDarkOpacity)
-                        scene(dark: false).opacity(demoLightOpacity)
-                    }
-                }
-                .aspectRatio(1.3, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
-                }
-                Text(item.displayName)
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                // 选中标记：OpenBot 图卡的单选圈（选中
-                // ＝主题色实心＋对勾，未选＝次级色空心环）
-                ZStack {
-                    if selected {
-                        Circle().fill(Palette.primary)
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                    } else {
-                        Circle()
-                            .strokeBorder(Palette.inkSecondary, lineWidth: 1.5)
-                    }
-                }
-                .frame(width: 22, height: 22)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(AppearanceCardPressStyle())
-        .accessibilityLabel(item.displayName + (selected ? "，已选" : ""))
-    }
-
-    /// 迷你场景（settings-pictures.tsx ThemeScene 的
-    /// 条纹构图：底部三条圆条，一强两弱）
-    private func scene(dark: Bool) -> some View {
-        ZStack {
-            AppearanceHex.color(theme.chatBackground(dark: dark))
-            VStack(alignment: .leading, spacing: 5) {
-                Spacer()
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(AppearanceHex.color(theme.aiCardFill(dark: dark)))
-                    .frame(width: 62, height: 6)
-                HStack {
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(AppearanceHex.color(theme.bubbleFill(dark: dark)))
-                        .frame(width: 46, height: 6)
-                }
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(AppearanceHex.color(theme.aiCardFill(dark: dark)))
-                    .frame(width: 52, height: 6)
-            }
-            .padding(OneDayMetrics.spacingS)
-        }
-    }
-
-    /// 系统卡演示（ThemePicture 原参数：280ms
-    /// easeInOut 一周期、深色先行、浅色延迟 700ms）
-    private func playSystemDemo() {
-        guard !reduceMotion else { return }
-        demoDarkOpacity = 0
-        demoLightOpacity = 0
-        withAnimation(.easeInOut(duration: 0.28)) {
-            demoDarkOpacity = 1
-        }
-        withAnimation(.easeInOut(duration: 0.28).delay(0.70)) {
-            demoDarkOpacity = 0
-        }
-        withAnimation(.easeInOut(duration: 0.28).delay(0.70)) {
-            demoLightOpacity = 1
-        }
-        withAnimation(.easeInOut(duration: 0.28).delay(1.40)) {
-            demoLightOpacity = 0
-        }
-    }
 }
 
-// MARK: - 主题包图卡（OneDay 既有能力，横滑图卡行）
+// MARK: - 主题色圆点排（Muse 主题页签同形态）
 
-/// 主题包节：点选整包主题并清掉全部单项覆盖（与旧
-/// 口径同）。图卡沿用既有视觉（缩略构图＋已选角标），
-/// 按压反馈与模式图卡同走 AppearanceCardPressStyle。
-private struct AppearanceThemePackSection: View {
+/// 主题色圆点排：每套整包主题一个色点（取主题强调
+/// 色）＋名下沉小字，选中点内对勾（Muse 主题页签
+/// 的主题色排原形态；第二轮的横滑图卡退役）。点选
+/// 行为与旧口径完全同：整包生效并清掉全部单项覆盖。
+private struct AppearanceThemeDotRow: View {
     @Environment(\.colorScheme) private var systemScheme
 
     @AppStorage(AppearanceStorageKeys.appearanceMode)
@@ -686,7 +736,7 @@ private struct AppearanceThemePackSection: View {
     @AppStorage(AppearanceStorageKeys.chatBackground)
     private var chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
 
-    private var previewIsDark: Bool {
+    private var isDark: Bool {
         switch AppearanceMode(rawValue: appearanceModeRaw) ?? .system {
         case .light: return false
         case .dark: return true
@@ -704,26 +754,19 @@ private struct AppearanceThemePackSection: View {
     }
 
     var body: some View {
-        Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: OneDayMetrics.spacingSM) {
-                    ForEach(ChatThemes.all) { item in
-                        themeCard(item)
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                ForEach(ChatThemes.all) { item in
+                    themeDot(item)
                 }
-                .padding(.vertical, OneDayMetrics.spacingXS)
-                .padding(.trailing, OneDayMetrics.pageGutter)
             }
-            .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 0))
-        } header: {
-            SettingsSectionHeader("主题")
+            .padding(.vertical, OneDayMetrics.spacingXS)
         }
-        .listRowBackground(Palette.surface)
     }
 
-    private func themeCard(_ item: ChatTheme) -> some View {
+    private func themeDot(_ item: ChatTheme) -> some View {
         let selected = item.id == chatThemeID && !hasAnyCustomOverride
-        let dark = previewIsDark
+        let hex = isDark ? item.accentDark : item.accentLight
         return Button {
             Haptics.selection()
             chatThemeID = item.id
@@ -731,55 +774,32 @@ private struct AppearanceThemePackSection: View {
         } label: {
             VStack(spacing: OneDayMetrics.spacingXS) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(AppearanceHex.color(item.chatBackground(dark: dark)))
-                    VStack(spacing: 3) {
-                        HStack {
-                            Spacer()
-                            Capsule()
-                                .fill(AppearanceHex.color(item.bubbleFill(dark: dark)))
-                                .frame(width: 26, height: 9)
-                        }
-                        HStack {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(AppearanceHex.color(item.aiCardFill(dark: dark)))
-                                .frame(width: 40, height: 9)
-                            Spacer()
-                        }
-                    }
-                    .padding(5)
-                }
-                .frame(width: 58, height: 42)
-                .overlay {
+                    Circle()
+                        .fill(AppearanceHex.color(hex))
+                        .frame(width: 44, height: 44)
                     if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Palette.primary)
-                            .background(Palette.surface, in: Circle())
-                            .offset(x: 4, y: -4)
-                            .frame(
-                                maxWidth: .infinity,
-                                maxHeight: .infinity,
-                                alignment: .topTrailing
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(
+                                AppearanceHex.isLight(hex) ? Color.black : Color.white
                             )
                     }
+                }
+                .overlay {
+                    Circle()
+                        .stroke(
+                            selected ? Palette.primary : Palette.hairline,
+                            lineWidth: selected ? 2.4 : 1
+                        )
+                        .frame(width: 44, height: 44)
                 }
                 Text(item.displayName)
                     .font(.caption)
                     .foregroundStyle(selected ? Palette.primary : Palette.ink)
             }
-            .padding(OneDayMetrics.spacingS)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(
-                        selected ? Palette.primary : Palette.hairline,
-                        lineWidth: selected ? 2 : 1
-                    )
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(AppearanceCardPressStyle())
+        .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: !selected))
         .accessibilityLabel(item.displayName + (selected ? "，已选" : ""))
     }
 
@@ -791,6 +811,76 @@ private struct AppearanceThemePackSection: View {
         textColorOverrideRaw = -1
         bgPatternRaw = "none"
         chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
+    }
+}
+
+/// 主题包节：主题色圆点排（点选整包主题并清掉全部
+/// 单项覆盖，与旧口径同）
+private struct AppearanceThemePackSection: View {
+    var body: some View {
+        Section {
+            AppearanceThemeDotRow()
+                .listRowInsets(EdgeInsets(
+                    top: 8, leading: 20, bottom: 8, trailing: 20
+                ))
+        } header: {
+            SettingsSectionHeader("主题色")
+        }
+        .listRowBackground(Palette.surface)
+    }
+}
+
+/// 深色主题样式节（2026-12-05「没有就加」口径落地）：
+/// 样式维度落到咱们真实渲染——标准＝各背景档深档
+/// 原值／纯黑＝深档背景归 #000000（Palette.chat-
+/// Background 单源解析，聊天页与预览同生效）。仅深
+/// 色模式在位时出现。人家样式集的具体构成未见截
+/// 图，本节样式集据咱们真实渲染维度自建，交卷已
+/// 标注待核实。
+private struct AppearanceDarkThemeStyleSection: View {
+    @Environment(\.colorScheme) private var systemScheme
+
+    @AppStorage(AppearanceStorageKeys.appearanceMode)
+    private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.chatDarkBackgroundStyle)
+    private var darkStyleRaw = ChatDarkBackgroundStyle.standard.rawValue
+
+    private var isDark: Bool {
+        switch AppearanceMode(rawValue: appearanceModeRaw) ?? .system {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemScheme == .dark
+        }
+    }
+
+    private var darkStyleBinding: Binding<ChatDarkBackgroundStyle> {
+        Binding(
+            get: {
+                ChatDarkBackgroundStyle(rawValue: darkStyleRaw) ?? .standard
+            },
+            set: { darkStyleRaw = $0.rawValue }
+        )
+    }
+
+    var body: some View {
+        if isDark {
+            Section {
+                Picker("深色主题样式", selection: darkStyleBinding) {
+                    ForEach(ChatDarkBackgroundStyle.allCases, id: \.rawValue) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowInsets(EdgeInsets(
+                    top: OneDayMetrics.spacingSM, leading: OneDayMetrics.spacingM,
+                    bottom: OneDayMetrics.spacingSM, trailing: OneDayMetrics.spacingM
+                ))
+            } header: {
+                SettingsSectionHeader("深色主题样式")
+            }
+            .listRowBackground(Palette.surface)
+        }
     }
 }
 
@@ -906,35 +996,51 @@ private struct AppearanceAppIconRowSection: View {
 }
 
 
-// MARK: - 可调色节（OpenBot MessageColor／ChatBackground 同位）
+// MARK: - 消息颜色（Muse 颜色页签同构：单组）
 
-/// 通用可调色节：卡内流式色点行（32pt 圆点、间距
-/// 12、内边距 16/12——appearance-settings-screen.tsx
-/// 色点行的 flex-row flex-wrap gap-3 px-4 py-3 原值）：
-/// 默认（跟随主题）＋预设＋自定义色（若有）＋「更多」
-/// 原生取色。当前选择名落在节脚注（OpenBot 节带
-/// footer 的口径），色点本体不带文字标签、名字走
-/// 无障碍标签。点选发 selection 震、值即时生效、
-/// 不套动画（OpenBot 色值变更无过渡，同口径）。
-private struct AppearanceColorSection: View {
+/// 颜色页签整组（2026-12-05 第三轮，照 Muse 外观
+/// 页颜色页签的组织抄）：单个「消息颜色」组——三张
+/// 微型对话预览砖（无颜色／助手颜色／自定义颜色）
+/// ＋砖下单选圆圈＋下方色点网格（流式排布）；第二
+/// 轮的五节拆分与全部「当前：」脚注退役。写入键与
+/// 旧五节完全同（AppearanceColorKind.storageKey 一
+/// 套＋ChatTheme 读口），只换组织与呈现；模式由五
+/// 键真实状态派生，三砖、单选圈、色点选中态恒一致。
+/// 砖内画的是咱们真实的消息渲染（真气泡＋真回复
+/// 块、真填充色与对比字色），不是示意画。
+/// 「助手颜色」＝以当前强调色为种子派生整套消息色
+/// （用户泡＝种子、AI 卡＝种子向白混合的弱面、字色
+/// ＝弱面的 WCAG 对比墨——与 Palette 覆盖显色的对
+/// 比口径同源），是咱们既有机制里与「助手定色」对
+/// 应的真实形态，不新造配色体系。
+private struct AppearanceMessageColorSection: View {
     @Environment(\.colorScheme) private var systemScheme
 
-    @AppStorage private var overrideRaw: Int
     @AppStorage(AppearanceStorageKeys.appearanceMode)
     private var appearanceModeRaw = AppearanceMode.system.rawValue
     @AppStorage(AppearanceStorageKeys.chatTheme)
     private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatAccentOverride)
+    private var accentOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride)
+    private var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride)
+    private var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
+    private var textColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
+    private var bgColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatBubbleFillStyle)
+    private var bubbleFillStyleRaw = ChatBubbleFillStyle.solid.rawValue
 
-    private let kind: AppearanceColorKind
     private let onCustomColor: (AppearanceColorTarget) -> Void
 
-    init(
-        kind: AppearanceColorKind,
-        onCustomColor: @escaping (AppearanceColorTarget) -> Void
-    ) {
-        self.kind = kind
+    init(onCustomColor: @escaping (AppearanceColorTarget) -> Void) {
         self.onCustomColor = onCustomColor
-        _overrideRaw = AppStorage(wrappedValue: -1, kind.storageKey)
+    }
+
+    private enum MessageColorMode {
+        case none, assistant, custom
     }
 
     private var isDark: Bool {
@@ -949,77 +1055,291 @@ private struct AppearanceColorSection: View {
         ChatThemes.theme(forID: chatThemeID)
     }
 
-    private var defaultHex: UInt32 {
+    /// 当前强调色（覆盖优先、否则主题强调）
+    private var accentHex: UInt32 {
+        AppearanceHex.valid(accentOverrideRaw)
+            ?? (isDark ? theme.accentDark : theme.accentLight)
+    }
+
+    /// 助手颜色派生集（只依赖种子、跨明暗稳定）
+    private var assistantAIHex: UInt32 {
+        AppearanceHex.mix(accentHex, 0xFFFFFF, 0.88)
+    }
+
+    private var assistantTextHex: UInt32 {
+        Palette.wcagContrastInkHex(forBackgroundHex: assistantAIHex)
+    }
+
+    private var mode: MessageColorMode {
+        if accentOverrideRaw < 0, aiBubbleOverrideRaw < 0,
+           userBubbleOverrideRaw < 0, textColorOverrideRaw < 0,
+           bgColorOverrideRaw < 0 {
+            return .none
+        }
+        if AppearanceHex.valid(userBubbleOverrideRaw) == accentHex,
+           AppearanceHex.valid(aiBubbleOverrideRaw) == assistantAIHex,
+           AppearanceHex.valid(textColorOverrideRaw) == assistantTextHex {
+            return .assistant
+        }
+        return .custom
+    }
+
+    /// 气泡样式绑定：真变才发 selection 震（参照源码
+    /// style 行 onChange 的判变口径）
+    private var bubbleFillStyleBinding: Binding<ChatBubbleFillStyle> {
+        Binding(
+            get: {
+                ChatBubbleFillStyle(rawValue: bubbleFillStyleRaw) ?? .solid
+            },
+            set: { newValue in
+                guard newValue.rawValue != bubbleFillStyleRaw else { return }
+                Haptics.selection()
+                bubbleFillStyleRaw = newValue.rawValue
+            }
+        )
+    }
+
+    private func defaultHex(_ kind: AppearanceColorKind) -> UInt32 {
         kind.defaultHex(theme: theme, isDark: isDark)
     }
 
-    private var presets: [AppearanceSwatch] {
-        AppearanceSwatchCatalog.presets(for: kind)
+    private func effectiveHex(_ kind: AppearanceColorKind) -> UInt32 {
+        AppearanceHex.valid(overrideRaw(for: kind)) ?? defaultHex(kind)
     }
 
-    private var currentCustom: UInt32? {
-        AppearanceHex.valid(overrideRaw)
-    }
-
-    private var isCustomPickerColor: Bool {
-        guard let currentCustom else { return false }
-        return !presets.contains(where: { $0.hex == currentCustom })
-    }
-
-    private var currentSelectionName: String {
-        guard let currentCustom else { return "跟随主题" }
-        if let preset = presets.first(where: { $0.hex == currentCustom }) {
-            return preset.name
+    private func overrideRaw(for kind: AppearanceColorKind) -> Int {
+        switch kind {
+        case .aiBubble: return aiBubbleOverrideRaw
+        case .userBubble: return userBubbleOverrideRaw
+        case .accent: return accentOverrideRaw
+        case .textColor: return textColorOverrideRaw
+        case .background: return bgColorOverrideRaw
         }
-        return "自定义"
+    }
+
+    private func setOverride(_ kind: AppearanceColorKind, _ value: Int) {
+        switch kind {
+        case .aiBubble: aiBubbleOverrideRaw = value
+        case .userBubble: userBubbleOverrideRaw = value
+        case .accent: accentOverrideRaw = value
+        case .textColor: textColorOverrideRaw = value
+        case .background: bgColorOverrideRaw = value
+        }
     }
 
     var body: some View {
         Section {
-            AppearanceFlowLayout(spacing: OneDayMetrics.spacingSM) {
-                swatchButton(
-                    hex: defaultHex,
-                    label: "默认",
-                    selected: currentCustom == nil
-                ) {
-                    overrideRaw = -1
+            VStack(spacing: OneDayMetrics.spacingM) {
+                HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                    brickColumn(
+                        .none, title: "无颜色",
+                        userHex: defaultHex(.userBubble),
+                        aiHex: defaultHex(.aiBubble)
+                    )
+                    brickColumn(
+                        .assistant, title: "助手颜色",
+                        userHex: accentHex,
+                        aiHex: assistantAIHex
+                    )
+                    brickColumn(
+                        .custom, title: "自定义颜色",
+                        userHex: effectiveHex(.userBubble),
+                        aiHex: effectiveHex(.aiBubble)
+                    )
                 }
-
-                ForEach(presets) { swatch in
-                    swatchButton(
-                        hex: swatch.hex,
-                        label: swatch.name,
-                        selected: currentCustom == swatch.hex
-                    ) {
-                        overrideRaw = Int(swatch.hex)
+                // 色点网格仅自定义模式出现（参照源码
+                // MessageColorSection 原组织：mode ==
+                // custom 才展开预设点阵＋取色器）
+                if mode == .custom {
+                    Divider()
+                    AppearanceFlowLayout(spacing: OneDayMetrics.spacingSM) {
+                        ForEach(gridKinds) { kind in
+                            ForEach(AppearanceSwatchCatalog.presets(for: kind)) { swatch in
+                                gridDot(
+                                    hex: swatch.hex,
+                                    label: "\(kind.title) \(swatch.name)",
+                                    selected: AppearanceHex.valid(overrideRaw(for: kind)) == swatch.hex
+                                ) {
+                                    setOverride(kind, Int(swatch.hex))
+                                }
+                            }
+                            if let customHex = customPickerHex(for: kind) {
+                                gridDot(
+                                    hex: customHex,
+                                    label: "\(kind.title) 自定义",
+                                    selected: true
+                                ) {}
+                            }
+                        }
+                        rainbowButton
                     }
                 }
-
-                if isCustomPickerColor, let customHex = currentCustom {
-                    swatchButton(
-                        hex: customHex,
-                        label: "自定义",
-                        selected: true
-                    ) {}
+                // 气泡样式行仅无颜色以外出现（参照源码
+                // 原组织：mode != none 才挂 style 行）
+                if mode != .none {
+                    Divider()
+                    HStack {
+                        Text("气泡样式")
+                            .font(.body)
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        Picker("气泡样式", selection: bubbleFillStyleBinding) {
+                            ForEach(ChatBubbleFillStyle.allCases, id: \.rawValue) { style in
+                                Text(style.displayName).tag(style)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                    }
                 }
-
-                moreButton
             }
             .listRowInsets(EdgeInsets(
-                top: OneDayMetrics.spacingSM, leading: OneDayMetrics.spacingM,
-                bottom: OneDayMetrics.spacingSM, trailing: OneDayMetrics.spacingM
+                top: OneDayMetrics.spacingM, leading: OneDayMetrics.spacingM,
+                bottom: OneDayMetrics.spacingM, trailing: OneDayMetrics.spacingM
             ))
         } header: {
-            SettingsSectionHeader(kind.title)
-        } footer: {
-            Text("当前：\(currentSelectionName)")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+            SettingsSectionHeader("消息颜色")
         }
         .listRowBackground(Palette.surface)
     }
 
-    private func swatchButton(
+    /// 网格分组序（强调打头——消息颜色的主色，其余
+    /// 沿旧节序）；键与预设目录都沿旧口径，只换排布
+    private var gridKinds: [AppearanceColorKind] {
+        [.accent, .userBubble, .aiBubble, .textColor, .background]
+    }
+
+    /// 某键当前值是取色器自选色（不在预设内）时，
+    /// 网格里补一颗已选点（与旧节同口径）
+    private func customPickerHex(for kind: AppearanceColorKind) -> UInt32? {
+        guard let current = AppearanceHex.valid(overrideRaw(for: kind)) else {
+            return nil
+        }
+        let presets = AppearanceSwatchCatalog.presets(for: kind)
+        return presets.contains(where: { $0.hex == current }) ? nil : current
+    }
+
+    // MARK: 预览砖
+
+    private func brickColumn(
+        _ brickMode: MessageColorMode, title: String,
+        userHex: UInt32, aiHex: UInt32
+    ) -> some View {
+        let selected = mode == brickMode
+        return Button {
+            Haptics.selection()
+            applyMode(brickMode)
+        } label: {
+            VStack(spacing: OneDayMetrics.spacingS) {
+                brickPreview(userHex: userHex, aiHex: aiHex, selected: selected)
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                radioCircle(selected: selected)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AppearanceCardPressStyle())
+        .accessibilityLabel(title + (selected ? "，已选" : ""))
+    }
+
+    /// 微型对话砖：咱们真实消息渲染的缩微——右上真
+    /// 气泡（真填充＋对比字色）、左下真回复块（同上）
+    private func brickPreview(
+        userHex: UInt32, aiHex: UInt32, selected: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Spacer()
+                Text("你好")
+                    .font(.caption2)
+                    .foregroundStyle(AppearanceHex.color(
+                        Palette.wcagContrastInkHex(forBackgroundHex: userHex)
+                    ))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(AppearanceHex.color(userHex))
+                    }
+            }
+            Text("好的")
+                .font(.caption2)
+                .foregroundStyle(AppearanceHex.color(
+                    Palette.wcagContrastInkHex(forBackgroundHex: aiHex)
+                ))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(AppearanceHex.color(aiHex))
+                }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .background(
+            Palette.surface,
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(
+                    selected ? Palette.primary : Palette.hairline,
+                    lineWidth: selected ? 2 : 1
+                )
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// 单选圆圈（与模式图卡时代同一形态：选中＝主题
+    /// 色实心＋对勾，未选＝次级色空心环，22pt）
+    private func radioCircle(selected: Bool) -> some View {
+        ZStack {
+            if selected {
+                Circle().fill(Palette.primary)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+            } else {
+                Circle()
+                    .strokeBorder(Palette.inkSecondary, lineWidth: 1.5)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .accessibilityHidden(true)
+    }
+
+    private func applyMode(_ target: MessageColorMode) {
+        switch target {
+        case .none:
+            accentOverrideRaw = -1
+            aiBubbleOverrideRaw = -1
+            userBubbleOverrideRaw = -1
+            textColorOverrideRaw = -1
+            bgColorOverrideRaw = -1
+        case .assistant:
+            userBubbleOverrideRaw = Int(accentHex)
+            aiBubbleOverrideRaw = Int(assistantAIHex)
+            textColorOverrideRaw = Int(assistantTextHex)
+        case .custom:
+            // 自定义经网格与取色达成，砖本身不写键；
+            // 尚非自定义时点砖直接开取色（入口挂砖，
+            // 与 Muse 自定义砖带取色的交互同位）
+            if mode != .custom {
+                onCustomColor(AppearanceColorTarget(
+                    kind: .userBubble,
+                    initialHex: effectiveHex(.userBubble)
+                ))
+            }
+        }
+    }
+
+    // MARK: 色点网格
+
+    private func gridDot(
         hex: UInt32,
         label: String,
         selected: Bool,
@@ -1029,6 +1349,8 @@ private struct AppearanceColorSection: View {
             Haptics.selection()
             action()
         } label: {
+            // 色点几何照参照源码原值：32pt 圆点、
+            // 选中对勾 18pt 级（SF 以 14pt bold 近似）
             Circle()
                 .fill(AppearanceHex.color(hex))
                 .frame(width: 32, height: 32)
@@ -1041,7 +1363,7 @@ private struct AppearanceColorSection: View {
                 .overlay {
                     if selected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(
                                 AppearanceHex.isLight(hex) ? Color.black : Color.white
                             )
@@ -1052,15 +1374,17 @@ private struct AppearanceColorSection: View {
         .accessibilityLabel(label + (selected ? "，已选" : ""))
     }
 
-    /// 「更多」：彩虹圆点开原生 UIColorPicker（大厂
-    /// 标准独立弹窗，规避 List 内嵌 ColorPicker 吞
-    /// 点击与高频拖动卡顿，沿用旧口径）
-    private var moreButton: some View {
+    /// 彩虹点：自定义取色入口（网格末位）。打开形态
+    /// 维持现有原生取色 sheet 不变（形态参照不足、
+    /// 不自创改法，待核实）；目标键取「我的气泡」
+    /// ——单入口口径随本轮抄形落地，其余键的取色入
+    /// 口去留待核实，交卷已标注。
+    private var rainbowButton: some View {
         Button {
             Haptics.selection()
             onCustomColor(AppearanceColorTarget(
-                kind: kind,
-                initialHex: currentCustom ?? defaultHex
+                kind: .userBubble,
+                initialHex: effectiveHex(.userBubble)
             ))
         } label: {
             ZStack {
@@ -1079,16 +1403,68 @@ private struct AppearanceColorSection: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Palette.ink)
             }
-            .overlay {
-                if isCustomPickerColor {
-                    Circle()
-                        .stroke(Palette.primary, lineWidth: 2.4)
-                        .frame(width: 32, height: 32)
-                }
-            }
         }
-        .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: !isCustomPickerColor))
-        .accessibilityLabel("\(kind.title)更多颜色")
+        .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: true))
+        .accessibilityLabel("自定义颜色，更多颜色")
+    }
+}
+
+// MARK: - 背景强度（参照源码 chat-backdrop 强度滑杆同形）
+
+/// 背景强度节：连续滑杆（参照源码 CHAT_BACKDROP-
+/// STRENGTH 原口径：0.1–1.0、步进 0.05、默认 0.55，
+/// 两端「柔和／鲜明」标）——咱们的强度维度落在背
+/// 景纹理层不透明度上（ChatBackgroundSurface 单源
+/// 消费），拖动经 @AppStorage 即时作用于预览卡与
+/// 聊天背景（与源码 preview-on-drag 同效）；无纹理
+/// 在位时禁用（与源码 choice == none 禁用同口径）。
+private struct AppearanceBackgroundStrengthSection: View {
+    @AppStorage(AppearanceStorageKeys.chatBackgroundPattern)
+    private var bgPatternRaw = "none"
+    @AppStorage(AppearanceStorageKeys.chatBackground)
+    private var chatBackgroundRaw = ChatBackgroundStyle.standard.rawValue
+    @AppStorage(AppearanceStorageKeys.chatBackgroundStrength)
+    private var strength = ChatBackgroundStrength.default
+
+    private var hasPattern: Bool {
+        if bgPatternRaw != "none" { return true }
+        let style = ChatBackgroundStyle(rawValue: chatBackgroundRaw) ?? .standard
+        return style.patternKind != nil
+    }
+
+    private var strengthBinding: Binding<Double> {
+        Binding(
+            get: { ChatBackgroundStrength.clamped(strength) },
+            set: { strength = ChatBackgroundStrength.clamped($0) }
+        )
+    }
+
+    var body: some View {
+        Section {
+            VStack(spacing: OneDayMetrics.spacingS) {
+                Slider(
+                    value: strengthBinding,
+                    in: ChatBackgroundStrength.min...ChatBackgroundStrength.max,
+                    step: ChatBackgroundStrength.step
+                )
+                .disabled(!hasPattern)
+                HStack {
+                    Text("柔和")
+                    Spacer()
+                    Text("鲜明")
+                }
+                .font(.caption)
+                .foregroundStyle(Palette.inkSecondary)
+            }
+            .listRowInsets(EdgeInsets(
+                top: OneDayMetrics.spacingSM, leading: OneDayMetrics.spacingM,
+                bottom: OneDayMetrics.spacingSM, trailing: OneDayMetrics.spacingM
+            ))
+        } header: {
+            SettingsSectionHeader("背景强度")
+        }
+        .listRowBackground(Palette.surface)
+        .opacity(hasPattern ? 1 : 0.55)
     }
 }
 

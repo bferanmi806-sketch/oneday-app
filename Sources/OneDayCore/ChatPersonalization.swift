@@ -136,6 +136,65 @@ public enum ChatBackgroundPattern: Equatable, Sendable {
     case diagonal
 }
 
+/// 气泡填充样式两档（2026-12-05 外观整页照抄轮新建，
+/// 参照源码 model/message-color.ts 的 MessageColor-
+/// Style 原定义）：solid＝泡色原值直填；tint＝泡色
+/// 按份额混入所压背景色（浅档份额 0.20／深档 0.34，
+/// 源码 TINT_SHARE 原值），呈淡色调。混色在 Palette
+/// 侧解析（单源），全部气泡渲染路径同消费。
+public enum ChatBubbleFillStyle: String, CaseIterable, Equatable, Sendable {
+    case solid
+    case tint
+
+    public var displayName: String {
+        switch self {
+        case .solid: return "纯色"
+        case .tint: return "淡色"
+        }
+    }
+
+    /// tint 档混入份额（源码 TINT_SHARE 原值）
+    public func tintShare(forDark dark: Bool) -> Double {
+        switch self {
+        case .solid: return 0
+        case .tint: return dark ? 0.34 : 0.20
+        }
+    }
+}
+
+/// 深色背景样式两档（2026-12-05 同轮新建）：深色模
+/// 式下背景的呈现维度——standard＝各背景档原值；
+/// pureBlack＝深档背景归纯黑（#000000）。浅档不受
+/// 影响。渲染在 Palette.chatBackground 单源解析。
+public enum ChatDarkBackgroundStyle: String, CaseIterable, Equatable, Sendable {
+    case standard
+    case pureBlack
+
+    public var displayName: String {
+        switch self {
+        case .standard: return "标准"
+        case .pureBlack: return "纯黑"
+        }
+    }
+}
+
+/// 背景强度口径（2026-12-05 同轮新建，参照源码
+/// model/chat-backdrop.ts 的 CHAT_BACKDROP_STRENGTH
+/// 原值）：连续量 0.1–1.0、默认 0.55；咱们的强度维
+/// 度落在背景纹理层不透明度上（定版 0.07 对应默认
+/// 0.55，换算在 ChatBackgroundSurface 单源）。
+public enum ChatBackgroundStrength {
+    public static let min: Double = 0.1
+    public static let max: Double = 1.0
+    public static let `default`: Double = 0.55
+    public static let step: Double = 0.05
+
+    public static func clamped(_ value: Double) -> Double {
+        guard value.isFinite else { return `default` }
+        return Swift.min(max, Swift.max(min, value))
+    }
+}
+
 /// 聊天文字大小五档（§503）：聊天面字阶的覆盖层——
 /// 「跟随系统」＝不覆盖（聊天恒读环境 Dynamic Type，
 /// 现行行为）；其余四档映射为固定 DynamicTypeSize
