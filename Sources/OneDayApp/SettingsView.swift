@@ -1119,6 +1119,9 @@ struct MonthlyTokenBudgetSection: View {
     /// path 程序化导航）；UsageDetailView
     /// 本体内嵌本节时关掉，防自跳自
     let opensUsageDetail: Bool
+    /// 用量详情页栈形态（间距三修）：页面改纯栈后限额段由宿主出卡，
+    /// 本组件只出卡内容；设置页顶卡与 List 形态段不变
+    let rendersAsCard: Bool
     /// 顶卡导航动作（宿主 SettingsView 注入：append .usage
     /// 路由）；未注入时回落 NavigationLink（无手势版）
     let onOpenUsage: (() -> Void)?
@@ -1129,11 +1132,12 @@ struct MonthlyTokenBudgetSection: View {
     @State private var editBudget = false
     private let scope: String
 
-    init(server: String?, scope: String, opensUsageDetail: Bool = false, onOpenUsage: (() -> Void)? = nil) {
+    init(server: String?, scope: String, opensUsageDetail: Bool = false, onOpenUsage: (() -> Void)? = nil, rendersAsCard: Bool = false) {
         self.server = server
         self.scope = scope
         self.opensUsageDetail = opensUsageDetail
         self.onOpenUsage = onOpenUsage
+        self.rendersAsCard = rendersAsCard
         _monthly = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
         _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
@@ -1160,6 +1164,16 @@ struct MonthlyTokenBudgetSection: View {
                 }
             }
             .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+            } else if rendersAsCard {
+            // 用量详情页栈形态：卡由宿主 usageSection 出，本组件只出
+            // 卡内容——计划内容＋发丝线＋预算行，横距 16 与卡口径一致
+            VStack(alignment: .leading, spacing: 0) {
+                planLimitContent
+                    .padding(.horizontal, 16)
+                Divider().padding(.leading, 16)
+                budgetEntryRow
+                    .padding(.horizontal, 16)
+            }
             } else {
             // 用量详情页：照参照 PlanLimitsSummary 的限额段形态
             Section {
@@ -1214,7 +1228,7 @@ struct MonthlyTokenBudgetSection: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.inkSecondary)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(SettingsRowPressStyle())
@@ -1246,6 +1260,9 @@ private struct SettingsRowPressStyle: ButtonStyle {
 /// 环间距 4.5/34，外圈起依次为月/周/日）＋各窗口行。环弧＝已用比，
 /// 环色与行色同走窗口色调（充裕 success／剩余 <20% warning／超出 danger）。
 private struct PlanLimitWindows: View {
+    /// 名行行盒（参照 Paragraph semibold 行高口径；系统 .body 行高
+    /// 22 偏紧，卡内容高按渲染总和倒推补到 27，随动态字号缩放）
+    @ScaledMetric(relativeTo: .body) private var planNameLineHeight: CGFloat = 27
     @AppStorage private var monthLimit: Int
     @AppStorage private var weekLimit: Int
     @AppStorage private var dayLimit: Int
@@ -1284,6 +1301,7 @@ private struct PlanLimitWindows: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .padding(.leading, 46) // 环 34＋间距 12，照参照名行缩进口径
+                .frame(height: planNameLineHeight)
             HStack(alignment: .center, spacing: 12) {
                 PlanLimitRings(windows: windows.map { (ratio: usedRatio($0), color: tone($0).ring) })
                     .frame(width: 34, height: 34)
