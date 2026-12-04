@@ -1081,7 +1081,7 @@ enum TokenBudgetPolicy {
             guard enabled(scope: scope) else { return nil }
             let readings = record(usage, scope: scope, now: .now)
             return blockReason(readings, scope: scope)
-        } catch { return "暂时无法核对用量，消息未发送。请检查连接后重试。" }
+        } catch { return "暂时无法核对用量，消息未发送。请检查连接后重试，或调整预算保护。" }
     }
 
     static func blockReason(_ readings: [TokenPeriod: Double], scope: String,
@@ -1089,9 +1089,9 @@ enum TokenBudgetPolicy {
         for period in TokenPeriod.allCases {
             let limit = defaults.integer(forKey: period.key(scope))
             guard limit > 0 else { continue }
-            guard let used = readings[period] else { return "暂时无法核对用量，消息未发送。请稍后重试。" }
+            guard let used = readings[period] else { return "暂时无法核对用量，消息未发送。请稍后重试或调整预算保护。" }
             if used >= Double(limit) {
-                return "\(period.title)已使用 \(AdminFormat.count(used)) Token，达到\(period.label) \(AdminFormat.count(limit))。已达本周期用量上限，请等待新周期。"
+                return "\(period.title)已使用 \(AdminFormat.count(used)) Token，达到\(period.label) \(AdminFormat.count(limit))。请调整预算或等待新周期。"
             }
         }
         return nil
