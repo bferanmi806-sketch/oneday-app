@@ -3,11 +3,13 @@ import OneDayDesign
 import UIKit
 #endif
 
-/// 触觉反馈（预热复用池版，遵循《动效宪法》表 D）：
+/// 触觉反馈（对齐 OpenBot haptics.ts 口径，2026-12-05 触感替换第 0 批）：
+/// - 唯一封装：无节流、无 prepare 预热，由偏好总开关单闸控制
 /// - 任务成功（发送/保存/连接/复制/采纳/批准/目标达成）＝ notification .success
 /// - 操作失败/报错＝ notification .error
 /// - 需注意未失败（结果未确认、驳回类决定）＝ notification .warning
-/// - 离散值变化（分段切换）＝ selection
+/// - 离散值变化（分段切换/单选/分档）＝ selection
+/// - 设置行与一般点按＝ impact .soft；长按＝ impact .medium（longPress）
 /// - 删除确认落锤＝ impact .heavy；发送/录音/右滑引用/抽屉吸附＝ impact .light
 @MainActor
 enum Haptics {
@@ -33,61 +35,37 @@ enum Haptics {
         impactGenerators[style] = generator
         return generator
     }
-
-    /// 预热常用触感引擎，消除首次触发的硬件唤醒延迟
-    static func prepare() {
-        guard isEnabled else { return }
-        notificationGenerator.prepare()
-        selectionGenerator.prepare()
-        impactGenerator(for: .light).prepare()
-    }
     #endif
-
-    /// 触感防抖节流间隔（收敛高频无效震动，保留状态结果与物理越阈）
-    private static var lastNotificationAt: TimeInterval = 0
-    private static var lastSelectionAt: TimeInterval = 0
-    private static var lastLightImpactAt: TimeInterval = 0
-
-    private static func allowTrigger(_ lastAt: inout TimeInterval, cooldown: TimeInterval) -> Bool {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastAt >= cooldown else { return false }
-        lastAt = now
-        return true
-    }
 
     /// 任务成功（通知型反馈）
     static func success() {
-        guard isEnabled, allowTrigger(&lastNotificationAt, cooldown: 0.25) else { return }
+        guard isEnabled else { return }
         #if canImport(UIKit)
         notificationGenerator.notificationOccurred(.success)
-        notificationGenerator.prepare()
         #endif
     }
 
     /// 需注意未失败（通知型反馈）
     static func warning() {
-        guard isEnabled, allowTrigger(&lastNotificationAt, cooldown: 0.25) else { return }
+        guard isEnabled else { return }
         #if canImport(UIKit)
         notificationGenerator.notificationOccurred(.warning)
-        notificationGenerator.prepare()
         #endif
     }
 
     /// 操作失败/报错（通知型反馈）
     static func error() {
-        guard isEnabled, allowTrigger(&lastNotificationAt, cooldown: 0.25) else { return }
+        guard isEnabled else { return }
         #if canImport(UIKit)
         notificationGenerator.notificationOccurred(.error)
-        notificationGenerator.prepare()
         #endif
     }
 
-    /// 离散值变化（选择型反馈，120ms 防抖避免滑动/连点高频震动）
+    /// 离散值变化（选择型反馈）
     static func selection() {
-        guard isEnabled, allowTrigger(&lastSelectionAt, cooldown: 0.12) else { return }
+        guard isEnabled else { return }
         #if canImport(UIKit)
         selectionGenerator.selectionChanged()
-        selectionGenerator.prepare()
         #endif
     }
 
@@ -97,16 +75,16 @@ enum Haptics {
         impact(.light)
     }
 
-    /// 物理落锤（影响型反馈；轻触 120ms 防抖，重击删除确认不节流）
+    /// 长按确认（影响型反馈 .medium；对齐 OpenBot 封装 longPress 档）
+    static func longPress() {
+        impact(.medium)
+    }
+
+    /// 物理落锤（影响型反馈，不节流）
     static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
         guard isEnabled else { return }
         #if canImport(UIKit)
-        if style == .light || style == .soft {
-            guard allowTrigger(&lastLightImpactAt, cooldown: 0.12) else { return }
-        }
-        let generator = impactGenerator(for: style)
-        generator.impactOccurred()
-        generator.prepare()
+        impactGenerator(for: style).impactOccurred()
         #endif
     }
 }
