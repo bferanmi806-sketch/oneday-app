@@ -619,30 +619,45 @@ struct IdeaDetailView: View {
                         alignment: .leading,
                         spacing: OneDayMetrics.spacingL
                     ) {
-                        HStack(
-                            alignment: .top,
-                            spacing: OneDayMetrics.spacingM
+                        // 详情头改组（点子详情排版修复）：emoji 与标题
+                        // 同一行、正文独立成行落全宽列。旧组法把标题＋
+                        // 正文塞进 HStack 侧列，正文量测回报内容拟合宽、
+                        // 整列被锁窄（窄柱）；新组法正文回到纵列全宽。
+                        VStack(
+                            alignment: .leading,
+                            spacing: OneDayMetrics.spacingS
                         ) {
-                            // 行首内容 emoji 与列表行同源同值
-                            // （IdeaEmoji 单口），详情头不再
-                            // 换一套模样
-                            Text(IdeaEmoji.display(
-                                emoji: idea.emoji,
-                                category: idea.category
-                            ))
-                            .font(.contentEmoji)
-                            .accessibilityHidden(true)
-
-                            VStack(
-                                alignment: .leading,
-                                spacing: OneDayMetrics.spacingS
+                            HStack(
+                                alignment: .top,
+                                spacing: OneDayMetrics.spacingM
                             ) {
+                                // 行首内容 emoji 与列表行同源同值
+                                // （IdeaEmoji 单口），详情头不再
+                                // 换一套模样
+                                Text(IdeaEmoji.display(
+                                    emoji: idea.emoji,
+                                    category: idea.category
+                                ))
+                                .font(.contentEmoji)
+                                .accessibilityHidden(true)
+
                                 Text(idea.title)
                                     .font(.detailTitle)
                                     .foregroundStyle(Palette.bodyInk)
-                                if !idea.detail.isEmpty {
-                                    ArticleBody(idea.detail) { gallery = $0 }
-                                }
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
+                            }
+                            if !idea.detail.isEmpty {
+                                // 承载处钉全宽：与「依据」节同一口径
+                                // （同组件在全宽帧下呈现正常），不动
+                                // 共用的正文量测层
+                                ArticleBody(idea.detail) { gallery = $0 }
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
                             }
                         }
                         if IdeaDeliverablesSection.isVisible(
@@ -676,9 +691,16 @@ struct IdeaDetailView: View {
                         }
                     }
                     .padding(.horizontal, OneDayMetrics.pageGutter)
-                    .padding(.top, OneDayMetrics.spacingM)
                     .padding(.bottom, OneDayMetrics.spacingXL)
                 }
+                // 顶部内容顶距（点子详情排版修复）：给抓手与
+                // 圆角（28）留出明确距离，首行与行首图标不再
+                // 进入抓手/圆角作用区被裁。原内层顶 padding
+                // 只有 spacingM 且随内容滚走，现改钉在滚动
+                // 内容边距上
+                .contentMargins(
+                    .top, OneDayMetrics.spacingL, for: .scrollContent
+                )
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     actionBar(idea)
                 }
