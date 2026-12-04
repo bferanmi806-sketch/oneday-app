@@ -4677,8 +4677,9 @@ struct ChatView: View {
     }
 
     /// 过程单元本体（直播/落定共用）：头行恒一行——
-    /// 活动点＋摘要＋chevron（收起 right／展开 down，
-    /// 全单元一套口径）；展开区按事件序逐项呈现。
+    /// 直播＝活动点＋微光摘要＋chevron，落定摘点只
+    /// 剩摘要＋chevron（2026-12-05 大厂分态口径）；
+    /// 展开区按事件序逐项呈现。
     /// 展开覆盖存行状态账本、与行高同读一账
     func processUnitView(
         elements: [ChatProcessElement],
@@ -4691,6 +4692,16 @@ struct ChatView: View {
             processUnitHeader(
                 isLive: isLive, summary: summary, expanded: expanded
             ) {
+                // 点按触感与行高报拍（2026-12-05 触感
+                // 对位，参照源码 chat-activity-row：活
+                // 动行点按＝selection 触感）；报拍须赶
+                // 在展开态变更触发行高冲刷之前，列表
+                // 侧才把冲刷包进 disclosure 曲线（见
+                // ChatNativeList.animateNextRowHeight-
+                // Change——此前全仓无调用方、冲刷恒
+                // 硬跳，本处补上）
+                Haptics.selection()
+                nativeHandle.animateNextRowHeightChange()
                 rowStateLedger.setExpansion(
                     !expanded, for: expansionKey
                 )
@@ -4710,7 +4721,7 @@ struct ChatView: View {
         }
         .animation(
             MotionTokens.resolved(
-                MotionTokens.swap,
+                MotionTokens.disclosure,
                 reduceMotion: reduceMotion
             ),
             value: expanded
@@ -4727,23 +4738,44 @@ struct ChatView: View {
     ) -> some View {
         Button(action: toggle) {
             HStack(spacing: OneDayMetrics.spacingS) {
-                ActivityDots(running: isLive)
-                    .accessibilityHidden(true)
+                // 活动点只在直播在席（2026-12-05 落定
+                // 摘点：落定头只剩摘要＋chevron，大厂
+                // 落定头口径）；直播摘要文案另走微光
+                // （LiveShimmerText，参照源码同名件）
+                if isLive {
+                    ActivityDots(running: true)
+                        .accessibilityHidden(true)
+                }
                 Group {
                     switch summary {
                     case .liveReasoning(let startedAt):
                         TimelineView(
                             .periodic(from: startedAt, by: 0.5)
                         ) { context in
-                            Text(ReasoningPresentation.header(
+                            let label = ReasoningPresentation.header(
                                 isStreaming: true,
                                 seconds: nil,
                                 elapsed: context.date
                                     .timeIntervalSince(startedAt)
-                            ))
+                            )
+                            if isLive {
+                                LiveShimmerText(
+                                    text: label,
+                                    bandColor: Palette.inkMuted
+                                )
+                            } else {
+                                Text(label)
+                            }
                         }
                     case .text(let label):
-                        Text(label)
+                        if isLive {
+                            LiveShimmerText(
+                                text: label,
+                                bandColor: Palette.inkMuted
+                            )
+                        } else {
+                            Text(label)
+                        }
                     }
                 }
                 .font(.subheadline)
@@ -4769,7 +4801,9 @@ struct ChatView: View {
 
     /// 过程单元展开区的一项：思考走限高原文区、直播
     /// 工具走状态行、留痕走回响卡——三者都是既有本
-    /// 体，本处只定顺序与缩进
+    /// 体；2026-12-05 起工具与留痕在单元内统一套
+    /// 从属外框（左竖线＋同缩进，与思考原文区同
+    /// 族），不再裸行/裸卡独立成行
     @ViewBuilder
     func processElementView(
         _ element: ChatProcessElement
@@ -4782,11 +4816,33 @@ struct ChatView: View {
                 )
             }
         case .liveTool(let part):
-            liveToolStatusLine(part)
-                .padding(.leading, OneDayMetrics.bubblePaddingH)
+            processSubordinateRow {
+                liveToolStatusLine(part)
+            }
         case .trace(let entry):
-            traceEchoRow(entry)
+            processSubordinateRow {
+                traceEchoRow(entry)
+            }
         }
+    }
+
+    /// 过程单元展开子项的从属外框（2026-12-05 统
+    /// 一）：与思考原文区 processReasoningBody 同
+    /// 族——左竖线（2pt hairline）＋同缩进，子项
+    /// 本体（工具状态行／留痕回响卡）原样嵌入，在
+    /// 单元内一律读作「过程的下文」而非独立行。
+    /// traceEchoRow 本体不动（其在独立活动行另有
+    /// 用法），只改单元内的分发落点
+    func processSubordinateRow<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(width: 2)
+            content()
+        }
+        .padding(.leading, OneDayMetrics.bubblePaddingH)
     }
 
     /// 思考原文区（与 ReasoningBlock 正文区同式）：
@@ -4930,9 +4986,12 @@ struct ChatView: View {
     }
 
     /// 直播摘要口径：有在飞段取最新活动（思考走计
-    /// 时头、工具走类名＋省略点）；全段落定后转落
-    /// 定式摘要（已思考秒数＋做了 N 件事），与落定
-    /// 行同文案、换装不改字
+    /// 时头、工具走类名＋省略点）；全段已闭合但回
+    /// 合未落定时恒走进行时（已完成 N 步 · 继续
+    /// 中）——完成式摘要（已思考秒数＋做了 N 件
+    /// 事）只归落定行 settledProcessUnitRow，直播
+    /// 头不许提前落定腔（2026-12-05 先生亲令：直
+    /// 播/落定分态）
     func liveProcessSummary(
         parts: [LiveTurnPart]
     ) -> ChatProcessSummary {
@@ -4951,28 +5010,14 @@ struct ChatView: View {
                 break
             }
         }
-        var summaryParts: [String] = []
-        let reasoningParts = processParts.filter {
-            $0.kind == .reasoning
-        }
-        if !reasoningParts.isEmpty {
-            let seconds = reasoningParts.reduce(0.0) {
-                $0 + $1.elapsedSeconds(now: Self.liveNow)
-            }
-            summaryParts.append(ReasoningPresentation.header(
-                isStreaming: false, seconds: seconds, elapsed: nil
-            ))
-        }
-        let toolCount = processParts.filter {
-            $0.kind == .tool
-        }.count
-        if toolCount > 0 {
-            summaryParts.append("做了 \(toolCount) 件事")
-        }
+        // 全段已闭合但回合未落定（正文未起流或仍在
+        // 流）：恒进行时——已完成步数＋继续中，不用
+        // 完成式（旧形态在此提前转落定式摘要、与落
+        // 定行同文案，直播中读作「已完事」为病）
         return .text(
-            summaryParts.isEmpty
-                ? "已思考"
-                : summaryParts.joined(separator: " · ")
+            processParts.isEmpty
+                ? "继续中"
+                : "已完成 \(processParts.count) 步 · 继续中"
         )
     }
 
