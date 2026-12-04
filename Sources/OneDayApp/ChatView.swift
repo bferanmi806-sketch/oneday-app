@@ -111,7 +111,6 @@ struct ChatView: View {
     /// 呈现不再读本缓冲（回响行读条目自带快照）；
     /// 拉取失败保留旧值（见 refreshEchoTraces）
     @State var echoTraces: [BridgeTrace] = []
-    @State var expandedTraceGroupIDs: Set<UUID> = []
     /// 输入框草稿独立状态容器（P0 流畅度根治）：
     /// 隔离高频输入状态，避免每次按键触发 11,000 行 ChatView.body 重绘与消息流 diff。
     @State var checkingBudget = false
@@ -3089,6 +3088,10 @@ struct ChatView: View {
         // 再另起一行——那一行本身就是状态位
         var appendedLiveResponseRow = false
         var appendedThinkingRow = false
+        // 过程单元缓冲（2026-12-05 单元化）：留痕组先
+        // 攒住，与本轮思考在正文条目之前收成一个单元
+        var pendingProcessTraces: [ChatEntry] = []
+        var pendingProcessDivider: String?
         if let thread = currentThread {
             let plan = renderPlan(for: thread)
             // 同轮组间距（2026-12-02 用户亲点）：逐
@@ -3126,15 +3129,23 @@ struct ChatView: View {
                         current: gapInput
                     )
                     previousGapInput = gapInput
-                    // 思考块在气泡之外独立成行（2026-12-05
-                    // 对齐大厂）：泡内只放回答。行键认本轮
-                    // **用户条目**——与直播期同键同值，落定
-                    // 是同一行原位换内容，不是删一行加一行
-                    if let thinkingRow = settledThinkingRow(
-                        entry, turnToken: lastUserEntryID,
-                        composer: composer
+                    // 过程单元（2026-12-05 单元化）：本轮
+                    // 留痕与思考在正文之前收成**一个**折叠
+                    // 单元——行键认本轮**用户条目**，与直
+                    // 播期同键同值，落定原位换内容，不是删
+                    // 一行加一行；无思考时攒住的留痕在此
+                    // 自成单元（纯工具回合）
+                    if let unitRow = settledProcessUnitRow(
+                        traces: pendingProcessTraces,
+                        reasoningEntry: entry,
+                        turnToken: lastUserEntryID,
+                        dividerText: pendingProcessDivider,
+                        composer: composer,
+                        styleKey: styleKey
                     ) {
-                        rows.append(thinkingRow)
+                        rows.append(unitRow)
+                        pendingProcessTraces = []
+                        pendingProcessDivider = nil
                     }
                     rows.append(
                         nativeEntryRow(
@@ -3157,16 +3168,28 @@ struct ChatView: View {
                     for entry in entries {
                         seenEntryIDs.insert(entry.id)
                     }
-                    if let first = entries.first {
-                        rows.append(
-                            nativeTraceGroupRow(
-                                entries,
-                                dividerText: plan.dividers[first.id],
-                                styleKey: styleKey
-                            )
-                        )
+                    // 不再独立成行：攒进过程单元缓冲，随
+                    // 本轮正文条目之前的单元一并出（分界
+                    // 取组首条目那条）
+                    if pendingProcessDivider == nil,
+                       let first = entries.first {
+                        pendingProcessDivider = plan.dividers[first.id]
                     }
+                    pendingProcessTraces.append(contentsOf: entries)
                 }
+            }
+            // 尾部残留留痕（无正文回合）：自成一个过程单元
+            if let unitRow = settledProcessUnitRow(
+                traces: pendingProcessTraces,
+                reasoningEntry: nil,
+                turnToken: lastUserEntryID,
+                dividerText: pendingProcessDivider,
+                composer: composer,
+                styleKey: styleKey
+            ) {
+                rows.append(unitRow)
+                pendingProcessTraces = []
+                pendingProcessDivider = nil
             }
         }
         // §407（预排版步骤 1·A 案简化模型）：直播
@@ -3194,7 +3217,7 @@ struct ChatView: View {
             let nextGap = ChatRowGrouping.gapKind(previous: previousGapInput,
                 current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
             let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
-            // 思考块／工具块先各自成行（气泡外），正文气泡最后
+            // 过程单元先成行（气泡外），正文气泡最后
             let metaRows = liveMetaRows(composer: composer)
             rows.append(contentsOf: metaRows)
             // 思考行在席即由它承载「思考中」，活动行不再
@@ -4495,48 +4518,104 @@ struct ChatView: View {
         )
     }
 
-    /// 落定后的思考行（气泡外）：与直播期**同一个行键**——
-    /// 键取本轮用户条目 id，故落定只是这一行原位换内容
-    /// （思考中→已思考），不是删一行加一行
-    func settledThinkingRow(
-        _ entry: ChatEntry, turnToken: UUID?,
-        composer: ChatNativeRowHeightComposer
+    /// 落定过程单元行（2026-12-05 单元化）：本轮留
+    /// 痕与思考收成**一个**折叠单元，恒排在正文条目
+    /// 之前（组装处在条目行之前调用）。行键与直播期
+    /// 同源同值（thinking-<本轮用户条目>）——落定是
+    /// 同一行原位换内容；无思考的纯留痕组沿用旧组
+    /// 键（trace-group-<组首条目>）。展开覆盖与行
+    /// 高同读行状态账本（processTurn 键，直播/落定
+    /// 同一派生——展开态跨接缝不丢）。摘要口径：思
+    /// 考走 ReasoningPresentation 落定头（已思考 ·
+    /// 约 N 秒），留痕并入「做了 N 件事」，以「 · 」
+    /// 相连一行
+    func settledProcessUnitRow(
+        traces: [ChatEntry],
+        reasoningEntry: ChatEntry?,
+        turnToken: UUID?,
+        dividerText: String?,
+        composer: ChatNativeRowHeightComposer,
+        styleKey: String
     ) -> ChatNativeRow? {
-        guard entry.reasoning != nil || entry.reasoningSeconds != nil
-        else { return nil }
-        let reasoning = entry.reasoning ?? ""
-        let seconds = entry.reasoningSeconds
-        let token = turnToken?.uuidString ?? entry.id.uuidString
-        // 展开态与呈现同读行状态账本（第 4 问）：落定
-        // 默认收起，用户点按覆盖按条目键存账、行高
-        // 合成看得见展开态——展开即重算高、不错乱
-        let expansionKey = ChatRowStateKeys.reasoningEntry(entry.id)
+        let reasoning = reasoningEntry?.reasoning
+        let hasReasoning = reasoning != nil
+            || reasoningEntry?.reasoningSeconds != nil
+        guard hasReasoning || !traces.isEmpty else { return nil }
+        let token = turnToken?.uuidString
+            ?? reasoningEntry?.id.uuidString
+            ?? traces.first?.id.uuidString ?? ""
+        let key = hasReasoning
+            ? Self.thinkingRowKey(token: token)
+            : "trace-group-\(traces.first?.id.uuidString ?? "")"
+        let expansionKey = hasReasoning
+            ? ChatRowStateKeys.processTurn(token)
+            : ChatRowStateKeys.processTraceGroup(
+                traces.first?.id ?? UUID()
+            )
         let expanded = rowStateLedger.expansionOverride(
             for: expansionKey
-        ) ?? ReasoningPresentation.defaultExpanded(phase: .finished)
+        ) ?? false
+        let elements: [ChatProcessElement] =
+            traces.map { .trace($0) }
+            + (hasReasoning
+                ? [.reasoning(
+                    text: reasoning ?? "", followLatest: false
+                )]
+                : [])
+        var summaryParts: [String] = []
+        if hasReasoning {
+            summaryParts.append(ReasoningPresentation.header(
+                isStreaming: false,
+                seconds: reasoningEntry?.reasoningSeconds,
+                elapsed: nil
+            ))
+        }
+        if !traces.isEmpty {
+            summaryParts.append("做了 \(traces.count) 件事")
+        }
         var revision = ChatNativeRowRevision()
-        revision.addText("thinking")
-        revision.addText(reasoning.isEmpty ? "0" : String(reasoning.count))
-        revision.addCount(seconds.map { Int($0) } ?? -1)
+        revision.addText("process-unit")
         revision.addText(expanded ? "expanded" : "collapsed")
-        revision.addText(nativeRowStyleKey)
+        revision.addText(dividerText)
+        revision.addText(styleKey)
+        if let reasoning {
+            revision.addCount(reasoning.count)
+        }
+        revision.addCount(
+            reasoningEntry?.reasoningSeconds.map { Int($0) } ?? -1
+        )
+        for entry in traces {
+            revision.addText(entry.id.uuidString)
+        }
         return ChatNativeRow(
-            key: Self.thinkingRowKey(token: token),
+            key: key,
             entryID: nil,
             revision: revision,
-            height: Self.thinkingBlockHeight(
-                text: reasoning, expanded: expanded,
+            height: Self.processUnitHeight(
+                elements: elements, expanded: expanded,
+                hasDivider: dividerText != nil,
                 composer: composer
             ),
+            heightIsProvisional: expanded && !traces.isEmpty,
             makeView: {
                 AnyView(
-                    ReasoningBlock(
-                        text: reasoning,
-                        seconds: seconds,
-                        isStreaming: false,
-                        expansionKey: expansionKey,
-                        ledger: rowStateLedger
-                    )
+                    VStack(
+                        alignment: .leading,
+                        spacing: OneDayMetrics.spacingS
+                    ) {
+                        if let dividerText {
+                            timelineDivider(dividerText)
+                        }
+                        processUnitView(
+                            elements: elements,
+                            isLive: false,
+                            summary: .text(
+                                summaryParts.joined(separator: " · ")
+                            ),
+                            expansionKey: expansionKey,
+                            expanded: expanded
+                        )
+                    }
                 )
             }
         )
@@ -5716,87 +5795,6 @@ struct ChatView: View {
         flushTraces()
         flushCloudEntry()
         return result
-    }
-
-    func nativeTraceGroupRow(
-        _ entries: [ChatEntry],
-        dividerText: String?,
-        styleKey: String
-    ) -> ChatNativeRow {
-        let groupID = entries.first?.id ?? UUID()
-        let isExpanded = expandedTraceGroupIDs.contains(groupID)
-        let key = "trace-group-\(groupID.uuidString)"
-        var revision = ChatNativeRowRevision()
-        revision.addCount(entries.count)
-        revision.addFlag(isExpanded)
-        revision.addText(dividerText)
-        revision.addText(styleKey)
-        for e in entries {
-            revision.addText(e.id.uuidString)
-        }
-        let dividerHeight: CGFloat = dividerText != nil ? 28 : 0
-        let collapsedHeight: CGFloat = 34 + dividerHeight
-        let expandedHeight: CGFloat = collapsedHeight + CGFloat(entries.count) * 76 + 12
-        return ChatNativeRow(
-            key: key,
-            entryID: groupID,
-            revision: revision,
-            height: isExpanded ? expandedHeight : collapsedHeight,
-            heightIsProvisional: isExpanded,
-            makeView: {
-                AnyView(
-                    traceActivityGroupRow(
-                        entries,
-                        groupID: groupID,
-                        dividerText: dividerText,
-                        isExpanded: isExpanded
-                    )
-                )
-            }
-        )
-    }
-
-    func traceActivityGroupRow(
-        _ entries: [ChatEntry],
-        groupID: UUID,
-        dividerText: String?,
-        isExpanded: Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            if let dividerText {
-                timelineDivider(dividerText)
-            }
-            Button {
-                if expandedTraceGroupIDs.contains(groupID) {
-                    expandedTraceGroupIDs.remove(groupID)
-                } else {
-                    expandedTraceGroupIDs.insert(groupID)
-                }
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingXS) {
-                    Image(systemName: "wrench.and.screwdriver")
-                        .font(.system(size: FrameworkIcon.tinyGlyphSize))
-                        .foregroundStyle(Palette.inkMuted)
-                    Text("做了 \(entries.count) 件事")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: FrameworkIcon.badgeGlyphSize, weight: .semibold))
-                        .foregroundStyle(Palette.inkMuted)
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, OneDayMetrics.spacingXS)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if isExpanded {
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-                    ForEach(entries, id: \.id) { entry in
-                        traceEchoRow(entry)
-                    }
-                }
-            }
-        }
     }
 
     /// 渲染计划缓存（§135 B 案）：存上轮的分隔映射
