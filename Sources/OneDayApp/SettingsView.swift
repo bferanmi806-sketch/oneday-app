@@ -401,7 +401,6 @@ struct SettingsView: View {
                     }
                 }
             }
-            .onChange(of: hapticsEnabled) { _, enabled in if enabled { Haptics.selection() } }
             .tint(Palette.primary)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .settingsSeparatorToIconEdge()
@@ -629,6 +628,7 @@ struct SettingsView: View {
 
     private func searchRow(_ entry: SettingsCatalogEntry) -> some View {
         Button {
+            Haptics.impact(.soft)
             activate(entry)
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
@@ -651,7 +651,7 @@ struct SettingsView: View {
             .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.odPressable)
+        .buttonStyle(.settingsRow)
         .settingsSeparatorToIconEdge()
     }
 
@@ -781,6 +781,7 @@ struct SettingsView: View {
     private func catalogNavRow(_ entry: SettingsCatalogEntry) -> some View {
         if route(for: entry.destination) == nil {
             Button {
+                Haptics.impact(.soft)
                 activate(entry)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
@@ -794,7 +795,7 @@ struct SettingsView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
+            .buttonStyle(.settingsRow)
             .settingsSeparatorToIconEdge()
         } else if let route = route(for: entry.destination) {
             navRow(
@@ -917,6 +918,13 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .settingsSeparatorToIconEdge()
+        // 设置行点按触感（2026-12-05 触感替换第 1 批，对齐
+        // OpenBot SettingsRow＝impact soft）：NavigationLink
+        // 无 action 钩子，与导航同发的手势承担；按下视觉走
+        // List 系统高亮（原生等价）
+        .simultaneousGesture(
+            TapGesture().onEnded { Haptics.impact(.soft) }
+        )
     }
 
     @ViewBuilder
@@ -1129,6 +1137,9 @@ struct MonthlyTokenBudgetSection: View {
                 NavigationLink(value: SettingsRoute.usage) {
                     panelContent.foregroundStyle(Palette.ink)
                 }
+                .simultaneousGesture(
+                    TapGesture().onEnded { Haptics.impact(.soft) }
+                )
             } else {
                 panelContent
             }
@@ -1790,7 +1801,7 @@ struct SettingsEmptyStateCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let actionTitle, let action {
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     action()
                 } label: {
                     Text(actionTitle)
@@ -1823,7 +1834,7 @@ struct SettingsPrimaryCapsuleButton: View {
 
     var body: some View {
         Button {
-            Haptics.selection()
+            Haptics.impact(.soft)
             action()
         } label: {
             HStack(spacing: 8) {
