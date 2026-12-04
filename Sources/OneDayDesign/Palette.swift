@@ -225,6 +225,143 @@ private func appleColor(
     #endif
 }
 
+// MARK: - 性能缓存（2026-12-05 性能线）
+// 定因：Palette 的主题相关出口原为计算属性——每次访问都
+// 现读 UserDefaults、现算对比适配（adaptedTextHex 最多
+// 24 步迭代、每步含 6 次 pow 的对比度计算）、并新分配动
+// 态 UIColor；SwiftUI body 每次求值成倍重复（外观页单页
+// 34 处 Palette 读取，改色拖动时每 tick 全量重算）。本
+// 缓存只做「同输入跳过重算」：键＝全部输入原文、值＝原
+// 计算路径的产出，逐值等价（黄金表钉在 PalettePerf-
+// EquivalenceTests）。超容量整表清空、按需重算——所缓存
+// 皆为纯函数/同输入同输出，清表不影响正确性。
+private struct PaletteInputKey: Hashable {
+    var themeID: String
+    var aiOverride: UInt32?
+    var userOverride: UInt32?
+    var textOverride: UInt32?
+    var accentOverride: UInt32?
+    var backgroundOverride: UInt32?
+    var backgroundStyleRaw: String
+
+    static func current() -> PaletteInputKey {
+        PaletteInputKey(
+            themeID: Palette.currentChatTheme.id,
+            aiOverride: AppearancePreferences.aiBubbleOverride(),
+            userOverride: AppearancePreferences.userBubbleOverride(),
+            textOverride: AppearancePreferences.textColorOverride(),
+            accentOverride: AppearancePreferences.accentOverride(),
+            backgroundOverride:
+                AppearancePreferences.backgroundColorOverride(),
+            backgroundStyleRaw:
+                AppearancePreferences.backgroundStyle().rawValue
+        )
+    }
+}
+
+private final class PalettePerfCache: @unchecked Sendable {
+    static let shared = PalettePerfCache()
+
+    private struct ColorKey: Hashable {
+        var input: PaletteInputKey
+        var slot: UInt8
+    }
+    private struct TextKey: Hashable {
+        var hex: UInt32
+        var bg: UInt32
+        var dark: Bool
+        var minContrastBits: UInt64
+    }
+    private struct SurfaceKey: Hashable {
+        var hex: UInt32
+        var dark: Bool
+        var canvas: Bool
+    }
+
+    // 存储盒用引用类型：fetch 不跨 compute 持有 inout
+    // 访问（compute 会回入本缓存，如次级文字色读主文字
+    // 色），字典的读/写都是瞬时访问，杜绝独占冲突。
+    private final class MemoBox<K: Hashable, V> {
+        var dict: [K: V] = [:]
+    }
+
+    private let lock = NSLock()
+    private let colors = MemoBox<ColorKey, Color>()
+    private let hexPairs =
+        MemoBox<ColorKey, (light: UInt32, dark: UInt32)>()
+    private let adaptedTextBox = MemoBox<TextKey, UInt32>()
+    private let adaptedSurfaceBox = MemoBox<SurfaceKey, UInt32>()
+    private let adaptedUserDarkBox = MemoBox<UInt32, UInt32>()
+    private let contrastInkBox = MemoBox<UInt32, UInt32>()
+    private let luminanceBox = MemoBox<UInt32, Double>()
+
+    private static let cap = 2048
+
+    private func fetch<K: Hashable, V>(
+        _ box: MemoBox<K, V>, _ key: K, _ compute: () -> V
+    ) -> V {
+        lock.lock()
+        let hit = box.dict[key]
+        lock.unlock()
+        if let hit { return hit }
+        let value = compute()
+        lock.lock()
+        if box.dict.count >= Self.cap { box.dict.removeAll() }
+        box.dict[key] = value
+        lock.unlock()
+        return value
+    }
+
+    func color(
+        slot: UInt8, input: PaletteInputKey, compute: () -> Color
+    ) -> Color {
+        fetch(colors, ColorKey(input: input, slot: slot), compute)
+    }
+
+    func hexPair(
+        slot: UInt8, input: PaletteInputKey,
+        compute: () -> (light: UInt32, dark: UInt32)
+    ) -> (light: UInt32, dark: UInt32) {
+        fetch(hexPairs, ColorKey(input: input, slot: slot), compute)
+    }
+
+    func adaptedText(
+        hex: UInt32, bg: UInt32, dark: Bool, minContrast: Double,
+        compute: () -> UInt32
+    ) -> UInt32 {
+        fetch(
+            adaptedTextBox,
+            TextKey(
+                hex: hex, bg: bg, dark: dark,
+                minContrastBits: minContrast.bitPattern
+            ),
+            compute
+        )
+    }
+
+    func adaptedSurface(
+        hex: UInt32, dark: Bool, canvas: Bool, compute: () -> UInt32
+    ) -> UInt32 {
+        fetch(
+            adaptedSurfaceBox,
+            SurfaceKey(hex: hex, dark: dark, canvas: canvas),
+            compute
+        )
+    }
+
+    func adaptedUserDark(hex: UInt32, compute: () -> UInt32) -> UInt32 {
+        fetch(adaptedUserDarkBox, hex, compute)
+    }
+
+    func contrastInk(hex: UInt32, compute: () -> UInt32) -> UInt32 {
+        fetch(contrastInkBox, hex, compute)
+    }
+
+    func luminance(hex: UInt32, compute: () -> Double) -> Double {
+        fetch(luminanceBox, hex, compute)
+    }
+}
+
 public enum Palette {
     /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT / Apple 原生层次；暗档挂 systemBackground）
     public static let pageBG = appleColor(
@@ -249,6 +386,12 @@ public enum Palette {
     )
     /// AI 底衬卡面解析后的浅/暗十六进制对（自动随浅/深外观适配，杜绝深色模式刺眼白块或浅色模式死黑块）
     public static var resolvedAIBubbleHexPair: (light: UInt32, dark: UInt32) {
+        PalettePerfCache.shared.hexPair(
+            slot: 0, input: PaletteInputKey.current()
+        ) { computeResolvedAIBubbleHexPair() }
+    }
+
+    private static func computeResolvedAIBubbleHexPair() -> (light: UInt32, dark: UInt32) {
         if let override = AppearancePreferences.aiBubbleOverride() {
             return (
                 light: adaptedSurfaceHex(override, forDark: false, isCanvas: false),
@@ -261,6 +404,12 @@ public enum Palette {
 
     /// AI 底衬卡面（支持自定义色并严格跟随浅/深外观自动适配）
     public static var bubbleFill: Color {
+        PalettePerfCache.shared.color(
+            slot: 1, input: PaletteInputKey.current()
+        ) { computeBubbleFill() }
+    }
+
+    private static func computeBubbleFill() -> Color {
         let pair = resolvedAIBubbleHexPair
         return themedColor(light: pair.light, dark: pair.dark)
     }
@@ -268,6 +417,12 @@ public enum Palette {
     /// AI 气泡内主正文色：优先尊重用户自定义聊天字体颜色（深色模式下对过暗色自动温和提亮保可读），
     /// 未设自定义字色时按实际解析后的 AI 气泡浅/暗底色自动匹配 WCAG 2.1 高对比字色
     public static var aiBubbleText: Color {
+        PalettePerfCache.shared.color(
+            slot: 2, input: PaletteInputKey.current()
+        ) { computeAIBubbleText() }
+    }
+
+    private static func computeAIBubbleText() -> Color {
         if let override = AppearancePreferences.textColorOverride() {
             let pair = resolvedAIBubbleHexPair
             return themedColor(
@@ -287,6 +442,12 @@ public enum Palette {
 
     /// AI 气泡内次级文字色（引用/辅助说明）：与 aiBubbleText 同极性，确保 ≥ 4.5:1 清晰可读
     public static var aiBubbleSecondaryText: Color {
+        PalettePerfCache.shared.color(
+            slot: 3, input: PaletteInputKey.current()
+        ) { computeAIBubbleSecondaryText() }
+    }
+
+    private static func computeAIBubbleSecondaryText() -> Color {
         if AppearancePreferences.textColorOverride() != nil {
             return aiBubbleText.opacity(0.68)
         }
@@ -309,6 +470,12 @@ public enum Palette {
     )
     /// 聊天页背景（自定义背景色严格随浅/深外观自动映射，切深色必暗、切浅色必明）
     public static var chatBackground: Color {
+        PalettePerfCache.shared.color(
+            slot: 4, input: PaletteInputKey.current()
+        ) { computeChatBackground() }
+    }
+
+    private static func computeChatBackground() -> Color {
         if let override = AppearancePreferences.backgroundColorOverride() {
             let lightHex = adaptedSurfaceHex(override, forDark: false, isCanvas: true)
             let darkHex = adaptedSurfaceHex(override, forDark: true, isCanvas: true)
@@ -462,6 +629,12 @@ public enum Palette {
     /// 行与上述旧值逐字相同，切回默认即回原貌。
     /// 用户泡底解析后的浅/暗十六进制对（深色模式下将过亮粉彩自动沉降，品牌深色保持饱满通透）
     public static var resolvedUserBubbleHexPair: (light: UInt32, dark: UInt32) {
+        PalettePerfCache.shared.hexPair(
+            slot: 1, input: PaletteInputKey.current()
+        ) { computeResolvedUserBubbleHexPair() }
+    }
+
+    private static func computeResolvedUserBubbleHexPair() -> (light: UInt32, dark: UInt32) {
         if let override = AppearancePreferences.userBubbleOverride() {
             return (
                 light: override,
@@ -474,6 +647,12 @@ public enum Palette {
 
     /// 用户泡底：支持用户自定义色覆盖，自动适配浅/深外观
     public static var userBubbleFill: Color {
+        PalettePerfCache.shared.color(
+            slot: 5, input: PaletteInputKey.current()
+        ) { computeUserBubbleFill() }
+    }
+
+    private static func computeUserBubbleFill() -> Color {
         let pair = resolvedUserBubbleHexPair
         return themedColor(light: pair.light, dark: pair.dark)
     }
@@ -483,6 +662,12 @@ public enum Palette {
     /// 不再整色回落自动墨色——旧回落会把鲜艳字色直接换成默认墨色，
     /// 预览与聊天里都表现为「换了没变化」（2026-12-05 第 3 问定因）
     public static var userBubbleText: Color {
+        PalettePerfCache.shared.color(
+            slot: 6, input: PaletteInputKey.current()
+        ) { computeUserBubbleText() }
+    }
+
+    private static func computeUserBubbleText() -> Color {
         let pair = resolvedUserBubbleHexPair
         if let override = AppearancePreferences.textColorOverride() {
             return themedColor(
@@ -523,6 +708,20 @@ public enum Palette {
         _ hex: UInt32, againstBackground bgHex: UInt32,
         forDark dark: Bool, minContrast: Double = 3.5
     ) -> UInt32 {
+        PalettePerfCache.shared.adaptedText(
+            hex: hex, bg: bgHex, dark: dark, minContrast: minContrast
+        ) {
+            adaptedTextHexUncached(
+                hex, againstBackground: bgHex,
+                forDark: dark, minContrast: minContrast
+            )
+        }
+    }
+
+    private static func adaptedTextHexUncached(
+        _ hex: UInt32, againstBackground bgHex: UInt32,
+        forDark dark: Bool, minContrast: Double = 3.5
+    ) -> UInt32 {
         if wcagContrastRatio(hex, bgHex) >= minContrast {
             return hex
         }
@@ -552,6 +751,14 @@ public enum Palette {
 
     /// WCAG 2.1 官方 sRGB 相对亮度（0.0 = 纯黑, 1.0 = 纯白）
     public static func wcagRelativeLuminance(of hex: UInt32) -> Double {
+        PalettePerfCache.shared.luminance(hex: hex) {
+            wcagRelativeLuminanceUncached(of: hex)
+        }
+    }
+
+    private static func wcagRelativeLuminanceUncached(
+        of hex: UInt32
+    ) -> Double {
         func linearize(_ channel: UInt32) -> Double {
             let c = Double(channel & 0xFF) / 255.0
             return c <= 0.03928 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
@@ -565,6 +772,14 @@ public enum Palette {
     /// WCAG 2.1 最优前景色判定：比较纯白 (#FFFFFF) 与深炭黑 (#141416) 的真实对比度，
     /// 永远返回对比度更高的一侧（全色域保证 ≥ 4.58:1，彻底杜绝白底白字/黑底黑字/中灰看不清）。
     public static func wcagContrastInkHex(forBackgroundHex hex: UInt32) -> UInt32 {
+        PalettePerfCache.shared.contrastInk(hex: hex) {
+            wcagContrastInkHexUncached(forBackgroundHex: hex)
+        }
+    }
+
+    private static func wcagContrastInkHexUncached(
+        forBackgroundHex hex: UInt32
+    ) -> UInt32 {
         let lum = wcagRelativeLuminance(of: hex)
         let contrastWhite = 1.05 / (lum + 0.05)
         let contrastBlack = (lum + 0.05) / 0.05
@@ -580,6 +795,20 @@ public enum Palette {
     /// - 深色模式下若用户选了浅色系，保留同色相自动映射为护眼深色面；
     /// - 浅色模式下若用户选了深色系，保留同色相自动映射为清爽浅色面。
     public static func adaptedSurfaceHex(
+        _ hex: UInt32,
+        forDark dark: Bool,
+        isCanvas: Bool
+    ) -> UInt32 {
+        PalettePerfCache.shared.adaptedSurface(
+            hex: hex, dark: dark, canvas: isCanvas
+        ) {
+            adaptedSurfaceHexUncached(
+                hex, forDark: dark, isCanvas: isCanvas
+            )
+        }
+    }
+
+    private static func adaptedSurfaceHexUncached(
         _ hex: UInt32,
         forDark dark: Bool,
         isCanvas: Bool
@@ -605,6 +834,14 @@ public enum Palette {
     /// 深色模式下对过浅的用户气泡（如晴空浅蓝 #E8F1FF）自动沉降为同色相深邃气泡，
     /// 而腾讯蓝 #0052D9 / 微信绿 / 钴蓝等中高饱和品牌色原样保持。
     private static func adaptedUserBubbleDarkHex(_ hex: UInt32) -> UInt32 {
+        PalettePerfCache.shared.adaptedUserDark(hex: hex) {
+            adaptedUserBubbleDarkHexUncached(hex)
+        }
+    }
+
+    private static func adaptedUserBubbleDarkHexUncached(
+        _ hex: UInt32
+    ) -> UInt32 {
         let lum = wcagRelativeLuminance(of: hex)
         guard lum > 0.45 else { return hex }
         let (h, s, _) = rgbToHSB(hex)
@@ -739,6 +976,12 @@ public enum Palette {
     /// 线 0.05，见 ChatTheme 注），与上述旧值脱钩是
     /// 本意；暗档仍逐字相同。
     public static var primary: Color {
+        PalettePerfCache.shared.color(
+            slot: 7, input: PaletteInputKey.current()
+        ) { computePrimary() }
+    }
+
+    private static func computePrimary() -> Color {
         // §503 强调覆盖（TG accent 参数同构）：用户在
         // 外观页选了预设色点时覆盖优先（明暗同值——
         // TG 单值口径，特例见 ChatAccentPresets 注）；
@@ -765,6 +1008,12 @@ public enum Palette {
     }
     /// 强调弱面：有自定义强调色覆盖时取其 14% 浅底，否则读主题弱面行
     public static var primaryTint: Color {
+        PalettePerfCache.shared.color(
+            slot: 8, input: PaletteInputKey.current()
+        ) { computePrimaryTint() }
+    }
+
+    private static func computePrimaryTint() -> Color {
         if let override = AppearancePreferences.accentOverride() {
             return omColor(light: omHex(override), dark: softenedDarkAccent(override)).opacity(0.14)
         }
@@ -1403,22 +1652,29 @@ public struct ChatBackgroundSurface: View {
         let ink = GraphicsContext.Shading.color(.primary)
         switch kind {
         case .dots:
+            // 性能线：点阵合并为一条 Path 一次 fill——圆点
+            // 间距 22 > 直径 2.4 互不重叠、同 shading 同
+            // 不透明度，合并前后栅格化逐像素一致；旧写法
+            // 整屏逐点构造 Path＋fill（数百次）。
             let step: CGFloat = 22, r: CGFloat = 1.2
+            var path = Path()
             var row = 0
             var y: CGFloat = step / 2
             while y < size.height + step {
                 var x: CGFloat = row % 2 == 0 ? step / 2 : step
                 while x < size.width + step {
-                    let rect = CGRect(
-                        x: x - r, y: y - r,
-                        width: r * 2, height: r * 2
+                    path.addEllipse(
+                        in: CGRect(
+                            x: x - r, y: y - r,
+                            width: r * 2, height: r * 2
+                        )
                     )
-                    context.fill(Path(ellipseIn: rect), with: ink)
                     x += step
                 }
                 y += step
                 row += 1
             }
+            context.fill(path, with: ink)
         case .grid:
             let step: CGFloat = 26
             var path = Path()
