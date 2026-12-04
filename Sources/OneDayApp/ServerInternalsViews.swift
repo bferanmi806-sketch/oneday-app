@@ -52,14 +52,15 @@ private struct InternalsBlock<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(title)
+                .padding(.leading, OneDayMetrics.spacingM)
                 .padding(.top, OneDayMetrics.sectionOuterSpacing)
                 .padding(.bottom, OneDayMetrics.spacingS)
             VStack(alignment: .leading, spacing: 0) {
                 content
             }
-            .odGroup()
+            .odSettingsGroup()
             Text(footer)
-                .font(.footnote)
+                .font(.sectionLabel)
                 .foregroundStyle(Palette.inkSecondary)
                 .padding(.top, OneDayMetrics.spacingS)
                 .padding(.horizontal, OneDayMetrics.spacingM)
@@ -125,15 +126,15 @@ struct CuratorBlock: View {
                 ? (curator.paused ? "已暂停" : "开着") : "未开启"
         )
         if let last = curator.lastRunAt, !last.isEmpty {
-            GroupDivider()
+            GroupDivider(inset: OneDayMetrics.spacingM)
             KeyValueRow("上次整理", value: last)
         }
         if let hours = curator.intervalHours {
-            GroupDivider()
+            GroupDivider(inset: OneDayMetrics.spacingM)
             KeyValueRow("整理间隔", value: "每 \(hours.formatted()) 小时")
         }
         if curator.enabled {
-            GroupDivider()
+            GroupDivider(inset: OneDayMetrics.spacingM)
             HStack(spacing: OneDayMetrics.spacingM) {
                 Button(curator.paused ? "恢复自动整理" : "暂停自动整理") {
                     Task {
@@ -171,12 +172,12 @@ struct SessionStatsBlock: View {
         ) {
             if let stats = store.stats {
                 KeyValueRow("会话总数", value: "\(stats.total)")
-                GroupDivider()
+                GroupDivider(inset: OneDayMetrics.spacingM)
                 KeyValueRow("消息总数", value: "\(stats.messages)")
-                GroupDivider()
+                GroupDivider(inset: OneDayMetrics.spacingM)
                 KeyValueRow("已归档", value: "\(stats.archived)")
                 ForEach(stats.bySource) { row in
-                    GroupDivider()
+                    GroupDivider(inset: OneDayMetrics.spacingM)
                     KeyValueRow(row.source, value: "\(row.count)")
                 }
             } else if store.statsFailed {

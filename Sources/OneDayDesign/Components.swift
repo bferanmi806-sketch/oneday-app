@@ -51,6 +51,23 @@ public extension View {
             // 批记账）
             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner))
     }
+
+    /// 设置段卡（样式线 2026-12-05）：与 odGroup 同画法
+    /// （surface 底、零描边零阴影），差别只在圆角走设置
+    /// 专用档 settingsGroupCorner 16——对齐参照设置段的
+    /// grouped 圆角；odGroup 的 containerCorner 23 是全
+    /// App 通用档（含聊天/中枢诸面），不在本线改动之列。
+    /// 设置类手搓段卡（连接页表单组、服务器内情段卡等）
+    /// 走本件；List 系设置页的卡由系统 insetGrouped 绘制，
+    /// 不经本件。
+    func odSettingsGroup() -> some View {
+        self
+            .background(
+                Palette.surface,
+                in: RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner))
+    }
 }
 
 /// 分组内分隔线（0.36.0，宪法 §3／审计 C1＋C2）：
