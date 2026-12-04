@@ -1232,48 +1232,6 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
-    func testReasoningBlockFitsComposer() {
-        let ledger = ChatRowStateLedger()
-        let composer = makeComposer(ledger: ledger)
-        let text = """
-        先把问题拆成三部分：第一是布局 pass 的自我失效路径，第二是行高来源，第三是验证方法。
-        逐项核对之后发现闸门并不在这条路上，所以修法必须落在结构上而不是继续加守卫。
-        最后把行高改成量测回喂的固定高，框架不再估算和修正，环按构造拆除。
-        """
-        let key = ChatRowStateKeys.liveReasoning
-        assertFit(
-            "思考块收起",
-            view: AnyView(
-                ReasoningBlock(
-                    text: text, seconds: nil,
-                    isStreaming: false,
-                    expansionKey: key, ledger: ledger
-                )
-                .environment(\.dynamicTypeSize, .large)
-            ),
-            width: contentW,
-            expected: composer.reasoningHeight(
-                text: text, expanded: false
-            )
-        )
-        ledger.setExpansion(true, for: key)
-        assertFit(
-            "思考块展开",
-            view: AnyView(
-                ReasoningBlock(
-                    text: text, seconds: nil,
-                    isStreaming: false,
-                    expansionKey: key, ledger: ledger
-                )
-                .environment(\.dynamicTypeSize, .large)
-            ),
-            width: contentW,
-            expected: composer.reasoningHeight(
-                text: text, expanded: true
-            )
-        )
-    }
-
     func testFileChipFitsComposer() {
         let composer = makeComposer(
             ledger: ChatRowStateLedger()

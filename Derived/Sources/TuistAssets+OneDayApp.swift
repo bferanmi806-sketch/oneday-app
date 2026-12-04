@@ -122,6 +122,7 @@ public enum OneDayAppAsset: Sendable {
   public static let channelWhatsApp = OneDayAppImages(name: "ChannelWhatsApp")
   public static let channelYuanbao = OneDayAppImages(name: "ChannelYuanbao")
   public static let launchBackground = OneDayAppColors(name: "LaunchBackground")
+  public static let launchMark = OneDayAppImages(name: "LaunchMark")
   public static let localHermes = OneDayAppImages(name: "LocalHermes")
   public static let localOneDayBridge = OneDayAppImages(name: "LocalOneDayBridge")
   public static let localOverviewBridge = OneDayAppImages(name: "LocalOverviewBridge")

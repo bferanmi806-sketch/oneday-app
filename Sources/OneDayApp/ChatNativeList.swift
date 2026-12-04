@@ -1369,6 +1369,17 @@ final class ChatNativeListHandle {
     func restore(_ anchor: ChatListAnchor) {
         controller?.restore(anchor)
     }
+
+    /// 展开类行高过渡（2026-12-04「已思考」点开别扭
+    /// 根治）：思考块/工具卡的点按会改行高，而落定拍
+    /// 的失效冲刷默认不看动画——SwiftUI 那边字在淡入、
+    /// 这边行高硬跳，两拍错位即读作别扭。视图在点按
+    /// 时刻先报一拍，下一次行高冲刷即包进
+    /// MotionTokens.disclosureDuration 同曲线；超时未
+    /// 消费自动作废（喂入可能被滚动闸冻结到很晚）
+    func animateNextRowHeightChange() {
+        controller?.animateNextRowHeightChange()
+    }
 }
 
 /// UIKit owns interpolation and the final layout. Only the outgoing item's starting pose is customized.
@@ -1608,6 +1619,20 @@ final class ChatRootViewController: UIViewController,
     /// §366：参数类失效的紧急记账（布局参数变＝
     /// 全几何变、不许等窗，落定拍见此账立即施工）
     private var pendingLayoutInvalidationUrgent = false
+    /// 展开类行高过渡记账（2026-12-04）：「已思考」/工
+    /// 具卡点按后，下一次行高冲刷包进 disclosure 曲线。
+    /// 记期限而非布尔——喂入可能被滚动闸/抽屉窗冻结
+    /// 到很晚，超时即作废，免得后来某次无关的行高变
+    /// 更无辜地动起来；0＝无账
+    private var rowHeightAnimationDeadline: CFTimeInterval = 0
+    /// 报拍后等冲刷的最长容忍（收账窗口）：正常一拍内
+    /// 就消费，留足一轮落定节拍的余量
+    private static let rowHeightAnimationTolerance:
+        CFTimeInterval = 0.6
+    func animateNextRowHeightChange() {
+        rowHeightAnimationDeadline =
+            CACurrentMediaTime() + Self.rowHeightAnimationTolerance
+    }
     /// §366：停滚结清拆拍阶段（0＝常态；1＝下一拍
     /// 只落数据；2＝紧接一拍落布局／量测／落位）。
     /// §374.5：单拍结清缺省成立——停滚落写口直
@@ -4466,10 +4491,35 @@ final class ChatRootViewController: UIViewController,
                 pendingLayoutInvalidationUrgent = false
                 lastLayoutFlushAt = now
                 settleLayoutFlushCount += 1
-                collectionView.collectionViewLayout
-                    .invalidateLayout()
-                view.layoutIfNeeded()
-                collectionView.layoutIfNeeded()
+                // 2026-12-04：展开/收起的行高冲刷包进
+                // disclosure 曲线（点按时刻由视图报拍，
+                // 见 rowHeightAnimationDeadline）——与
+                // SwiftUI 侧的容器级动画同曲线同长短，
+                // 字与行高同拍到位；其余冲刷逐字不变，
+                // Reduce Motion 一律瞬时硬切
+                let animateRowHeights =
+                    rowHeightAnimationDeadline > now
+                rowHeightAnimationDeadline = 0
+                let flushLayout = {
+                    self.collectionView.collectionViewLayout
+                        .invalidateLayout()
+                    self.view.layoutIfNeeded()
+                    self.collectionView.layoutIfNeeded()
+                }
+                if animateRowHeights,
+                   !UIAccessibility.isReduceMotionEnabled {
+                    UIView.animate(
+                        withDuration: MotionTokens.disclosureDuration,
+                        delay: 0,
+                        options: [
+                            .curveEaseInOut,
+                            .beginFromCurrentState,
+                            .allowUserInteraction,
+                        ]
+                    ) { flushLayout() }
+                } else {
+                    flushLayout()
+                }
             } else {
                 // 攒拍：记账保留、自排窗末一拍合并
                 // 施工（其间再有记账同归本账）

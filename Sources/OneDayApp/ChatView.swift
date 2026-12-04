@@ -162,15 +162,6 @@ struct ChatView: View {
     /// 目标 0.35s、到此余量 flush 不许再拖
     @State var pendingSealDeadline: TimeInterval = 0
     @State private var didRepairHistoricalImageRows = false
-    @State var livePublishedText = ""
-    @State var livePublishGeneration = 0
-    /// 流式正文细粒度隔离存储：高频 32ms/50ms 增量直写此处，仅尾行 Cell 订阅刷新，
-    /// 避免每拍重算 11,000+ 行 ChatView.body 与全表 nativeRows()
-    @State var liveStreamStore = ChatLiveStreamStore()
-    /// §494：直播行武装位——只许 driveRun 新发
-    /// 轮置真（恢复轮半截条目已在屏、再挂直播
-    /// 行必双份，见 liveStreamingRow 守卫）
-    @State var streamPresentationArmed = false
     /// 思考通道累积器（0.5.1 发布闸，§409 步 E 瘦
     /// 身为纯累积器）：fullText 是落盘推理文本的
     /// 源头、hasContent 喂占位行思考相判定，run
@@ -883,18 +874,49 @@ struct ChatView: View {
     /// §452.6：聊天侧兜底页呈示目标
     @State var chatFallbackTarget: FileOpenTarget?
     @State var liveToolCards: [ToolCard] = []
-    /// 直播区事件序标记（0.36.10，诊断 D3-10）：思考/
-    /// 工具/正文按首达顺序记位，渲染层（liveZone）据
-    /// 此交错呈现——旧形态恒「卡列在前、思考正文在
-    /// 后」，与事件真实先后倒序
-    @State var liveOrder: [LiveOrderItem] = []
+    /// 直播轮的唯一容器（2026-12-04 三合一）：行时间线＋
+    /// 正文逐字快照＋落定序，全部在 `ChatLiveTurnStore`
+    /// 里；此前分离的 liveStreamStore/liveOrder 已并入
+    @State var liveTurnStore = ChatLiveTurnStore()
 
-    typealias LiveOrderItem = StreamSegmentAssembler.OrderItem
+    /// 思考行点开后打开的全过程页（直播/落定共用一处出口）
+    @State var thinkingDetail: ThinkingDetailPayload?
 
-    func noteLiveOrder(_ item: LiveOrderItem) {
-        if !liveOrder.contains(item) {
-            liveOrder.append(item)
-        }
+    /// 直播思考分片的攒批箱：SSE 每个思考分片只追加到
+    /// 这里，32ms 发布拍统一并入时间线。引用型、非
+    /// Observable——写入不触发视图求值
+    @State var liveReasoningFeed = LiveReasoningFeedBox()
+
+    /// 半截条目追写节流（2026-12-04 P2-4）：流式期
+    /// 每 32ms 一次 `modelContext.save()`＋一次全表
+    /// filter 是整页卡顿的主犯。内容写按 0.5s／240 字
+    /// 节流、落盘按 2s 节流；封段晋级与终态另有即时
+    /// 落盘，崩溃可恢复的口径不变
+    @State var livePartialThrottle = LivePartialWriteThrottle()
+
+    /// 上屏高度桶（P2-4）：每次发布只把桶号算一遍，
+    /// 桶变才抬行修订；-1＝尚无发布（首包必抬）
+    @State var livePublishedBucket = -1
+
+    /// 直播口径的「现在」：整轮同源，行耗时与相位都读它
+    static var liveNow: TimeInterval {
+        Date().timeIntervalSinceReferenceDate
+    }
+
+    /// 直播思考分片攒批箱（P2-1，见 liveReasoningFeed）：
+    /// 刻意不做 Observable——它的职责就是「悄悄收字」，
+    /// 由 32ms 发布拍取走才产生一次可见变更
+    @MainActor
+    final class LiveReasoningFeedBox {
+        var pending = ""
+    }
+
+    /// 半截条目追写节流箱（P2-4，见 livePartialThrottle）
+    @MainActor
+    final class LivePartialWriteThrottle {
+        var lastWriteAt: TimeInterval = 0
+        var lastSaveAt: TimeInterval = 0
+        var lastWrittenCount = -1
     }
 
     /// 0.2.7：发送舱玻璃直接施加在行本体上，0.2.4–0.2.6 的
@@ -950,8 +972,25 @@ struct ChatView: View {
             || isStreaming
             || activeRunThreadID == currentThread?.id
         guard inFlight else { return nil }
-        // 1. 工具执行中（最高优先级）
-        if let phrase = appState.liveActivityPhrase {
+        // 1. 本机已进入生成（思考已起或正文已在流）时，
+        //    活动文案必须反映生成——「正在同步进度」
+        //    「排队中」这类中间态短语只在还没拿到本轮
+        //    流的那段窗口有效，不许盖住生成态
+        //    （2026-12-04 修：此前粘性短语优先级最高，
+        //    断流对账写进去后一直挂到下一个正文字段）
+        let hasGenerationSignal = reasoningStartedAt != nil
+            || streamingText?.isEmpty == false
+        let isTransientPhrase = {
+            switch appState.liveActivityPhrase {
+            case "正在同步进度", "排队中",
+                 "处理中", "正在努力工作中":
+                return true
+            default:
+                return false
+            }
+        }()
+        if let phrase = appState.liveActivityPhrase,
+           !(isTransientPhrase && hasGenerationSignal) {
             return phrase
         }
         // 2. 思考中
@@ -1041,6 +1080,10 @@ struct ChatView: View {
             Button("返回对话", role: .cancel) {}
         } message: { Text(budgetNotice ?? "") }
         .sheet(isPresented: $editingBudget) { TokenBudgetEditor(scope: TokenBudgetPolicy.scope(appState)) }
+        // 思考行唯一出口：点开看全过程（OpenBot 同形）
+        .sheet(item: $thinkingDetail) { payload in
+            ThinkingDetailView(title: payload.title, text: payload.text)
+        }
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
@@ -1767,6 +1810,15 @@ struct ChatView: View {
                 // 键盘收起后由当前导航页决定栏的可见性。
                 .toolbar(
                     kbSnapshot.isKeyboardUp ? .visible : .automatic,
+                    for: .tabBar
+                )
+                // 2026-12（红测定因）：包住底栏的白矩形是
+                // 系统栏自铺的玻璃底板，不来自 TabView 背
+                // 景（给 TabView 涂红也看不见）。iOS 18 起
+                // 的 toolbarBackgroundVisibility 是这条板
+                // 的关闭口——只在聊天页隐藏，其余页原样。
+                .toolbarBackgroundVisibility(
+                    .hidden,
                     for: .tabBar
                 )
             )
@@ -3039,13 +3091,13 @@ struct ChatView: View {
         // §362：本趟在席条目集（行构建备忘趟末清账用）
         var seenEntryIDs: Set<UUID> = []
         var previousGapInput: ChatRowGapInput?
+        // 2026-12-04 活动行：本轮是否已给出「回复位」
+        // （直播正文行或打字占位行）。有它时活动行不
+        // 再另起一行——那一行本身就是状态位
+        var appendedLiveResponseRow = false
+        var appendedThinkingRow = false
         if let thread = currentThread {
             let plan = renderPlan(for: thread)
-            let latestWaitingOutboxEntryID = thread.sortedEntries.last {
-                $0.role == "user"
-                    && !$0.sendFailed
-                    && Self.isOutboxWaitingState($0.sendState)
-            }?.id
             // 同轮组间距（2026-12-02 用户亲点）：逐
             // 行与紧邻上一行的间距档在行序组装处定
             // ——判定单源 Core ChatRowGrouping，本处
@@ -3063,12 +3115,16 @@ struct ChatView: View {
             }
             let inputs = plan.items.map(gapInput)
             let liveInput: ChatRowGapInput? = (sendTask != nil || activeRunThreadID != nil)
-                && streamPresentationArmed && !livePublishedText.isEmpty && !hasPersistedOpenAssistantPartial()
+                && !liveTurnStore.publishedText.isEmpty && !hasPersistedOpenAssistantPartial()
                 ? .init(role: "assistant", isPlainBubble: true, hasDivider: false) : nil
+            var lastUserEntryID: UUID?
             for (index, item) in plan.items.enumerated() {
                 switch item {
                 case .entry(let entry):
                     seenEntryIDs.insert(entry.id)
+                    if entry.role == "user" {
+                        lastUserEntryID = entry.id
+                    }
                     guard let gapInput = inputs[index] else { continue }
                     let next = index + 1 < inputs.count ? inputs[index + 1] : liveInput
                     let joinsBelow = next.map { ChatRowGrouping.gapKind(previous: gapInput, current: $0) == .group } ?? false
@@ -3077,6 +3133,15 @@ struct ChatView: View {
                         current: gapInput
                     )
                     previousGapInput = gapInput
+                    // 思考块在气泡之外独立成行（2026-12-05
+                    // 对齐大厂）：泡内只放回答。行键认本轮
+                    // **用户条目**——与直播期同键同值，落定
+                    // 是同一行原位换内容，不是删一行加一行
+                    if let thinkingRow = settledThinkingRow(
+                        entry, turnToken: lastUserEntryID
+                    ) {
+                        rows.append(thinkingRow)
+                    }
                     rows.append(
                         nativeEntryRow(
                             entry,
@@ -3090,8 +3155,7 @@ struct ChatView: View {
                             ),
                             composer: composer,
                             styleKey: styleKey,
-                            gapKind: gapKind, joinsBelow: joinsBelow,
-                            latestWaitingOutboxEntryID: latestWaitingOutboxEntryID
+                            gapKind: gapKind, joinsBelow: joinsBelow
                         )
                     )
                 case .traceGroup(let entries):
@@ -3136,14 +3200,21 @@ struct ChatView: View {
             let nextGap = ChatRowGrouping.gapKind(previous: previousGapInput,
                 current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
             let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
+            // 思考块／工具块先各自成行（气泡外），正文气泡最后
+            let metaRows = liveMetaRows()
+            rows.append(contentsOf: metaRows)
+            // 思考行在席即由它承载「思考中」，活动行不再
+            // 另起一行——同一件事只许有一个出口
+            if metaRows.contains(where: {
+                $0.key.hasPrefix("thinking-")
+            }) {
+                appendedThinkingRow = true
+            }
             if let liveRow = liveStreamingRow(
                 composer: composer, gapBefore: gapBefore
             ) {
                 rows.append(liveRow)
-            } else if livePlaceholderVisual() == .typingDots {
-                rows.append(
-                    livePlaceholderRow(composer: composer, gapBefore: gapBefore)
-                )
+                appendedLiveResponseRow = true
             }
         }
         if let overviewStore {
@@ -3239,6 +3310,17 @@ struct ChatView: View {
                 )
             }
         }
+        // 2026-12-04 智能体活动行（OpenBot 对齐，用户
+        // 亲点）：等待发送／上传／提交／思考全窗口共用
+        // 尾部一行——头像＋文案随相位改字不改位，直播
+        // 正文行在席时让位（那一行已是回复位）
+        if !appendedLiveResponseRow,
+           !appendedThinkingRow,
+           agentActivity() != nil {
+            rows.append(
+                livePlaceholderRow(composer: composer, gapBefore: nil)
+            )
+        }
         // 治本优化：styleKey 已在各行构造点直接折入 revision（条目/工具组/回告/空态/直播），
         // 彻底删除旧的 O(N) `rows.map` 全表克隆循环，保住 nativeRowMemo 零分配复用红利。
         // §331：本趟收集的量测工单统一投递（逆序
@@ -3275,8 +3357,7 @@ struct ChatView: View {
         vaultCards: [VaultCardHeightInput] = [],
         composer: ChatNativeRowHeightComposer,
         styleKey: String,
-        gapKind: ChatRowGapKind = .turn, joinsBelow: Bool = false,
-        latestWaitingOutboxEntryID: UUID? = nil
+        gapKind: ChatRowGapKind = .turn, joinsBelow: Bool = false
     ) -> ChatNativeRow {
         let settledKey = streamSettleMap.rowKey(for: entry.id)
         let key = settledKey ?? "entry-\(entry.id.uuidString)"
@@ -3298,11 +3379,8 @@ struct ChatView: View {
             showsUnreadDivider: showsUnread
         )
         let waitingOutbox = Self.isOutboxWaitingState(entry.sendState)
-        let showWaitingStatus = waitingOutbox
-            && entry.id == latestWaitingOutboxEntryID
         if entry.role == "user" {
             baseRevision.addFlag(waitingOutbox)
-            baseRevision.addFlag(showWaitingStatus)
         }
         // D4 (§349): the source set folds into the
         // shared base revision -- the measure key and
@@ -3450,9 +3528,8 @@ struct ChatView: View {
             // 卡片本体保持紧凑固定高（详情走独立 Sheet），兜底高度与紧凑态对齐，避免底部大段空白
             feedHeight = max(feedHeight, 136)
         }
-        if showWaitingStatus {
-            feedHeight += composer.outboxStatusRowHeight
-        }
+        // 2026-12-04 活动行：泡下状态行退役，行高不再
+        // 另加一档（状态改由列表尾部活动行承载）
         // 行描述备忘戳：构建输入全量（量测键含修订
         // 基段摘要＋facet 摘要＋环境指纹；落定高；
         // 点亮；样式键）——戳不变整行复用上趟描述，
@@ -3518,9 +3595,6 @@ struct ChatView: View {
                 gapBefore: gapKind == .group
                     ? OneDayMetrics.chatGroupGap : nil,
                 makeProse: {
-                    guard !showWaitingStatus else {
-                        return nil
-                    }
                     var prosePayload = nativeProsePayload(
                         for: entry,
                         dividerText: dividerText,
@@ -3541,8 +3615,7 @@ struct ChatView: View {
                         entryRowContent(
                             entry, dividerText: dividerText,
                             showsUnreadDivider: showsUnread,
-                            sources: sources,
-                            showWaitingStatus: showWaitingStatus
+                            sources: sources
                         ).environment(\.chatBubbleJoins, joins)
                     )
                 }
@@ -4367,73 +4440,256 @@ struct ChatView: View {
     /// （闭合块备忘命中、只尾块新算，见 Stream-
     /// ingLiveText.estimatedHeight）＋卡纵内距，
     /// 标临界走布局量实回填（估算起步＋量实覆
-    /// 盖，§247 行高口径）。出 Nil 的三种情形：
-    /// 未武装（恢复轮）／尚无发布快照（首增量
-    /// 未到）／半截条目在屏（防双份）。§503 前
-    /// 尚有「gen4 开关关回占位行」的回滚路——开
-    /// 关退役后该路整条删除、呈现恒走本行
+    /// 盖，§247 行高口径）。出 Nil 的情形：未武装
+    /// （恢复轮）／气泡位未立／半截条目在屏（防双
+    /// 份）。2026-12-04 阶段一：发送即立空泡（文
+    /// 本为空走活动头占位），首个发布快照到达后同
+    /// 键换装正文——不再等首增量才出行。§503 前尚
+    /// 有「gen4 开关关回占位行」的回滚路——开关退
+    /// 役后该路整条删除、呈现恒走本行
     func liveStreamingRow(
         composer: ChatNativeRowHeightComposer, gapBefore: CGFloat? = nil
     ) -> ChatNativeRow? {
-        guard streamPresentationArmed,
-              !livePublishedText.isEmpty
-        else { return nil }
         // 打开段若已落成半截助理条目（断线落盘/恢
         // 复），由 noteStreamPublish 原位改写，不叠
         // 直播行；封段晋级后的新打开段仍走本行
         if hasPersistedOpenAssistantPartial() {
             return nil
         }
-        let text = livePublishedText
-        let store = liveStreamStore
+        let parts = liveTurnStore.structureParts
+        // 活动态与内容态二选一（OpenBot 同形）：没有行就
+        // 不出气泡——状态由列表尾的活动行唯一承载，气泡
+        // 只负责内容，不再兼任活动头
+        // 2026-12-05：起手即建的思考 part 不算内容——
+        // 没有正文就不出气泡，否则起手就吐一个空气泡
+        guard !parts.isEmpty,
+              !liveTurnStore.publishedText.isEmpty
+        else { return nil }
+        let showsPlaceholder = false
+        let store = liveTurnStore
         var revision = ChatNativeRowRevision()
-        revision.addCount(livePublishGeneration)
+        revision.addCount(livePublishedBucket)
+        revision.addText(showsPlaceholder ? "bubble-waiting" : "bubble-text")
+        revision.addCount(liveTurnStore.structureGeneration)
         revision.addText(nativeRowStyleKey)
         revision.addCount(gapBefore == nil ? 0 : 1)
+        let key = liveStreamRowKey()
+        let height = showsPlaceholder
+            ? composer.outboxActivityRowHeight
+                + OneDayMetrics.bubblePaddingV * 2
+            : liveTurnEstimatedHeight(
+                parts: parts, composer: composer
+            )
+                + OneDayMetrics.bubblePaddingV * 2
+        // 接缝登记：落定行继承同一行键，必须能查到
+        // 直播行这一高——否则回落 120pt 兜底、气泡
+        // 先缩成一条再跳回来
+        rowMeasureDesk.noteSeamHeight(rowKey: key, height: height)
         return ChatNativeRow(
-            key: liveStreamRowKey(),
+            key: key,
             entryID: nil,
             revision: revision,
-            height: StreamingLiveText.estimatedHeight(
-                    for: text, composer: composer
-                )
-                + OneDayMetrics.bubblePaddingV * 2,
+            height: height,
             heightIsProvisional: true,
             gapBefore: gapBefore,
             makeView: {
-                AnyView(liveStreamingContent(store: store, livePublishedText: text).environment(\.chatBubbleJoins, ChatBubbleJoins(above: gapBefore != nil)))
+                AnyView(liveStreamingContent(
+                    store: store,
+                    composer: composer
+                ).environment(\.chatBubbleJoins, ChatBubbleJoins(above: gapBefore != nil)))
             }
         )
     }
 
-    /// 半截名单里助理条是否多于已封段数＝打开段
-    /// 也已落盘（否则只是封段晋级，打开段仍走直播）
-    func hasPersistedOpenAssistantPartial() -> Bool {
-        guard !livePartialEntryIDs.isEmpty, let thread = currentThread else { return false }
-        let assistantPartials = thread.entries.filter {
-            livePartialEntryIDs.contains($0.id)
-                && $0.role == "assistant"
-        }
-        return assistantPartials.count
-            > streamAssembler.sealedSegments.count
+    /// 落定后的思考行（气泡外）：与直播期**同一个行键**——
+    /// 键取本轮用户条目 id，故落定只是这一行原位换内容
+    /// （思考中→已思考），不是删一行加一行
+    func settledThinkingRow(
+        _ entry: ChatEntry, turnToken: UUID?
+    ) -> ChatNativeRow? {
+        guard entry.reasoning != nil || entry.reasoningSeconds != nil
+        else { return nil }
+        let reasoning = entry.reasoning ?? ""
+        let seconds = entry.reasoningSeconds
+        let token = turnToken?.uuidString ?? entry.id.uuidString
+        var revision = ChatNativeRowRevision()
+        revision.addText("thinking")
+        revision.addText(reasoning.isEmpty ? "0" : String(reasoning.count))
+        revision.addCount(seconds.map { Int($0) } ?? -1)
+        revision.addText(nativeRowStyleKey)
+        return ChatNativeRow(
+            key: Self.thinkingRowKey(token: token),
+            entryID: nil,
+            revision: revision,
+            height: OneDayMetrics.minTapTarget,
+            makeView: {
+                AnyView(
+                    ThinkingRow(
+                        isStreaming: false,
+                        seconds: seconds,
+                        // 无原文也可点：进全过程页看到空态说明，
+                        // 不许出现「点不动」的一行
+                        onOpen: {
+                            thinkingDetail = ThinkingDetailPayload(
+                                title: "思考过程", text: reasoning
+                            )
+                        },
+                        leadingInset: OneDayMetrics.bubblePaddingH
+                    )
+                )
+            }
+        )
     }
 
-    /// 断线恢复：打开段半截条目原位追写正文
+    /// 思考行键（直播与落定共用一个派生口）
+    static func thinkingRowKey(token: String) -> String {
+        "thinking-\(token)"
+    }
+
+    /// 直播期思考块／工具块独立成行（2026-12-05 对齐大厂）：
+    /// 气泡只放回答，思考与「运行命令」各自占一行、排在气泡
+    /// **外面**——Claude 的 Thinking 行、ChatGPT 的 Reasoned
+    /// for、DeepSeek 的折叠思考段同形。行键恒定、行高恒定，
+    /// 内容随结构代次换、位置不动
+    func liveMetaRows() -> [ChatNativeRow] {
+        var out: [ChatNativeRow] = []
+        let parts = liveTurnStore.structureParts
+        // 思考行：一轮**只有这一行**，键取本轮用户条目
+        // ——与落定行同键，落定即原位换内容。正文起流
+        // 那一刻由「思考中 · N 秒」折成「已思考 N 秒」
+        if let reasoning = parts.first(where: { $0.kind == .reasoning }) {
+            let answering = !liveTurnStore.publishedText.isEmpty
+            let token = activeRunUserEntryID
+                ?? liveStreamRowKey()
+            var revision = ChatNativeRowRevision()
+            revision.addCount(liveTurnStore.structureGeneration)
+            revision.addText(answering ? "thinking-done" : "thinking-live")
+            revision.addText(nativeRowStyleKey)
+            let text = reasoning.text
+            let started = Date(
+                timeIntervalSinceReferenceDate: reasoning.startedAt
+            )
+            out.append(ChatNativeRow(
+                key: Self.thinkingRowKey(token: token),
+                entryID: nil,
+                revision: revision,
+                height: OneDayMetrics.minTapTarget,
+                makeView: {
+                    AnyView(
+                        ThinkingRow(
+                            isStreaming: !answering,
+                            seconds: answering
+                                ? Date().timeIntervalSince(started) : nil,
+                            startedAt: started,
+                            // 无原文也可点：进全过程页看空态说明
+                            onOpen: {
+                                thinkingDetail = ThinkingDetailPayload(
+                                    title: "思考过程", text: text
+                                )
+                            },
+                            leadingInset: OneDayMetrics.bubblePaddingH
+                        )
+                    )
+                }
+            ))
+        }
+        for part in parts {
+            switch part.kind {
+            case .text, .reasoning:
+                continue
+            case .tool:
+                guard let toolID = part.toolID else { continue }
+                var revision = ChatNativeRowRevision()
+                revision.addCount(liveTurnStore.structureGeneration)
+                revision.addText(part.isOpen ? "tool-run" : "tool-done")
+                revision.addText(nativeRowStyleKey)
+                let line = liveToolStatusLine(part)
+                out.append(ChatNativeRow(
+                    key: "live-tool-\(toolID)",
+                    entryID: nil,
+                    revision: revision,
+                    height: OneDayMetrics.minTapTarget,
+                    makeView: {
+                        AnyView(line.padding(
+                            .leading, OneDayMetrics.bubblePaddingH
+                        ))
+                    }
+                ))
+            }
+        }
+        return out
+    }
+
+    /// 直播气泡估算高（行高冲刷后以实测为准）：气泡
+    /// 只承载正文，思考/工具行各自成行、高在各自行上算
+    func liveTurnEstimatedHeight(
+        parts: [LiveTurnPart],
+        composer: ChatNativeRowHeightComposer
+    ) -> CGFloat {
+        var total: CGFloat = 0
+        for part in parts where part.kind == .text {
+            if total > 0 { total += OneDayMetrics.spacingS }
+            total += StreamingLiveText.estimatedHeight(
+                for: liveTurnStore.publishedText, composer: composer
+            )
+        }
+        return total
+    }
+
+    /// 半截名单里助理条是否多于已封段数＝打开段
+    /// 也已落盘（否则只是封段晋级，打开段仍走直播）。
+    /// P2-4：早退计数替代数组分配——本函数每拍被
+    /// body 求值调用，`filter` 会在万行会话上每拍
+    /// 生成一个数组
+    func hasPersistedOpenAssistantPartial() -> Bool {
+        guard !livePartialEntryIDs.isEmpty,
+              let thread = currentThread
+        else { return false }
+        let sealedCount = streamAssembler.sealedSegments.count
+        var count = 0
+        for entry in thread.entries
+        where livePartialEntryIDs.contains(entry.id)
+            && entry.role == "assistant" {
+            count += 1
+            if count > sealedCount { return true }
+        }
+        return false
+    }
+
+    /// 断线恢复：打开段半截条目原位追写正文。
+    /// P2-4：节流在一切查找之前——流式期 30 拍里
+    /// 至多发 2 次（0.5s 或 240 字），落盘 2s 一次；
+    /// 封段／终态各有即时落盘兜底
     func updateOpenAssistantPartialIfNeeded(
         text: String
     ) {
+        guard !livePartialEntryIDs.isEmpty else { return }
+        let now = Self.liveNow
+        let throttle = livePartialThrottle
+        guard abs(text.count - throttle.lastWrittenCount) >= 240
+                || now - throttle.lastWriteAt >= 0.5
+        else { return }
         guard hasPersistedOpenAssistantPartial(),
-              let thread = currentThread else { return }
-        let assistantPartials = thread.entries
-            .filter {
-                livePartialEntryIDs.contains($0.id)
-                    && $0.role == "assistant"
+              let thread = currentThread
+        else { return }
+        var open: ChatEntry?
+        for entry in thread.entries
+        where livePartialEntryIDs.contains(entry.id)
+            && entry.role == "assistant" {
+            if let current = open {
+                if entry.createdAt > current.createdAt { open = entry }
+            } else {
+                open = entry
             }
-            .sorted { $0.createdAt < $1.createdAt }
-        guard let open = assistantPartials.last,
-              open.content != text else { return }
+        }
+        guard let open, open.content != text else { return }
         open.content = text
-        try? modelContext.save()
+        throttle.lastWriteAt = now
+        throttle.lastWrittenCount = text.count
+        if now - throttle.lastSaveAt >= 2.0 {
+            throttle.lastSaveAt = now
+            try? modelContext.save()
+        }
     }
 
     /// 本轮流式行键：账本在席取本轮用户条目 id
@@ -4464,20 +4720,78 @@ struct ChatView: View {
     /// 32ms/50ms 逐字流式增量仅刷新尾行气泡，不再触发父级 ChatView.body 全页重算。
     /// 宽度口径（2026-12-02 流式限宽包，用户亲
     /// 令）：与落定同一分类单判——按已发布快照
-    /// （livePublishedText，与直播行估算高同一
+    /// （store.publishedText，与直播行估算高同一
     /// 输入）判 hasWideSegments：纯正文传 caps-
     /// ProseWidth＝true 封顶 94%＋贴合，宽类（代
     /// 码块/表格/行内图，含流式中途才闭合的围
     /// 栏）保持全宽；分类随布局同步拍（高度桶跃
     /// 迁）重判，与估算高同拍翻转、落定换装同值
-    /// 不跳变。不读 liveStreamStore.text 逐字判
+    /// 不跳变。不读 liveTurnStore.publishedText 逐字判
     /// ——本视图按行构建求值、逐字刷新只在尾行
     /// 局部订阅内发生，快照口径才是呈现与估算
     /// 的共同拍点
-    func liveStreamingContent(store: ChatLiveStreamStore, livePublishedText: String) -> some View {
+    func liveStreamingContent(
+        store: ChatLiveTurnStore,
+        composer: ChatNativeRowHeightComposer
+    ) -> some View {
         assistantBubble {
-            StreamingLiveStoreView(store: store)
+            // 观察壳：timeline 的逐字变化只重绘这一块
+            LiveTurnObservedBody(store: liveTurnStore) { timeline in
+                // 气泡里只放**回答正文**（2026-12-05 对齐
+                // 大厂）：思考块与工具块各自独立成行、在
+                // 气泡之外，见 liveMetaRows
+                VStack(
+                    alignment: .leading,
+                    spacing: OneDayMetrics.spacingS
+                ) {
+                    ForEach(
+                        timeline.parts.filter { $0.kind == .text }
+                    ) { part in
+                        StreamingLiveStoreView(store: store)
+                    }
+                }
+            }
         }
+    }
+
+    /// 泡内思考块：流式展开跟随、正文/工具起流后自动
+    /// 收起（ReasoningBlock 相位单源）；展开态记直播
+    /// 专用键，整轮恒定
+    /// 泡内思考行（OpenBot 对齐）：只占一行，点开进全过程页。
+    /// 直播期与落定期共用同一个 ThinkingRow，不再有第二套形态
+    /// 泡内工具状态行：图标（进行中／成功／失败）＋
+    /// 中文类名＋耗时，只占一行；交互型卡仍走直播舱
+    func liveToolStatusLine(_ part: LiveTurnPart) -> some View {
+        let seconds = part.roundedSeconds(now: Self.liveNow)
+        return HStack(spacing: OneDayMetrics.spacingS) {
+            Image(systemName: part.isOpen
+                  ? "circle.dotted"
+                  : (part.toolFailed
+                     ? "exclamationmark.circle.fill"
+                     : "checkmark.circle.fill"))
+                .font(.footnote)
+                .foregroundStyle(
+                    part.toolFailed
+                        ? Palette.danger
+                        : (part.isOpen
+                           ? Palette.inkMuted : Palette.inkSecondary)
+                )
+            Text(part.toolTitle ?? part.toolName ?? "工具")
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if seconds > 0 {
+                Text("\(seconds)s")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        }
+        .frame(
+            minHeight: OneDayMetrics.minTapTarget,
+            alignment: .leading
+        )
+        .contentTransition(.symbolEffect(.replace))
     }
 
     // MARK: - §494 发布接线（流式状态隔离治本改造）
@@ -4501,7 +4815,7 @@ struct ChatView: View {
     }
 
     /// 发布快照上屏单点：高频增量直写 liveStreamStore 局部刷新尾行；
-    /// 仅在首包入列或高度桶跃迁时才更新 livePublishedText 驱动列表高度同步。
+    /// 仅在首包入列或高度桶跃迁时才抬行修订驱动列表高度同步。
     func noteStreamPublish(_ snapshot: String?, forceLayoutSync: Bool = false) {
         // 引用标注剥离（2026-12-02）：中转搜索模
         // 型的私有区引用标注（CitationMarker，与
@@ -4512,18 +4826,36 @@ struct ChatView: View {
         // 体只调速不调内容，此处不动队列分毫
         let cleaned = snapshot.map(CitationMarker.strip(in:))
         guard let cleaned,
-              cleaned != liveStreamStore.text
+              cleaned != liveTurnStore.publishedText
         else { return }
-        liveStreamStore.publish(
+        // 正文开行移到这里——本函数是**三条文字入口唯一
+        // 的汇合点**（SSE 增量、状态快照续屏、transcript
+        // 续屏）。此前开行写在增量那一条上，另两路字进了
+        // 发布门却没有对应的行，气泡永远停在 parts.isEmpty
+        // 的占位分支——「没有流式回复」「一直显示正在同步」
+        // 是同一个根因
+        if !cleaned.isEmpty {
+            noteLiveTextStarted()
+        }
+        // 取证实证（2026-12-04 用户报「流完又快速流一遍」）：
+        // 正常增量恒为「前缀延长」；一旦新快照不是旧快照的
+        // 延长，就是从头发一遍——此处必然留痕
+        let previous = liveTurnStore.publishedText
+        if !previous.isEmpty, !cleaned.hasPrefix(previous) {
+            ChatDiagTrace.record(
+                "发布重放 prev=\(previous.count) new=\(cleaned.count)"
+            )
+        }
+        liveTurnStore.publishText(
             cleaned,
             isFirstBatch: streamQueue.publishCount <= 1
         )
-        let needsLayoutSync = forceLayoutSync
-            || livePublishedText.isEmpty
-            || Self.liveHeightBucket(cleaned) != Self.liveHeightBucket(livePublishedText)
-        if needsLayoutSync {
-            livePublishedText = cleaned
-            livePublishGeneration += 1
+        // 列表高度只认桶跃迁（每增量不惊动外层）：桶变
+        // 才抬修订，行在原位重排一次；正文本身走
+        // store.publishedText 局部刷新
+        let bucket = Self.liveHeightBucket(cleaned)
+        if forceLayoutSync || bucket != livePublishedBucket {
+            livePublishedBucket = bucket
         }
         updateOpenAssistantPartialIfNeeded(text: cleaned)
     }
@@ -4536,7 +4868,6 @@ struct ChatView: View {
     /// 新段累积全文整段喂入续上（offer 恒喂全
     /// 文，攒下的增量一字不丢）
     func offerStreamPublish() {
-        guard streamPresentationArmed else { return }
         if pendingSealText != nil {
             completePendingSealIfReady()
             // 封段仍挂起：新段不喂；本拍刚完成则
@@ -4556,8 +4887,29 @@ struct ChatView: View {
     /// 挂起封段的 drain 也靠本拍推进、排空即完
     /// 成晋级；封段占用期攒在装配器里的新段文
     /// 本，靠本拍的补喂在工具间隙里续上屏
+    /// 思考攒批出箱（P2-1）：一拍一次，把攒下的分片
+    /// 并入时间线；空箱不写状态
+    func flushLiveReasoning() {
+        let delta = liveReasoningFeed.pending
+        guard !delta.isEmpty else { return }
+        liveReasoningFeed.pending = ""
+        liveTurnStore.appendReasoning(delta, now: Self.liveNow)
+    }
+
+    /// 正文开行单点（2026-12-04）：文字有**三条**入口——
+    /// SSE 增量、状态快照续屏、transcript 续屏。此前只在
+    /// 增量那条开行，另两条字进了发布门却没有对应的行，
+    /// 气泡停在占位态（「没有流式回复」的定因）。凡把文
+    /// 字送进发布门的地方，一律先过本函数
+    func noteLiveTextStarted() {
+        liveTurnStore.openTextSegment(
+            index: streamAssembler.sealedSegments.count,
+            now: Self.liveNow
+        )
+    }
+
     func tickStreamPublish() {
-        guard streamPresentationArmed else { return }
+        flushLiveReasoning()
         noteStreamPublish(
             streamQueue.tick(
                 now: Date().timeIntervalSince1970
@@ -4583,7 +4935,6 @@ struct ChatView: View {
     /// 用期未及入队的末段先补喂再 flush，不许
     /// 在落定前缺席
     func flushStreamPublish() {
-        guard streamPresentationArmed else { return }
         completePendingSealIfReady(force: true)
         if streamQueue.publishedText.isEmpty,
            streamAssembler.hasCurrentContent {
@@ -4602,27 +4953,47 @@ struct ChatView: View {
         streamQueue.reset()
         pendingSealText = nil
         pendingSealDeadline = 0
-        liveStreamStore = ChatLiveStreamStore()
-        livePublishedText = ""
-        livePublishGeneration = 0
-        streamPresentationArmed = false
+        liveTurnStore.reset()
+        liveReasoningFeed.pending = ""
+        livePartialThrottle.lastWriteAt = 0
+        livePartialThrottle.lastSaveAt = 0
+        livePartialThrottle.lastWrittenCount = -1
+        livePublishedBucket = -1
     }
 
+    /// 智能体活动行（2026-12-04，OpenBot 对齐，用户
+    /// 亲点）：等待发送／上传／提交／思考全窗口共用
+    /// 尾部这一行——头像＋活动文案，随相位改字不改
+    /// 位。行键恒定、相位变化只改修订不换行，故文案
+    /// 切换不闪；直播正文行到达后本行退场、由正文在
+    /// 同一位置接位
     func livePlaceholderRow(
         composer: ChatNativeRowHeightComposer, gapBefore: CGFloat? = nil
     ) -> ChatNativeRow {
         var revision = ChatNativeRowRevision()
-        revision.addFlag(livePlaceholderVisual() == .typingDots)
+        revision.addText(agentActivity()?.label ?? "")
         revision.addText(nativeRowStyleKey)
         revision.addCount(gapBefore == nil ? 0 : 1)
         return ChatNativeRow(
-            key: "live-placeholder",
+            key: "agent-activity",
             entryID: nil,
             revision: revision,
-            height: composer.livePlaceholderHeight,
+            height: composer.outboxActivityRowHeight,
             gapBefore: gapBefore,
             makeView: {
-                AnyView(livePlaceholderContent())
+                // 活动行与思考行同一组件（2026-12-04 归一）：
+                // 等待发送／提交／思考／回复全走 ThinkingRow，
+                // 文案随相位改、行位与行高不变
+                let activity = agentActivity() ?? .sending
+                return AnyView(
+                    ThinkingRow(
+                        isStreaming: activity.isThinkingPhase,
+                        startedAt: reasoningStartedAt,
+                        label: activity.isThinkingPhase
+                            ? nil : activity.label,
+                        leadingInset: OneDayMetrics.bubblePaddingH
+                    )
+                )
             }
         )
     }
@@ -4648,58 +5019,13 @@ struct ChatView: View {
         isWaitingOutbox ? 0.55 : 1
     }
 
-    /// 发送与排队状态归用户消息的发件箱反馈，助手
-    /// 占位只在首段生成正文到达前呈现动态点。
-    enum PlaceholderVisual: Equatable {
-        case typingDots
-        case hidden
-    }
-
-    /// 占位行视觉形态判定（纯函数、钉测逐相把
-    /// 守，并与文案单源做全组合一致性对账：三点
-    /// 恰对应文案的已受理四文案）
-    static func placeholderVisual(
-        phase: RunTurnPhase,
-        isUploading: Bool
-    ) -> PlaceholderVisual {
-        guard !isUploading else { return .hidden }
-        if case .generating(stopping: false) = phase {
-            return .typingDots
-        }
-        return .hidden
-    }
-
-    /// 当前生成相位是否需要显示首段正文前的三点。
-    func livePlaceholderVisual() -> PlaceholderVisual {
-        return Self.placeholderVisual(
-            phase: runMachine.phase,
-            isUploading: isUploadingFiles
-        )
-    }
-
-    /// 仅在 AI 已开始生成、首段正文尚未到达时显示原生
-    /// 三点指示。发送、上传和结果同步状态由用户消息行
-    /// 与头像活动胶囊承载，不另插助手状态气泡。
-    @ViewBuilder
-    func livePlaceholderContent() -> some View {
-        if livePlaceholderVisual() == .typingDots {
-            HStack {
-                TypingDots()
-                    .padding(.horizontal, OneDayMetrics.bubblePaddingH)
-                    .padding(.vertical, OneDayMetrics.bubblePaddingV + OneDayMetrics.spacingXS)
-                    .background {
-                        RoundedRectangle(
-                            cornerRadius: OneDayMetrics.assistantBubbleCorner,
-                            style: .continuous
-                        )
-                        .fill(Palette.bubbleFill)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L10n.string("助手正在回复"))
-                Spacer(minLength: 0)
-            }
-        }
-    }
+    // 2026-12-04 活动行统一：原「首段正文前三点占位」
+    // （PlaceholderVisual／placeholderVisual／live-
+    // PlaceholderContent）随泡下状态行一并退役——
+    // 生成前的状态由列表尾部活动行承载（头像＋
+    // 「正在思考…」），不再是助手侧的独立气泡。
+    // 行高常量 livePlaceholderHeight 保留供旧钉测，
+    // 呈现侧改读 outboxActivityRowHeight
 
     /// 文件牌组估算高（§320）：托管行用户泡下方
     /// FileChip 卡组的占位高。几何与 FileChip 本
@@ -5800,8 +6126,7 @@ struct ChatView: View {
     func entryRowContent(
         _ entry: ChatEntry, dividerText: String?,
         showsUnreadDivider: Bool = false,
-        sources: [MessageSource] = [],
-        showWaitingStatus: Bool = false
+        sources: [MessageSource] = []
     ) -> some View {
         VStack(
             alignment: .leading,
@@ -5824,9 +6149,6 @@ struct ChatView: View {
                     reactionBarSession?.entryID == entry.id
                         ? 0 : 1
                 )
-            if showWaitingStatus {
-                pendingStatusRow(for: entry)
-            }
             if !sources.isEmpty {
                 // D4 (§349): the source strip is a
                 // sibling slot of the bubble, not part
@@ -5917,37 +6239,90 @@ struct ChatView: View {
         .accessibilityLabel("\(copy)，可重新发送或取消")
     }
 
-    /// OpenBot 式发件箱行：队列状态只在最后一条待发消息下显示，
-    /// 失败回执继续使用上方的独立失败行。
-    @ViewBuilder
-    func pendingStatusRow(
-        for entry: ChatEntry
-    ) -> some View {
-        // 与 OpenBot 同序：前有失败未清时，后续条目只是
-        // 排队、不该再报「等待发送」——文案改报排队成因
+    /// 回合头状态（2026-12-04，对齐大厂回合容器）：
+    /// 与 ReasoningBlock 同一个头，只是状态不同——
+    /// 发送中 → 思考中（计时）→ 已思考。没有第二套
+    /// 状态系统，也没有额外一行装饰；思考文本未到
+    /// 时由本状态占住头部，文本到达后交回
+    /// ReasoningBlock（同一位置、同一视觉）
+    enum AgentActivity: Equatable {
+        case sending
+        case thinking
+        case syncing
+        case outbox(String)
+
+        var label: String {
+            switch self {
+            case .sending: return "发送中…"
+            case .thinking: return "思考中"
+            case .syncing: return "正在同步…"
+            case .outbox(let text): return text
+            }
+        }
+
+        /// 思考相位走计时头（思考中 · N 秒），其余相位
+        /// 直接给文案——同为 ThinkingRow 一行
+        var isThinkingPhase: Bool { self == .thinking }
+    }
+
+    /// 无在飞事实时返回 nil，头部不出现。
+    /// 2026-12-04 修正：「发送中」只认**最后一条用户
+    /// 消息**且必须真在飞——旧实现扫全线程 any
+    /// `.sending`，历史里中断/未落定的回合会一直冒
+    /// 充当前回合，静置时也挂着「发送中…」
+    func agentActivity() -> AgentActivity? {
+        guard let lastUser = currentThread?.sortedEntries.last(where: {
+            $0.role == "user"
+        }) else { return nil }
+        // 排队/上传/准备附件：仍只认最后一条
+        if !lastUser.sendFailed,
+           Self.isOutboxWaitingState(lastUser.sendState) {
+            return .outbox(outboxActivityLabel(for: lastUser))
+        }
+        // 相位只在真在飞时接（sendTask 起手至落定／
+        // 对账恢复的在飞形态）
+        guard sendTask != nil || activeRunThreadID != nil else {
+            return nil
+        }
+        if lastUser.sendState == .sending { return .sending }
+        // 「正在同步」只许在没有**任何生成信号**时出现。
+        // 旧实现里 runMachine.phase 停在 reconciling/unknown
+        // 就一直报同步，哪怕思考计时已经在跑、正文已经在
+        // 流——用户看到的就是「都在思考了还显示正在同步」。
+        // 与 OpenBot 同序：有内容信号就压过协调态
+        let hasGenerationSignal =
+            reasoningStartedAt != nil
+            || !liveTurnStore.structureParts.isEmpty
+            || !streamAssembler.currentFullText.isEmpty
+        switch runMachine.phase {
+        case .submitting:
+            return .sending
+        case .generating(stopping: false):
+            return .thinking
+        case .reconciling, .unknown:
+            return hasGenerationSignal ? .thinking : .syncing
+        default:
+            return nil
+        }
+    }
+
+    /// 与 OpenBot 同序：前有失败未清时，后续条目只
+    /// 是排队、不该再报「等待发送」——文案改报排队
+    /// 成因
+    func outboxActivityLabel(for entry: ChatEntry) -> String {
         let heldByFailed = currentThread?.entries.contains {
             $0.role == "user" && $0.sendFailed
                 && $0.createdAt < entry.createdAt
         } ?? false
-        let label = heldByFailed
+        return heldByFailed
             ? "等待上一条失败消息处理"
             : Self.outboxWaitingStatusText(for: entry.sendState)
-        HStack(spacing: OneDayMetrics.spacingXS) {
-            Image(systemName: "clock")
-                .accessibilityHidden(true)
-            Text(label)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-        .font(.caption)
-        .foregroundStyle(Palette.inkSecondary)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.top, OneDayMetrics.spacingMicro)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(label)
     }
 
+    /// 回合头（与 ReasoningBlock 同一视觉语言：
+    /// brain 图标＋captionText＋次级色）。思考中这一
+    /// 态走同一计时函数 ReasoningPresentation.header，
+    /// 秒数与 ReasoningBlock 同源，换装不跳变
     @ViewBuilder
     func bubble(_ entry: ChatEntry) -> some View {
         if entry.traceKey != nil {
@@ -6372,19 +6747,6 @@ struct ChatView: View {
                             wholePathRef.map { [$0.path] } ?? []
                         )
                     )
-                // 0.5.1（§32）：思考折叠单元挂在正文泡
-                // 上方同一列——有落盘思考才出现，默认折
-                // 叠、点开看原文（ReasoningBlock）
-                if let reasoning = entry.reasoning, !reasoning.isEmpty {
-                    ReasoningBlock(
-                        text: reasoning,
-                        seconds: entry.reasoningSeconds,
-                        isStreaming: false,
-                        expansionKey: ChatRowStateKeys
-                            .reasoningEntry(entry.id),
-                        ledger: rowStateLedger
-                    )
-                }
                 // 0.8.0（P1）：助手消息的服务端图片（历
                 // 史导入形态）与用户侧同口径：缩略＋点开
                 // 全屏

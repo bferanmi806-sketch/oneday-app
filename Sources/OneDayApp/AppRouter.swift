@@ -168,6 +168,19 @@ enum SettingsRoute: Hashable {
     case quickDeploy
     /// 原生应用内意见反馈（支持携带预设分类直达）
     case feedback(FeedbackCategory)
+
+    /// 二级页布局档（2026-12-04）：大标题＋卡面＝true，
+    /// inline 紧凑档＝false。此前由 SettingsView 在
+    /// navigationDestination 里维护白名单，新增页面
+    /// 容易漏；现随路由自述，改页只改这里
+    var usesSettingsDetailLayout: Bool {
+        switch self {
+        case .appearance, .agent(.skills), .agent(.mcp):
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 /// 目的地 → 设置路由映射（原 SettingsView 内私有，

@@ -537,6 +537,20 @@ struct ContentView: View {
         // 字形＋标签同染的整体观感）。终审以 JJ 并排
         // 为准（垫明度/字形色逐项对 Muse）
         .tint(.primary)
+        // 栏底板隐藏后，栏下露出的是 TabView 自己的
+        // 背景——必须与当前格内容同一张底，否则栏下
+        // 又是一块异色矩形。聊天格铺 ChatBackground-
+        // Surface，其余格铺页底。
+        .background {
+            Group {
+                if selection == .chat {
+                    ChatBackgroundSurface()
+                } else {
+                    Palette.pageBG
+                }
+            }
+            .ignoresSafeArea()
+        }
         // 0.17.0（真机五修①附带，用户下令去掉）：滚动
         // 收起退役——0.4.1 为学 Muse 本体加的 .onScroll-
         // Down 最小化（commit 95ab47e）会把底栏缩成左下

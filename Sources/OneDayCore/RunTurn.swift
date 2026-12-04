@@ -615,6 +615,8 @@ public struct RunEventParser: Sendable {
               let name = dict["event"] as? String
         else { return nil }
         let seq = (dict["seq"] as? NSNumber)?.intValue
+        // 真机取证（临时探针）：原始事件名与 key 集
+        print("[OD-EV] \(name) keys=\(dict.keys.sorted().joined(separator: ","))")
         func string(_ key: String) -> String? {
             dict[key] as? String
         }

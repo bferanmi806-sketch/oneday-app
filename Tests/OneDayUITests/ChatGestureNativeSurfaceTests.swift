@@ -1603,3 +1603,50 @@ final class LongPressPresentation440Tests: XCTestCase {
         add(attachment)
     }
 }
+
+/// 临时探针（2026-12-04，真机流式观感取证，非合入用例）：
+/// 不吃 demo 数据，走真机上既有会话真连服务端，发一条消息
+/// 后每 0.2 秒截一帧，用来看正文是「逐渐长」还是「一坨蹦
+/// 出」。跑完即可删除。
+final class LiveStreamProbeUITests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = true
+    }
+
+    func testRealServerStreamingFrames() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-appLanguage", "zh-Hans", "-odLiveReplyProbe"]
+        app.launch()
+        let field = app.textViews["composerField"].firstMatch
+        guard field.waitForExistence(timeout: 25) else {
+            XCTFail("没找到输入框，当前界面前 3000 字：\n\(app.debugDescription.prefix(3000))")
+            return
+        }
+        field.tap()
+        app.typeText("用三句话介绍一下你自己")
+        let send = app.buttons["发送"].firstMatch
+        guard send.waitForExistence(timeout: 5) else {
+            XCTFail("没找到发送按钮：\n\(app.debugDescription.prefix(2000))")
+            return
+        }
+        send.tap()
+        let start = Date()
+        var log: [String] = []
+        for index in 0..<30 {
+            let elapsed = Date().timeIntervalSince(start)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = String(format: "frame-%02d-t%.2f", index, elapsed)
+            shot.lifetime = .keepAlways
+            add(shot)
+            log.append(String(
+                format: "t=%.2f texts=%d",
+                elapsed, app.staticTexts.count))
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        let timeline = XCTAttachment(string: log.joined(separator: "\n"))
+        timeline.name = "probe-timeline"
+        timeline.lifetime = .keepAlways
+        add(timeline)
+    }
+}

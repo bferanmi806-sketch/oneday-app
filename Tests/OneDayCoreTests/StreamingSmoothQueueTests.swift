@@ -1,13 +1,20 @@
 import XCTest
 @testable import OneDayCore
 
-/// 流式单一匀速平滑队列钉测（2026-12-02 换代立
-/// 钉）：取代 StreamingPublishGateTests——旧双门
-/// （发布门跳尾窗/reveal skip）的步进钉随旧件
-/// 退役；§494 不变量钉（前缀单调、flush 逐字
-/// 一致、非前缀自重置、首拍小步）平移保留，判
-/// 读按匀速队列新口径改写。速率常数出处见设计
-/// 文件 streaming-smooth-queue-design-20261202。
+/// 流式平滑队列钉测（2026-12-04 阶段一换代：去固
+/// 定限速、改滞后预算制）。
+///
+/// 旧钉（速率常数 50/600、单拍步长上界、千字必须
+/// 多拍才排空）随旧口径一并改判——那几条正是「回
+/// 复出来很慢」的成因。新钉只钉三件事：
+/// 1. 积压小时平滑逐字（速率 ≈ smoothRatePerSecond）；
+/// 2. 积压大时按滞后预算加速，任一时刻显示落后已
+///    收内容不超过 targetLagSeconds（+ 一拍容差）；
+/// 3. 流结束时最后一字在 targetLagSeconds 内显完。
+///
+/// §494 不变量全部平移保留：已显恒为目标前缀、快
+/// 照单调、flush 逐字一致、非前缀目标自重置、首拍
+/// 只放一个词单元。
 final class StreamingSmoothQueueTests: XCTestCase {
 
     private func text(_ n: Int) -> String {
@@ -15,19 +22,6 @@ final class StreamingSmoothQueueTests: XCTestCase {
     }
 
     // MARK: - 首拍：立刻有字，非整段甩出（§494 平移）
-
-    func testPunctuationPausesForShortRepliesButYieldsToDrainAndBacklog() {
-        var queue = StreamingSmoothQueue()
-        XCTAssertEqual(queue.offer("好。继续", now: 0), "好")
-        XCTAssertEqual(queue.tick(now: 0.05), "好。")
-        XCTAssertNil(queue.tick(now: 0.10))
-        queue.beginDrain()
-        XCTAssertEqual(queue.tick(now: 0.12), "好。继续")
-        queue.reset()
-        XCTAssertEqual(queue.offer("Wait, please", now: 0), "Wait, ")
-        XCTAssertNil(queue.tick(now: 0.03))
-        XCTAssertNotNil(queue.offer("Wait, please " + String(repeating: "继续", count: 100), now: 0.10))
-    }
 
     func testFirstReleaseIsSingleUnitOnly() {
         var queue = StreamingSmoothQueue()
@@ -47,9 +41,6 @@ final class StreamingSmoothQueueTests: XCTestCase {
     }
 
     func testFirstReleaseLatinTakesWholeWordNotMidWord() {
-        // 2026-12-02 改判：旧发布门首拍按 4 字硬切
-        // （"hell" 式半词），队列按词界释放——拉丁
-        // 首词连尾随空白整词出，不切词中段
         var queue = StreamingSmoothQueue()
         let snapshot = queue.offer("hello world", now: 0)
         XCTAssertEqual(snapshot, "hello ")
@@ -65,7 +56,21 @@ final class StreamingSmoothQueueTests: XCTestCase {
             snapshot?.count, StreamingSmoothQueue.firstReleaseCap)
     }
 
-    // MARK: - 节流与步进
+    // MARK: - 平滑档：积压小就逐字，不抢跑（新口径）
+
+    func testCaughtUpPacesAtSmoothRate() {
+        // 10 字积压远没逼近 0.3s 截止：走平滑档 60
+        // 字/秒 ≈ 每 32ms 近两字，不整段追上
+        var queue = StreamingSmoothQueue()
+        _ = queue.offer(text(10), now: 0)
+        XCTAssertEqual(queue.publishedText, text(1))
+        XCTAssertEqual(
+            queue.publishRate(backlog: 9, now: 0),
+            StreamingSmoothQueue.smoothRatePerSecond,
+            accuracy: 0.001)
+        XCTAssertEqual(queue.tick(now: 0.032), text(2))
+        XCTAssertEqual(queue.tick(now: 0.064), text(4))
+    }
 
     func testNoBacklogNoPublish() {
         var queue = StreamingSmoothQueue()
@@ -76,87 +81,116 @@ final class StreamingSmoothQueueTests: XCTestCase {
         XCTAssertEqual(queue.publishCount, 1)
     }
 
-    func testSmallBacklogPacesBelowOneCharPerTick() {
-        var queue = StreamingSmoothQueue()
-        _ = queue.offer(text(10), now: 0)
-        XCTAssertEqual(queue.publishedText, text(1))
-        // 距上拍 16ms、预算不足一字：不发布
-        XCTAssertNil(queue.offer(text(20), now: 0.016))
-        XCTAssertEqual(queue.publishedText, text(1))
-        // 再满一拍预算攒够一字：只进一字（基础速
-        // 率 50 字/秒 ≈ 1.6 字/32ms，不许整段追上）
-        let snapshot = queue.tick(now: 0.032)
-        XCTAssertEqual(snapshot, text(2))
-    }
+    // MARK: - 滞后预算：积压大就加速，落后不超过 0.3s
 
-    func testLongUnitConsumedByChars() {
-        // 无空白长串是超长单元：按字消费，不许整
-        // 单元憋住、也不许整吞
-        var queue = StreamingSmoothQueue()
-        _ = queue.offer(
-            String(repeating: "a", count: 100), now: 0
-        )
-        XCTAssertEqual(queue.publishedText.count, 24)
-        let snapshot = queue.tick(now: 0.032)
-        // rate(76)＝95.6 字/秒 × 0.032 ≈ 3 字
-        XCTAssertEqual(snapshot?.count, 27)
-    }
-
-    // MARK: - 突发积压匀速吐字（2026-12-02 新钉：
-    // 旧跳尾窗 ≥180→留 100 的整段追上不许复活）
-
-    func testBurstDrainsUniformlyWithoutSkip() {
+    func testBurstIsSmoothedNotDumped() {
+        // 2026-12-04 二修：服务端一次倾倒 1000 字时，
+        // 屏幕必须**摊开**出字，不许一瞬甩完（旧钉
+        // 「0.3 秒内显完」正是「一坨」的定因）。流式
+        // 期速率封顶 maxRatePerSecond，故耗时下界约
+        // 1000/240 秒
         var queue = StreamingSmoothQueue()
         let full = text(1000)
         _ = queue.offer(full, now: 0)
         XCTAssertEqual(queue.publishedText, text(1))
         var now = 0.0
-        var lastCount = 1
         var ticks = 0
-        while queue.hasUnpublished, ticks < 300 {
+        var lastCount = 1
+        while queue.hasUnpublished, ticks < 400 {
             now += 0.032
             let snapshot = queue.tick(now: now)
             XCTAssertNotNil(snapshot)
             let count = snapshot?.count ?? lastCount
-            let advanced = count - lastCount
-            XCTAssertGreaterThan(advanced, 0)
-            XCTAssertLessThanOrEqual(
-                advanced, 20,
-                "单拍步长受速率×dt 上界约束（600 字/秒"
-                + " ×32ms ≈ 19.2＋预算零头），不许跳窗")
+            XCTAssertGreaterThan(
+                count, lastCount, "每拍必须推进，不许原地等")
             XCTAssertTrue(
                 full.hasPrefix(snapshot ?? ""),
                 "快照恒为全文前缀")
-            if ticks == 2 {
-                XCTAssertLessThan(
-                    count, 100,
-                    "突发第三拍仍应匀速（旧跳尾窗此刻已在 900）")
-            }
             lastCount = count
             ticks += 1
         }
         XCTAssertFalse(queue.hasUnpublished)
         XCTAssertEqual(queue.publishedText, full)
-        XCTAssertGreaterThan(ticks, 30, "千字积压须多拍匀速排空")
+        XCTAssertGreaterThanOrEqual(
+            now,
+            1000.0 / StreamingSmoothQueue.maxRatePerSecond - 0.1,
+            "千字倾倒必须摊开成多秒出字，不许一瞬甩完")
+        XCTAssertLessThanOrEqual(
+            now,
+            1000.0 / StreamingSmoothQueue.maxRatePerSecond + 1.0,
+            "摊开也不许无限拖")
     }
 
-    // MARK: - 封段 drain 不整块跳（2026-12-02 新钉）
-
-    func testSealDrainDoesNotJumpInOneTick() {
+    func testContinuousGenerationKeepsLagWithinBudget() {
+        // 100 字/秒持续生成两秒：任一时刻显示落后
+        // 已收内容都不许超过滞后预算
         var queue = StreamingSmoothQueue()
-        let full = text(200)
+        var full = ""
+        var now = 0.0
+        var fed = 0
+        var maxLagSeconds = 0.0
+        while now < 2.0 {
+            if now >= Double(fed) * 0.1 {
+                full += text(10)
+                fed += 1
+                _ = queue.offer(full, now: now)
+            }
+            now += 0.032
+            _ = queue.tick(now: now)
+            let backlog = full.count - queue.publishedText.count
+            maxLagSeconds = max(
+                maxLagSeconds, Double(backlog) / 100.0)
+        }
+        XCTAssertLessThanOrEqual(
+            maxLagSeconds,
+            StreamingSmoothQueue.targetLagSeconds + 0.15,
+            "持续生成下显示滞后须锁在预算内")
+        XCTAssertGreaterThan(fed, 1)
+    }
+
+    func testFinalCharsAppearWithinLagBudget() {
+        // 回复结束（不再来新字）时，最后一字必在到
+        // 达后预算内显完
+        var queue = StreamingSmoothQueue()
+        _ = queue.offer(text(50), now: 0)
+        var now = 0.0
+        while queue.hasUnpublished, now < 1 {
+            now += 0.032
+            _ = queue.tick(now: now)
+        }
+        let arrival = 1.0
+        _ = queue.offer(text(60), now: arrival)
+        now = arrival
+        var guardTicks = 0
+        while queue.hasUnpublished, guardTicks < 100 {
+            now += 0.032
+            _ = queue.tick(now: now)
+            guardTicks += 1
+        }
+        XCTAssertFalse(queue.hasUnpublished)
+        XCTAssertLessThanOrEqual(
+            now - arrival,
+            StreamingSmoothQueue.targetLagSeconds + 0.032)
+    }
+
+    // MARK: - 封段 drain：窗口内排空，不整块跳
+
+    func testSealDrainCompletesWithinTarget() {
+        var queue = StreamingSmoothQueue()
+        let full = text(400)
         _ = queue.offer(full, now: 0)
         var now = 0.0
-        for _ in 0..<10 {
+        for _ in 0..<2 {
             now += 0.032
             _ = queue.tick(now: now)
         }
         XCTAssertTrue(queue.hasUnpublished)
         let preSealCount = queue.publishedText.count
         XCTAssertGreaterThan(preSealCount, 1)
-        XCTAssertLessThan(preSealCount, 200)
+        XCTAssertLessThan(preSealCount, 400)
         queue.beginDrain()
         XCTAssertTrue(queue.isDraining)
+        let drainStart = now
         var drainTicks = 0
         while queue.hasUnpublished, drainTicks < 100 {
             now += 0.032
@@ -168,39 +202,37 @@ final class StreamingSmoothQueueTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(
             drainTicks, 3,
             "封段余量须多拍排空，不许一拍整段到位")
+        XCTAssertLessThanOrEqual(
+            now - drainStart,
+            StreamingSmoothQueue.drainTargetSeconds + 0.032,
+            "drain 须在目标窗口内排空")
         XCTAssertEqual(queue.publishedText, full)
         XCTAssertFalse(queue.isDraining)
     }
 
-    // MARK: - 速率函数（2026-12-02 新钉）
+    // MARK: - 速率函数
 
-    func testRateGrowsWithBacklogAndCaps() {
-        let queue = StreamingSmoothQueue()
-        XCTAssertEqual(
-            queue.currentRate(backlog: 0),
-            StreamingSmoothQueue.baseRatePerSecond)
-        XCTAssertEqual(
-            queue.currentRate(backlog: 100), 110,
-            accuracy: 0.001)
-        XCTAssertEqual(
-            queue.currentRate(backlog: 100_000),
-            StreamingSmoothQueue.maxRatePerSecond)
-    }
-
-    func testDrainRateTargetsBoundedDrain() {
+    func testPublishRateGrowsWithBacklogAndCaps() {
         var queue = StreamingSmoothQueue()
-        _ = queue.offer(text(1000), now: 0)
-        queue.beginDrain()
-        // drain 档：max(600, 积压/0.35) 钳 1500
+        _ = queue.offer(text(2000), now: 0)
+        // 未逼近截止（now = 0，截止 0.3）：积压越大
+        // 速率越高，且恒不低于平滑档
+        let small = queue.publishRate(backlog: 30, now: 0)
+        let large = queue.publishRate(backlog: 600, now: 0)
         XCTAssertEqual(
-            queue.currentRate(backlog: 100),
+            small, StreamingSmoothQueue.smoothRatePerSecond,
+            accuracy: 0.001, "小积压不加速，走平滑档")
+        XCTAssertGreaterThan(large, small)
+        XCTAssertEqual(
+            queue.publishRate(backlog: 100_000, now: 0),
             StreamingSmoothQueue.maxRatePerSecond)
+        // 已过截止：按一帧窗口全速追
         XCTAssertEqual(
-            queue.currentRate(backlog: 1000),
-            StreamingSmoothQueue.drainRateCapPerSecond)
+            queue.publishRate(backlog: 100, now: 1.0),
+            StreamingSmoothQueue.maxRatePerSecond)
     }
 
-    // MARK: - 闲置不囤预算（2026-12-02 新钉）
+    // MARK: - 闲置不囤预算（§494 平移）
 
     func testIdleDoesNotHoardBudget() {
         var queue = StreamingSmoothQueue()
@@ -215,14 +247,31 @@ final class StreamingSmoothQueueTests: XCTestCase {
         XCTAssertEqual(queue.publishedText, text(10))
         // 长闲置（100 秒无新文本）：心跳只清预算
         XCTAssertNil(queue.tick(now: 100))
-        // 新文本到达：从基础速率起步，不许把闲置
-        // 时长折算成预算暴吐
-        let first = queue.offer(text(100), now: 100)
-        XCTAssertTrue(
-            first == nil || (first?.count ?? 0) <= 11)
+        // 新文本到达：从当前拍起算，不许把闲置时长
+        // 折算成预算暴吐
+        let first = queue.offer(text(110), now: 100)
+        XCTAssertNil(first)
         let second = queue.tick(now: 100.032)
-        XCTAssertLessThanOrEqual(second?.count ?? 0, 15)
+        XCTAssertGreaterThan(second?.count ?? 0, 10)
+        XCTAssertLessThanOrEqual(second?.count ?? 0, 26)
         XCTAssertTrue(queue.hasUnpublished)
+    }
+
+    // MARK: - 句读微停顿只在追平时生效
+
+    func testPunctuationPauseOnlyWhenCaughtUp() {
+        // 只剩两字：句号后停 0.1s，然后才继续
+        var queue = StreamingSmoothQueue()
+        XCTAssertEqual(queue.offer("好。继续", now: 0), "好")
+        XCTAssertEqual(queue.tick(now: 0.05), "好。")
+        XCTAssertNil(queue.tick(now: 0.10))
+        // 积分压时不停顿：每拍都推进
+        var busy = StreamingSmoothQueue()
+        let punctuated = String(repeating: "字。", count: 30)
+        _ = busy.offer(punctuated, now: 0)
+        let step = busy.tick(now: 0.032)
+        XCTAssertNotNil(step)
+        XCTAssertGreaterThan(step?.count ?? 0, 1)
     }
 
     // MARK: - 前缀单调＋落定逐字一致（§494 平移）
@@ -246,8 +295,8 @@ final class StreamingSmoothQueueTests: XCTestCase {
             }
             if index == 2 {
                 XCTAssertNotNil(assembler.sealCurrentSegment())
-                // 2026-12-02 改判：封段不再 flush——
-                // drain 排空后已显与封段全文一致
+                // 封段不再 flush——drain 排空后已显与封
+                // 段全文一致
                 queue.beginDrain()
                 var drainGuard = 0
                 while queue.hasUnpublished, drainGuard < 500 {

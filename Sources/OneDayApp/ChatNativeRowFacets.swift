@@ -22,6 +22,9 @@ struct ChatEntryHeightSnapshot {
     let quote: MessageQuote?
     let sourceQuote: SourceQuote?
     let reasoning: String?
+    /// 思考时长（2026-12-04）：有秒数即出思考行——
+    /// 与渲染侧同判据，直播落定接缝零高差
+    let reasoningSeconds: Double?
     let toolCard: ToolCard?
     let remoteImagePaths: [String]
     let remoteFilePaths: [String]
@@ -71,6 +74,7 @@ struct ChatEntryHeightSnapshot {
         quote = entry.quote
         sourceQuote = entry.sourceQuote
         reasoning = entry.reasoning
+        reasoningSeconds = entry.reasoningSeconds
         toolCard = entry.toolCard
         remoteImagePaths = entry.additionalRemoteImages(local: entry.allImageDatas)
         remoteFilePaths = entry.remoteFilePaths

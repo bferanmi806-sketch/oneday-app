@@ -105,19 +105,14 @@ final class EdgeBandContainerView: UIView {
         UIScrollEdgeElementContainerInteraction { interaction }
 }
 
-/// 在玻璃控件上沿开始降低后方文字对比度。短过渡随控件定位，
-/// 多行输入或键盘移动时与输入卡一起移动。
+/// 输入卡后方不再铺任何底色。此前这层是
+/// `chatBackground`(0.72) 的渐变＋实色，横向还
+/// 带负 padding 外扩——于是输入卡与标签栏之间出
+/// 现一条全宽、直边的灰矩形，聊天文字从半透明里
+/// 透出来（用户 2026-12 点名）。玻璃材质只由胶
+/// 囊自己承担，容器一律 clear。
 struct BottomControlBackdrop: View {
     var body: some View {
-        VStack(spacing: 0) {
-            LinearGradient(
-                colors: [.clear, Palette.chatSurface.opacity(0.72)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .frame(height: OneDayMetrics.minTapTarget / 2)
-            Palette.chatSurface.opacity(0.72)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Color.clear
     }
 }

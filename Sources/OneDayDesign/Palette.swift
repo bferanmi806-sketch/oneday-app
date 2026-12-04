@@ -234,6 +234,19 @@ public enum Palette {
     public static let surface = appleColor(
         light: 0xFFFFFF, dark: .secondarySystemBackground
     )
+    /// 图片查看器卡态页面底（2026-12-04 真机点题）：
+    /// 卡面 surface 与 pageBG 浅色同为 #FFFFFF——白底
+    /// 文档图放进白卡、白卡再铺在白页上，三层白叠成
+    /// 一片，图没有轮廓、整屏只剩「中间一段字」，真机
+    /// 读作「左右和下面大面积留白」（量测：图本身页边
+    /// 距约 58pt、卡边 16pt、底部 5% 位，全部融进同色
+    /// 底）。大厂查看器底恒与图拉开对比（Photos／微信
+    /// ／Telegram 黑底；X 白底但图满宽出血无卡边），
+    /// 故卡态底单立一档：浅色 systemGroupedBackground
+    /// 灰、暗档纯黑（与沉浸态同底，切态不跳色）
+    public static let viewerBackdrop = appleColor(
+        light: 0xF2F2F7, dark: .black
+    )
     /// AI 底衬卡面解析后的浅/暗十六进制对（自动随浅/深外观适配，杜绝深色模式刺眼白块或浅色模式死黑块）
     public static var resolvedAIBubbleHexPair: (light: UInt32, dark: UInt32) {
         if let override = AppearancePreferences.aiBubbleOverride() {

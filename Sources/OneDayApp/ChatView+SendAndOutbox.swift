@@ -1100,7 +1100,6 @@ extension ChatView {
         // 半截呈现回填：上次落盘的本轮条目即当前可见
         // 内容（落定时以 transcript 整段替换）
         liveToolCards = []
-        liveOrder = []
         livePartialEntryIDs = []
         if let userEntry = thread.entries.first(
             where: { $0.id.uuidString == entry.userEntryID }
@@ -1135,37 +1134,35 @@ extension ChatView {
             let openEntryID = ordered.last?.id
             var sealedTexts: [String] = []
             var openText = ""
-            var rebuiltOrder: [LiveOrderItem] = []
+            var restored: [LiveTurnRestoreItem] = []
             for partial in ordered {
                 if partial.role == "tool",
                    let card = partial.toolCard {
-                    rebuiltOrder.append(.tool(card.id))
+                    restored.append(.tool(
+                        id: card.id, name: card.toolName,
+                        title: card.title,
+                        summary: card.summary,
+                        failed: card.resultFailed
+                    ))
                 } else if partial.role == "assistant",
                           !partial.content.isEmpty {
+                    restored.append(.text(
+                        segmentIndex: sealedTexts.count
+                    ))
                     if partial.id == openEntryID {
                         openText = partial.content
-                        rebuiltOrder.append(.text)
                     } else {
-                        rebuiltOrder.append(
-                            .sealedText(sealedTexts.count)
-                        )
                         sealedTexts.append(partial.content)
                     }
                 }
             }
-            if !rebuiltOrder.contains(.text) {
-                rebuiltOrder.append(.text)
-            }
             streamAssembler.restore(
                 sealed: sealedTexts, current: openText
             )
-            liveOrder = rebuiltOrder
+            liveTurnStore.restore(restored, now: Self.liveNow)
             streamingText = ""
         } else {
             streamingText = ""
-            // 0.36.10：无半截可回填时事件序仍立正文位
-            // （卡列恒空、只剩 .text 一记）
-            liveOrder = [.text]
         }
         // §385（总表 163）：续接在跑的一轮同起实时
         // 活动，落定即收（与 driveRun 同口径）
@@ -1176,7 +1173,6 @@ extension ChatView {
         // 提交泵和冷启动恢复共用此入口。无半截的已受理轮直接接收 SSE，
         // 已有半截时沿用恢复逻辑，避免把重放的前缀再写入已保存正文。
         let showLive = livePartialEntryIDs.isEmpty && entry.runID != nil && !entry.stopRequested
-        streamPresentationArmed = showLive
         let ticker = showLive ? startPublishTicker() : nil
         defer { ticker?.cancel() }
         var mutableEntry = entry
@@ -1758,10 +1754,11 @@ extension ChatView {
         streamAssembler.reset()
         reasoningPublishGate.reset()
         resetStreamPresentation()
-        // §494：直播行只在新发轮武装（恢复轮走
-        // resumeActiveRun、不经此点）
-        streamPresentationArmed = true
         reasoningStartedAt = nil
+        // OpenBot 同形（2026-12-04）：思考行起手即立——回合级的
+        // 行，不等推理原文。直播期显示「思考中 · N 秒」，正文起
+        // 流后定格为「已思考」；原文由点开的全过程页承载
+        liveTurnStore.appendReasoning("", now: Self.liveNow)
         // 胶囊名下立刻占位：不等首包 SSE，避免连环
         // 调工具前空白只剩底部三点
         appState.liveActivityPhrase = "处理中"
@@ -2065,15 +2062,20 @@ extension ChatView {
             case .contentDelta(let delta),
                  .interim(let delta):
                 if !delta.isEmpty {
+                    ChatDiagTrace.record(
+                        "delta n=\(delta.count) sealed=\(streamAssembler.sealedSegments.count) mid=\(envelope.visibleMessageID ?? "-")"
+                    )
                     if streamAssembler.startsNewMessage(id: envelope.visibleMessageID) {
                         sealStreamSegment()
                     }
-                    noteLiveOrder(.text)
                     // §409 步 A/E：增量只入装配器累
                     // 积（纯累积器）；§494：同点把装
                     // 配器全文喂发布门、到拍出快照
                     streamAssembler.offer(delta, messageID: envelope.visibleMessageID)
                     offerStreamPublish()
+                    // P2-1：正文到达即开行（单点：增量/快照/
+                    // 续屏三路同走，见 noteLiveTextStarted）
+                    noteLiveTextStarted()
                     // 机制还原（2.22.1/268）：短语是
                     // run 级的、不是工具瞬时的——正文
                     // 在流就是「正在回复」，不许因工具
@@ -2090,7 +2092,9 @@ extension ChatView {
                     reasoningStartedAt = Date()
                 }
                 // 0.36.10：思考首达记位（事件序编排）
-                noteLiveOrder(.reasoning)
+                // P2-1：思考增量先入攒批箱，32ms 发布拍
+                // 再并入时间线（逐片写 state 会拖垮整页）
+                liveReasoningFeed.pending += text
                 // §409 步 A/E：思考增量只入累积器
                 reasoningPublishGate.offer(text)
                 // 胶囊只留短词「思考中」，不塞思考原文
@@ -2177,7 +2181,12 @@ extension ChatView {
                 activeRunClarify = nil
                 activeRunClientTool = nil
                 terminalOutputHint = output
-                if kind == .completed, streamPresentationArmed {
+                // P2-1：终态定格——先把攒批箱里最后一片
+                // 思考并入，再收口未结束的行；已在边界收
+                // 掉的行保留自己的时刻
+                flushLiveReasoning()
+                liveTurnStore.closeAll(now: Self.liveNow)
+                if kind == .completed {
                     // 快模型和代理均可能把多包挤到同一帧；让 UI 获得绘制机会后再落定。
                     if let output, !output.isEmpty {
                         streamAssembler.applyTerminalOutput(output)
@@ -2255,7 +2264,6 @@ extension ChatView {
             var candidate = streamAssembler
             if candidate.applyCumulativeSnapshot(output),
                candidate.currentFullText.count > streamAssembler.currentFullText.count {
-                noteLiveOrder(.text)
                 // 2026-12-02 同轮去重包：output 是整
                 // 轮累积全文——旧口径整段 restore 成
                 // 打开段会抹掉已封存段身份，下一道边
@@ -2267,6 +2275,7 @@ extension ChatView {
                 // cript 逐行续屏收敛
                 streamAssembler = candidate
                 updateOpenAssistantPartialIfNeeded(text: candidate.currentFullText)
+                noteLiveTextStarted()
                 offerStreamPublish()
                 if activeRunApproval == nil,
                    activeRunClarify == nil {
@@ -2321,28 +2330,35 @@ extension ChatView {
             if texts.count > 1 && changedBoundaries {
                 let open = texts.last ?? ""
                 streamAssembler.restore(sealed: sealed, current: open)
-                var ordered: [(item: LiveOrderItem, date: Date)] = texts.indices.map { index in
+                var restored: [(item: LiveTurnRestoreItem, date: Date)] = texts.indices.map { index in
                     let date = settled.textOrigins.indices.contains(index) ? settled.textOrigins[index].date : .distantFuture
-                    return (index == texts.count - 1 ? .text : .sealedText(index), date)
+                    return (.text(segmentIndex: index), date)
                 }
                 liveToolCards = settled.toolCards.filter(Self.isUserFacingInteractiveToolCard)
                 for (index, card) in settled.toolCards.enumerated() where Self.isUserFacingInteractiveToolCard(card) {
                     let date = settled.toolCardDates.indices.contains(index) ? settled.toolCardDates[index] : nil
-                    ordered.append((.tool(card.id), date ?? .distantFuture))
+                    restored.append((.tool(
+                        id: card.id, name: card.toolName,
+                        title: card.title,
+                        summary: card.summary,
+                        failed: card.resultFailed
+                    ), date ?? .distantFuture))
                 }
-                liveOrder = ordered.sorted { $0.date < $1.date }.map(\.item)
+                liveTurnStore.restore(
+                    restored.sorted { $0.date < $1.date }.map(\.item),
+                    now: Self.liveNow
+                )
                 streamQueue.reset()
                 pendingSealText = nil
                 pendingSealDeadline = 0
-                if streamPresentationArmed {
-                    deleteLivePartialEntries(in: thread)
-                    for part in sealed { promoteSealedSegmentToTimeline(part) }
-                    offerStreamPublish()
-                } else {
-                    persistRunPartials(thread: thread)
-                }
+                // 2026-12-04 归并（OpenBot 同形）：直播呈现不再由
+                // 武装位决定——恢复/续屏拉到正文就上屏，气泡自己
+                // 按「有没有行」决定出不出
+                deleteLivePartialEntries(in: thread)
+                for part in sealed { promoteSealedSegmentToTimeline(part) }
+                noteLiveTextStarted()
+                offerStreamPublish()
             } else {
-                noteLiveOrder(.text)
                 // 2026-12-02 同轮去重包：单段支的
                 // joined 同是整轮累积口径——装配器
                 // 已有封存段时整段 restore 同犯抹身
@@ -2351,6 +2367,7 @@ extension ChatView {
                 // 保持本地装配
                 if streamAssembler.applyCumulativeSnapshot(joined) {
                     updateOpenAssistantPartialIfNeeded(text: streamAssembler.currentFullText)
+                    noteLiveTextStarted()
                     offerStreamPublish()
                 }
             }
@@ -2377,7 +2394,7 @@ extension ChatView {
     }
 
     /// 封段（第 93 条）：工具边界到达时把当前正文段
-    /// 在装配器内定稿入封存列——liveOrder 的 .text
+    /// 在装配器内定稿入封存列——落定序的 .text
     /// 工具边界封段：当前段定稿后落成独立助理泡
     /// （大厂「一条一条出来」），队列归零等下一段
     /// 从空起步。当前段为空时装配器无段可封。
@@ -2391,7 +2408,7 @@ extension ChatView {
     /// 文本与屏幕已显逐字一致、零跳变。
     func sealStreamSegment() {
         guard let sealed = streamAssembler
-            .sealCurrentSegment(recording: &liveOrder)
+            .sealCurrentSegment()
         else { return }
         // 前段 drain 尚未完成又逢新封段（工具连发
         // 之间只夹短句）：前段先强制完成，新段再
@@ -2449,9 +2466,8 @@ extension ChatView {
     func finishSealedSegmentPromotion(_ sealed: String) {
         promoteSealedSegmentToTimeline(sealed)
         streamQueue.reset()
-        liveStreamStore = ChatLiveStreamStore()
-        livePublishedText = ""
-        livePublishGeneration += 1
+        liveTurnStore.publishText("", isFirstBatch: true)
+        livePublishedBucket = -1
     }
 
     /// 封存段即时入时间线：半截助理条目，落定时由
@@ -2464,19 +2480,24 @@ extension ChatView {
             livePartialEntryIDs.contains($0.id) && $0.role == "assistant"
         }
         let reasoningText = reasoningPublishGate.fullText
+        let takesReasoning = !alreadyHasAssistantPartial
+            && !reasoningText.isEmpty
         let entry = ChatEntry(
             role: "assistant",
             content: text,
             thread: thread,
-            reasoning: !alreadyHasAssistantPartial
-                && !reasoningText.isEmpty
-                ? reasoningText : nil,
+            reasoning: takesReasoning ? reasoningText : nil,
             reasoningSeconds: nil
         )
         entry.createdAt = Date()
         modelContext.insert(entry)
         livePartialEntryIDs.append(entry.id)
         try? modelContext.save()
+        // P2-1：思考已随本条落盘，直播气泡撤掉思考行
+        // （否则气泡与条目同屏重影）
+        if takesReasoning {
+            liveTurnStore.dropReasoningParts()
+        }
     }
 
     func appendLiveToolCard(
@@ -2506,7 +2527,11 @@ extension ChatView {
         )
         if Self.isUserFacingInteractiveToolCard(card) { sealStreamSegment() }
         liveToolCards.append(card)
-        noteLiveOrder(.tool(cardID))
+        // P2-1：工具行落时间线（同 id 重放不重起）
+        liveTurnStore.appendTool(
+            id: cardID, name: name, title: title,
+            summary: card.summary, now: Self.liveNow
+        )
     }
 
     func completeLiveToolCard(
@@ -2540,10 +2565,14 @@ extension ChatView {
         )
         if !Self.isUserFacingInteractiveToolCard(old) && Self.isUserFacingInteractiveToolCard(completed) {
             sealStreamSegment()
-            liveOrder.removeAll { $0 == .tool(cardID) }
-            noteLiveOrder(.tool(cardID))
         }
         liveToolCards[index] = completed
+        // P2-1：工具行定格（耗时冻结、图标换对勾/叹号）
+        liveTurnStore.completeTool(
+            id: cardID,
+            failed: completed.resultFailed,
+            now: Self.liveNow
+        )
     }
 
     /// 对账：以服务端为准把本轮落定。链路＝（缺
@@ -3135,7 +3164,7 @@ extension ChatView {
             finalText: segments.isEmpty ? nil : segments.joined(separator: "\n\n"),
             failed: false, failureText: nil, finalTexts: segments
         )
-        settled.applyLiveOrder(liveOrder, sealedCount: recovered.sealedSegments.count, at: Date())
+        settled.applyLiveOrder(liveTurnStore.orderItems(sealedCount: recovered.sealedSegments.count), sealedCount: recovered.sealedSegments.count, at: Date())
         applySettledTurn(
             thread: thread, entry: entry, settled: settled,
             unverified: true
@@ -3315,6 +3344,10 @@ extension ChatView {
         // 大厂口径：多段正文各成一条泡，不再拼成一坨
         var landedAssistantEntry: ChatEntry?
         let texts = settled.displayTexts
+        ChatDiagTrace.record(
+            "落定 texts=\(texts.count) lens=\(texts.map(\.count))"
+                + " thinking=\(reasoningStartedAt != nil)"
+        )
         // 资源库＝聊天交付真源：本轮有登记附件或正
         // 文里出现交付/MEDIA/成行路径时，通知文件页
         // 重聚合（修订号＋新鲜度同拍）
@@ -3323,6 +3356,14 @@ extension ChatView {
         ) {
             appState.noteFileLibraryChanged()
         }
+        // 思考时长随条目落盘（2026-12-04）：直播期一行
+        // 「思考中 · N 秒」，正文起流即折成「已思考 N 秒」，
+        // 落定后同一行继续在——秒数不丢、行不消失，气泡
+        // 高度在接缝处零变化（此前落定丢思考行＝少一行、
+        // 正文上跳，就是那次闪）
+        let thinkingSeconds = reasoningStartedAt.map {
+            Date().timeIntervalSince($0)
+        }
         for (textIndex, text) in texts.enumerated() {
             let isFirst = textIndex == 0
             let isLast = textIndex == texts.count - 1
@@ -3330,7 +3371,7 @@ extension ChatView {
                 role: "assistant", content: text,
                 thread: thread,
                 reasoning: isFirst ? settled.reasoning : nil,
-                reasoningSeconds: nil
+                reasoningSeconds: isFirst ? thinkingSeconds : nil
             )
             if landedAssistantEntry == nil {
                 landedAssistantEntry = assistantEntry
@@ -3554,7 +3595,7 @@ extension ChatView {
     /// 失）：工具卡与已累积正文按条目落盘、记 id 供
     /// 落定时整段替换（与旧 interrupted 落盘同制）。
     /// 第 93 条：正文按段成条——封存段与当前段各成
-    /// 一条助理条目、按 liveOrder 的事件序与工具卡
+    /// 一条助理条目、按时间线派生的事件序与工具卡
     /// 交错落盘（时序即恢复回填的段序凭据）；旧形态
     /// 把整轮正文拼成一条，跨段混存正是串字在落盘
     /// 侧的同根形态（回填只能整段吞回单一缓冲、前
@@ -3610,7 +3651,7 @@ extension ChatView {
         }
         var persistedCardIDs: Set<String> = []
         var persistedSegments: Set<Int> = []
-        for marker in liveOrder {
+        for marker in liveTurnStore.orderItems(sealedCount: sealedCount) {
             switch marker {
             case .reasoning:
                 continue
@@ -3659,8 +3700,8 @@ extension ChatView {
         streamQueue.reset()
         pendingSealText = nil
         pendingSealDeadline = 0
-        liveStreamStore = ChatLiveStreamStore()
-        livePublishedText = ""
+        liveTurnStore.publishText("", isFirstBatch: true)
+        livePublishedBucket = -1
     }
 
     func deleteLivePartialEntries(
@@ -3710,7 +3751,6 @@ extension ChatView {
         // 清在此处不误伤对账中途（persistRunPartials
         // 在调用本函数之前已把半截转入条目）
         liveToolCards = []
-        liveOrder = []
         activeRunClarify = nil
         // 第 93 条：封存段真值在装配器本体内，下
         // 一轮 driveRun 起点归零，视图侧无镜像可清

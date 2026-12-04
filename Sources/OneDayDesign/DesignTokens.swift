@@ -82,6 +82,18 @@ public enum MotionTokens {
     public static let press = Animation.easeOut(duration: 0.15)
     /// swap：内容替换、错误出现、步骤状态变化、折叠展开
     public static let swap = Animation.easeInOut(duration: 0.2)
+    /// swap 的时长（UIView.animate 侧同源取用；查看器
+    /// 卡↔沉浸换几何时 UIKit 自己动，不许另写字面量）
+    public static let swapDuration: TimeInterval = 0.2
+    /// disclosure（2026-12-04）：「已思考」／工具卡一族
+    /// 行内展开收起专用。与 swap 同为 easeInOut，取 0.26
+    /// ——这类展开**同时带动行高**（原生列表的失效冲刷
+    /// 在同一曲线里跑），0.2 追不上行高合成的排空节拍，
+    /// 真机读作「字先浮出来、行后硬跳」。时长另出
+    /// disclosureDuration 供 UIView.animate 同源取用，
+    /// 两侧不许各写一份字面量
+    public static let disclosure = Animation.easeInOut(duration: 0.26)
+    public static let disclosureDuration: TimeInterval = 0.26
     /// sectionCollapse：分区折叠及箭头旋转，smooth
     /// 0.25/0.3s 按相差 ≤0.05s 收为同档。既有 swap/
     /// pageCrossfade 为 easeInOut，其余弹簧参数也非
@@ -234,10 +246,13 @@ public enum SegmentedControlSpec {
 public enum ImageViewerSpec {
     /// 卡左右边距（卡宽＝屏宽 − 2×本值）
     public static let cardHorizontalMargin: CGFloat = 16
-    /// 卡态最多占可视高度的比例；长图近全屏显示，避免被压成中央窄条
-    public static let cardMaxHeightRatio: CGFloat = 0.90
-    /// 顶部留白比例，与顶部玻璃控件保持呼吸空间
-    public static let cardTopOffsetRatio: CGFloat = 0.05
+    /// 卡态顶部让位：关闭钮 44 ＋ 呼吸 12（另加安全区，
+    /// 由承载在 layoutSubviews 里叠）。OpenBot 查看器
+    /// 的 box 同口径：顶部 chrome 的高度不进图区
+    public static let cardChromeTop: CGFloat = 56
+    /// 卡态底部让位：无底栏，只留呼吸；多图页码浮
+    /// 在图上、不占位（对齐 OpenBot 的 CHROME_GAP）
+    public static let cardChromeBottom: CGFloat = 24
     /// 卡圆角
     public static let cardCorner: CGFloat = 16
     /// 关闭圆钮直径（兼命中域，≥44 口径同值）

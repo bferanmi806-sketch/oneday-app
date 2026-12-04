@@ -748,6 +748,98 @@ struct ChatImageViewerItem: Identifiable, Hashable {
 /// 发——识别器失败依赖在此配好，宿主不自理）与缩
 /// 放复位令牌（令牌变化且正放大时拉回 1×，供卡
 /// 态恒 1× 呈现）。
+/// 缩放承载（2026-12-04 第二次真机返工）：几何归组件
+/// 自己，不再由 SwiftUI 算好尺寸再喂进来。
+///
+/// 前两版为什么都不对：fitted 尺寸在 SwiftUI 侧算、
+/// 由 `.frame(width:height:)` 落给承载，而 UIKit 的
+/// bounds 要到下一轮 layout 才更新——两套时钟。第一
+/// 版只按首轮 bounds 落图帧，图铺在更小的承载里被裁
+/// 成中间一条；第二版在 layoutSubviews 里补帧，但
+/// 「卡算多大」仍取决于 GeometryReader 当时读到的
+/// 容器尺寸，卡与图各算一次，246pt 的卡配 402pt 的
+/// 图照样出现。
+///
+/// 本版照 OpenBot 查看器的结构（chat/components/
+/// image-viewer.tsx：frame 定 fit 矩形＋圆角，picture
+/// 在框内 cover）：承载持一张卡（cardView，圆角白
+/// 底），卡帧＝图按 fitWithin 装进 box 的矩形，图帧
+/// 恒等于卡帧。box＝bounds 去内边（卡态左右 16、
+/// 上下让出 chrome 与安全区；沉浸态 .zero）。只有一个
+/// 几何主人、只有一个时点（layoutSubviews），不存在
+/// 两套尺寸对不齐。
+///
+/// 放大态不接管（平移与缩放帧归 scrollView）；缩放复
+/// 位后补一次 layout 把卡帧拉回。
+final class ZoomableScrollView: UIScrollView {
+    /// 圆角白底卡：图的容器，也是缩放视图本体（缩放
+    /// 连卡一起放大，与 OpenBot 的 frameStyle 同构）
+    let cardView = UIView()
+    /// 图面：contentMode = scaleAspectFill，帧恒等于
+    /// 卡帧（卡帧已按图宽高比拟合，cover 不裁内容）
+    let imageView = UIImageView()
+
+    /// 卡态内边（沉浸态 .zero）：左右 16、上下 chrome
+    /// 让位。安全区在 layout 时由 window 叠上
+    var contentInsets: UIEdgeInsets = .zero
+    /// 卡圆角（沉浸态 0）
+    var cardCornerRadius: CGFloat = 0
+    /// 图的自然尺寸（updateUIView 每次写入）
+    var imageSize: CGSize = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentInsetAdjustmentBehavior = .never
+        cardView.clipsToBounds = true
+        addSubview(cardView)
+        imageView.contentMode = .scaleAspectFill
+        cardView.addSubview(imageView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // 安全区只在挂到 window 后才有值；挂载/换屏
+        // 各补一次布局（否则首帧按 0 安全区落位，
+        // 图会顶进刘海）
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard zoomScale <= 1.01 else { return }
+        let safe = window?.safeAreaInsets ?? safeAreaInsets
+        let box = bounds.inset(by: UIEdgeInsets(
+            top: contentInsets.top + safe.top,
+            left: contentInsets.left + safe.left,
+            bottom: contentInsets.bottom + safe.bottom,
+            right: contentInsets.right + safe.right
+        ))
+        let fitted = ImageViewerLayout.fittedSize(
+            imageWidth: imageSize.width,
+            imageHeight: imageSize.height,
+            maxWidth: max(box.width, 1),
+            maxHeight: max(box.height, 1)
+        )
+        let card = CGRect(
+            x: box.midX - fitted.width / 2,
+            y: box.midY - fitted.height / 2,
+            width: fitted.width,
+            height: fitted.height
+        )
+        if cardView.frame != card { cardView.frame = card }
+        if cardView.layer.cornerRadius != cardCornerRadius {
+            cardView.layer.cornerRadius = cardCornerRadius
+        }
+        if imageView.frame != cardView.bounds {
+            imageView.frame = cardView.bounds
+        }
+        if contentSize != bounds.size { contentSize = bounds.size }
+    }
+}
+
 struct ZoomableImageView: UIViewRepresentable {
     let image: UIImage
     @Binding var isZoomed: Bool
@@ -757,19 +849,28 @@ struct ZoomableImageView: UIViewRepresentable {
     /// 用；时长对齐 MotionTokens.swap 的 0.2；2048 静
     /// 默换图与原图补齐不走此位、直接替换）
     var crossfadeOnSwap: Bool = false
+    /// 卡态内边（沉浸态 .zero）；卡帧由承载按它算
+    var contentInsets: UIEdgeInsets = .zero
+    /// 卡圆角（沉浸态 0）
+    var cardCornerRadius: CGFloat = 0
+    /// 卡底色（沉浸态 .clear——黑底上不许盖白）
+    var cardBackground: Color = .clear
 
-    func makeUIView(context: Context) -> UIScrollView {
-        let scrollView = UIScrollView()
+    func makeUIView(context: Context) -> ZoomableScrollView {
+        let scrollView = ZoomableScrollView()
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4
         scrollView.delegate = context.coordinator
         scrollView.backgroundColor = .clear
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
-        let imageView = UIImageView(image: image)
-        imageView.contentMode = .scaleAspectFit
-        scrollView.addSubview(imageView)
-        context.coordinator.imageView = imageView
+        scrollView.imageView.image = image
+        // 首帧就按图尺寸落卡：makeUIView 与
+        // updateUIView 之间可能先跑一轮 layout，
+        // 不预置会先闪一张方图
+        scrollView.imageSize = image.size
+        context.coordinator.imageView = scrollView.imageView
+        context.coordinator.zoomView = scrollView.cardView
         context.coordinator.lastResetToken = resetToken
         let doubleTap = UITapGestureRecognizer(
             target: context.coordinator,
@@ -786,14 +887,31 @@ struct ZoomableImageView: UIViewRepresentable {
         return scrollView
     }
 
-    func updateUIView(_ scrollView: UIScrollView, context: Context) {
+    func updateUIView(_ scrollView: ZoomableScrollView, context: Context) {
         context.coordinator.onSingleTap = onSingleTap
+        var geometryChanged = false
+        if scrollView.contentInsets != contentInsets {
+            scrollView.contentInsets = contentInsets
+            geometryChanged = true
+        }
+        if scrollView.cardCornerRadius != cardCornerRadius {
+            scrollView.cardCornerRadius = cardCornerRadius
+            geometryChanged = true
+        }
+        let background = UIColor(cardBackground)
+        if scrollView.cardView.backgroundColor != background {
+            scrollView.cardView.backgroundColor = background
+            geometryChanged = true
+        }
         if resetToken != context.coordinator.lastResetToken {
             context.coordinator.lastResetToken = resetToken
-            if scrollView.zoomScale > 1.01 {
-                scrollView.setZoomScale(1, animated: false)
-                isZoomed = false
-            }
+            geometryChanged = true
+        }
+        // 卡↔沉浸换几何时先把缩放拉回 1×——否则
+        // scrollView 会把旧缩放帧套到新卡上
+        if geometryChanged, scrollView.zoomScale > 1.01 {
+            scrollView.setZoomScale(1, animated: false)
+            isZoomed = false
         }
         guard let imageView = context.coordinator.imageView
         else { return }
@@ -813,11 +931,24 @@ struct ZoomableImageView: UIViewRepresentable {
                 imageView.image = image
             }
         }
-        if scrollView.zoomScale <= 1.01 {
-            imageView.frame = CGRect(
-                origin: .zero, size: scrollView.bounds.size
-            )
-            scrollView.contentSize = scrollView.bounds.size
+        scrollView.imageSize = image.size
+        scrollView.setNeedsLayout()
+        // 卡↔沉浸换几何沿用 swap 令牌（宿主那层
+        // .animation(value: mode) 只动得了 SwiftUI 的
+        // 底色，UIKit 的卡帧得自己动，否则底色在
+        // 淡、卡在硬跳）
+        if geometryChanged, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(
+                withDuration: MotionTokens.swapDuration,
+                delay: 0, options: [
+                    .curveEaseInOut, .beginFromCurrentState,
+                    .allowUserInteraction,
+                ]
+            ) {
+                scrollView.layoutIfNeeded()
+            }
+        } else {
+            scrollView.layoutIfNeeded()
         }
     }
 
@@ -827,6 +958,7 @@ struct ZoomableImageView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
         var imageView: UIImageView?
+        var zoomView: UIView?
         var onSingleTap: (() -> Void)?
         var lastResetToken = 0
         private let isZoomed: Binding<Bool>
@@ -836,7 +968,7 @@ struct ZoomableImageView: UIViewRepresentable {
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
-            imageView
+            zoomView
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -853,16 +985,19 @@ struct ZoomableImageView: UIViewRepresentable {
             _ gesture: UITapGestureRecognizer
         ) {
             guard let scrollView = gesture.view as? UIScrollView,
-                  let imageView else { return }
+                  let zoomView else { return }
             if scrollView.zoomScale > 1.05 {
                 scrollView.setZoomScale(1, animated: true)
                 return
             }
-            let point = gesture.location(in: imageView)
+            // 缩放矩形取 zoomView（卡）的坐标系与尺寸：
+            // 卡帧不等于 bounds（卡态左右 16、上下让
+            // chrome），按 bounds 算会把放大中心推偏
+            let point = gesture.location(in: zoomView)
             let scale: CGFloat = 2.5
             let size = CGSize(
-                width: scrollView.bounds.width / scale,
-                height: scrollView.bounds.height / scale
+                width: zoomView.bounds.width / scale,
+                height: zoomView.bounds.height / scale
             )
             let rect = CGRect(
                 x: point.x - size.width / 2,

@@ -16,6 +16,9 @@ enum ChatDiagTrace {
 
     static func record(_ line: String) {
         log.info("\(line, privacy: .public)")
+        // 真机取证实证口：devicectl --console 抓 stdout。
+        // 诊断留痕不上屏、不参与业务判定
+        print("[OD] \(line)")
         let stamp = SharedFormatterPool.shared.formatISO8601()
         var traces = snapshots
         traces.append("\(stamp) \(line)")

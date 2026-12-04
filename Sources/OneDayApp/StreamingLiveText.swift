@@ -3,37 +3,188 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 流式正文细粒度隔离存储（治本改造）：
-/// 32ms/50ms 高频流式增量直接写入本 @Observable 容器，由尾行 StreamingLiveStoreView 局部订阅刷新，
-/// 彻底避免每次流式 tick 重算 11,000+ 行 ChatView.body 与全表 nativeRows()。
+/// 直播轮唯一容器（2026-12-04 三合一）。
+///
+/// 此前直播期三套并存：`liveStreamStore`（正文逐字）、
+/// `liveTurn`（行结构）、`liveOrder`（落定序标记）。同一
+/// 件事记三处，谁都能写、谁都不负责清——「正在同步」卡
+/// 住、正文没有行，都是这个结构的下游症状。
+///
+/// 现合为一个容器，三个出口：
+/// - `timeline`        行结构与思考/工具状态（气泡订阅）
+/// - `publishedText`   打开段已发布正文（只有文字视图订阅）
+/// - `orderItems(...)` 落定序，由时间线派生，不再单独记账
+///
+/// 之所以仍保得住细粒度：`@Observable` 按**属性**追踪。
+/// 正文逐字增长只让读 `publishedText` 的视图重绘，不惊动
+/// 读 `timeline` 的气泡，更不惊动外层列表。
 @Observable
 @MainActor
-final class ChatLiveStreamStore {
-    var text: String = ""
-    var generation: Int = 0
-    var isFirstBatch: Bool = true
+final class ChatLiveTurnStore {
+    // MARK: 观察面
 
-    func publish(_ snapshot: String, isFirstBatch: Bool) {
-        self.text = snapshot
-        self.isFirstBatch = isFirstBatch
-        self.generation += 1
-    }
+    private(set) var timeline = LiveTurnTimeline()
+    /// 打开段已发布正文（逐字快照）
+    private(set) var publishedText = ""
+    /// 发布代次（StreamingLiveText 入场计划用）
+    private(set) var generation = 0
+    private(set) var isFirstBatch = true
+
+    /// 结构代次：行的增删与开闭。外层 body 只观察它
+    private(set) var structureGeneration = 0
+
+    // MARK: 非观察面
+
+    /// 结构快照：行高估算与修订键的输入，只在结构变化时
+    /// 整体拷贝一次，正文增长不碰
+    @ObservationIgnored private(set) var structureParts: [LiveTurnPart] = []
+    @ObservationIgnored private var lastToken = ""
 
     func reset() {
-        text = ""
+        timeline.reset()
+        publishedText = ""
         generation = 0
         isFirstBatch = true
+        structureParts = []
+        lastToken = ""
+        structureGeneration += 1
+    }
+
+    /// 正文快照上屏：只动 `publishedText`／`generation`，
+    /// 不碰结构——读时间线的视图不会因逐字而重绘
+    func publishText(_ snapshot: String, isFirstBatch: Bool) {
+        guard snapshot != publishedText
+                || isFirstBatch != self.isFirstBatch
+        else { return }
+        publishedText = snapshot
+        self.isFirstBatch = isFirstBatch
+        generation += 1
+    }
+
+    /// 指纹变了才刷新快照并抬代次——正文增长不进这里
+    private func syncStructure() {
+        let token = timeline.structureToken
+        guard token != lastToken else { return }
+        lastToken = token
+        structureParts = timeline.parts
+        structureGeneration += 1
+    }
+
+    func appendReasoning(_ delta: String, now: TimeInterval) {
+        timeline.appendReasoning(delta, now: now)
+        syncStructure()
+    }
+
+    func openTextSegment(index: Int, now: TimeInterval) {
+        // 已在同一段打开：**不写容器**。写 `timeline`
+        // 会让气泡重绘，而正文逐字本就走 `publishedText`
+        // 独立通道——这里是每增量一次的调用点，必须
+        // 在无结构变化时彻底静默
+        if let last = timeline.parts.last,
+           last.kind == .text, last.isOpen,
+           last.segmentIndex == index {
+            return
+        }
+        timeline.openTextSegment(index: index, now: now)
+        syncStructure()
+    }
+
+    func appendTool(
+        id: String, name: String,
+        title: String, summary: String,
+        now: TimeInterval
+    ) {
+        timeline.appendTool(
+            id: id, name: name, title: title,
+            summary: summary, now: now
+        )
+        syncStructure()
+    }
+
+    func completeTool(
+        id: String, failed: Bool, now: TimeInterval
+    ) {
+        timeline.completeTool(
+            id: id, failed: failed, now: now
+        )
+        syncStructure()
+    }
+
+    func closeAll(now: TimeInterval) {
+        timeline.closeAll(now: now)
+        syncStructure()
+    }
+
+    func dropReasoningParts() {
+        timeline.dropReasoningParts()
+        syncStructure()
+    }
+
+    /// 断线恢复/续屏回填：整轮事件序一次性重建行
+    func restore(
+        _ items: [LiveTurnRestoreItem], now: TimeInterval
+    ) {
+        timeline.restore(items, now: now)
+        structureParts = timeline.parts
+        lastToken = timeline.structureToken
+        structureGeneration += 1
+    }
+
+    /// 落定序标记（原 `liveOrder`）：从时间线派生。
+    /// 口径与原记账一致——思考只记一次、打开段记
+    /// `.text`、封存段按段号记 `.sealedText`、工具按
+    /// 到达序
+    func orderItems(
+        sealedCount: Int
+    ) -> [StreamSegmentAssembler.OrderItem] {
+        var items: [StreamSegmentAssembler.OrderItem] = []
+        var hasReasoning = false
+        var hasOpenText = false
+        for part in timeline.parts {
+            switch part.kind {
+            case .reasoning:
+                guard !hasReasoning else { continue }
+                hasReasoning = true
+                items.append(.reasoning)
+            case .tool:
+                guard let id = part.toolID else { continue }
+                items.append(.tool(id))
+            case .text:
+                let index = part.segmentIndex ?? Int.max
+                if index >= sealedCount {
+                    guard !hasOpenText else { continue }
+                    hasOpenText = true
+                    items.append(.text)
+                } else if !items.contains(.sealedText(index)) {
+                    items.append(.sealedText(index))
+                }
+            }
+        }
+        return items
     }
 }
 
-/// 尾行局部观察壳：只在尾行 Cell 内订阅 ChatLiveStreamStore，父级 ChatView 不因逐字增量失效。
+/// 气泡内的观察壳：`content` 在**本视图**的 body 里求值，
+/// 于是 `store.timeline` 的逐字变化只让这一小块重绘，
+/// 不惊动外面的列表
+struct LiveTurnObservedBody<Content: View>: View {
+    let store: ChatLiveTurnStore
+    @ViewBuilder let content: (LiveTurnTimeline) -> Content
+
+    var body: some View {
+        content(store.timeline)
+    }
+}
+
+/// 尾行局部观察壳：只订阅 `publishedText`，父级 ChatView
+/// 不因逐字增量失效
 struct StreamingLiveStoreView: View {
-    let store: ChatLiveStreamStore
+    let store: ChatLiveTurnStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         StreamingLiveText(
-            text: store.text,
+            text: store.publishedText,
             entrancePlan: StreamingEntrance.plan(
                 typewriterEnabled: true,
                 reduceMotion: reduceMotion,
@@ -45,7 +196,7 @@ struct StreamingLiveStoreView: View {
         .onChange(of: store.generation, initial: true) { _, generation in
             if generation > 0, generation <= 8,
                ProcessInfo.processInfo.arguments.contains("-odLiveReplyProbe") {
-                ChatDiagTrace.record("live-reply-view batch=\(generation) chars=\(store.text.count)")
+                ChatDiagTrace.record("live-reply-view batch=\(generation) chars=\(store.publishedText.count)")
             }
         }
         #endif

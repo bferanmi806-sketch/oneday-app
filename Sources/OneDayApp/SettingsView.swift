@@ -33,10 +33,8 @@ struct SettingsView: View {
     @AppStorage(Haptics.enabledStorageKey) private var hapticsEnabled = true
     @AppStorage(LanguageStorageKeys.appLanguage) private var appLanguageRaw = AppLanguagePreference.system.rawValue
     @State private var searchText = ""
-    @State private var showSearchField = false
-    @FocusState private var searchFocused: Bool
     @State private var showAllConversations = false
-    /// 服务器状态：消费者——身份卡状态点、网关状态副
+    /// 服务器状态：消费者——连接状态卡、网关状态副
     /// 行、身份详情与关于页的注入值（0.22.0 值位撤除
     /// 后，各行摘要状态与其加载一并退役，见 loadSummaries）
     @State private var status: ServerStatus?
@@ -64,28 +62,28 @@ struct SettingsView: View {
                 if isSearching {
                     searchSection
                 } else {
+                    // 首屏（2026-12-04 重排）：用量 → 智能体
+                    // → 应用偏好 → 连接与扩展 → 服务与安全
+                    // → 支持。高频入口（记忆/档案/模型）提到
+                    // 首屏，低频的连接器/凭证库下沉；顶部不
+                    // 再挂服务器/账号状态卡（2026-12-05 用户
+                    // 裁定撤除）
                     overviewSection
-                    serverAndSecuritySection
-                    preferencesSection
                     agentCapabilitiesSection
+                    preferencesSection
+                    serverAndSecuritySection
                     advancedAndSupportSection
                     versionFooter
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if showSearchField {
-                    TextField("搜索设置", text: $searchText)
-                        .focused($searchFocused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .padding(12)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 6)
-                        .background(Palette.settingsBG)
-                        .onAppear { searchFocused = true }
-                }
-            }
+            // 搜索入口（2026-12-04）：由工具栏放大镜＋
+            // 点开输入框改系统 searchable——搜索字段常驻
+            // 标题下方，进页即见，不再藏在角钮里
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Text("搜索设置")
+            )
             .listStyle(.insetGrouped)
             .listSectionSpacing(24)
             .environment(\.defaultMinListRowHeight, 56)
@@ -102,24 +100,6 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                // 0.20.0：右上圆形关闭钮（sheet 形态，
-                // 照图中圆 X；iOS 26 toolbar 玻璃圆钮由
-                // 系统呈）；栈内二级页时本钮与返回钮同
-                // 在亦无碍（关设置是根动作）
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSearchField.toggle()
-                        if !showSearchField { searchText = ""; searchFocused = false }
-                    } label: {
-                        if showSearchField {
-                            Text("取消")
-                        } else {
-                            Image(systemName: "magnifyingglass")
-                        }
-                    }
-                    .foregroundStyle(Palette.ink)
-                    .accessibilityLabel(showSearchField ? "取消" : "搜索设置")
-                }
                 if let onClose {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: onClose) {
@@ -137,9 +117,11 @@ struct SettingsView: View {
                 }
             }
             .task {
-                await loadSummaries()
-                await loadSettingsRegistry()
-
+                // 状态与注册表互不依赖：并发拉取，设置页
+                // 首屏少等一个往返
+                async let summaries: Void = loadSummaries()
+                async let registry: Void = loadSettingsRegistry()
+                _ = await (summaries, registry)
             }
             .onAppear {
                 consumePendingRoutes()
@@ -152,7 +134,7 @@ struct SettingsView: View {
             }
             .navigationDestination(for: SettingsRoute.self) { route in
                 settingsDestination(route)
-                    .environment(\.settingsDetailLayout, route != .appearance && route != .agent(.skills) && route != .agent(.mcp))
+                    .environment(\.settingsDetailLayout, route.usesSettingsDetailLayout)
             }
             // §496：断开行已迁当前服务器页，本确认框
             // 只余搜索 activate(.disconnect) 路径在用
@@ -337,8 +319,7 @@ struct SettingsView: View {
     // 审计 §3.1：标题回系统 navigationTitle；TypeScale
     // .settingsTitle 随之退役）
 
-    // MARK: - 当前连接与用量
-
+    // MARK: - 用量与预算
 
     private var overviewSection: some View {
         MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), onOpenUsage: { path.append(.usage) })
@@ -408,9 +389,16 @@ struct SettingsView: View {
             Toggle(isOn: $hapticsEnabled) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "iphone.radiowaves.left.and.right")
-                    Text("触感反馈")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("触感反馈")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        // 副行说明影响面：开关语义不再只靠
+                        // 标题猜
+                        Text("操作确认和重要状态变化时轻震")
+                            .font(.rowSubtitle)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
                 }
             }
             .onChange(of: hapticsEnabled) { _, enabled in if enabled { Haptics.selection() } }
@@ -509,38 +497,53 @@ struct SettingsView: View {
         }
         return List {
             ForEach(groups, id: \.0) { group, items in
+                // 2026-12-04：撤 DisclosureGroup 折叠——分组
+                // 即 Section、默认全展开，行走设置页唯一行
+                // 组件；此前折叠组＋22pt 图标槽＋44 行高是
+                // 另一套视觉语言，与主列表割裂
                 Section {
-                    if developerQuery.isEmpty {
-                        DisclosureGroup(L10n.string(group.rawValue)) { developerRows(items) }
-                            .foregroundStyle(Palette.ink)
-                    } else {
-                        developerRows(items)
+                    ForEach(items) { item in
+                        settingsNavRow(
+                            icon: item.symbol,
+                            title: L10n.string(item.title),
+                            value: item.value,
+                            route: item.route
+                        )
                     }
+                } header: {
+                    sectionHeader(group.rawValue)
                 }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
         .overlay { if groups.isEmpty { ContentUnavailableView.search(text: developerQuery) } }
-        .searchable(text: $developerQuery, prompt: Text("搜索开发者工具"))
+        .searchable(
+            text: $developerQuery,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text("搜索开发者工具")
+        )
         .settingsListLayout()
-        .environment(\.defaultMinListRowHeight, 44)
-        .listSectionSpacing(8)
         .navigationTitle("开发者")
     }
 
     private func developerGroupPage(_ group: DeveloperSettingsGroup) -> some View {
-        List { developerRows(tools(in: group)) }.settingsListLayout().navigationTitle(L10n.string(group.rawValue))
-    }
-
-    private func developerRows(_ items: [DeveloperTool]) -> some View {
-        ForEach(items) { item in
-            NavigationLink(value: item.route) {
-                HStack(spacing: 10) {
-                    Image(systemName: item.symbol).font(.body).frame(width: 22).accessibilityHidden(true)
-                    Text(L10n.string(item.title))
-                    if let value = item.value { Spacer(); Text(value).font(.subheadline).foregroundStyle(.secondary) }
-                }.foregroundStyle(Palette.ink)
+        List {
+            Section {
+                ForEach(tools(in: group)) { item in
+                    settingsNavRow(
+                        icon: item.symbol,
+                        title: L10n.string(item.title),
+                        value: item.value,
+                        route: item.route
+                    )
+                }
             }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
+        .settingsListLayout()
+        .navigationTitle(L10n.string(group.rawValue))
     }
 
     /// 兼容路由：运维与诊断（由搜索或旧深链进入时与开发者选项保持一致）
@@ -630,9 +633,18 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(iconName(for: entry))
-                Text(L10n.string(entry.title))
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(highlightedTitle(entry))
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    // 所属分组面包屑：结果不再是一串无上
+                    // 下文的孤行，用户先知道它藏在哪组
+                    Text(groupBreadcrumb(entry.group))
+                        .font(.rowSubtitle)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
@@ -641,6 +653,36 @@ struct SettingsView: View {
         }
         .buttonStyle(.odPressable)
         .settingsSeparatorToIconEdge()
+    }
+
+    /// 命中词高亮（2026-12-04）：题内命中段走主题色
+    /// semibold，扫读时不必再逐字比对；未命中原样返回。
+    /// 只着色、不改文案（仍走 L10n 目录）
+    private func highlightedTitle(
+        _ entry: SettingsCatalogEntry
+    ) -> AttributedString {
+        var text = AttributedString(L10n.string(entry.title))
+        let query = searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !query.isEmpty,
+              let range = text.range(
+                  of: query, options: .caseInsensitive
+              ) else { return text }
+        text[range].foregroundColor = Palette.primary
+        text[range].font = .rowTitleL.weight(.semibold)
+        return text
+    }
+
+    /// 条目所属分组的面包屑名（与根页组头同词）
+    private func groupBreadcrumb(_ group: SettingsGroupID) -> String {
+        switch group {
+        case .top: return L10n.string("身份")
+        case .agent: return L10n.string("智能体")
+        case .serverAndWorkspace: return L10n.string("服务与安全")
+        case .preferences: return L10n.string("应用偏好")
+        case .support: return L10n.string("支持")
+        }
     }
 
     /// 搜索点达分发：断开连接起确认框、余者压设置
@@ -829,49 +871,42 @@ struct SettingsView: View {
         SettingsRowIcon(symbol: name, color: color == Palette.danger ? Palette.danger : nil)
     }
 
-    /// 导航行（共用行组件）：图标＋题（0.24.0 起
-    /// Body 17 regular，角色 rowTitleL），披露箭头由
-    /// NavigationLink 系统提供。0.22.0 起行尾值位整件
-    /// 撤除——值一律进各自详情页；确属状态展示不可
-    /// 撤的行走下方 statusNavRow 降为题下副行
-    private func navRow(
+    /// 导航行（唯一行组件，2026-12-04 收敛）：图标＋
+    /// 题＋可选副行＋可选值位，披露箭头由系统提供。
+    /// 此前 navRow／valueNavRow／statusNavRow 三件各写
+    /// 一遍 HStack，行高与字阶分散；现全部走本口——
+    /// 副行承载状态，值位承载当前设置，窄屏与大字号
+    /// 下自动改上下两行（ViewThatFits），不挤不裁
+    private func settingsNavRow(
         icon: String,
         color: Color? = nil,
         title: String,
+        subtitle: String? = nil,
+        value: String? = nil,
         route: SettingsRoute
     ) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(icon, color: color)
-                Text(title)
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
-                Spacer(minLength: OneDayMetrics.spacingS)
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .settingsSeparatorToIconEdge()
-    }
-
-    private func valueNavRow(
-        icon: String,
-        title: String,
-        value: String,
-        route: SettingsRoute
-    ) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                rowIcon(icon)
                 ViewThatFits(in: .horizontal) {
-                    HStack {
-                        Text(title).fixedSize()
-                        Spacer(minLength: 12)
-                        Text(value).foregroundStyle(Palette.inkSecondary).fixedSize()
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        titleBlock(title, subtitle: subtitle)
+                        Spacer(minLength: OneDayMetrics.spacingSM)
+                        if let value {
+                            Text(value)
+                                .font(.rowSubtitle)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                        Text(value).font(.subheadline).foregroundStyle(Palette.inkSecondary)
+                        titleBlock(title, subtitle: subtitle)
+                        if let value {
+                            Text(value)
+                                .font(.rowSubtitle)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
                     }
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -884,31 +919,48 @@ struct SettingsView: View {
         .settingsSeparatorToIconEdge()
     }
 
-    private func statusNavRow(
+    @ViewBuilder
+    private func titleBlock(
+        _ title: String, subtitle: String?
+    ) -> some View {
+        if let subtitle, !subtitle.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Text(subtitle)
+                    .font(.rowSubtitle)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
+        } else {
+            Text(title)
+                .font(.rowTitleL)
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+        }
+    }
+
+    private func navRow(
         icon: String,
         color: Color? = nil,
         title: String,
-        status: String,
         route: SettingsRoute
     ) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                rowIcon(icon, color: color)
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                    Text(title)
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Text(status)
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: OneDayMetrics.spacingS)
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .settingsSeparatorToIconEdge()
+        settingsNavRow(
+            icon: icon, color: color, title: title, route: route
+        )
+    }
+
+    private func valueNavRow(
+        icon: String,
+        title: String,
+        value: String,
+        route: SettingsRoute
+    ) -> some View {
+        settingsNavRow(
+            icon: icon, title: title, value: value, route: route
+        )
     }
 
     // （infoRow 已于 0.4.0 删除，审计 §3.1：键值行统一 LabeledContent）
