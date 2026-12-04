@@ -557,6 +557,14 @@ struct ChatView: View {
     /// 竞速，见 afterAttachPanelDismiss 注）
     @State var attachPanelPendingAction:
         (() -> Void)?
+    /// 附件面板窗口级呈现宿主（2026-12-05 层级修复
+    /// 线）：覆盖层改托管独立窗口、罩全屏含底栏（定
+    /// 因与口径见 AttachmentPanelView 的 Attach-
+    /// mentPanelWindowHost 头注）；本页首现时安装、
+    /// 呈现边沿开窗触摸、收起真完成点先关窗触摸再
+    /// 走原 onDismiss 两件事
+    @State private var attachPanelWindowHost =
+        AttachmentPanelWindowHost()
     /// §317：文件选择器状态旗——与相机行 showCamera
     /// 同制，DocumentPickerView（representable）经
     /// fullScreenCover 由框架排队呈现（命令式文件桥
@@ -1325,44 +1333,76 @@ struct ChatView: View {
                     .transition(.opacity)
             }
         }
-        // 2026-12-05（动画线）：附件面板覆盖层呈现
-        // （量测与换代理由见 AttachmentPanelView.swift
-        // 的 AttachmentPanelOverlay 头注）；收起真完
-        // 成点承接原 sheet onDismiss 两件事——登记动
-        // 作执行（§317）＋锚重解析（台账 182）
-        .overlay {
-            AttachmentPanelOverlay(
-                isPresented: $showAttachPanel,
-                onCamera: {
-                    afterAttachPanelDismiss { showCamera = true }
-                },
-                onConfirmPhotos: { assetIDs in
-                    showAttachPanel = false
-                    Task { await loadStripPhotos(assetIDs: assetIDs) }
-                },
-                onViewAll: {
-                    afterAttachPanelDismiss { showPhotoPicker = true }
-                },
-                onAddFile: {
-                    afterAttachPanelDismiss {
-                        showDocumentPicker = true
-                    }
-                },
-                onAddVideo: {
-                    afterAttachPanelDismiss { showVideoPicker = true }
-                },
-                onDismissed: {
-                    // §317：收起真完成信号——登记的面板
-                    // 行动作在此刻才执行，呈现型动作不再
-                    // 与收起动画竞速
-                    let action = attachPanelPendingAction
-                    attachPanelPendingAction = nil
-                    action?()
-                    // 台账 182：面板收起真完成点——原生面
-                    // 静息锚离散重解析
-                    nativeHandle.reresolveAnchorsAfterPresentation()
-                }
+        // 2026-12-05（层级修复线）：附件面板覆盖层改
+        // 托管窗口级宿主——原动画线挂本脚手架
+        // .overlay，覆盖层被聊天页帧封顶、层级上够不
+        // 到 TabView 原生底栏（面板收底于底栏之上、
+        // 压暗不到底栏，先生 305 真机截图点名；定因
+        // 与口径见 AttachmentPanelWindowHost 头注）。
+        // 覆盖层本体与五条动作接线逐字不变；本页首
+        // 现安装（其开关动画由自身 onChange 驱动，须
+        // 在呈现旗翻转前已在活层级里）、呈现边沿亮
+        // 窗；收起真完成点承接原 sheet onDismiss 两
+        // 件事（登记动作执行 §317＋锚重解析 台账
+        // 182），先关窗触摸再执行——后续呈现在主窗
+        // 升起，不被本窗触摸压住
+        .onAppear {
+            attachPanelWindowHost.install(
+                rootView: AnyView(
+                    AttachmentPanelOverlay(
+                        isPresented: $showAttachPanel,
+                        onCamera: {
+                            afterAttachPanelDismiss { showCamera = true }
+                        },
+                        onConfirmPhotos: { assetIDs in
+                            showAttachPanel = false
+                            Task { await loadStripPhotos(assetIDs: assetIDs) }
+                        },
+                        onViewAll: {
+                            afterAttachPanelDismiss { showPhotoPicker = true }
+                        },
+                        onAddFile: {
+                            afterAttachPanelDismiss {
+                                showDocumentPicker = true
+                            }
+                        },
+                        onAddVideo: {
+                            afterAttachPanelDismiss { showVideoPicker = true }
+                        },
+                        onDismissed: {
+                            attachPanelWindowHost.hide()
+                            // §317：收起真完成信号——登记的面板
+                            // 行动作在此刻才执行，呈现型动作不再
+                            // 与收起动画竞速
+                            let action = attachPanelPendingAction
+                            attachPanelPendingAction = nil
+                            action?()
+                            // 台账 182：面板收起真完成点——原生面
+                            // 静息锚离散重解析
+                            nativeHandle.reresolveAnchorsAfterPresentation()
+                        }
+                    )
+                )
             )
+        }
+        .onChange(of: showAttachPanel) { _, presented in
+            // 呈现边沿开窗触摸；收起边沿不在此关——面
+            // 板还在窗内走退场动画，关窗触摸在真完成
+            // 点（见上 onDismissed）。呈现侧锚重解析由
+            // 下方既有同旗 onChange 分工承接、本处不重复
+            if presented {
+                attachPanelWindowHost.show()
+            }
+        }
+        .onDisappear {
+            // 宿主消失兜底：关窗触摸（孤儿窗以禁触摸
+            // 态留置、不挡任何操作）；面板若开着静默
+            // 收旗——待登记动作只在正常收起完成点执行，
+            // 宿主已不在场时不补跑（与旧挂点随宿主同灭
+            // 的语义一致）
+            attachPanelPendingAction = nil
+            if showAttachPanel { showAttachPanel = false }
+            attachPanelWindowHost.hide()
         }
         // R1（修正）：键盘帧更新包到达即整包入快照
         // ——动画以通知参数原值推进（曲线映射见
