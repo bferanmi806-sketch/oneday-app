@@ -5,7 +5,12 @@ import UIKit
 /// 备用图标选项（nil＝主图标）：iconName 须与
 /// appiconset 名、Project.swift 的
 /// ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES
-/// 清单逐字同名；thumbAsset 为目录内的缩略图 imageset
+/// 清单逐字同名；thumbAsset 为目录内的缩略图
+/// imageset（2026-12-05 性能正掉：已换成 504px
+/// 静态 PNG @3x 的真缩略图——此前 Default 是
+/// 1024 PNG、其余 8 张是保矢量 SVG，首屏现场光
+/// 栅化＋大图层每帧模糊致卡顿与入口迟滞；备用图
+/// 标本体 appiconset 的 1024 原图不动）
 struct AppIconOption: Identifiable {
     let iconName: String?
     let displayName: String
@@ -132,13 +137,19 @@ struct AppIconPickerView: View {
 
     // MARK: 计数（滚动数字，DIGIT_SPRING 350ms/0.9）
 
+    /// 计数器（参照源码 Counter 原形态：两位滚动数字
+    /// ＋小字后缀——后缀 13pt medium、次级色、底对齐
+    /// 并下沉 4pt、左距 4pt；旧版把后缀做成与数字同
+    /// 号的 28pt，形态不对，一并正掉）
     private var counter: some View {
-        HStack(spacing: 2) {
+        HStack(alignment: .bottom, spacing: 0) {
             RollingDigit(digit: (index + 1) / 10)
             RollingDigit(digit: (index + 1) % 10)
-            Text(" / 09")
-                .font(.system(size: 28, weight: .medium))
+            Text("/ 09")
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Palette.inkSecondary)
+                .padding(.leading, 4)
+                .padding(.bottom, 4)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("第 \(index + 1) 个，共 9 个")
@@ -173,11 +184,11 @@ struct AppIconPickerView: View {
                         )
                     )
                     .scaleEffect(1 - min(abs(distance), 1.6) * 0.34)
-                    .blur(
+                    .modifier(IconCarouselBlur(
                         radius: reduceMotion
                             ? 0
                             : min(abs(distance), 2) * 5
-                    )
+                    ))
                     .opacity(
                         1 - min(1, max(0, (abs(distance) - 1.5) / 0.6))
                     )
@@ -302,6 +313,14 @@ struct AppIconPickerView: View {
 /// 滚动数字（源码 Counter 的 DIGIT_SPRING 原值：
 /// duration 350ms、dampingRatio 0.9 → bounce 0.1；
 /// 位高 DIGIT_HEIGHT 34）
+/// 修复（2026-12-05 真机报障）：旧写法先 offset 再
+/// 以默认 center 对齐套 frame(height: 34)——340 高的
+/// 数字列被居中进 34 高的窗，可见窗恒落在当前数字
+/// 之外约 4.5 位处，露出上下两个半截数字的残影。
+/// 正掉：frame 先以 .top 对齐把数字列顶锚定在窗顶
+/// （布局高 34、内容向下溢出），再 offset 上移、
+/// 最后 clipped 裁窗，与源码「固定高窗＋内列平移」
+/// 的结构逐项同构。
 private struct RollingDigit: View {
     let digit: Int
 
@@ -314,9 +333,26 @@ private struct RollingDigit: View {
                     .frame(height: 34)
             }
         }
+        .frame(height: 34, alignment: .top)
         .offset(y: -CGFloat(digit) * 34)
-        .frame(height: 34)
         .clipped()
         .animation(.spring(duration: 0.35, bounce: 0.1), value: digit)
+    }
+}
+
+/// 轮播模糊（性能正掉，2026-12-05）：半径近零时不
+/// 挂模糊——居中图标免掉一遍全图离屏滤镜；半径为
+/// 正时才建滤镜。配合缩略图资产预缩放（IconThumb
+/// 已由 1024 原图换成 504px 静态 PNG），模糊只作
+/// 用于小图层
+private struct IconCarouselBlur: ViewModifier {
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if radius > 0.05 {
+            content.blur(radius: radius)
+        } else {
+            content
+        }
     }
 }
