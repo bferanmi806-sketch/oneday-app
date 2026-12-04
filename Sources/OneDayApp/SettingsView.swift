@@ -322,7 +322,7 @@ struct SettingsView: View {
     // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true)
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -1102,14 +1102,19 @@ enum TokenBudgetPolicy {
 struct MonthlyTokenBudgetSection: View {
     @Environment(AppState.self) private var appState
     let server: String?
+    /// 设置页顶卡整卡点按进用量详情（沿用本页
+    /// NavigationLink(value:) 导航）；UsageDetailView
+    /// 本体内嵌本节时关掉，防自跳自
+    let opensUsageDetail: Bool
     @AppStorage private var lastRead: Double
     @AppStorage private var daily: Int
     @AppStorage private var weekly: Int
     private let scope: String
 
-    init(server: String?, scope: String) {
+    init(server: String?, scope: String, opensUsageDetail: Bool = false) {
         self.server = server
         self.scope = scope
+        self.opensUsageDetail = opensUsageDetail
         _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
         _lastRead = AppStorage(wrappedValue: 0, "usage.read." + scope)
@@ -1117,27 +1122,37 @@ struct MonthlyTokenBudgetSection: View {
 
     var body: some View {
         Section {
-            TimelineView(.periodic(from: .now, by: 60)) { timeline in
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
-                        BudgetMeter(period: period, scope: scope, date: timeline.date)
-                    }
+            if opensUsageDetail {
+                NavigationLink(value: SettingsRoute.usage) {
+                    panelContent.foregroundStyle(Palette.ink)
                 }
-                .padding(.vertical, 12)
-                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
-                    guard let server else { return }
-                    let age = Date().timeIntervalSince1970 - lastRead
-                    guard !(0..<FreshnessGate.standardListTTL).contains(age)
-                            || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
-                    let generation = appState.accountGeneration
-                    let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
-                    guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
-                          server == appState.config?.baseString else { return }
-                    if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
-                }
+            } else {
+                panelContent
             }
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+    }
+
+    private var panelContent: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
+                    BudgetMeter(period: period, scope: scope, date: timeline.date)
+                }
+            }
+            .padding(.vertical, 12)
+            .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                guard let server else { return }
+                let age = Date().timeIntervalSince1970 - lastRead
+                guard !(0..<FreshnessGate.standardListTTL).contains(age)
+                        || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
+                let generation = appState.accountGeneration
+                let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
+                guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
+                      server == appState.config?.baseString else { return }
+                if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+            }
+        }
     }
 }
 
@@ -1158,30 +1173,55 @@ private struct BudgetMeter: View {
         value.formatted(.number.notation(.compactName).precision(.significantDigits(1...4)).locale(AppLocale.uiLocale))
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(period.title + " Token 用量").font(.headline)
-                Spacer()
-                if limit > 0, used >= 0 {
-                    let ratio = used / Double(limit)
-                    Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
-                        .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
-                } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
-            }.font(.subheadline.monospacedDigit())
-            Text(used >= 0 ? AdminFormat.count(used) : "—")
-                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
-            if limit > 0 {
-                Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                ProgressView(value: max(0, min(1, used / Double(limit)))).tint(Palette.primary)
-                    .accessibilityLabel(period.label)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(period.title + " Token 用量").font(.headline)
+                    Spacer()
+                    if limit > 0, used >= 0 {
+                        let ratio = used / Double(limit)
+                        Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
+                            .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
+                    } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
+                }.font(.subheadline.monospacedDigit())
+                if limit > 0 {
+                    Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if used >= 0 {
+                        meterBar(ratio: used / Double(limit))
+                    }
+                } else if used >= 0 {
+                    Text("已用 " + AdminFormat.count(used) + " Token")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             if tokensPerYuan > 0, used >= 0 {
-                Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
-                     (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("估算费用").font(.headline)
+                    Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
+                         (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    if limit > 0 {
+                        meterBar(ratio: used / Double(limit))
+                    }
+                }
             }
         }
+    }
+
+    private func meterBar(ratio: Double) -> some View {
+        let fraction = max(0, min(1, ratio))
+        return GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.25))
+                Capsule().fill(Palette.primary)
+                    .frame(width: proxy.size.width * fraction)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityElement()
+        .accessibilityLabel(period.label)
+        .accessibilityValue(ratio.formatted(.percent.precision(.fractionLength(0...1))))
     }
 }
 
