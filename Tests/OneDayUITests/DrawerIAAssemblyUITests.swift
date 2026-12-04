@@ -11,9 +11,10 @@ import XCTest
 /// 视觉序同向，DrawerRowContextMenuTests 的失败
 /// 取证快照实证），钉：
 /// - 入口行全集在场且全序为：选项卡组头→主线聊
-///   天→动态→点子→目标→资源库→全部对话→旁聊组
-///   头（频道区已迁设置「消息渠道」，抽屉只留会话
-///   切换）
+///   天→动态→点子→目标→资源库→旁聊组头（频道区
+///   已迁设置「消息渠道」，抽屉只留会话切换；
+///   「全部对话」行已于 2026-12-05 清理线整行撤
+///   下、入口收口设置页，本钉序同步摘除）
 /// - 折叠态：点「选项卡」组头后组内行退出按钮
 ///   树、组头与旁聊组头在场；验毕再点一次展开复位
 ///   （折叠账跨启动持久，不许给后续套件留折叠态）
@@ -23,16 +24,15 @@ import XCTest
 /// 标签集为空集」，194 首版单测两轮 CI 复证（只
 /// 采到真 UIKit 的搜索 TextField）；AX 树只在
 /// XCUITest 的系统通道下真实填充，故装配钉落本
-/// 层。全部对话行标签随系统语言本地化（CI 英文
-/// 区域实测 "All conversations"），断言双名兼容
+/// 层。
 final class DrawerIAAssemblyUITests: XCTestCase {
 
     private let openSignalID = "旁聊"
 
-    /// 钉序标签（全部对话双名归一为 "全部对话"）
+    /// 钉序标签
     private let pinnedOrder = [
         "选项卡", "主线聊天", "动态", "点子",
-        "目标", "资源库", "全部对话", "旁聊",
+        "目标", "资源库", "旁聊",
     ]
 
     override func setUpWithError() throws {
@@ -74,11 +74,6 @@ final class DrawerIAAssemblyUITests: XCTestCase {
                 "折叠后「\(label)」仍在按钮树"
             )
         }
-        XCTAssertFalse(
-            app.buttons["全部对话"].exists
-                || app.buttons["All conversations"].exists,
-            "折叠后「全部对话」仍在按钮树"
-        )
         for label in ["选项卡", "旁聊"] {
             XCTAssertTrue(
                 app.buttons[label].exists,
@@ -117,17 +112,10 @@ final class DrawerIAAssemblyUITests: XCTestCase {
         )
     }
 
-    /// 按钮树序过滤出钉序标签（全部对话双名归一）
+    /// 按钮树序过滤出钉序标签
     private func pinnedSequence(in app: XCUIApplication) -> [String] {
         app.buttons.allElementsBoundByIndex.compactMap { element in
-            switch element.label {
-            case "全部对话", "All conversations":
-                return "全部对话"
-            case let label where pinnedOrder.contains(label):
-                return label
-            default:
-                return nil
-            }
+            pinnedOrder.contains(element.label) ? element.label : nil
         }
     }
 
