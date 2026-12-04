@@ -4475,12 +4475,7 @@ struct ChatView: View {
     /// 局部订阅内发生，快照口径才是呈现与估算
     /// 的共同拍点
     func liveStreamingContent(store: ChatLiveStreamStore, livePublishedText: String) -> some View {
-        assistantBubble(
-            capsProseWidth: !LayoutProductPlan
-                .hasWideSegments(
-                    forAssistantText: livePublishedText
-                )
-        ) {
+        assistantBubble {
             StreamingLiveStoreView(store: store)
         }
     }
@@ -6546,22 +6541,16 @@ struct ChatView: View {
                         markdown: displayText,
                         inferredSingleProfile: inferredSingleSpecialistProfile(for: entry)
                     )
-                    // 气泡限宽分类（2026-12-02，用户亲
-                    // 点）：按整条 displayText 单判——与
-                    // 合成器 markdownHeight、产物宽
-                    // （LayoutProductService.textWidth）
-                    // 同一判定同一文本，三面不许分家；
-                    // 宽类（代码块/表格/行内图）保持全
-                    // 宽卡，纯正文封顶 94%＋贴合
-                    let capsProseWidth = !LayoutProductPlan
-                        .hasWideSegments(
-                            forAssistantText: displayText
-                        )
+                    // 气泡限宽（2026-12-04 统一，用户亲
+                    // 点）：取消「宽类」豁免——含代码块/
+                    // 表格/行内图的消息此前整条满宽，真机
+                    // 上读作「有的限有的不限」。现所有助
+                    // 手气泡同读 bubbleMaxWidthFraction，
+                    // 呈现／量测／产物宽仍三面同源
                     switch specialistLayout {
                     case .plain:
                         assistantBubble(
-                            menuEntry: entry,
-                            capsProseWidth: capsProseWidth
+                            menuEntry: entry
                         ) {
                             MarkdownText(
                                 displayText,
@@ -6584,8 +6573,7 @@ struct ChatView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             ChatSpecialistEyebrowView(name: name, model: model)
                             assistantBubble(
-                                menuEntry: entry,
-                                capsProseWidth: capsProseWidth
+                                menuEntry: entry
                             ) {
                                 MarkdownText(
                                     bodyText,
@@ -6611,8 +6599,7 @@ struct ChatView: View {
                             ))
                             if !synthesis.isEmpty {
                                 assistantBubble(
-                                    menuEntry: entry,
-                                    capsProseWidth: capsProseWidth
+                                    menuEntry: entry
                                 ) {
                                     MarkdownText(
                                         synthesis,
@@ -7925,42 +7912,36 @@ struct ChatView: View {
     /// 紧凑距须改列表布局匣间距模型、属列表引擎领
     /// 地，本包明示缺件登记 §503（卡同宽同色成组
     /// 衔接先行）
-    /// 宽度口径（2026-12-02 气泡限宽包，用户亲
-    /// 点）：落定纯正文（capsProseWidth＝true，
-    /// 分类判定在 bubble() 按整条 displayText 单
-    /// 判、与量测/产物宽同一判定）改通行 IM 规
-    /// 矩——最大宽度＝对话区可用宽度×bubbleMax-
-    /// WidthFraction（94%）、短内容按内容贴合收
-    /// 缩、左对齐右侧留白；含代码块/表格/行内图
-    /// 的宽类消息维持全宽卡。同日流式限宽包（用
-    /// 户亲令「流式可以动」）续改：流式直播卡
-    /// （menuEntry＝nil 的唯一调用点 liveStream-
-    /// ingContent）同读本参数——按已发布快照单
-    /// 判分类，纯正文流式期即封顶 94%、宽类全
-    /// 宽，与落定同判同值、换装不跳变。内边距/
-    /// 圆角/卡面令牌两形态同值、不借机改风格
+    /// 宽度口径（2026-12-04 气泡限宽统一，用户
+    /// 亲点）：取消 2026-12-02 的「宽类」二分
+    /// ——含代码块/表格/行内图的消息不再走满
+    /// 宽卡，全部落定气泡与流式直播卡同读
+    /// bubbleMaxWidthFraction（当前 88%）：最大
+    /// 宽度＝对话区可用宽度×比例、短内容按内容
+    /// 贴合收缩、左对齐右侧留白。呈现／量测
+    /// （ChatNativeRowHeight）／产物宽（Layout-
+    /// ProductService.textWidth）三面同值，换装
+    /// 不跳变。内边距/圆角/卡面令牌不变、不借机
+    /// 改风格
     func assistantBubble<Content: View>(
         menuEntry: ChatEntry? = nil,
-        capsProseWidth: Bool = false,
         @ViewBuilder _ content: () -> Content
     ) -> some View {
         let padded = content()
             .padding(.horizontal, OneDayMetrics.bubblePaddingH)
             .padding(.vertical, OneDayMetrics.bubblePaddingV)
-        let framed: AnyView
-        if capsProseWidth {
-            framed = AnyView(
-                AssistantProseLayout(maxWidth: OneDayMetrics.assistantBubbleMaxWidth(
-                    screenWidth: UIScreen.main.bounds.width
-                )) { padded }
-            )
-        } else {
-            framed = AnyView(
-                padded.frame(
-                    maxWidth: .infinity, alignment: .leading
-                )
-            )
-        }
+        // 2026-12-04 气泡限宽统一：此前按「宽类」
+        // 二分，含代码块/表格/行内图的消息走
+        // .frame(maxWidth: .infinity) 满宽，纯正文
+        // 才封顶——真机上表现为「有的限有的不
+        // 限」。用户亲点改单一封顶：呈现、量测、
+        // 产物宽三面同读 bubbleMaxWidthFraction，
+        // 不再有满宽支路
+        let framed = AnyView(
+            AssistantProseLayout(maxWidth: OneDayMetrics.assistantBubbleMaxWidth(
+                screenWidth: UIScreen.main.bounds.width
+            )) { padded }
+        )
         let base = framed
             .background {
                 ChatBubbleBackground(user: false)

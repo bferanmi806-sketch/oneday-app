@@ -185,27 +185,21 @@ struct StreamingLiveText: View {
 
     // MARK: - 行高／块几何（流式分类口径）
 
-    /// 估算宽口径注（2026-12-02 流式限宽包，用
-    /// 户亲令流式同限宽）：整段在飞文本单判分类
-    /// （LayoutProductPlan.hasWideSegments，与
-    /// 落定 bubble()／流式呈现 liveStreaming-
-    /// Content 同一函数同一文本口径）——宽类全
-    /// 宽、限宽类走气泡封顶 80% 后的内文宽；闭
-    /// 合块与尾块的段片量测一律以此 wide 钉死
-    /// （composer.markdownHeight(_:wide:)），不
-    /// 许按段片自身分类（纯正文段片混在宽类消
-    /// 息里仍按全宽渲染、反之亦然）。呈现与估
-    /// 算同读已发布快照、同拍翻转，落定换装后
-    /// 行高由落定 markdownHeight 接管、同判同
-    /// 宽不跳变。前身恒全宽口径（markdown-
-    /// HeightFullWidth）同包删除
+    /// 估算宽口径注（2026-12-04 气泡限宽统一，
+    /// 用户亲点）：取消「宽类」二分——整段在飞
+    /// 文本与落定同走气泡封顶
+    /// （bubbleMaxWidthFraction）后的内文宽，段
+    /// 片量测一律以 wide＝false 钉死
+    /// （composer.markdownHeight(_:wide:)）。呈现
+    /// 与估算同读已发布快照、同拍翻转，落定换装
+    /// 后行高由落定 markdownHeight 接管、同宽不
+    /// 跳变。前身恒全宽口径（markdownHeightFull-
+    /// Width）已于 2026-12-02 删除，勿复活
     static func estimatedHeight(
         for text: String,
         composer: ChatNativeRowHeightComposer
     ) -> CGFloat {
-        let wide = LayoutProductPlan.hasWideSegments(
-            forAssistantText: text
-        )
+        let wide = false
         let blocks = StreamingBlockSegmenter.blocks(for: text)
         let parts = closedParts(of: blocks)
         let tail = StreamingBlockSegmenter.tailSource(of: blocks)

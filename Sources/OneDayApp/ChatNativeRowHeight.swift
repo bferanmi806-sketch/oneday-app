@@ -1308,23 +1308,14 @@ struct ChatNativeRowHeightComposer {
     /// MarkdownText 本体高：段序列与呈现同一装配
     /// （MarkdownMessageAssembler.segments），段
     /// 间 spacingSM——公式逐段见各分支注。
-    /// 2026-12-02 气泡限宽包（用户亲点）：量测宽
-    /// 按消息分类二分（LayoutProductPlan.hasWide-
-    /// Segments，与呈现/产物宽同一判定）——宽类
-    /// （代码块/表格/行内图）走 assistantText-
-    /// Width 全宽口径不变；限宽类（纯正文）走
-    /// assistantProseTextWidth（气泡封顶 80% 后
-    /// 的内文宽），与落定呈现逐值同宽。分类在本
-    /// 入口按入参文本自判后转 (wide:) 口，宽度
-    /// 派生只此一处
+    /// 2026-12-04 气泡限宽统一（用户亲点）：取消
+    /// 「宽类」二分，量测一律走 assistantProse-
+    /// TextWidth（气泡封顶 bubbleMaxWidthFraction
+    /// 后的内文宽），与落定呈现逐值同宽；(wide:)
+    /// 口保留为段片量测的入参形态、恒收 false
     func markdownHeight(_ text: String) -> CGFloat {
         guard !text.isEmpty else { return 0 }
-        return markdownHeight(
-            text,
-            wide: LayoutProductPlan.hasWideSegments(
-                forAssistantText: text
-            )
-        )
+        return markdownHeight(text, wide: false)
     }
 
     /// 整段单判口径（流式直播估算专用，2026-12-

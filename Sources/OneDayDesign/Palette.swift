@@ -1214,7 +1214,17 @@ public enum OneDayMetrics {
     public static let assistantTextLeadingFraction: CGFloat = 0.082
     /// 消息列表左右边距。两侧文字气泡按扣除边距后的行宽设上限。
     public static let chatMessageGutter: CGFloat = 16
-    public static let bubbleMaxWidthFraction: CGFloat = 0.94
+    /// 助手气泡封顶占对话区可用宽的比例
+    /// （2026-12-04 气泡限宽统一）：此前助手侧
+    /// 按「宽类」二分——含代码块/表格/行内图的
+    /// 消息整条满宽、纯正文封顶，真机上表现为
+    /// 「有的限有的不限」。用户亲点改为单一封顶：
+    /// 所有助手气泡同读本值，宽类不再豁免。取
+    /// 0.88 取「再宽一点」的落点——402pt 屏对话
+    /// 区 370pt 时封顶 325.6pt，比满宽窄 44pt，
+    /// 肉眼可辨又不挤压代码行；先前 0.94 只窄
+    /// 22pt，读作「没有边界」
+    public static let bubbleMaxWidthFraction: CGFloat = 0.88
     public static let userBubbleMaxWidthFraction: CGFloat = 0.84
 
     public static func userBubbleMaxWidth(contentWidth: CGFloat) -> CGFloat {
@@ -1235,7 +1245,7 @@ public enum OneDayMetrics {
     ) -> CGFloat {
         screenWidth - chatMessageGutter * 2 - bubblePaddingH * 2
     }
-    /// 402 pt 屏宽时，助手正文气泡上限为 347.8 pt。
+    /// 402 pt 屏宽时，助手正文气泡上限为 296.0 pt。
     public static func assistantBubbleMaxWidth(
         screenWidth: CGFloat
     ) -> CGFloat {

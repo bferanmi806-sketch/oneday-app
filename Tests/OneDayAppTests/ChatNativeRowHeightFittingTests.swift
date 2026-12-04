@@ -111,13 +111,12 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
-    /// 拟合文宽（与生产同一分类判定）：宽类（代
-    /// 码块/表格/行内图）＝textW 全宽；限宽类
-    /// （纯正文）＝cappedTextW
+    /// 拟合文宽（2026-12-04 气泡限宽统一）：取消
+    /// 「宽类」二分——所有助手正文一律走封顶后的
+    /// 内文宽，与合成器 markdownHeight 同源
     private func fitTextWidth(for text: String) -> CGFloat {
-        LayoutProductPlan.hasWideSegments(
-            forAssistantText: text
-        ) ? textW : cappedTextW
+        _ = text
+        return cappedTextW
     }
 
     /// 助手正文泡形态（assistantBubble 的高度相

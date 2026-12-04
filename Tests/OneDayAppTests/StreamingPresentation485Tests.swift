@@ -164,31 +164,33 @@ final class StreamingPresentation485Tests: XCTestCase {
         }
     }
 
-    /// 流式限宽接线（2026-12-02 流式限宽包改
-    /// 钉，用户亲令「流式可以动，不动就还是那
-    /// 么宽」）：呈现与估算同读分类单源——直播
-    /// 卡按已发布快照单判 hasWideSegments 传
-    /// capsProseWidth；估算高整段单判后以 wide
-    /// 钉死段片宽；恒全宽旧口（markdownHeight-
-    /// FullWidth）两文件不许残留
+    /// 流式限宽接线（2026-12-04 气泡限宽统一，
+    /// 用户亲点）：呈现与估算同走单一封顶——直
+    /// 播卡直接进 assistantBubble，不再按已发布
+    /// 快照分类；估算高段片一律以 wide＝false 钉
+    /// 死；恒全宽旧口（markdownHeightFullWidth）
+    /// 两文件不许残留
     func testLiveWidthFollowsSettledClassification() throws {
         let content = try segment(
             chatView,
             from: "func liveStreamingContent(",
             to: "static func liveHeightBucket"
         )
-        for token in [
-            "capsProseWidth",
-            "hasWideSegments",
-            "forAssistantText: livePublishedText",
-        ] {
-            XCTAssertTrue(
-                content.contains(token),
-                "直播卡限宽接线缺 \(token)")
-        }
+        XCTAssertTrue(
+            content.contains("assistantBubble"),
+            "直播卡须走统一封顶气泡")
+        XCTAssertFalse(
+            content.contains("capsProseWidth"),
+            "直播卡限宽分类支路不许复活")
+        XCTAssertFalse(
+            content.contains("hasWideSegments"),
+            "直播卡不再按快照分类判宽")
         let liveText = try source(
             "Sources/OneDayApp/StreamingLiveText.swift")
-        XCTAssertTrue(liveText.contains("hasWideSegments"))
+        XCTAssertFalse(
+            liveText.contains("hasWideSegments"),
+            "估算高不再分类判宽")
+        XCTAssertTrue(liveText.contains("let wide = false"))
         XCTAssertTrue(liveText.contains("wide: wide"))
         XCTAssertFalse(
             liveText.contains("markdownHeightFullWidth"),
