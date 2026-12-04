@@ -80,5 +80,93 @@ public enum SymbolMotionRegistry {
             status: .registered,
             reduceMotion: "Reduce Motion 时瞬时切换（组件头注在案）"
         ),
+        SymbolMotionSite(
+            id: "SM-4",
+            file: "Sources/OneDayApp/ActivityStepViews.swift",
+            component: "ActivityIconMotion 运行中状态图标 .pulse 循环脉动",
+            kind: .stateIndicator,
+            status: .registered,
+            reduceMotion: "isActive 已按 !reduceMotion 门控，Reduce Motion 时不激活"
+        ),
+        SymbolMotionSite(
+            id: "SM-5",
+            file: "Sources/OneDayApp/ActivityStepViews.swift",
+            component: "ActivityIconMotion 待注意状态变化 .bounce 提醒弹跳",
+            kind: .stateIndicator,
+            status: .registered,
+            reduceMotion: "系统符号效果自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-6",
+            file: "Sources/OneDayApp/ChatBottomBarViews.swift",
+            component: "输入舱圆盘键 发送 arrow.up↔停止 stop.fill 形变切换",
+            kind: .morphReplace,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-7",
+            file: "Sources/OneDayApp/FeedbackView.swift",
+            component: "反馈工单号复制 doc.on.doc↔对勾",
+            kind: .feedbackReplace,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-8",
+            file: "Sources/OneDayApp/FirstRunOnboardingView.swift",
+            component: "首启引导步骤主图标 步骤符号↔完成对勾 形变切换",
+            kind: .morphReplace,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-9",
+            file: "Sources/OneDayApp/FirstRunOnboardingView.swift",
+            component: "首启引导步骤主图标 .bounce 庆祝弹跳",
+            kind: .feedbackReplace,
+            status: .registered,
+            reduceMotion: "系统符号效果自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-10",
+            file: "Sources/OneDayApp/FirstRunOnboardingView.swift",
+            component: "首启引导模型验证主图标 cpu↔checkmark.seal.fill 形变切换",
+            kind: .morphReplace,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-11",
+            file: "Sources/OneDayApp/FirstRunOnboardingView.swift",
+            component: "首启引导模型验证主图标 .bounce 庆祝弹跳",
+            kind: .feedbackReplace,
+            status: .registered,
+            reduceMotion: "系统符号效果自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-12",
+            file: "Sources/OneDayApp/SettingsSupportViews.swift",
+            component: "设置支持页版本号复制 doc.on.doc↔对勾",
+            kind: .feedbackReplace,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-13",
+            file: "Sources/OneDayApp/SettingsView.swift",
+            component: "设置值复制行 doc.on.doc↔对勾",
+            kind: .feedbackReplace,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
+        SymbolMotionSite(
+            id: "SM-14",
+            file: "Sources/OneDayApp/ChatView.swift",
+            component: "工具状态行头 状态图标 进行中↔完成↔失败 形变切换",
+            kind: .stateIndicator,
+            status: .registered,
+            reduceMotion: "系统符号过渡自理（平台行为）"
+        ),
     ]
 }
