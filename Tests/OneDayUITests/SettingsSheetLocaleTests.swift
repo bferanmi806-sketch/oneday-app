@@ -110,16 +110,15 @@ final class SettingsSheetLocaleTests: XCTestCase {
         add(shot)
         app.buttons["查看用量"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
-        let metric = app.buttons["统计指标"].firstMatch
-        XCTAssertTrue(metric.waitForExistence(timeout: 8))
+        let costSegment = app.buttons["usage.metric.cost"].firstMatch
+        XCTAssertTrue(costSegment.waitForExistence(timeout: 8))
         do {
             let detail = XCTAttachment(screenshot: app.screenshot())
             detail.name = "usage-detail"
             detail.lifetime = .keepAlways
             add(detail)
-            metric.tap()
-            app.buttons["usage.metric.cost"].firstMatch.tap()
-            XCTAssertEqual(metric.value as? String, "估算费用")
+            costSegment.tap()
+            XCTAssertTrue(costSegment.isSelected)
             app.buttons["自定义"].firstMatch.tap()
             XCTAssertTrue(app.descendants(matching: .any)["usage.startDate"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertTrue(app.descendants(matching: .any)["usage.endDate"].firstMatch.exists)

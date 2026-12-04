@@ -14,13 +14,16 @@ final class UsageSnapshots {
     var periods: [Int: Period] = [:]
 }
 
-/// 用量详情（P1-1 重构：原生 iOS 26 List(.insetGrouped) + 核心 KPI + Swift Charts + 预算预警 + 分模型占比）
+/// 用量详情（照参照 App 用量页构成重排：服务器状态置顶 → 预算限额 →
+/// 周期切换 → 总量双卡 → 每日图 → 活动 → Token 明细 → 按模型分布 → 口径脚注；
+/// 数据仍走 Hermes 现行 analytics / status 接口，拿不到的字段如实缺席）
 struct UsageDetailView: View {
     @Environment(AppState.self) private var appState
 
-    @State private var days: Int = 7
+    /// 周期预设照参照：7 / 30 / 90 / 365 天＋自定义，默认近 30 天；0 = 自定义
+    @State private var days: Int = 30
     private var cache: UsageSnapshots { appState.sessionScope.usageSnapshots }
-    @State private var startDate = Calendar.current.date(byAdding: .day, value: -6, to: Date()) ?? Date()
+    @State private var startDate = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
     @State private var endDate = Date()
     private var earliestDate: Date {
         Calendar.current.date(byAdding: .day, value: -363, to: Calendar.current.startOfDay(for: Date()))!
@@ -43,17 +46,26 @@ struct UsageDetailView: View {
     private var models: ModelAnalytics? { days == 0 ? nil : cache.periods[days]?.models }
     @State private var errorMessage: String?
 
+    // MARK: 服务器状态（GET /api/status，免登录直读）
+
+    @State private var serverStatus: ServerStatus?
+    @State private var serverStatusFailed = false
+
     var body: some View {
         List {
+            serverStatusSection
+            MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
+
             Section {
                 Picker("周期", selection: $days) {
-                    Text("今日").tag(1)
-                    Text("近 7 天").tag(7)
-                    Text("近 30 天").tag(30)
+                    Text("7 天").tag(7)
+                    Text("30 天").tag(30)
+                    Text("90 天").tag(90)
+                    Text("1 年").tag(365)
                     Text("自定义").tag(0)
                 }
                 .pickerStyle(.segmented)
-
+                .sensoryFeedback(.selection, trigger: days)
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -72,46 +84,254 @@ struct UsageDetailView: View {
                     Text("按服务端每日记录汇总，起止日期均计入。")
                 }
             }
-            reportSection(usage)
-            if let usage {
-                breakdownSection(usage)
-            }
 
-            if let models, !models.models.isEmpty {
-                modelsSection(models)
-            }
-
-            if let usage, !usage.daily.isEmpty || (usage.totals.totalAPICalls ?? 0) > 0 {
-                NavigationLink {
-                    List { insightsToolsSection(usage) }
-                        .settingsListLayout()
-                        .navigationTitle("用量洞察")
-                } label: {
-                    Label("用量洞察", systemImage: "chart.bar").foregroundStyle(Palette.ink)
-                }
-            }
-            MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState))
             if let errorMessage {
                 Section {
                     InlineError(errorMessage)
-                    Button("重试") { Task { await load() } }
+                    Button("重试") { Task { await load(force: true) } }
                         .foregroundStyle(Palette.primary)
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
-
+            if let usage {
+                totalsSection(usage)
+                dailySection(usage)
+                activitySection(usage)
+                breakdownSection(usage)
+                if let models, !models.models.isEmpty {
+                    modelsSection(models)
+                }
+                notesSection
+            } else if errorMessage == nil {
+                Section {
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        ProgressView()
+                        Text("正在读取用量…")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
+            }
         }
         .settingsListLayout()
         .navigationTitle("用量统计")
         .modifier(SettingsDetailTitle())
-        .refreshable { await load(force: true) }
+        .refreshable { await load(force: true); await loadServerStatus() }
         .task(id: "\(days)-\(queryDays)") { await load() }
+        .task(id: appState.config?.baseString ?? "") { await loadServerStatus() }
         .onChange(of: days) { selectedDay = nil }
         .onChange(of: endDate) { selectedDay = nil }
         .onChange(of: metric) { selectedDay = nil }
     }
+
+    // MARK: - 服务器状态（参照 MachineUsageSummary：36pt 环＋14pt 图标＋百分比＋名称）
+
+    private var serverStatusSection: some View {
+        Section {
+            if appState.config == nil {
+                Text("还没连上服务器，连上后这里会显示服务器状态。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+            } else if let status = serverStatus {
+                VStack(alignment: .leading, spacing: 12) {
+                    let memoryPercent = status.memory?.resolvedUsedPercent
+                    let diskPercent = status.disk?.resolvedUsedPercent
+                    if memoryPercent != nil || diskPercent != nil {
+                        HStack(spacing: 8) {
+                            if let memoryPercent, let memory = status.memory {
+                                metricItem(
+                                    percent: memoryPercent, label: "内存", icon: "memorychip",
+                                    detail: sizeDetail(memory)
+                                )
+                            }
+                            if let diskPercent, let disk = status.disk {
+                                metricItem(
+                                    percent: diskPercent, label: "磁盘", icon: "internaldrive",
+                                    detail: sizeDetail(disk)
+                                )
+                            }
+                        }
+                    }
+                    statusRow("版本", value: status.version ?? "—")
+                    statusRow("网关", value: ServerLabels.gatewayStateWord(for: status))
+                    statusRow("连接", value: connectionWord(status))
+                    statusRow("整体状态", value: overallWord(status))
+                }
+                .padding(.vertical, 4)
+            } else if serverStatusFailed {
+                HStack {
+                    Text("服务器状态没读出来")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                    Spacer()
+                    Button("重试") { Task { await loadServerStatus() } }
+                        .foregroundStyle(Palette.primary)
+                }
+            } else {
+                HStack(spacing: OneDayMetrics.spacingS) {
+                    ProgressView()
+                    Text("正在读取服务器状态…")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                }
+                .frame(minHeight: OneDayMetrics.settingsRowHeight)
+            }
+        } header: {
+            SettingsSectionHeader("服务器状态")
+        }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    /// 环色口径：常态灰（参照 muted）、≥80% 警告、≥90% 危险
+    /// （参照合同包阈值未随源码，以 80/90 常规档代之）
+    private func metricTone(_ percent: Double) -> (ring: Color, text: Color) {
+        if percent >= 90 { return (Palette.danger, Palette.danger) }
+        if percent >= 80 { return (Palette.warning, Palette.warningText) }
+        return (Palette.inkSecondary, Palette.ink)
+    }
+
+    private func metricItem(percent: Double, label: String, icon: String, detail: String?) -> some View {
+        let tone = metricTone(percent)
+        let percentText = String(format: "%.0f%%", percent)
+        return HStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .stroke(Palette.ink.opacity(0.15), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(max(percent, 0), 100)) / 100)
+                    .stroke(tone.ring, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: icon)
+                    .font(.system(size: 14))
+                    .foregroundStyle(tone.ring)
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(percentText)
+                    .font(.body.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(tone.text)
+                    .lineLimit(1)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([label, percentText, detail].compactMap { $0 }.joined(separator: "，"))
+    }
+
+    /// 已用/总量尺寸行（磁盘走 total_mb/free_mb、内存走 system_total/available）
+    private func sizeDetail(_ info: ServerStatus.PressureInfo) -> String? {
+        let totalMB = info.totalMB ?? info.systemTotalMB
+        let freeMB = info.freeMB ?? info.systemAvailableMB
+        guard let totalMB, let freeMB, totalMB > 0 else { return nil }
+        let used = max(0, totalMB - freeMB)
+        let format = { (mb: Double) in
+            ByteCountFormatter.string(fromByteCount: Int64(mb * 1_048_576), countStyle: .file)
+        }
+        return "已用 \(format(used)) / 共 \(format(totalMB))"
+    }
+
+    private func statusRow(_ title: String, value: String) -> some View {
+        LabeledContent {
+            Text(value)
+                .font(.rowSubtitle)
+                .foregroundStyle(Palette.inkSecondary)
+                .lineLimit(1)
+        } label: {
+            Text(title)
+                .font(.rowTitleL)
+                .foregroundStyle(Palette.ink)
+        }
+    }
+
+    private func connectionWord(_ status: ServerStatus) -> String {
+        switch status.platforms["api_server"]?.state?.lowercased() {
+        case "connected": return "已连接"
+        case "disconnected": return "未连接"
+        case "error", "failed": return "异常"
+        case let other?: return other
+        case nil: return "—"
+        }
+    }
+
+    private func overallWord(_ status: ServerStatus) -> String {
+        switch status.overall?.lowercased() {
+        case "ok", "ready": return "正常"
+        case "degraded", "warning": return "降级"
+        case "error", "failed": return "异常"
+        case let other?: return other
+        case nil: return "—"
+        }
+    }
+
+    private func loadServerStatus() async {
+        guard let config = appState.config else { return }
+        do {
+            serverStatus = try await appState.client.status(config: config)
+            serverStatusFailed = false
+        } catch {
+            serverStatusFailed = true
+        }
+    }
+
+    // MARK: - 总量双卡（参照：区间说明行＋Token/费用两张大卡）
+
+    private var rangeCaption: String {
+        let end = days == 0 ? endDate : Date()
+        let start = days == 0 ? startDate
+            : Calendar.current.date(byAdding: .day, value: -(days - 1), to: end) ?? end
+        return AdminFormat.day(start) + " – " + AdminFormat.day(end)
+    }
+
+    private func totalsSection(_ usage: UsageAnalytics) -> some View {
+        let totals = usage.totals
+        let tokensText = totals.totalInput == nil && totals.totalOutput == nil
+            ? "—" : AdminFormat.count(totals.tokens)
+        let costText = totals.totalEstimatedCost.map(AdminFormat.cost) ?? "—"
+        return Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(rangeCaption)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                HStack(spacing: 12) {
+                    totalCard(label: "总 Token", value: tokensText)
+                    totalCard(label: "估算费用", value: costText)
+                }
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+    }
+
+    private func totalCard(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(Palette.inkSecondary)
+            Text(value)
+                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.22), value: value)
+    }
+
+    // MARK: - 每日（参照：指标分段＋柱图＋选中日汇总行）
 
     private func amount(_ day: UsageAnalytics.Day) -> Double? {
         if metric == .cost { return day.estimatedCost }
@@ -123,53 +343,45 @@ struct UsageDetailView: View {
         return metric == .cost ? AdminFormat.cost(value) : AdminFormat.count(value)
     }
 
-    private func reportSection(_ usage: UsageAnalytics?) -> some View {
-        let series = (usage?.daily ?? []).filter { amount($0) != nil }.sorted { $0.day < $1.day }
+    /// 纵轴刻度照参照：Token 紧凑计数、费用美元
+    private func axisFormatted(_ value: Double) -> String {
+        if metric == .cost { return AdminFormat.cost(value) }
+        return value.formatted(
+            .number.notation(.compactName).precision(.significantDigits(1...2)).locale(AppLocale.uiLocale)
+        )
+    }
+
+    private func daySummary(_ day: UsageAnalytics.Day) -> String {
+        let tokens = day.inputTokens == nil && day.outputTokens == nil
+            ? "—" : AdminFormat.count(day.tokens)
+        let cost = day.estimatedCost.map(AdminFormat.cost) ?? "—"
+        let sessions = day.sessions.map(AdminFormat.count) ?? "—"
+        return "\(AdminFormat.usageDay(day.day))：Token \(tokens) · 估算费用 \(cost) · 会话 \(sessions)"
+    }
+
+    private func dailySection(_ usage: UsageAnalytics) -> some View {
+        let series = usage.daily.filter { amount($0) != nil }.sorted { $0.day < $1.day }
         let selected = series.first { $0.day == selectedDay }
-        let totalTokens = usage?.totals.totalInput == nil && usage?.totals.totalOutput == nil ? nil : usage?.totals.tokens
-        let total = metric == .tokens ? totalTokens : usage?.totals.totalEstimatedCost
-        let period = days == 0 ? AdminFormat.day(startDate) + " – " + AdminFormat.day(endDate) : days == 1 ? "今日" : "近 \(days) 天"
         let labels = series.enumerated().compactMap { index, day in
             index.isMultiple(of: max(1, Int(ceil(Double(series.count) / 5)))) ? day.day : nil
         }
         return Section {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(selected.map { AdminFormat.usageDay($0.day) } ?? period)
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Spacer()
-                    Menu {
-                        ForEach(Metric.allCases, id: \.self) { option in
-                            Button {
-                                metric = option
-                            } label: {
-                                if metric == option { Label(option.rawValue, systemImage: "checkmark") }
-                                else { Text(option.rawValue) }
-                            }
-                            .accessibilityIdentifier(option == .cost ? "usage.metric.cost" : "usage.metric.tokens")
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(metric.rawValue)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                        }.font(.subheadline)
-                    }
-                    .accessibilityLabel("统计指标")
-                    .accessibilityValue(metric.rawValue)
+                Picker("统计指标", selection: $metric) {
+                    Text("Token").tag(Metric.tokens)
+                        .accessibilityIdentifier("usage.metric.tokens")
+                    Text("估算费用").tag(Metric.cost)
+                        .accessibilityIdentifier("usage.metric.cost")
                 }
-                Text(formatted(selected.flatMap(amount) ?? total))
-                    .font(.system(.largeTitle, design: .rounded, weight: .semibold).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.65)
+                .pickerStyle(.segmented)
+                .sensoryFeedback(.selection, trigger: metric)
+                .accessibilityLabel("统计指标")
+
                 if series.isEmpty {
-                    Group {
-                        if usage == nil && errorMessage == nil {
-                            ProgressView().accessibilityLabel("正在读取用量")
-                        } else {
-                            Text(usage == nil ? "暂无可显示的数据" : "当前周期暂无每日记录")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 144)
+                    Text("当前周期暂无每日记录")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 160)
                 } else {
                     Chart(series) { day in
                         BarMark(x: .value("日期", day.day), y: .value(metric.rawValue, amount(day) ?? 0))
@@ -189,42 +401,65 @@ struct UsageDetailView: View {
                         AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { tick in
                             AxisGridLine().foregroundStyle(Palette.hairline)
                             AxisValueLabel {
-                                if let value = tick.as(Double.self) { Text(formatted(value)) }
+                                if let value = tick.as(Double.self) { Text(axisFormatted(value)) }
                             }
                         }
                     }
                     .chartXSelection(value: $selectedDay)
-                    .frame(height: 144)
+                    .frame(height: 160)
+
+                    Text(selected.map(daySummary) ?? "点按某一天查看当日明细")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
-            }.padding(.vertical, 12)
+            }
+            .padding(.vertical, 12)
+        } header: {
+            SettingsSectionHeader("每日用量")
         }
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    private func breakdownSection(_ usage: UsageAnalytics) -> some View {
-        Section("周期明细") {
-            LabeledContent("输入 Token", value: usage.totals.totalInput.map(AdminFormat.count) ?? "—")
-            LabeledContent("输出 Token", value: usage.totals.totalOutput.map(AdminFormat.count) ?? "—")
-            LabeledContent("请求次数", value: usage.totals.totalAPICalls.map(AdminFormat.count) ?? "—")
-            LabeledContent("会话数", value: usage.totals.totalSessions.map(AdminFormat.count) ?? "—")
-        }.monospacedDigit()
-    }
+    // MARK: - 活动（参照行式：会话/请求＋既有洞察均值并入同组）
 
-    private func insightsToolsSection(_ usage: UsageAnalytics) -> some View {
+    private func activitySection(_ usage: UsageAnalytics) -> some View {
         Section {
+            LabeledContent("会话数", value: usage.totals.totalSessions.map(AdminFormat.count) ?? "—")
+            LabeledContent("请求次数", value: usage.totals.totalAPICalls.map(AdminFormat.count) ?? "—")
             if let calls = usage.totals.totalAPICalls, let sessions = usage.totals.totalSessions, sessions > 0 {
                 LabeledContent("每会话平均请求", value: (Double(calls) / Double(sessions)).formatted(.number.precision(.fractionLength(1))))
             }
-            if let calls = usage.totals.totalAPICalls, calls > 0, usage.totals.totalInput != nil || usage.totals.totalOutput != nil {
+            if let calls = usage.totals.totalAPICalls, calls > 0,
+               usage.totals.totalInput != nil || usage.totals.totalOutput != nil {
                 LabeledContent("每次请求平均 Token", value: AdminFormat.count(usage.totals.tokens / Double(calls)))
             }
             if let peak = usage.daily.filter({ $0.inputTokens != nil || $0.outputTokens != nil }).max(by: { $0.tokens < $1.tokens }) {
-                LabeledContent("用量最高的一天", value: AdminFormat.usageDay(peak.day))
-                LabeledContent("当日 Token", value: AdminFormat.count(peak.tokens))
+                LabeledContent("用量最高的一天", value: "\(AdminFormat.usageDay(peak.day)) · \(AdminFormat.count(peak.tokens))")
             }
-        }.monospacedDigit()
+        } header: {
+            SettingsSectionHeader("活动")
+        }
+        .monospacedDigit()
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
-    // MARK: - 按模型分布（横向占比条）
+    // MARK: - Token 明细（Hermes analytics 只给输入/输出；缓存分项无数据源，缺席）
+
+    private func breakdownSection(_ usage: UsageAnalytics) -> some View {
+        Section {
+            LabeledContent("输入 Token", value: usage.totals.totalInput.map(AdminFormat.count) ?? "—")
+            LabeledContent("输出 Token", value: usage.totals.totalOutput.map(AdminFormat.count) ?? "—")
+        } header: {
+            SettingsSectionHeader("Token 明细")
+        }
+        .monospacedDigit()
+        .listRowBackground(Palette.surface)
+        .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    // MARK: - 按模型分布（参照：名＋提供方·Token·费用副行＋4pt 占比条＋占比行）
 
     private func modelsSection(_ models: ModelAnalytics) -> some View {
         let dedupedModels = models.deduplicated.sorted { $0.tokens > $1.tokens }
@@ -232,31 +467,19 @@ struct UsageDetailView: View {
         return Section {
             ForEach(dedupedModels) { model in
                 let ratio = min(max(model.tokens / total, 0), 1)
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-                    HStack(alignment: .firstTextBaseline, spacing: OneDayMetrics.spacingS) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.model)
-                                .font(.system(.callout, design: .monospaced))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            if let provider = model.provider, !provider.isEmpty {
-                                Text(provider)
-                                    .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
-                            }
-                        }
-                        Spacer(minLength: OneDayMetrics.spacingS)
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(AdminFormat.count(model.tokens))
-                                .font(.system(.callout, design: .monospaced))
-                                .foregroundStyle(Palette.ink)
-                            Text(String(format: "%.0f%%", ratio * 100))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                    }
-                    ProgressView(value: ratio)
-                        .tint(Palette.primary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(model.model)
+                        .font(.callout)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    Text(modelSubline(model))
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                    shareBar(ratio)
+                    Text("占比 \(ratio.formatted(.percent.precision(.fractionLength(1))))")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
                 .padding(.vertical, OneDayMetrics.spacingS)
             }
@@ -265,6 +488,46 @@ struct UsageDetailView: View {
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
+    }
+
+    private func modelSubline(_ model: ModelAnalytics.ModelUsage) -> String {
+        var parts: [String] = []
+        if let provider = model.provider, !provider.isEmpty { parts.append(provider) }
+        parts.append("\(AdminFormat.count(model.tokens)) Token")
+        if let cost = model.estimatedCost { parts.append(AdminFormat.cost(cost)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 占比条照参照 UsageBar：4pt 高、宽度变化 240ms 同款贝塞尔
+    private func shareBar(_ ratio: Double) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.hairline)
+                Capsule()
+                    .fill(Palette.primary)
+                    .frame(width: geo.size.width * CGFloat(ratio))
+                    .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.24), value: ratio)
+            }
+        }
+        .frame(height: 4)
+    }
+
+    // MARK: - 口径脚注（参照页脚注组）
+
+    private var notesSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Token 按输入＋输出计，缓存读不并入。")
+                Text("估算费用由服务端按价格表折算，仅供参考。")
+                if let refreshed = cache.periods[queryDays]?.refreshed {
+                    Text("数据更新于 \(refreshed.formatted(date: .abbreviated, time: .shortened))")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Palette.inkSecondary)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
     }
 
     private func load(force: Bool = false) async {
