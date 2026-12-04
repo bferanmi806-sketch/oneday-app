@@ -4643,14 +4643,15 @@ struct ChatView: View {
         }
         for entry in traces {
             let snapshot = entry.traceEcho
+            let outcome = snapshot?.outcome
             indexed.append((
                 entry.createdAt, order,
                 ProcessDetailStep(
                     id: "trace-\(entry.id.uuidString)",
                     kind: .progress,
                     text: snapshot?.headline ?? entry.content,
-                    detail: (snapshot?.outcome?.isEmpty == false)
-                        ? snapshot?.outcome : nil,
+                    detail: (outcome?.isEmpty == false)
+                        ? outcome : nil,
                     at: entry.createdAt
                 )
             ))
