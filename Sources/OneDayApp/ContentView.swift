@@ -394,6 +394,18 @@ struct ContentView: View {
                     appState.router.drawerPresented = false
                 }
             )
+            // 设置 sheet 形态（2026-12-05 先生亲批，照
+            // OpenBot 设置流实数）：整栈住一张 formSheet
+            // ——单一 detent 0.85 不随内容长高、grabber
+            // 可见、内容滚动优先于 sheet 拖动（参照
+            // sheetExpandsWhenScrolledToEdge=false）、
+            // 背景变暗不可交互、原生拖拽关闭保留。顶圆
+            // 角照参照 iOS 口径归系统（其 28pt 仅
+            // Android），不设 presentationCornerRadius。
+            .presentationDetents([.fraction(0.85)])
+            .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls)
+            .presentationBackgroundInteraction(.disabled)
         }
         // 0.6.0：总览桥前台轮询（30 秒一轮，OverviewBridge-
         // Store.poll）：以 scenePhase 为 task id——回前台
