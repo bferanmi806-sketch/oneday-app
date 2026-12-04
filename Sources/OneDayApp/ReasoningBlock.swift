@@ -32,159 +32,6 @@ import SwiftUI
 /// - 流式打字 blur 渐显纪律（§14 条 4）在正文泡侧、
 ///   不在本单元：思考原文是草稿文本、走纯 Text 不进
 ///   Markdown 解析（0.5.1 口径沿用）。
-/// 思考行（2026-12-04，OpenBot 对齐）：气泡内只占**一行**
-/// ——「思考中 · N 秒」／「已思考 · N 秒」。2026-12-05
-/// 第 4 问后本行只承载非思考类活动行（等待/同步/发件箱
-/// 状态）；思考本体改回 ReasoningBlock 原位展开形态
-/// （见文件末）：2026-12-04 的「一行＋点开独立页」被
-/// 用户判为不符合大厂标准（ChatGPT／Claude／DeepSeek
-/// 均为正文之前原位展开折叠），独立页跳转自此退役。
-struct ThinkingRow: View {
-    /// 进行中（灰点跳动）／已结束（静点）
-    var isStreaming: Bool
-    /// 已结束时的实测秒数
-    var seconds: Double? = nil
-    /// 进行中计时起点
-    var startedAt: Date? = nil
-    /// 非思考类活动行（正在获取位置…）直接给文案，
-    /// 为 nil 时按思考相位自出「思考中／已思考」
-    var label: String? = nil
-    /// 有原文才给箭头；无原文整行不可点
-    var onOpen: (() -> Void)? = nil
-    /// 行左侧留白（泡内为 0，列表行为气泡正文缩进）
-    var leadingInset: CGFloat = 0
-
-    var body: some View {
-        Group {
-            if let onOpen {
-                Button(action: onOpen) { content }
-                    .buttonStyle(.plain)
-            } else {
-                content
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var content: some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
-            // 活动点只在进行中在席（2026-12-05 落定
-            // 摘点口径，与过程单元头行同态）：静止相
-            // 位（等待发送等）只剩文案
-            if isStreaming {
-                ActivityDots(running: true)
-                    .accessibilityHidden(true)
-            }
-            Group {
-                if let label {
-                    Text(label)
-                } else if isStreaming {
-                    TimelineView(
-                        .periodic(from: startedAt ?? Date(), by: 0.5)
-                    ) { context in
-                        LiveShimmerText(
-                            text: ReasoningPresentation.header(
-                                isStreaming: true,
-                                seconds: nil,
-                                elapsed: startedAt.map {
-                                    context.date.timeIntervalSince($0)
-                                }
-                            ),
-                            bandColor: Palette.inkMuted
-                        )
-                    }
-                } else {
-                    Text(ReasoningPresentation.header(
-                        isStreaming: false,
-                        seconds: seconds,
-                        elapsed: nil
-                    ))
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(Palette.inkSecondary)
-            if onOpen != nil {
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
-                    .accessibilityHidden(true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, leadingInset)
-        .frame(minHeight: OneDayMetrics.minTapTarget)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// 三个小圆点：进行中连续呼吸，结束后静止——活动
-/// 行的指示器，全仓只此一处。2026-12-05 换代：旧
-/// 每秒 3 拍阶梯跳变退役，改连续插值（见 breathing-
-/// Dots 注）；参照源码的直播头本体是文案微光、无
-/// 点阵，本件是按定版保留的在席件
-struct ActivityDots: View {
-    var running: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// 呼吸周期（秒）：与直播头微光同律 2.25（参照
-    /// 源码 ThinkingTextGradient 的 withTiming 时长）
-    private static let breathCycle: Double = 2.25
-
-    var body: some View {
-        if running && !reduceMotion {
-            TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { context in
-                breathingDots(
-                    at: context.date.timeIntervalSinceReferenceDate
-                )
-            }
-        } else {
-            dots(highlight: nil)
-        }
-    }
-
-    /// 连续呼吸（2026-12-05）：三点正弦连续插值、
-    /// 错相起伏，取值域仍 0.3…1——旧阶梯相位（每
-    /// 秒 3 拍、opacity 1↔0.3 无插值硬跳）退役。
-    /// 点阵本身在参照源码里不存在（其直播头只有
-    /// 文案微光），本参数取同周期连续化，待真机
-    /// 手感核定
-    private func breathingDots(at time: TimeInterval) -> some View {
-        HStack(spacing: 2.5) {
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(Palette.inkSecondary)
-                    .frame(width: 4, height: 4)
-                    .opacity(breathOpacity(index: index, at: time))
-            }
-        }
-        .frame(width: 18, alignment: .leading)
-    }
-
-    private func breathOpacity(
-        index: Int, at time: TimeInterval
-    ) -> Double {
-        let phase = time.truncatingRemainder(
-            dividingBy: Self.breathCycle
-        ) / Self.breathCycle
-        let wave = sin(2 * Double.pi * phase - Double(index) * 0.9)
-        return 0.65 + 0.35 * wave
-    }
-
-    private func dots(highlight: Int?) -> some View {
-        HStack(spacing: 2.5) {
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(Palette.inkSecondary)
-                    .frame(width: 4, height: 4)
-                    .opacity(highlight == index ? 1 : 0.3)
-            }
-        }
-        .frame(width: 18, alignment: .leading)
-    }
-}
-
 /// 直播状态文案微光（2026-12-05 照参照源码
 /// ThinkingTextGradient 移植）：底文案恒在，一道
 /// 弱色光带自左向右扫过——周期 2250ms、缓动
@@ -199,6 +46,8 @@ struct LiveShimmerText: View {
     let text: String
     /// 光带色（参照源码的 muted 一档）
     var bandColor: Color
+    /// 行数上限（默认 1；活动行思考原文态给 2）
+    var lineLimit: Int = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var textWidth: CGFloat = 0
@@ -208,7 +57,7 @@ struct LiveShimmerText: View {
 
     var body: some View {
         Text(text)
-            .lineLimit(1)
+            .lineLimit(lineLimit)
             .background {
                 GeometryReader { proxy in
                     Color.clear
@@ -224,7 +73,7 @@ struct LiveShimmerText: View {
                         .periodic(from: .now, by: 1.0 / 30.0)
                     ) { context in
                         Text(text)
-                            .lineLimit(1)
+                            .lineLimit(lineLimit)
                             .foregroundStyle(bandColor)
                             .mask {
                                 bandMask(at: context.date)

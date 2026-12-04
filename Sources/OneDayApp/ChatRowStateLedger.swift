@@ -131,20 +131,6 @@ enum ChatRowStateKeys {
         "reasoning-live-\(token)"
     }
 
-    /// 过程单元按轮键（2026-12-05 单元化）：直播与
-    /// 落定共用同一派生——token 与过程单元行键同源
-    /// （本轮用户条目），展开覆盖跨落定接缝不丢、
-    /// 换轮不串扰
-    static func processTurn(_ token: String) -> String {
-        "process-turn-\(token)"
-    }
-
-    /// 过程单元·独立留痕组键（无正文回合的留痕组
-    /// 单独成单元时）：以组首条目派生，与行键同源
-    static func processTraceGroup(_ groupID: UUID) -> String {
-        "process-trace-\(groupID.uuidString)"
-    }
-
     static func toolEntry(_ entryID: UUID) -> String {
         "tool-entry-\(entryID.uuidString)"
     }

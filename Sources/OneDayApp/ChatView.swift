@@ -876,6 +876,9 @@ struct ChatView: View {
     /// 正文逐字快照＋落定序，全部在 `ChatLiveTurnStore`
     /// 里；此前分离的 liveStreamStore/liveOrder 已并入
     @State var liveTurnStore = ChatLiveTurnStore()
+    /// 过程详情呈现口（二修）：摘要行/活动行点按写它，
+    /// sheet 挂在 ChatView 根链消费
+    @State var processDetailPresenter = ProcessDetailPresenter()
 
     /// 直播思考分片的攒批箱：SSE 每个思考分片只追加到
     /// 这里，32ms 发布拍统一并入时间线。引用型、非
@@ -1367,6 +1370,20 @@ struct ChatView: View {
         // 分享单（与「选择」sheet 同排）
         .sheet(item: $messageSharePayload) { payload in
             MessageShareSheet(text: payload.text)
+        }
+        // 2026-12-05 二修：过程详情页（落定摘要行/直播
+        // 活动行点按开；活态页内直读时间线、步随回合生长）
+        .sheet(item: Binding(
+            get: { processDetailPresenter.payload },
+            set: { processDetailPresenter.payload = $0 }
+        )) { payload in
+            NavigationStack {
+                ProcessDetailView(
+                    payload: payload,
+                    liveStore: payload.liveToken != nil
+                        ? liveTurnStore : nil
+                )
+            }
         }
         // D3 破坏性确认与线程作废纪律（DESIGN §352）
         // 0.50.88 迁位：确认框改挂 bottomBar 子树、作废
@@ -3083,8 +3100,6 @@ struct ChatView: View {
         // 2026-12-04 活动行：本轮是否已给出「回复位」
         // （直播正文行或打字占位行）。有它时活动行不
         // 再另起一行——那一行本身就是状态位
-        var appendedLiveResponseRow = false
-        var appendedThinkingRow = false
         // 过程单元缓冲（2026-12-05 单元化）：留痕组先
         // 攒住，与本轮思考在正文条目之前收成一个单元
         var pendingProcessTraces: [ChatEntry] = []
@@ -3126,13 +3141,16 @@ struct ChatView: View {
                         current: gapInput
                     )
                     previousGapInput = gapInput
-                    // 过程单元（2026-12-05 单元化）：本轮
-                    // 留痕与思考在正文之前收成**一个**折叠
-                    // 单元——行键认本轮**用户条目**，与直
-                    // 播期同键同值，落定原位换内容，不是删
-                    // 一行加一行；无思考时攒住的留痕在此
-                    // 自成单元（纯工具回合）
-                    if let unitRow = settledProcessUnitRow(
+                    // 落定过程摘要行（2026-12-05 二修）：
+                    // 本轮留痕与思考在正文之前收成一行摘
+                    // 要——行键认本轮**用户条目**；无思考
+                    // 时攒住的留痕在此自成摘要（纯工具回
+                    // 合）。在飞期半截条目不发本行：在飞
+                    // 期过程出口只有尾部活动行，摘要行等
+                    // 落定拍由终态条目触发（对位表 §二）；
+                    // 跳过时缓冲不清账，留给落定那一趟
+                    if !livePartialEntryIDs.contains(entry.id),
+                       let unitRow = settledProcessUnitRow(
                         traces: pendingProcessTraces,
                         reasoningEntry: entry,
                         turnToken: lastUserEntryID,
@@ -3175,8 +3193,11 @@ struct ChatView: View {
                     pendingProcessTraces.append(contentsOf: entries)
                 }
             }
-            // 尾部残留留痕（无正文回合）：自成一个过程单元
-            if let unitRow = settledProcessUnitRow(
+            // 尾部残留留痕（无正文回合）：自成一个过程
+            // 摘要行。在飞期不发（同条目路口径，落定后下
+            // 一趟自会补发）
+            if sendTask == nil, activeRunThreadID == nil,
+               let unitRow = settledProcessUnitRow(
                 traces: pendingProcessTraces,
                 reasoningEntry: nil,
                 turnToken: lastUserEntryID,
@@ -3214,21 +3235,15 @@ struct ChatView: View {
             let nextGap = ChatRowGrouping.gapKind(previous: previousGapInput,
                 current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
             let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
-            // 过程单元先成行（气泡外），正文气泡最后
-            let metaRows = liveMetaRows(composer: composer)
-            rows.append(contentsOf: metaRows)
-            // 思考行在席即由它承载「思考中」，活动行不再
-            // 另起一行——同一件事只许有一个出口
-            if metaRows.contains(where: {
-                $0.key.hasPrefix("thinking-")
-            }) {
-                appendedThinkingRow = true
-            }
+            // 2026-12-05 思考呈现二修：直播区只出正文
+            // 气泡行（打开段一段一行）——过程单元行退
+            // 出主流：reasoning/tool 不成行，只喂尾部活
+            // 动行文案与落定计数；封段正文已由晋级条目
+            // 在到达位定格（对位表 §一）
             if let liveRow = liveStreamingRow(
                 composer: composer, gapBefore: gapBefore
             ) {
                 rows.append(liveRow)
-                appendedLiveResponseRow = true
             }
         }
         if let overviewStore {
@@ -3326,11 +3341,12 @@ struct ChatView: View {
         }
         // 2026-12-04 智能体活动行（OpenBot 对齐，用户
         // 亲点）：等待发送／上传／提交／思考全窗口共用
-        // 尾部一行——头像＋文案随相位改字不改位，直播
-        // 正文行在席时让位（那一行已是回复位）
-        if !appendedLiveResponseRow,
-           !appendedThinkingRow,
-           agentActivity() != nil {
+        // 尾部一行——文案随相位改字不改位。
+        // 2026-12-05 二修：在飞期恒在席——正文气泡只
+        // 承载内容、不再兼任状态位，活动行是活态的唯
+        // 一出口（气泡在到达位流式、活动行恒居尾
+        // 部）；旧「正文行/思考行在席即让位」抑制退役
+        if agentActivity() != nil {
             rows.append(
                 livePlaceholderRow(composer: composer, gapBefore: nil)
             )
@@ -4491,9 +4507,7 @@ struct ChatView: View {
         let height = showsPlaceholder
             ? composer.outboxActivityRowHeight
                 + OneDayMetrics.bubblePaddingV * 2
-            : liveTurnEstimatedHeight(
-                parts: parts, composer: composer
-            )
+            : liveTurnEstimatedHeight(composer: composer)
                 + OneDayMetrics.bubblePaddingV * 2
         // 接缝登记：落定行继承同一行键，必须能查到
         // 直播行这一高——否则回落 120pt 兜底、气泡
@@ -4515,17 +4529,18 @@ struct ChatView: View {
         )
     }
 
-    /// 落定过程单元行（2026-12-05 单元化）：本轮留
-    /// 痕与思考收成**一个**折叠单元，恒排在正文条目
-    /// 之前（组装处在条目行之前调用）。行键与直播期
-    /// 同源同值（thinking-<本轮用户条目>）——落定是
-    /// 同一行原位换内容；无思考的纯留痕组沿用旧组
-    /// 键（trace-group-<组首条目>）。展开覆盖与行
-    /// 高同读行状态账本（processTurn 键，直播/落定
-    /// 同一派生——展开态跨接缝不丢）。摘要口径：思
-    /// 考走 ReasoningPresentation 落定头（已思考 ·
-    /// 约 N 秒），留痕并入「做了 N 件事」，以「 · 」
-    /// 相连一行
+    /// 落定过程摘要行（2026-12-05 思考呈现二修）：本
+    /// 轮留痕与思考收成**一行**摘要（脑图标＋全轮时长
+    /// ＋步数），恒排在正文条目之前（组装处在条目行
+    /// 之前调用），点按开过程详情页（时间线在页内按
+    /// 时间戳交错呈现）。行键与旧单元同源：有思考取
+    /// thinking-<本轮用户条目>、纯留痕组取 trace-
+    /// group-<组首条目>——直播期该键无行在席、落定才
+    /// 入列（对位表 §四），主流内联展开自此退役。
+    /// 时长口径：全轮总时长（步骤时间戳与正文条目时
+    /// 刻的包络）优先，不可派生时回落 reasoningSec-
+    /// onds 实测思考秒；步数＝详情步数（思考 1＋留痕
+    /// 条数，与详情页同源）
     func settledProcessUnitRow(
         traces: [ChatEntry],
         reasoningEntry: ChatEntry?,
@@ -4544,56 +4559,43 @@ struct ChatView: View {
         let key = hasReasoning
             ? Self.thinkingRowKey(token: token)
             : "trace-group-\(traces.first?.id.uuidString ?? "")"
-        let expansionKey = hasReasoning
-            ? ChatRowStateKeys.processTurn(token)
-            : ChatRowStateKeys.processTraceGroup(
-                traces.first?.id ?? UUID()
-            )
-        let expanded = rowStateLedger.expansionOverride(
-            for: expansionKey
-        ) ?? false
-        let elements: [ChatProcessElement] =
-            traces.map { .trace($0) }
-            + (hasReasoning
-                ? [.reasoning(
-                    text: reasoning ?? "", followLatest: false
-                )]
-                : [])
-        var summaryParts: [String] = []
-        if hasReasoning {
-            summaryParts.append(ReasoningPresentation.header(
-                isStreaming: false,
-                seconds: reasoningEntry?.reasoningSeconds,
-                elapsed: nil
-            ))
-        }
-        if !traces.isEmpty {
-            summaryParts.append("做了 \(traces.count) 件事")
+        let steps = Self.processDetailSteps(
+            traces: traces, reasoningEntry: reasoningEntry
+        )
+        let totalSeconds = Self.processTurnTotalSeconds(
+            steps: steps, textEntry: reasoningEntry
+        ) ?? reasoningEntry?.reasoningSeconds
+        let label: String
+        var meta: String?
+        if let totalSeconds {
+            label = "思考了 \(ProcessDurationText.format(totalSeconds))"
+            meta = "\(steps.count) 步"
+        } else {
+            label = "\(steps.count) 步"
         }
         var revision = ChatNativeRowRevision()
-        revision.addText("process-unit")
-        revision.addText(expanded ? "expanded" : "collapsed")
+        revision.addText("process-summary")
+        revision.addText(label)
+        revision.addText(meta)
         revision.addText(dividerText)
         revision.addText(styleKey)
-        if let reasoning {
-            revision.addCount(reasoning.count)
+        for step in steps {
+            revision.addText(step.id)
         }
-        revision.addCount(
-            reasoningEntry?.reasoningSeconds.map { Int($0) } ?? -1
+        let payload = ProcessDetailPayload(
+            id: key,
+            agentName: appState.agentDisplayName,
+            liveToken: nil,
+            steps: steps,
+            totalSeconds: totalSeconds
         )
-        for entry in traces {
-            revision.addText(entry.id.uuidString)
-        }
+        let presenter = processDetailPresenter
         return ChatNativeRow(
             key: key,
             entryID: nil,
             revision: revision,
-            height: Self.processUnitHeight(
-                elements: elements, expanded: expanded,
-                hasDivider: dividerText != nil,
-                composer: composer
-            ),
-            heightIsProvisional: expanded && !traces.isEmpty,
+            height: OneDayMetrics.minTapTarget
+                + (dividerText != nil ? 28 : 0),
             makeView: {
                 AnyView(
                     VStack(
@@ -4603,49 +4605,75 @@ struct ChatView: View {
                         if let dividerText {
                             timelineDivider(dividerText)
                         }
-                        processUnitView(
-                            elements: elements,
-                            isLive: false,
-                            summary: .text(
-                                summaryParts.joined(separator: " · ")
-                            ),
-                            expansionKey: expansionKey,
-                            expanded: expanded
-                        )
+                        ProcessSummaryRowView(
+                            label: label, meta: meta
+                        ) {
+                            Haptics.selection()
+                            presenter.payload = payload
+                        }
                     }
                 )
             }
         )
     }
 
-    /// 思考块行高（与 ReasoningBlock 呈现逐项同源）：
-    /// 头行 minTapTarget＋展开时间距 spacingXS＋正文
-    /// 区高（实测高与 240pt 上限取小）。正文按
-    /// captionText（footnote）量测，宽＝内容宽−左
-    /// 缩进 bubblePaddingH−竖线 2−线文间距 spacingS；
-    /// 残差由量测台实测回喂修正
-    static func thinkingBlockHeight(
-        text: String, expanded: Bool,
-        composer: ChatNativeRowHeightComposer
-    ) -> CGFloat {
-        let header = OneDayMetrics.minTapTarget
-        guard expanded, !text.isEmpty else { return header }
-        let font = UIFont.preferredFont(forTextStyle: .footnote)
-        let width = composer.contentWidth
-            - OneDayMetrics.bubblePaddingH - 2
-            - OneDayMetrics.spacingS
-        let attributed = NSAttributedString(
-            string: text, attributes: [.font: font]
-        )
-        let measured = ChatNativeTextMeasure.height(
-            attributed: attributed, width: width,
-            emptyLineHeight: font.lineHeight
-        )
-        return header + OneDayMetrics.spacingXS
-            + min(
-                measured,
-                CGFloat(ReasoningPresentation.maxBodyHeight)
-            )
+    /// 落定详情步派生（对位表 §五）：思考步取 reaso-
+    /// ning 条目、进度步取留痕条目，按 createdAt 交错
+    /// （同刻按缓冲原序稳定排序）。失败不进样式——留
+    /// 痕 outcome 文本本身即失败呈现，详情页步行无红
+    /// 色、无状态图标（照参照口径）
+    static func processDetailSteps(
+        traces: [ChatEntry],
+        reasoningEntry: ChatEntry?
+    ) -> [ProcessDetailStep] {
+        var indexed: [(Date, Int, ProcessDetailStep)] = []
+        var order = 0
+        if let reasoningEntry,
+           let reasoning = reasoningEntry.reasoning,
+           !reasoning.isEmpty {
+            indexed.append((
+                reasoningEntry.createdAt, order,
+                ProcessDetailStep(
+                    id: "reasoning-\(reasoningEntry.id.uuidString)",
+                    kind: .thought, text: reasoning,
+                    detail: nil, at: reasoningEntry.createdAt
+                )
+            ))
+            order += 1
+        }
+        for entry in traces {
+            let snapshot = entry.traceEcho
+            indexed.append((
+                entry.createdAt, order,
+                ProcessDetailStep(
+                    id: "trace-\(entry.id.uuidString)",
+                    kind: .progress,
+                    text: snapshot?.headline ?? entry.content,
+                    detail: (snapshot?.outcome?.isEmpty == false)
+                        ? snapshot?.outcome : nil,
+                    at: entry.createdAt
+                )
+            ))
+            order += 1
+        }
+        return indexed
+            .sorted { ($0.0, $0.1) < ($1.0, $1.1) }
+            .map(\.2)
+    }
+
+    /// 落定全轮总时长（对位表 §五）：步骤时刻与正文
+    /// 条目时刻的包络跨度，<1 秒视为不可派生（回落
+    /// reasoningSeconds 由调用点处理）
+    static func processTurnTotalSeconds(
+        steps: [ProcessDetailStep],
+        textEntry: ChatEntry?
+    ) -> Double? {
+        var times = steps.compactMap(\.at)
+        if let textEntry { times.append(textEntry.createdAt) }
+        guard let start = times.min(), let end = times.max(),
+              end.timeIntervalSince(start) >= 1
+        else { return nil }
+        return end.timeIntervalSince(start)
     }
 
     /// 思考行键（直播与落定共用一个派生口）
@@ -4653,386 +4681,18 @@ struct ChatView: View {
         "thinking-\(token)"
     }
 
-    /// 过程单元的一项（2026-12-05 单元化）：直播与
-    /// 落定共用一壳，数组序即事件到达序——思考段与
-    /// 工具步交错呈现、多段思考不丢段不乱序
-    enum ChatProcessElement {
-        /// 思考原文（followLatest＝直播跟随期：bottom
-        /// 锚＋顶部渐隐；落定恒 false）
-        case reasoning(text: String, followLatest: Bool)
-        /// 直播工具步（状态行本体 liveToolStatusLine）
-        case liveTool(LiveTurnPart)
-        /// 落定留痕条目（回响卡本体 traceEchoRow）
-        case trace(ChatEntry)
-    }
-
-    /// 过程单元摘要口径：直播思考计时走 TimelineView
-    /// 现算，其余为静态文案
-    enum ChatProcessSummary {
-        case liveReasoning(startedAt: Date)
-        case text(String)
-    }
-
-    /// 过程单元本体（直播/落定共用）：头行恒一行——
-    /// 直播＝活动点＋微光摘要＋chevron，落定摘点只
-    /// 剩摘要＋chevron（2026-12-05 大厂分态口径）；
-    /// 展开区按事件序逐项呈现。
-    /// 展开覆盖存行状态账本、与行高同读一账
-    func processUnitView(
-        elements: [ChatProcessElement],
-        isLive: Bool,
-        summary: ChatProcessSummary,
-        expansionKey: String,
-        expanded: Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-            processUnitHeader(
-                isLive: isLive, summary: summary, expanded: expanded
-            ) {
-                // 点按触感与行高报拍（2026-12-05 触感
-                // 对位，参照源码 chat-activity-row：活
-                // 动行点按＝selection 触感）；报拍须赶
-                // 在展开态变更触发行高冲刷之前，列表
-                // 侧才把冲刷包进 disclosure 曲线（见
-                // ChatNativeList.animateNextRowHeight-
-                // Change——此前全仓无调用方、冲刷恒
-                // 硬跳，本处补上）
-                Haptics.selection()
-                nativeHandle.animateNextRowHeightChange()
-                rowStateLedger.setExpansion(
-                    !expanded, for: expansionKey
-                )
-            }
-            if expanded {
-                VStack(
-                    alignment: .leading,
-                    spacing: OneDayMetrics.spacingS
-                ) {
-                    ForEach(
-                        Array(elements.enumerated()), id: \.offset
-                    ) { _, element in
-                        processElementView(element)
-                    }
-                }
-            }
-        }
-        .animation(
-            MotionTokens.resolved(
-                MotionTokens.disclosure,
-                reduceMotion: reduceMotion
-            ),
-            value: expanded
-        )
-    }
-
-    /// 过程单元头行：点按翻转展开覆盖（账本），动效
-    /// 由单元容器级 .animation 统一驱动
-    func processUnitHeader(
-        isLive: Bool,
-        summary: ChatProcessSummary,
-        expanded: Bool,
-        toggle: @escaping () -> Void
-    ) -> some View {
-        Button(action: toggle) {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                // 活动点只在直播在席（2026-12-05 落定
-                // 摘点：落定头只剩摘要＋chevron，大厂
-                // 落定头口径）；直播摘要文案另走微光
-                // （LiveShimmerText，参照源码同名件）
-                if isLive {
-                    ActivityDots(running: true)
-                        .accessibilityHidden(true)
-                }
-                Group {
-                    switch summary {
-                    case .liveReasoning(let startedAt):
-                        TimelineView(
-                            .periodic(from: startedAt, by: 0.5)
-                        ) { context in
-                            let label = ReasoningPresentation.header(
-                                isStreaming: true,
-                                seconds: nil,
-                                elapsed: context.date
-                                    .timeIntervalSince(startedAt)
-                            )
-                            if isLive {
-                                LiveShimmerText(
-                                    text: label,
-                                    bandColor: Palette.inkMuted
-                                )
-                            } else {
-                                Text(label)
-                            }
-                        }
-                    case .text(let label):
-                        if isLive {
-                            LiveShimmerText(
-                                text: label,
-                                bandColor: Palette.inkMuted
-                            )
-                        } else {
-                            Text(label)
-                        }
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
-                Image(
-                    systemName: expanded
-                        ? "chevron.down" : "chevron.right"
-                )
-                .font(.caption)
-                .foregroundStyle(Palette.inkMuted)
-                .contentTransition(.symbolEffect(.replace))
-                .accessibilityHidden(true)
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, OneDayMetrics.bubblePaddingH)
-            .frame(minHeight: OneDayMetrics.minTapTarget)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .accessibilityLabel(expanded ? "收起过程" : "展开过程")
-    }
-
-    /// 过程单元展开区的一项：思考走限高原文区、直播
-    /// 工具走状态行、留痕走回响卡——三者都是既有本
-    /// 体；2026-12-05 起工具与留痕在单元内统一套
-    /// 从属外框（左竖线＋同缩进，与思考原文区同
-    /// 族），不再裸行/裸卡独立成行
-    @ViewBuilder
-    func processElementView(
-        _ element: ChatProcessElement
-    ) -> some View {
-        switch element {
-        case .reasoning(let text, let followLatest):
-            if !text.isEmpty {
-                processReasoningBody(
-                    text: text, followLatest: followLatest
-                )
-            }
-        case .liveTool(let part):
-            processSubordinateRow {
-                liveToolStatusLine(part)
-            }
-        case .trace(let entry):
-            processSubordinateRow {
-                traceEchoRow(entry)
-            }
-        }
-    }
-
-    /// 过程单元展开子项的从属外框（2026-12-05 统
-    /// 一）：与思考原文区 processReasoningBody 同
-    /// 族——左竖线（2pt hairline）＋同缩进，子项
-    /// 本体（工具状态行／留痕回响卡）原样嵌入，在
-    /// 单元内一律读作「过程的下文」而非独立行。
-    /// traceEchoRow 本体不动（其在独立活动行另有
-    /// 用法），只改单元内的分发落点
-    func processSubordinateRow<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-            Rectangle()
-                .fill(Palette.hairline)
-                .frame(width: 2)
-            content()
-        }
-        .padding(.leading, OneDayMetrics.bubblePaddingH)
-    }
-
-    /// 思考原文区（与 ReasoningBlock 正文区同式）：
-    /// 左竖线＋限高 240 区内滚动；跟随期 bottom 锚
-    /// ＋顶部渐隐罩，落定 top 锚从头读
-    func processReasoningBody(
-        text: String, followLatest: Bool
-    ) -> some View {
-        HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
-            Rectangle()
-                .fill(Palette.hairline)
-                .frame(width: 2)
-            ScrollView {
-                Text(text)
-                    .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .textSelection(.disabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(
-                maxHeight: CGFloat(
-                    ReasoningPresentation.maxBodyHeight
-                )
-            )
-            .defaultScrollAnchor(followLatest ? .bottom : .top)
-            .overlay(alignment: .top) {
-                if followLatest {
-                    LinearGradient(
-                        colors: [
-                            Palette.chatSurface,
-                            Palette.chatSurface.opacity(0),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                    .frame(height: 18)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-            }
-        }
-        .padding(.leading, OneDayMetrics.bubblePaddingH)
-    }
-
-    /// 过程单元行高（与 processUnitView 逐项同源）：
-    /// 头行 minTapTarget；展开时＋spacingXS＋各元素
-    /// 体高（思考＝限高量测、直播工具行＝minTap-
-    /// Target、留痕＝旧组估值 76/条＋组尾 12），元素
-    /// 间距 spacingS；分界行在席另加 28（旧组口径）
-    static func processUnitHeight(
-        elements: [ChatProcessElement],
-        expanded: Bool,
-        hasDivider: Bool,
-        composer: ChatNativeRowHeightComposer
-    ) -> CGFloat {
-        var total: CGFloat = OneDayMetrics.minTapTarget
-        if hasDivider { total += 28 }
-        guard expanded, !elements.isEmpty else { return total }
-        total += OneDayMetrics.spacingXS
-        var body: CGFloat = 0
-        var traceCount = 0
-        for element in elements {
-            switch element {
-            case .reasoning(let text, _):
-                body += Self.thinkingBlockHeight(
-                    text: text, expanded: true, composer: composer
-                ) - OneDayMetrics.minTapTarget
-                    - OneDayMetrics.spacingXS
-            case .liveTool:
-                body += OneDayMetrics.minTapTarget
-            case .trace:
-                body += 76
-                traceCount += 1
-            }
-        }
-        if traceCount > 0 { body += 12 }
-        body += OneDayMetrics.spacingS
-            * CGFloat(elements.count - 1)
-        return total + body
-    }
-
-    /// 直播过程单元（2026-12-05 单元化）：思考与工
-    /// 具不再逐段成行——整轮过程收成一行过程单元
-    /// （键与落定同源 thinking-<本轮用户条目>），收
-    /// 起态一行摘要（动态点＋当前步骤），展开按
-    /// parts 到达序呈现全过程
-    func liveMetaRows(
-        composer: ChatNativeRowHeightComposer
-    ) -> [ChatNativeRow] {
-        let parts = liveTurnStore.structureParts
-        let elements: [ChatProcessElement] = parts.compactMap { part in
-            switch part.kind {
-            case .text:
-                return nil
-            case .reasoning:
-                return .reasoning(
-                    text: part.text, followLatest: part.isOpen
-                )
-            case .tool:
-                return .liveTool(part)
-            }
-        }
-        guard !elements.isEmpty else { return [] }
-        let token = activeRunUserEntryID ?? liveStreamRowKey()
-        let expansionKey = ChatRowStateKeys.processTurn(token)
-        let expanded = rowStateLedger.expansionOverride(
-            for: expansionKey
-        ) ?? false
-        var revision = ChatNativeRowRevision()
-        revision.addCount(liveTurnStore.structureGeneration)
-        revision.addText(expanded ? "expanded" : "collapsed")
-        revision.addText(nativeRowStyleKey)
-        for part in parts where part.kind != .text {
-            revision.addText(part.id)
-            revision.addText(part.isOpen ? "open" : "closed")
-            if part.toolFailed { revision.addText("failed") }
-            if part.kind == .reasoning {
-                revision.addCount(part.text.count)
-            }
-        }
-        let summary = liveProcessSummary(parts: parts)
-        return [ChatNativeRow(
-            key: Self.thinkingRowKey(token: token),
-            entryID: nil,
-            revision: revision,
-            height: Self.processUnitHeight(
-                elements: elements, expanded: expanded,
-                hasDivider: false, composer: composer
-            ),
-            makeView: {
-                AnyView(
-                    processUnitView(
-                        elements: elements,
-                        isLive: true,
-                        summary: summary,
-                        expansionKey: expansionKey,
-                        expanded: expanded
-                    )
-                )
-            }
-        )]
-    }
-
-    /// 直播摘要口径：有在飞段取最新活动（思考走计
-    /// 时头、工具走类名＋省略点）；全段已闭合但回
-    /// 合未落定时恒走进行时（已完成 N 步 · 继续
-    /// 中）——完成式摘要（已思考秒数＋做了 N 件
-    /// 事）只归落定行 settledProcessUnitRow，直播
-    /// 头不许提前落定腔（2026-12-05 先生亲令：直
-    /// 播/落定分态）
-    func liveProcessSummary(
-        parts: [LiveTurnPart]
-    ) -> ChatProcessSummary {
-        let processParts = parts.filter { $0.kind != .text }
-        if let current = processParts.last(where: { $0.isOpen }) {
-            switch current.kind {
-            case .reasoning:
-                return .liveReasoning(startedAt: Date(
-                    timeIntervalSinceReferenceDate: current.startedAt
-                ))
-            case .tool:
-                return .text(
-                    "\(current.toolTitle ?? current.toolName ?? "工具")…"
-                )
-            case .text:
-                break
-            }
-        }
-        // 全段已闭合但回合未落定（正文未起流或仍在
-        // 流）：恒进行时——已完成步数＋继续中，不用
-        // 完成式（旧形态在此提前转落定式摘要、与落
-        // 定行同文案，直播中读作「已完事」为病）
-        return .text(
-            processParts.isEmpty
-                ? "继续中"
-                : "已完成 \(processParts.count) 步 · 继续中"
-        )
-    }
-
     /// 直播气泡估算高（行高冲刷后以实测为准）：气泡
-    /// 只承载正文，思考/工具行各自成行、高在各自行上算
+    /// 只承载打开段正文（单段，2026-12-05 二修）——
+    /// 封段已晋级成条目、各自量测，不再按 text part
+    /// 逐段叠算同一打开段文本
     func liveTurnEstimatedHeight(
-        parts: [LiveTurnPart],
         composer: ChatNativeRowHeightComposer
     ) -> CGFloat {
-        var total: CGFloat = 0
-        for part in parts where part.kind == .text {
-            if total > 0 { total += OneDayMetrics.spacingS }
-            total += StreamingLiveText.estimatedHeight(
-                for: liveTurnStore.publishedText, composer: composer
-            )
-        }
-        return total
+        StreamingLiveText.estimatedHeight(
+            for: liveTurnStore.publishedText, composer: composer
+        )
     }
+
 
     /// 半截名单里助理条是否多于已封段数＝打开段
     /// 也已落盘（否则只是封段晋级，打开段仍走直播）。
@@ -5114,77 +4774,25 @@ struct ChatView: View {
         return "stream-live"
     }
 
-    /// 直播行视图：由尾行局部订阅 liveStreamStore，
-    /// 32ms/50ms 逐字流式增量仅刷新尾行气泡，不再触发父级 ChatView.body 全页重算。
-    /// 宽度口径（2026-12-02 流式限宽包，用户亲
-    /// 令）：与落定同一分类单判——按已发布快照
-    /// （store.publishedText，与直播行估算高同一
-    /// 输入）判 hasWideSegments：纯正文传 caps-
-    /// ProseWidth＝true 封顶 94%＋贴合，宽类（代
-    /// 码块/表格/行内图，含流式中途才闭合的围
-    /// 栏）保持全宽；分类随布局同步拍（高度桶跃
-    /// 迁）重判，与估算高同拍翻转、落定换装同值
-    /// 不跳变。不读 liveTurnStore.publishedText 逐字判
-    /// ——本视图按行构建求值、逐字刷新只在尾行
-    /// 局部订阅内发生，快照口径才是呈现与估算
-    /// 的共同拍点
+    /// 直播行视图：尾行局部订阅 liveTurnStore，逐字
+    /// 流式增量仅刷新尾行气泡，不再触发父级 ChatView
+    /// .body 全页重算。宽度口径：与落定同走 assis-
+    /// tantBubble 单一封顶（2026-12-04 限宽统一后无
+    /// 宽类支路）
     func liveStreamingContent(
         store: ChatLiveTurnStore,
         composer: ChatNativeRowHeightComposer
     ) -> some View {
         assistantBubble {
-            // 观察壳：timeline 的逐字变化只重绘这一块
-            LiveTurnObservedBody(store: liveTurnStore) { timeline in
-                // 气泡里只放**回答正文**（2026-12-05 对齐
-                // 大厂）：思考块与工具块各自独立成行、在
-                // 气泡之外，见 liveMetaRows
-                VStack(
-                    alignment: .leading,
-                    spacing: OneDayMetrics.spacingS
-                ) {
-                    ForEach(
-                        timeline.parts.filter { $0.kind == .text }
-                    ) { part in
-                        StreamingLiveStoreView(store: store)
-                    }
-                }
-            }
+            // 气泡里只放**回答正文打开段**（2026-12-05
+            // 二修）：封段已晋级成条目在到达位定格、思
+            // 考与工具不成行——气泡恒单段单视图。旧按
+            // text part 逐个渲染同一打开段文本的
+            // ForEach＋观察壳在多段回合会重复渲染，随
+            // 批退役；StreamingLiveStoreView 自订 pub-
+            // lishedText，逐字刷新不惊动外层
+            StreamingLiveStoreView(store: store)
         }
-    }
-
-    /// 工具状态行：图标（进行中／成功／失败）＋
-    /// 中文类名＋耗时，只占一行；交互型卡仍走直播舱
-    func liveToolStatusLine(_ part: LiveTurnPart) -> some View {
-        let seconds = part.roundedSeconds(now: Self.liveNow)
-        return HStack(spacing: OneDayMetrics.spacingS) {
-            Image(systemName: part.isOpen
-                  ? "circle.dotted"
-                  : (part.toolFailed
-                     ? "exclamationmark.circle.fill"
-                     : "checkmark.circle.fill"))
-                .font(.footnote)
-                .foregroundStyle(
-                    part.toolFailed
-                        ? Palette.danger
-                        : (part.isOpen
-                           ? Palette.inkMuted : Palette.inkSecondary)
-                )
-            Text(part.toolTitle ?? part.toolName ?? "工具")
-                .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            if seconds > 0 {
-                Text("\(seconds)s")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(Palette.inkMuted)
-            }
-        }
-        .frame(
-            minHeight: OneDayMetrics.minTapTarget,
-            alignment: .leading
-        )
-        .contentTransition(.symbolEffect(.replace))
     }
 
     // MARK: - §494 发布接线（流式状态隔离治本改造）
@@ -5356,39 +4964,88 @@ struct ChatView: View {
 
     /// 智能体活动行（2026-12-04，OpenBot 对齐，用户
     /// 亲点）：等待发送／上传／提交／思考全窗口共用
-    /// 尾部这一行——头像＋活动文案，随相位改字不改
-    /// 位。行键恒定、相位变化只改修订不换行，故文案
-    /// 切换不闪；直播正文行到达后本行退场、由正文在
-    /// 同一位置接位
+    /// 尾部这一行——文案随相位改字不改位。行键恒定、
+    /// 相位变化只改修订不换行，故文案切换不闪。
+    /// 2026-12-05 二修：本体换 LiveActivityRowView
+    /// （文案三级派生＋微光），行高在构建拍按结构快
+    /// 照定档——思考原文态给两行高（原文逐字增长只
+    /// 重绘行内、不改行高），其余一行；点按开活态过
+    /// 程详情页（有过程段时，行内自关）
     func livePlaceholderRow(
         composer: ChatNativeRowHeightComposer, gapBefore: CGFloat? = nil
     ) -> ChatNativeRow {
+        let activity = agentActivity()
+        let parts = liveTurnStore.structureParts
+        let derived = LiveActivityRowView.derive(
+            parts: parts,
+            publishedTextEmpty: liveTurnStore.publishedText.isEmpty
+        )
+        let twoLine: Bool
+        if case .reasoning = derived {
+            twoLine = true
+        } else {
+            twoLine = false
+        }
         var revision = ChatNativeRowRevision()
-        revision.addText(agentActivity()?.label ?? "")
+        revision.addText(activity?.label ?? "")
+        revision.addText(derived.revisionTag)
         revision.addText(nativeRowStyleKey)
         revision.addCount(gapBefore == nil ? 0 : 1)
+        let store = liveTurnStore
+        let presenter = processDetailPresenter
+        let phaseLabel = Self.activityPhaseLabel(activity)
+        let phaseShimmers = activity?.isThinkingPhase ?? false
+        let liveToken = activeRunUserEntryID
+        let agentName = appState.agentDisplayName
+        let extraLine = UIFont.preferredFont(
+            forTextStyle: .subheadline,
+            compatibleWith: UITraitCollection(
+                preferredContentSizeCategory: composer.sizeCategory
+            )
+        ).lineHeight
         return ChatNativeRow(
             key: "agent-activity",
             entryID: nil,
             revision: revision,
-            height: composer.outboxActivityRowHeight,
+            height: composer.outboxActivityRowHeight
+                + (twoLine ? extraLine : 0),
             gapBefore: gapBefore,
             makeView: {
-                // 活动行与思考行同一组件（2026-12-04 归一）：
-                // 等待发送／提交／思考／回复全走 ThinkingRow，
-                // 文案随相位改、行位与行高不变
-                let activity = agentActivity() ?? .sending
-                return AnyView(
-                    ThinkingRow(
-                        isStreaming: activity.isThinkingPhase,
-                        startedAt: reasoningStartedAt,
-                        label: activity.isThinkingPhase
-                            ? nil : activity.label,
-                        leadingInset: OneDayMetrics.bubblePaddingH
+                AnyView(
+                    LiveActivityRowView(
+                        store: store,
+                        phaseLabel: phaseLabel,
+                        phaseShimmers: phaseShimmers,
+                        onOpen: liveToken.map { token in
+                            {
+                                Haptics.selection()
+                                presenter.payload = ProcessDetailPayload(
+                                    id: "live-\(token)",
+                                    agentName: agentName,
+                                    liveToken: token,
+                                    steps: [],
+                                    totalSeconds: nil
+                                )
+                            }
+                        }
                     )
                 )
             }
         )
+    }
+
+    /// 活动行相位词（文案派生的第三级）：思考相位给
+    /// 「思考中…」——不带秒数（主流不放逐秒数字，二
+    /// 修件 5）；其余相位沿用 AgentActivity 既有文案
+    static func activityPhaseLabel(
+        _ activity: AgentActivity?
+    ) -> String {
+        switch activity {
+        case .thinking:
+            return "思考中…"
+        default:
+            return activity?.label ?? ""
+        }
     }
 
     /// 发送呈现口径（OpenBot 对齐）：气泡侧不挂任何
@@ -6572,8 +6229,8 @@ struct ChatView: View {
             }
         }
 
-        /// 思考相位走计时头（思考中 · N 秒），其余相位
-        /// 直接给文案——同为 ThinkingRow 一行
+        /// 思考相位为生成主相位（活动行文案派生据此
+        /// 选微光与相位词），其余相位为等待类
         var isThinkingPhase: Bool { self == .thinking }
     }
 

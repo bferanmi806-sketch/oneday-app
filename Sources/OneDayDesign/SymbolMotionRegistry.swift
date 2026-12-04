@@ -160,21 +160,5 @@ public enum SymbolMotionRegistry {
             status: .registered,
             reduceMotion: "系统符号过渡自理（平台行为）"
         ),
-        SymbolMotionSite(
-            id: "SM-14",
-            file: "Sources/OneDayApp/ChatView.swift",
-            component: "工具状态行头 状态图标 进行中↔完成↔失败 形变切换",
-            kind: .stateIndicator,
-            status: .registered,
-            reduceMotion: "系统符号过渡自理（平台行为）"
-        ),
-        SymbolMotionSite(
-            id: "SM-15",
-            file: "Sources/OneDayApp/ChatView.swift",
-            component: "过程单元展开/收起 chevron right↔down 形变切换",
-            kind: .stateIndicator,
-            status: .registered,
-            reduceMotion: "系统符号过渡自理（平台行为）"
-        ),
     ]
 }
