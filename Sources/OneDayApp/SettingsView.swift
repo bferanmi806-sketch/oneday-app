@@ -1158,30 +1158,55 @@ private struct BudgetMeter: View {
         value.formatted(.number.notation(.compactName).precision(.significantDigits(1...4)).locale(AppLocale.uiLocale))
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(period.title + " Token 用量").font(.headline)
-                Spacer()
-                if limit > 0, used >= 0 {
-                    let ratio = used / Double(limit)
-                    Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
-                        .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
-                } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
-            }.font(.subheadline.monospacedDigit())
-            Text(used >= 0 ? AdminFormat.count(used) : "—")
-                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
-            if limit > 0 {
-                Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                ProgressView(value: max(0, min(1, used / Double(limit)))).tint(Palette.primary)
-                    .accessibilityLabel(period.label)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(period.title + " Token 用量").font(.headline)
+                    Spacer()
+                    if limit > 0, used >= 0 {
+                        let ratio = used / Double(limit)
+                        Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
+                            .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
+                    } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
+                }.font(.subheadline.monospacedDigit())
+                if limit > 0 {
+                    Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if used >= 0 {
+                        meterBar(ratio: used / Double(limit))
+                    }
+                } else if used >= 0 {
+                    Text("已用 " + AdminFormat.count(used) + " Token")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             if tokensPerYuan > 0, used >= 0 {
-                Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
-                     (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("估算费用").font(.headline)
+                    Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
+                         (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    if limit > 0 {
+                        meterBar(ratio: used / Double(limit))
+                    }
+                }
             }
         }
+    }
+
+    private func meterBar(ratio: Double) -> some View {
+        let fraction = max(0, min(1, ratio))
+        return GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.25))
+                Capsule().fill(Palette.primary)
+                    .frame(width: proxy.size.width * fraction)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityElement()
+        .accessibilityLabel(period.label)
+        .accessibilityValue(ratio.formatted(.percent.precision(.fractionLength(0...1))))
     }
 }
 
