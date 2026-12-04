@@ -304,6 +304,9 @@ public enum AppearanceStorageKeys {
     public static let chatBackgroundColorOverride = "chatBackgroundColorOverride"
     /// 自定义聊天字体颜色覆盖（hex 整数，未设＝跟随主题自动对比）
     public static let chatTextColorOverride = "chatTextColorOverride"
+    /// 助手字体颜色覆盖（2026-12-05 双目标新键：hex
+    /// 整数，未设＝按助手气泡底色自动适配可读色）
+    public static let chatAITextColorOverride = "chatAITextColorOverride"
     /// 独立的聊天背景形状/纹理（none / dots / grid / diagonal）
     public static let chatBackgroundPattern = "chatBackgroundPattern"
     /// 气泡填充样式（2026-12-05 新键：solid / tint，
@@ -543,6 +546,21 @@ public enum AppearancePreferences {
         _ hex: UInt32?, in defaults: UserDefaults = .standard
     ) {
         setHexOverride(hex, forKey: AppearanceStorageKeys.chatTextColorOverride, in: defaults)
+    }
+
+    /// 助手字体颜色覆盖（2026-12-05 双目标）：未设＝
+    /// 自动适配，与用户字体颜色（chatTextColorOverride）
+    /// 各自独立、互不串扰
+    public static func aiTextColorOverride(
+        in defaults: UserDefaults = .standard
+    ) -> UInt32? {
+        hexOverride(forKey: AppearanceStorageKeys.chatAITextColorOverride, in: defaults)
+    }
+
+    public static func setAITextColorOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatAITextColorOverride, in: defaults)
     }
 
     public static func backgroundPatternOverride(

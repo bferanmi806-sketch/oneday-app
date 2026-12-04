@@ -1,15 +1,13 @@
 {
-  "images": [
+  "images" : [
     {
-      "filename": "oneday-03-night-gold.svg",
-      "idiom": "universal"
+      "filename" : "thumb-504.png",
+      "idiom" : "universal",
+      "scale" : "3x"
     }
   ],
-  "info": {
-    "author": "xcode",
-    "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
   }
 }

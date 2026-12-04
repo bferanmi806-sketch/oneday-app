@@ -240,6 +240,9 @@ private struct PaletteInputKey: Hashable {
     var aiOverride: UInt32?
     var userOverride: UInt32?
     var textOverride: UInt32?
+    /// 助手字体颜色覆盖（2026-12-05 双目标新键，
+    /// 消费于 aiBubbleText，须入键防串值）
+    var aiTextOverride: UInt32?
     var accentOverride: UInt32?
     var backgroundOverride: UInt32?
     var backgroundStyleRaw: String
@@ -256,6 +259,7 @@ private struct PaletteInputKey: Hashable {
             aiOverride: AppearancePreferences.aiBubbleOverride(),
             userOverride: AppearancePreferences.userBubbleOverride(),
             textOverride: AppearancePreferences.textColorOverride(),
+            aiTextOverride: AppearancePreferences.aiTextColorOverride(),
             accentOverride: AppearancePreferences.accentOverride(),
             backgroundOverride:
                 AppearancePreferences.backgroundColorOverride(),
@@ -433,7 +437,10 @@ public enum Palette {
     }
 
     private static func computeAIBubbleText() -> Color {
-        if let override = AppearancePreferences.textColorOverride() {
+        // 双目标口径（2026-12-05）：助手字色只读助手
+        // 字体键；用户字体键（textColorOverride）自此
+        // 只管用户泡字色，两侧独立
+        if let override = AppearancePreferences.aiTextColorOverride() {
             let pair = resolvedAIBubbleHexPair
             return themedColor(
                 light: adaptedTextHex(override, againstBackground: pair.light, forDark: false),
@@ -458,7 +465,7 @@ public enum Palette {
     }
 
     private static func computeAIBubbleSecondaryText() -> Color {
-        if AppearancePreferences.textColorOverride() != nil {
+        if AppearancePreferences.aiTextColorOverride() != nil {
             return aiBubbleText.opacity(0.68)
         }
         if AppearancePreferences.aiBubbleOverride() != nil {
