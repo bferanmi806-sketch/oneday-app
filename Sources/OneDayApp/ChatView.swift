@@ -115,7 +115,6 @@ struct ChatView: View {
     /// 隔离高频输入状态，避免每次按键触发 11,000 行 ChatView.body 重绘与消息流 diff。
     @State var checkingBudget = false
     @State var budgetNotice: String?
-    @State var editingBudget = false
     @State var composerStore = ChatComposerStore()
     /// 命令式读写代理（仅供 send/编辑/回调等非 body 路径访问）
     var input: String {
@@ -1072,10 +1071,8 @@ struct ChatView: View {
     var body: some View {
         chatScaffold
         .alert("发送已暂停", isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } })) {
-            Button("调整预算") { editingBudget = true }
             Button("返回对话", role: .cancel) {}
         } message: { Text(budgetNotice ?? "") }
-        .sheet(isPresented: $editingBudget) { TokenBudgetEditor(scope: TokenBudgetPolicy.scope(appState)) }
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
