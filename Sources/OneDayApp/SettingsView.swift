@@ -1187,24 +1187,21 @@ private struct BudgetMeter: View {
                 if limit > 0 {
                     Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
                         .font(.subheadline).foregroundStyle(.secondary)
-                    if used >= 0 {
-                        meterBar(ratio: used / Double(limit))
-                    }
                 } else if used >= 0 {
                     Text("已用 " + AdminFormat.count(used) + " Token")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
+                // 轨道恒在位：未设预算/待统计时画空轨道，不让整条被数据条件关死。
+                meterBar(ratio: limit > 0 && used >= 0 ? used / Double(limit) : 0)
             }
-            if tokensPerYuan > 0, used >= 0 {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("估算费用").font(.headline)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("估算费用").font(.headline)
+                if tokensPerYuan > 0, used >= 0 {
                     Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
                          (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
                         .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    if limit > 0 {
-                        meterBar(ratio: used / Double(limit))
-                    }
                 }
+                meterBar(ratio: limit > 0 && used >= 0 ? used / Double(limit) : 0)
             }
         }
     }

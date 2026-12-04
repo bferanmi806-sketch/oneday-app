@@ -85,11 +85,30 @@ public struct ServerStatus: Decodable, Sendable {
         public let pressure: String?
         public let usedPercent: Double?
         public let freeMB: Double?
+        /// 磁盘总量（disk.total_mb，0.23.5 实测有值）
+        public let totalMB: Double?
+        /// 内存总量/可用（memory.system_total_mb /
+        /// system_available_mb，0.23.5 实测：memory 段
+        /// 不带 used_percent，百分比由此二值派生）
+        public let systemTotalMB: Double?
+        public let systemAvailableMB: Double?
 
         enum CodingKeys: String, CodingKey {
             case pressure
             case usedPercent = "used_percent"
             case freeMB = "free_mb"
+            case totalMB = "total_mb"
+            case systemTotalMB = "system_total_mb"
+            case systemAvailableMB = "system_available_mb"
+        }
+
+        /// 已用百分比：服务端直给优先；内存段缺失时
+        /// 由总量/可用派生；都拿不到为 nil（如实未知）
+        public var resolvedUsedPercent: Double? {
+            if let usedPercent { return usedPercent }
+            guard let systemTotalMB, systemTotalMB > 0,
+                  let systemAvailableMB else { return nil }
+            return (systemTotalMB - systemAvailableMB) / systemTotalMB * 100
         }
     }
 
