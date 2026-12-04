@@ -9613,9 +9613,9 @@ struct ComposerBarLayout: Layout {
 
     /// 附件筹码流式布局（0.36.31 件一）：左到右逐个
     /// 排筹码、一行放不下换行，行高取该行最高筹码。
-    /// 排布算法与 StreamingText 的 TokenFlow 同构
+    /// 排布算法与词元流排布同构
     /// （sizeThatFits 与 placeSubviews 共用一份
-    /// arrange，尺寸与落位不打架）；与 TokenFlow 的
+    /// arrange，尺寸与落位不打架）；与词元流排布的
     /// 差别只在间距双值（横向/行距分开）与宽度口径
     /// （认父级提议满宽——条在包装栈 .leading 下本
     /// 就满宽，左起由排布本身保证，不靠任何对齐修
