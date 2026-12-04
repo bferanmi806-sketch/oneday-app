@@ -521,6 +521,38 @@ public extension ButtonStyle where Self == PressableButtonStyle {
     static var odPressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
+/// 设置行按压态（2026-12-05 触感替换第 1 批，对齐 OpenBot
+/// SettingsRow 口径）：按下仅降透明至 0.6、无缩放；与通用
+/// .odPressable（0.55＋0.985 微缩）分工——设置面行/钮走
+/// 本样式，触感由调用点 Haptics.impact(.soft) 承担。
+public struct SettingsRowButtonStyle: ButtonStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        SettingsRowButtonBody(configuration: configuration)
+    }
+
+    private struct SettingsRowButtonBody: View {
+        let configuration: Configuration
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .opacity(configuration.isPressed ? 0.6 : 1)
+                .animation(
+                    MotionTokens.resolved(
+                        MotionTokens.press, reduceMotion: reduceMotion
+                    ),
+                    value: configuration.isPressed
+                )
+        }
+    }
+}
+
+public extension ButtonStyle where Self == SettingsRowButtonStyle {
+    static var settingsRow: SettingsRowButtonStyle { SettingsRowButtonStyle() }
+}
+
 /// 空态：图标弱色 light、标题 semibold、说明次色，整页至多一个。
 public struct EmptyState: View {
     private let icon: String

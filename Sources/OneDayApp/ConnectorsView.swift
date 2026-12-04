@@ -308,7 +308,7 @@ struct ConnectorsView: View {
                 ForEach(Array(featuredEntries.enumerated()), id: \.element.id) { index, entry in
                     let connected = connectedServer(for: entry.name)
                     Button {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         if let connected {
                             detailTarget = .mcpServer(connected.name)
                         } else {
@@ -382,7 +382,7 @@ struct ConnectorsView: View {
                     let connected = connectedServer(for: entry.name)
                     let isBusy = facade.installingCatalog.contains(entry.name) || facade.startingOAuth.contains(entry.name)
                     Button {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         if let connected {
                             detailTarget = .mcpServer(connected.name)
                         } else {
@@ -428,7 +428,7 @@ struct ConnectorsView: View {
                 .padding(.horizontal, 4)
 
             Button {
-                Haptics.selection()
+                Haptics.impact(.soft)
                 showAddCustomMCPSheet = true
             } label: {
                 HStack(spacing: 12) {
@@ -516,7 +516,7 @@ struct ConnectorsView: View {
     private func connectedServerRow(_ server: MCPServerItem, isCustom: Bool) -> some View {
         let current = resolvedConnectedServer(server)
         Button {
-            Haptics.selection()
+            Haptics.impact(.soft)
             detailTarget = .mcpServer(current.name)
         } label: {
             HStack(spacing: 12) {
@@ -800,7 +800,6 @@ private struct MCPServerDetailView: View {
                             var updated = subStore.config(for: currentServer.name)
                             updated.subscribeEvents = enabled
                             subStore.update(updated, for: currentServer.name)
-                            Haptics.selection()
                             Task {
                                 try? await appState.applyDashboardConfig([
                                     "mcp_servers": .object([
@@ -1441,7 +1440,7 @@ private struct MCPCatalogInstallSheet: View {
             // 底部固定双按钮：大厂蓝渐变胶囊「连接」+「取消」
             VStack(spacing: 10) {
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     Task { await performOneTapConnect() }
                 } label: {
                     HStack(spacing: 8) {
@@ -1471,7 +1470,7 @@ private struct MCPCatalogInstallSheet: View {
                 .disabled(!canConnect)
 
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     oauthPollTask?.cancel()
                     dismiss()
                 } label: {
@@ -2270,7 +2269,7 @@ private struct ConnectorCategoryDetailView: View {
                             ForEach(Array(featured.enumerated()), id: \.element.id) { index, entry in
                                 let connected = connectedServer(for: entry.name)
                                 Button {
-                                    Haptics.selection()
+                                    Haptics.impact(.soft)
                                     detailTarget = connected.map { .mcpServer($0.name) } ?? .catalogEntry(entry)
                                 } label: {
                                     HStack(alignment: .center, spacing: 14) {
@@ -2311,7 +2310,7 @@ private struct ConnectorCategoryDetailView: View {
                         let connected = connectedServer(for: entry.name)
                         let isBusy = facade.installingCatalog.contains(entry.name) || facade.startingOAuth.contains(entry.name)
                         Button {
-                            Haptics.selection()
+                            Haptics.impact(.soft)
                             detailTarget = connected.map { .mcpServer($0.name) } ?? .catalogEntry(entry)
                         } label: {
                             HStack(spacing: 12) {
