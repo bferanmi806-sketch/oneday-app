@@ -168,16 +168,41 @@ extension ChatView {
     /// 汉堡/查找/铃铛与居中身份区同带。
     /// 2026-11-27 改版：右侧查找/铃铛两按钮收进同一胶囊容器
     /// 左右按钮与头像顶缘由顶对齐容器直接对齐。
+    /// 2026-12-05 身份胶囊撤下（先生亲裁）：头像＋名
+    /// 称胶囊整体退出聊天页顶簇（身份的家保留在内
+    /// 容页头/中枢），顶带只留居中会话标题＋两侧动
+    /// 作钮——普通固定栏一行，簇高恒定、列表顶
+    /// inset 随实测底缘恒定，不再有相位行变高与玻
+    /// 璃胶囊压字。中枢 cover 的呈现锚改挂顶带本体
+    /// （回告卡等 presentHub 入口不断）。
     var topBand: some View {
         ZStack(alignment: .top) {
-            AnyView(headerIdentityHero)
+            // 居中会话标题：纯文本单行截断，纵向与两
+            // 侧按钮同高（minTapTarget），横向让开左右
+            // 钮位——顶带自此只有一行
+            Text(currentThread?.title ?? "")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: OneDayMetrics.minTapTarget,
+                    alignment: .center
+                )
+                .padding(
+                    .horizontal,
+                    OneDayMetrics.pageGutter
+                        + OneDayMetrics.minTapTarget
+                        + OneDayMetrics.spacingS
+                )
             HStack(alignment: .top, spacing: 0) {
                 drawerButton
                 Spacer(minLength: OneDayMetrics.spacingS)
                 bellButton
                     .glassEffect(.regular, in: Circle())
             }
-            // 从顶栏宿主顶部量到两侧按钮下沿；头像与名字单独参与布局。
+            // 从顶栏宿主顶部量到两侧按钮下沿（标题同高同值）。
             .onGeometryChange(for: CGFloat.self) { geometry in
                 OneDayMetrics.spacingS + geometry.size.height
             } action: { _, height in
@@ -186,6 +211,12 @@ extension ChatView {
             .padding(.horizontal, OneDayMetrics.pageGutter)
         }
         .padding(.vertical, OneDayMetrics.spacingS)
+        // 中枢 cover 呈现锚（原挂身份区）：胶囊撤下后
+        // 改挂顶带本体，zoom 来源缺席时系统转场自降
+        // 级，呈现功能不断
+        .hubCover(isPresented: $showHub, namespace: hubZoomNamespace) {
+            hubCover
+        }
     }
 
     /// 左钮：汉堡（开抽屉；有后台未读回复时右上角挂克制主题蓝点）
@@ -268,45 +299,6 @@ extension ChatView {
                 ? "通知，\(overviewBadgeCount) 条待处理"
                 : "通知"
         )
-    }
-
-    /// 居中身份区（§434）：大头像 67pt 居中＋名/状态身份胶囊
-    /// §名下状态行改造（2026-11-27）：传入活动短语与连接状态词
-    /// 活动短语优先 SSE 工具/思考写入；空时回落本轮相位
-    /// 人话（思考中 / 正在回复 / 同步中…），避免连环调
-    /// 工具时胶囊空白只剩底部三点
-    var headerIdentityHero: some View {
-        // 仅本轮在飞时展示名下状态；落定后短语/相位
-        // 残留一律不进胶囊（治「回复完了还挂正在回复」）
-        let inFlight = isDrivingRun
-            || isStreaming
-            || activeRunThreadID != nil
-        let ownsActivity = activeRunThreadID == nil || activeRunThreadID == currentThread?.id
-        let submitting = currentThreadID.map { id in
-            submitJobs.values.contains { $0.thread.id == id } ||
-                (!pumpInFlightEntryIDs.isEmpty && currentThread?.entries.contains { pumpInFlightEntryIDs.contains($0.id) } == true)
-        } ?? false
-        let activity = inFlight && ownsActivity
-            ? (appState.capsuleActivityPhrase ?? assistantActivityStatus)
-            : (submitting ? "发送中" : nil)
-        let thinkingStart = (inFlight && activity == "思考中") ? reasoningStartedAt : nil
-        return HubIdentityCapsule(
-            displayName: appState.agentDisplayName,
-            avatar: appState.agentAvatarImage,
-            characterPresetID: appState.agentCharacterPresetID,
-            avatarRevision: appState.agentProfileStore.revision,
-            liveActivityPhrase: activity,
-            thinkingStartedAt: thinkingStart,
-            hubZoomNamespace: hubZoomNamespace,
-            onOpenHub: { presentHub() },
-            onFindInConversation: { findController.open() },
-            onForkSession: currentThread?.serverSessionID != nil
-                ? { forkCurrentSession() }
-                : nil
-        )
-        .hubCover(isPresented: $showHub, namespace: hubZoomNamespace) {
-            hubCover
-        }
     }
 
     // MARK: - D9 对话内查找（§503 全件接线）
