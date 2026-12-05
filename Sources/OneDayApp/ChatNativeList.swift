@@ -3152,6 +3152,21 @@ final class ChatRootViewController: UIViewController,
         // 动——与 gen3 layoutContent 的位置保全同式
         let wasAtBottom = collectionView.bounds.height > 0
             && currentDistance() <= Self.atBottomTolerance
+        // 视口尺寸变更前的偏移留账（离底保位用，
+        // 见下方恢复支）：宽变会使组合布局失效、
+        // 其锚点保全在布局拍内按中心锚改写
+        // contentOffset（改写量＝高变之半：440×956
+        // →402×700 实测 +128，2026-12-05 量测在
+        // 案；仅高变不失效、无改写）。规格本就是
+        // 「不在底者不动」，此处把 UIKit 的改写对
+        // 冲回去——与键盘离底保持窗同口径、不同
+        // 写者：彼处封的是自家高度锚恢复旁路，
+        // 此处封的是布局拍内的系统改写，同步发
+        // 生、同步恢复，不需开窗
+        let sizeChanged = collectionView.bounds.size
+            != view.bounds.size
+        let offsetBeforeResize = collectionView
+            .contentOffset.y
         // 仅当容器尺寸真变化时才同步触发布局，避免无关 viewDidLayoutSubviews 反复强制全表 layout
         if collectionView.frame != view.bounds {
             collectionView.frame = view.bounds
@@ -3177,6 +3192,31 @@ final class ChatRootViewController: UIViewController,
             // offset（compositional 锚点保全，见落
             // 定拍注），消费判据须跨拍验几何稳定、
             // 统一归落定拍（performSettleBeat）
+        } else if sizeChanged
+            && !userInteracting
+            && !collectionView.isDecelerating
+            && !keyboardTransactionInFlight
+            && focusTargetID == nil {
+            // 离底保位：尺寸变更拍内系统已按中心锚
+            // 改写偏移（见上留账注），恢复变更前偏
+            // 移、钳制到新几何合法域（视口变大到旧
+            // 偏移超界时落底即合法终点）。宽变引发
+            // 的行高重测结算随后经高度锚恢复保锚
+            // 行视觉位，与本恢复同向叠加不冲突；
+            // 拖动/减速中位置归用户与物理、查找会
+            // 话期位置归收敛机、键盘事务期偏移归事
+            // 务块——四者皆不在本支处置
+            let restored = min(
+                max(
+                    offsetBeforeResize,
+                    -collectionView.contentInset.top
+                ),
+                maxOffsetY()
+            )
+            if abs(collectionView.contentOffset.y
+                - restored) > 0.5 {
+                collectionView.contentOffset.y = restored
+            }
         }
         layoutArrow()
     }
