@@ -1733,6 +1733,28 @@ final class ChatRootViewController: UIViewController,
     /// 费另须本拍钉前已在底（上一钉熬过整拍布局
     /// 冲刷、迟到回调未现形），意图置真/消解时清零
     private var landingSettleContentSize: CGFloat?
+    /// §302.3 消费判据的第二位几何账（2026-12-05
+    /// 定因补）：上一落定拍钉后留下的 offset。平
+    /// 台对布局变更的锚点回调是动画式调整（约
+    /// 0.3s 缓动、量级＝锚点上方收缩量，实测达
+    /// 566pt）——回调起步晚于落定拍的采样瞬间，
+    /// contentSize 与瞬时距离在采样点都读作「已
+    /// 稳定」，唯 offset 跨拍逐值不变能证明上一
+    /// 钉熬过整拍且无回调在途。消费须验本拍开口
+    /// offset 与本账逐值同；置真/消解时与
+    /// landingSettleContentSize 同笔清零
+    private var landingSettleOffset: CGFloat?
+    /// §302.3 消费判据的稳定时钟：当前（content-
+    /// Size，offset）账面组合首次被落定拍记下
+    /// 的时刻；组合一变即重启。落定拍可由多路触
+    /// 发背靠背连发（实测间隔 3ms），「跨拍逐值
+    /// 同」若不限时长会在回调起步前误判稳定——
+    /// 消费另须本组合保持不变满 landingStabi-
+    /// lityInterval（动画式回调实测全程约 0.3s，
+    /// 取 0.5s 留裕量；仍远小于意图 2s 窗）
+    private var landingSettleStableSince: CFTimeInterval?
+    private static let landingStabilityInterval:
+        CFTimeInterval = 0.5
     private var userInteracting = false
     /// 台账 190 留账·nanoMuse 列表三件③（DESIGN
     /// §335）：浏览态——delegate 状态机口径（will-
@@ -3693,6 +3715,8 @@ final class ChatRootViewController: UIViewController,
                 landingIntent = true
                 landingIntentSince = CACurrentMediaTime()
                 landingSettleContentSize = nil
+                landingSettleOffset = nil
+                landingSettleStableSince = nil
             }
         } else if !reconfigureKeys.isEmpty {
             var snapshot = dataSource.snapshot()
@@ -4264,6 +4288,8 @@ final class ChatRootViewController: UIViewController,
             landingIntent = true
             landingIntentSince = CACurrentMediaTime()
             landingSettleContentSize = nil
+            landingSettleOffset = nil
+            landingSettleStableSince = nil
         }
         finishFeed(
             topInset: topInset,
@@ -4518,7 +4544,20 @@ final class ChatRootViewController: UIViewController,
                         ]
                     ) { flushLayout() }
                 } else {
-                    flushLayout()
+                    // 非动画冲刷须显式无动画（2026-12-05
+                    // 定因）：集合视图对布局变更的 offset
+                    // 调整默认走约 0.3s 动画（锚点保全的
+                    // 缓动拖移），编程式收敛若不关动画，
+                    // 几何在本拍并未落定——落点消费判据
+                    // 采样落空、回调独走全程（实测残差
+                    // 566pt）。关动画后调整与 content-
+                    // Size 变更同拍同步落位（KVO 实测逐
+                    // 步落 max、终距 0）；展开/收起的
+                    // §302.5 动画冲刷走上方分支、不受
+                    // 影响
+                    UIView.performWithoutAnimation {
+                        flushLayout()
+                    }
                 }
             } else {
                 // 攒拍：记账保留、自排窗末一拍合并
@@ -4551,8 +4590,23 @@ final class ChatRootViewController: UIViewController,
             didRestoreAnchor = true
         } else if landingIntent && !userInteracting {
             let prePinDistance = currentDistance()
+            let prePinOffset = collectionView.contentOffset.y
             pinToBottom()
             let csNow = collectionView.contentSize.height
+            let postPinOffset = collectionView.contentOffset.y
+            let settleNow = CACurrentMediaTime()
+            // 组合稳定判据：本拍所见（开口 offset）
+            // 与上拍留账逐值同＋该组合保持不变已满
+            // 稳定窗——动画式回调在窗内必现形（逐
+            // 拍拖动改 offset），窗满未变才算熬过
+            let pairUnchanged =
+                landingSettleContentSize == csNow
+                && landingSettleOffset == prePinOffset
+            let stableLongEnough = pairUnchanged
+                && landingSettleStableSince.map {
+                    settleNow - $0
+                        >= Self.landingStabilityInterval
+                } ?? false
             // §413：消费加一位闸——直播占位行在
             // 席（本轮未落定）时不许消费：占位行
             // 恒高使 contentSize 在生成期逐值稳
@@ -4563,7 +4617,7 @@ final class ChatRootViewController: UIViewController,
             // 钉底照常执行
             if prePinDistance <= Self.atBottomTolerance
                 && currentDistance() <= Self.atBottomTolerance
-                && landingSettleContentSize == csNow
+                && stableLongEnough
                 && !rows.contains(
                     where: { $0.key == "live-placeholder" }
                 ) {
@@ -4580,9 +4634,24 @@ final class ChatRootViewController: UIViewController,
                 // 回调在本拍开口布局落地即现形于
                 // prePinDistance、不许消费，须由后
                 // 续拍重钉且整拍无回调才收口
+                // 2026-12-05 量测修正：回调的迟到形
+                // 态不止瞬时跳变——布局变更（行高收
+                // 敛）引发的锚点回调是约 0.3s 的动
+                // 画式调整，起步晚于采样拍、首 50ms
+                // 只拖约 30pt，瞬时距离判据看不见它
+                // （旧判据据此误消费、回调独走全程
+                // 566pt 无人重钉）；故消费另验 off-
+                // set 跨拍逐值同（landingSettle-
+                // Offset）——整拍无任何拖动才算熬过
+                // 再补时间锚：落定拍多路触发可背靠
+                // 背连发（实测 3ms 间隔），逐值同必
+                // 须保持满稳定窗（0.5s＞回调全程约
+                // 0.3s）才作数，防回调起步前误判
                 landingIntent = false
                 landingSettleContentSize = nil
-            } else if CACurrentMediaTime()
+                landingSettleOffset = nil
+                landingSettleStableSince = nil
+            } else if settleNow
                 - landingIntentSince < 2.0 {
                 // 收敛尾差（H6）：意图存续期内延迟
                 // 重拍（与 gen3 §259 落定拍的
@@ -4591,10 +4660,20 @@ final class ChatRootViewController: UIViewController,
                 // 敛即停；预算按时间窗不按次数。2 秒
                 // 窗外仍未收敛则停拍、残差由现测读数
                 // 如实呈报不假装在底
+                // 留账本拍出口组合：与旧账不同即
+                // 重启稳定时钟（回调/新修正一到，
+                // 「保持不变满窗」重新计）
+                if landingSettleContentSize != csNow
+                    || landingSettleOffset != postPinOffset {
+                    landingSettleStableSince = settleNow
+                }
                 landingSettleContentSize = csNow
+                landingSettleOffset = postPinOffset
                 scheduleSettle(delay: 0.05)
             } else {
                 landingSettleContentSize = nil
+                landingSettleOffset = nil
+                landingSettleStableSince = nil
             }
         }
         // §426（缺陷三）：键盘事务钉底——意图在事
@@ -4950,6 +5029,8 @@ final class ChatRootViewController: UIViewController,
             settleDeferredDuringKeyboard = false
         }
         landingSettleContentSize = nil
+        landingSettleOffset = nil
+        landingSettleStableSince = nil
         // 台账 150：搜索落点同弃——读者的位置优先
         // 于机器落点（OB 的 drags 计数同口径）
         focusConvergence.abort()
@@ -5024,6 +5105,8 @@ final class ChatRootViewController: UIViewController,
         landingIntent = true
         landingIntentSince = CACurrentMediaTime()
         landingSettleContentSize = nil
+        landingSettleOffset = nil
+        landingSettleStableSince = nil
         guard insertingEntryID == nil else { return }
         collectionView.layoutIfNeeded()
         let target = maxOffsetY()
@@ -5105,6 +5188,8 @@ final class ChatRootViewController: UIViewController,
         else { return }
         landingIntent = false
         landingSettleContentSize = nil
+        landingSettleOffset = nil
+        landingSettleStableSince = nil
         pendingTailFollow = false
         pausedTailFollow = true
         focusTargetID = id
