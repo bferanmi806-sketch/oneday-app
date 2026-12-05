@@ -659,24 +659,30 @@ struct AgentLiveAvatarView: View {
     var motion: BotAvatarMotionState = .idle
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.avatarStaticFrame) private var avatarStaticFrame
 
     var body: some View {
         let preset = presetID.map { AgentAvatarPreset.resolve(id: $0) }
-        if let preset, preset.isYiribanOutfit {
-            livePlateAvatar(preset: preset)
-        } else if let preset, preset.isCharacter {
-            BotCharacterAvatarView(
-                presetID: preset.id,
-                diameter: diameter,
-                motion: legacyMotion(motion)
-            )
-        } else {
-            continuousPlate(fitFullBody: false) {
-                fallback
-                    .resizable()
-                    .scaledToFill()
+        ZStack {
+            // 星云光球底：环绕头像，不挡脸；外框 1.4 倍直径，布局仍占直径
+            NebulaOrbView(diameter: diameter * 1.4, isStatic: reduceMotion || avatarStaticFrame)
+            if let preset, preset.isYiribanOutfit {
+                livePlateAvatar(preset: preset)
+            } else if let preset, preset.isCharacter {
+                BotCharacterAvatarView(
+                    presetID: preset.id,
+                    diameter: diameter,
+                    motion: legacyMotion(motion)
+                )
+            } else {
+                continuousPlate(fitFullBody: false) {
+                    fallback
+                        .resizable()
+                        .scaledToFill()
+                }
             }
         }
+        .frame(width: diameter, height: diameter)
     }
 
     /// 默认与预设智能体形象：统一渲染冷感靛蓝「流体光球」（支持 6 态实时动效），
