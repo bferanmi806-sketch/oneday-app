@@ -45,7 +45,7 @@ final class GrantsLedgerStore {
     func load(appState: AppState) async {
         guard appState.config != nil else {
             state = .unavailable(
-                "还没连上服务器，连上后这里会显示已留下的命令授权。"
+                L10n.string("还没连上服务器，连上后这里会显示已留下的命令授权。")
             )
             return
         }
@@ -63,13 +63,13 @@ final class GrantsLedgerStore {
             if case .serverError(_, _, let code) = error,
                code == "grant_projection_unavailable" {
                 state = .failed(
-                    "授权清单暂时读不到（服务端投影不可用），下拉刷新再试。"
+                    L10n.string("授权清单暂时读不到（服务端投影不可用），下拉刷新再试。")
                 )
             } else {
                 state = .failed(error.userMessage)
             }
         } catch {
-            state = .failed("授权清单没读出来，请稍后再试。")
+            state = .failed(L10n.string("授权清单没读出来，请稍后再试。"))
         }
     }
 
@@ -82,7 +82,7 @@ final class GrantsLedgerStore {
               let patternKey = entry.patternKey else { return }
         guard !revokingKeys.contains(entry.grantKey) else { return }
         guard appState.config != nil else {
-            note = "还没连上服务器，暂时撤不了。"
+            note = L10n.string("还没连上服务器，暂时撤不了。")
             noteIsProblem = true
             return
         }
@@ -99,7 +99,7 @@ final class GrantsLedgerStore {
             await handleRevokeError(error, appState: appState)
             return
         } catch {
-            note = "撤销没成功，请稍后再试。"
+            note = L10n.string("撤销没成功，请稍后再试。")
             noteIsProblem = true
             return
         }
@@ -111,7 +111,7 @@ final class GrantsLedgerStore {
             ) {
                 note = nil
             } else {
-                note = "撤销请求已受理，但最新清单里这条还在，可能还没生效——下拉刷新再确认。"
+                note = L10n.string("撤销请求已受理，但最新清单里这条还在，可能还没生效——下拉刷新再确认。")
                 noteIsProblem = true
             }
         }
@@ -138,18 +138,18 @@ final class GrantsLedgerStore {
         switch directive {
         case .notFound:
             // 已不在（多为别处刚撤过）：良性，刷新清单对齐
-            note = "这条授权已经不在了，清单已刷新。"
+            note = L10n.string("这条授权已经不在了，清单已刷新。")
             noteIsProblem = false
             await load(appState: appState)
         case .unverified:
-            note = "服务端没能确认撤销干净，这条可能还在——下面已是最新清单。"
+            note = L10n.string("服务端没能确认撤销干净，这条可能还在——下面已是最新清单。")
             noteIsProblem = true
             await load(appState: appState)
         case .wrongChannel:
-            note = "这条授权不归这里撤销。"
+            note = L10n.string("这条授权不归这里撤销。")
             noteIsProblem = true
         case .done, .failed:
-            note = "撤销没成功：\(error.userMessage)"
+            note = L10n.format("撤销没成功：%@", error.userMessage)
             noteIsProblem = true
         }
     }
@@ -176,11 +176,11 @@ struct CommandGrantsSection: View {
                 get: { revokeTarget != nil },
                 set: { if !$0 { revokeTarget = nil } }
             ),
-            title: "撤销这条命令授权？",
+            title: L10n.string("撤销这条命令授权？"),
             message: revokeTarget.map {
-                "撤销后，「\($0.scopeLabel)」这类命令会重新逐条等你审批。"
+                L10n.format("撤销后，「%@」这类命令会重新逐条等你审批。", $0.scopeLabel)
             },
-            actionTitle: "撤销"
+            actionTitle: L10n.string("撤销")
         ) {
             if let entry = revokeTarget {
                 Task { await store.revoke(entry, appState: appState) }
@@ -230,19 +230,19 @@ struct CommandGrantsSection: View {
         }
         if response.grants.isEmpty {
             Text(response.partial
-                ? "读到的这一类里暂时没有授权，另一类没读到，下拉刷新再看。"
-                : "暂无命令授权。")
+                ? L10n.string("读到的这一类里暂时没有授权，另一类没读到，下拉刷新再看。")
+                : L10n.string("暂无命令授权。"))
                 .font(.caption)
                 .foregroundStyle(Palette.inkSecondary)
         }
         if !response.execEntries.isEmpty {
-            groupHeader("命令")
+            groupHeader(L10n.string("命令"))
             ForEach(response.execEntries) { entry in
                 execRow(entry)
             }
         }
         if !response.writegateEntries.isEmpty {
-            groupHeader("写入规则（只读）")
+            groupHeader(L10n.string("写入规则（只读）"))
             ForEach(response.writegateEntries) { entry in
                 writegateRow(entry)
             }
@@ -269,7 +269,7 @@ struct CommandGrantsSection: View {
             if store.revokingKeys.contains(entry.grantKey) {
                 ProgressView()
             } else {
-                Button("撤销", role: .destructive) {
+                Button(L10n.string("撤销"), role: .destructive) {
                     revokeTarget = entry
                 }
                 .buttonStyle(.bordered)
@@ -298,12 +298,12 @@ struct CommandGrantsSection: View {
         var parts: [String] = []
         parts.append(
             entry.sourceDecision != nil
-                ? "经审批时「总是允许」" : "来源未记录"
+                ? L10n.string("经审批时「总是允许」") : L10n.string("来源未记录")
         )
         if let grantedAt = entry.grantedAt {
-            parts.append("建立于 \(ApprovalTimeText.relative(grantedAt))")
+            parts.append(L10n.format("建立于 %@", ApprovalTimeText.relative(grantedAt)))
         } else {
-            parts.append("建立时间未记录")
+            parts.append(L10n.string("建立时间未记录"))
         }
         return parts.joined(separator: " · ")
     }
@@ -311,11 +311,11 @@ struct CommandGrantsSection: View {
     private func writegateMeta(_ entry: GrantEntry) -> String {
         var parts: [String] = []
         if let grantedAt = entry.grantedAt {
-            parts.append("建立于 \(ApprovalTimeText.relative(grantedAt))")
+            parts.append(L10n.format("建立于 %@", ApprovalTimeText.relative(grantedAt)))
         } else {
-            parts.append("建立时间未记录")
+            parts.append(L10n.string("建立时间未记录"))
         }
-        parts.append("在上方「审批规则」里管理")
+        parts.append(L10n.string("在上方「审批规则」里管理"))
         return parts.joined(separator: " · ")
     }
 }

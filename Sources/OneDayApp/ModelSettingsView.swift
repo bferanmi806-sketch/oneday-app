@@ -54,7 +54,7 @@ struct ModelSettingsView: View {
 
     /// 作用域成文（B3，Codex 式写全：管什么、不管
     /// 什么、例外是什么；全 App 只此一处口径）
-    static let defaultScopeText = "新对话使用这里的默认模型。已有对话可在中枢单独选择模型。"
+    static let defaultScopeText = L10n.string("新对话使用这里的默认模型。已有对话可在中枢单独选择模型。")
 
     /// 默认是否在默认服务商（网关）名下（回读未到/
     /// 归属不明时回落 §119 旧呈现：默认归主通道）
@@ -79,7 +79,7 @@ struct ModelSettingsView: View {
         case .other(let slug):
             return "\(slug) · \(model)"
         case .gateway, .unknown, nil:
-            return L10n.format("默认服务商 · %@", model)
+            return L10n.format(L10n.string("默认服务商 · %@"), model)
         }
     }
 
@@ -91,7 +91,7 @@ struct ModelSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker("模型设置", selection: $area) {
+                Picker(L10n.string("模型设置"), selection: $area) {
                     ForEach(Area.allCases, id: \.self) { area in
                         Text(LocalizedStringKey(area.rawValue)).tag(area)
                     }
@@ -125,8 +125,8 @@ struct ModelSettingsView: View {
         .overlay(alignment: .top) {
             if gatewayHideUndo {
                 FloatingToastView(
-                    message: "已隐藏默认服务商",
-                    actionTitle: "撤销",
+                    message: L10n.string("已隐藏默认服务商"),
+                    actionTitle: L10n.string("撤销"),
                     onAction: {
                         appState.restoreProviderGroup(key: "gateway")
                         gatewayHideUndo = false
@@ -165,9 +165,9 @@ struct ModelSettingsView: View {
                 get: { pendingDeleteProvider != nil },
                 set: { if !$0 { pendingDeleteProvider = nil } }
             ),
-            title: "删除服务商？",
-            message: "将从服务端配置里移除这家服务商，它的密钥也会一并删掉；如果有辅助模型或预设还指着它，会先拦下来告诉你。",
-            actionTitle: "删除"
+            title: L10n.string("删除服务商？"),
+            message: L10n.string("将从服务端配置里移除这家服务商，它的密钥也会一并删掉；如果有辅助模型或预设还指着它，会先拦下来告诉你。"),
+            actionTitle: L10n.string("删除")
         ) {
             if let entry = pendingDeleteProvider {
                 Task { await store.deleteProvider(entry, appState: appState) }
@@ -179,9 +179,9 @@ struct ModelSettingsView: View {
                 get: { pendingRefresh != nil },
                 set: { if !$0 { pendingRefresh = nil } }
             ),
-            title: "更新模型清单？",
+            title: L10n.string("更新模型清单？"),
             message: pendingRefresh.map { refreshDialogMessage($0) },
-            actionTitle: "更新",
+            actionTitle: L10n.string("更新"),
             isDestructive: false
         ) {
             if let pending = pendingRefresh {
@@ -199,16 +199,12 @@ struct ModelSettingsView: View {
     private func refreshDialogMessage(_ pending: PendingRefresh) -> String {
         var parts: [String] = []
         if !pending.diff.removed.isEmpty {
-            parts.append(L10n.format(
-                "将删 %lld 个：%@",
-                pending.diff.removed.count,
+            parts.append(L10n.format(L10n.string("将删 %lld 个：%@"), pending.diff.removed.count,
                 pending.diff.removed.joined(separator: "、")
             ))
         }
         if !pending.diff.added.isEmpty {
-            parts.append(L10n.format(
-                "新增 %lld 个：%@",
-                pending.diff.added.count,
+            parts.append(L10n.format(L10n.string("新增 %lld 个：%@"), pending.diff.added.count,
                 pending.diff.added.joined(separator: "、")
             ))
         }
@@ -256,7 +252,7 @@ struct ModelSettingsView: View {
                 .frame(minHeight: 54)
             }
         } header: {
-            SettingsSectionHeader("默认")
+            SettingsSectionHeader(L10n.string("默认"))
         } footer: {
             Text(Self.defaultScopeText)
                 .font(.footnote)
@@ -315,7 +311,7 @@ struct ModelSettingsView: View {
                         appState.hideProviderGroup(key: "gateway")
                         gatewayHideUndo = true
                     } label: {
-                        Label("从列表中隐藏", systemImage: "eye.slash")
+                        Label(L10n.string("从列表中隐藏"), systemImage: "eye.slash")
                     }
                 }
             }
@@ -336,7 +332,7 @@ struct ModelSettingsView: View {
                     Button(role: .destructive) {
                         pendingDeleteProvider = entry
                     } label: {
-                        Label("删除", systemImage: "trash")
+                        Label(L10n.string("删除"), systemImage: "trash")
                     }
                 }
             }
@@ -353,7 +349,7 @@ struct ModelSettingsView: View {
             }
             hiddenProvidersRows
         } header: {
-            SettingsSectionHeader("服务商")
+            SettingsSectionHeader(L10n.string("服务商"))
         } footer: {
             Text("填接口和密钥，获取模型，再选用。密钥只保存在你的服务端，App 不留存。")
                 .font(.footnote)
@@ -415,10 +411,10 @@ struct ModelSettingsView: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
             if isDefaultOwner {
-                SettingsStatusPill(text: "默认", tone: .healthy)
+                SettingsStatusPill(text: L10n.string("默认"), tone: .healthy)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
-            Text(L10n.format("%lld 个", modelCount))
+            Text(L10n.format(L10n.string("%lld 个"), modelCount))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(Palette.inkSecondary)
         }
@@ -469,7 +465,7 @@ struct ModelSettingsView: View {
                 .frame(minHeight: 54)
             }
         } header: {
-            SettingsSectionHeader("辅助模型")
+            SettingsSectionHeader(L10n.string("辅助模型"))
         }
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
@@ -479,7 +475,7 @@ struct ModelSettingsView: View {
             .filter { !$0.isFollow }.count
         return specified == 0
             ? L10n.string("全部用途都跟随主模型")
-            : L10n.format("已给 %lld 个用途单独指定", specified)
+            : L10n.format(L10n.string("已给 %lld 个用途单独指定"), specified)
     }
 
     // MARK: - 详情页：默认服务商
@@ -487,7 +483,7 @@ struct ModelSettingsView: View {
     private var gatewayDetail: some View {
         List {
             Section {
-                detailInfoRow("密钥", "在服务器上保管")
+                detailInfoRow(L10n.string("密钥"), "在服务器上保管")
             } header: {
                 Text("默认服务商")
             }
@@ -503,13 +499,13 @@ struct ModelSettingsView: View {
                     }
                 )
             } header: {
-                Text(L10n.format("模型（%lld）", appState.availableModels.count))
+                Text(L10n.format(L10n.string("模型（%lld）"), appState.availableModels.count))
             }
             Section {
-                actionRow("获取模型", busy: busyCards.contains(Self.mainCardID)) {
+                actionRow(L10n.string("获取模型"), busy: busyCards.contains(Self.mainCardID)) {
                     await refreshMainCard()
                 }
-                actionRow("测连接", busy: busyCards.contains(Self.mainCardID)) {
+                actionRow(L10n.string("测连接"), busy: busyCards.contains(Self.mainCardID)) {
                     testResults[Self.mainCardID] = await store.testMainEndpoint(
                         appState: appState
                     )
@@ -532,11 +528,10 @@ struct ModelSettingsView: View {
         return List {
             Section {
                 if let baseURL = entry.baseURL, !baseURL.isEmpty {
-                    detailInfoRow("接口地址", baseURL)
+                    detailInfoRow(L10n.string("接口地址"), baseURL)
                 }
-                detailInfoRow(
-                    "密钥",
-                    (entry.keyEnv?.isEmpty == false) ? "已保存" : "未保存"
+                detailInfoRow(L10n.string("密钥"),
+                    (entry.keyEnv?.isEmpty == false) ? L10n.string("已保存") : L10n.string("未保存")
                 )
             } header: {
                 Text(entry.name)
@@ -561,25 +556,25 @@ struct ModelSettingsView: View {
                     )
                 }
             } header: {
-                Text(L10n.format("模型（%lld）", entry.models.count))
+                Text(L10n.format(L10n.string("模型（%lld）"), entry.models.count))
             }
             Section {
-                actionRow("获取模型", busy: busyCards.contains(entry.name)) {
+                actionRow(L10n.string("获取模型"), busy: busyCards.contains(entry.name)) {
                     await refreshProviderCard(entry)
                 }
-                actionRow("测连接", busy: busyCards.contains(entry.name)) {
+                actionRow(L10n.string("测连接"), busy: busyCards.contains(entry.name)) {
                     testResults[entry.name] = await store.testConnection(
                         entry: entry, appState: appState
                     )
                 }
-                actionRow("编辑", busy: false) {
+                actionRow(L10n.string("编辑"), busy: false) {
                     editingProvider = entry
                 }
                 if let outcome = testResults[entry.name] {
                     outcomeRow(outcome)
                 }
                 if store.previousModels(for: entry) != nil {
-                    actionRow("恢复上一份模型清单", busy: false) {
+                    actionRow(L10n.string("恢复上一份模型清单"), busy: false) {
                         await store.restorePreviousModels(
                             entry: entry, appState: appState
                         )
@@ -674,7 +669,7 @@ struct ModelSettingsView: View {
         let diff = ModelListDiff.between(old: entry.models, new: models)
         if diff.isUnchanged {
             testResults[entry.name] = .connected(modelCount: models.count)
-            store.notice = L10n.format("「%@」的模型清单没有变化。", entry.name)
+            store.notice = L10n.format(L10n.string("「%@」的模型清单没有变化。"), entry.name)
         } else if diff.removed.isEmpty {
             await store.applyRefreshedModels(
                 entry: entry, models: models, appState: appState
@@ -734,10 +729,10 @@ struct GovernedModelRows: View {
             Button {
                 expanded.toggle()
             } label: {
-                Label(expanded ? "收起模型列表" : "显示全部（共 \(models.count) 个）",
+                Label(expanded ? L10n.string("收起模型列表") : L10n.format("显示全部（共 %@ 个）", models.count),
                       systemImage: expanded ? "chevron.up" : "chevron.down")
             }
-            .accessibilityValue(expanded ? "已展开" : "已折叠")
+            .accessibilityValue(expanded ? L10n.string("已展开") : L10n.string("已折叠"))
         }
         ForEach(presentation.shown, id: \.self) { model in
             modelRow(model)
@@ -834,7 +829,7 @@ struct DefaultModelPickerView: View {
                 .disabled(store.pendingDefault != nil || draft.map { isCurrentDefault($0.owner, $0.model) } != false)
             }
         }
-        .alert("默认模型未保存", isPresented: $saveFailed) {
+        .alert(L10n.string("默认模型未保存"), isPresented: $saveFailed) {
             Button("好") {}
         } message: {
             Text("已保留你的选择，可以再次保存。")
@@ -867,7 +862,7 @@ struct DefaultModelPickerView: View {
 
     @ViewBuilder
     private func discover(_ entry: ProviderRegistry.Entry) -> some View {
-        Button(loadingProvider == entry.name ? "正在获取模型…" : "获取可选模型") {
+        Button(loadingProvider == entry.name ? L10n.string("正在获取模型…") : L10n.string("获取可选模型")) {
             Task {
                 guard loadingProvider == nil else { return }
                 loadingProvider = entry.name

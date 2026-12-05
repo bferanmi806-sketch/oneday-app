@@ -35,18 +35,18 @@ struct ToolsetsSettingsView: View {
             SettingsHeroCard(
                 symbol: "wrench.and.screwdriver.fill",
                 tint: Color(hex: 0x007AFF),
-                title: "工具集",
-                subtitle: "工具开关和执行环境。",
-                statusText: store.list.map { "已开 \(enabledToolsetCount)/\($0.data.count)" },
+                title: L10n.string("工具集"),
+                subtitle: L10n.string("工具开关和执行环境。"),
+                statusText: store.list.map { L10n.format("已开 %@/%@", enabledToolsetCount, $0.data.count) },
                 statusTone: enabledToolsetCount > 0 ? .healthy : .neutral
             )
 
             if let list = store.list {
                 DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
-                        .init(title: "工具集", value: "\(list.data.count)"),
-                        .init(title: "已启用", value: "\(enabledToolsetCount)", valueColor: Palette.successText),
-                        .init(title: "终端后端", value: "\(store.backends?.backends.count ?? 0)"),
+                        .init(title: L10n.string("工具集"), value: "\(list.data.count)"),
+                        .init(title: L10n.string("已启用"), value: "\(enabledToolsetCount)", valueColor: Palette.successText),
+                        .init(title: L10n.string("终端后端"), value: "\(store.backends?.backends.count ?? 0)"),
                     ])
                 }
                 .foregroundStyle(Palette.ink)
@@ -93,7 +93,7 @@ struct ToolsetsSettingsView: View {
         switch store.state {
         case .idle, .loading:
             Section {
-                SettingsInlineLoadingRow(message: "正在读取工具集…")
+                SettingsInlineLoadingRow(message: L10n.string("正在读取工具集…"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -101,9 +101,9 @@ struct ToolsetsSettingsView: View {
             Section {
                 SettingsEmptyStateCard(
                     symbol: "exclamationmark.triangle",
-                    title: "工具集读取失败",
+                    title: L10n.string("工具集读取失败"),
                     message: message,
-                    actionTitle: "重新加载"
+                    actionTitle: L10n.string("重新加载")
                 ) {
                     Task { await store.load(appState: appState) }
                 }
@@ -128,7 +128,7 @@ struct ToolsetsSettingsView: View {
                     toolsetRow(row)
                 }
             } header: {
-                SettingsSectionHeader("会话工具集")
+                SettingsSectionHeader(L10n.string("会话工具集"))
             } footer: {
                 VStack(
                     alignment: .leading,
@@ -149,14 +149,14 @@ struct ToolsetsSettingsView: View {
 
     private var toolSearchSection: some View {
         Section {
-            Toggle("按需加载工具", isOn: $toolSearchEnabled)
+            Toggle(L10n.string("按需加载工具"), isOn: $toolSearchEnabled)
                 .font(.rowTitleL)
                 .onChange(of: toolSearchEnabled) { _, val in
                     Task { await saveToolSearchConfig(key: "enabled", value: .bool(val)) }
                 }
 
             if toolSearchEnabled {
-                Picker("触发阈值", selection: $toolSearchLazyThreshold) {
+                Picker(L10n.string("触发阈值"), selection: $toolSearchLazyThreshold) {
                     Text("超过 15 个工具").tag(15)
                     Text("超过 25 个工具").tag(25)
                     Text("超过 40 个工具").tag(40)
@@ -168,14 +168,14 @@ struct ToolsetsSettingsView: View {
                     Task { await saveToolSearchConfig(key: "lazy_threshold", value: .number(Double(val))) }
                 }
 
-                Toggle("常驻核心工具", isOn: $pinCoreTools)
+                Toggle(L10n.string("常驻核心工具"), isOn: $pinCoreTools)
                     .font(.rowTitleL)
                     .onChange(of: pinCoreTools) { _, val in
                         Task { await saveToolSearchConfig(key: "pin_core_tools", value: .bool(val)) }
                     }
             }
         } header: {
-            SettingsSectionHeader("按需加载")
+            SettingsSectionHeader(L10n.string("按需加载"))
         } footer: {
             Text("工具数量超过阈值时按需检索加载，减少上下文占用；核心文件、终端与记忆工具始终常驻。")
                 .font(.footnote)
@@ -264,7 +264,7 @@ struct ToolsetsSettingsView: View {
             .labelsHidden()
             .disabled(store.togglingNames.contains(row.name))
             .accessibilityLabel(
-                "\(row.displayLabel)，\(effective ? "已启用" : "已停用")"
+                "\(row.displayLabel)，\(effective ? L10n.string("已启用") : L10n.string("已停用"))"
             )
         }
     }
@@ -289,7 +289,7 @@ struct ToolsetsSettingsView: View {
                     .foregroundStyle(Palette.inkSecondary)
             }
         } header: {
-            SettingsSectionHeader("终端后端")
+            SettingsSectionHeader(L10n.string("终端后端"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -360,7 +360,7 @@ struct ToolsetsSettingsView: View {
         .buttonStyle(.plain)
         .disabled(store.selectingBackend)
         .accessibilityLabel(
-            "\(backend.displayLabel)，\(backendStatusText(backend))\(isActive ? "，当前使用" : "")"
+            "\(backend.displayLabel)，\(backendStatusText(backend))\(isActive ? L10n.string("，当前使用") : "")"
         )
     }
 
@@ -368,10 +368,10 @@ struct ToolsetsSettingsView: View {
         _ backend: TerminalBackend
     ) -> String {
         switch backend.status {
-        case .ready: return "就绪"
-        case .needsSetup: return "还没配置好"
-        case .unavailable: return "不可用"
-        case .other(let raw): return raw.isEmpty ? "状态未知" : raw
+        case .ready: return L10n.string("就绪")
+        case .needsSetup: return L10n.string("还没配置好")
+        case .unavailable: return L10n.string("不可用")
+        case .other(let raw): return raw.isEmpty ? L10n.string("状态未知") : raw
         }
     }
 }
@@ -438,9 +438,7 @@ struct ToolsetDetailView: View {
                     .font(.rowSubtitle)
                     .foregroundStyle(Palette.inkSecondary)
             }
-            Toggle(
-                "启用",
-                isOn: Binding(
+            Toggle(L10n.string("启用"), isOn: Binding(
                     get: { effective },
                     set: { newValue in
                         Task {
@@ -455,7 +453,7 @@ struct ToolsetDetailView: View {
             .disabled(store.togglingNames.contains(row.name))
             if !row.tools.isEmpty {
                 DisclosureGroup(
-                    "包含的工具（\(row.tools.count)）"
+                    L10n.format("包含的工具（%@）", row.tools.count)
                 ) {
                     ForEach(row.tools, id: \.self) { tool in
                         Text(tool)
@@ -465,7 +463,7 @@ struct ToolsetDetailView: View {
                 }
             }
         } header: {
-            SettingsSectionHeader("基本")
+            SettingsSectionHeader(L10n.string("基本"))
         } footer: {
             VStack(
                 alignment: .leading,
@@ -513,7 +511,7 @@ struct ToolsetDetailView: View {
                     providerRow(provider, panel: panel)
                 }
             } header: {
-                SettingsSectionHeader("服务商")
+                SettingsSectionHeader(L10n.string("服务商"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -523,7 +521,7 @@ struct ToolsetDetailView: View {
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
             } header: {
-                SettingsSectionHeader("服务商")
+                SettingsSectionHeader(L10n.string("服务商"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -593,7 +591,7 @@ struct ToolsetDetailView: View {
         .buttonStyle(.plain)
         .disabled(store.detailBusy)
         .accessibilityLabel(
-            "\(provider.name)\(isActive ? "，当前使用" : "")"
+            "\(provider.name)\(isActive ? L10n.string("，当前使用") : "")"
         )
     }
 
@@ -606,7 +604,7 @@ struct ToolsetDetailView: View {
                     modelRow(model, catalog: catalog)
                 }
             } header: {
-                SettingsSectionHeader("后端模型")
+                SettingsSectionHeader(L10n.string("后端模型"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -616,7 +614,7 @@ struct ToolsetDetailView: View {
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
             } header: {
-                SettingsSectionHeader("后端模型")
+                SettingsSectionHeader(L10n.string("后端模型"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -691,7 +689,7 @@ struct ToolsetDetailView: View {
         .buttonStyle(.plain)
         .disabled(store.detailBusy)
         .accessibilityLabel(
-            "\(model.displayName)\(isCurrent ? "，当前使用" : "")"
+            "\(model.displayName)\(isCurrent ? L10n.string("，当前使用") : "")"
         )
     }
 
@@ -713,7 +711,7 @@ struct ToolsetDetailView: View {
                                     .foregroundStyle(Palette.ink)
                                 Spacer()
                                 SettingsStatusPill(
-                                    text: envVar.isSet ? "已配置" : "未配置",
+                                    text: envVar.isSet ? L10n.string("已配置") : L10n.string("未配置"),
                                     tone: envVar.isSet ? .healthy : .warning
                                 )
                             }
@@ -724,7 +722,7 @@ struct ToolsetDetailView: View {
                                     .lineLimit(2)
                             }
                             SecureField(
-                                envVar.isSet ? "输入新值以覆盖（留空不变）" : "输入 \(envVar.key)",
+                                envVar.isSet ? L10n.string("输入新值以覆盖（留空不变）") : L10n.format("输入 %@", envVar.key),
                                 text: Binding(
                                     get: { envDrafts[envVar.key] ?? "" },
                                     set: { envDrafts[envVar.key] = $0 }
@@ -746,7 +744,7 @@ struct ToolsetDetailView: View {
                             } else {
                                 SettingsRowIcon(symbol: "key", color: Palette.primary)
                             }
-                            Text(savingEnv ? "正在写入密钥…" : "保存已填写的密钥")
+                            Text(savingEnv ? L10n.string("正在写入密钥…") : L10n.string("保存已填写的密钥"))
                                 .font(.rowTitleL.weight(.medium))
                                 .foregroundStyle(Palette.primary)
                             Spacer()
@@ -755,7 +753,7 @@ struct ToolsetDetailView: View {
                     }
                     .disabled(savingEnv || envDrafts.values.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
                 } header: {
-                    SettingsSectionHeader("密钥配置")
+                    SettingsSectionHeader(L10n.string("密钥配置"))
                 } footer: {
                     Text("提交后直接写入服务端工具集环境，仅更新本次填写的项。")
                 }
@@ -774,7 +772,7 @@ struct ToolsetDetailView: View {
                     } else {
                         SettingsRowIcon(symbol: "wand.and.stars")
                     }
-                    Text(runningPostSetup ? "正在执行初始化…" : "执行工具集初始化 (Post-Setup)")
+                    Text(runningPostSetup ? L10n.string("正在执行初始化…") : L10n.string("执行工具集初始化 (Post-Setup)"))
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Spacer()
@@ -793,7 +791,7 @@ struct ToolsetDetailView: View {
                         } else {
                             SettingsRowIcon(symbol: "hand.raised", color: Palette.primary)
                         }
-                        Text(grantingComputerUse ? "正在请求授权…" : "授予电脑操控权限 (Computer Use)")
+                        Text(grantingComputerUse ? L10n.string("正在请求授权…") : L10n.string("授予电脑操控权限 (Computer Use)"))
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.primary)
                         Spacer()
@@ -812,7 +810,7 @@ struct ToolsetDetailView: View {
                 .padding(.vertical, 4)
             }
         } header: {
-            SettingsSectionHeader("初始化与权限")
+            SettingsSectionHeader(L10n.string("初始化与权限"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -833,7 +831,7 @@ struct ToolsetDetailView: View {
             }
             envDrafts = [:]
             actionIsError = false
-            actionFeedback = "已保存 \(payload.count) 项工具集密钥"
+            actionFeedback = L10n.format("已保存 %@ 项工具集密钥", payload.count)
             Haptics.success()
             await store.loadDetail(name: name, appState: appState)
         } catch {

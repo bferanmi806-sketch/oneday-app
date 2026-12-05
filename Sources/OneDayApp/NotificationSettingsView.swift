@@ -29,7 +29,7 @@ struct NotificationSettingsView: View {
                     isOn: $failureEnabled
                 )
             } header: {
-                SettingsSectionHeader("需要处理")
+                SettingsSectionHeader(L10n.string("需要处理"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -45,7 +45,7 @@ struct NotificationSettingsView: View {
                     isOn: $systemEnabled
                 )
             } header: {
-                SettingsSectionHeader("状态更新")
+                SettingsSectionHeader(L10n.string("状态更新"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -62,7 +62,7 @@ struct NotificationSettingsView: View {
                 .tint(Palette.primary)
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } header: {
-                SettingsSectionHeader("锁屏与灵动岛")
+                SettingsSectionHeader(L10n.string("锁屏与灵动岛"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)

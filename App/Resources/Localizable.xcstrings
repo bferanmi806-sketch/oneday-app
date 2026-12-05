@@ -118917,6 +118917,1824 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "沒有待批事項" } }
       }
     }
-
+,
+    " · 校验一致": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": " · Consistent" } },
+        "fr": { "stringUnit": { "state": "translated", "value": " · Vérification conforme" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": " · 校验一致" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": " · 驗證一致" } }
+      }
+    },
+    "%@ · 剩余 %@%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · %@% remaining" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · %@% restant" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ · 剩余 %@%" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ · 剩餘 %@%" } }
+      }
+    },
+    "%@ · 已超出 %@%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · %@% over" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Dépassement de %@%" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ · 已超出 %@%" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ · 已超出 %@%" } }
+      }
+    },
+    "%@ · 待统计": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · Pending calculation" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Calcul en attente" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ · 待统计" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ · 待統計" } }
+      }
+    },
+    "%@ · 未设预算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ · No budget set" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ · Aucun budget défini" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ · 未设预算" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ · 未設定預算" } }
+      }
+    },
+    "%@已使用 %@ Token，达到%@ %@。请调整预算或等待新周期。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ has used %@ tokens, reaching %@ %@. Please adjust the budget or wait for the next period." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ a utilisé %@ tokens, atteignant %@ %@. Veuillez ajuster le budget ou attendre la prochaine période." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@已使用 %@ Token，达到%@ %@。请调整预算或等待新周期。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@已使用 %@ Token，達到%@ %@。請調整預算或等待新週期。" } }
+      }
+    },
+    "%@：Token %@ · 估算费用 %@ · 会话 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@: Tokens %@ · Estimated cost %@ · Sessions %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ : Tokens %@ · Coût estimé %@ · Sessions %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@：Token %@ · 估算费用 %@ · 会话 %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@：Token %@ · 估算費用 %@ · 工作階段 %@" } }
+      }
+    },
+    "AI 变更": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "AI changes" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Modifications de l'IA" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 变更" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 變更" } }
+      }
+    },
+    "AI 变更 %@ 次": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ AI changes" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ modifications par l'IA" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 变更 %@ 次" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 變更 %@ 次" } }
+      }
+    },
+    "AI 生成内容与操作确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "AI-generated content and action confirmation" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Contenu généré par l'IA et confirmation des actions" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 生成内容与操作确认" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 生成內容與操作確認" } }
+      }
+    },
+    "Edge TTS（免费）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Edge TTS (Free)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Edge TTS (gratuit)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Edge TTS（免费）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Edge TTS（免費）" } }
+      }
+    },
+    "Hermes 开源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hermes open source" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hermes open source" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Hermes 开源" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hermes 開源" } }
+      }
+    },
+    "Kokoro（本地高速）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Kokoro (fast, on-device)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Kokoro (rapide, en local)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Kokoro（本地高速）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Kokoro（本機高速）" } }
+      }
+    },
+    "NAS 发布目录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "NAS publishing folder" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Dossier de publication NAS" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "NAS 发布目录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "NAS 發布目錄" } }
+      }
+    },
+    "OneDay 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The Hodie client is released as open source in a GitHub repository, and its use and distribution are governed by the licence included in the repository. Hermes is an open-source project maintained by Nous Research, and all rights belong to their respective owners. Other third-party names and marks mentioned in this agreement belong to their respective owners and do not imply affiliation or endorsement." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le client Hodie est publié en open source dans un dépôt GitHub, et son utilisation et sa distribution sont régies par la licence jointe au dépôt. Hermes est un projet open source maintenu par Nous Research, et tous les droits appartiennent à leurs titulaires respectifs. Les autres noms et marques de tiers mentionnés dans le présent accord appartiennent à leurs titulaires respectifs et n'impliquent aucune affiliation ni approbation." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 用戶端以開源形式發布於 GitHub 儲存庫，其使用與散布遵循儲存庫所附授權條款。Hermes 為 Nous Research 維護的開源專案，權利歸其權利人所有。本協議提及的其他第三方名稱與標識歸各自權利人所有，不表示隸屬或背書關係。" } }
+      }
+    },
+    "OneDay 开源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hodie open source" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hodie open source" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 开源" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 開源" } }
+      }
+    },
+    "OneDay 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。OneDay 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hodie is native client software developed by Zhihe Shuzhi for connecting to a Hermes service that you deploy yourself or are legally authorised to access (Hermes is an open-source project maintained by Nous Research). Hodie itself does not provide hosted cloud services or model computing power: none of our servers handles your everyday conversations, files, or device data." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hodie est un logiciel client natif développé par Zhihe Shuzhi, destiné à se connecter à un service Hermes que vous déployez vous-même ou auquel vous êtes légalement autorisé à accéder (Hermes est un projet open source maintenu par Nous Research). Hodie lui-même ne fournit ni service cloud hébergé ni puissance de calcul pour les modèles : aucun de nos serveurs ne prend en charge vos conversations quotidiennes, vos fichiers ou les données de vos appareils." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。OneDay 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 是由知和數智開發的原生用戶端軟體，用於連接你自行部署或經合法授權存取的 Hermes 服務（由 Nous Research 維護的開源專案）。Hodie 本身不提供託管雲端服務或模型運算能力：沒有我們的伺服器承接你的日常對話、檔案或裝置資料。" } }
+      }
+    },
+    "OneDay 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hodie has no account system, does not require registration, and does not create a cloud profile linked to your personal identity; the app does not integrate any advertising SDK, cross-app tracking SDK (it does not request the IDFA), or silent analytics SDK." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hodie n'a pas de système de compte, n'exige aucune inscription et ne crée aucun profil cloud lié à votre identité personnelle ; l'app n'intègre aucun SDK publicitaire, aucun SDK de suivi inter-apps (elle ne demande pas l'IDFA) ni aucun SDK d'analyse silencieux." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 沒有帳號體系，不要求註冊，也不建立與你個人身分綁定的雲端檔案；App 內不整合任何廣告 SDK、跨 App 追蹤 SDK（不申請 IDFA）或靜默統計分析 SDK。" } }
+      }
+    },
+    "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hodie is developed and maintained by Zhihe Shuzhi (referred to below as “we”). This policy explains how Hodie processes, stores, and protects information while you use it. If you have any questions or suggestions, you can contact us through “Settings → Help & Feedback → Submit Feedback” in the app, by email at inkroot001@gmail.com, or via our official website at oneday.didichou.site/support." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hodie est développé et maintenu par Zhihe Shuzhi (ci-après « nous »). La présente politique explique comment Hodie traite, stocke et protège les informations pendant votre utilisation. Pour toute question ou suggestion, vous pouvez nous contacter via « Réglages → Aide et commentaires → Envoyer un commentaire » dans l'app, par e-mail à inkroot001@gmail.com, ou via notre site officiel oneday.didichou.site/support." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 由知和數智（下稱「我們」）開發並維護。本政策說明 Hodie 在你使用過程中如何處理、儲存與保護資訊。如有疑問或建議，可透過 App 內「設定 → 說明與意見反應 → 提交意見反應」、寄送電子郵件至 inkroot001@gmail.com，或造訪官方網站 oneday.didichou.site/support 與我們聯絡。" } }
+      }
+    },
+    "OneDay 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hodie is intended for users who can deploy and manage their own personal server. Minors should use it under the guidance of a guardian; if a guardian discovers that a minor has submitted feedback without consent, please contact us at the email address above and we will promptly handle and delete it." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Hodie s'adresse aux utilisateurs capables de déployer et de gérer leur propre serveur personnel. Les mineurs doivent l'utiliser sous la supervision d'un tuteur ; si un tuteur découvre qu'un mineur a envoyé un commentaire sans consentement, veuillez nous contacter à l'adresse e-mail ci-dessus et nous traiterons et supprimerons ces informations sans délai." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 面向能夠自行部署與管理個人伺服器的使用者。未成年人應在監護人指導下使用；監護人如發現未成年人未經同意提交了意見反應資訊，請透過上方電子郵件與我們聯絡，我們將及時處理與刪除。" } }
+      }
+    },
+    "Piper（离线轻量）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Piper (lightweight, offline)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Piper (léger, hors ligne)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Piper（离线轻量）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Piper（離線輕量）" } }
+      }
+    },
+    "latest 入口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "latest entry point" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "point d'entrée latest" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "latest 入口" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "latest 入口" } }
+      }
+    },
+    "macOS Say（宿主机）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "macOS Say (host machine)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "macOS Say (machine hôte)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "macOS Say（宿主机）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "macOS Say（主機）" } }
+      }
+    },
+    "「%@」已开启（%@）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "“%@” is now on (%@)." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "« %@ » est activé (%@)." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "「%@」已开启（%@）。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "「%@」已開啟（%@）。" } }
+      }
+    },
+    "「%@」已开启，正在请求生成第一轮内容。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "“%@” is now on; requesting generation of the first round of content." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "« %@ » est activé ; demande de génération du premier cycle de contenu en cours." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "「%@」已开启，正在请求生成第一轮内容。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "「%@」已開啟，正在請求產生第一輪內容。" } }
+      }
+    },
+    "「%@」已收到服务端回执，可刷新查看内容。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "“%@” has received an acknowledgement from the server; refresh to view the content." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "« %@ » a reçu un accusé de réception du serveur ; actualisez pour afficher le contenu." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "「%@」已收到服务端回执，可刷新查看内容。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "「%@」已收到伺服器端回執，可重新整理查看內容。" } }
+      }
+    },
+    "「%@」已调整为每天 %02d:%02d。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "“%@” has been set to run daily at %02d:%02d." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "« %@ » a été réglé sur %02d:%02d chaque jour." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "「%@」已调整为每天 %02d:%02d。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "「%@」已調整為每天 %02d:%02d。" } }
+      }
+    },
+    "不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No. Hodie has no account system; your conversations and credentials exist only between this device and your own Hermes server. Local permissions such as Calendar and Reminders are also read only as needed, after you grant each one individually." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Non. Hodie n'a pas de système de compte ; vos conversations et vos identifiants n'existent qu'entre cet appareil et votre propre serveur Hermes. Les autorisations locales telles que Calendrier et Rappels ne sont également lues qu'en cas de besoin, après que vous les avez accordées une par une." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不會。Hodie 沒有帳號體系，你的對話與憑證只存在於本機和你自己的 Hermes 伺服器之間；行事曆、提醒事項等本機權限也僅在你逐項授權後按需讀取。" } }
+      }
+    },
+    "不含缓存读取的 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tokens excluding cache reads" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tokens hors lectures du cache" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不含缓存读取的 Token" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不含快取讀取的 Token" } }
+      }
+    },
+    "不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No. We recommend signing in with your panel account and password: once the password is correct, sign-in is complete, and the password governs everything thereafter. The advanced “Direct connection” option is only for developers/automation; please ignore it for everyday use." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Non. Nous recommandons de vous connecter avec le compte et le mot de passe du panneau : une fois le mot de passe correct, la connexion est terminée, et tout repose ensuite sur ce mot de passe. L'option avancée « Connexion directe » est réservée aux développeurs et à l'automatisation ; ignorez-la au quotidien." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不用。建議用面板帳號密碼登入：密碼正確即完成登入，之後一切以密碼為準。進階「直連」僅供開發者／自動化，日常請忽略。" } }
+      }
+    },
+    "不覆盖已有内容，随时可控": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Does not overwrite existing content; you stay in control at all times" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "N'écrase pas le contenu existant ; vous gardez le contrôle à tout moment" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不覆盖已有内容，随时可控" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不覆蓋既有內容，隨時可控" } }
+      }
+    },
+    "不限": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unlimited" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Illimité" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不限" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不限" } }
+      }
+    },
+    "与手动记录双向同步，随时可控": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Two-way sync with manual records; you stay in control at all times" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Synchronisation bidirectionnelle avec les enregistrements manuels ; vous gardez le contrôle à tout moment" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "与手动记录双向同步，随时可控" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "與手動記錄雙向同步，隨時可控" } }
+      }
+    },
+    "主人操作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Owner actions" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Actions du propriétaire" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "主人操作" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "主人操作" } }
+      }
+    },
+    "主线基线": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Main thread baseline" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Référence du fil principal" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "主线基线" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "主線基線" } }
+      }
+    },
+    "仅在首次开启时创建收集箱文件，绝不覆盖已有内容；关闭开关仅暂停定时任务，绝不删除历史点子。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The inbox file is created only when this is first turned on, and existing content is never overwritten; turning the switch off only pauses the scheduled task and never deletes past ideas." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le fichier de boîte de réception n'est créé que lors de la première activation, et le contenu existant n'est jamais écrasé ; désactiver l'interrupteur met seulement la tâche planifiée en pause et ne supprime jamais les anciennes idées." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "仅在首次开启时创建收集箱文件，绝不覆盖已有内容；关闭开关仅暂停定时任务，绝不删除历史点子。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "僅在首次開啟時建立收集箱檔案，絕不覆蓋既有內容；關閉開關僅暫停定時任務，絕不刪除歷史點子。" } }
+      }
+    },
+    "仅在首次开启时初始化偏好模板，绝不覆写你已有笔记；关闭开关只暂停任务，保留全部历史动态。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The preferences template is initialised only when this is first turned on, and your existing notes are never overwritten; turning the switch off only pauses the task and keeps all past updates." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le modèle de préférences n'est initialisé que lors de la première activation, et vos notes existantes ne sont jamais écrasées ; désactiver l'interrupteur met seulement la tâche en pause et conserve tout l'historique des actualités." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "仅在首次开启时初始化偏好模板，绝不覆写你已有笔记；关闭开关只暂停任务，保留全部历史动态。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "僅在首次開啟時初始化偏好範本，絕不覆寫你既有筆記；關閉開關只暫停任務，保留全部歷史動態。" } }
+      }
+    },
+    "今日": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Today" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Aujourd'hui" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "今日" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "今日" } }
+      }
+    },
+    "会话工具集": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Session toolset" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ensemble d'outils de session" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "会话工具集" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "工作階段工具集" } }
+      }
+    },
+    "你可以随时停止使用、断开连接或卸载 OneDay，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "You may stop using, disconnect, or uninstall Hodie at any time; uninstalling the client will not affect the data on your own server. When we update this agreement, we will update this page and our official website at oneday.didichou.site/terms at the same time and note the new effective date; material changes will be prominently flagged in the app, and continued use after an update constitutes acceptance." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Vous pouvez cesser d'utiliser Hodie, vous déconnecter ou désinstaller l'app à tout moment ; la désinstallation du client n'affectera pas les données sur votre propre serveur. Lorsque nous mettrons à jour le présent accord, nous mettrons à jour cette page et notre site officiel oneday.didichou.site/terms en même temps et indiquerons la nouvelle date d'entrée en vigueur ; les changements importants seront signalés de manière bien visible dans l'app, et la poursuite de l'utilisation après une mise à jour vaut acceptation." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你可以随时停止使用、断开连接或卸载 OneDay，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你可以隨時停止使用、斷開連接或解除安裝 Hodie，解除安裝用戶端不會影響你自有伺服器上的資料。我們更新協議時會同步更新本頁與官方網站 oneday.didichou.site/terms 並註明新的生效日期；重大變更會在 App 內顯著提示，更新後繼續使用即視為接受。" } }
+      }
+    },
+    "你在自己的服务器或 App 中自行添加的模型服务商、MCP 连接器与消息渠道等第三方服务，由你自行提供地址与密钥；经这些服务处理的数据适用对应服务商的隐私政策，我们无法查看或控制。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Third-party services that you add yourself on your own server or in the app, such as model providers, MCP connectors, and messaging channels, use addresses and keys provided by you; data processed through these services is subject to the corresponding provider's privacy policy, and we cannot view or control it." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Les services tiers que vous ajoutez vous-même sur votre propre serveur ou dans l'app, tels que les fournisseurs de modèles, les connecteurs MCP et les canaux de messagerie, utilisent des adresses et des clés que vous fournissez ; les données traitées par ces services sont soumises à la politique de confidentialité du fournisseur correspondant, et nous ne pouvons ni les consulter ni les contrôler." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你在自己的服务器或 App 中自行添加的模型服务商、MCP 连接器与消息渠道等第三方服务，由你自行提供地址与密钥；经这些服务处理的数据适用对应服务商的隐私政策，我们无法查看或控制。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你在自己的伺服器或 App 中自行新增的模型服務商、MCP 連接器與訊息管道等第三方服務，由你自行提供位址與金鑰；經這些服務處理的資料適用對應服務商的隱私政策，我們無法查看或控制。" } }
+      }
+    },
+    "你填写的 Hermes 服务器地址与登录凭据（面板账号密码或 API 密钥）仅保存在这台设备的系统钥匙串（Keychain）中，用于直连你自己的 Hermes 服务器。我们无法读取你的凭据，凭据也不会同步至我们的服务器或任何第三方云服务。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The Hermes server address and sign-in credentials you enter (panel account and password or API key) are stored only in this device's system keychain (Keychain) and are used to connect directly to your own Hermes server. We cannot read your credentials, and they are not synced to our servers or to any third-party cloud service." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "L'adresse du serveur Hermes et les identifiants de connexion que vous saisissez (compte et mot de passe du panneau ou clé API) sont stockés uniquement dans le trousseau système de cet appareil (Keychain) et servent à vous connecter directement à votre propre serveur Hermes. Nous ne pouvons pas lire vos identifiants, et ils ne sont synchronisés ni avec nos serveurs ni avec aucun service cloud tiers." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你填写的 Hermes 服务器地址与登录凭据（面板账号密码或 API 密钥）仅保存在这台设备的系统钥匙串（Keychain）中，用于直连你自己的 Hermes 服务器。我们无法读取你的凭据，凭据也不会同步至我们的服务器或任何第三方云服务。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你填寫的 Hermes 伺服器位址與登入憑證（面板帳號密碼或 API 金鑰）僅儲存在這台裝置的系統鑰匙圈（Keychain）中，用於直連你自己的 Hermes 伺服器。我們無法讀取你的憑證，憑證也不會同步至我們的伺服器或任何第三方雲端服務。" } }
+      }
+    },
+    "你好，这是 OneDay 语音试听。当前音色为 %@。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Hello, this is a Hodie voice preview. The current voice is %@." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Bonjour, ceci est un aperçu vocal de Hodie. La voix actuelle est %@." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你好，这是 OneDay 语音试听。当前音色为 %@。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你好，這是 Hodie 語音試聽。目前音色為 %@。" } }
+      }
+    },
+    "你承诺遵守所在地适用法律法规，不利用 OneDay 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "You undertake to comply with the laws and regulations applicable where you are located, not to use Hodie to engage in illegal or non-compliant activities, infringe rights, or endanger public safety, not to attack or interfere with other people's systems and services without authorisation, and not to maliciously abuse the feedback interface." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Vous vous engagez à respecter les lois et réglementations applicables là où vous vous trouvez, à ne pas utiliser Hodie pour des activités illégales ou non conformes, porter atteinte aux droits d'autrui ou mettre en danger la sécurité publique, à ne pas attaquer ni perturber les systèmes et services d'autrui sans autorisation, et à ne pas abuser de manière malveillante de l'interface de commentaires." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你承诺遵守所在地适用法律法规，不利用 OneDay 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你承諾遵守所在地適用法律法規，不利用 Hodie 從事違法違規、侵權或危害公共安全的活動，不未經授權攻擊或干擾他人系統與服務，不惡意濫用意見反應介面。" } }
+      }
+    },
+    "你的对话内容，以及你上传、智能体生成的文件，均在这台设备与你自己的 Hermes 服务器之间直接传输，不经过我们或任何第三方的中转。本地缓存仅保存在设备沙盒内，你可随时在设备与服务器上删除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Your conversation content, as well as files you upload and files generated by the agent, are all transferred directly between this device and your own Hermes server, without passing through us or any third party. The local cache is stored only within the device sandbox, and you can delete it on the device and the server at any time." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le contenu de vos conversations, ainsi que les fichiers que vous téléversez et ceux générés par l'agent, sont tous transférés directement entre cet appareil et votre propre serveur Hermes, sans passer par nous ni par un tiers. Le cache local est stocké uniquement dans le bac à sable de l'appareil, et vous pouvez le supprimer à tout moment sur l'appareil et sur le serveur." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你的对话内容，以及你上传、智能体生成的文件，均在这台设备与你自己的 Hermes 服务器之间直接传输，不经过我们或任何第三方的中转。本地缓存仅保存在设备沙盒内，你可随时在设备与服务器上删除。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你的對話內容，以及你上傳、智慧體產生的檔案，均在這台裝置與你自己的 Hermes 伺服器之間直接傳輸，不經過我們或任何第三方的中轉。本機快取僅儲存在裝置沙盒內，你可隨時在裝置與伺服器上刪除。" } }
+      }
+    },
+    "你的数据完全保存在你的设备与你自己的 Hermes 服务器上。你可随时在「设置 → 账户与服务 → 当前服务器」断开连接以清除本机凭据，在「设置 → 扩展 → 连接器」关闭本机权限，或卸载 App 以清除本机全部本地记录。如需删除已主动提交的意见反馈，请凭反馈编号发邮件至 inkroot001@gmail.com 联系我们。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Your data is stored entirely on your device and your own Hermes server. You can disconnect at any time under “Settings → Account & Services → Current Server” to clear the credentials on this device, turn off local permissions under “Settings → Extensions → Connectors”, or uninstall the app to clear all local records on this device. To delete feedback you have voluntarily submitted, please email us at inkroot001@gmail.com with your feedback reference number." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Vos données sont entièrement stockées sur votre appareil et votre propre serveur Hermes. Vous pouvez vous déconnecter à tout moment dans « Réglages → Compte et services → Serveur actuel » pour effacer les identifiants sur cet appareil, désactiver les autorisations locales dans « Réglages → Extensions → Connecteurs », ou désinstaller l'app pour effacer tous les enregistrements locaux sur cet appareil. Pour supprimer un commentaire que vous avez envoyé volontairement, veuillez nous écrire à inkroot001@gmail.com en indiquant le numéro de référence de votre commentaire." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你的数据完全保存在你的设备与你自己的 Hermes 服务器上。你可随时在「设置 → 账户与服务 → 当前服务器」断开连接以清除本机凭据，在「设置 → 扩展 → 连接器」关闭本机权限，或卸载 App 以清除本机全部本地记录。如需删除已主动提交的意见反馈，请凭反馈编号发邮件至 inkroot001@gmail.com 联系我们。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你的資料完全儲存在你的裝置與你自己的 Hermes 伺服器上。你可隨時在「設定 → 帳戶與服務 → 目前伺服器」斷開連接以清除本機憑證，在「設定 → 擴充功能 → 連接器」關閉本機權限，或解除安裝 App 以清除本機全部本機記錄。如需刪除已主動提交的意見反應，請憑意見反應編號寄送電子郵件至 inkroot001@gmail.com 與我們聯絡。" } }
+      }
+    },
+    "你的权利与数据管理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Your rights and data management" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Vos droits et la gestion de vos données" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你的权利与数据管理" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "你的權利與資料管理" } }
+      }
+    },
+    "保存后将清除": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Will be cleared after saving" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Sera effacé après l'enregistrement" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "保存后将清除" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "儲存後將清除" } }
+      }
+    },
+    "修改配置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Edit configuration" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Modifier la configuration" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "修改配置" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "修改設定" } }
+      }
+    },
+    "免责声明与责任限制": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Disclaimer and limitation of liability" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Clause de non-responsabilité et limitation de responsabilité" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "免责声明与责任限制" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "免責聲明與責任限制" } }
+      }
+    },
+    "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整推送时间或一键暂停。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Runs silently in the background on your own Hermes server the whole time; you can adjust the push time or pause it with one tap at any time." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "S'exécute en silence en arrière-plan sur votre propre serveur Hermes en permanence ; vous pouvez ajuster l'heure d'envoi ou le mettre en pause en un toucher à tout moment." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整推送时间或一键暂停。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "全程在你自己的 Hermes 伺服器背景靜默執行，隨時可以調整推播時間或一鍵暫停。" } }
+      }
+    },
+    "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整时间或手动触发一轮。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Runs silently in the background on your own Hermes server the whole time; you can adjust the time or manually trigger a round at any time." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "S'exécute en silence en arrière-plan sur votre propre serveur Hermes en permanence ; vous pouvez ajuster l'heure ou déclencher manuellement un cycle à tout moment." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整时间或手动触发一轮。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "全程在你自己的 Hermes 伺服器背景靜默執行，隨時可以調整時間或手動觸發一輪。" } }
+      }
+    },
+    "写入规则（只读）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Write rules (read-only)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Règles d'écriture (lecture seule)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "写入规则（只读）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "寫入規則（唯讀）" } }
+      }
+    },
+    "初始化与权限": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Initialisation and permissions" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Initialisation et autorisations" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "初始化与权限" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "初始化與權限" } }
+      }
+    },
+    "删除覆盖": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Delete and overwrite" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Suppression avec écrasement" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "删除覆盖" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "刪除覆蓋" } }
+      }
+    },
+    "删除这个旁聊？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Delete this side chat?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer cette conversation parallèle ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "删除这个旁聊？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "刪除這個旁聊？" } }
+      }
+    },
+    "包名": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Package name" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Nom du paquet" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "包名" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "套件名稱" } }
+      }
+    },
+    "包含的工具（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Included tools (%@)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Outils inclus (%@)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "包含的工具（%@）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "包含的工具（%@）" } }
+      }
+    },
+    "反馈状态更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Feedback status update" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Mise à jour du statut des commentaires" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "反馈状态更新" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "意見回饋狀態更新" } }
+      }
+    },
+    "变更记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Change log" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Journal des modifications" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "变更记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "變更記錄" } }
+      }
+    },
+    "可接受使用规范": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Acceptable Use Policy" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Politique d'utilisation acceptable" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "可接受使用规范" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "可接受使用規範" } }
+      }
+    },
+    "后台按计划自动执行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Runs automatically in the background on schedule" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "S'exécute automatiquement en arrière-plan selon la planification" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "后台按计划自动执行" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "背景依排程自動執行" } }
+      }
+    },
+    "后台正在生成本轮内容，不影响开关与正常使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This round's content is being generated in the background; the toggle and normal use are unaffected" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le contenu de ce cycle est en cours de génération en arrière-plan ; l'interrupteur et l'utilisation normale ne sont pas affectés" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "后台正在生成本轮内容，不影响开关与正常使用" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "背景正在產生本輪內容，不影響開關與正常使用" } }
+      }
+    },
+    "后端模型": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Backend model" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Modèle backend" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "后端模型" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "後端模型" } }
+      }
+    },
+    "周预算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Weekly budget" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Budget hebdomadaire" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "周预算" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "週預算" } }
+      }
+    },
+    "在上方「审批规则」里管理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Manage in “Approval rules” above" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Gérer dans « Règles d’approbation » ci-dessus" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在上方「审批规则」里管理" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在上方「審批規則」裡管理" } }
+      }
+    },
+    "在你的 Hermes 上启用每日动态能力，只读取你写下的关注偏好，按规范生成精简简报。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enable the Daily Feed capability on your Hermes. It only reads the interests you have written down and generates a concise briefing according to the specification." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Activez la fonctionnalité Fil quotidien sur votre Hermes. Elle lit uniquement les centres d'intérêt que vous avez indiqués et génère un résumé concis conformément aux spécifications." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在你的 Hermes 上启用每日动态能力，只读取你写下的关注偏好，按规范生成精简简报。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在你的 Hermes 上啟用每日動態功能，只讀取你寫下的關注偏好，依規範產生精簡簡報。" } }
+      }
+    },
+    "在你的 Hermes 上启用点子提炼能力，从近期上下文与目标中筛选真正可落地的建议。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enable the idea distillation capability on your Hermes, to filter out truly actionable suggestions from recent context and goals." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Activez la fonctionnalité de distillation d'idées sur votre Hermes, afin de sélectionner des suggestions réellement réalisables à partir du contexte récent et des objectifs." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在你的 Hermes 上启用点子提炼能力，从近期上下文与目标中筛选真正可落地的建议。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在你的 Hermes 上啟用點子提煉功能，從近期上下文與目標中篩選真正可落地的建議。" } }
+      }
+    },
+    "在法律允许的最大范围内，OneDay 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 OneDay 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "To the maximum extent permitted by law, Hodie is provided \"as is\" and \"as available\", and we make no express or implied warranty that the software will be completely error-free or uninterrupted; we are not liable for indirect, incidental or consequential losses arising from the use of or inability to use Hodie. This clause does not exclude any liability that cannot be excluded by law." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Dans la mesure maximale permise par la loi, Hodie est fourni « tel quel » et « selon disponibilité », et nous ne donnons aucune garantie expresse ou implicite que le logiciel sera totalement exempt d'erreurs ou ininterrompu ; nous ne sommes pas responsables des pertes indirectes, accessoires ou consécutives résultant de l'utilisation ou de l'impossibilité d'utiliser Hodie. La présente clause n'exclut pas les responsabilités qui ne peuvent être exclues en vertu de la loi." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在法律允许的最大范围内，OneDay 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 OneDay 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在法律允許的最大範圍內，Hodie 按「現狀」和「現有」提供，我們不對軟體完全無錯誤或無中斷作出明示或默示保證；對於因使用或無法使用 Hodie 引起的間接、偶然或後果性損失，我們不承擔責任。本條不排除依法不得排除的責任。" } }
+      }
+    },
+    "天天正在按你的关注主题联网调研并整理，约 1 分钟完成。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tiantian is researching online based on your topics of interest and compiling the results; this will take about 1 minute." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tiantian effectue des recherches en ligne selon vos sujets d'intérêt et compile les résultats ; cela prendra environ 1 minute." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "天天正在按你的关注主题联网调研并整理，约 1 分钟完成。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "天天正在依你的關注主題連網調研並整理，約 1 分鐘完成。" } }
+      }
+    },
+    "天天正在结合你的目标与近期对话整理可落地的点子，约 1 分钟完成。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tiantian is combining your goals and recent conversations to compile actionable ideas; this will take about 1 minute." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tiantian combine vos objectifs et vos conversations récentes pour compiler des idées réalisables ; cela prendra environ 1 minute." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "天天正在结合你的目标与近期对话整理可落地的点子，约 1 分钟完成。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "天天正在結合你的目標與近期對話整理可落地的點子，約 1 分鐘完成。" } }
+      }
+    },
+    "官方支持渠道（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Officially supported channels (%@)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Canaux officiellement pris en charge (%@)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "官方支持渠道（%@）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "官方支援管道（%@）" } }
+      }
+    },
+    "密钥配置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Key configuration" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Configuration des clés" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "密钥配置" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "金鑰設定" } }
+      }
+    },
+    "就绪": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Ready" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Prêt" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "就绪" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "就緒" } }
+      }
+    },
+    "工具开关和执行环境。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tool toggles and execution environment." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Interrupteurs des outils et environnement d'exécution." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "工具开关和执行环境。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "工具開關和執行環境。" } }
+      }
+    },
+    "工具集读取失败": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Failed to load toolsets" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec du chargement des ensembles d'outils" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "工具集读取失败" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "工具集讀取失敗" } }
+      }
+    },
+    "已保存 %@ 项工具集密钥": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Saved %@ toolset keys" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ clés d'ensembles d'outils enregistrées" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已保存 %@ 项工具集密钥" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已儲存 %@ 項工具集金鑰" } }
+      }
+    },
+    "已开 %@/%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@/%@ enabled" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@/%@ activés" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已开 %@/%@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已開啟 %@/%@" } }
+      }
+    },
+    "已暂停「%@」，历史记录均已保留。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "\"%@\" paused; all history has been kept." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "« %@ » est en pause ; tout l'historique a été conservé." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已暂停「%@」，历史记录均已保留。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已暫停「%@」，歷史記錄均已保留。" } }
+      }
+    },
+    "已用 %@ / 共 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ used / %@ total" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ utilisés / %@ au total" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已用 %@ / 共 %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已用 %@ / 共 %@" } }
+      }
+    },
+    "已连 %@ 个": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ connected" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ connecté(s)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已连 %@ 个" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已連 %@ 個" } }
+      }
+    },
+    "已配置（留空保持不变）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Configured (leave blank to keep unchanged)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Configuré (laissez vide pour ne rien changer)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已配置（留空保持不变）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已設定（留空保持不變）" } }
+      }
+    },
+    "已隐藏默认服务商": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Default provider hidden" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Fournisseur par défaut masqué" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已隐藏默认服务商" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已隱藏預設服務商" } }
+      }
+    },
+    "帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Help me adjust Hodie's \"Daily Feed\" and \"Daily Ideas\" plans: what time I want them delivered each day and which topics to focus on. Please update my workspace preferences and scheduled tasks directly." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Aide-moi à ajuster les plans « Fil quotidien » et « Idées quotidiennes » de Hodie : à quelle heure je souhaite les recevoir chaque jour et sur quels sujets me concentrer. Mets directement à jour mes préférences d'espace de travail et mes tâches planifiées." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "幫我調整一下 Hodie 的「每日動態」和「每日點子」計畫：我希望每天幾點推送、重點關注哪些主題，請你直接幫我更新工作區偏好和定時任務。" } }
+      }
+    },
+    "常见问题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "FAQs" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Questions fréquentes" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "常见问题" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "常見問題" } }
+      }
+    },
+    "建立时间未记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Creation time not recorded" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Heure de création non enregistrée" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "建立时间未记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "建立時間未記錄" } }
+      }
+    },
+    "开启「%@」失败，请检查 Hermes 服务连接。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Failed to enable \"%@\". Please check the Hermes service connection." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec de l'activation de « %@ ». Veuillez vérifier la connexion au service Hermes." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开启「%@」失败，请检查 Hermes 服务连接。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開啟「%@」失敗，請檢查 Hermes 服務連線。" } }
+      }
+    },
+    "开启后自动配置定时任务": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Automatically configure scheduled tasks after enabling" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Configurer automatiquement les tâches planifiées après l'activation" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "开启后自动配置定时任务" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開啟後自動設定定時任務" } }
+      }
+    },
+    "当你主动在 App 内使用「意见反馈」提交问题或建议时，你填写的描述、可选截图与联系方式，以及你主动勾选附带的脱敏诊断摘要（仅含 App 版本、系统版本、设备型号与已剔除网址及邮箱的诊断留痕，不含服务器地址、密钥或聊天正文，且支持提交前预览）会经 HTTPS 发送至我们的反馈接收服务，仅用于定位故障、回复咨询与改进产品。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "When you voluntarily use \"Feedback\" in the App to submit a problem or suggestion, the description you enter, optional screenshots and contact details, and the de-identified diagnostic summary you actively check to attach (containing only the App version, system version, device model and diagnostic traces from which URLs and email addresses have been removed, and not containing server addresses, keys or chat content, with preview supported before submission) will be sent via HTTPS to our feedback receiving service, and will be used only to locate faults, respond to enquiries and improve the product." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Lorsque vous utilisez volontairement « Commentaires » dans l'App pour soumettre un problème ou une suggestion, la description que vous saisissez, les captures d'écran facultatives et vos coordonnées, ainsi que le résumé de diagnostic anonymisé que vous cochez activement pour joindre (contenant uniquement la version de l'App, la version du système, le modèle de l'appareil et des traces de diagnostic dont les URL et adresses e-mail ont été retirées, sans adresse de serveur, clé ni contenu de conversation, avec possibilité d'aperçu avant l'envoi) seront envoyés via HTTPS à notre service de réception des commentaires, et seront utilisés uniquement pour localiser les pannes, répondre aux demandes et améliorer le produit." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "当你主动在 App 内使用「意见反馈」提交问题或建议时，你填写的描述、可选截图与联系方式，以及你主动勾选附带的脱敏诊断摘要（仅含 App 版本、系统版本、设备型号与已剔除网址及邮箱的诊断留痕，不含服务器地址、密钥或聊天正文，且支持提交前预览）会经 HTTPS 发送至我们的反馈接收服务，仅用于定位故障、回复咨询与改进产品。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "當你主動在 App 內使用「意見回饋」提交問題或建議時，你填寫的描述、可選截圖與聯絡方式，以及你主動勾選附帶的去識別化診斷摘要（僅含 App 版本、系統版本、裝置型號與已剔除網址及電子郵件的診斷留痕，不含伺服器位址、金鑰或聊天正文，且支援提交前預覽）會經 HTTPS 傳送至我們的意見回饋接收服務，僅用於定位故障、回覆諮詢與改進產品。" } }
+      }
+    },
+    "当前服务器尚未启用语音朗读功能，可在下方选择引擎并保存启用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Text-to-speech is not yet enabled on the current server. You can select an engine below and save to enable it." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La synthèse vocale n'est pas encore activée sur le serveur actuel. Vous pouvez sélectionner un moteur ci-dessous et enregistrer pour l'activer." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "当前服务器尚未启用语音朗读功能，可在下方选择引擎并保存启用。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "目前伺服器尚未啟用語音朗讀功能，可在下方選擇引擎並儲存啟用。" } }
+      }
+    },
+    "待检测": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Not checked yet" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pas encore vérifié" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "待检测" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "待檢測" } }
+      }
+    },
+    "意见反馈（仅在你主动提交时发送）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Feedback (sent only when you actively submit it)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Commentaires (envoyés uniquement lorsque vous les soumettez activement)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "意见反馈（仅在你主动提交时发送）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "意見回饋（僅在你主動提交時傳送）" } }
+      }
+    },
+    "我的聊天记录和本机权限数据会被上传吗？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Will my chat history and on-device permission data be uploaded?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Mon historique de conversation et les données d'autorisation de mon appareil seront-ils téléversés ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "我的聊天记录和本机权限数据会被上传吗？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "我的聊天記錄和本機權限資料會被上傳嗎？" } }
+      }
+    },
+    "把消息平台接到同一套记忆。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Connect messaging platforms to the same memory." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Connectez les plateformes de messagerie à la même mémoire." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "把消息平台接到同一套记忆。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "把訊息平台接到同一套記憶。" } }
+      }
+    },
+    "按你的关注方向自动联网调研，每天整理成精简可读的每日动态。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Automatically research online based on your areas of interest and compile it each day into a concise, readable daily feed." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Effectue automatiquement des recherches en ligne selon vos centres d'intérêt et les compile chaque jour en un fil quotidien concis et lisible." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按你的关注方向自动联网调研，每天整理成精简可读的每日动态。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "依你的關注方向自動連網調研，每天整理成精簡可讀的每日動態。" } }
+      }
+    },
+    "按你的关注自动调研整理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Automatically research and compile based on your interests" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Recherche et compilation automatiques selon vos centres d'intérêt" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按你的关注自动调研整理" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "依你的關注自動調研整理" } }
+      }
+    },
+    "按需加载": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Load on demand" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Chargement à la demande" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "按需加载" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "按需載入" } }
+      }
+    },
+    "授权清单暂时读不到（服务端投影不可用），下拉刷新再试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The authorization list cannot be read right now (server-side projection unavailable). Pull to refresh and try again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La liste des autorisations ne peut pas être lue pour le moment (projection côté serveur indisponible). Tirez pour actualiser et réessayez." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "授权清单暂时读不到（服务端投影不可用），下拉刷新再试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "授權清單暫時讀不到（伺服器端投影不可用），下拉重新整理再試。" } }
+      }
+    },
+    "授权清单没读出来，请稍后再试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The authorization list could not be loaded. Please try again later." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La liste des autorisations n'a pas pu être chargée. Veuillez réessayer plus tard." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "授权清单没读出来，请稍后再试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "授權清單沒讀出來，請稍後再試。" } }
+      }
+    },
+    "排查": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Troubleshooting" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Dépannage" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "排查" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "排查" } }
+      }
+    },
+    "搜索常见问题": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Search FAQs" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Rechercher dans les questions fréquentes" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "搜索常见问题" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "搜尋常見問題" } }
+      }
+    },
+    "撤销后，「%@」这类命令会重新逐条等你审批。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "After revocation, commands like \"%@\" will again wait for your approval one by one." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Après la révocation, les commandes telles que « %@ » attendront à nouveau votre approbation une par une." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撤销后，「%@」这类命令会重新逐条等你审批。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撤銷後，「%@」這類命令會重新逐條等你審批。" } }
+      }
+    },
+    "撤销回滚": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Undo rollback" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Annuler la restauration" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撤销回滚" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撤銷還原" } }
+      }
+    },
+    "撤销没成功，请稍后再试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Revocation failed. Please try again later." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La révocation a échoué. Réessayez plus tard." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撤销没成功，请稍后再试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撤銷沒成功，請稍後再試。" } }
+      }
+    },
+    "撤销没成功：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Revocation failed: %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec de la révocation : %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撤销没成功：%@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撤銷沒成功：%@" } }
+      }
+    },
+    "撤销请求已受理，但最新清单里这条还在，可能还没生效——下拉刷新再确认。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The revocation request was accepted, but this entry is still in the latest list and may not have taken effect yet — pull to refresh and check again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La demande de révocation a été acceptée, mais cette entrée figure toujours dans la liste la plus récente et n’est peut-être pas encore effective — tirez pour actualiser et vérifiez à nouveau." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撤销请求已受理，但最新清单里这条还在，可能还没生效——下拉刷新再确认。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撤銷請求已受理，但最新清單裡這條還在，可能還沒生效——下拉重新整理再確認。" } }
+      }
+    },
+    "撤销这条命令授权？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Revoke this command authorization?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Révoquer cette autorisation de commande ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "撤销这条命令授权？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "撤銷這條命令授權？" } }
+      }
+    },
+    "新对话使用这里的默认模型。已有对话可在中枢单独选择模型。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "New conversations use the default model here. Existing conversations can select a model separately in the hub." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Les nouvelles conversations utilisent le modèle par défaut défini ici. Les conversations existantes peuvent sélectionner un modèle séparément dans le centre de contrôle." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "新对话使用这里的默认模型。已有对话可在中枢单独选择模型。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "新對話使用這裡的預設模型。已有對話可在中樞單獨選擇模型。" } }
+      }
+    },
+    "日历、提醒事项、通讯录、照片、定位与媒体库等本机数据，仅在你逐项授予 iOS 系统权限并主动开启后才会被按需读取，不会回传给我们。麦克风与语音识别仅在语音输入时于本机完成；相机仅在你主动拍照时开启；面容 ID 仅用于本地本人确认。你可随时在「设置 → 扩展 → 连接器」关闭开关，或前往 iOS 系统设置撤回权限。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "On-device data such as Calendar, Reminders, Contacts, Photos, Location and Media Library will be read on demand only after you grant iOS system permissions item by item and actively enable them, and will not be sent back to us. The microphone and speech recognition are used only on-device during voice input; the camera is turned on only when you actively take a photo; Face ID is used only for on-device identity confirmation. You can turn off the toggles at any time in \"Settings → Extensions → Connectors\", or go to iOS system Settings to revoke permissions." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Les données locales telles que le Calendrier, les Rappels, les Contacts, les Photos, la Localisation et la Médiathèque ne seront lues à la demande qu'après que vous aurez accordé les autorisations système iOS élément par élément et les aurez activement activées, et elles ne nous seront pas renvoyées. Le microphone et la reconnaissance vocale ne sont utilisés que sur l'appareil pendant la saisie vocale ; l'appareil photo ne s'allume que lorsque vous prenez activement une photo ; Face ID n'est utilisé que pour la confirmation d'identité sur l'appareil. Vous pouvez désactiver les interrupteurs à tout moment dans « Réglages → Extensions → Connecteurs », ou vous rendre dans les Réglages système iOS pour révoquer les autorisations." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "日历、提醒事项、通讯录、照片、定位与媒体库等本机数据，仅在你逐项授予 iOS 系统权限并主动开启后才会被按需读取，不会回传给我们。麦克风与语音识别仅在语音输入时于本机完成；相机仅在你主动拍照时开启；面容 ID 仅用于本地本人确认。你可随时在「设置 → 扩展 → 连接器」关闭开关，或前往 iOS 系统设置撤回权限。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "日曆、提醒事項、聯絡人、照片、定位與媒體庫等本機資料，僅在你逐項授予 iOS 系統權限並主動開啟後才會被按需讀取，不會回傳給我們。麥克風與語音辨識僅在語音輸入時於本機完成；相機僅在你主動拍照時開啟；Face ID 僅用於本機本人確認。你可隨時在「設定 → 擴充 → 連接器」關閉開關，或前往 iOS 系統設定撤回權限。" } }
+      }
+    },
+    "日志记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Log entries" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Entrées du journal" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "日志记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "日誌記錄" } }
+      }
+    },
+    "日期": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Date" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Date" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "日期" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "日期" } }
+      }
+    },
+    "日预算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Daily budget" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Budget quotidien" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "日预算" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "日預算" } }
+      }
+    },
+    "智能体的回复由你配置的模型自动生成，可能存在不准确、过时或虚构情形，不构成医疗、法律、投资理财等专业建议，重要决定请自行核实。通过智能体执行的写入或高敏操作（如修改文件、创建日程/提醒、调用设备能力等）须由你在执行前确认，你对已确认执行的操作及其后果负责；请勿批准你不理解的操作。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The agent's replies are automatically generated by the model you configure and may be inaccurate, outdated or fabricated; they do not constitute professional advice on medical, legal, investment or financial matters, and you should verify important decisions yourself. Write or highly sensitive operations performed through the agent (such as modifying files, creating calendar events/reminders, or invoking device capabilities) must be confirmed by you before execution, and you are responsible for operations you have confirmed and their consequences; do not approve operations you do not understand." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Les réponses de l'agent sont générées automatiquement par le modèle que vous configurez et peuvent être inexactes, obsolètes ou inventées ; elles ne constituent pas des conseils professionnels en matière médicale, juridique, d'investissement ou financière, et vous devez vérifier vous-même les décisions importantes. Les opérations d'écriture ou hautement sensibles effectuées par l'intermédiaire de l'agent (telles que la modification de fichiers, la création d'événements de calendrier/rappels ou l'invocation de capacités de l'appareil) doivent être confirmées par vous avant leur exécution, et vous êtes responsable des opérations que vous avez confirmées et de leurs conséquences ; n'approuvez pas des opérations que vous ne comprenez pas." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "智能体的回复由你配置的模型自动生成，可能存在不准确、过时或虚构情形，不构成医疗、法律、投资理财等专业建议，重要决定请自行核实。通过智能体执行的写入或高敏操作（如修改文件、创建日程/提醒、调用设备能力等）须由你在执行前确认，你对已确认执行的操作及其后果负责；请勿批准你不理解的操作。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "智慧體的回覆由你設定的模型自動產生，可能存在不準確、過時或虛構情形，不構成醫療、法律、投資理財等專業建議，重要決定請自行核實。透過智慧體執行的寫入或高敏感操作（如修改檔案、建立行程/提醒、呼叫裝置能力等）須由你在執行前確認，你對已確認執行的操作及其後果負責；請勿批准你不理解的操作。" } }
+      }
+    },
+    "暂停失败，请稍后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Failed to pause. Please try again later." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec de la mise en pause. Veuillez réessayer plus tard." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂停失败，请稍后重试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫停失敗，請稍後再試。" } }
+      }
+    },
+    "暂无变更": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No changes yet" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Aucune modification pour le moment" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂无变更" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫無變更" } }
+      }
+    },
+    "暂无命令授权。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No command approvals yet." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Aucune autorisation de commande pour le moment." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂无命令授权。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫無命令授權。" } }
+      }
+    },
+    "暂时无法核对用量，消息未发送。请检查连接后重试，或调整预算保护。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unable to verify usage right now; the message was not sent. Please check your connection and try again, or adjust budget protection." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de vérifier l'utilisation pour le moment ; le message n'a pas été envoyé. Veuillez vérifier votre connexion et réessayer, ou ajuster la protection du budget." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂时无法核对用量，消息未发送。请检查连接后重试，或调整预算保护。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫時無法核對用量，訊息未傳送。請檢查連線後再試，或調整預算保護。" } }
+      }
+    },
+    "暂时无法核对用量，消息未发送。请稍后重试或调整预算保护。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unable to verify usage right now; the message was not sent. Please try again later or adjust budget protection." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de vérifier l'utilisation pour le moment ; le message n'a pas été envoyé. Veuillez réessayer plus tard ou ajuster la protection du budget." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂时无法核对用量，消息未发送。请稍后重试或调整预算保护。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫時無法核對用量，訊息未傳送。請稍後再試或調整預算保護。" } }
+      }
+    },
+    "暂时无法读取语音配置，连接服务器后自动刷新。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unable to read voice settings right now; they will refresh automatically once connected to the server." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible de lire les réglages vocaux pour le moment ; ils s'actualiseront automatiquement une fois connecté au serveur." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "暂时无法读取语音配置，连接服务器后自动刷新。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "暫時無法讀取語音設定，連線伺服器後自動重新整理。" } }
+      }
+    },
+    "更新时间失败，请稍后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Failed to update the time. Please try again later." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec de la mise à jour de l'heure. Veuillez réessayer plus tard." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "更新时间失败，请稍后重试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "更新時間失敗，請稍後再試。" } }
+      }
+    },
+    "更新等待时间较长，当前进度无法确认。可以重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The update is taking a long time and its current progress cannot be confirmed. You can try again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La mise à jour prend beaucoup de temps et sa progression actuelle ne peut pas être confirmée. Vous pouvez réessayer." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "更新等待时间较长，当前进度无法确认。可以重试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "更新等待時間較長，目前進度無法確認。可以重試。" } }
+      }
+    },
+    "更早": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Earlier" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Plus ancien" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "更早" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "更早" } }
+      }
+    },
+    "最近提交记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Recent submission history" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Historique récent des soumissions" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "最近提交记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "最近提交記錄" } }
+      }
+    },
+    "月预算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Monthly budget" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Budget mensuel" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "月预算" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "月預算" } }
+      }
+    },
+    "服务器地址与凭据仅存本机钥匙串": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Server address and credentials are stored only in the on-device Keychain" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "L'adresse du serveur et les identifiants sont stockés uniquement dans le trousseau de l'appareil" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务器地址与凭据仅存本机钥匙串" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "伺服器位址與憑據僅存本機鑰匙圈" } }
+      }
+    },
+    "服务器地址应该怎么填？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "How should I fill in the server address?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Comment dois-je saisir l'adresse du serveur ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务器地址应该怎么填？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "伺服器位址應該怎麼填？" } }
+      }
+    },
+    "服务器的部署、网络安全、HTTPS 证书、运行可用性与数据备份由你或你的服务器提供方负责。因服务器故障、配置不当、密钥泄露或第三方模型服务中断造成的服务不可用或数据损失，由你或相应服务提供方承担责任。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Deployment of the server, network security, HTTPS certificates, operational availability and data backup are the responsibility of you or your server provider. Service unavailability or data loss caused by server failure, improper configuration, key leakage or interruption of third-party model services is the responsibility of you or the relevant service provider." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le déploiement du serveur, la sécurité du réseau, les certificats HTTPS, la disponibilité opérationnelle et la sauvegarde des données relèvent de votre responsabilité ou de celle de votre fournisseur de serveur. L'indisponibilité du service ou la perte de données causées par une panne du serveur, une configuration incorrecte, une fuite de clé ou l'interruption de services de modèles tiers relèvent de votre responsabilité ou de celle du fournisseur de services concerné." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务器的部署、网络安全、HTTPS 证书、运行可用性与数据备份由你或你的服务器提供方负责。因服务器故障、配置不当、密钥泄露或第三方模型服务中断造成的服务不可用或数据损失，由你或相应服务提供方承担责任。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "伺服器的部署、網路安全、HTTPS 憑證、運行可用性與資料備份由你或你的伺服器提供方負責。因伺服器故障、設定不當、金鑰外洩或第三方模型服務中斷造成的服務不可用或資料損失，由你或相應服務提供方承擔責任。" } }
+      }
+    },
+    "服务定位与范围": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Service Positioning and Scope" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Positionnement et périmètre du service" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务定位与范围" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "服務定位與範圍" } }
+      }
+    },
+    "服务端没能确认撤销干净，这条可能还在——下面已是最新清单。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The server could not confirm the revocation completed; this entry may still exist — the latest list is shown below." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le serveur n’a pas pu confirmer la révocation complète ; cette entrée existe peut-être encore — la liste la plus récente est ci-dessous." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务端没能确认撤销干净，这条可能还在——下面已是最新清单。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "伺服器端沒能確認撤銷乾淨，這條可能還在——下面已是最新清單。" } }
+      }
+    },
+    "朗读配置已同步，点上方「试听当前音色」即可验证效果。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Speech settings synced. Tap “Preview current voice” above to verify." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réglages vocaux synchronisés. Touchez « Écouter la voix actuelle » ci-dessus pour vérifier." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "朗读配置已同步，点上方「试听当前音色」即可验证效果。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "朗讀設定已同步，點上方「試聽目前音色」即可驗證效果。" } }
+      }
+    },
+    "未成年人保护": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Protection of Minors" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Protection des mineurs" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未成年人保护" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未成年人保護" } }
+      }
+    },
+    "未检": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Not Checked" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Non vérifié" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未检" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未檢" } }
+      }
+    },
+    "未配置 · 需填写 %@ 项必填参数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Not configured · %@ required fields to fill in" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Non configuré · %@ champs requis à remplir" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未配置 · 需填写 %@ 项必填参数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未設定 · 需填寫 %@ 項必填參數" } }
+      }
+    },
+    "本协议适用中华人民共和国法律（如你所在地法律对消费者享有不可放弃的强制性保护，从其规定），自 2026 年 11 月 30 日起生效。如有疑问，可发送邮件至 inkroot001@gmail.com 或访问 oneday.didichou.site/support 联系我们。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This agreement is governed by the laws of the People's Republic of China (if the laws of your place of residence grant consumers mandatory protections that cannot be waived, those provisions shall prevail) and takes effect on November 30, 2026. If you have any questions, you can email us at inkroot001@gmail.com or contact us by visiting oneday.didichou.site/support." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le présent accord est régi par les lois de la République populaire de Chine (si la législation de votre lieu de résidence accorde aux consommateurs des protections impératives auxquelles il ne peut être renoncé, ces dispositions s'appliquent) et entre en vigueur le 30 novembre 2026. Pour toute question, vous pouvez nous envoyer un e-mail à inkroot001@gmail.com ou nous contacter via oneday.didichou.site/support." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本协议适用中华人民共和国法律（如你所在地法律对消费者享有不可放弃的强制性保护，从其规定），自 2026 年 11 月 30 日起生效。如有疑问，可发送邮件至 inkroot001@gmail.com 或访问 oneday.didichou.site/support 联系我们。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本協議適用中華人民共和國法律（如你所在地法律對消費者享有不可放棄的強制性保護，從其規定），自 2026 年 11 月 30 日起生效。如有疑問，可傳送電子郵件至 inkroot001@gmail.com 或造訪 oneday.didichou.site/support 與我們聯繫。" } }
+      }
+    },
+    "本周": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This Week" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette semaine" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本周" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本週" } }
+      }
+    },
+    "本政策自 2026 年 11 月 30 日起生效，并与官网 oneday.didichou.site/privacy 保持同步。如我们变更信息处理方式，会先更新本页并注明新的生效日期；涉及重大变化时会在 App 内显著提示，更新后继续使用即视为接受变更后的政策。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This policy takes effect on November 30, 2026, and is kept in sync with the official website oneday.didichou.site/privacy. If we change how we process information, we will first update this page and indicate the new effective date; for material changes, we will provide a prominent notice within the App, and continued use after the update will be deemed acceptance of the revised policy." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La présente politique entre en vigueur le 30 novembre 2026 et reste synchronisée avec le site officiel oneday.didichou.site/privacy. Si nous modifions notre manière de traiter les informations, nous mettrons d'abord cette page à jour en indiquant la nouvelle date d'entrée en vigueur ; en cas de changement important, un avis bien visible sera affiché dans l'App, et la poursuite de l'utilisation après la mise à jour vaudra acceptation de la politique révisée." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本政策自 2026 年 11 月 30 日起生效，并与官网 oneday.didichou.site/privacy 保持同步。如我们变更信息处理方式，会先更新本页并注明新的生效日期；涉及重大变化时会在 App 内显著提示，更新后继续使用即视为接受变更后的政策。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本政策自 2026 年 11 月 30 日起生效，並與官方網站 oneday.didichou.site/privacy 保持同步。如我們變更資訊處理方式，會先更新本頁並註明新的生效日期；涉及重大變化時會在 App 內顯著提示，更新後繼續使用即視為接受變更後的政策。" } }
+      }
+    },
+    "本月": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This Month" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce mois-ci" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本月" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本月" } }
+      }
+    },
+    "来源未记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Source Not Recorded" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Source non enregistrée" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "来源未记录" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "來源未記錄" } }
+      }
+    },
+    "核心原则：无账号、无追踪、数据归你所有": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Core principles: no account, no tracking, your data belongs to you" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Principes fondamentaux : aucun compte, aucun suivi, vos données vous appartiennent" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "核心原则：无账号、无追踪、数据归你所有" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "核心原則：無帳號、無追蹤、資料歸你所有" } }
+      }
+    },
+    "正在请求生成「%@」…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Requesting generation of \"%@\"…" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Demande de génération de « %@ »…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "正在请求生成「%@」…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在請求產生「%@」…" } }
+      }
+    },
+    "正在读取工具集…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Reading toolset…" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Lecture de l'ensemble d'outils…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "正在读取工具集…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在讀取工具集…" } }
+      }
+    },
+    "每会话平均请求": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Average Requests per Session" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Requêtes moyennes par session" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每会话平均请求" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每工作階段平均請求" } }
+      }
+    },
+    "每天 %02d:%02d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Daily at %02d:%02d" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tous les jours à %02d:%02d" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每天 %02d:%02d" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每天 %02d:%02d" } }
+      }
+    },
+    "每天 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Every day at %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tous les jours à %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每天 %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每天 %@" } }
+      }
+    },
+    "每日主动动态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Daily Proactive Feed" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Fil proactif quotidien" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每日主动动态" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每日主動動態" } }
+      }
+    },
+    "每日点子提炼": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Daily Idea Distillation" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Distillation quotidienne d'idées" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每日点子提炼" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每日點子提煉" } }
+      }
+    },
+    "每次改动都留底，可回滚。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Every change is recorded and can be rolled back." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Chaque modification est archivée et peut être restaurée." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每次改动都留底，可回滚。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每次改動都留底，可還原。" } }
+      }
+    },
+    "每次请求平均 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Average Tokens per Request" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tokens moyens par requête" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "每次请求平均 Token" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "每次請求平均 Token" } }
+      }
+    },
+    "注册设置项": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Registered Settings" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Paramètres enregistrés" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "注册设置项" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "註冊設定項目" } }
+      }
+    },
+    "版本与构建": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Version and Build" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Version et build" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "版本与构建" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "版本與建置" } }
+      }
+    },
+    "状态开关": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Status Toggle" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Interrupteur d'état" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "状态开关" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "狀態開關" } }
+      }
+    },
+    "生成请求未得到确认，请查看运行记录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The generation request was not confirmed. Please check the run log." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La demande de génération n'a pas été confirmée. Veuillez consulter le journal d'exécution." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "生成请求未得到确认，请查看运行记录。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "產生請求未獲得確認，請查看執行記錄。" } }
+      }
+    },
+    "用量最高的一天": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Highest-Usage Day" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Jour d'utilisation maximale" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "用量最高的一天" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "用量最高的一天" } }
+      }
+    },
+    "登录后还要填密钥吗？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Do I still need to enter a key after signing in?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Faut-il encore saisir une clé après la connexion ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "登录后还要填密钥吗？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "登入後還要填金鑰嗎？" } }
+      }
+    },
+    "知识产权与开源署名": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Intellectual Property and Open-Source Attribution" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Propriété intellectuelle et attributions open source" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "知识产权与开源署名" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "智慧財產權與開源署名" } }
+      }
+    },
+    "空": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Empty" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Vide" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "空" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "空" } }
+      }
+    },
+    "签名": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Signature" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Signature" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "签名" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "簽名" } }
+      }
+    },
+    "纯原生 Hermes 模式请在「设置 → 配置」中直接修改或通过检查点恢复。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "In pure native Hermes mode, edit directly in “Settings → Config” or restore from a checkpoint." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En mode Hermes natif pur, modifiez directement dans « Réglages → Configuration » ou restaurez depuis un point de contrôle." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "纯原生 Hermes 模式请在「设置 → 配置」中直接修改或通过检查点恢复。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "純原生 Hermes 模式請在「設定 → 設定」中直接修改或透過檢查點還原。" } }
+      }
+    },
+    "终止与协议变更": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Termination and Changes to the Agreement" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Résiliation et modifications de l'accord" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "终止与协议变更" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "終止與協議變更" } }
+      }
+    },
+    "经审批时「总是允许」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "“Always allow” upon approval" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "« Toujours autoriser » lors de l'approbation" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "经审批时「总是允许」" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "經核准時「總是允許」" } }
+      }
+    },
+    "结合你的长期目标与近期对话，每天提炼可落地执行的灵感点子。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Based on your long-term goals and recent conversations, it distills actionable ideas for inspiration every day." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "En s'appuyant sur vos objectifs à long terme et vos conversations récentes, elle distille chaque jour des idées inspirantes et réalisables." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "结合你的长期目标与近期对话，每天提炼可落地执行的灵感点子。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "結合你的長期目標與近期對話，每天提煉可落實執行的靈感點子。" } }
+      }
+    },
+    "结合目标与对话自动提炼灵感": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Automatically distill inspiration from your goals and conversations" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Distiller automatiquement l'inspiration à partir de vos objectifs et conversations" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "结合目标与对话自动提炼灵感" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "結合目標與對話自動提煉靈感" } }
+      }
+    },
+    "联系与开源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Contact and Open Source" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Contact et open source" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "联系与开源" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "聯繫與開源" } }
+      }
+    },
+    "自动朗读": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Auto Read Aloud" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Lecture automatique à voix haute" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自动朗读" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自動朗讀" } }
+      }
+    },
+    "自托管架构与责任边界": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Self-Hosted Architecture and Responsibility Boundaries" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Architecture auto-hébergée et limites de responsabilité" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自托管架构与责任边界" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自行託管架構與責任邊界" } }
+      }
+    },
+    "自然语言定制": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Natural Language Customization" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Personnalisation en langage naturel" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自然语言定制" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自然語言自訂" } }
+      }
+    },
+    "设备权限：逐项授权、拒绝可用、按需调用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Device permissions: granted individually, usable if denied, accessed only as needed" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Autorisations de l'appareil : accordées une à une, utilisable en cas de refus, accès uniquement en cas de besoin" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设备权限：逐项授权、拒绝可用、按需调用" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "裝置權限：逐項授權、拒絕仍可用、按需呼叫" } }
+      }
+    },
+    "语音合成": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Speech Synthesis" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Synthèse vocale" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "语音合成" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "語音合成" } }
+      }
+    },
+    "请先开启「%@」后再手动生成。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Please turn on \"%@\" before generating manually." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Veuillez d'abord activer « %@ » avant de générer manuellement." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请先开启「%@」后再手动生成。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請先開啟「%@」後再手動產生。" } }
+      }
+    },
+    "请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Please enter a Hermes address that your phone can access directly (e.g. https://hermes.example.com), without a trailing slash, and do not enter localhost or 127.0.0.1." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Veuillez saisir une adresse Hermes directement accessible depuis votre téléphone (par ex. https://hermes.example.com), sans barre oblique finale, et ne saisissez pas localhost ou 127.0.0.1." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請填寫手機可直接存取的 Hermes 位址（如 https://hermes.example.com），不要帶結尾斜線，也不要填 localhost 或 127.0.0.1。" } }
+      }
+    },
+    "请求次数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Number of Requests" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Nombre de requêtes" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请求次数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請求次數" } }
+      }
+    },
+    "读到的这一类里暂时没有授权，另一类没读到，下拉刷新再看。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No approvals in the category that loaded, and the other category could not be read — pull to refresh and check again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Aucune autorisation dans la catégorie chargée, et l’autre catégorie n’a pas pu être lue — tirez pour actualiser et vérifiez à nouveau." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "读到的这一类里暂时没有授权，另一类没读到，下拉刷新再看。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "讀到的這一類裡暫時沒有授權，另一類沒讀到，下拉重新整理再看。" } }
+      }
+    },
+    "读取定时任务状态失败，请稍后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Failed to read the scheduled task status. Please try again later." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec de la lecture de l'état de la tâche planifiée. Veuillez réessayer plus tard." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "读取定时任务状态失败，请稍后重试。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "讀取排程任務狀態失敗，請稍後再試。" } }
+      }
+    },
+    "输入 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enter %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Saisissez %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "输入 %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "輸入 %@" } }
+      }
+    },
+    "输入 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Input Tokens" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tokens d'entrée" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "输入 Token" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "輸入 Token" } }
+      }
+    },
+    "输入新值以覆盖（留空不变）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enter a new value to overwrite (leave blank to keep unchanged)" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Saisissez une nouvelle valeur pour écraser l'ancienne (laissez vide pour ne rien changer)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "输入新值以覆盖（留空不变）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "輸入新值以覆寫（留空不變）" } }
+      }
+    },
+    "输入音色标识": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Enter voice identifier" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Saisissez l'identifiant de la voix" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "输入音色标识" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "輸入音色識別碼" } }
+      }
+    },
+    "输出 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Output Tokens" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tokens de sortie" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "输出 Token" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "輸出 Token" } }
+      }
+    },
+    "还没连上服务器，暂时撤不了。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Not connected to the server yet, so this cannot be revoked for now." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pas encore connecté au serveur, révocation impossible pour le moment." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "还没连上服务器，暂时撤不了。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "還沒連上伺服器，暫時撤不了。" } }
+      }
+    },
+    "还没连上服务器，连上后这里会显示已留下的命令授权。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Not connected to the server yet. Once connected, the command authorizations you have saved will be shown here." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pas encore connecté au serveur. Une fois la connexion établie, les autorisations de commande enregistrées s'afficheront ici." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "还没连上服务器，连上后这里会显示已留下的命令授权。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "還沒連上伺服器，連上後這裡會顯示已留下的指令授權。" } }
+      }
+    },
+    "还没配置好": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Not set up yet" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pas encore configuré" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "还没配置好" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "還沒設定好" } }
+      }
+    },
+    "这会永久删除聊天及其消息。此操作无法撤销。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This will permanently delete the chat and its messages. This action cannot be undone." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ceci supprimera définitivement la conversation et ses messages. Cette action est irréversible." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这会永久删除聊天及其消息。此操作无法撤销。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這會永久刪除對話及其訊息。此操作無法復原。" } }
+      }
+    },
+    "这条授权不归这里撤销。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This approval is not revoked from here." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette autorisation ne se révoque pas depuis ici." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这条授权不归这里撤销。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這條授權不歸這裡撤銷。" } }
+      }
+    },
+    "这条授权已经不在了，清单已刷新。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This approval no longer exists; the list has been refreshed." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Cette autorisation n’existe plus ; la liste a été actualisée." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这条授权已经不在了，清单已刷新。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這條授權已經不在了，清單已重新整理。" } }
+      }
+    },
+    "连接参数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Connection Parameters" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Paramètres de connexion" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "连接参数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "連線參數" } }
+      }
+    },
+    "连接已切换，请重新发送。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The connection has switched. Please send again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La connexion a changé. Veuillez renvoyer votre message." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "连接已切换，请重新发送。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "連線已切換，請重新傳送。" } }
+      }
+    },
+    "连接成功了，但发消息没有回复怎么办？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The connection succeeded, but I get no reply when I send a message. What should I do?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "La connexion a réussi, mais je ne reçois aucune réponse lorsque j'envoie un message. Que faire ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "连接成功了，但发消息没有回复怎么办？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "連線成功了，但傳送訊息沒有回覆怎麼辦？" } }
+      }
+    },
+    "适用法律与联系方式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Governing Law and Contact Information" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Droit applicable et coordonnées" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "适用法律与联系方式" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "適用法律與聯繫方式" } }
+      }
+    },
+    "选填": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Optional" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Facultatif" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选填" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "選填" } }
+      }
+    },
+    "选择朗读音色与语速。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Choose the read-aloud voice and speaking rate." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisissez la voix de lecture et la vitesse d'élocution." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选择朗读音色与语速。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "選擇朗讀音色與語速。" } }
+      }
+    },
+    "通常是默认模型或服务商密钥尚未配通。前往「设置 → 智能体 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This is usually because the default model or provider key has not been set up correctly yet. Go to \"Settings → Agent → Model\" to check the default model and tap to test connectivity; if the problem persists, you can run the \"Connection Self-Check\" below or submit feedback with diagnostics attached." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Cela vient généralement du fait que le modèle par défaut ou la clé du fournisseur n'a pas encore été correctement configuré. Allez dans « Réglages → Agent → Modèle » pour vérifier le modèle par défaut et touchez pour tester la connectivité ; si le problème persiste, vous pouvez lancer l'« autodiagnostic de connexion » ci-dessous ou envoyer un retour accompagné des informations de diagnostic." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "通常是默认模型或服务商密钥尚未配通。前往「设置 → 智能体 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "通常是預設模型或服務商金鑰尚未設定完成。前往「設定 → 智慧代理 → 模型」檢查預設模型並點按測試連通；如果仍有問題，可以執行下方「連線自我檢測」或直接附帶診斷提交意見回饋。" } }
+      }
+    },
+    "邮件": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Email" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "E-mail" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "邮件" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "郵件" } }
+      }
+    },
+    "配置 %@ 的官方环境变量，保存后将自动同步到 Hermes 网关。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Configure the official environment variables for %@; after saving, they will be automatically synced to the Hermes gateway." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Configurez les variables d'environnement officielles de %@ ; après l'enregistrement, elles seront automatiquement synchronisées avec la passerelle Hermes." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "配置 %@ 的官方环境变量，保存后将自动同步到 Hermes 网关。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設定 %@ 的官方環境變數，儲存後將自動同步到 Hermes 閘道。" } }
+      }
+    },
+    "配置已保存": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Configuration saved" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Configuration enregistrée" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "配置已保存" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設定已儲存" } }
+      }
+    },
+    "配置已保存，但服务端当前实际生效引擎为 %@（如未生效，请检查环境变量中是否已配置 %@ 的 API Key）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Settings saved, but the engine actually active on the server is %@ (if it has not taken effect, check that the API key for %@ is set in the environment variables)." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réglages enregistrés, mais le moteur réellement actif sur le serveur est %@ (s’il n’est pas effectif, vérifiez que la clé API de %@ est définie dans les variables d’environnement)." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "配置已保存，但服务端当前实际生效引擎为 %@（如未生效，请检查环境变量中是否已配置 %@ 的 API Key）。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設定已儲存，但伺服器端目前實際生效引擎為 %@（如未生效，請檢查環境變數中是否已設定 %@ 的 API Key）。" } }
+      }
+    },
+    "锁屏与灵动岛": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Lock Screen and Dynamic Island" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Écran verrouillé et Dynamic Island" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "锁屏与灵动岛" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "鎖定畫面與動態島" } }
+      }
+    },
+    "长按回复可单条朗读；开启自动朗读后，新回复生成完成将自动播报。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Long-press a reply to have that single reply read aloud; when auto read-aloud is on, new replies will be spoken automatically once generation is complete." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Appuyez longuement sur une réponse pour la faire lire à voix haute individuellement ; lorsque la lecture automatique est activée, les nouvelles réponses seront lues automatiquement une fois leur génération terminée." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "长按回复可单条朗读；开启自动朗读后，新回复生成完成将自动播报。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "長按回覆可單則朗讀；開啟自動朗讀後，新回覆產生完成將自動播報。" } }
+      }
+    },
+    "音色 ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Voice ID" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "ID de voix" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "音色 ID" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "音色 ID" } }
+      }
+    },
+    "默认每天 08:30 后台定时执行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "By default, runs in the background every day at 08:30" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Par défaut, s'exécute en arrière-plan tous les jours à 08:30" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "默认每天 08:30 后台定时执行" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "預設每天 08:30 在背景定時執行" } }
+      }
+    },
+    "默认每天 21:00 后台定时执行": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "By default, runs in the background every day at 21:00" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Par défaut, s'exécute en arrière-plan tous les jours à 21:00" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "默认每天 21:00 后台定时执行" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "預設每天 21:00 在背景定時執行" } }
+      }
+    },
+    "，当前使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": ", currently in use" } },
+        "fr": { "stringUnit": { "state": "translated", "value": ", actuellement utilisé" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "，当前使用" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "，目前使用" } }
+      }
+    },
+    "%@ Token 用量": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Token usage %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisation de Token — %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ Token 用量" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ Token 用量" } }
+      }
+    }
   }
 }

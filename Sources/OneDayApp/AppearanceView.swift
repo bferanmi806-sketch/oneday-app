@@ -13,9 +13,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return L10n.string("跟随系统")
+        case .light: return L10n.string("浅色")
+        case .dark: return L10n.string("深色")
         }
     }
 
@@ -51,12 +51,12 @@ enum AppearanceColorKind: String, Identifiable {
 
     var title: String {
         switch self {
-        case .aiBubble: return "助手气泡"
-        case .userBubble: return "用户气泡"
-        case .accent: return "强调色"
-        case .textColor: return "用户字体"
-        case .aiTextColor: return "助手字体"
-        case .background: return "背景颜色"
+        case .aiBubble: return L10n.string("助手气泡")
+        case .userBubble: return L10n.string("用户气泡")
+        case .accent: return L10n.string("强调色")
+        case .textColor: return L10n.string("用户字体")
+        case .aiTextColor: return L10n.string("助手字体")
+        case .background: return L10n.string("背景颜色")
         }
     }
 
@@ -97,45 +97,45 @@ struct AppearanceSwatch: Identifiable {
 
 enum AppearanceSwatchCatalog {
     static let aiBubble: [AppearanceSwatch] = [
-        .init(hex: 0xF4F6FA, name: "蓝白灰"),
-        .init(hex: 0xEDF4FF, name: "晴空浅蓝"),
-        .init(hex: 0xF5F2EB, name: "暖米纸"),
-        .init(hex: 0xEEF6F1, name: "薄荷白"),
-        .init(hex: 0xF3F0FA, name: "云雾淡紫"),
+        .init(hex: 0xF4F6FA, name: L10n.string("蓝白灰")),
+        .init(hex: 0xEDF4FF, name: L10n.string("晴空浅蓝")),
+        .init(hex: 0xF5F2EB, name: L10n.string("暖米纸")),
+        .init(hex: 0xEEF6F1, name: L10n.string("薄荷白")),
+        .init(hex: 0xF3F0FA, name: L10n.string("云雾淡紫")),
     ]
 
     static let userBubble: [AppearanceSwatch] = [
-        .init(hex: 0x0052D9, name: "腾讯蓝"),
-        .init(hex: 0x1677FF, name: "明澈蓝"),
-        .init(hex: 0x18181B, name: "极简曜黑"),
-        .init(hex: 0x07C160, name: "微信绿"),
-        .init(hex: 0xE8F1FF, name: "浅蓝纸"),
+        .init(hex: 0x0052D9, name: L10n.string("腾讯蓝")),
+        .init(hex: 0x1677FF, name: L10n.string("明澈蓝")),
+        .init(hex: 0x18181B, name: L10n.string("极简曜黑")),
+        .init(hex: 0x07C160, name: L10n.string("微信绿")),
+        .init(hex: 0xE8F1FF, name: L10n.string("浅蓝纸")),
     ]
 
     static let background: [AppearanceSwatch] = [
-        .init(hex: 0xFFFFFF, name: "纯净白"),
-        .init(hex: 0xF5F7FA, name: "腾讯浅灰"),
-        .init(hex: 0xF0F5FC, name: "静谧雾蓝"),
-        .init(hex: 0xFAF8F4, name: "暖纸米"),
-        .init(hex: 0xF2F7F4, name: "清风薄荷"),
+        .init(hex: 0xFFFFFF, name: L10n.string("纯净白")),
+        .init(hex: 0xF5F7FA, name: L10n.string("腾讯浅灰")),
+        .init(hex: 0xF0F5FC, name: L10n.string("静谧雾蓝")),
+        .init(hex: 0xFAF8F4, name: L10n.string("暖纸米")),
+        .init(hex: 0xF2F7F4, name: L10n.string("清风薄荷")),
     ]
 
     static let accent: [AppearanceSwatch] = [
-        .init(hex: 0x0052D9, name: "腾讯蓝"),
-        .init(hex: 0x1677FF, name: "明澈蓝"),
-        .init(hex: 0x18181B, name: "石墨"),
-        .init(hex: 0x07C160, name: "松绿"),
-        .init(hex: 0xD97706, name: "琥珀"),
-        .init(hex: 0x9F4A65, name: "玫瑰"),
+        .init(hex: 0x0052D9, name: L10n.string("腾讯蓝")),
+        .init(hex: 0x1677FF, name: L10n.string("明澈蓝")),
+        .init(hex: 0x18181B, name: L10n.string("石墨")),
+        .init(hex: 0x07C160, name: L10n.string("松绿")),
+        .init(hex: 0xD97706, name: L10n.string("琥珀")),
+        .init(hex: 0x9F4A65, name: L10n.string("玫瑰")),
     ]
 
     static let textColor: [AppearanceSwatch] = [
-        .init(hex: 0x141416, name: "深墨"),
-        .init(hex: 0x2C3E50, name: "墨蓝"),
-        .init(hex: 0x3B2F2F, name: "暖咖"),
-        .init(hex: 0x1B4332, name: "森墨"),
-        .init(hex: 0x312E81, name: "靛青"),
-        .init(hex: 0x6B2148, name: "梅红"),
+        .init(hex: 0x141416, name: L10n.string("深墨")),
+        .init(hex: 0x2C3E50, name: L10n.string("墨蓝")),
+        .init(hex: 0x3B2F2F, name: L10n.string("暖咖")),
+        .init(hex: 0x1B4332, name: L10n.string("森墨")),
+        .init(hex: 0x312E81, name: L10n.string("靛青")),
+        .init(hex: 0x6B2148, name: L10n.string("梅红")),
     ]
 
     static func presets(for kind: AppearanceColorKind) -> [AppearanceSwatch] {
@@ -314,9 +314,9 @@ struct AppearanceView: View {
             Section {
                 VStack(spacing: 12) {
                     AppearancePreviewCard()
-                    Picker("外观分组", selection: $selectedTab) {
+                    Picker(L10n.string("外观分组"), selection: $selectedTab) {
                         ForEach(AppearanceTab.allCases) { tab in
-                            Text(tab.rawValue).tag(tab)
+                            Text(L10n.string(tab.rawValue)).tag(tab)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -367,7 +367,7 @@ struct AppearanceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $activeColorTarget) { target in
             NativeColorPickerSheet(
-                title: "\(target.kind.title)颜色",
+                title: L10n.format("%@颜色", target.kind.title),
                 initialHex: target.initialHex,
                 onPick: { hex in
                     // 写穿同一存储键：各节与预览的
@@ -479,7 +479,7 @@ private struct AppearancePreviewCard: View {
             ZStack {
                 ChatBackgroundSurface()
                 VStack(alignment: .leading, spacing: 8) {
-                    previewDetailRow(icon: "repeat", text: "3 次例行任务运行")
+                    previewDetailRow(icon: "repeat", text: L10n.string("3 次例行任务运行"))
                     // 用户气泡（max 宽 80%、圆角 16、
                     // 内边距 12×8、body-sm）
                     HStack {
@@ -498,7 +498,7 @@ private struct AppearancePreviewCard: View {
                             .frame(maxWidth: contentWidth * 0.8)
                             .accessibilityHidden(true)
                     }
-                    previewDetailRow(icon: "brain", text: "思考了 4 秒")
+                    previewDetailRow(icon: "brain", text: L10n.string("思考了 4 秒"))
 
                     // AI 文本块（max 宽 85%、圆角 16、
                     // 素面；字色走 Palette.aiBubbleText
@@ -516,7 +516,7 @@ private struct AppearancePreviewCard: View {
                         }
                         .frame(maxWidth: contentWidth * 0.85, alignment: .leading)
                         .accessibilityHidden(true)
-                    previewDetailRow(icon: "bookmark", text: "已保存 1 条记忆")
+                    previewDetailRow(icon: "bookmark", text: L10n.string("已保存 1 条记忆"))
                 }
                 .padding(16)
                 .frame(
@@ -794,9 +794,9 @@ private struct AppearanceModeSection: View {
 
     private func shortLabel(_ item: AppearanceMode) -> String {
         switch item {
-        case .light: return "浅色"
-        case .dark: return "深色"
-        case .system: return "系统"
+        case .light: return L10n.string("浅色")
+        case .dark: return L10n.string("深色")
+        case .system: return L10n.string("系统")
         }
     }
 
@@ -811,7 +811,7 @@ private struct AppearanceModeSection: View {
                 top: 16, leading: 16, bottom: 12, trailing: 16
             ))
         } header: {
-            SettingsSectionHeader("主题")
+            SettingsSectionHeader(L10n.string("主题"))
         } footer: {
             Text("“系统”会跟随设备外观。")
                 .font(.footnote)
@@ -850,7 +850,7 @@ private struct AppearanceModeSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AppearanceCardPressStyle())
-        .accessibilityLabel(shortLabel(item) + (selected ? "，已选" : ""))
+        .accessibilityLabel(shortLabel(item) + (selected ? L10n.string("，已选") : ""))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
@@ -953,7 +953,7 @@ private struct AppearanceThemeDotRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: !selected))
-        .accessibilityLabel(item.displayName + (selected ? "，已选" : ""))
+        .accessibilityLabel(item.displayName + (selected ? L10n.string("，已选") : ""))
     }
 
     private func resetAllCustomizations() {
@@ -979,7 +979,7 @@ private struct AppearanceThemePackSection: View {
                     top: 8, leading: 20, bottom: 8, trailing: 20
                 ))
         } header: {
-            SettingsSectionHeader("主题色")
+            SettingsSectionHeader(L10n.string("主题色"))
         }
         .listRowBackground(Palette.surface)
     }
@@ -1020,7 +1020,7 @@ private struct AppearanceDarkThemeStyleSection: View {
     var body: some View {
         if isDark {
             Section {
-                Picker("深色主题样式", selection: darkStyleBinding) {
+                Picker(L10n.string("深色主题样式"), selection: darkStyleBinding) {
                     ForEach(ChatDarkBackgroundStyle.allCases, id: \.rawValue) { style in
                         Text(style.displayName).tag(style)
                     }
@@ -1032,7 +1032,7 @@ private struct AppearanceDarkThemeStyleSection: View {
                     bottom: OneDayMetrics.spacingSM, trailing: OneDayMetrics.spacingM
                 ))
             } header: {
-                SettingsSectionHeader("深色主题样式")
+                SettingsSectionHeader(L10n.string("深色主题样式"))
             }
             .listRowBackground(Palette.surface)
         }
@@ -1228,7 +1228,7 @@ private struct AppearanceColorDot: View {
                 }
         }
         .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: !selected))
-        .accessibilityLabel(label + (selected ? "，已选" : ""))
+        .accessibilityLabel(label + (selected ? L10n.string("，已选") : ""))
     }
 }
 
@@ -1264,7 +1264,7 @@ private struct AppearanceAutoDot: View {
             }
         }
         .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: !selected))
-        .accessibilityLabel(label + (selected ? "，已选" : ""))
+        .accessibilityLabel(label + (selected ? L10n.string("，已选") : ""))
     }
 }
 
@@ -1318,17 +1318,17 @@ private enum MessageColorPresetCatalog {
     static let defaultCustomHex: UInt32 = 0x4699FE
 
     static let presets: [(id: String, name: String, hex: UInt32)] = [
-        ("red", "红", 0xF75D59),
-        ("orange", "橙", 0xEB7007),
-        ("yellow", "黄", 0xE5A50A),
-        ("green", "绿", 0x07B655),
-        ("cyan", "青", 0x0EAFA2),
-        ("sky", "天蓝", 0x06A8D3),
-        ("blue", "蓝", 0x4699FE),
-        ("indigo", "靛蓝", 0x8688FF),
-        ("violet", "紫", 0xB474F4),
-        ("magenta", "品红", 0xDC63C6),
-        ("pink", "粉", 0xF05B93),
+        ("red", L10n.string("红"), 0xF75D59),
+        ("orange", L10n.string("橙"), 0xEB7007),
+        ("yellow", L10n.string("黄"), 0xE5A50A),
+        ("green", L10n.string("绿"), 0x07B655),
+        ("cyan", L10n.string("青"), 0x0EAFA2),
+        ("sky", L10n.string("天蓝"), 0x06A8D3),
+        ("blue", L10n.string("蓝"), 0x4699FE),
+        ("indigo", L10n.string("靛蓝"), 0x8688FF),
+        ("violet", L10n.string("紫"), 0xB474F4),
+        ("magenta", L10n.string("品红"), 0xDC63C6),
+        ("pink", L10n.string("粉"), 0xF05B93),
     ]
 }
 
@@ -1533,14 +1533,14 @@ private struct AppearanceMessageColorSection: View {
             if mode != .none {
                 bubbleStyleRow
             }
-            groupGridRow(label: "助手气泡颜色", kind: .aiBubble, leadIsAuto: false)
+            groupGridRow(label: L10n.string("助手气泡颜色"), kind: .aiBubble, leadIsAuto: false)
             pickerRow(kind: .aiBubble)
-            groupGridRow(label: "用户字体颜色", kind: .textColor, leadIsAuto: true)
+            groupGridRow(label: L10n.string("用户字体颜色"), kind: .textColor, leadIsAuto: true)
             pickerRow(kind: .textColor)
-            groupGridRow(label: "助手字体颜色", kind: .aiTextColor, leadIsAuto: true)
+            groupGridRow(label: L10n.string("助手字体颜色"), kind: .aiTextColor, leadIsAuto: true)
             pickerRow(kind: .aiTextColor)
         } header: {
-            SettingsSectionHeader("消息颜色")
+            SettingsSectionHeader(L10n.string("消息颜色"))
         } footer: {
             Text("选择助手颜色时，助手对话中你的消息使用该助手的颜色。选择自定义颜色时，所有对话中你的消息使用你选的颜色。文字颜色会自动调整，保持清晰可读。")
                 .font(.footnote)
@@ -1593,7 +1593,7 @@ private struct AppearanceMessageColorSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AppearanceCardPressStyle())
-        .accessibilityLabel(item.displayName + (selected ? "，已选" : ""))
+        .accessibilityLabel(item.displayName + (selected ? L10n.string("，已选") : ""))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -1606,7 +1606,7 @@ private struct AppearanceMessageColorSection: View {
             ForEach(MessageColorPresetCatalog.presets, id: \.id) { preset in
                 AppearanceColorDot(
                     hex: preset.hex,
-                    label: "自定义颜色 \(preset.name)",
+                    label: L10n.format("自定义颜色 %@", preset.name),
                     selected: customHex == preset.hex,
                     checkPointSize: 18, showsRing: false
                 ) {
@@ -1643,7 +1643,7 @@ private struct AppearanceMessageColorSection: View {
                 .font(.body)
                 .foregroundStyle(Palette.ink)
             Spacer()
-            Picker("气泡样式", selection: bubbleFillStyleBinding) {
+            Picker(L10n.string("气泡样式"), selection: bubbleFillStyleBinding) {
                 ForEach(ChatBubbleFillStyle.allCases, id: \.rawValue) { style in
                     Text(style.displayName).tag(style)
                 }
@@ -1669,7 +1669,7 @@ private struct AppearanceMessageColorSection: View {
             AppearanceFlowLayout(spacing: 12) {
                 if leadIsAuto {
                     AppearanceAutoDot(
-                        label: "\(kind.title) 自动",
+                        label: L10n.format("%@ 自动", kind.title),
                         selected: overrideRaw(for: kind) < 0
                     ) {
                         setOverride(kind, -1)
@@ -1677,7 +1677,7 @@ private struct AppearanceMessageColorSection: View {
                 } else {
                     AppearanceColorDot(
                         hex: kind.defaultHex(theme: theme, isDark: isDark),
-                        label: "\(kind.title) 默认",
+                        label: L10n.format("%@ 默认", kind.title),
                         selected: overrideRaw(for: kind) < 0,
                         checkPointSize: 18, showsRing: false
                     ) {
@@ -1697,7 +1697,7 @@ private struct AppearanceMessageColorSection: View {
                 if let customHex = customPickerHex(for: kind) {
                     AppearanceColorDot(
                         hex: customHex,
-                        label: "\(kind.title) 自定义",
+                        label: L10n.format("%@ 自定义", kind.title),
                         selected: true,
                         checkPointSize: 18, showsRing: false
                     ) {}
@@ -1765,7 +1765,7 @@ private struct AppearanceChatBackgroundSection: View {
             AppearanceFlowLayout(spacing: 12) {
                 AppearanceColorDot(
                     hex: defaultHex,
-                    label: "背景颜色 默认",
+                    label: L10n.string("背景颜色 默认"),
                     selected: bgColorOverrideRaw < 0
                 ) {
                     bgColorOverrideRaw = -1
@@ -1773,7 +1773,7 @@ private struct AppearanceChatBackgroundSection: View {
                 ForEach(AppearanceSwatchCatalog.presets(for: .background)) { swatch in
                     AppearanceColorDot(
                         hex: swatch.hex,
-                        label: "背景颜色 \(swatch.name)",
+                        label: L10n.format("背景颜色 %@", swatch.name),
                         selected: AppearanceHex.valid(bgColorOverrideRaw) == swatch.hex
                     ) {
                         bgColorOverrideRaw = Int(swatch.hex)
@@ -1782,7 +1782,7 @@ private struct AppearanceChatBackgroundSection: View {
                 if let customPickerHex {
                     AppearanceColorDot(
                         hex: customPickerHex,
-                        label: "背景颜色 自定义",
+                        label: L10n.string("背景颜色 自定义"),
                         selected: true
                     ) {}
                 }
@@ -1791,7 +1791,7 @@ private struct AppearanceChatBackgroundSection: View {
                 top: 12, leading: 16, bottom: 12, trailing: 16
             ))
             AppearanceColorPickerRow(
-                targetTitle: "背景颜色",
+                targetTitle: L10n.string("背景颜色"),
                 currentHex: effectiveHex
             ) {
                 onCustomColor(AppearanceColorTarget(
@@ -1799,7 +1799,7 @@ private struct AppearanceChatBackgroundSection: View {
                 ))
             }
         } header: {
-            SettingsSectionHeader("聊天背景")
+            SettingsSectionHeader(L10n.string("聊天背景"))
         } footer: {
             Text("每个主题保留各自的颜色。让文字难以阅读的颜色会变深或变浅。")
                 .font(.footnote)
@@ -1861,7 +1861,7 @@ private struct AppearanceBackgroundStrengthSection: View {
                 bottom: OneDayMetrics.spacingSM, trailing: OneDayMetrics.spacingM
             ))
         } header: {
-            SettingsSectionHeader("背景强度")
+            SettingsSectionHeader(L10n.string("背景强度"))
         }
         .listRowBackground(Palette.surface)
         .opacity(hasPattern ? 1 : 0.55)
@@ -1893,10 +1893,10 @@ private struct AppearancePatternSection: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .none: return "纯净无纹"
-            case .dots: return "细点阵"
-            case .grid: return "轻网格"
-            case .diagonal: return "柔斜纹"
+            case .none: return L10n.string("纯净无纹")
+            case .dots: return L10n.string("细点阵")
+            case .grid: return L10n.string("轻网格")
+            case .diagonal: return L10n.string("柔斜纹")
             }
         }
         var symbol: String? {
@@ -1930,7 +1930,7 @@ private struct AppearancePatternSection: View {
                 patternRow(option)
             }
         } header: {
-            SettingsSectionHeader("背景纹理")
+            SettingsSectionHeader(L10n.string("背景纹理"))
         }
         .listRowBackground(Palette.surface)
     }
@@ -1975,7 +1975,7 @@ private struct AppearancePatternSection: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AppearanceSwatchPressStyle(dimsWhenPressed: !selected))
-        .accessibilityLabel(option.title + (selected ? "，已选" : ""))
+        .accessibilityLabel(option.title + (selected ? L10n.string("，已选") : ""))
     }
 }
 

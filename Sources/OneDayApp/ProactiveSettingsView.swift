@@ -13,15 +13,15 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .feed: return "每日主动动态"
-        case .ideas: return "每日点子提炼"
+        case .feed: return L10n.string("每日主动动态")
+        case .ideas: return L10n.string("每日点子提炼")
         }
     }
 
     var shortSubtitle: String {
         switch self {
-        case .feed: return "按你的关注方向自动联网调研，每天整理成精简可读的每日动态。"
-        case .ideas: return "结合你的长期目标与近期对话，每天提炼可落地执行的灵感点子。"
+        case .feed: return L10n.string("按你的关注方向自动联网调研，每天整理成精简可读的每日动态。")
+        case .ideas: return L10n.string("结合你的长期目标与近期对话，每天提炼可落地执行的灵感点子。")
         }
     }
 
@@ -76,7 +76,7 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
     }
 
     var defaultTimeText: String {
-        String(format: "每天 %02d:%02d", defaultHour, defaultMinute)
+        L10n.format("每天 %02d:%02d", defaultHour, defaultMinute)
     }
 
     var cronPrompt: String {
@@ -150,36 +150,36 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
             return [
                 (
                     "sparkles",
-                    "按你的关注自动调研整理",
-                    "在你的 Hermes 上启用每日动态能力，只读取你写下的关注偏好，按规范生成精简简报。"
+                    L10n.string("按你的关注自动调研整理"),
+                    L10n.string("在你的 Hermes 上启用每日动态能力，只读取你写下的关注偏好，按规范生成精简简报。")
                 ),
                 (
                     "clock.arrow.2.circlepath",
-                    "默认每天 08:30 后台定时执行",
-                    "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整推送时间或一键暂停。"
+                    L10n.string("默认每天 08:30 后台定时执行"),
+                    L10n.string("全程在你自己的 Hermes 服务器后台静默运行，随时可以调整推送时间或一键暂停。")
                 ),
                 (
                     "shield.checkered",
-                    "不覆盖已有内容，随时可控",
-                    "仅在首次开启时初始化偏好模板，绝不覆写你已有笔记；关闭开关只暂停任务，保留全部历史动态。"
+                    L10n.string("不覆盖已有内容，随时可控"),
+                    L10n.string("仅在首次开启时初始化偏好模板，绝不覆写你已有笔记；关闭开关只暂停任务，保留全部历史动态。")
                 ),
             ]
         case .ideas:
             return [
                 (
                     "sparkles",
-                    "结合目标与对话自动提炼灵感",
-                    "在你的 Hermes 上启用点子提炼能力，从近期上下文与目标中筛选真正可落地的建议。"
+                    L10n.string("结合目标与对话自动提炼灵感"),
+                    L10n.string("在你的 Hermes 上启用点子提炼能力，从近期上下文与目标中筛选真正可落地的建议。")
                 ),
                 (
                     "clock.arrow.2.circlepath",
-                    "默认每天 21:00 后台定时执行",
-                    "全程在你自己的 Hermes 服务器后台静默运行，随时可以调整时间或手动触发一轮。"
+                    L10n.string("默认每天 21:00 后台定时执行"),
+                    L10n.string("全程在你自己的 Hermes 服务器后台静默运行，随时可以调整时间或手动触发一轮。")
                 ),
                 (
                     "shield.checkered",
-                    "与手动记录双向同步，随时可控",
-                    "仅在首次开启时创建收集箱文件，绝不覆盖已有内容；关闭开关仅暂停定时任务，绝不删除历史点子。"
+                    L10n.string("与手动记录双向同步，随时可控"),
+                    L10n.string("仅在首次开启时创建收集箱文件，绝不覆盖已有内容；关闭开关仅暂停定时任务，绝不删除历史点子。")
                 ),
             ]
         }
@@ -339,7 +339,7 @@ final class ProactiveAutomationStore {
     func scheduleSummary(for kind: ProactiveFeatureKind) -> String {
         if let job = job(for: kind) {
             if !isEnabled(kind) {
-                return "已暂停"
+                return L10n.string("已暂停")
             }
             if let display = job.scheduleDisplay, !display.isEmpty {
                 return display
@@ -348,11 +348,11 @@ final class ProactiveAutomationStore {
                let date = Self.parseDailyCronTime(schedule) {
                 let f = DateFormatter()
                 f.dateFormat = "HH:mm"
-                return "每天 \(f.string(from: date))"
+                return L10n.format("每天 %@", f.string(from: date))
             }
             return job.scheduleText
         }
-        return isEnabled(kind) ? kind.defaultTimeText : "未开启"
+        return isEnabled(kind) ? kind.defaultTimeText : L10n.string("未开启")
     }
 
     /// 轻量刷新：动态页/点子页进入时按 30 秒 TTL 刷新开关真值，避免重复打请求
@@ -399,7 +399,7 @@ final class ProactiveAutomationStore {
                 configKey: appState.config?.baseString
             )
         } catch {
-            errorText = (error as? HermesError)?.userMessage ?? "读取定时任务状态失败，请稍后重试。"
+            errorText = (error as? HermesError)?.userMessage ?? L10n.string("读取定时任务状态失败，请稍后重试。")
         }
     }
 
@@ -453,8 +453,8 @@ final class ProactiveAutomationStore {
             }
 
             notice = triggerImmediately
-                ? "「\(kind.title)」已开启，正在请求生成第一轮内容。"
-                : "「\(kind.title)」已开启（\(scheduleSummary(for: kind))）。"
+                ? L10n.format("「%@」已开启，正在请求生成第一轮内容。", kind.title)
+                : L10n.format("「%@」已开启（%@）。", kind.title, scheduleSummary(for: kind))
             // 开启结论落盘（路径乙）：冷启弱网时开关
             // 沿用此值，不回落默认 false
             jobsSnapshotAt = Date()
@@ -472,7 +472,7 @@ final class ProactiveAutomationStore {
             }
             return true
         } catch {
-            errorText = (error as? HermesError)?.userMessage ?? "开启「\(kind.title)」失败，请检查 Hermes 服务连接。"
+            errorText = (error as? HermesError)?.userMessage ?? L10n.format("开启「%@」失败，请检查 Hermes 服务连接。", kind.title)
             Haptics.error()
             return false
         }
@@ -501,7 +501,7 @@ final class ProactiveAutomationStore {
             try await appState.performAdmin { client, config in
                 try await client.pauseCronJob(config: config, id: existing.id)
             }
-            notice = "已暂停「\(kind.title)」，历史记录均已保留。"
+            notice = L10n.format("已暂停「%@」，历史记录均已保留。", kind.title)
             // 暂停结论落盘（路径乙）
             jobsSnapshotAt = Date()
             persistJobsSnapshot(
@@ -516,7 +516,7 @@ final class ProactiveAutomationStore {
             persistJobsSnapshot(
                 configKey: appState.config?.baseString
             )
-            errorText = (error as? HermesError)?.userMessage ?? "暂停失败，请稍后重试。"
+            errorText = (error as? HermesError)?.userMessage ?? L10n.string("暂停失败，请稍后重试。")
             Haptics.error()
         }
     }
@@ -539,11 +539,11 @@ final class ProactiveAutomationStore {
                     updates: ["schedule": .string(expr)]
                 )
             }
-            notice = String(format: "「%@」已调整为每天 %02d:%02d。", kind.title, hour, minute)
+            notice = L10n.format("「%@」已调整为每天 %02d:%02d。", kind.title, hour, minute)
             Haptics.success()
             Task { await self.refresh(appState: appState) }
         } catch {
-            errorText = (error as? HermesError)?.userMessage ?? "更新时间失败，请稍后重试。"
+            errorText = (error as? HermesError)?.userMessage ?? L10n.string("更新时间失败，请稍后重试。")
             Haptics.error()
         }
     }
@@ -555,11 +555,11 @@ final class ProactiveAutomationStore {
             await refresh(appState: appState)
         }
         guard let existing = job(for: kind) else {
-            errorText = "请先开启「\(kind.title)」后再手动生成。"
+            errorText = L10n.format("请先开启「%@」后再手动生成。", kind.title)
             return
         }
         errorText = nil
-        notice = "正在请求生成「\(kind.title)」…"
+        notice = L10n.format("正在请求生成「%@」…", kind.title)
         launchBackgroundGeneration(kind: kind, jobID: existing.id, appState: appState)
     }
 
@@ -575,10 +575,10 @@ final class ProactiveAutomationStore {
                 try await appState.performAdmin { client, config in
                     try await client.triggerCronJob(config: config, id: jobID)
                 }
-                notice = "「\(kind.title)」已收到服务端回执，可刷新查看内容。"
+                notice = L10n.format("「%@」已收到服务端回执，可刷新查看内容。", kind.title)
             } catch {
                 notice = nil
-                errorText = (error as? HermesError)?.userMessage ?? "生成请求未得到确认，请查看运行记录。"
+                errorText = (error as? HermesError)?.userMessage ?? L10n.string("生成请求未得到确认，请查看运行记录。")
             }
             self.generatingKinds.remove(kind)
             self.generationStartedAt.removeValue(forKey: kind)
@@ -699,7 +699,7 @@ struct ProactiveSettingsView: View {
                             SettingsRowIcon(symbol: kind.heroSymbol)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(kind.title).font(.headline)
-                                Text(store.isLoading ? "正在读取计划…" : store.isEnabled(kind) ? store.scheduleSummary(for: kind) : "未开启")
+                                Text(store.isLoading ? L10n.string("正在读取计划…") : store.isEnabled(kind) ? store.scheduleSummary(for: kind) : L10n.string("未开启"))
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -730,7 +730,7 @@ struct ProactiveSettingsView: View {
                 }
                 .buttonStyle(.plain)
             } header: {
-                SettingsSectionHeader("自然语言定制")
+                SettingsSectionHeader(L10n.string("自然语言定制"))
             } footer: {
                 Text("更细规则（仅工作日、增删关注领域）可直接发消息给天天。")
                     .font(.footnote)
@@ -820,8 +820,8 @@ struct ProactiveSettingsView: View {
                         }
                         Text(
                             generating
-                                ? "后台正在生成本轮内容，不影响开关与正常使用"
-                                : (enabled ? "后台按计划自动执行" : "开启后自动配置定时任务")
+                                ? L10n.string("后台正在生成本轮内容，不影响开关与正常使用")
+                                : (enabled ? L10n.string("后台按计划自动执行") : L10n.string("开启后自动配置定时任务"))
                         )
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
@@ -860,7 +860,7 @@ struct ProactiveSettingsView: View {
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(symbol: generating ? "hourglass" : "bolt")
-                        Text(generating ? "正在后台生成本轮内容…" : "立即生成一轮")
+                        Text(generating ? L10n.string("正在后台生成本轮内容…") : L10n.string("立即生成一轮"))
                             .font(.rowTitleL)
                             .foregroundStyle(generating ? Palette.inkSecondary : Palette.primary)
                         Spacer()
@@ -891,9 +891,7 @@ struct ProactiveSettingsView: View {
         let thread = ChatThread()
         modelContext.insert(thread)
         try? modelContext.save()
-        appState.sideChats.setDraft(
-            "帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。",
-            for: thread.id
+        appState.sideChats.setDraft(L10n.string("帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。"), for: thread.id
         )
         appState.router.drawerThreadSelection = thread.id
         appState.router.mainTabSwitchRequest = .chat
@@ -997,7 +995,7 @@ struct ProactiveConsentSheet: View {
                                 .tint(.white)
                                 .controlSize(.small)
                         }
-                        Text(isWorking ? "正在开启…" : "同意并开启")
+                        Text(isWorking ? L10n.string("正在开启…") : L10n.string("同意并开启"))
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
                     }
@@ -1074,13 +1072,13 @@ struct ProactiveGeneratingEmptyCard: View {
                             .controlSize(.regular)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(kind == .feed ? "正在后台生成今日动态…" : "正在后台提炼今日点子…")
+                        Text(kind == .feed ? L10n.string("正在后台生成今日动态…") : L10n.string("正在后台提炼今日点子…"))
                             .font(.headline)
                             .foregroundStyle(Palette.ink)
                         Text(
                             kind == .feed
-                                ? "天天正在按你的关注主题联网调研并整理，约 1 分钟完成。"
-                                : "天天正在结合你的目标与近期对话整理可落地的点子，约 1 分钟完成。"
+                                ? L10n.string("天天正在按你的关注主题联网调研并整理，约 1 分钟完成。")
+                                : L10n.string("天天正在结合你的目标与近期对话整理可落地的点子，约 1 分钟完成。")
                         )
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
@@ -1108,7 +1106,7 @@ struct ProactiveGeneratingEmptyCard: View {
                                 Image(systemName: "arrow.clockwise")
                                     .font(.footnote.weight(.semibold))
                             }
-                            Text(isRefreshing ? "刷新中…" : "刷新查看")
+                            Text(isRefreshing ? L10n.string("刷新中…") : L10n.string("刷新查看"))
                                 .font(.subheadline.weight(.semibold))
                         }
                         .foregroundStyle(Palette.primary)
@@ -1172,12 +1170,12 @@ struct ProactiveGeneratingBanner: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(Palette.primary)
-            Text(kind == .feed ? "正在后台生成最新动态，完成后下拉即可更新" : "正在后台提炼新一轮点子，完成后下拉即可更新")
+            Text(kind == .feed ? L10n.string("正在后台生成最新动态，完成后下拉即可更新") : L10n.string("正在后台提炼新一轮点子，完成后下拉即可更新"))
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(2)
             Spacer(minLength: 4)
-            Button("刷新", action: onRefresh)
+            Button(L10n.string("刷新"), action: onRefresh)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Palette.primary)
                 .buttonStyle(.plain)
@@ -1216,7 +1214,7 @@ final class ContentRefreshFeedback {
         // 这次请求失去前台进度所有权。底层网络任务即使
         // 稍后返回，也不能把失败提示覆写成永久转圈。
         self.token = UUID()
-        phase = .failed("更新等待时间较长，当前进度无法确认。可以重试。")
+        phase = .failed(L10n.string("更新等待时间较长，当前进度无法确认。可以重试。"))
     }
 
     func clear() {
@@ -1236,14 +1234,14 @@ struct ContentRefreshNotice: View {
                 switch phase {
                 case .requesting, .reading:
                     ProgressView().controlSize(.small)
-                    Text(phase == .reading ? "正在读取最新内容…" : "正在请求更新…")
+                    Text(phase == .reading ? L10n.string("正在读取最新内容…") : L10n.string("正在请求更新…"))
                 case .finished(let count):
                     Image(systemName: "checkmark.circle")
-                    Text(count > 0 ? "已更新，新增 \(count) 条" : "已检查，暂无新增内容")
+                    Text(count > 0 ? L10n.format("已更新，新增 %@ 条", count) : L10n.string("已检查，暂无新增内容"))
                 case .failed(let message):
                     Image(systemName: "exclamationmark.circle")
                     Text(message)
-                    Button("重试", action: onRetry)
+                    Button(L10n.string("重试"), action: onRetry)
                         .font(.subheadline.weight(.semibold))
                 }
                 Spacer(minLength: 0)

@@ -162,26 +162,26 @@ struct HelpView: View {
         FAQItem(
             id: "server-url",
             icon: "server.rack",
-            question: "服务器地址应该怎么填？",
-            answer: "请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。"
+            question: L10n.string("服务器地址应该怎么填？"),
+            answer: L10n.string("请填写手机可直接访问的 Hermes 地址（如 https://hermes.example.com），不要带结尾斜杠，也不要填 localhost 或 127.0.0.1。")
         ),
         FAQItem(
             id: "auth-mode",
             icon: "person.crop.circle",
-            question: "登录后还要填密钥吗？",
-            answer: "不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。"
+            question: L10n.string("登录后还要填密钥吗？"),
+            answer: L10n.string("不用。推荐用面板账号密码登录：密码正确即完成登录，之后一切以密码为准。高级「直连」仅供开发者/自动化，日常请忽略。")
         ),
         FAQItem(
             id: "no-reply",
             icon: "sparkles",
-            question: "连接成功了，但发消息没有回复怎么办？",
-            answer: "通常是默认模型或服务商密钥尚未配通。前往「设置 → 智能体 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。"
+            question: L10n.string("连接成功了，但发消息没有回复怎么办？"),
+            answer: L10n.string("通常是默认模型或服务商密钥尚未配通。前往「设置 → 智能体 → 模型」检查默认模型并点击测试连通；如果仍有问题，可以运行下方「连接自检」或直接附带诊断提交反馈。")
         ),
         FAQItem(
             id: "privacy-safe",
             icon: "lock.shield",
-            question: "我的聊天记录和本机权限数据会被上传吗？",
-            answer: "不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。"
+            question: L10n.string("我的聊天记录和本机权限数据会被上传吗？"),
+            answer: L10n.string("不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。")
         ),
     ]
 
@@ -208,7 +208,7 @@ struct HelpView: View {
         List {
             if faqQuery.isEmpty {
                 Section {
-                    Picker("帮助", selection: $topic) {
+                    Picker(L10n.string("帮助"), selection: $topic) {
                         ForEach(Topic.allCases, id: \.self) { topic in Text(LocalizedStringKey(topic.rawValue)).tag(topic) }
                     }.pickerStyle(.segmented)
                 }.listRowBackground(Color.clear)
@@ -260,7 +260,7 @@ struct HelpView: View {
                         )
                         .padding(.top, 2)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(change.newStatus == .fixed ? "反馈已修复" : "反馈已关闭")
+                            Text(change.newStatus == .fixed ? L10n.string("反馈已修复") : L10n.string("反馈已关闭"))
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.ink)
                             Text("\(change.ticketID) · \(change.newStatus.changeMessage)")
@@ -278,7 +278,7 @@ struct HelpView: View {
                         .font(.footnote.weight(.semibold))
                 }
             } header: {
-                supportHeader("反馈状态更新")
+                supportHeader(L10n.string("反馈状态更新"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -340,7 +340,7 @@ struct HelpView: View {
                 .contentShape(Rectangle())
             }
         } header: {
-            supportHeader("反馈")
+            supportHeader(L10n.string("反馈"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -348,7 +348,7 @@ struct HelpView: View {
 
     private var faqSearchSection: some View {
         Section {
-            SettingsCapsuleSearchBar(placeholder: "搜索常见问题", text: $faqQuery)
+            SettingsCapsuleSearchBar(placeholder: L10n.string("搜索常见问题"), text: $faqQuery)
                 .padding(.vertical, 4)
         }
         .listRowBackground(Color.clear)
@@ -432,7 +432,7 @@ struct HelpView: View {
             }
         } header: {
             HStack(spacing: 6) {
-                supportHeader("最近提交记录")
+                supportHeader(L10n.string("最近提交记录"))
                 if !unseenStatusChanges.isEmpty {
                     Circle()
                         .fill(Palette.danger)
@@ -472,7 +472,7 @@ struct HelpView: View {
                 }
             }
         } header: {
-            supportHeader("常见问题")
+            supportHeader(L10n.string("常见问题"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -503,7 +503,7 @@ struct HelpView: View {
                 .contentShape(Rectangle())
             }
         } header: {
-            supportHeader("排查")
+            supportHeader(L10n.string("排查"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -511,13 +511,13 @@ struct HelpView: View {
 
     private var communitySection: some View {
         Section {
-            linkRow(icon: "envelope", color: Palette.ink, title: "邮件", subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
+            linkRow(icon: "envelope", color: Palette.ink, title: L10n.string("邮件"), subtitle: nil, url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
             linkRow(icon: "paperplane", color: Palette.ink, title: "Telegram", subtitle: nil, url: "https://t.me/threedog03")
             linkRow(icon: "at", color: Palette.ink, title: "X", subtitle: nil, url: "https://x.com/inkroot001")
             linkRow(icon: "text.bubble", color: Palette.ink, title: "GitHub", subtitle: nil, url: "https://github.com/yyyyymmmmm/oneday-app/issues")
-            linkRow(icon: "book.closed", color: Palette.ink, title: "文档", subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
+            linkRow(icon: "book.closed", color: Palette.ink, title: L10n.string("文档"), subtitle: nil, url: "https://github.com/NousResearch/hermes-agent")
         } header: {
-            supportHeader("联系")
+            supportHeader(L10n.string("联系"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -585,17 +585,17 @@ struct AboutView: View {
             heroSection
             Section {
                 Button { releaseCardPresented = true } label: {
-                    Label("最新发布", systemImage: "doc.text").foregroundStyle(Palette.ink)
+                    Label(L10n.string("最新发布"), systemImage: "doc.text").foregroundStyle(Palette.ink)
                 }
                 ShareLink(item: URL(string: "https://github.com/yyyyymmmmm/oneday-app")!) {
-                    Label("分享 OneDay", systemImage: "square.and.arrow.up").foregroundStyle(Palette.ink)
+                    Label(L10n.string("分享 OneDay"), systemImage: "square.and.arrow.up").foregroundStyle(Palette.ink)
                 }
             }
             legalSection
             openSourceSection
             Section {
-                NavigationLink(value: SettingsRoute.help) { Label("帮助", systemImage: "questionmark.circle") }
-                NavigationLink(value: SettingsRoute.feedback(.other)) { Label("意见反馈", systemImage: "paperplane") }
+                NavigationLink(value: SettingsRoute.help) { Label(L10n.string("帮助"), systemImage: "questionmark.circle") }
+                NavigationLink(value: SettingsRoute.feedback(.other)) { Label(L10n.string("意见反馈"), systemImage: "paperplane") }
             }.foregroundStyle(Palette.ink)
             creditsFooter
         }
@@ -623,7 +623,7 @@ struct AboutView: View {
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        Text(versionCopied ? "已复制" : OneDayVersionLabel.hero)
+                        Text(versionCopied ? L10n.string("已复制") : OneDayVersionLabel.hero)
                             .font(.caption.weight(.medium).monospacedDigit())
                             .foregroundStyle(versionCopied ? Palette.successText : Palette.inkSecondary)
                         Image(systemName: versionCopied ? "checkmark" : "doc.on.doc")
@@ -648,10 +648,10 @@ struct AboutView: View {
 
     private var legalSection: some View {
         Section {
-            legalRow(icon: "lock.shield", color: Palette.ink, title: "隐私政策", route: .privacy)
-            legalRow(icon: "doc.text", color: Palette.ink, title: "用户协议", route: .terms)
+            legalRow(icon: "lock.shield", color: Palette.ink, title: L10n.string("隐私政策"), route: .privacy)
+            legalRow(icon: "doc.text", color: Palette.ink, title: L10n.string("用户协议"), route: .terms)
         } header: {
-            supportHeader("条款")
+            supportHeader(L10n.string("条款"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -675,13 +675,13 @@ struct AboutView: View {
 
     private var openSourceSection: some View {
         Section {
-            linkRow(icon: "envelope", color: Palette.ink, title: "邮件", url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
+            linkRow(icon: "envelope", color: Palette.ink, title: L10n.string("邮件"), url: "mailto:\(FeedbackEndpointConfig.supportEmail)")
             linkRow(icon: "paperplane", color: Palette.ink, title: "Telegram", url: "https://t.me/threedog03")
             linkRow(icon: "at", color: Palette.ink, title: "X", url: "https://x.com/inkroot001")
-            linkRow(icon: "chevron.left.forwardslash.chevron.right", color: Palette.ink, title: "OneDay 开源", url: "https://github.com/yyyyymmmmm/oneday-app")
-            linkRow(icon: "cpu", color: Palette.ink, title: "Hermes 开源", url: "https://github.com/NousResearch/hermes-agent")
+            linkRow(icon: "chevron.left.forwardslash.chevron.right", color: Palette.ink, title: L10n.string("OneDay 开源"), url: "https://github.com/yyyyymmmmm/oneday-app")
+            linkRow(icon: "cpu", color: Palette.ink, title: L10n.string("Hermes 开源"), url: "https://github.com/NousResearch/hermes-agent")
         } header: {
-            supportHeader("联系与开源")
+            supportHeader(L10n.string("联系与开源"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -752,23 +752,23 @@ private struct ReleaseEvidenceCardView: View {
                 }
                 .listRowBackground(Palette.surface)
 
-                Section("验收") {
-                    evidenceRow("版本与构建", value: "v\(ReleaseEvidence.version) (\(ReleaseEvidence.build))")
-                    evidenceRow("包名", value: ReleaseEvidence.bundleID)
-                    evidenceRow("签名", value: "未签名 · 已核验")
+                Section(L10n.string("验收")) {
+                    evidenceRow(L10n.string("版本与构建"), value: "v\(ReleaseEvidence.version) (\(ReleaseEvidence.build))")
+                    evidenceRow(L10n.string("包名"), value: ReleaseEvidence.bundleID)
+                    evidenceRow(L10n.string("签名"), value: "未签名 · 已核验")
                     evidenceRow("SHA-256", value: ReleaseEvidence.sha256, monospaced: true)
                 }
                 .listRowBackground(Palette.surface)
 
-                Section("归档") {
-                    evidenceRow("主线基线", value: ReleaseEvidence.sourceRevision, monospaced: true)
-                    evidenceRow("NAS 发布目录", value: ReleaseEvidence.archivePath)
-                    evidenceRow("latest 入口", value: ReleaseEvidence.latestPath + " · 校验一致")
+                Section(L10n.string("归档")) {
+                    evidenceRow(L10n.string("主线基线"), value: ReleaseEvidence.sourceRevision, monospaced: true)
+                    evidenceRow(L10n.string("NAS 发布目录"), value: ReleaseEvidence.archivePath)
+                    evidenceRow(L10n.string("latest 入口"), value: ReleaseEvidence.latestPath + L10n.string(" · 校验一致"))
                 }
                 .listRowBackground(Palette.surface)
 
-                Section("说明") {
-                    Label("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与读取结果。", systemImage: "info.circle")
+                Section(L10n.string("说明")) {
+                    Label(L10n.string("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与读取结果。"), systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -828,8 +828,8 @@ struct LegalDocumentView: View {
 
         var title: String {
             switch self {
-            case .privacy: return "隐私政策"
-            case .terms: return "用户协议"
+            case .privacy: return L10n.string("隐私政策")
+            case .terms: return L10n.string("用户协议")
             }
         }
 
@@ -844,79 +844,79 @@ struct LegalDocumentView: View {
 
         private static let privacySections: [(heading: String, body: String)] = [
             (
-                "运营方与联系方式",
-                "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。"
+                L10n.string("运营方与联系方式"),
+                L10n.string("OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。")
             ),
             (
-                "核心原则：无账号、无追踪、数据归你所有",
-                "OneDay 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。"
+                L10n.string("核心原则：无账号、无追踪、数据归你所有"),
+                L10n.string("OneDay 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。")
             ),
             (
-                "服务器地址与凭据仅存本机钥匙串",
-                "你填写的 Hermes 服务器地址与登录凭据（面板账号密码或 API 密钥）仅保存在这台设备的系统钥匙串（Keychain）中，用于直连你自己的 Hermes 服务器。我们无法读取你的凭据，凭据也不会同步至我们的服务器或任何第三方云服务。"
+                L10n.string("服务器地址与凭据仅存本机钥匙串"),
+                L10n.string("你填写的 Hermes 服务器地址与登录凭据（面板账号密码或 API 密钥）仅保存在这台设备的系统钥匙串（Keychain）中，用于直连你自己的 Hermes 服务器。我们无法读取你的凭据，凭据也不会同步至我们的服务器或任何第三方云服务。")
             ),
             (
-                "对话与文件只在你与你的服务器之间流转",
-                "你的对话内容，以及你上传、智能体生成的文件，均在这台设备与你自己的 Hermes 服务器之间直接传输，不经过我们或任何第三方的中转。本地缓存仅保存在设备沙盒内，你可随时在设备与服务器上删除。"
+                L10n.string("对话与文件只在你与你的服务器之间流转"),
+                L10n.string("你的对话内容，以及你上传、智能体生成的文件，均在这台设备与你自己的 Hermes 服务器之间直接传输，不经过我们或任何第三方的中转。本地缓存仅保存在设备沙盒内，你可随时在设备与服务器上删除。")
             ),
             (
-                "设备权限：逐项授权、拒绝可用、按需调用",
-                "日历、提醒事项、通讯录、照片、定位与媒体库等本机数据，仅在你逐项授予 iOS 系统权限并主动开启后才会被按需读取，不会回传给我们。麦克风与语音识别仅在语音输入时于本机完成；相机仅在你主动拍照时开启；面容 ID 仅用于本地本人确认。你可随时在「设置 → 扩展 → 连接器」关闭开关，或前往 iOS 系统设置撤回权限。"
+                L10n.string("设备权限：逐项授权、拒绝可用、按需调用"),
+                L10n.string("日历、提醒事项、通讯录、照片、定位与媒体库等本机数据，仅在你逐项授予 iOS 系统权限并主动开启后才会被按需读取，不会回传给我们。麦克风与语音识别仅在语音输入时于本机完成；相机仅在你主动拍照时开启；面容 ID 仅用于本地本人确认。你可随时在「设置 → 扩展 → 连接器」关闭开关，或前往 iOS 系统设置撤回权限。")
             ),
             (
-                "意见反馈（仅在你主动提交时发送）",
-                "当你主动在 App 内使用「意见反馈」提交问题或建议时，你填写的描述、可选截图与联系方式，以及你主动勾选附带的脱敏诊断摘要（仅含 App 版本、系统版本、设备型号与已剔除网址及邮箱的诊断留痕，不含服务器地址、密钥或聊天正文，且支持提交前预览）会经 HTTPS 发送至我们的反馈接收服务，仅用于定位故障、回复咨询与改进产品。"
+                L10n.string("意见反馈（仅在你主动提交时发送）"),
+                L10n.string("当你主动在 App 内使用「意见反馈」提交问题或建议时，你填写的描述、可选截图与联系方式，以及你主动勾选附带的脱敏诊断摘要（仅含 App 版本、系统版本、设备型号与已剔除网址及邮箱的诊断留痕，不含服务器地址、密钥或聊天正文，且支持提交前预览）会经 HTTPS 发送至我们的反馈接收服务，仅用于定位故障、回复咨询与改进产品。")
             ),
             (
-                "你配置的第三方服务",
-                "你在自己的服务器或 App 中自行添加的模型服务商、MCP 连接器与消息渠道等第三方服务，由你自行提供地址与密钥；经这些服务处理的数据适用对应服务商的隐私政策，我们无法查看或控制。"
+                L10n.string("你配置的第三方服务"),
+                L10n.string("你在自己的服务器或 App 中自行添加的模型服务商、MCP 连接器与消息渠道等第三方服务，由你自行提供地址与密钥；经这些服务处理的数据适用对应服务商的隐私政策，我们无法查看或控制。")
             ),
             (
-                "你的权利与数据管理",
-                "你的数据完全保存在你的设备与你自己的 Hermes 服务器上。你可随时在「设置 → 账户与服务 → 当前服务器」断开连接以清除本机凭据，在「设置 → 扩展 → 连接器」关闭本机权限，或卸载 App 以清除本机全部本地记录。如需删除已主动提交的意见反馈，请凭反馈编号发邮件至 inkroot001@gmail.com 联系我们。"
+                L10n.string("你的权利与数据管理"),
+                L10n.string("你的数据完全保存在你的设备与你自己的 Hermes 服务器上。你可随时在「设置 → 账户与服务 → 当前服务器」断开连接以清除本机凭据，在「设置 → 扩展 → 连接器」关闭本机权限，或卸载 App 以清除本机全部本地记录。如需删除已主动提交的意见反馈，请凭反馈编号发邮件至 inkroot001@gmail.com 联系我们。")
             ),
             (
-                "未成年人保护",
-                "OneDay 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。"
+                L10n.string("未成年人保护"),
+                L10n.string("OneDay 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。")
             ),
             (
-                "政策变更与生效",
-                "本政策自 2026 年 11 月 30 日起生效，并与官网 oneday.didichou.site/privacy 保持同步。如我们变更信息处理方式，会先更新本页并注明新的生效日期；涉及重大变化时会在 App 内显著提示，更新后继续使用即视为接受变更后的政策。"
+                L10n.string("政策变更与生效"),
+                L10n.string("本政策自 2026 年 11 月 30 日起生效，并与官网 oneday.didichou.site/privacy 保持同步。如我们变更信息处理方式，会先更新本页并注明新的生效日期；涉及重大变化时会在 App 内显著提示，更新后继续使用即视为接受变更后的政策。")
             ),
         ]
 
         private static let termsSections: [(heading: String, body: String)] = [
             (
-                "服务定位与范围",
-                "OneDay 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。OneDay 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。"
+                L10n.string("服务定位与范围"),
+                L10n.string("OneDay 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。OneDay 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。")
             ),
             (
-                "自托管架构与责任边界",
-                "服务器的部署、网络安全、HTTPS 证书、运行可用性与数据备份由你或你的服务器提供方负责。因服务器故障、配置不当、密钥泄露或第三方模型服务中断造成的服务不可用或数据损失，由你或相应服务提供方承担责任。"
+                L10n.string("自托管架构与责任边界"),
+                L10n.string("服务器的部署、网络安全、HTTPS 证书、运行可用性与数据备份由你或你的服务器提供方负责。因服务器故障、配置不当、密钥泄露或第三方模型服务中断造成的服务不可用或数据损失，由你或相应服务提供方承担责任。")
             ),
             (
-                "AI 生成内容与操作确认",
-                "智能体的回复由你配置的模型自动生成，可能存在不准确、过时或虚构情形，不构成医疗、法律、投资理财等专业建议，重要决定请自行核实。通过智能体执行的写入或高敏操作（如修改文件、创建日程/提醒、调用设备能力等）须由你在执行前确认，你对已确认执行的操作及其后果负责；请勿批准你不理解的操作。"
+                L10n.string("AI 生成内容与操作确认"),
+                L10n.string("智能体的回复由你配置的模型自动生成，可能存在不准确、过时或虚构情形，不构成医疗、法律、投资理财等专业建议，重要决定请自行核实。通过智能体执行的写入或高敏操作（如修改文件、创建日程/提醒、调用设备能力等）须由你在执行前确认，你对已确认执行的操作及其后果负责；请勿批准你不理解的操作。")
             ),
             (
-                "可接受使用规范",
-                "你承诺遵守所在地适用法律法规，不利用 OneDay 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。"
+                L10n.string("可接受使用规范"),
+                L10n.string("你承诺遵守所在地适用法律法规，不利用 OneDay 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。")
             ),
             (
-                "知识产权与开源署名",
-                "OneDay 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。"
+                L10n.string("知识产权与开源署名"),
+                L10n.string("OneDay 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。")
             ),
             (
-                "免责声明与责任限制",
-                "在法律允许的最大范围内，OneDay 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 OneDay 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。"
+                L10n.string("免责声明与责任限制"),
+                L10n.string("在法律允许的最大范围内，OneDay 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 OneDay 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。")
             ),
             (
-                "终止与协议变更",
-                "你可以随时停止使用、断开连接或卸载 OneDay，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。"
+                L10n.string("终止与协议变更"),
+                L10n.string("你可以随时停止使用、断开连接或卸载 OneDay，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。")
             ),
             (
-                "适用法律与联系方式",
-                "本协议适用中华人民共和国法律（如你所在地法律对消费者享有不可放弃的强制性保护，从其规定），自 2026 年 11 月 30 日起生效。如有疑问，可发送邮件至 inkroot001@gmail.com 或访问 oneday.didichou.site/support 联系我们。"
+                L10n.string("适用法律与联系方式"),
+                L10n.string("本协议适用中华人民共和国法律（如你所在地法律对消费者享有不可放弃的强制性保护，从其规定），自 2026 年 11 月 30 日起生效。如有疑问，可发送邮件至 inkroot001@gmail.com 或访问 oneday.didichou.site/support 联系我们。")
             ),
         ]
     }
