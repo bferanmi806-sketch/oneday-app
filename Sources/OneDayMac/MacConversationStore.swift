@@ -454,12 +454,20 @@ final class MacConversationStore {
                     )
                     return
                 case .approvalRequest, .approvalResponded,
-                     .clarifyRequest, .clarifyResponded:
+                     .clarifyRequest, .clarifyResponded,
+                     .clientToolRequest, .clientToolResponded:
                     // 287 验收顺手修（存量断裂，非件六范
                     // 围）：审批/澄清事件是后加的枚举案，
                     // Mac 面暂不呈现这类事件——与 .other
                     // 同口径忽略，终态仍由 terminal 与流
-                    // 断对账收口（呈现面另行立项再补）
+                    // 断对账收口（呈现面另行立项再补）。
+                    // 客户端工具现调（309de671 试点新增
+                    // 枚举案）同口径：现调是手机本地能力
+                    // ——声明与执行都在 iOS 面，Mac 面不
+                    // 声明 client_tools、服务端不会对
+                    // Mac 发起的 run 现调；跨端同会话万一
+                    // 观察到也只忽略，答复由手机执行器
+                    // 负责，Mac 不抢答。
                     break
                 case .other:
                     break

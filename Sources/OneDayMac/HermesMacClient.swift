@@ -1512,7 +1512,13 @@ struct HermesMacClient: Sendable {
         config: ServerConfig, apiKey: String
     ) async throws -> JSONValue {
         let active = try await activeProfile(config: config, apiKey: apiKey)
-        let name = active.activeProfile
+        // 模型口径：ActiveProfileResponse 已无 activeProfile
+        // 成员，当前档案名走合并口径 .name（active ?? current，
+        // 与 iOS activeProfileName 同源）；两字段皆缺视为响应
+        // 不可用，按解码失败上抛，不编造档案名。
+        guard let name = active.name else {
+            throw HermesError.decodingFailed(endpoint: "当前档案")
+        }
         let soul = try? await profileSoul(config: config, apiKey: apiKey, name: name)
         return .object([
             "name": .string(name),
