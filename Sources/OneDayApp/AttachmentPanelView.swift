@@ -479,6 +479,17 @@ struct AttachmentPanelOverlay: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+        // 2026-12-05（底缘修复线）：根容器忽略底部安
+        // 全区——不加此行时 GeometryReader 被宿主窗口
+        // 底部安全区收顶（874 机型容器高 840），面板
+        // 内部又按设计自垫 +34 盖指示条区，34 被重复
+        // 计：面板底边停在物理屏底上方 34pt、只有压
+        // 暗层盖到底。容器跨满全窗高（874）后，面板
+        // 总高不变（贴合高 305＋自垫 34＝339），底边
+        // 落物理屏底、自垫带恰覆指示条区（840–874）。
+        // 只忽略底缘：顶缘与左右不动，宿主窗口装配
+        // （AttachmentPanelWindowHost）一字未动。
+        .ignoresSafeArea(edges: .bottom)
         .onChange(of: isPresented) { _, presented in
             if presented { openPanel() } else { closePanel() }
         }
