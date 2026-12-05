@@ -1120,12 +1120,15 @@ final class ChatGestureNativeSurfaceTests: XCTestCase {
 /// 二，靶子必须是**可反应条目**——种子长助手消息
 /// 无 serverRowID（canReact 谓词不过）长按只出系
 /// 统菜单、量不到浮排；同种子会话的用户消息「按
-/// 你说的顺序来」可反应、与既有浮排测同靶。呈没
-/// 呈浮排以药丸钮／「关闭」压暗钮在场判别（动作
-/// 卡条目与系统菜单同名、不作判据）。截断几何由
-/// ReactionFloatingBarTests 单测钉，本册只钉真窗
-/// 口三层帧对账与收起往返（顶带／底带／侧边点按
-/// ＋压暗区拖动逐路落账）。
+/// 你说的顺序来」可反应、与既有浮排测同靶。
+/// 呈现口径（2026-12-05 重标定）：长按呈现已切
+/// 原生上下文菜单（反应排走系统 Palette、零窗
+/// 口挂件），旧药丸浮排＋压暗钮不再出现——探针
+/// 四路压按（垫区/正文×0.6/1.0/1.5 秒）实证呈
+/// 起恒为原生菜单（添加反应/回复/复制/分享…）。
+/// 呈没呈以菜单条目「添加反应」与「复制」同在
+/// 场判别；本册钉真窗口菜单帧对账与收起往返
+/// （顶带／底带／侧边点按逐路落账）。
 final class LongPressPresentation440Tests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -1144,47 +1147,35 @@ final class LongPressPresentation440Tests: XCTestCase {
         print("§440-MEASURE window=\(app.frame)")
         print("§440-MEASURE targetTextFrame=\(before)")
         bubblePaddingCoordinate(for: target, in: app)
-            .press(forDuration: 1.2)
+            .press(forDuration: 1.5)
         XCTAssertTrue(
             waitOverlay(in: app, timeout: 10),
-            "长按后浮排（药丸排）未出现"
+            "长按后原生菜单未出现"
         )
         dumpStackFrames(in: app, tag: "presented")
-        // 快照对位（§440 坐标原点回归全屏的判据）：
-        // 同文副本（原行＋快照，含 textView/static-
-        // Text 双份）的 minY 极差须 ≤6——快照 1.02
-        // 缩放只许差 2~3；若浮层坐标原点被压进安
-        // 全区，极差会是 62 量级、当场红
-        let copies = (
-            app.textViews.allElementsBoundByIndex
-                + app.staticTexts.allElementsBoundByIndex
-        ).filter { element in
-            let raw = (element.value as? String)
-                ?? element.label
-            let stripped = raw
-                .replacingOccurrences(
-                    of: "\u{2060}", with: ""
-                )
-                .replacingOccurrences(
-                    of: "\u{200B}", with: ""
-                )
-                .replacingOccurrences(
-                    of: "\u{FEFF}", with: ""
-                )
-            return stripped.contains(needle)
-                && element.frame.height > 20
-        }
-        XCTAssertGreaterThanOrEqual(
-            copies.count, 2, "原行与快照副本应同在场"
+        // 菜单帧对账（原生呈现口径）：条目齐备、纵
+        // 向成列有序、整列落在窗口内（旧快照副本对
+        // 位随浮排呈现切换作废——原生菜单无消息快
+        // 照副本入 AX 树，实跑实证副本恒为 1）
+        let items = menuItemFrames(in: app)
+        XCTAssertEqual(
+            items.count, 4,
+            "菜单条目应齐备（添加反应/回复/复制/分享），"
+                + "实得 \(items.map { $0.label })"
         )
-        if copies.count >= 2 {
-            let ys = copies.map { $0.frame.minY }
-            XCTAssertLessThanOrEqual(
-                (ys.max() ?? 0) - (ys.min() ?? 0), 6,
-                "快照与原消息纵向错位（极差 "
-                    + "\((ys.max() ?? 0) - (ys.min() ?? 0))）"
+        for item in items {
+            XCTAssertTrue(
+                item.frame.minY >= 55
+                    && item.frame.maxY <= app.frame.height
+                    && item.frame.width > 150,
+                "菜单条目 \(item.label) 帧异常：\(item.frame)"
             )
         }
+        XCTAssertEqual(
+            items.map { $0.frame.minY },
+            items.map { $0.frame.minY }.sorted(),
+            "菜单条目纵序应与声明序一致"
+        )
         // 逐路点空白：顶带→底带→左侧中段，逐路落账
         let probes: [(String, CGVector)] = [
             ("tapTopStrip", CGVector(dx: 0.5, dy: 0.045)),
@@ -1264,82 +1255,65 @@ final class LongPressPresentation440Tests: XCTestCase {
             target = settled
         }
         dumpStackFrames(in: app, tag: "bottom440-pre")
-        // 按点纵坐标钳进列表区（≤690）：元素中心可
-        // 能已贴输入栏，按元素中心会压在输入栏上
-        let pressY = min(
-            max(target.frame.midY, 200), 690
-        )
-        bubblePaddingCoordinate(
-            for: target, in: app, y: pressY
-        ).press(forDuration: 1.2)
-        if !waitOverlay(in: app, timeout: 6) {
-            // 一次重试：先点角落散掉可能在场的系统
-            // 菜单、重取帧再按
+        // 贴底压按重试至多三轮（拖动定位后列表回弹
+        // 会让压按点漂移，实跑实证两轮未呈菜单）：
+        // 每轮重取靶子帧、落定再压（按点纵坐标钳进
+        // 列表区 ≤690，元素中心贴输入栏时不压输入
+        // 栏），未呈点角收残局
+        for attempt in 0..<3 {
+            if let settled = needleElement(in: app) {
+                target = settled
+            }
+            Thread.sleep(forTimeInterval: 0.8)
+            let pressY = min(
+                max(target.frame.midY, 200), 690
+            )
+            bubblePaddingCoordinate(
+                for: target, in: app, y: pressY
+            ).press(forDuration: 1.5)
+            if waitOverlay(in: app, timeout: 6) { break }
+            print(
+                "§440-BOTTOM press attempt \(attempt) no menu")
             dumpStackFrames(in: app, tag: "bottom440-mid")
             app.coordinate(
                 withNormalizedOffset: CGVector(dx: 0.04, dy: 0.10)
             ).tap()
             Thread.sleep(forTimeInterval: 0.8)
-            if let again = needleElement(in: app) {
-                target = again
-            }
-            let retryY = min(
-                max(target.frame.midY, 200), 690
-            )
-            bubblePaddingCoordinate(
-                for: target, in: app, y: retryY
-            ).press(forDuration: 1.2)
         }
         XCTAssertTrue(
             waitOverlay(in: app, timeout: 10),
-            "贴底靶子长按后浮排未出现"
+            "贴底靶子长按后原生菜单未出现"
         )
         dumpStackFrames(in: app, tag: "bottom440")
-        let pills = app.buttons.matching(
-            NSPredicate(
-                format: "label BEGINSWITH %@", "反应："
-            )
-        ).allElementsBoundByIndex
-        guard let pill = pills.first else {
-            XCTFail("浮排已呈但药丸钮不在场")
-            return
-        }
-        XCTAssertGreaterThanOrEqual(
-            pill.frame.minY, 55,
-            "药丸顶进了状态栏带——视口仍是全屏口径"
-        )
-        // 卡条目＝浮排在场时其余按钮里纵向成列的一组
-        // （排除药丸/关闭/顶栏与输入区铬件，取 y 跨
-        // 度最大的一组近似整卡）
-        let others = app.buttons.allElementsBoundByIndex
-            .filter { button in
-                !button.label.hasPrefix("反应：")
-                    && button.label != "关闭"
-                    && button.frame.minY > pill.frame.maxY
-                    && button.frame.width > 150
-            }
-        guard let firstItem = others.min(by: {
-            $0.frame.minY < $1.frame.minY
-        }), let lastItem = others.max(by: {
-            $0.frame.maxY < $1.frame.maxY
-        }) else {
-            XCTFail("动作卡条目不在场")
+        // 菜单帧对账（原生呈现口径）：贴底靶子的菜
+        // 单整列须落在窗口内、顶不进状态栏带、条目
+        // 纵序与声明序一致（旧药丸＋动作卡整摞几何
+        // 随浮排呈现切换作废）
+        let items = menuItemFrames(in: app)
+        guard items.count == 4,
+              let firstItem = items.first,
+              let lastItem = items.last else {
+            XCTFail(
+                "菜单条目不齐：\(items.map { $0.label })")
             return
         }
         print(
-            "§440-BOTTOM pill=\(pill.frame) "
-                + "cardItemsTop=\(firstItem.frame.minY) "
-                + "cardItemsBottom=\(lastItem.frame.maxY) "
+            "§440-BOTTOM menuTop=\(firstItem.frame.minY) "
+                + "menuBottom=\(lastItem.frame.maxY) "
                 + "window=\(app.frame)"
         )
-        XCTAssertLessThanOrEqual(
-            abs(lastItem.frame.maxY - 834), 8,
-            "卡底不在安全区口径 834±8（实得 "
-                + "\(lastItem.frame.maxY)）——视口口径终判不合"
+        XCTAssertGreaterThanOrEqual(
+            firstItem.frame.minY, 55,
+            "菜单顶进了状态栏带"
         )
-        XCTAssertGreaterThan(
-            firstItem.frame.minY, pill.frame.maxY,
-            "卡不在药丸下方——整摞纵序坏了"
+        XCTAssertLessThanOrEqual(
+            lastItem.frame.maxY, app.frame.height,
+            "菜单底出窗口（实得 \(lastItem.frame.maxY)）"
+        )
+        XCTAssertEqual(
+            items.map { $0.frame.minY },
+            items.map { $0.frame.minY }.sorted(),
+            "菜单条目纵序应与声明序一致"
         )
         app.coordinate(
             withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)
@@ -1523,29 +1497,39 @@ final class LongPressPresentation440Tests: XCTestCase {
         y: CGFloat? = nil
     ) -> XCUICoordinate {
         let frame = text.frame
-        let x = max(1, frame.minX - 8)
         let pressY = y ?? frame.midY
-        return app.coordinate(
-            withNormalizedOffset: CGVector(
-                dx: x / app.frame.width,
-                dy: pressY / app.frame.height
-            )
-        )
+        // 元素坐标点（2026-12-05 口径更新）：以元素
+        // 自身坐标系锚定（左上角原点＋偏移：左缘外
+        // 8pt、纵向 pressY 相对元素顶），不再把元素
+        // 帧换算成窗口归一化坐标——窗口帧/安全区变
+        // 化时旧换算会漂点
+        return text.coordinate(
+            withNormalizedOffset: CGVector(dx: 0, dy: 0)
+        ).withOffset(CGVector(
+            dx: -8, dy: pressY - frame.minY
+        ))
     }
 
-    /// 浮排在场判据：药丸钮（反应：…）或压暗钮
-    /// （关闭）任一在场——系统菜单无此二者
+    /// 长按呈现在场判据（2026-12-05 重标定）：原
+    /// 生上下文菜单条目「添加反应」与「复制」必须
+    /// 同在场——菜单呈起时二者恒同生同灭；旧药丸
+    /// 浮排判据（反应：＋关闭）随呈现切换作废
     private func overlayPresent(
         in app: XCUIApplication
     ) -> Bool {
-        app.buttons.matching(
-            NSPredicate(
-                format: "label BEGINSWITH %@", "反应："
-            )
-        ).firstMatch.exists
-            || app.buttons.matching(
-                NSPredicate(format: "label == %@", "关闭")
-            ).firstMatch.exists
+        app.buttons["添加反应"].firstMatch.exists
+            && app.buttons["复制"].firstMatch.exists
+    }
+
+    /// 菜单条目帧表（呈起后量测用）
+    private func menuItemFrames(
+        in app: XCUIApplication
+    ) -> [(label: String, frame: CGRect)] {
+        ["添加反应", "回复", "复制", "分享"].compactMap {
+            label in
+            let el = app.buttons[label].firstMatch
+            return el.exists ? (label, el.frame) : nil
+        }
     }
 
     private func waitOverlay(
@@ -1601,52 +1585,5 @@ final class LongPressPresentation440Tests: XCTestCase {
         attachment.name = "440frames-\(tag)"
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-}
-
-/// 临时探针（2026-12-04，真机流式观感取证，非合入用例）：
-/// 不吃 demo 数据，走真机上既有会话真连服务端，发一条消息
-/// 后每 0.2 秒截一帧，用来看正文是「逐渐长」还是「一坨蹦
-/// 出」。跑完即可删除。
-final class LiveStreamProbeUITests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        continueAfterFailure = true
-    }
-
-    func testRealServerStreamingFrames() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-appLanguage", "zh-Hans", "-odLiveReplyProbe"]
-        app.launch()
-        let field = app.textViews["composerField"].firstMatch
-        guard field.waitForExistence(timeout: 25) else {
-            XCTFail("没找到输入框，当前界面前 3000 字：\n\(app.debugDescription.prefix(3000))")
-            return
-        }
-        field.tap()
-        app.typeText("用三句话介绍一下你自己")
-        let send = app.buttons["发送"].firstMatch
-        guard send.waitForExistence(timeout: 5) else {
-            XCTFail("没找到发送按钮：\n\(app.debugDescription.prefix(2000))")
-            return
-        }
-        send.tap()
-        let start = Date()
-        var log: [String] = []
-        for index in 0..<30 {
-            let elapsed = Date().timeIntervalSince(start)
-            let shot = XCTAttachment(screenshot: app.screenshot())
-            shot.name = String(format: "frame-%02d-t%.2f", index, elapsed)
-            shot.lifetime = .keepAlways
-            add(shot)
-            log.append(String(
-                format: "t=%.2f texts=%d",
-                elapsed, app.staticTexts.count))
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        let timeline = XCTAttachment(string: log.joined(separator: "\n"))
-        timeline.name = "probe-timeline"
-        timeline.lifetime = .keepAlways
-        add(timeline)
     }
 }

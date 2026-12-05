@@ -3,13 +3,13 @@ import XCTest
 /// §382 定因探针（非守门）：冷启首帧底栏图标呈实心、点一下
 /// 恢复——分相位截图＋逐格墨迹密度取证。
 /// 相位：A 首帧（栏件出现即拍）／B 静置 3 秒后／C 重点已选格
-/// （聊天）后／D 切到目标格后／E 切回聊天后／F 重启再拍首帧。
+/// （对话）后／D 切到目标格后／E 切回对话后／F 重启再拍首帧。
 /// 墨迹密度＝字形盒内与背景主导亮度差 >0.3 的像素占比：
 /// fill 变体墨量约为 outline 的 2 倍量级（仓内 RenderMeasure
 /// 同口径），同格跨相位对比即判变体是否翻转。
 final class TabBarIconInitialProbeTests: XCTestCase {
 
-    private let tabLabels = ["聊天", "动态", "点子", "目标", "资源库"]
+    private let tabLabels = ["对话", "动态", "点子", "目标", "资料"]
 
     func testTabBarIconInitialVariantProbe() throws {
         let app = XCUIApplication()
@@ -22,7 +22,7 @@ final class TabBarIconInitialProbeTests: XCTestCase {
             XCTFail("PROBE: tab bar not up")
             return
         }
-        let firstBtn = tabBar.buttons["聊天"]
+        let firstBtn = tabBar.buttons["对话"]
         guard firstBtn.waitForExistence(timeout: 10) else {
             XCTFail("PROBE: chat tab button not up")
             return
@@ -34,7 +34,7 @@ final class TabBarIconInitialProbeTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         report.append(measure(app: app, phase: "B-idle3s"))
 
-        tabBar.buttons["聊天"].tap()
+        tabBar.buttons["对话"].tap()
         Thread.sleep(forTimeInterval: 1)
         report.append(measure(app: app, phase: "C-retapSelected"))
 
@@ -42,7 +42,7 @@ final class TabBarIconInitialProbeTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         report.append(measure(app: app, phase: "D-switchGoals"))
 
-        tabBar.buttons["聊天"].tap()
+        tabBar.buttons["对话"].tap()
         Thread.sleep(forTimeInterval: 1)
         report.append(measure(app: app, phase: "E-backChat"))
 
@@ -52,7 +52,7 @@ final class TabBarIconInitialProbeTests: XCTestCase {
             XCTFail("PROBE: tab bar not up after relaunch")
             return
         }
-        _ = tabBar.buttons["聊天"].waitForExistence(timeout: 10)
+        _ = tabBar.buttons["对话"].waitForExistence(timeout: 10)
         report.append(measure(app: app, phase: "F-relaunch"))
 
         // G 相位：深色外观冷启（设备外观未知，补此态取证）
@@ -60,7 +60,7 @@ final class TabBarIconInitialProbeTests: XCTestCase {
         app.terminate()
         app.launch()
         if tabBar.waitForExistence(timeout: 30) {
-            _ = tabBar.buttons["聊天"].waitForExistence(timeout: 10)
+            _ = tabBar.buttons["对话"].waitForExistence(timeout: 10)
             report.append(measure(app: app, phase: "G-darkInitial"))
             tabBar.buttons["目标"].tap()
             Thread.sleep(forTimeInterval: 1)
