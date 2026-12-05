@@ -15,11 +15,14 @@ import XCTest
 /// 本测试直接解析 Palette 出口色值逐层钉住。
 final class TextColorOverrideTests: XCTestCase {
     private let key = AppearanceStorageKeys.chatTextColorOverride
+    private let aiKey = AppearanceStorageKeys.chatAITextColorOverride
     private var savedValue: Any?
+    private var savedAIValue: Any?
 
     override func setUp() {
         super.setUp()
         savedValue = UserDefaults.standard.object(forKey: key)
+        savedAIValue = UserDefaults.standard.object(forKey: aiKey)
     }
 
     override func tearDown() {
@@ -27,6 +30,11 @@ final class TextColorOverrideTests: XCTestCase {
             UserDefaults.standard.set(savedValue, forKey: key)
         } else {
             UserDefaults.standard.removeObject(forKey: key)
+        }
+        if let savedAIValue {
+            UserDefaults.standard.set(savedAIValue, forKey: aiKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: aiKey)
         }
         super.tearDown()
     }
@@ -52,9 +60,9 @@ final class TextColorOverrideTests: XCTestCase {
     }
 
     func testAIBubbleTextFollowsVividOverrideKeepingHue() {
-        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: aiKey)
         let base = channels(Palette.aiBubbleText, dark: false)
-        AppearancePreferences.setTextColorOverride(0xFF3B30)
+        AppearancePreferences.setAITextColorOverride(0xFF3B30)
         let vivid = channels(Palette.aiBubbleText, dark: false)
         XCTAssertNotEqual(hex(base), hex(vivid), "换字色后 AI 正文色必须变化")
         XCTAssertTrue(vivid.r > vivid.g && vivid.r > vivid.b,
@@ -76,7 +84,7 @@ final class TextColorOverrideTests: XCTestCase {
     }
 
     func testCompliantPresetPassesThroughUnchanged() {
-        AppearancePreferences.setTextColorOverride(0x1B4332)
+        AppearancePreferences.setAITextColorOverride(0x1B4332)
         let resolved = channels(Palette.aiBubbleText, dark: false)
         XCTAssertEqual(hex(resolved), 0x1B4332, "达标色应原样呈现，不许被适配改色")
     }
