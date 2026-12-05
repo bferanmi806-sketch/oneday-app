@@ -170,7 +170,7 @@ struct UsageDetailView: View {
             Text("自定义").tag(0)
         }
         .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: days)
+        .onChange(of: days) { _, _ in Haptics.selection() }
         .padding(.vertical, 4)
     }
 
@@ -504,7 +504,7 @@ struct UsageDetailView: View {
                         .accessibilityIdentifier("usage.metric.cost")
                 }
                 .pickerStyle(.segmented)
-                .sensoryFeedback(.selection, trigger: metric)
+                .onChange(of: metric) { _, _ in Haptics.selection() }
                 .accessibilityLabel("统计指标")
                 .padding(.vertical, 4)
 
