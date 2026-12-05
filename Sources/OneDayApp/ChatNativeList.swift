@@ -4868,6 +4868,21 @@ final class ChatRootViewController: UIViewController,
 
     private func pinToBottom() {
         guard insertingEntryID == nil else { return }
+        // 查找扩展收口（主线裁定）：本口是非查找
+        // 落底的唯一漏斗——落点意图消费（落定拍／
+        // 布局拍）、键盘事务与跟随钉底皆经此口。
+        // 焦点扩展是查找会话的临时账：非查找落底
+        // 一经走到本口，先清账、再按未扩口径落底，
+        // 不许带着扩展量落底偏高。清账只记账并排
+        // 一拍对账（inset 施工归落定拍 reconcile-
+        // Insets，与扩展记账侧「只记账、落定拍施
+        // 工」同式），不动落点意图链的置位／消费／
+        // 稳定窗口径；查找自身的 performFocus-
+        // Scroll 不经本口，落定路径不受影响
+        if focusBottomExtension > 0 {
+            focusBottomExtension = 0
+            scheduleSettle()
+        }
         collectionView.contentOffset = CGPoint(
             x: 0, y: maxOffsetY()
         )
