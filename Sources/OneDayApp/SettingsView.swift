@@ -1413,6 +1413,15 @@ private struct BudgetMeter: View {
         _tokensPerYuan = AppStorage(wrappedValue: 0, "usage.tokensPerYuan." + scope)
     }
 
+    private var budgetLine: String {
+        var line = "预算 " + compact(Double(limit)) + " Token"
+        if used >= 0 {
+            line += " · " + (used > Double(limit) ? "已超出 " : "剩余 ")
+            line += compact(abs(Double(limit) - used))
+        }
+        return line
+    }
+
     private func compact(_ value: Double) -> String {
         value.formatted(.number.notation(.compactName).precision(.significantDigits(1...4)).locale(AppLocale.uiLocale))
     }
@@ -1429,7 +1438,7 @@ private struct BudgetMeter: View {
                     } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
                 }.font(.subheadline.monospacedDigit())
                 if limit > 0 {
-                    Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
+                    Text(budgetLine)
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else if used >= 0 {
                     Text("已用 " + AdminFormat.count(used) + " Token")

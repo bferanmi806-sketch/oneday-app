@@ -162,6 +162,10 @@ struct AppIconPickerView: View {
             ForEach(Array(AppIconOption.all.enumerated()), id: \.element.id) { offset, option in
                 let distance = Double(offset) - progress
                 let offsetX = distance * spacing
+                let rotation: Double = reduceMotion ? 0 : min(2, max(-2, distance)) * 0.28
+                let scale: Double = 1 - min(abs(distance), 1.6) * 0.34
+                let blur: Double = reduceMotion ? 0 : min(abs(distance), 2) * 5
+                let fade: Double = 1 - min(1, max(0, (abs(distance) - 1.5) / 0.6))
                 Image(option.thumbAsset)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -176,22 +180,10 @@ struct AppIconPickerView: View {
                         color: .black.opacity(0.12),
                         radius: 12, y: 6
                     )
-                    .rotationEffect(
-                        .radians(
-                            reduceMotion
-                                ? 0
-                                : min(2, max(-2, distance)) * 0.28
-                        )
-                    )
-                    .scaleEffect(1 - min(abs(distance), 1.6) * 0.34)
-                    .modifier(IconCarouselBlur(
-                        radius: reduceMotion
-                            ? 0
-                            : min(abs(distance), 2) * 5
-                    ))
-                    .opacity(
-                        1 - min(1, max(0, (abs(distance) - 1.5) / 0.6))
-                    )
+                    .rotationEffect(.radians(rotation))
+                    .scaleEffect(scale)
+                    .modifier(IconCarouselBlur(radius: blur))
+                    .opacity(fade)
                     .offset(x: offsetX, y: -offsetX * 0.42)
                     .zIndex(10 - abs(distance))
             }
