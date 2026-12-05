@@ -390,27 +390,12 @@ final class ChatSendConfirmPinTests: XCTestCase {
 
     // MARK: - Send-state row presentation
 
-    func testAssistantPlaceholderOnlyAppearsWhenGenerationHasStarted() {
-        for phase in [RunTurnPhase.submitting, .unknown, .reconciling, .finished, .failed] {
-            XCTAssertEqual(
-                ChatView.placeholderVisual(phase: phase, isUploading: false),
-                .hidden,
-                "Send/reconcile/terminal states belong to the outbox row and activity capsule"
-            )
-        }
-        XCTAssertEqual(
-            ChatView.placeholderVisual(
-                phase: .generating(stopping: false), isUploading: false
-            ),
-            .typingDots
-        )
-        XCTAssertEqual(
-            ChatView.placeholderVisual(
-                phase: .generating(stopping: false), isUploading: true
-            ),
-            .hidden
-        )
-    }
+    // 原 testAssistantPlaceholderOnlyAppearsWhenGenerationHasStarted 已删
+    // （2026-12-05 测试基线修复）：被测的 ChatView.placeholderVisual
+    // 已于 98fc9532（2026-12-04 发送状态 OpenBot 收口）退役——助手侧
+    // 占位气泡整体废除，生成前状态改由列表尾智能体活动行唯一承载
+    // （livePlaceholderRow／agentActivity），原断言无等价新宿主可改指，
+    // 故删断言本体；同组其余读数钉测（受理翻正／离线保留）不受影响。
 
     // MARK: - 缺陷四：三点动画状态（不测像素）
 

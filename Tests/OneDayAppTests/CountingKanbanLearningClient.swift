@@ -718,6 +718,10 @@ struct CountingKanbanLearningClient: HermesClientProtocol {
         return ["default", KanbanContract.boardSlug]
     }
 
+    func kanbanCreateBoard(config: ServerConfig) async throws {
+        recorder.record("kanbanCreateBoard")
+    }
+
     func kanbanBoard(
         config: ServerConfig, board: String
     ) async throws -> KanbanBoardSnapshot {

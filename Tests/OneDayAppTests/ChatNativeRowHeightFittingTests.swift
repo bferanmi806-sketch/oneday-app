@@ -431,6 +431,8 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         )
     }
 
+    // 注：合成高改指 toolCardHeightUncached——899ed837 删的只是
+    // 备忘包装 toolCardHeight，计算本体（同签名同口径）存续。
     func testToolCardFitsComposer() {
         let ledger = ChatRowStateLedger()
         let composer = makeComposer(ledger: ledger)
@@ -442,7 +444,7 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
         // ——收起态合成高须恰为活动线头行高
         // minTapTarget（压线成立的数值钉）
         XCTAssertEqual(
-            composer.toolCardHeight(
+            composer.toolCardHeightUncached(
                 card: card, width: contentW,
                 expanded: false, plain: false
             ),
@@ -459,7 +461,7 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
                 .environment(\.dynamicTypeSize, .large)
             ),
             width: contentW,
-            expected: composer.toolCardHeight(
+            expected: composer.toolCardHeightUncached(
                 card: card, width: contentW,
                 expanded: false, plain: false
             )
@@ -475,7 +477,7 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
                 .environment(\.dynamicTypeSize, .large)
             ),
             width: contentW,
-            expected: composer.toolCardHeight(
+            expected: composer.toolCardHeightUncached(
                 card: card, width: contentW,
                 expanded: true, plain: false
             )
@@ -497,7 +499,7 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
             resultFailed: false,
             arguments: "{\"command\":\"ls -la /opt/data\"}"
         )
-        let height = composer.toolCardHeight(
+        let height = composer.toolCardHeightUncached(
             card: running, width: contentW,
             expanded: false, plain: false
         )
