@@ -70,6 +70,8 @@ struct ChatView: View {
     // HubView 与 DESIGN §449.2）
 
     @Environment(AppState.self) var appState
+    /// 墨滴翻转控制器（RootView 持有唯一实例并下发；切换钮经它触发倾倒）
+    @Environment(InkDropThemeFlipController.self) var inkFlipController
     /// 锚点物化落盘口（§165）：store 刷新回调经它落盘
     /// （物化方 ApprovalAnchorMaterialization 用环境
     /// context，与 GoalEcho 物化同一落盘面）

@@ -120907,5 +120907,24 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "選題理由" } }
       }
     }
+,
+    "切换到深色模式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Switch to Dark Mode" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Passer en mode sombre" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "切换到深色模式" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "切換到深色模式" } }
+      }
+    },
+    "切换到浅色模式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Switch to Light Mode" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Passer en mode clair" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "切换到浅色模式" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "切換到淺色模式" } }
+      }
+    }
   }
 }
