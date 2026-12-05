@@ -477,7 +477,7 @@ final class RenderMeasureTests: XCTestCase {
         )
         assertResolved(
             Palette.bubbleFill, dark: true,
-            equals: (0x1C / 255.0, 0x1C / 255.0, 0x1E / 255.0, 1),
+            equals: (0x21 / 255.0, 0x21 / 255.0, 0x21 / 255.0, 1),
             "bubbleFill 暗"
         )
         assertResolved(
