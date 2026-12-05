@@ -64,7 +64,7 @@ final class StreamingPresentation485Tests: XCTestCase {
 
     // MARK: - 接线钉
 
-    /// 增量路径：装配器入账与队列喂入必须同
+    /// 增量路径：有序部件入账与队列喂入必须同
     /// 点（followRunEvents 的 delta 分支内）
     func testDeltaPathFeedsPublishGate() throws {
         let follow = try segment(
@@ -72,7 +72,7 @@ final class StreamingPresentation485Tests: XCTestCase {
             from: "func followRunEvents(",
             to: "func sealStreamSegment()"
         )
-        XCTAssertTrue(follow.contains("streamAssembler.offer(delta)"))
+        XCTAssertTrue(follow.contains("liveTurnStore.appendTextDelta("))
         XCTAssertTrue(
             follow.contains("offerStreamPublish()"),
             "delta 分支须同点喂队列")
@@ -87,9 +87,7 @@ final class StreamingPresentation485Tests: XCTestCase {
             to: "func completeLiveToolCard("
         )
         let seal = try XCTUnwrap(append.range(of: "sealStreamSegment()")?.lowerBound)
-        let card = try XCTUnwrap(append.range(of: "liveToolCards.append(card)")?.lowerBound)
         let row = try XCTUnwrap(append.range(of: "liveTurnStore.appendTool(")?.lowerBound)
-        XCTAssertLessThan(seal, card)
         XCTAssertLessThan(seal, row)
         XCTAssertFalse(
             append.contains("if Self.isUserFacingInteractiveToolCard(card)"),
@@ -106,7 +104,7 @@ final class StreamingPresentation485Tests: XCTestCase {
             to: "func appendLiveToolCard"
         )
         // 封段拍改判（清扫线 G5 定性）：封段已不再走
-        // 发布门 flush——现行机制为装配器封段后整段
+        // 发布门 flush——现行机制为有序部件封段后整段
         // 直提时间线（promoteSealedSegmentToTimeline）
         // ＋发布门复位，全量落定语义不变、路径换代
         // 2026-12-02 再改判（匀速队列换代）：封段分
@@ -116,11 +114,11 @@ final class StreamingPresentation485Tests: XCTestCase {
         // 令牌同段在席（晋级与队列复位在收尾函数
         // 内、位于本段范围内）
         // 封段签名改钉（2026-12-05 测试口径更新）：
-        // 封段本体已迁 ChatView+SendAndOutbox、装配器
-        // 封段改无参新签名（回合序由装配器自持）
+        // 封段本体已迁 ChatView+SendAndOutbox、有序部件
+        // 封段改无参新签名（回合序由有序部件自持）
         XCTAssertTrue(
-            seal.contains("sealCurrentSegment()"),
-            "封段拍须先由装配器封段")
+            seal.contains("sealCurrentText("),
+            "封段拍须先由有序部件封段")
         XCTAssertTrue(
             seal.contains("promoteSealedSegmentToTimeline"),
             "封段拍须整段直提时间线（全量落定）")
@@ -242,7 +240,7 @@ final class StreamingPresentation485Tests: XCTestCase {
     /// driveRun：呈现待发复位＋发布心跳在席
     /// （2026-12-05 改钉：武装旗 streamPresenta-
     /// tionArmed 随思考呈现二修整根删除——新发轮
-    /// 改以装配器/呈现态复位待发，心跳改独立
+    /// 改以有序部件/呈现态复位待发，心跳改独立
     /// startPublishTicker 任务在 driveRun 内启停）
     func testDriveRunArmsPresentationAndTicker() throws {
         let drive = try segment(
@@ -250,9 +248,9 @@ final class StreamingPresentation485Tests: XCTestCase {
             from: "func driveRun(",
             to: "func followRunEvents("
         )
-        XCTAssertTrue(
-            drive.contains("streamAssembler.reset()"),
-            "新发轮须复位装配器待发")
+        XCTAssertFalse(
+            drive.contains("streamAssembler"),
+            "旧段有序部件不许复活")
         XCTAssertTrue(
             drive.contains("resetStreamPresentation()"),
             "新发轮须复位呈现态待发")

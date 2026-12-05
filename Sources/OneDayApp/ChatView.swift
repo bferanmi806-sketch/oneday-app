@@ -130,7 +130,7 @@ struct ChatView: View {
     /// 在飞旗（§409 步 A 语义收口）：非 nil＝本轮
     /// 生成在飞、nil＝不在飞——只承载生命周期，
     /// 不再承载正文快照（生成期呈现只有 §407 占位
-    /// 行；正文/思考全文只在装配器与思考累积器里
+    /// 行；正文/思考全文只在部件数组与思考累积器里
     /// 累积，落盘与落定兜底直读、不经视图状态）
     @State var streamingText: String?
     /// 本轮首个思考增量的到达时刻（0.5.1）：落盘
@@ -138,16 +138,9 @@ struct ChatView: View {
     /// 随 §409 步 A 退役，呈现侧无读者，计时口径
     /// 保留待 S3 过程行）
     @State var reasoningStartedAt: Date?
-    /// 正文分段装配器（第 93 条，OneDayCore.Stream-
-    /// SegmentAssembler）：§409 起纯数据面——工具
-    /// 边界封段、新段新缓冲，fullSegments/merged-
-    /// FullText 喂半截落盘与落定兜底（第 93 条账
-    /// 本口径不变）；封存段真值在本体内，视图侧
-    /// 镜像（旧 sealedStreamSegments）已退役
-    @State var streamAssembler = StreamSegmentAssembler()
     /// §494→2026-12-02 换代：流式单一匀速平滑
     /// 队列（Core StreamingSmoothQueue）＋已发布
-    /// 快照与代次——装配器只管精确累积、出队匀
+    /// 快照与代次——部件数组只管精确累积、出队匀
     /// 速归本队列单点裁定（旧发布门＋词级 reveal
     /// 双门串联整件退役，跳尾窗/skip 随之删除）
     @State var streamQueue = StreamingSmoothQueue()
@@ -879,10 +872,10 @@ struct ChatView: View {
     @State var chatQuickLookItem: ChatQuickLookItem?
     /// §452.6：聊天侧兜底页呈示目标
     @State var chatFallbackTarget: FileOpenTarget?
-    @State var liveToolCards: [ToolCard] = []
-    /// 直播轮的唯一容器（2026-12-04 三合一）：行时间线＋
-    /// 正文逐字快照＋落定序，全部在 `ChatLiveTurnStore`
-    /// 里；此前分离的 liveStreamStore/liveOrder 已并入
+    /// 直播轮的唯一容器（2026-12-05 有序部件重构）：
+    /// 一轮一有序部件数组＋已发布正文快照，全部在
+    /// `ChatLiveTurnStore` 里；旧段装配/工具卡数组/
+    /// 落定序标记三本账整类退役
     @State var liveTurnStore = ChatLiveTurnStore()
     /// 直播思考分片的攒批箱：SSE 每个思考分片只追加到
     /// 这里，32ms 发布拍统一并入时间线。引用型、非
@@ -2485,7 +2478,7 @@ struct ChatView: View {
                 && (activeRunApproval != nil
                     || activeRunClarify != nil
                     || activeRunClientTool != nil
-                    || !userFacingLiveToolCards.isEmpty
+                    || !userFacingInteractiveCards.isEmpty
                     || !queuedFollowUpMessages.isEmpty),
             liveRunDockView: {
                 guard activeRunThreadID == nil
@@ -2494,12 +2487,12 @@ struct ChatView: View {
                       (activeRunApproval != nil
                         || activeRunClarify != nil
                         || activeRunClientTool != nil
-                        || !userFacingLiveToolCards.isEmpty
+                        || !userFacingInteractiveCards.isEmpty
                         || !queuedFollowUpMessages.isEmpty) else { return nil }
                 let activeRunID = visibleRunEntry?.runID
                 return AnyView(
                     ChatLiveRunDockView(
-                        liveToolCards: userFacingLiveToolCards,
+                        interactiveCards: userFacingInteractiveCards,
                         canSteer: activeRunID != nil,
                         pendingApproval: activeRunApproval,
                         approvalSubmitting: appState.hubLiveToolApprovals.contains { $0.runID == activeRunID && $0.id == activeRunApproval?.requestID && appState.runLedger.approvalSubmissions.contains($0.runRequestKey) },
@@ -3113,13 +3106,9 @@ struct ChatView: View {
         // §362：本趟在席条目集（行构建备忘趟末清账用）
         var seenEntryIDs: Set<UUID> = []
         var previousGapInput: ChatRowGapInput?
-        // 2026-12-04 活动行：本轮是否已给出「回复位」
-        // （直播正文行或打字占位行）。有它时活动行不
-        // 再另起一行——那一行本身就是状态位
-        // 过程单元缓冲（2026-12-05 单元化）：留痕组先
-        // 攒住，与本轮思考在正文条目之前收成一个单元
-        var pendingProcessTraces: [ChatEntry] = []
-        var pendingProcessDivider: String?
+        // 落定折叠计划（有序部件投影）在 plan 就绪后
+        // 一次算清，行组装只按锚点出折叠行、跳被收
+        // 走的旁白/留痕条目——不再攒缓冲二次排序
         if let thread = currentThread {
             let plan = renderPlan(for: thread)
             // 同轮组间距（2026-12-02 用户亲点）：逐
@@ -3169,6 +3158,12 @@ struct ChatView: View {
                 }
             }
             flushSummaryTurn()
+            let foldPlans = settledFoldPlans(
+                plan: plan, thread: thread,
+                summaryReplyIDByReasoningEntryID:
+                    summaryReplyIDByReasoningEntryID
+            )
+            var emittedFoldAnchors: Set<UUID> = []
             let inputs = plan.items.map(gapInput)
             let liveInput: ChatRowGapInput? = (sendTask != nil || activeRunThreadID != nil)
                 && !liveTurnStore.publishedText.isEmpty && !hasPersistedOpenAssistantPartial()
@@ -3189,29 +3184,18 @@ struct ChatView: View {
                         current: gapInput
                     )
                     previousGapInput = gapInput
-                    // 落定过程摘要行（2026-12-05 二修）：
-                    // 本轮留痕与思考在正文之前收成一行摘
-                    // 要——行键认本轮**用户条目**；无思考
-                    // 时攒住的留痕在此自成摘要（纯工具回
-                    // 合）。在飞期半截条目不发本行：在飞
-                    // 期过程出口只有尾部活动行，摘要行等
-                    // 落定拍由终态条目触发（对位表 §二）；
-                    // 跳过时缓冲不清账，留给落定那一趟
-                    if !livePartialEntryIDs.contains(entry.id),
-                       let unitRow = settledProcessUnitRow(
-                        traces: pendingProcessTraces,
-                        reasoningEntry: entry,
-                        turnToken: lastUserEntryID,
-                        dividerText: pendingProcessDivider,
-                        summarySessionID: thread.serverSessionID,
-                        summaryReplyMessageID:
-                            summaryReplyIDByReasoningEntryID[entry.id],
-                        composer: composer,
-                        styleKey: styleKey
-                    ) {
-                        rows.append(unitRow)
-                        pendingProcessTraces = []
-                        pendingProcessDivider = nil
+                    // 整轮过程折叠行（有序部件投影定锚）：
+                    // 思考/工具/旁白收一行，终条与交互卡
+                    // 在折叠外；被收走的旁白条目不再成行
+                    if let fold = foldPlans.byAnchor[entry.id],
+                       emittedFoldAnchors.insert(entry.id).inserted {
+                        rows.append(settledFoldRow(
+                            fold, summarySessionID: thread.serverSessionID,
+                            composer: composer, styleKey: styleKey
+                        ))
+                    }
+                    if foldPlans.suppressedEntryIDs.contains(entry.id) {
+                        continue
                     }
                     rows.append(
                         nativeEntryRow(
@@ -3234,31 +3218,18 @@ struct ChatView: View {
                     for entry in entries {
                         seenEntryIDs.insert(entry.id)
                     }
-                    // 不再独立成行：攒进过程单元缓冲，随
-                    // 本轮正文条目之前的单元一并出（分界
-                    // 取组首条目那条）
-                    if pendingProcessDivider == nil,
-                       let first = entries.first {
-                        pendingProcessDivider = plan.dividers[first.id]
+                    // 留痕已进折叠计划：锚在本组首条时
+                    // 在此出折叠行，其余组静默（步骤已
+                    // 在计划里，不再攒缓冲）
+                    if let first = entries.first,
+                       let fold = foldPlans.byAnchor[first.id],
+                       emittedFoldAnchors.insert(first.id).inserted {
+                        rows.append(settledFoldRow(
+                            fold, summarySessionID: thread.serverSessionID,
+                            composer: composer, styleKey: styleKey
+                        ))
                     }
-                    pendingProcessTraces.append(contentsOf: entries)
                 }
-            }
-            // 尾部残留留痕（无正文回合）：自成一个过程
-            // 摘要行。在飞期不发（同条目路口径，落定后下
-            // 一趟自会补发）
-            if sendTask == nil, activeRunThreadID == nil,
-               let unitRow = settledProcessUnitRow(
-                traces: pendingProcessTraces,
-                reasoningEntry: nil,
-                turnToken: lastUserEntryID,
-                dividerText: pendingProcessDivider,
-                composer: composer,
-                styleKey: styleKey
-            ) {
-                rows.append(unitRow)
-                pendingProcessTraces = []
-                pendingProcessDivider = nil
             }
         }
         // §407（预排版步骤 1·A 案简化模型）：直播
@@ -3278,31 +3249,6 @@ struct ChatView: View {
             $0.thread?.id == currentThreadID && !$0.isPendingSend && !$0.sendFailed
                 && $0.sendState?.remainsInQueue == true
         } ?? false
-        // 2026-12-05 活动行退场（先生真机亲点：
-        // 「最后的气泡都出来了，下面怎么还在正在
-        // 回复」）：状态行只在生成期存在且是流的
-        // 尾元素；正文已在流时活动行转答复上方
-        // 的过程头（已思考），无过程（直答）整行
-        // 退场——最终答复下方永不出现状态行。工
-        // 具执行期仍居尾报工具短语（封段后正文
-        // 已清，天然回尾）
-        let activityPresent = agentActivity() != nil
-        let textStreaming = !liveTurnStore.publishedText.isEmpty
-        let activityParts = liveTurnStore.structureParts
-        let activityHasProcess = activityParts.contains {
-            $0.kind != .text
-        }
-        let activityOpenTool = activityParts.contains {
-            $0.kind == .tool && $0.isOpen
-        }
-        let activityAboveBubble = activityPresent
-            && textStreaming && activityHasProcess
-            && !activityOpenTool
-        let activityVisible = activityPresent
-            && !(textStreaming && !activityHasProcess
-                && !activityOpenTool)
-        var activityInsertIndex: Int? = nil
-        var activityGapBefore: CGFloat? = nil
         // 在飞只认本线程：别线程的 run 不许在本页
         // 冒直播行/活动行（切会话回来同理）
         let runHere = preparingHere
@@ -3317,10 +3263,6 @@ struct ChatView: View {
             let nextGap = ChatRowGrouping.gapKind(previous: previousGapInput,
                 current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
             let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
-            if activityAboveBubble {
-                activityInsertIndex = rows.count
-                activityGapBefore = gapBefore
-            }
             // 2026-12-05 思考呈现二修：直播区只出正文
             // 气泡行（打开段一段一行）——过程单元行退
             // 出主流：reasoning/tool 不成行，只喂尾部活
@@ -3328,8 +3270,7 @@ struct ChatView: View {
             // 在到达位定格（对位表 §一）
             if let liveRow = liveStreamingRow(
                 composer: composer,
-                gapBefore: activityAboveBubble
-                    ? OneDayMetrics.chatGroupGap : gapBefore
+                gapBefore: gapBefore
             ) {
                 rows.append(liveRow)
             }
@@ -3431,30 +3372,20 @@ struct ChatView: View {
                 )
             }
         }
-        // 活动行落位（口径见上方 activityAboveBubble
-        // 注释）：正文在流且有过程——插直播气泡之
-        // 前作过程头（直播行缺席时插半截条目之前）；
-        // 其余生成期居尾；落定同拍 agentActivity
-        // 归 nil 整行退场，终条下方只剩操作钮
-        if activityVisible {
-            let activityRow = livePlaceholderRow(
-                composer: composer,
-                gapBefore: activityGapBefore
+        // 活动行是派生不是实体（2026-12-05 有序部件
+        // 重构）：由末部件状态派生——思考中出动态标
+        // 题行、工具中出工具短语行、正文在流不成行
+        // （文本部件本身就是尾元素）、终条落定无活
+        // 动行。309 过程头补丁形态整支退役，不两套
+        // 并存；落位在流尾坐标（回告卡/空态之前）
+        if agentActivity() != nil,
+           liveTurnStore.activity().rendersAsRow {
+            rows.insert(
+                livePlaceholderRow(
+                    composer: composer, gapBefore: nil
+                ),
+                at: streamTailIndex
             )
-            if activityAboveBubble {
-                let partialIndex = rows.lastIndex {
-                    $0.entryID.map(livePartialEntryIDs.contains)
-                        ?? false
-                }
-                if let index = activityInsertIndex
-                    ?? partialIndex {
-                    rows.insert(activityRow, at: index)
-                } else {
-                    rows.append(activityRow)
-                }
-            } else {
-                rows.insert(activityRow, at: streamTailIndex)
-            }
         }
         // 治本优化：styleKey 已在各行构造点直接折入 revision（条目/工具组/回告/空态/直播），
         // 彻底删除旧的 O(N) `rows.map` 全表克隆循环，保住 nativeRowMemo 零分配复用红利。
@@ -4634,52 +4565,42 @@ struct ChatView: View {
         )
     }
 
-    /// 落定过程行（2026-12-05 先生给图定版，Deep-
-    /// Seek 式原地展开）：灰字头「已思考（用时 X）·
-    /// N 步」＋chevron，点开原地展开灰字分段＋左竖
-    /// 引用线、再点收起，不弹 sheet。恒排在正文条
-    /// 目之前；行键认本轮用户条目（thinking-<token>，
-    /// 与直播展开同键，展开态跨落定延续）。展开时取
-    /// 服务端摘要：ready 显节数组、generating 先显
-    /// 原文就绪换稿、其余状态恒显原文。时长口径：
-    /// 全轮总时长（步骤与正文时刻包络）优先，不可
-    /// 派生回落 reasoningSeconds
-    func settledProcessUnitRow(
-        traces: [ChatEntry],
-        reasoningEntry: ChatEntry?,
-        turnToken: UUID?,
-        dividerText: String?,
-        summarySessionID: String? = nil,
-        summaryReplyMessageID: Int? = nil,
+    /// 落定整轮过程折叠行（2026-12-05 有序部件重
+    /// 构，形态照先生 DeepSeek 定版）：灰字头＋
+    /// chevron（收起朝右、展开朝下），点开原地展
+    /// 开灰字分段＋左竖引用线、再点收起，不弹
+    /// sheet。纯思考轮表头「已思考（用时 X）」，
+    /// 含工具/旁白表头「已处理（用时 X）· N 步」
+    /// （步数＝思考＋工具，旁白是文本不计步）；行
+    /// 键认本轮用户条目（thinking-<token>，与直播
+    /// 展开同键，用户展开过不强行折）。展开时取服
+    /// 务端摘要：ready 显节数组、generating 先显
+    /// 原文就绪换稿、其余状态恒显原文
+    func settledFoldRow(
+        _ fold: SettledFoldPlan,
+        summarySessionID: String?,
         composer: ChatNativeRowHeightComposer,
         styleKey: String
-    ) -> ChatNativeRow? {
-        let reasoning = reasoningEntry?.reasoning
-        let hasReasoning = reasoning != nil
-            || reasoningEntry?.reasoningSeconds != nil
-        guard hasReasoning || !traces.isEmpty else { return nil }
-        let token = turnToken?.uuidString
-            ?? reasoningEntry?.id.uuidString
-            ?? traces.first?.id.uuidString ?? ""
-        let key = hasReasoning
-            ? Self.thinkingRowKey(token: token)
-            : "trace-group-\(traces.first?.id.uuidString ?? "")"
-        let steps = Self.processInlineSteps(
-            traces: traces, reasoningEntry: reasoningEntry
-        )
-        let totalSeconds = Self.processTurnTotalSeconds(
-            steps: steps, textEntry: reasoningEntry
-        ) ?? reasoningEntry?.reasoningSeconds
+    ) -> ChatNativeRow {
+        let key = fold.key
+        let steps = fold.steps
+        let dividerText = fold.dividerText
+        let summaryReplyMessageID = fold.summaryReplyMessageID
         let label: String
-        if hasReasoning, let totalSeconds {
+        if fold.hasProcessBeyondThinking {
+            label = fold.totalSeconds.map {
+                "已处理（用时 "
+                    + ProcessDurationText.format($0) + "）"
+            } ?? "已处理"
+        } else if fold.hasReasoning, let totalSeconds = fold.totalSeconds {
             label = "已思考（用时 "
                 + ProcessDurationText.format(totalSeconds) + "）"
-        } else if hasReasoning {
+        } else if fold.hasReasoning {
             label = "已思考"
         } else {
             label = "过程"
         }
-        let meta = "· \(steps.count) 步"
+        let meta = "· \(fold.stepCount) 步"
         let expanded = rowStateLedger.expansionOverride(for: key)
             ?? false
         let summaryState = rowStateLedger.thinkingSummary(for: key)
@@ -4848,64 +4769,308 @@ struct ChatView: View {
         }
     }
 
-    /// 落定过程步派生：思考步取 reaso-
-    /// ning 条目、进度步取留痕条目，按 createdAt 交错
-    /// （同刻按缓冲原序稳定排序）。失败不进样式——留
-    /// 痕 outcome 文本本身即失败呈现，详情页步行无红
-    /// 色、无状态图标（照参照口径）
-    static func processInlineSteps(
-        traces: [ChatEntry],
-        reasoningEntry: ChatEntry?
-    ) -> [ProcessInlineStep] {
-        var indexed: [(Date, Int, ProcessInlineStep)] = []
-        var order = 0
-        if let reasoningEntry,
-           let reasoning = reasoningEntry.reasoning,
-           !reasoning.isEmpty {
-            indexed.append((
-                reasoningEntry.createdAt, order,
-                ProcessInlineStep(
-                    id: "reasoning-\(reasoningEntry.id.uuidString)",
-                    kind: .thought, text: reasoning,
-                    detail: nil, at: reasoningEntry.createdAt
-                )
-            ))
-            order += 1
-        }
-        for entry in traces {
-            let snapshot = entry.traceEcho
-            let outcome = snapshot?.outcome
-            indexed.append((
-                entry.createdAt, order,
-                ProcessInlineStep(
-                    id: "trace-\(entry.id.uuidString)",
-                    kind: .progress,
-                    text: snapshot?.headline ?? entry.content,
-                    detail: (outcome?.isEmpty == false)
-                        ? outcome : nil,
-                    at: entry.createdAt
-                )
-            ))
-            order += 1
-        }
-        return indexed
-            .sorted { ($0.0, $0.1) < ($1.0, $1.1) }
-            .map(\.2)
+    /// 落定整轮过程折叠计划（2026-12-05 有序部件
+    /// 重构）：历史条目先映射成与直播同口径的有序
+    /// 部件（思考/旁白/工具/终条/交互卡），再走
+    /// Core 投影定折叠——思考/工具/旁白收一行表头，
+    /// 终条与交互卡在折叠外。计划只记锚点（折叠行
+    /// 在哪条条目位置出）与被折叠收走的条目集，
+    /// 行组装不再攒缓冲二次排序
+    struct SettledFoldPlan {
+        let anchorEntryID: UUID
+        let key: String
+        let steps: [ProcessInlineStep]
+        let hasReasoning: Bool
+        let hasProcessBeyondThinking: Bool
+        let stepCount: Int
+        let totalSeconds: Double?
+        let dividerText: String?
+        let summaryReplyMessageID: Int?
     }
 
-    /// 落定全轮总时长（对位表 §五）：步骤时刻与正文
-    /// 条目时刻的包络跨度，<1 秒视为不可派生（回落
-    /// reasoningSeconds 由调用点处理）
-    static func processTurnTotalSeconds(
-        steps: [ProcessInlineStep],
-        textEntry: ChatEntry?
-    ) -> Double? {
-        var times = steps.compactMap(\.at)
-        if let textEntry { times.append(textEntry.createdAt) }
-        guard let start = times.min(), let end = times.max(),
-              end.timeIntervalSince(start) >= 1
-        else { return nil }
-        return end.timeIntervalSince(start)
+    func settledFoldPlans(
+        plan: (
+            dividers: [UUID: String],
+            items: [EntryRenderItem],
+            sources: [UUID: [MessageSource]]
+        ),
+        thread: ChatThread,
+        summaryReplyIDByReasoningEntryID: [UUID: Int]
+    ) -> (
+        byAnchor: [UUID: SettledFoldPlan],
+        suppressedEntryIDs: Set<UUID>
+    ) {
+        var byAnchor: [UUID: SettledFoldPlan] = [:]
+        var suppressed: Set<UUID> = []
+
+        // 按用户条目分轮；轮内再按屏障条目（系统锚/
+        // 回响/审批等非过程条目）分段，段内组部件
+        var chunks: [(
+            userToken: UUID?,
+            elements: [EntryRenderItem]
+        )] = []
+        var currentUser: UUID?
+        var current: [EntryRenderItem] = []
+        func flushChunk() {
+            if !current.isEmpty {
+                chunks.append((currentUser, current))
+                current = []
+            }
+        }
+        for item in plan.items {
+            switch item {
+            case .traceGroup:
+                current.append(item)
+            case .entry(let entry):
+                if entry.role == "user" {
+                    flushChunk()
+                    currentUser = entry.id
+                } else if entry.role == "assistant",
+                          !entry.isSystemAnchored,
+                          entry.echoKey == nil,
+                          entry.approvalKey == nil {
+                    current.append(item)
+                } else {
+                    flushChunk()
+                }
+            }
+        }
+        flushChunk()
+
+        for chunk in chunks {
+            // 在飞半截轮不折：过程出口只有活动行，旁
+            // 白气泡在到达位；落定后下一趟自会折
+            let chunkEntryIDs: [UUID] = chunk.elements.flatMap {
+                item -> [UUID] in
+                switch item {
+                case .entry(let entry): return [entry.id]
+                case .traceGroup(let entries):
+                    return entries.map(\.id)
+                }
+            }
+            if chunkEntryIDs.contains(where: {
+                livePartialEntryIDs.contains($0)
+            }) {
+                continue
+            }
+            // 文本条目表（终条＝末条；非末条须为纯文
+            // 本才许进折叠，带附件/来源/选项卡的旁白
+            // 保留气泡、整段不折防内容丢失）
+            let textEntries: [ChatEntry] = chunk.elements
+                .compactMap { item in
+                    guard case .entry(let entry) = item,
+                          entry.toolCardData == nil,
+                          !entry.content.trimmingCharacters(
+                              in: .whitespacesAndNewlines
+                          ).isEmpty
+                    else { return nil }
+                    return entry
+                }
+            let narrationCandidates = Array(textEntries.dropLast())
+            let allPlain = narrationCandidates.allSatisfy { entry in
+                entry.remoteImagePaths.isEmpty
+                    && entry.remoteFilePaths.isEmpty
+                    && (plan.sources[entry.id] ?? []).isEmpty
+                    && optionsCardHeightInput(
+                        for: entry, in: thread
+                    ) == nil
+                    && vaultCardHeightInputs(
+                        for: entry, in: thread
+                    ).isEmpty
+            }
+            guard allPlain else { continue }
+
+            // 条目 → 有序部件（输入序即呈现序）
+            var parts: [TurnPart] = []
+            var anchorByPartID: [String: UUID] = [:]
+            var reasoningEntryID: UUID?
+            var reasoningSeconds: Double?
+            var textSerial = 0
+            for item in chunk.elements {
+                switch item {
+                case .traceGroup(let entries):
+                    for entry in entries {
+                        let snapshot = entry.traceEcho
+                        let outcome = snapshot?.outcome
+                        let partID = "trace-\(entry.id.uuidString)"
+                        parts.append(TurnPart(
+                            id: partID, kind: .tool,
+                            status: .completed,
+                            toolTitle: snapshot?.headline
+                                ?? entry.content,
+                            toolSummary: (outcome?.isEmpty == false)
+                                ? outcome : nil,
+                            sourceID: entry.id.uuidString,
+                            startedAt: entry.createdAt
+                                .timeIntervalSinceReferenceDate,
+                            endedAt: entry.createdAt
+                                .timeIntervalSinceReferenceDate
+                        ))
+                        anchorByPartID[partID] = entry.id
+                    }
+                case .entry(let entry):
+                    if let card = entry.toolCard {
+                        let partID = "interactive-\(entry.id.uuidString)"
+                        parts.append(TurnPart(
+                            id: partID, kind: .interactive,
+                            status: card.resultFailed
+                                ? .failed : .completed,
+                            toolID: card.id,
+                            toolName: card.toolName,
+                            toolTitle: card.title,
+                            toolSummary: card.summary,
+                            toolCard: card,
+                            sourceID: entry.id.uuidString,
+                            serverRowID: entry.serverRowID,
+                            startedAt: entry.createdAt
+                                .timeIntervalSinceReferenceDate,
+                            endedAt: entry.createdAt
+                                .timeIntervalSinceReferenceDate
+                        ))
+                        anchorByPartID[partID] = entry.id
+                        continue
+                    }
+                    if reasoningEntryID == nil,
+                       (entry.reasoning?.isEmpty == false)
+                           || entry.reasoningSeconds != nil {
+                        reasoningEntryID = entry.id
+                        reasoningSeconds = entry.reasoningSeconds
+                        if let reasoning = entry.reasoning,
+                           !reasoning.isEmpty {
+                            let partID =
+                                "reasoning-\(entry.id.uuidString)"
+                            parts.append(TurnPart(
+                                id: partID, kind: .thinking,
+                                status: .completed,
+                                text: reasoning,
+                                sourceID: entry.id.uuidString,
+                                startedAt: entry.createdAt
+                                    .timeIntervalSinceReferenceDate,
+                                endedAt: entry.createdAt
+                                    .timeIntervalSinceReferenceDate
+                            ))
+                            anchorByPartID[partID] = entry.id
+                        }
+                    }
+                    guard textEntries.contains(where: {
+                        $0.id == entry.id
+                    }) else { continue }
+                    let partID = "text-\(entry.id.uuidString)"
+                    parts.append(TurnPart(
+                        id: partID, kind: .narration,
+                        status: .completed,
+                        text: entry.content,
+                        sourceID: entry.id.uuidString,
+                        serverRowID: entry.serverRowID,
+                        segmentIndex: textSerial,
+                        startedAt: entry.createdAt
+                            .timeIntervalSinceReferenceDate,
+                        endedAt: entry.createdAt
+                            .timeIntervalSinceReferenceDate
+                    ))
+                    textSerial += 1
+                    anchorByPartID[partID] = entry.id
+                }
+            }
+            guard !parts.isEmpty else { continue }
+            // 末文本晋升终条（与直播落定同口径）
+            if let lastText = parts.lastIndex(where: {
+                $0.kind.isText
+            }) {
+                parts[lastText].kind = .final
+            }
+            let turn = OrderedTurnParts(
+                parts: parts, isSettled: true
+            )
+            let items = turn.renderItems()
+            for (index, item) in items.enumerated() {
+                guard case .processFold(let folded, _) = item,
+                      let first = folded.first,
+                      let anchor = anchorByPartID[first.id]
+                else { continue }
+                let steps = ProcessInlineStep.foldSteps(
+                    from: folded
+                )
+                guard !steps.isEmpty else { continue }
+                let hasReasoning = reasoningEntryID != nil
+                    && folded.contains { $0.kind == .thinking }
+                        || (reasoningEntryID != nil
+                            && folded.contains {
+                                anchorByPartID[$0.id]
+                                    == reasoningEntryID
+                            })
+                // 时长包络：折叠部件＋紧随终条时刻
+                var envelope = folded
+                if index + 1 < items.count,
+                   case .part(let next) = items[index + 1],
+                   next.kind == .final {
+                    envelope.append(next)
+                }
+                let totalSeconds = OrderedTurnParts
+                    .processDuration(envelope)
+                    ?? reasoningSeconds
+                let key = hasReasoning
+                    ? Self.thinkingRowKey(
+                        token: chunk.userToken?.uuidString
+                            ?? reasoningEntryID?.uuidString ?? ""
+                    )
+                    : "trace-group-\(anchor.uuidString)"
+                byAnchor[anchor] = SettledFoldPlan(
+                    anchorEntryID: anchor,
+                    key: key,
+                    steps: steps,
+                    hasReasoning: hasReasoning,
+                    hasProcessBeyondThinking: folded.contains {
+                        $0.kind == .tool || $0.kind == .narration
+                    },
+                    stepCount: OrderedTurnParts
+                        .processStepCount(folded),
+                    totalSeconds: totalSeconds,
+                    dividerText: plan.dividers[anchor],
+                    summaryReplyMessageID: reasoningEntryID
+                        .flatMap {
+                            summaryReplyIDByReasoningEntryID[$0]
+                        }
+                )
+                for part in folded {
+                    guard let sourceID = part.sourceID,
+                          let uuid = UUID(uuidString: sourceID)
+                    else { continue }
+                    // 旁白与留痕条目被折叠收走；思考挂
+                    // 的正文条目若是终条则照常成行
+                    if part.kind == .narration
+                        || part.kind == .tool {
+                        suppressed.insert(uuid)
+                    }
+                }
+            }
+            // 只有 reasoningSeconds、无思考原文/工具/
+            // 旁白的轮：投影无折叠，仍给一行「已思
+            // 考（用时 X）」表头（旧口径不回退）
+            if let reasoningEntryID,
+               byAnchor[reasoningEntryID] == nil,
+               !textEntries.isEmpty,
+               !parts.contains(where: { $0.kind == .thinking }) {
+                byAnchor[reasoningEntryID] = SettledFoldPlan(
+                    anchorEntryID: reasoningEntryID,
+                    key: Self.thinkingRowKey(
+                        token: chunk.userToken?.uuidString
+                            ?? reasoningEntryID.uuidString
+                    ),
+                    steps: [],
+                    hasReasoning: true,
+                    hasProcessBeyondThinking: false,
+                    stepCount: 0,
+                    totalSeconds: reasoningSeconds,
+                    dividerText: plan.dividers[reasoningEntryID],
+                    summaryReplyMessageID:
+                        summaryReplyIDByReasoningEntryID[
+                            reasoningEntryID
+                        ]
+                )
+            }
+        }
+        return (byAnchor, suppressed)
     }
 
     /// 思考行键（直播与落定共用一个派生口）
@@ -4935,7 +5100,7 @@ struct ChatView: View {
         guard !livePartialEntryIDs.isEmpty,
               let thread = currentThread
         else { return false }
-        let sealedCount = streamAssembler.sealedSegments.count
+        let sealedCount = liveTurnStore.sealedTextSegments.count
         var count = 0
         for entry in thread.entries
         where livePartialEntryIDs.contains(entry.id)
@@ -5096,7 +5261,7 @@ struct ChatView: View {
     /// 增量到达拍：只喂当前打开段（封存段已落成
     /// 独立泡），到拍即上屏——跨工具后新段从空起
     /// 步，不再把前段拼回同一直播泡。挂起封段在
-    /// 席时新段只入装配器、不喂队列（队列目标仍
+    /// 席时新段只入部件数组、不喂队列（队列目标仍
     /// 是封段全文），封段完成并 reset 后由本口把
     /// 新段累积全文整段喂入续上（offer 恒喂全
     /// 文，攒下的增量一字不丢）
@@ -5109,7 +5274,7 @@ struct ChatView: View {
         }
         noteStreamPublish(
             streamQueue.offer(
-                streamAssembler.currentFullText,
+                liveTurnStore.currentText,
                 now: Date().timeIntervalSince1970
             )
         )
@@ -5118,7 +5283,7 @@ struct ChatView: View {
     /// 心跳拍（driveRun 期 32ms 驱动）：无新事
     /// 件时排空积压——工具间隙里尾巴不许滞留；
     /// 挂起封段的 drain 也靠本拍推进、排空即完
-    /// 成晋级；封段占用期攒在装配器里的新段文
+    /// 成晋级；封段占用期攒在部件数组里的新段文
     /// 本，靠本拍的补喂在工具间隙里续上屏
     /// 思考攒批出箱（P2-1）：一拍一次，把攒下的分片
     /// 并入时间线；空箱不写状态
@@ -5126,7 +5291,7 @@ struct ChatView: View {
         let delta = liveReasoningFeed.pending
         guard !delta.isEmpty else { return }
         liveReasoningFeed.pending = ""
-        liveTurnStore.appendReasoning(delta, now: Self.liveNow)
+        liveTurnStore.appendThinking(delta, now: Self.liveNow)
     }
 
     /// 正文开行单点（2026-12-04）：文字有**三条**入口——
@@ -5136,7 +5301,7 @@ struct ChatView: View {
     /// 字送进发布门的地方，一律先过本函数
     func noteLiveTextStarted() {
         liveTurnStore.openTextSegment(
-            index: streamAssembler.sealedSegments.count,
+            index: liveTurnStore.sealedTextSegments.count,
             now: Self.liveNow
         )
     }
@@ -5151,10 +5316,10 @@ struct ChatView: View {
         completePendingSealIfReady()
         if pendingSealText == nil,
            streamQueue.publishedText.isEmpty,
-           streamAssembler.hasCurrentContent {
+           liveTurnStore.hasCurrentText {
             noteStreamPublish(
                 streamQueue.offer(
-                    streamAssembler.currentFullText,
+                    liveTurnStore.currentText,
                     now: Date().timeIntervalSince1970
                 )
             )
@@ -5170,9 +5335,9 @@ struct ChatView: View {
     func flushStreamPublish() {
         completePendingSealIfReady(force: true)
         if streamQueue.publishedText.isEmpty,
-           streamAssembler.hasCurrentContent {
+           liveTurnStore.hasCurrentText {
             _ = streamQueue.offer(
-                streamAssembler.currentFullText,
+                liveTurnStore.currentText,
                 now: Date().timeIntervalSince1970
             )
         }
@@ -5621,11 +5786,11 @@ struct ChatView: View {
     }
 
     /// 直播舱只挂需要用户看/点的卡；terminal/code 不进舱
-    var userFacingLiveToolCards: [ToolCard] {
+    var userFacingInteractiveCards: [ToolCard] {
         // 云电脑／浏览器系：同轮只留最新一张接管卡，
         // 避免并行 navigate/screenshot/act 刷出三张。
         Self.coalescedInteractiveToolCards(
-            liveToolCards.filter(Self.isUserFacingInteractiveToolCard)
+            liveTurnStore.toolCards.filter(Self.isUserFacingInteractiveToolCard)
         )
     }
 
@@ -6508,7 +6673,7 @@ struct ChatView: View {
         let hasGenerationSignal =
             reasoningStartedAt != nil
             || !liveTurnStore.structureParts.isEmpty
-            || !streamAssembler.currentFullText.isEmpty
+            || !liveTurnStore.currentText.isEmpty
         switch runMachine.phase {
         case .submitting:
             return .sending

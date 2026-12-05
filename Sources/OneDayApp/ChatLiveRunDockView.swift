@@ -7,7 +7,7 @@ import SwiftUI
 /// 步骤不进本舱——避免与既有功能三处重复。
 struct ChatLiveRunDockView: View {
     /// 需用户看/点的卡（分身／清单／澄清等）
-    let liveToolCards: [ToolCard]
+    let interactiveCards: [ToolCard]
     let canSteer: Bool
     let pendingApproval: RunApprovalPrompt?
     var approvalSubmitting = false
@@ -40,7 +40,7 @@ struct ChatLiveRunDockView: View {
 
     private var parallelSpecialistCapsules: [SpecialistCapsuleItem] {
         var items: [SpecialistCapsuleItem] = []
-        for card in liveToolCards {
+        for card in interactiveCards {
             guard let delegation = SubagentDelegationParser.parse(from: card) else { continue }
             for (idx, task) in delegation.tasks.enumerated() {
                 let label = (task.profile?.isEmpty == false) ? task.profile! : "分身 \(idx + 1)"
@@ -56,7 +56,7 @@ struct ChatLiveRunDockView: View {
     }
 
     private var latestTodoItems: [TodoChecklistItem] {
-        for card in liveToolCards.reversed() {
+        for card in interactiveCards.reversed() {
             if let items = TodoChecklistParser.parse(from: card), !items.isEmpty {
                 return items
             }
@@ -295,11 +295,11 @@ struct ChatLiveRunDockView: View {
             }
 
             // 展开的实时工具流（分身 / CLI / 云电脑原生卡片）
-            if showToolStream && !liveToolCards.isEmpty {
+            if showToolStream && !interactiveCards.isEmpty {
                 Divider().overlay(Palette.hairline)
                 ScrollView {
                     VStack(spacing: OneDayMetrics.spacingS) {
-                        ForEach(liveToolCards) { card in
+                        ForEach(interactiveCards) { card in
                             liveCardRow(card)
                         }
                     }

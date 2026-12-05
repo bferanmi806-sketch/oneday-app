@@ -3,7 +3,7 @@ import XCTest
 
 /// 同轮去重＋组间距包（2026-12-02，用户亲点截图
 /// 实证）：①累积快照应用——状态口整轮累积全文喂
-/// 装配器时已封存段作前缀剥离、只换打开段，分叉
+/// 有序部件时已封存段作前缀剥离、只换打开段，分叉
 /// 拒收；②相邻行距判定——同轮同侧气泡成组小距、
 /// 跨轮大距；③存量累积收敛判定——快照链只留最
 /// 终版、真实连续消息永不误删。
@@ -14,12 +14,12 @@ final class ChatTurnGroupingTests: XCTestCase {
     /// 无封存段：快照整段成打开段（与旧 restore
     /// (sealed: [], current:) 同效，首拍续屏不回退）
     func testSnapshotWithoutSealedBecomesCurrent() {
-        var assembler = StreamSegmentAssembler()
+        var assembler = OrderedTurnParts()
         XCTAssertTrue(
-            assembler.applyCumulativeSnapshot("第一段全文")
+            assembler.applyCumulativeSnapshot("第一段全文", now: 0)
         )
-        XCTAssertEqual(assembler.sealedSegments, [])
-        XCTAssertEqual(assembler.currentFullText, "第一段全文")
+        XCTAssertEqual(assembler.sealedTextSegments, [])
+        XCTAssertEqual(assembler.currentText, "第一段全文")
     }
 
     /// 事故原文回放（服务端取证）：已封存段 A 在
@@ -27,10 +27,10 @@ final class ChatTurnGroupingTests: XCTestCase {
     /// 不回流打开段、封存列原样（旧口径整段
     /// restore 后下一道边界封段即产 A＋B 累积条目）
     func testSnapshotStripsSealedPrefixVerbatim() {
-        var assembler = StreamSegmentAssembler()
-        assembler.offer("我查到文件里已有同名协议扩展，")
-        assembler.offer("刚才没有插入新的会话适配；")
-        let sealed = assembler.sealCurrentSegment()
+        var assembler = OrderedTurnParts()
+        assembler.appendTextDelta("我查到文件里已有同名协议扩展，", now: 0)
+        assembler.appendTextDelta("刚才没有插入新的会话适配；", now: 0)
+        let sealed = assembler.sealCurrentText(now: 0)
         XCTAssertEqual(
             sealed,
             "我查到文件里已有同名协议扩展，刚才没有插入新的会话适配；"
@@ -40,18 +40,18 @@ final class ChatTurnGroupingTests: XCTestCase {
             + "刚才没有插入新的会话适配；"
             + "我继续修，不再只报状态。"
         XCTAssertTrue(
-            assembler.applyCumulativeSnapshot(snapshot)
+            assembler.applyCumulativeSnapshot(snapshot, now: 0)
         )
         XCTAssertEqual(
-            assembler.sealedSegments,
+            assembler.sealedTextSegments,
             ["我查到文件里已有同名协议扩展，刚才没有插入新的会话适配；"]
         )
         XCTAssertEqual(
-            assembler.currentFullText, "我继续修，不再只报状态。"
+            assembler.currentText, "我继续修，不再只报状态。"
         )
         // 再封段：晋级的是纯 B，不是 A＋B 累积
         XCTAssertEqual(
-            assembler.sealCurrentSegment(),
+            assembler.sealCurrentText(now: 0),
             "我继续修，不再只报状态。"
         )
     }
@@ -59,61 +59,61 @@ final class ChatTurnGroupingTests: XCTestCase {
     /// 分隔容忍：本地合并口径 "\n\n" 拼接的快照同
     /// 样剥得掉已封存前缀
     func testSnapshotStripsSealedPrefixWithDoubleNewline() {
-        var assembler = StreamSegmentAssembler()
-        assembler.offer("段甲")
-        _ = assembler.sealCurrentSegment()
-        assembler.offer("段乙半截")
+        var assembler = OrderedTurnParts()
+        assembler.appendTextDelta("段甲", now: 0)
+        _ = assembler.sealCurrentText(now: 0)
+        assembler.appendTextDelta("段乙半截", now: 0)
         XCTAssertTrue(
-            assembler.applyCumulativeSnapshot("段甲\n\n段乙全文")
+            assembler.applyCumulativeSnapshot("段甲\n\n段乙全文", now: 0)
         )
-        XCTAssertEqual(assembler.sealedSegments, ["段甲"])
-        XCTAssertEqual(assembler.currentFullText, "段乙全文")
+        XCTAssertEqual(assembler.sealedTextSegments, ["段甲"])
+        XCTAssertEqual(assembler.currentText, "段乙全文")
     }
 
     /// 多封存段逐段剥离、顺序不错位
     func testSnapshotStripsMultipleSealedSegments() {
-        var assembler = StreamSegmentAssembler()
-        assembler.offer("一")
-        _ = assembler.sealCurrentSegment()
-        assembler.offer("二")
-        _ = assembler.sealCurrentSegment()
+        var assembler = OrderedTurnParts()
+        assembler.appendTextDelta("一", now: 0)
+        _ = assembler.sealCurrentText(now: 0)
+        assembler.appendTextDelta("二", now: 0)
+        _ = assembler.sealCurrentText(now: 0)
         XCTAssertTrue(
-            assembler.applyCumulativeSnapshot("一二三")
+            assembler.applyCumulativeSnapshot("一二三", now: 0)
         )
-        XCTAssertEqual(assembler.sealedSegments, ["一", "二"])
-        XCTAssertEqual(assembler.currentFullText, "三")
+        XCTAssertEqual(assembler.sealedTextSegments, ["一", "二"])
+        XCTAssertEqual(assembler.currentText, "三")
     }
 
     /// 分叉拒收：快照含不住已封存段 → 返回 false
-    /// 且装配器一字不动（不许整段甩回重造累积）
+    /// 且有序部件一字不动（不许整段甩回重造累积）
     func testSnapshotDivergenceRejectedAndStateUntouched() {
-        var assembler = StreamSegmentAssembler()
-        assembler.offer("本地段")
-        _ = assembler.sealCurrentSegment()
-        assembler.offer("打开段")
+        var assembler = OrderedTurnParts()
+        assembler.appendTextDelta("本地段", now: 0)
+        _ = assembler.sealCurrentText(now: 0)
+        assembler.appendTextDelta("打开段", now: 0)
         let before = assembler
         XCTAssertFalse(
-            assembler.applyCumulativeSnapshot("完全不同的全文")
+            assembler.applyCumulativeSnapshot("完全不同的全文", now: 0)
         )
         XCTAssertEqual(assembler, before)
         // 快照短于已封存内容同拒
         XCTAssertFalse(
-            assembler.applyCumulativeSnapshot("本地")
+            assembler.applyCumulativeSnapshot("本地", now: 0)
         )
         XCTAssertEqual(assembler, before)
-        XCTAssertFalse(assembler.applyCumulativeSnapshot(""))
+        XCTAssertFalse(assembler.applyCumulativeSnapshot("", now: 0))
         XCTAssertEqual(assembler, before)
     }
 
     /// 快照恰等于已封存全文：打开段清空、返回 true
     func testSnapshotEqualToSealedClearsCurrent() {
-        var assembler = StreamSegmentAssembler()
-        assembler.offer("全段")
-        _ = assembler.sealCurrentSegment()
-        assembler.offer("半截")
-        XCTAssertTrue(assembler.applyCumulativeSnapshot("全段"))
-        XCTAssertEqual(assembler.currentFullText, "")
-        XCTAssertEqual(assembler.fullSegments, ["全段"])
+        var assembler = OrderedTurnParts()
+        assembler.appendTextDelta("全段", now: 0)
+        _ = assembler.sealCurrentText(now: 0)
+        assembler.appendTextDelta("半截", now: 0)
+        XCTAssertTrue(assembler.applyCumulativeSnapshot("全段", now: 0))
+        XCTAssertEqual(assembler.currentText, "")
+        XCTAssertEqual(assembler.fullTextSegments, ["全段"])
     }
 
     // MARK: - ② 相邻行距判定

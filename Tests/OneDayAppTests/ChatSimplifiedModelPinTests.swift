@@ -8,7 +8,7 @@ import OneDayCore
 /// A1 生成全程零高变（占位高无内容输入＋封存段不
 /// 可变）；A2 落定单拍（占位在飞条件与落定清旗同
 /// 源、占位与落定条目不同帧共存）；A3 半截落盘保
-/// 真（装配器快照→按 persist/resume 同构重建→全
+/// 真（有序部件快照→按 persist/resume 同构重建→全
 /// 文逐字同、续增量只入打开段）；A4 锚定（跟随只
 /// 剩条目数变化通则、流式跟随件零残留）。
 final class ChatSimplifiedModelPinTests: XCTestCase {
@@ -61,14 +61,14 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
     /// 状态相的唯一数据面输入）；正文/思考事件对
     /// 彼此的累积零干扰
     func testA1GenerationEventsNeverMutateSealedSegments() {
-        var assembler = StreamSegmentAssembler()
+        var assembler = OrderedTurnParts()
         var reasoning = StreamPublishGate()
         var sealedHistory: [[String]] = []
         var reasoningPhaseFlips = 0
         var lastHasContent = reasoning.hasContent
 
         func checkpoint() {
-            sealedHistory.append(assembler.sealedSegments)
+            sealedHistory.append(assembler.sealedTextSegments)
             if reasoning.hasContent != lastHasContent {
                 reasoningPhaseFlips += 1
                 lastHasContent = reasoning.hasContent
@@ -77,7 +77,7 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
             // 前缀且逐字相等（封存段不可变）
             for past in sealedHistory {
                 XCTAssertEqual(
-                    Array(assembler.sealedSegments.prefix(past.count)),
+                    Array(assembler.sealedTextSegments.prefix(past.count)),
                     past,
                     "封存段被后续事件改动（生成期旧行高变）"
                 )
@@ -86,21 +86,21 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
 
         reasoning.offer("思考一"); checkpoint()
         reasoning.offer("思考二"); checkpoint()
-        assembler.offer("正文一段"); checkpoint()
-        assembler.offer("续写"); checkpoint()
-        XCTAssertEqual(assembler.sealCurrentSegment(), "正文一段续写")
+        assembler.appendTextDelta("正文一段", now: 0); checkpoint()
+        assembler.appendTextDelta("续写", now: 0); checkpoint()
+        XCTAssertEqual(assembler.sealCurrentText(now: 0), "正文一段续写")
         checkpoint()
-        assembler.offer("正文二段"); checkpoint()
+        assembler.appendTextDelta("正文二段", now: 0); checkpoint()
         reasoning.offer("工具间思考"); checkpoint()
-        XCTAssertEqual(assembler.sealCurrentSegment(), "正文二段")
+        XCTAssertEqual(assembler.sealCurrentText(now: 0), "正文二段")
         checkpoint()
-        assembler.offer("正文三段"); checkpoint()
+        assembler.appendTextDelta("正文三段", now: 0); checkpoint()
 
         XCTAssertEqual(reasoningPhaseFlips, 1,
                        "思考相输入 hasContent 只许单向翻转一次")
         XCTAssertEqual(reasoning.fullText, "思考一思考二工具间思考")
         XCTAssertEqual(
-            assembler.fullSegments,
+            assembler.fullTextSegments,
             ["正文一段续写", "正文二段", "正文三段"]
         )
     }
@@ -193,42 +193,42 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
 
     // MARK: - A3 半截落盘保真
 
-    /// persist→resume 同构往返：装配器在任意事件
+    /// persist→resume 同构往返：有序部件在任意事件
     /// 拍的快照（封存段＋打开段＋思考全文）经「按
     /// 段成条落盘→按条目序重建」后，fullSegments/
     /// mergedFullText/思考全文逐字同；恢复后续喂
     /// 增量只入打开段、封存段不双份不回流
     func testA3PersistResumeRoundTripIsByteExact() {
-        var assembler = StreamSegmentAssembler()
+        var assembler = OrderedTurnParts()
         var reasoning = StreamPublishGate()
         reasoning.offer("已思考部分")
-        assembler.offer("第一段正文")
-        assembler.sealCurrentSegment()
-        assembler.offer("第二段半截")
+        assembler.appendTextDelta("第一段正文", now: 0)
+        assembler.sealCurrentText(now: 0)
+        assembler.appendTextDelta("第二段半截", now: 0)
         // 落盘形态：段按序成条（persistRunPartials
         // 的 fullSegments 直读），思考走 fullText
-        let persistedSegments = assembler.fullSegments
+        let persistedSegments = assembler.fullTextSegments
         let persistedReasoning = reasoning.fullText
         let mergedBefore = assembler.mergedFullText
         // 重建形态（resumeRunIfNeeded 同构）：末段
         // 为打开段、其余为封存段
-        var restored = StreamSegmentAssembler()
-        restored.restore(
+        var restored = OrderedTurnParts()
+        restored.restoreTextSegments(
             sealed: Array(persistedSegments.dropLast()),
             current: persistedSegments.last ?? ""
-        )
+        , now: 0)
         var restoredReasoning = StreamPublishGate()
         restoredReasoning.offer(persistedReasoning)
-        XCTAssertEqual(restored.fullSegments, persistedSegments)
+        XCTAssertEqual(restored.fullTextSegments, persistedSegments)
         XCTAssertEqual(restored.mergedFullText, mergedBefore)
         XCTAssertEqual(restoredReasoning.fullText, persistedReasoning)
         // 续增量只入打开段
-        restored.offer("续写")
+        restored.appendTextDelta("续写", now: 0)
         XCTAssertEqual(
-            restored.fullSegments,
+            restored.fullTextSegments,
             ["第一段正文", "第二段半截续写"]
         )
-        XCTAssertEqual(restored.sealedSegments, ["第一段正文"])
+        XCTAssertEqual(restored.sealedTextSegments, ["第一段正文"])
     }
 
     // MARK: - A4 锚定

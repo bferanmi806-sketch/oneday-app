@@ -13,12 +13,15 @@ enum ProcessDurationText {
     }
 }
 
-/// 过程一步：思考段或工具步。落定态由条目与痕迹按
-/// 时间交错派生，直播态由直播时间线派生。
+/// 过程一步：思考段、工具步或旁白段。直播与落定
+/// 同从有序部件派生（2026-12-05 有序部件重构）——
+/// 直播展开区只出思考/工具（旁白气泡已在流内），
+/// 落定折叠三类同列、旁白不再另起气泡。
 struct ProcessInlineStep: Identifiable {
     enum Kind {
         case thought
         case progress
+        case narration
     }
 
     let id: String
@@ -27,14 +30,26 @@ struct ProcessInlineStep: Identifiable {
     let detail: String?
     let at: Date?
 
-    /// 直播时间线 → 过程步：思考段与工具步按到达序，
-    /// 正文段不进过程区（正文在气泡里）。
+    /// 直播部件 → 过程步：思考与工具按到达序
     static func liveSteps(
-        from parts: [LiveTurnPart]
+        from parts: [TurnPart]
+    ) -> [ProcessInlineStep] {
+        steps(from: parts, includeNarration: false)
+    }
+
+    /// 落定折叠部件 → 过程步：思考/旁白/工具同列原序
+    static func foldSteps(
+        from parts: [TurnPart]
+    ) -> [ProcessInlineStep] {
+        steps(from: parts, includeNarration: true)
+    }
+
+    private static func steps(
+        from parts: [TurnPart], includeNarration: Bool
     ) -> [ProcessInlineStep] {
         parts.compactMap { part in
             switch part.kind {
-            case .reasoning:
+            case .thinking:
                 let text = part.text.trimmingCharacters(
                     in: .whitespacesAndNewlines
                 )
@@ -65,7 +80,22 @@ struct ProcessInlineStep: Identifiable {
                         timeIntervalSinceReferenceDate: part.startedAt
                     )
                 )
-            case .text:
+            case .narration:
+                guard includeNarration else { return nil }
+                let text = part.text.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
+                guard !text.isEmpty else { return nil }
+                return ProcessInlineStep(
+                    id: part.id,
+                    kind: .narration,
+                    text: text,
+                    detail: nil,
+                    at: Date(
+                        timeIntervalSinceReferenceDate: part.startedAt
+                    )
+                )
+            case .final, .interactive:
                 return nil
             }
         }
@@ -80,8 +110,9 @@ struct ProcessInlineContentView: View {
     let summarySections: [ThinkingSummarySection]?
     let emptyText: String
 
+    /// 摘要替思考原文后，工具步与旁白段仍同列原序
     private var progressSteps: [ProcessInlineStep] {
-        steps.filter { $0.kind == .progress }
+        steps.filter { $0.kind != .thought }
     }
 
     var body: some View {
@@ -174,7 +205,7 @@ struct ProcessInlineStepBlock: View {
 
     var body: some View {
         switch step.kind {
-        case .thought:
+        case .thought, .narration:
             VStack(
                 alignment: .leading,
                 spacing: OneDayMetrics.spacingS
@@ -185,7 +216,13 @@ struct ProcessInlineStepBlock: View {
                 ) { _, paragraph in
                     Text(paragraph)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        // 旁白是说出口的话、思考是心里的话：
+                        // 同列灰字区内以墨色深浅分开
+                        .foregroundStyle(
+                            step.kind == .narration
+                                ? Palette.ink
+                                : Palette.inkSecondary
+                        )
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -305,10 +342,10 @@ struct ProcessInlineRowView: View {
 struct LiveActivityRowView: View {
     /// 文案派生结果（行构建拍定行高、行内定文案共用）
     enum Label: Equatable {
-        /// 正文已在流：本行是答复上方的过程头
-        /// （已思考），永不居终条下方报「正在
-        /// 回复」（2026-12-05 先生真机亲点）
-        case process
+        /// 正文已在流：不成行（文本部件即尾元素，
+        /// 行构建按 activity.rendersAsRow 判），
+        /// 保留标签供修订口径；309 过程头形态退役
+        case replying
         case tool(String)
         case title(String)
         case reasoning(String)
@@ -317,7 +354,7 @@ struct LiveActivityRowView: View {
         /// 行修订标签（模式切换即换修订、驱动行高更新）
         var revisionTag: String {
             switch self {
-            case .process: return "process"
+            case .replying: return "replying"
             case .tool: return "tool"
             case .title: return "title"
             case .reasoning: return "reasoning"
@@ -337,41 +374,48 @@ struct LiveActivityRowView: View {
     /// 点按切换展开（无过程段时行内自关）
     let onToggle: (() -> Void)?
 
-    /// 文案派生（规格层级）：工具执
-    /// 行期工具短语优先（在干什么比在想什么更实，
-    /// 与胶囊同短语表）；思考期滚动标题（整理稿）
-    /// 替微光推理尾巴；无标题回落**最新一条**思考
-    /// 段原文（自尾向前找，空白折叠成单空格）；再
-    /// 否则归相位词。
+    /// 文案派生：活动状态由有序部件单源派生
+    /// （Core `OrderedTurnParts.activity`：工具期
+    /// 短语优先、正文在流 replying、滚动标题替思考
+    /// 尾巴、无标题回落最新思考段尾巴、再否则相
+    /// 位）；本处只把活动翻译成行文案。replying
+    /// 不成行（行构建按 activity.rendersAsRow 判），
+    /// 此处保留标签供修订口径
     static func derive(
-        parts: [LiveTurnPart], publishedTextEmpty: Bool,
+        parts: [TurnPart], publishedTextEmpty: Bool,
         liveTitle: String?
     ) -> Label {
-        if let tool = parts.last(where: {
-            $0.kind == .tool && $0.isOpen
-        }) {
+        let turn = OrderedTurnParts(parts: parts, isSettled: false)
+        switch turn.activity(
+            liveTitle: liveTitle,
+            hasPublishedText: !publishedTextEmpty
+        ) {
+        case .none, .phase:
+            return .phase
+        case .replying:
+            return .replying
+        case .tool(let partID):
+            let tool = parts.first { $0.id == partID }
             return .tool(
                 ToolCardClassifier.capsuleStatusPhrase(
-                    forToolName: tool.toolName ?? "",
-                    preview: tool.toolSummary ?? ""
+                    forToolName: tool?.toolName ?? "",
+                    preview: tool?.toolSummary ?? ""
                 )
             )
+        case .thinking(let title):
+            guard let title, !title.isEmpty else { return .phase }
+            if title == liveTitle { return .title(title) }
+            return .reasoning(title)
         }
-        if !publishedTextEmpty { return .process }
-        if let liveTitle, !liveTitle.isEmpty {
-            return .title(liveTitle)
-        }
-        for part in parts.reversed() where part.kind == .reasoning {
-            let collapsed = part.text
-                .split(whereSeparator: { $0.isWhitespace })
-                .joined(separator: " ")
-            if !collapsed.isEmpty { return .reasoning(collapsed) }
-        }
-        return .phase
     }
 
     private var hasProcess: Bool {
-        store.timeline.parts.contains { $0.kind != .text }
+        // 过程代次触碰：思考原文增长只抬它，展开区
+        // 据此重绘（部件本体不进观察面）
+        _ = store.processGeneration
+        return store.structureParts.contains {
+            $0.kind == .thinking || $0.kind == .tool
+        }
     }
 
     var body: some View {
@@ -383,7 +427,7 @@ struct LiveActivityRowView: View {
                 expandedHeader
                 ProcessInlineContentView(
                     steps: ProcessInlineStep.liveSteps(
-                        from: store.timeline.parts
+                        from: store.structureParts
                     ),
                     summarySections: nil,
                     emptyText: "思考中"
@@ -399,9 +443,9 @@ struct LiveActivityRowView: View {
     /// chevron 朝下，点按收起。
     private var expandedHeader: some View {
         let steps = ProcessInlineStep.liveSteps(
-            from: store.timeline.parts
+            from: store.structureParts
         )
-        let startedAt = store.timeline.parts.first?.startedAt
+        let startedAt = store.structureParts.first?.startedAt
         return Button {
             onToggle?()
         } label: {
@@ -466,7 +510,7 @@ struct LiveActivityRowView: View {
     /// 开看思考过程），整行点按原地展开。
     private var collapsedBody: some View {
         let label = Self.derive(
-            parts: store.timeline.parts,
+            parts: store.structureParts,
             publishedTextEmpty: store.publishedText.isEmpty,
             liveTitle: store.liveTitle
         )
@@ -475,7 +519,7 @@ struct LiveActivityRowView: View {
                 Button(action: onToggle) {
                     content(
                         label, showsChevron: true,
-                        startedAt: store.timeline.parts
+                        startedAt: store.structureParts
                             .first?.startedAt
                     )
                 }
@@ -499,8 +543,11 @@ struct LiveActivityRowView: View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             Group {
                 switch label {
-                case .process:
-                    Text("已思考")
+                case .replying:
+                    // 不成行，理论不可达；保留兜底渲染
+                    LiveShimmerText(
+                        text: "正在回复", bandColor: Palette.inkMuted
+                    )
                 case .tool(let phrase):
                     LiveShimmerText(
                         text: phrase, bandColor: Palette.inkMuted
