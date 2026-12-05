@@ -120798,6 +120798,15 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务器不支持忙时模式，已按排队发送" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "伺服器不支援忙時模式，已按排隊發送" } }
       }
+    },
+    "跳过": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Skip" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Passer" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "跳过" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "略過" } }
+      }
     }
   }
 }

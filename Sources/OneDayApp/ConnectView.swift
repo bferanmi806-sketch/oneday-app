@@ -766,15 +766,16 @@ struct ConnectView: View {
             .accessibilityHidden(true)
     }
 
-    // MARK: - 成功页（流体光球 .milestone 态 + 冷感靛蓝 CTA）
+    // MARK: - 成功页（微粒聚环揭晓 + 冷感靛蓝 CTA）
 
     private var successPage: some View {
         VStack(spacing: 0) {
-            DynamicPresenceOrbView(diameter: 112, motion: .milestone)
-                .matchedGeometryEffect(id: "connectOrb", in: connectHeroNS)
-
-
-                .frame(height: 164)
+            LoginParticleRingView {
+                if page == .success {
+                    appState.activatePreparedConnection()
+                }
+            }
+                .frame(height: 340)
                 .padding(.top, OneDayMetrics.spacingXL)
 
             Text("已连接，准备就绪")
