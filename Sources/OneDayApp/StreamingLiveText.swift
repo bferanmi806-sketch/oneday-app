@@ -23,8 +23,14 @@ final class ChatLiveTurnStore {
     // MARK: 观察面
 
     /// 打开段已发布正文（逐字快照，呈现层平滑口径；
-    /// 真值在部件数组的文本部件里）
+    /// 真值在部件数组的文本部件里）。**只许尾行文字视
+    /// 图读**——列表 body 路径读它会让整页每拍重算
+    /// （2026-12-06 卡顿主因），body 路径一律读下面的
+    /// hasPublishedText / publishedTextSnapshot
     private(set) var publishedText = ""
+    /// 有无正文（布尔观察面）：只在空↔非空翻转时通知，
+    /// 列表 body 判「出不出气泡」只读它
+    private(set) var hasPublishedText = false
     /// 发布代次（StreamingLiveText 入场计划用）
     private(set) var generation = 0
     private(set) var isFirstBatch = true
@@ -42,6 +48,10 @@ final class ChatLiveTurnStore {
     // MARK: 非观察面
 
     /// 有序部件数组本体（单一真源）
+    /// 已发布正文的非观察副本：行高估算等 body 路径
+    /// 读它，读了不建立观察依赖（高度同步仍由外层的
+    /// 高度桶 livePublishedBucket 驱动）
+    @ObservationIgnored private(set) var publishedTextSnapshot = ""
     @ObservationIgnored private(set) var turnParts = OrderedTurnParts()
     /// 结构快照：行构建与行高估算的输入，只在结构/
     /// 过程变化时整体拷贝，正文逐字增长不碰
@@ -64,13 +74,15 @@ final class ChatLiveTurnStore {
     func activity() -> TurnActivity {
         turnParts.activity(
             liveTitle: liveTitle,
-            hasPublishedText: !publishedText.isEmpty
+            hasPublishedText: hasPublishedText
         )
     }
 
     func reset() {
         turnParts.reset()
         publishedText = ""
+        publishedTextSnapshot = ""
+        hasPublishedText = false
         generation = 0
         isFirstBatch = true
         structureParts = []
@@ -109,8 +121,10 @@ final class ChatLiveTurnStore {
                 || isFirstBatch != self.isFirstBatch
         else { return }
         publishedText = snapshot
+        publishedTextSnapshot = snapshot
         self.isFirstBatch = isFirstBatch
         generation += 1
+        refreshTextFlag()
     }
 
     /// 结构指纹变了才刷新快照并抬结构代次——正文
@@ -121,6 +135,7 @@ final class ChatLiveTurnStore {
         lastToken = token
         structureParts = turnParts.parts
         structureGeneration += 1
+        refreshTextFlag()
     }
 
     /// 过程变化（思考原文/工具步）：刷新快照并抬过程
@@ -129,6 +144,14 @@ final class ChatLiveTurnStore {
         structureParts = turnParts.parts
         processGeneration += 1
         syncStructure()
+    }
+
+    /// 布尔观察面单点：只在「有无正文」翻转时写——
+    /// Swift 6.2 起 @Observable 对 Equatable 同值赋值不
+    /// 发通知，加守卫是为了兼容更早的编译器
+    private func refreshTextFlag() {
+        let has = !publishedText.isEmpty
+        if hasPublishedText != has { hasPublishedText = has }
     }
 
     func appendThinking(_ delta: String, now: TimeInterval) {
@@ -141,6 +164,19 @@ final class ChatLiveTurnStore {
     func appendTextDelta(_ delta: String, now: TimeInterval) {
         turnParts.appendTextDelta(delta, now: now)
         syncStructure()
+    }
+
+    /// `message.interim`（未流尽）：本步正文整体替换（见
+    /// OrderedTurnParts.applyInterim）
+    func applyInterim(_ text: String, now: TimeInterval) {
+        turnParts.applyInterim(text, now: now)
+        syncProcess()
+    }
+
+    /// `reasoning.available`：本步思考快照，插在本步正文前
+    func applyStepReasoning(_ text: String, now: TimeInterval) {
+        turnParts.applyStepReasoning(text, now: now)
+        syncProcess()
     }
 
     func openTextSegment(index: Int, now: TimeInterval) {
@@ -247,12 +283,6 @@ final class ChatLiveTurnStore {
         syncProcess()
     }
 
-    /// 思考移交：首个封存段落盘带走思考后撤思考件
-    func dropThinkingParts() {
-        turnParts.dropThinkingParts()
-        syncProcess()
-    }
-
     /// 断线恢复/续屏回填：整轮事件序一次性重建部件
     func restore(
         _ items: [OrderedTurnRestoreItem], now: TimeInterval
@@ -322,7 +352,8 @@ struct StreamingLiveText: View {
                 Array(parts.enumerated()),
                 id: \.element.block.index
             ) { pair in
-                MarkdownText(pair.element.source)
+                FrozenMarkdownBlock(source: pair.element.source)
+                    .equatable()
                     .padding(
                         .bottom,
                         pair.offset == parts.count - 1
@@ -459,5 +490,22 @@ struct AssistantProseLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading,
                               proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
+
+/// 已闭合块冻结壳（2026-12-06 卡顿治本）：追加式增长下
+/// 闭合块内容不再变化，按源文本判等让 SwiftUI 跳过其
+/// body——每拍只重算尾块，不再整段重排版。MarkdownText
+/// 带闭包、SwiftUI 无从判等，故包一层值语义壳
+struct FrozenMarkdownBlock: View, @MainActor Equatable {
+    let source: String
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.source == rhs.source
+    }
+
+    var body: some View {
+        MarkdownText(source)
     }
 }

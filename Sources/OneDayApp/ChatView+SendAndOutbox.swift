@@ -1182,7 +1182,6 @@ extension ChatView {
         lastEventSeq = -1
         terminalOutputHint = nil
         terminalStatusHint = nil
-        reasoningPublishGate.reset()
         resetStreamPresentation()
         reasoningStartedAt = nil
         // 半截呈现回填：上次落盘的本轮条目即当前可见
@@ -1837,7 +1836,6 @@ extension ChatView {
         livePartialEntryIDs = []
         terminalOutputHint = nil
         terminalStatusHint = nil
-        reasoningPublishGate.reset()
         resetStreamPresentation()
         reasoningStartedAt = nil
         // 思考部件起手即立——回合级的部件，不等推理
@@ -2054,15 +2052,19 @@ extension ChatView {
         }
     }
 
+    /// 出字心跳（2026-12-06）：改由 CADisplayLink 驱动，
+    /// 与屏幕刷新对齐（30Hz 档＝60Hz 屏每两帧、120Hz 屏
+    /// 每四帧一拍），不再用 Task.sleep(32ms) 漂移拍
     func startPublishTicker() -> Task<Void, Never> {
         Task { @MainActor in
-            while !Task.isCancelled {
-                try? await Task.sleep(
-                    for: .milliseconds(32)
-                )
-                if Task.isCancelled { break }
+            let link = StreamPublishDisplayLink {
                 tickStreamPublish()
             }
+            // 取消即打断 sleep、退出循环后拆链
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3600))
+            }
+            link.invalidate()
         }
     }
 
@@ -2180,48 +2182,41 @@ extension ChatView {
             }
             appState.sharedLedgerStore().recordProgress(envelope, entry: entry, config: config)
             switch envelope.event {
-            case .contentDelta(let delta),
-                 .interim(let delta):
+            case .contentDelta(let delta):
                 if !delta.isEmpty {
-                    ChatDiagTrace.record(
-                        "delta n=\(delta.count) sealed=\(liveTurnStore.sealedTextSegments.count)"
-                    )
                     // 增量只追加进有序部件的文本部件；
                     // 同点把打开段全文喂发布门、到拍出
-                    // 快照
+                    // 快照。2026-12-06：删除逐增量诊断
+                    // 留痕（主线程同步写 UserDefaults）
                     liveTurnStore.appendTextDelta(
                         delta, now: Self.liveNow
                     )
                     offerStreamPublish()
-                    // P2-1：正文到达即开行（单点：增量/快照/
-                    // 续屏三路同走，见 noteLiveTextStarted）
-                    noteLiveTextStarted()
-                    // 机制还原（2.22.1/268）：短语是
-                    // run 级的、不是工具瞬时的——正文
-                    // 在流就是「正在回复」，不许因工具
-                    // 栈空而消失（审批/澄清等待自有短
-                    // 语、不覆盖）
-                    if liveToolStack.isEmpty,
-                       activeRunApproval == nil,
-                       activeRunClarify == nil {
-                        appState.liveActivityPhrase = "回复中"
-                    }
+                    noteRunReplying(toolsIdle: liveToolStack.isEmpty)
                 }
+            case .interim(let text):
+                // Hermes `message.interim`（already_streamed=
+                // false，已流尽的解析器已滤掉）：本步旁白
+                // 全文重发——替换，不是增量
+                liveTurnStore.applyInterim(
+                    text, now: Self.liveNow
+                )
+                offerStreamPublish()
+                noteRunReplying(toolsIdle: liveToolStack.isEmpty)
             case .reasoningPreview(let text):
                 if reasoningStartedAt == nil {
                     reasoningStartedAt = Date()
                 }
-                // 0.36.10：思考首达记位（事件序编排）
-                // P2-1：思考增量先入攒批箱，32ms 发布拍
-                // 再并入部件数组（逐片写 state 会拖垮整页）
-                liveReasoningFeed.pending += text
-                // §409 步 A/E：思考增量只入累积器
-                reasoningPublishGate.offer(text)
-                // 胶囊只留短词「思考中」，不塞思考原文
+                // Hermes `reasoning.available`：本步思考快照
+                // （≤500 字），本步正文之后、工具之前到达；
+                // 按快照替换并插在本步正文之前
+                liveTurnStore.applyStepReasoning(
+                    text, now: Self.liveNow
+                )
                 if liveToolStack.isEmpty,
                    activeRunApproval == nil,
                    activeRunClarify == nil {
-                    appState.liveActivityPhrase = "思考中"
+                    setLivePhrase("思考中")
                 }
             case .toolStarted(let id, let name, let preview):
                 appendLiveToolCard(
@@ -2301,10 +2296,6 @@ extension ChatView {
                 activeRunClarify = nil
                 activeRunClientTool = nil
                 terminalOutputHint = output
-                // P2-1：终态定格——先把攒批箱里最后一片
-                // 思考并入，再收口未结束的行；已在边界收
-                // 掉的行保留自己的时刻
-                flushLiveReasoning()
                 if kind == .completed {
                     // 快模型和代理均可能把多包挤到同一帧；让 UI 获得绘制机会后再落定。
                     if let output, !output.isEmpty {
@@ -2318,7 +2309,7 @@ extension ChatView {
                     offerStreamPublish()
                     streamQueue.beginDrain()
                     let deadline = ContinuousClock.now + .seconds(1.5)
-                    while (streamQueue.hasUnpublished || pendingSealText != nil),
+                    while streamQueue.hasUnpublished,
                           ContinuousClock.now < deadline, currentThreadID == thread.id,
                           !Task.isCancelled {
                         try? await Task.sleep(for: .milliseconds(32))
@@ -2396,8 +2387,7 @@ extension ChatView {
             // 已封存段作前缀剥离、只换打开段；对不上
             // （分叉）本拍不喂，真相由 transcript 逐
             // 行续屏收敛
-            updateOpenAssistantPartialIfNeeded(text: current)
-            noteLiveTextStarted()
+            _ = current
             offerStreamPublish()
             if activeRunApproval == nil,
                activeRunClarify == nil {
@@ -2461,12 +2451,9 @@ extension ChatView {
                     restored.sorted { $0.date < $1.date }.map(\.item),
                     now: Self.liveNow
                 )
+                // 定格段由直播区按部件逐段成泡，不再落盘
                 streamQueue.reset()
-                pendingSealText = nil
-                pendingSealDeadline = 0
-                deleteLivePartialEntries(in: thread)
-                for part in sealed { promoteSealedSegmentToTimeline(part) }
-                noteLiveTextStarted()
+                liveTurnStore.publishText("", isFirstBatch: true)
                 offerStreamPublish()
             } else {
                 // 2026-12-02 同轮去重包：单段支的
@@ -2478,8 +2465,6 @@ extension ChatView {
                 if liveTurnStore.applyCumulativeSnapshot(
                     joined, now: Self.liveNow
                 ) {
-                    updateOpenAssistantPartialIfNeeded(text: liveTurnStore.currentText)
-                    noteLiveTextStarted()
                     offerStreamPublish()
                 }
             }
@@ -2509,110 +2494,38 @@ extension ChatView {
         )
     }
 
-    /// 封段（第 93 条）：工具边界到达时把当前正文段
-    /// 在部件数组内定稿封存——旁白部件定格
-    /// 工具边界封段：当前段定稿后落成独立助理泡
-    /// （大厂「一条一条出来」），队列归零等下一段
-    /// 从空起步。当前段为空时无段可封。
+    /// 封段（2026-12-06 重建）：工具/审批/澄清边界把当前
+    /// 正文段在部件数组内定格。定格段**不再落盘**——直
+    /// 播区按部件逐段成泡（liveSealedTextRows），整轮落
+    /// 定时由服务端 transcript 一次性换入。旧制「封段即
+    /// 写半截条目＋0.8s 排空晋级＋落定删半截」三处同文
+    /// 是重复气泡与双时钟错序的根源，整支退役。
     ///
-    /// 2026-12-02 匀速队列换代：旧制封段把段内未
-    /// 发布余量随晋级整块亮相（调查三门之一）。
-    /// 新制分两路——队列已显尽（已显与封段全文
-    /// 逐字一致）走原同步晋级；尚有积压则挂起封
-    /// 段：队列进 drain 在直播行原位排空（目标
-    /// 0.35s、硬截止 0.8s），排空后才晋级，晋级
-    /// 文本与屏幕已显逐字一致、零跳变。
+    /// 平滑队列只服务打开段：封段时把余量一次补齐到
+    /// 定格泡里（定格泡直接渲染全文），队列复位等下一
+    /// 段从空起步。
     func sealStreamSegment() {
-        guard let sealed = liveTurnStore.sealCurrentText(
+        guard liveTurnStore.sealCurrentText(
             now: Self.liveNow
-        ) else { return }
-        // 前段 drain 尚未完成又逢新封段（工具连发
-        // 之间只夹短句）：前段先强制完成，新段再
-        // 按同一口径判路，不许两段同挂
-        if pendingSealText != nil {
-            completePendingSealIfReady(force: true)
-        }
-        if streamQueue.publishedText == sealed {
-            finishSealedSegmentPromotion(sealed)
-            return
-        }
-        if !streamQueue.hasUnpublished,
-           streamQueue.publishedText.isEmpty {
-            // 本段未曾入队（前段 drain 占用期新段
-            // 只入部件数组）：整段喂入队列走 drain，
-            // 不许整段空降成泡
-            noteStreamPublish(
-                streamQueue.offer(
-                    sealed, now: Date().timeIntervalSince1970
-                )
-            )
-        }
-        pendingSealText = sealed
-        pendingSealDeadline = Date()
-            .timeIntervalSince1970 + 0.8
-        streamQueue.beginDrain()
-    }
-
-    /// 挂起封段完成判读（心跳拍/增量拍/封段拍
-    /// 各查一次）：队列排空（已显与封段全文逐
-    /// 字一致）即晋级；未排空时只有 force 或硬
-    /// 截止到点才 flush 余量后晋级——晋级前屏
-    /// 幕已呈全文，落泡零跳变
-    func completePendingSealIfReady(
-        force: Bool = false
-    ) {
-        guard let sealed = pendingSealText else { return }
-        if streamQueue.hasUnpublished {
-            let deadlineHit = Date()
-                .timeIntervalSince1970 >= pendingSealDeadline
-            guard force || deadlineHit else { return }
-            _ = streamQueue.flush()
-            noteStreamPublish(
-                streamQueue.publishedText,
-                forceLayoutSync: true
-            )
-        }
-        pendingSealText = nil
-        pendingSealDeadline = 0
-        finishSealedSegmentPromotion(sealed)
-    }
-
-    /// 封段晋级收尾（同步/排空/强制三路共用）：
-    /// 段号已在事件到达时确定。显示完成后落泡并释放直播行。
-    func finishSealedSegmentPromotion(_ sealed: String) {
-        promoteSealedSegmentToTimeline(sealed)
+        ) != nil else { return }
         streamQueue.reset()
         liveTurnStore.publishText("", isFirstBatch: true)
         livePublishedBucket = -1
     }
 
-    /// 封存段即时落泡：半截助理条目，落定时由
-    /// deleteTurnPartialEntries 整段替换。思考只挂
-    /// 本轮第一条助理泡。
-    func promoteSealedSegmentToTimeline(_ text: String) {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let thread = currentThread
+    /// 正文在流的胶囊短语单点（等值守卫：每增量调用
+    /// 也不产生无谓写）
+    func noteRunReplying(toolsIdle: Bool) {
+        guard toolsIdle,
+              activeRunApproval == nil,
+              activeRunClarify == nil
         else { return }
-        let alreadyHasAssistantPartial = thread.entries.contains {
-            livePartialEntryIDs.contains($0.id) && $0.role == "assistant"
-        }
-        let reasoningText = reasoningPublishGate.fullText
-        let takesReasoning = !alreadyHasAssistantPartial
-            && !reasoningText.isEmpty
-        let entry = ChatEntry(
-            role: "assistant",
-            content: text,
-            thread: thread,
-            reasoning: takesReasoning ? reasoningText : nil,
-            reasoningSeconds: nil
-        )
-        entry.createdAt = Date()
-        modelContext.insert(entry)
-        livePartialEntryIDs.append(entry.id)
-        try? modelContext.save()
-        // P2-1：思考已随本条落盘，直播气泡撤掉思考行
-        // （否则气泡与条目同屏重影）
-        if takesReasoning {
-            liveTurnStore.dropThinkingParts()
+        setLivePhrase("回复中")
+    }
+
+    func setLivePhrase(_ phrase: String?) {
+        if appState.liveActivityPhrase != phrase {
+            appState.liveActivityPhrase = phrase
         }
     }
 
@@ -3769,7 +3682,11 @@ extension ChatView {
         // flush 定稿两行随发布语义退役删除，落盘
         // 直读两口径（条目写入逻辑逐字不变）
         deleteLivePartialEntries(in: thread)
-        let reasoningText = reasoningPublishGate.fullText
+        // 思考从部件取（各步快照按序合并），不再另设累积器
+        let reasoningText = liveTurnStore.turnParts.parts
+            .filter { $0.kind == .thinking && !$0.text.isEmpty }
+            .map(\.text)
+            .joined(separator: "\n\n")
         let endDate = Date()
         var ids: [UUID] = []
         var slot = 0
@@ -3834,14 +3751,9 @@ extension ChatView {
             )
         }
         livePartialEntryIDs = ids
-        // 打开段已落盘成半截条目，清直播快照防双份
-        // （挂起封段同清：本段改由落盘条目接管呈现，
-        // 不许 drain 完成后再晋级一份）
-        streamQueue.reset()
-        pendingSealText = nil
-        pendingSealDeadline = 0
-        liveTurnStore.publishText("", isFirstBatch: true)
-        livePublishedBucket = -1
+        // 兜底落盘后呈现交给落盘条目：直播区整清，
+        // 同一内容不许直播区与条目各一份
+        resetStreamPresentation()
     }
 
     func deleteLivePartialEntries(
@@ -4364,4 +4276,30 @@ extension ChatView {
         await driveAcceptedTurn(thread: thread, entry: entry)
     }
 
+}
+
+
+/// 帧对齐出字心跳：CADisplayLink 30Hz 档，主线程回调
+@MainActor
+final class StreamPublishDisplayLink: NSObject {
+    private var link: CADisplayLink?
+    private let onTick: @MainActor () -> Void
+
+    init(onTick: @escaping @MainActor () -> Void) {
+        self.onTick = onTick
+        super.init()
+        let link = CADisplayLink(target: self, selector: #selector(fire))
+        link.preferredFrameRateRange = CAFrameRateRange(
+            minimum: 30, maximum: 30, preferred: 30
+        )
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func fire() { onTick() }
+
+    func invalidate() {
+        link?.invalidate()
+        link = nil
+    }
 }

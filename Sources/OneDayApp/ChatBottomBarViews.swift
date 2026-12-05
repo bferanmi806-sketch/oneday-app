@@ -84,6 +84,7 @@ struct ChatStandardComposerRowView: View {
     let attachButtonView: AnyView
     let onFocusChange: (Bool) -> Void
     let onSend: () -> Void
+    var onSendWithMode: ((BusyInputMode) -> Void)? = nil
     let onStop: () -> Void
     let onMicTap: (String) -> Void
 
@@ -146,7 +147,36 @@ struct ChatStandardComposerRowView: View {
         )
     }
 
+    /// 忙时发送键：点按走默认模式；长按出菜单单次
+    /// 选「插话／排队／打断」（Claude Code、Codex 同
+    /// 口：模式跟着这一条消息走，不留常驻开关）
+    @ViewBuilder
     private var sendStopButton: some View {
+        if isStreaming && trailingState == .send, let onSendWithMode {
+            sendStopButtonCore
+                .contextMenu {
+                    Button {
+                        onSendWithMode(.steer)
+                    } label: {
+                        Label("插话（本轮吸收）", systemImage: "arrow.triangle.turn.up.right.diamond")
+                    }
+                    Button {
+                        onSendWithMode(.queue)
+                    } label: {
+                        Label("排队（本轮结束后发送）", systemImage: "text.badge.plus")
+                    }
+                    Button(role: .destructive) {
+                        onSendWithMode(.interrupt)
+                    } label: {
+                        Label("打断并发送", systemImage: "stop.circle")
+                    }
+                }
+        } else {
+            sendStopButtonCore
+        }
+    }
+
+    private var sendStopButtonCore: some View {
         let isStopDisc = trailingState == .stop
         return Button {
             trailingState.activateDisc(onSend: onSend, onStop: onStop)

@@ -85,12 +85,19 @@ struct VaultRequestCardView: View {
                 )
 
             case .fulfilled:
+                // 已保存仍可改：AI 登录失败打回重填时，从这里
+                // 重开填写框覆盖写入（同键覆写，不产生副本）
                 statusCard(
                     symbol: "checkmark.shield.fill",
                     color: Palette.success,
                     title: "凭据已安全保存",
                     subtitle: resolvedBlock.map(Self.receiptSubtitle(for:)),
-                    detail: resolvedBlock.flatMap(Self.fieldsLine(for:))
+                    detail: resolvedBlock.flatMap(Self.fieldsLine(for:)),
+                    actionTitle: resolvedBlock == nil ? nil : "修改",
+                    action: {
+                        Haptics.selection()
+                        showSheet = true
+                    }
                 )
 
             case .rejected:
@@ -153,8 +160,9 @@ struct VaultRequestCardView: View {
                     },
                     onEnter: {
                         Task {
-                            await submit(request: block, decision: "fulfill")
-                            if case .fulfilled = phase {
+                            // 以本次提交结果定去留：已保存卡重填失
+                            // 败时 phase 仍是 fulfilled，不许据此误关
+                            if await submit(request: block, decision: "fulfill") {
                                 showSheet = false
                             }
                         }
@@ -189,7 +197,8 @@ struct VaultRequestCardView: View {
 
     private func statusCard(
         symbol: String, color: Color, title: String,
-        subtitle: String? = nil, detail: String? = nil
+        subtitle: String? = nil, detail: String? = nil,
+        actionTitle: String? = nil, action: (() -> Void)? = nil
     ) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
@@ -218,6 +227,19 @@ struct VaultRequestCardView: View {
                 }
             }
             Spacer(minLength: 4)
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Palette.primaryTint, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("修改凭据")
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -497,14 +519,15 @@ struct VaultRequestCardView: View {
 
     /// 纯原生提交：直接写入 Hermes 原生 `PUT /api/env`（~/.hermes/.env），可选镜像至 iOS Keychain，
     /// 立刻清空内存明文，绝不把任何明文密码写入聊天记录。
-    private func submit(request: MessageVaultRequest, decision: String) async {
+    @discardableResult
+    private func submit(request: MessageVaultRequest, decision: String) async -> Bool {
         guard decision != "fulfill" || canFulfill(request) else {
             errorMessage = L10n.string("请填写完整凭证。")
-            return
+            return false
         }
         guard appState.config != nil else {
             errorMessage = L10n.string("当前未连接到 Hermes 服务器。")
-            return
+            return false
         }
         isSubmitting = true
         errorMessage = nil
@@ -514,7 +537,7 @@ struct VaultRequestCardView: View {
             fieldValues = [:]
             revealedFields = []
             phase = .rejected
-            return
+            return true
         }
 
         let trimmedValues = fieldValues.mapValues {
@@ -600,7 +623,7 @@ struct VaultRequestCardView: View {
             }
             errorMessage = L10n.format("凭证写入未全部确认。%@。", lines.joined(separator: "；"))
                 + "请核对后重试，重复写入同一值不会产生副本。"
-            return
+            return false
         }
 
         // 全核过才算 fulfilled（本地标记也只在此时
@@ -626,6 +649,7 @@ struct VaultRequestCardView: View {
         if !writtenKeys.isEmpty {
             onFulfilled?(request.service, writtenKeys)
         }
+        return true
     }
 
     /// 单键回读定性（本地三态：Core 的 KeyState 只

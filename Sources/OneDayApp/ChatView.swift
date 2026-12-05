@@ -151,20 +151,7 @@ struct ChatView: View {
     /// 速归本队列单点裁定（旧发布门＋词级 reveal
     /// 双门串联整件退役，跳尾窗/skip 随之删除）
     @State var streamQueue = StreamingSmoothQueue()
-    /// 封段 drain 挂起（2026-12-02）：封段时队
-    /// 列尚有积压——封存段全文暂存于此，直播行
-    /// 原位排空（或硬截止到点）后才晋级落泡；
-    /// nil＝无挂起封段
-    @State var pendingSealText: String?
-    /// 挂起封段硬截止时刻（注入时刻系）：drain
-    /// 目标 0.35s、到此余量 flush 不许再拖
-    @State var pendingSealDeadline: TimeInterval = 0
     @State private var didRepairHistoricalImageRows = false
-    /// 思考通道累积器（0.5.1 发布闸，§409 步 E 瘦
-    /// 身为纯累积器）：fullText 是落盘推理文本的
-    /// 源头、hasContent 喂占位行思考相判定，run
-    /// 驱动起止归零
-    @State var reasoningPublishGate = StreamPublishGate()
     @State var sendTask: Task<Void, Never>?
     /// 发件箱自动重排在飞标记（台账 154，DESIGN
     /// §336）：drain 重入闸——多触发点（回前台/网
@@ -888,18 +875,6 @@ struct ChatView: View {
     /// `ChatLiveTurnStore` 里；旧段装配/工具卡数组/
     /// 落定序标记三本账整类退役
     @State var liveTurnStore = ChatLiveTurnStore()
-    /// 直播思考分片的攒批箱：SSE 每个思考分片只追加到
-    /// 这里，32ms 发布拍统一并入时间线。引用型、非
-    /// Observable——写入不触发视图求值
-    @State var liveReasoningFeed = LiveReasoningFeedBox()
-
-    /// 半截条目追写节流（2026-12-04 P2-4）：流式期
-    /// 每 32ms 一次 `modelContext.save()`＋一次全表
-    /// filter 是整页卡顿的主犯。内容写按 0.5s／240 字
-    /// 节流、落盘按 2s 节流；封段晋级与终态另有即时
-    /// 落盘，崩溃可恢复的口径不变
-    @State var livePartialThrottle = LivePartialWriteThrottle()
-
     /// 上屏高度桶（P2-4）：每次发布只把桶号算一遍，
     /// 桶变才抬行修订；-1＝尚无发布（首包必抬）
     @State var livePublishedBucket = -1
@@ -907,22 +882,6 @@ struct ChatView: View {
     /// 直播口径的「现在」：整轮同源，行耗时与相位都读它
     static var liveNow: TimeInterval {
         Date().timeIntervalSinceReferenceDate
-    }
-
-    /// 直播思考分片攒批箱（P2-1，见 liveReasoningFeed）：
-    /// 刻意不做 Observable——它的职责就是「悄悄收字」，
-    /// 由 32ms 发布拍取走才产生一次可见变更
-    @MainActor
-    final class LiveReasoningFeedBox {
-        var pending = ""
-    }
-
-    /// 半截条目追写节流箱（P2-4，见 livePartialThrottle）
-    @MainActor
-    final class LivePartialWriteThrottle {
-        var lastWriteAt: TimeInterval = 0
-        var lastSaveAt: TimeInterval = 0
-        var lastWrittenCount = -1
     }
 
     /// 0.2.7：发送舱玻璃直接施加在行本体上，0.2.4–0.2.6 的
@@ -2604,8 +2563,9 @@ struct ChatView: View {
                 pendingEditSend = nil
             },
             onCancelEditSend: { pendingEditSend = nil },
-            busyModeBarView: busyModeBarVisible
-                ? AnyView(busyModeBar) : nil
+            // 忙时模式条退役（2026-12-06）：模式改由发送
+            // 键长按菜单单次选择，底部不再随运行起落跳高
+            busyModeBarView: nil
         )
         .onChange(of: errorMessage) { _, newValue in
             // G-03（§389）：横幅详情/时刻与
@@ -3183,7 +3143,8 @@ struct ChatView: View {
             var emittedFoldAnchors: Set<UUID> = []
             let inputs = plan.items.map(gapInput)
             let liveInput: ChatRowGapInput? = (sendTask != nil || activeRunThreadID != nil)
-                && !liveTurnStore.publishedText.isEmpty && !hasPersistedOpenAssistantPartial()
+                && (liveTurnStore.hasPublishedText || !liveTurnStore.sealedTextSegments.isEmpty)
+                && !hasPersistedOpenAssistantPartial()
                 ? .init(role: "assistant", isPlainBubble: true, hasDivider: false) : nil
             var lastUserEntryID: UUID?
             for (index, item) in plan.items.enumerated() {
@@ -3285,9 +3246,25 @@ struct ChatView: View {
             // 出主流：reasoning/tool 不成行，只喂尾部活
             // 动行文案与落定计数；封段正文已由晋级条目
             // 在到达位定格（对位表 §一）
+            // 2026-12-06：已定格的旁白段（工具前的话）不
+            // 再落盘成条目，直播区按部件序逐段成泡；
+            // 打开段仍是尾部直播泡。落定时整轮由服务
+            // 端 transcript 一次换入
+            var sealedGap = gapBefore
+            if !hasPersistedOpenAssistantPartial() {
+                for part in liveTurnStore.structureParts
+                where part.kind.isText && !part.isOpen
+                    && !part.text.isEmpty {
+                    rows.append(liveSealedTextRow(
+                        part, composer: composer,
+                        gapBefore: sealedGap
+                    ))
+                    sealedGap = nil
+                }
+            }
             if let liveRow = liveStreamingRow(
                 composer: composer,
-                gapBefore: gapBefore
+                gapBefore: sealedGap
             ) {
                 rows.append(liveRow)
             }
@@ -4546,7 +4523,7 @@ struct ChatView: View {
         // 2026-12-05：起手即建的思考 part 不算内容——
         // 没有正文就不出气泡，否则起手就吐一个空气泡
         guard !parts.isEmpty,
-              !liveTurnStore.publishedText.isEmpty
+              liveTurnStore.hasPublishedText
         else { return nil }
         let showsPlaceholder = false
         let store = liveTurnStore
@@ -4578,6 +4555,35 @@ struct ChatView: View {
                     store: store,
                     composer: composer
                 ).environment(\.chatBubbleJoins, ChatBubbleJoins(above: gapBefore != nil)))
+            }
+        )
+    }
+
+    /// 直播区定格旁白泡（2026-12-06）：部件 id 即行键（整
+    /// 轮恒定），内容不再变化——量一次、复用到落定
+    func liveSealedTextRow(
+        _ part: TurnPart,
+        composer: ChatNativeRowHeightComposer,
+        gapBefore: CGFloat?
+    ) -> ChatNativeRow {
+        let text = CitationMarker.strip(in: part.text)
+        var revision = ChatNativeRowRevision()
+        revision.addText(text)
+        revision.addText(nativeRowStyleKey)
+        revision.addCount(gapBefore == nil ? 0 : 1)
+        let height = composer.markdownHeight(text)
+            + OneDayMetrics.bubblePaddingV * 2
+        return ChatNativeRow(
+            key: "live-sealed-\(liveStreamRowKey())-\(part.id)",
+            entryID: nil,
+            revision: revision,
+            height: height,
+            heightIsProvisional: true,
+            gapBefore: gapBefore,
+            makeView: {
+                AnyView(self.assistantBubble {
+                    MarkdownText(text)
+                }.environment(\.chatBubbleJoins, ChatBubbleJoins(above: gapBefore != nil)))
             }
         )
     }
@@ -5104,7 +5110,8 @@ struct ChatView: View {
         composer: ChatNativeRowHeightComposer
     ) -> CGFloat {
         StreamingLiveText.estimatedHeight(
-            for: liveTurnStore.publishedText, composer: composer
+            for: liveTurnStore.publishedTextSnapshot,
+            composer: composer
         )
     }
 
@@ -5127,42 +5134,6 @@ struct ChatView: View {
             if count > sealedCount { return true }
         }
         return false
-    }
-
-    /// 断线恢复：打开段半截条目原位追写正文。
-    /// P2-4：节流在一切查找之前——流式期 30 拍里
-    /// 至多发 2 次（0.5s 或 240 字），落盘 2s 一次；
-    /// 封段／终态各有即时落盘兜底
-    func updateOpenAssistantPartialIfNeeded(
-        text: String
-    ) {
-        guard !livePartialEntryIDs.isEmpty else { return }
-        let now = Self.liveNow
-        let throttle = livePartialThrottle
-        guard abs(text.count - throttle.lastWrittenCount) >= 240
-                || now - throttle.lastWriteAt >= 0.5
-        else { return }
-        guard hasPersistedOpenAssistantPartial(),
-              let thread = currentThread
-        else { return }
-        var open: ChatEntry?
-        for entry in thread.entries
-        where livePartialEntryIDs.contains(entry.id)
-            && entry.role == "assistant" {
-            if let current = open {
-                if entry.createdAt > current.createdAt { open = entry }
-            } else {
-                open = entry
-            }
-        }
-        guard let open, open.content != text else { return }
-        open.content = text
-        throttle.lastWriteAt = now
-        throttle.lastWrittenCount = text.count
-        if now - throttle.lastSaveAt >= 2.0 {
-            throttle.lastSaveAt = now
-            try? modelContext.save()
-        }
     }
 
     /// 本轮流式行键：账本在席取本轮用户条目 id
@@ -5230,66 +5201,35 @@ struct ChatView: View {
         return newlines + (text.count / Self.liveHeightBucketStep)
     }
 
-    /// 发布快照上屏单点：高频增量直写 liveStreamStore 局部刷新尾行；
-    /// 仅在首包入列或高度桶跃迁时才抬行修订驱动列表高度同步。
+    /// 发布快照上屏单点（2026-12-06 重建）：平滑队列的
+    /// 输出只进打开段尾泡；列表高度只认桶跃迁。正文由
+    /// 事件口（appendTextDelta / applyInterim / 续屏）写入
+    /// 部件数组，本函数不建部件、不写库。
     func noteStreamPublish(_ snapshot: String?, forceLayoutSync: Bool = false) {
-        // 引用标注剥离（2026-12-02）：中转搜索模
-        // 型的私有区引用标注（CitationMarker，与
-        // 落定扫描链同函数同口）在上屏单点先剥—
-        // —直播行、高度桶、限宽分类、半截条目追
-        // 写同读剥后文本；未闭合跨度由剥离函数扣
-        // 到文末不上屏、闭合后整段消失。队列本
-        // 体只调速不调内容，此处不动队列分毫
+        // 引用标注剥离（CitationMarker，与落定扫描链同
+        // 函数同口）：未闭合跨度扣到文末不上屏
         let cleaned = snapshot.map(CitationMarker.strip(in:))
         guard let cleaned,
-              cleaned != liveTurnStore.publishedText
+              cleaned != liveTurnStore.publishedTextSnapshot
         else { return }
-        // 正文开行移到这里——本函数是**三条文字入口唯一
-        // 的汇合点**（SSE 增量、状态快照续屏、transcript
-        // 续屏）。此前开行写在增量那一条上，另两路字进了
-        // 发布门却没有对应的行，气泡永远停在 parts.isEmpty
-        // 的占位分支——「没有流式回复」「一直显示正在同步」
-        // 是同一个根因
-        if !cleaned.isEmpty {
-            noteLiveTextStarted()
-        }
-        // 取证实证（2026-12-04 用户报「流完又快速流一遍」）：
-        // 正常增量恒为「前缀延长」；一旦新快照不是旧快照的
-        // 延长，就是从头发一遍——此处必然留痕
-        let previous = liveTurnStore.publishedText
-        if !previous.isEmpty, !cleaned.hasPrefix(previous) {
-            ChatDiagTrace.record(
-                "发布重放 prev=\(previous.count) new=\(cleaned.count)"
-            )
-        }
         liveTurnStore.publishText(
             cleaned,
             isFirstBatch: streamQueue.publishCount <= 1
         )
-        // 列表高度只认桶跃迁（每增量不惊动外层）：桶变
-        // 才抬修订，行在原位重排一次；正文本身走
-        // store.publishedText 局部刷新
-        let bucket = Self.liveHeightBucket(cleaned)
-        if forceLayoutSync || bucket != livePublishedBucket {
-            livePublishedBucket = bucket
+        // 2026-12-06 卡顿治本：逐字增长不再碰页面级
+        // @State——行高由尾行托管几何回报直接喂列表控
+        // 制器（只失效尾行布局），ChatView.body 不因出
+        // 字重算。只在终态/断流全量发布时抬一次代次，
+        // 让落定接缝拿到按全文的估高
+        if forceLayoutSync {
+            livePublishedBucket = Self.liveHeightBucket(cleaned)
         }
-        updateOpenAssistantPartialIfNeeded(text: cleaned)
     }
 
-    /// 增量到达拍：只喂当前打开段（封存段已落成
-    /// 独立泡），到拍即上屏——跨工具后新段从空起
-    /// 步，不再把前段拼回同一直播泡。挂起封段在
-    /// 席时新段只入部件数组、不喂队列（队列目标仍
-    /// 是封段全文），封段完成并 reset 后由本口把
-    /// 新段累积全文整段喂入续上（offer 恒喂全
-    /// 文，攒下的增量一字不丢）
+    /// 事件到达拍：把打开段全文喂平滑队列。interim 替换
+    /// 本步正文时队列会判非前缀而自重置、从头重放该段
+    /// ——只发生在服务端判定「没流尽」的那一段上。
     func offerStreamPublish() {
-        if pendingSealText != nil {
-            completePendingSealIfReady()
-            // 封段仍挂起：新段不喂；本拍刚完成则
-            // 落穿到下方，把攒下的新段全文喂入续上
-            if pendingSealText != nil { return }
-        }
         noteStreamPublish(
             streamQueue.offer(
                 liveTurnStore.currentText,
@@ -5298,82 +5238,28 @@ struct ChatView: View {
         )
     }
 
-    /// 心跳拍（driveRun 期 32ms 驱动）：无新事
-    /// 件时排空积压——工具间隙里尾巴不许滞留；
-    /// 挂起封段的 drain 也靠本拍推进、排空即完
-    /// 成晋级；封段占用期攒在部件数组里的新段文
-    /// 本，靠本拍的补喂在工具间隙里续上屏
-    /// 思考攒批出箱（P2-1）：一拍一次，把攒下的分片
-    /// 并入时间线；空箱不写状态
-    func flushLiveReasoning() {
-        let delta = liveReasoningFeed.pending
-        guard !delta.isEmpty else { return }
-        liveReasoningFeed.pending = ""
-        liveTurnStore.appendThinking(delta, now: Self.liveNow)
-    }
-
-    /// 正文开行单点（2026-12-04）：文字有**三条**入口——
-    /// SSE 增量、状态快照续屏、transcript 续屏。此前只在
-    /// 增量那条开行，另两条字进了发布门却没有对应的行，
-    /// 气泡停在占位态（「没有流式回复」的定因）。凡把文
-    /// 字送进发布门的地方，一律先过本函数
-    func noteLiveTextStarted() {
-        liveTurnStore.openTextSegment(
-            index: liveTurnStore.sealedTextSegments.count,
-            now: Self.liveNow
-        )
-    }
-
+    /// 心跳拍（driveRun 期 32ms）：无新事件时继续排空积压
     func tickStreamPublish() {
-        flushLiveReasoning()
         noteStreamPublish(
             streamQueue.tick(
                 now: Date().timeIntervalSince1970
             )
         )
-        completePendingSealIfReady()
-        if pendingSealText == nil,
-           streamQueue.publishedText.isEmpty,
-           liveTurnStore.hasCurrentText {
-            noteStreamPublish(
-                streamQueue.offer(
-                    liveTurnStore.currentText,
-                    now: Date().timeIntervalSince1970
-                )
-            )
-        }
     }
 
-    /// 边界/终态全量发布：终态拍调——已累积全
-    /// 文立即全量上屏（落定前的最后一帧与装配
-    /// 器兜底全文逐字一致）；挂起封段先同拍强
-    /// 制完成（晋级文本与 flush 同文），封段占
-    /// 用期未及入队的末段先补喂再 flush，不许
-    /// 在落定前缺席
+    /// 终态/断流全量发布：打开段全文立即上屏
     func flushStreamPublish() {
-        completePendingSealIfReady(force: true)
-        if streamQueue.publishedText.isEmpty,
-           liveTurnStore.hasCurrentText {
-            _ = streamQueue.offer(
-                liveTurnStore.currentText,
-                now: Date().timeIntervalSince1970
-            )
-        }
+        _ = streamQueue.offer(
+            liveTurnStore.currentText,
+            now: Date().timeIntervalSince1970
+        )
         noteStreamPublish(streamQueue.flush(), forceLayoutSync: true)
     }
 
-    /// 发布态整清（新轮起点/恢复轮/落定收尾共
-    /// 用）：队列、挂起封段、快照、代次、武装位
-    /// 一并归零
+    /// 发布态整清（新轮起点/恢复轮/落定收尾共用）
     func resetStreamPresentation() {
         streamQueue.reset()
-        pendingSealText = nil
-        pendingSealDeadline = 0
         liveTurnStore.reset()
-        liveReasoningFeed.pending = ""
-        livePartialThrottle.lastWriteAt = 0
-        livePartialThrottle.lastSaveAt = 0
-        livePartialThrottle.lastWrittenCount = -1
         livePublishedBucket = -1
     }
 
@@ -5395,7 +5281,7 @@ struct ChatView: View {
         let parts = liveTurnStore.structureParts
         let derived = LiveActivityRowView.derive(
             parts: parts,
-            publishedTextEmpty: liveTurnStore.publishedText.isEmpty,
+            publishedTextEmpty: !liveTurnStore.hasPublishedText,
             liveTitle: liveTurnStore.liveTitle
         )
         let twoLine: Bool
@@ -9689,6 +9575,10 @@ struct ChatView: View {
                 composerFocused = focused
             },
             onSend: { send() },
+            onSendWithMode: { mode in
+                BusyModeStore.oneShotOverride = mode
+                send()
+            },
             onStop: requestRunStop,
             onMicTap: { currentDraft in
                 composerFocusHandle.dismiss()

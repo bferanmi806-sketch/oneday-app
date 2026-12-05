@@ -55,7 +55,10 @@ public struct StreamingSmoothQueue: Equatable {
     /// 处于「已过期」状态，rate 恒触顶——那才是「一坨」
     /// 的定因。现在即使预算过期，也只按人眼可读的
     /// 240 字/秒摊开出字；只有终态 drain 才放开
-    public static let maxRatePerSecond: Double = 240
+    /// 2026-12-06：240 → 1500。旧上限低于常见模型生成
+    /// 速率，积压只增不减、越到后面越慢；摊开出字的观
+    /// 感改由 targetLagSeconds 的滞后窗口负责
+    public static let maxRatePerSecond: Double = 1500
     /// 封段 drain 速率上限（字/秒）
     public static let drainRateCapPerSecond: Double = 6000
     /// 封段 drain 目标排空时长（秒）

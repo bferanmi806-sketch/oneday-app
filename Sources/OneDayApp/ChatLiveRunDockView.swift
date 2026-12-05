@@ -66,38 +66,8 @@ struct ChatLiveRunDockView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-            // 仅在有待动手内容时给一条轻操作行（纠偏）；
-            // 状态词 / 停止键已在顶栏与发送键，不重复。
-            if canSteer && pendingApproval == nil && pendingClarify == nil && pendingClientTool == nil {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    Spacer(minLength: 0)
-                    Button {
-                        withAnimation(
-                            MotionTokens.resolved(
-                                MotionTokens.swap, reduceMotion: reduceMotion
-                            )
-                        ) {
-                            showSteerInput.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                                .font(.caption2)
-                            Text("纠偏")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(showSteerInput ? Palette.onPrimary : Palette.primary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(
-                            showSteerInput ? Palette.primary : Palette.primaryTint,
-                            in: Capsule()
-                        )
-                    }
-                    .buttonStyle(.odPressable)
-                }
-            }
-
+            // 「纠偏」开关与舱内第二输入框已退役（2026-12-06）：
+            // 插话／排队／打断统一走主输入框发送键（长按选）。
             // 并行干活态：分身 / 待办胶囊（用户要看进度才留）
             if !parallelSpecialistCapsules.isEmpty || !latestTodoItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -194,52 +164,6 @@ struct ChatLiveRunDockView: View {
             if let clientTool = pendingClientTool {
                 liveClientToolCard(clientTool)
                     .transition(.opacity)
-            }
-
-            // 中途插话纠偏 / 排队追加输入栏
-            if showSteerInput && canSteer && pendingApproval == nil && pendingClarify == nil && pendingClientTool == nil {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    TextField("中途纠偏或排队下一句…", text: $steerText)
-                        .font(.footnote)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Palette.pageBG, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Palette.hairline, lineWidth: 1)
-                        )
-                        .submitLabel(.send)
-                        .onSubmit { submitSteer() }
-
-                    if let onQueueMessage {
-                        Button("排队") {
-                            let trimmed = steerText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmed.isEmpty else { return }
-                            steerText = ""
-                            onQueueMessage(trimmed)
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Palette.primaryTint, in: Capsule())
-                        .disabled(steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-
-                    Button("插入") { submitSteer() }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 7)
-                        .background(
-                            steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? Palette.inkMuted : Palette.primary,
-                            in: Capsule()
-                        )
-                        .disabled(steerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             // 待发消息队列管理条（本轮完成后自动按序发送，或一键转为立即纠偏）

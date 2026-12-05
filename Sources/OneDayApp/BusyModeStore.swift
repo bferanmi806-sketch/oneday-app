@@ -35,6 +35,16 @@ enum BusyModeStore {
         }
     }
 
+    /// 单次覆盖（发送键长按菜单写入、下一条发送时
+    /// 消费即清）：忙时模式不再靠常驻开关，默认动作
+    /// 走 selectedMode，另两种从长按菜单单次选
+    @MainActor static var oneShotOverride: BusyInputMode?
+
+    @MainActor static func consumeOneShotOverride() -> BusyInputMode? {
+        defer { oneShotOverride = nil }
+        return oneShotOverride
+    }
+
     static func entryMode(_ entryID: UUID) -> BusyInputMode? {
         let map = UserDefaults.standard.dictionary(
             forKey: entryModesKey
