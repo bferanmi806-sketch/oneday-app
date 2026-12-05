@@ -226,9 +226,13 @@ struct ProcessInlineStepBlock: View {
 /// 「已思考（用时 X）· N 步」＋chevron（收起朝右、
 /// 展开朝下），点按原地展开/收起，不弹 sheet。
 /// 展开时经 onExpanded 取服务端摘要：返回 true 表示
-/// 仍在生成中、本视图隔两秒再问，整理稿就绪且仍
+/// 仍在生成中、本视图隔一秒再问，整理稿就绪且仍
 /// 展开时换上；其余状态恒显原文。
 struct ProcessInlineRowView: View {
+    /// generating 轮询间隔：仅展开期间问，整理稿
+    /// 就绪后最坏约一秒换稿（原两秒）
+    static let summaryPollInterval: Duration = .seconds(1)
+
     let label: String
     let meta: String
     let expanded: Bool
@@ -285,7 +289,9 @@ struct ProcessInlineRowView: View {
             guard expanded else { return }
             var keepPolling = await onExpanded()
             while keepPolling, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(
+                    for: Self.summaryPollInterval
+                )
                 guard !Task.isCancelled else { return }
                 keepPolling = await onExpanded()
             }
