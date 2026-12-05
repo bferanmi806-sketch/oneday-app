@@ -95,7 +95,7 @@ struct FeedbackView: View {
         .onChange(of: selectedPhotoItems) { _, newItems in
             Task { await loadPickedPhotos(newItems) }
         }
-        .sheet(isPresented: $showDiagnosticsPreview) {
+        .blurScaleSheet(isPresented: $showDiagnosticsPreview) {
             diagnosticsPreviewSheet
         }
         .sheet(isPresented: $showMailComposer) {

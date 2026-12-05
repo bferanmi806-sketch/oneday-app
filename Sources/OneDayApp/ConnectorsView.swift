@@ -185,7 +185,7 @@ struct ConnectorsView: View {
             async let catalog: Void = facade.loadCatalog(appState: appState)
             _ = await (base, catalog)
         }
-        .sheet(item: $detailTarget) { target in
+        .blurScaleSheet(item: $detailTarget) { target in
             detailSheet(for: target)
         }
         .sheet(isPresented: $showAddCustomMCPSheet) {
@@ -1488,11 +1488,12 @@ private struct MCPCatalogInstallSheet: View {
         .presentationDetents([.fraction(0.84), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
-        .alert("无法连接 \(displayName)", isPresented: $showErrorAlert) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text(alertMessage ?? "授权未完成，请稍后重试。")
-        }
+        .blurScaleNotice(
+            isPresented: $showErrorAlert,
+            title: "无法连接 \(displayName)",
+            message: alertMessage ?? "授权未完成，请稍后重试。",
+            buttonTitle: "知道了"
+        )
         .onDisappear {
             oauthPollTask?.cancel()
         }

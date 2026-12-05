@@ -1063,9 +1063,12 @@ struct ChatView: View {
                 pendingEditSend = nil
             }
         )
-        .alert("发送已暂停", isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } })) {
-            Button("返回对话", role: .cancel) {}
-        } message: { Text(budgetNotice ?? "") }
+        .blurScaleNotice(
+            isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } }),
+            title: "发送已暂停",
+            message: budgetNotice ?? "",
+            buttonTitle: "返回对话"
+        )
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
@@ -1196,7 +1199,7 @@ struct ChatView: View {
             )
         }
 
-        .sheet(isPresented: $showQuickProfilesSheet, onDismiss: {
+        .blurScaleSheet(isPresented: $showQuickProfilesSheet, onDismiss: {
             Task { await refreshMentionRosterIfNeeded(force: true) }
         }) {
             NavigationStack {
@@ -1208,7 +1211,7 @@ struct ChatView: View {
                     }
             }
         }
-        .sheet(isPresented: $showSpawnResidentSheet) {
+        .blurScaleSheet(isPresented: $showSpawnResidentSheet) {
             SpawnResidentSubagentSheet { name, role in
                 if let thread = currentThread ?? ensureThread() {
                     let agent = residentSubagents.enlist(
@@ -1221,7 +1224,7 @@ struct ChatView: View {
                 }
             }
         }
-        .sheet(isPresented: $showQuickConnectorsSheet) {
+        .blurScaleSheet(isPresented: $showQuickConnectorsSheet) {
             NavigationStack {
                 ConnectorsView()
                     .toolbar {
@@ -1275,7 +1278,7 @@ struct ChatView: View {
                 send()
             }
         }
-        .sheet(isPresented: $showSkillBundlesSheet) {
+        .blurScaleSheet(isPresented: $showSkillBundlesSheet) {
             SkillBundlesSheet { cmd in
                 input = cmd
                 send()
@@ -1289,7 +1292,7 @@ struct ChatView: View {
         }
         // 0.36.6：语音输入权限预备页（问前先讲用途，
         // 续编 S1–S4；点麦克风且权限未定时才出现）
-        .sheet(isPresented: $dictation.showPrep) {
+        .blurScaleSheet(isPresented: $dictation.showPrep) {
             DictationPrepSheet(controller: dictation)
         }
     }
@@ -1495,7 +1498,7 @@ struct ChatView: View {
         .sheet(item: $chatFallbackTarget) { target in
             FileFallbackView(target: target)
         }
-        .sheet(item: $fileOpenTarget) { target in
+        .blurScaleSheet(item: $fileOpenTarget) { target in
             FileOpenView(
                 target: target, origin: .conversation,
                 onRequestResend: { quote in

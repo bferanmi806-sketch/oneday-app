@@ -944,7 +944,7 @@ struct ChatHTMLCardView: View {
             }
             .buttonStyle(.plain)
         }
-        .sheet(isPresented: $showingDocument) {
+        .blurScaleSheet(isPresented: $showingDocument) {
             NavigationStack {
                 ChatHTMLWidgetWebView(html: Self.wrappedHTML(card.html))
                     .navigationTitle("交互式卡片")
@@ -963,7 +963,7 @@ struct ChatHTMLCardView: View {
             .fullscreenPopBridge()
             .presentationDetents([.large])
         }
-        .sheet(isPresented: $showingSource) {
+        .blurScaleSheet(isPresented: $showingSource) {
             NavigationStack {
                 ScrollView {
                     Text(card.html)

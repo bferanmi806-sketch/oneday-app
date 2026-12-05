@@ -369,7 +369,7 @@ struct ContentView: View {
                 appState.router.drawerPresented = false
             }
         }
-        .sheet(
+        .blurScaleSheet(
             isPresented: $showSettings,
             onDismiss: {
                 // 台账 199：设置行深链的 AfterSettings

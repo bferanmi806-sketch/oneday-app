@@ -635,7 +635,7 @@ struct CalendarDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showNewEvent) {
+        .blurScaleSheet(isPresented: $showNewEvent) {
             EventEditView(
                 store: controller.dispatcher.events.store
             ) {
@@ -846,7 +846,7 @@ struct RemindersDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showAdd) {
+        .blurScaleSheet(isPresented: $showAdd) {
             AddReminderView {
                 showAdd = false
                 Task { await load() }

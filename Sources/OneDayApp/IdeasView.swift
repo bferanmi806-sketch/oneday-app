@@ -190,12 +190,11 @@ struct IdeasView: View {
                 }
                 resolveIdeaOpen()
             }
-            .alert(
-                "这个点子已不在了",
-                isPresented: $ideaGoneNotice
-            ) {
-                Button("好", role: .cancel) {}
-            }
+            .blurScaleNotice(
+                isPresented: $ideaGoneNotice,
+                title: "这个点子已不在了",
+                buttonTitle: "好"
+            )
         }
         .fullscreenPopBridge()
     }
