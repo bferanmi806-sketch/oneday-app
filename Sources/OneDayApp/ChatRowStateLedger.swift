@@ -25,6 +25,19 @@ final class ChatRowStateLedger {
     private(set) var expansionOverrides: [String: Bool] = [:]
     /// 审批详情四态：记录 id→状态
     private(set) var approvalDetails: [String: ApprovalDetailState] = [:]
+    /// 思考摘要态：过程行键→摘要取数状态（展开区
+    /// 高度与内容同源，摘要到达即重渲换高）
+    private(set) var thinkingSummaries: [String: ThinkingSummaryState] = [:]
+
+    func thinkingSummary(for key: String) -> ThinkingSummaryState? {
+        thinkingSummaries[key]
+    }
+
+    func setThinkingSummary(
+        _ state: ThinkingSummaryState, for key: String
+    ) {
+        thinkingSummaries[key] = state
+    }
 
     func expansionOverride(for key: String) -> Bool? {
         expansionOverrides[key]
@@ -114,22 +127,31 @@ struct ApprovalDetailState {
     var loading = false
 }
 
+/// 思考摘要取数态（2026-12-05 原地展开）：身份
+/// (sessionID, replyMessageID) 与行绑定，身份不符
+/// 的旧态不消费；phase 决定展开区显整理稿还是原文
+struct ThinkingSummaryState {
+    enum Phase: String {
+        case loading
+        case ready
+        case generating
+        case failed
+        case notApplicable
+        case absent
+        /// 取数失败（网络/解码/演示）：显原文，下次
+        /// 展开可重试
+        case unavailable
+    }
+
+    let sessionID: String
+    let replyMessageID: Int
+    var phase: Phase
+    var sections: [ThinkingSummarySection]
+}
+
 /// 行状态键单点派生（§329）：视图构造点与高度合
 /// 成点共用本表——键形态只此一处出处
 enum ChatRowStateKeys {
-    static func reasoningEntry(_ entryID: UUID) -> String {
-        "reasoning-entry-\(entryID.uuidString)"
-    }
-
-    static let liveReasoning = "reasoning-live"
-
-    /// 直播思考按轮键（2026-12-05 第 4 问）：展开覆
-    /// 盖只属本轮、换轮不串扰；token 与思考行键同
-    /// 源（本轮用户条目派生）
-    static func liveReasoningTurn(_ token: String) -> String {
-        "reasoning-live-\(token)"
-    }
-
     static func toolEntry(_ entryID: UUID) -> String {
         "tool-entry-\(entryID.uuidString)"
     }

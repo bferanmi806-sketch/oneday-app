@@ -578,6 +578,14 @@ public struct RunEventEnvelope: Sendable, Equatable {
     public let event: RunStreamEvent
     public var timestamp: Double?
     public var child: RunChildProgress?
+    /// 本轮 turn_id（滚动标题精确键接缝）：服务端
+    /// 事件现行不带此字段（2026-12-05 字段白名单
+    /// 核查：api_server_runs 事件构造全固定字段、
+    /// platforms 面零 turn_id），轮询已改走插件
+    /// /live/current 按会话取当前行＋LiveTitleGate
+    /// 认领；解析器宽容提取保留——本体将来在任一
+    /// 事件带上 turn_id 时可切回 /live 精确键
+    public var turnID: String?
 
     public init(seq: Int?, event: RunStreamEvent) {
         self.seq = seq
@@ -614,8 +622,6 @@ public struct RunEventParser: Sendable {
               let name = dict["event"] as? String
         else { return nil }
         let seq = (dict["seq"] as? NSNumber)?.intValue
-        // 真机取证（临时探针）：原始事件名与 key 集
-        print("[OD-EV] \(name) keys=\(dict.keys.sorted().joined(separator: ","))")
         func string(_ key: String) -> String? {
             dict[key] as? String
         }
@@ -721,6 +727,9 @@ public struct RunEventParser: Sendable {
         let hidden = isText && (string("display_kind") == "hidden" || dict["hidden"] as? Bool == true)
         var envelope = RunEventEnvelope(seq: seq, event: hidden ? .other(name: name) : event)
         envelope.timestamp = (dict["timestamp"] as? NSNumber)?.doubleValue
+        envelope.turnID = string("turn_id").flatMap {
+            $0.isEmpty ? nil : $0
+        }
         if name == "subagent.start" || name == "subagent.complete" {
             let id = string("subagent_id") ?? string("child_session_id")
             if let id, !id.isEmpty {

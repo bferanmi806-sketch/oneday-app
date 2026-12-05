@@ -166,11 +166,6 @@ enum ChatNativeRowFacetSnapshotter {
         }
         recordExpansion(
             ledger,
-            key: ChatRowStateKeys.reasoningEntry(entry.id),
-            into: &facets
-        )
-        recordExpansion(
-            ledger,
             key: ChatRowStateKeys.toolEntry(entry.id),
             into: &facets
         )

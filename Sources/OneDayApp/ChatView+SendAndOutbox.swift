@@ -2045,6 +2045,42 @@ extension ChatView {
         let endBox = EndBox()
         var received = false
         let owner = appState.accountGeneration
+        // 滚动标题轮询：直播窗口开启即起，按会话取
+        // 当前 live 行（/live/current）——run 事件面
+        // 不带 turn_id，精确键 /live 暂不可达（接缝
+        // 保留：本体将来带 turn_id 时可切回）；上一
+        // 轮终态行与中途换轮由 LiveTitleGate 认领
+        // 过滤。本订阅窗口结束（终态/断线/切线程）
+        // 随 defer 收掉，重挂窗口再起，seq 守卫防
+        // 标题回退
+        var liveTitlePollTask: Task<Void, Never>?
+        defer { liveTitlePollTask?.cancel() }
+        if !demoMode, !appState.isDemo,
+           let sessionID = thread.serverSessionID,
+           !sessionID.isEmpty {
+            let admin = appState
+            let store = liveTurnStore
+            liveTitlePollTask = Task { @MainActor in
+                await LiveTitlePolling.run(
+                    fetch: {
+                        try await admin.performAdmin {
+                            client, config in
+                            try await client
+                                .thinkingLiveTitleCurrent(
+                                    config: config,
+                                    sessionID: sessionID
+                                )
+                        }
+                    },
+                    apply: { response, resettingSeq in
+                        store.applyLiveTitle(
+                            response,
+                            resettingSeq: resettingSeq
+                        )
+                    }
+                )
+            }
+        }
         let stream = appState.client.runEvents(
             config: config, apiKey: apiKey,
             runID: runID, lastSeq: lastEventSeq,
