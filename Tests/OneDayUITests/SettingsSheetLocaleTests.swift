@@ -536,10 +536,11 @@ final class SettingsSheetLocaleTests: XCTestCase {
         let pickerFr = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@", "Français")
         ).firstMatch
+        let quickStart = app.staticTexts["Démarrage rapide"].firstMatch
         let deadline = Date().addingTimeInterval(10)
         var applied = false
         while Date() < deadline {
-            if langue.exists || reglages.exists || pickerFr.exists {
+            if langue.exists || reglages.exists || pickerFr.exists || quickStart.exists {
                 applied = true
                 break
             }
