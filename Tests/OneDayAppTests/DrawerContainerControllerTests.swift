@@ -46,11 +46,11 @@ final class DrawerContainerControllerTests: XCTestCase {
     }
 
     func testTravelEstablishedFromLayout() {
-        // §313 单源 DrawerCardGeometry.travel、无 cap；
-        // 占比 2026-11-21 样板对齐包改 0.79（现行版
-        // 截图实测 317pt/402pt，见 DrawerCardGeometry
-        // .travelWidthFraction 注）
-        XCTAssertEqual(controller.travel, 341, accuracy: 0.5)
+        // 现行口径（2026-12-05 更新）：travel 单源在
+        // DrawerContainerView 布局式 min(宽, 320,
+        // max(280, 宽−右缘−52))——320 上限为用户定版
+        // （收 320）；窗宽 393 时 393−52＝341 触顶 320
+        XCTAssertEqual(controller.travel, 320, accuracy: 0.5)
     }
 
     /// 抽屉宿主视图＝容器 view 的第一个子视图（底层
