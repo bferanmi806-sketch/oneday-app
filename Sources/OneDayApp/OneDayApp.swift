@@ -289,6 +289,46 @@ struct OneDayApp: App {
         // 级内存库＋明示，原库文件保留不删；不再用
         // try! 让一次库故障把整个 App 砖死。
         demoBootstrap = demo.isDemo ? ChatModelContainerBootstrapFactory.make(isStoredInMemoryOnly: true) : nil
+        #if DEBUG
+        // 通知/灵动岛截图探针（仅 DEBUG 启动参数）：
+        // 起一轮活动走 生成→待批准→完成 三态，
+        // 供模拟器三态截图验收，不进正式包
+        if ProcessInfo.processInfo.arguments
+            .contains("-odNotifyProbe") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                await RunLiveActivityCenter.shared.begin(
+                    taskName: "帮我整理本周周报"
+                )
+                await RunLiveActivityCenter.shared.update(
+                    phase: .generating, statusPhrase: "正在搜索资料"
+                )
+                if ProcessInfo.processInfo.arguments
+                    .contains("-odNotifyProbeApproval") {
+                    await RunLiveActivityCenter.shared.update(
+                        phase: .approval, statusPhrase: "需要批准"
+                    )
+                    return
+                }
+                if ProcessInfo.processInfo.arguments
+                    .contains("-odNotifyProbeCompleted") {
+                    try? await Task.sleep(for: .seconds(3))
+                    await RunLiveActivityCenter.shared.finish(
+                        failed: false
+                    )
+                    return
+                }
+                try? await Task.sleep(for: .seconds(8))
+                await RunLiveActivityCenter.shared.update(
+                    phase: .approval, statusPhrase: "需要批准"
+                )
+                try? await Task.sleep(for: .seconds(10))
+                await RunLiveActivityCenter.shared.finish(
+                    failed: false
+                )
+            }
+        }
+        #endif
         if let container = demoBootstrap?.container {
             DemoSeeder.seedIfNeeded(context: container.mainContext)
         }
@@ -297,6 +337,40 @@ struct OneDayApp: App {
     var body: some Scene {
         WindowGroup {
             rootSceneContent
+                .onOpenURL { url in
+                    handleDeepLink(url)
+                }
+        }
+    }
+
+    /// oneday:// 深链（灵动岛/锁屏点按）：chat 回
+    /// 聊天格、approvals 开枢纽审批段、feed[/id]
+    /// 动态格/单帖、session/<id> 打开会话。未知
+    /// host 不动（快捷指令回调等旧口径不受扰）。
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme == "oneday" else { return }
+        let router = appState.router
+        switch url.host {
+        case "chat":
+            router.mainTabSwitchRequest = .chat
+        case "approvals":
+            router.requestHubDestination(.approvalHome)
+            router.mainTabSwitchRequest = .chat
+            router.hubOpenRequested = true
+        case "feed":
+            let id = url.pathComponents.dropFirst().first
+            if let id, !id.isEmpty {
+                router.requestHubDestination(.feedPost(id: id))
+            } else {
+                router.requestHubDestination(.feedHome)
+            }
+        case "session":
+            if let id = url.pathComponents.dropFirst().first,
+               !id.isEmpty {
+                router.requestHubDestination(.session(id: id))
+            }
+        default:
+            break
         }
     }
 

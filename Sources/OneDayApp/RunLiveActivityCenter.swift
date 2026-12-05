@@ -36,6 +36,12 @@ final class RunLiveActivityCenter {
     private var currentTaskName: String?
     private var currentPhase: RunLiveActivityAttributes.Phase?
     private var currentStatusPhrase: String = ""
+    private(set) var currentStartedAt: Date?
+    private(set) var currentSessionID: String?
+    /// 终态留置窗：finish 后短暂停留给用户看收尾，
+    /// 窗内 defer 的 end() 不许立刻掐掉
+    private var terminalUntil: Date?
+    private var permissionTask: Task<Void, Never>?
 
     private init() {}
 
@@ -50,25 +56,46 @@ final class RunLiveActivityCenter {
     /// 只校阶段；异名活动先收旧再起新；本进程未跟
     /// 踪的存量活动（上次进程被杀留置）一并收掉，
     /// 不许双活动并存
-    func begin(taskName rawTaskName: String) async {
-        guard Self.isEnabled else { return }
+    func begin(
+        taskName rawTaskName: String, sessionID: String? = nil
+    ) async {
+        // 情境化权限：一轮真跑起来 20 秒还没结束，
+        // 才在此时请求通知授权（只请求一次、只认
+        // 未决定态；冷启动与短轮次不弹）
+        scheduleContextualPermissionRequest()
+        guard Self.isEnabled else {
+            currentStartedAt = Date()
+            currentSessionID = sessionID
+            currentTaskName = Self.clippedTaskName(rawTaskName)
+            return
+        }
         guard ActivityAuthorizationInfo()
-            .areActivitiesEnabled else { return }
+            .areActivitiesEnabled else {
+            currentStartedAt = Date()
+            currentSessionID = sessionID
+            currentTaskName = Self.clippedTaskName(rawTaskName)
+            return
+        }
         let taskName = Self.clippedTaskName(rawTaskName)
         if currentActivity() != nil,
-           currentTaskName == taskName {
+           currentTaskName == taskName,
+           currentPhase?.isTerminal != true {
+            currentSessionID = sessionID ?? currentSessionID
             await update(phase: .preparing, statusPhrase: "处理中")
             return
         }
+        terminalUntil = nil
         await endImmediately()
         for stale in Activity<RunLiveActivityAttributes>
             .activities {
             await stale.end(nil, dismissalPolicy: .immediate)
         }
+        let startedAt = Date()
         let state = RunLiveActivityAttributes.ContentState(
             phase: .preparing,
-            phaseStartedAt: Date(),
-            statusPhrase: "处理中"
+            phaseStartedAt: startedAt,
+            statusPhrase: "处理中",
+            startedAt: startedAt
         )
         do {
             let created = try Activity.request(
@@ -85,11 +112,15 @@ final class RunLiveActivityCenter {
             currentTaskName = taskName
             currentPhase = .preparing
             currentStatusPhrase = "处理中"
+            currentStartedAt = startedAt
+            currentSessionID = sessionID
         } catch {
             currentActivityID = nil
-            currentTaskName = nil
+            currentTaskName = taskName
             currentPhase = nil
             currentStatusPhrase = ""
+            currentStartedAt = startedAt
+            currentSessionID = sessionID
         }
     }
 
@@ -112,7 +143,9 @@ final class RunLiveActivityCenter {
             let state = RunLiveActivityAttributes.ContentState(
                 phase: nextPhase,
                 phaseStartedAt: phaseChanged ? Date() : (activity.content.state.phaseStartedAt),
-                statusPhrase: nextPhrase
+                statusPhrase: nextPhrase,
+                startedAt: currentStartedAt
+                    ?? activity.content.state.startedAt
             )
             await activity.update(
                 ActivityContent(
@@ -124,19 +157,86 @@ final class RunLiveActivityCenter {
         }
     }
 
-    /// 退出沿：一轮落定（含失败／取消一切出口）即
-    /// 收——dismissalPolicy .immediate，任务结束自
-    /// 动收不在锁屏留置
+    /// 终态收尾：先切完成/失败态留置数秒再由系统
+    /// 收起——用户切走时回来能看到结果，不无声消失
+    func finish(failed: Bool) async {
+        let phase: RunLiveActivityAttributes.Phase =
+            failed ? .failed : .completed
+        let phrase = failed ? "没能完成" : "已完成"
+        guard let closingID = currentActivityID else {
+            clearTracking()
+            return
+        }
+        terminalUntil = Date().addingTimeInterval(8)
+        currentPhase = phase
+        currentStatusPhrase = phrase
+        for activity in Activity<RunLiveActivityAttributes>
+            .activities where activity.id == closingID {
+            let state = RunLiveActivityAttributes.ContentState(
+                phase: phase,
+                phaseStartedAt: Date(),
+                statusPhrase: phrase,
+                startedAt: currentStartedAt
+                    ?? activity.content.state.startedAt
+            )
+            await activity.end(
+                ActivityContent(
+                    state: state,
+                    staleDate: Date().addingTimeInterval(60)
+                ),
+                dismissalPolicy: .after(
+                    Date().addingTimeInterval(8)
+                )
+            )
+            return
+        }
+    }
+
+    /// 退出沿：取消/异常出口立即收；终态留置窗内
+    /// 的 defer end 不掐收尾态
     func end() async {
+        if let terminalUntil, terminalUntil > Date(),
+           currentPhase?.isTerminal == true {
+            return
+        }
         await endImmediately()
     }
 
-    private func endImmediately() async {
-        let closingID = currentActivityID
+    private func scheduleContextualPermissionRequest() {
+        let key = "notify.contextualPermissionAsked"
+        guard !UserDefaults.standard.bool(forKey: key),
+              permissionTask == nil else { return }
+        permissionTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(20))
+            permissionTask = nil
+            guard !Task.isCancelled,
+                  currentStartedAt != nil,
+                  currentPhase?.isTerminal != true
+            else { return }
+            let state = await NotificationPermissionGate
+                .currentState()
+            guard state == .notDetermined else {
+                UserDefaults.standard.set(true, forKey: key)
+                return
+            }
+            UserDefaults.standard.set(true, forKey: key)
+            _ = await NotificationPermissionGate.requestAccess()
+        }
+    }
+
+    private func clearTracking() {
         currentActivityID = nil
         currentTaskName = nil
         currentPhase = nil
         currentStatusPhrase = ""
+        currentStartedAt = nil
+        currentSessionID = nil
+        terminalUntil = nil
+    }
+
+    private func endImmediately() async {
+        let closingID = currentActivityID
+        clearTracking()
         guard let closingID else { return }
         for activity in Activity<RunLiveActivityAttributes>
             .activities where activity.id == closingID {

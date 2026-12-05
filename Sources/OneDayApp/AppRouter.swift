@@ -377,6 +377,18 @@ final class AppRouter {
         case .approvalThread(let threadID):
             approvalAnchorRequest = (threadID, nil)
             return destination.hasDestination
+        case .feedPost(let id):
+            feedOpenPostRequest = id
+            mainTabSwitchRequest = .feed
+            return true
+        case .feedHome:
+            mainTabSwitchRequest = .feed
+            return true
+        case .session(let id):
+            pendingChatChannelID = nil
+            pendingChatSessionID = id
+            mainTabSwitchRequest = .chat
+            return true
         case .approvalHome, .monitorsHome, .none:
             break
         }

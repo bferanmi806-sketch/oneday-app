@@ -35,6 +35,12 @@ public enum NotificationDestination: Equatable, Sendable {
     case monitorChange(monitorID: String, changeID: String?)
     /// 枢纽监测段
     case monitorsHome
+    /// 动态单帖（服务端账本 ref_id＝动态 unit id）
+    case feedPost(id: String)
+    /// 动态页（生成失败重试、点子空态等无单帖落点）
+    case feedHome
+    /// 会话（长任务完成/失败，ref_id＝server session id）
+    case session(id: String)
     case none
 
     public static func resolve(
@@ -45,6 +51,42 @@ public enum NotificationDestination: Equatable, Sendable {
                 return .approvalDecision(id: refId)
             }
             return .approvalHome
+        }
+        // 服务端账本动作优先：open_feed 精确到帖，
+        // retry_feed 回动态页看失败状态与重试入口。
+        switch notification.actionKind {
+        case "open_feed":
+            if let refId = notification.refId, !refId.isEmpty {
+                return .feedPost(id: refId)
+            }
+            return .feedHome
+        case "retry_feed":
+            return .feedHome
+        case "open_session":
+            if let refId = notification.refId, !refId.isEmpty {
+                return .session(id: refId)
+            }
+            return .none
+        default:
+            break
+        }
+        switch notification.kind {
+        case "feed_success", "idea_success":
+            if let refId = notification.refId, !refId.isEmpty {
+                return .feedPost(id: refId)
+            }
+            return .feedHome
+        case "feed_failure", "idea_failure":
+            return .feedHome
+        case "task_completed", "run_completed", "run_failed":
+            if let refId = notification.refId, !refId.isEmpty {
+                return .session(id: refId)
+            }
+            return .none
+        case "approval_pending":
+            return .approvalHome
+        default:
+            break
         }
         if notification.isMonitorChange {
             if let refId = notification.refId, !refId.isEmpty {

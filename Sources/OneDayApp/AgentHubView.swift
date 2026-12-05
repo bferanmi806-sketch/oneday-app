@@ -212,7 +212,8 @@ struct AgentHubView: View {
         case .approvalDecision, .approvalHome,
              .monitorChange, .monitorsHome:
             return .work
-        case .approvalAnchor, .approvalThread, .none:
+        case .approvalAnchor, .approvalThread,
+             .feedPost, .feedHome, .session, .none:
             // §165：锚点落点不在枢纽、本函数不被这类
             // 落点调用；防御性回落工作段
             return .work

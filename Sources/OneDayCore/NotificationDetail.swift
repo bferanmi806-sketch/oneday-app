@@ -25,6 +25,10 @@ public enum NotificationDetail {
         case monitor
         /// 任务结果：清单符号
         case task
+        /// 动态/点子：报纸符号
+        case feed
+        /// 失败：感叹号符号
+        case failure
         /// 其余/未知：铃铛符号
         case other
     }
@@ -32,7 +36,16 @@ public enum NotificationDetail {
     public static func iconKind(for item: OverviewNotification) -> IconKind {
         if item.isDecisionReceipt { return .decision }
         if item.isMonitorChange { return .monitor }
-        if item.kind == "task_completed" { return .task }
+        if item.kind == "approval_pending" { return .decision }
+        if item.kind.contains("fail") || item.kind.contains("error") {
+            return .failure
+        }
+        if item.kind.hasPrefix("feed_") || item.kind.hasPrefix("idea_") {
+            return .feed
+        }
+        if item.kind == "task_completed" || item.kind == "run_completed" {
+            return .task
+        }
         return .other
     }
 
@@ -48,7 +61,14 @@ public enum NotificationDetail {
         if item.isMonitorChange {
             return L10n.string("监测变化", locale: locale)
         }
-        if item.kind == "task_completed" {
+        if item.kind == "approval_pending" {
+            return L10n.string("待审批", locale: locale)
+        }
+        if item.kind.hasPrefix("feed_") || item.kind.hasPrefix("idea_") {
+            return L10n.string("动态", locale: locale)
+        }
+        if item.kind == "task_completed" || item.kind == "run_completed"
+            || item.kind == "run_failed" {
             return L10n.string("任务结果", locale: locale)
         }
         return L10n.string("通知", locale: locale)
@@ -57,7 +77,7 @@ public enum NotificationDetail {
     // MARK: - 结果标签（详情页）
 
     public enum Outcome: Equatable, Sendable {
-        case approved, rejected, recovered, completed
+        case approved, rejected, recovered, completed, failed, pending
 
         public func label(locale: Locale = AppLocale.uiLocale) -> String {
             switch self {
@@ -65,6 +85,8 @@ public enum NotificationDetail {
             case .rejected: return L10n.string("已被驳回", locale: locale)
             case .recovered: return L10n.string("已恢复", locale: locale)
             case .completed: return L10n.string("已完成", locale: locale)
+            case .failed: return L10n.string("生成失败", locale: locale)
+            case .pending: return L10n.string("待处理", locale: locale)
             }
         }
     }
@@ -88,7 +110,14 @@ public enum NotificationDetail {
             return (item.title.contains("恢复") || item.body.contains("恢复"))
                 ? .recovered : nil
         }
-        if item.kind == "task_completed" { return .completed }
+        if item.kind == "approval_pending" { return .pending }
+        if item.kind.contains("fail") || item.kind.contains("error") {
+            return .failed
+        }
+        if item.kind == "task_completed" || item.kind == "run_completed"
+            || item.kind == "feed_success" || item.kind == "idea_success" {
+            return .completed
+        }
         return nil
     }
 
@@ -287,6 +316,12 @@ public enum NotificationDetail {
             return L10n.string("查看审批记录", locale: locale)
         case .monitorChange, .monitorsHome:
             return L10n.string("查看监测详情", locale: locale)
+        case .feedPost:
+            return L10n.string("查看这条动态", locale: locale)
+        case .feedHome:
+            return L10n.string("打开动态", locale: locale)
+        case .session:
+            return L10n.string("打开会话", locale: locale)
         case .none:
             return nil
         }

@@ -949,6 +949,17 @@ protocol HermesClientProtocol: Sendable {
     /// GET /api/files?path=（path 为 nil 时服务端回默认根，
     /// 2026-11-08 实查根被 locked_root 锁在 /opt/data）
     func files(config: ServerConfig, path: String?) async throws -> FilesListing
+    /// GET /api/notifications?limit=50（需会话）：中枢
+    /// 通知账本，与网页端同源。旧服无此端点时抛错，
+    /// 调用方降级为只显简报，不打失败面。
+    func serverNotifications(
+        config: ServerConfig
+    ) async throws -> ServerNotificationListResponse
+    /// POST /api/notifications/read {ids:[Int]}：账本
+    /// 已读回写，网页与 App 同消。
+    func markServerNotificationsRead(
+        config: ServerConfig, ids: [Int]
+    ) async throws
     /// DELETE /api/files {path, recursive}
     func deleteFile(config: ServerConfig, path: String, recursive: Bool) async throws
     /// GET /api/files/download?path= → 原始字节（预览/下载共用）
@@ -1077,6 +1088,22 @@ protocol HermesClientProtocol: Sendable {
 /// 后续 /api/* 自动带上；进程重启后 cookie 仍在（系统持久化），
 /// 过期则由 AppState 的自动重登兜底。
 extension HermesClientProtocol {
+    func serverNotifications(
+        config: ServerConfig
+    ) async throws -> ServerNotificationListResponse {
+        throw HermesError.unexpectedStatus(
+            endpoint: L10n.string("通知账本"), status: 501
+        )
+    }
+
+    func markServerNotificationsRead(
+        config: ServerConfig, ids: [Int]
+    ) async throws {
+        throw HermesError.unexpectedStatus(
+            endpoint: L10n.string("通知已读"), status: 501
+        )
+    }
+
     func thinkingSummary(
         config: ServerConfig, sessionID: String, replyMessageID: Int
     ) async throws -> ThinkingSummaryResponse {

@@ -2142,7 +2142,11 @@ struct ChatView: View {
             // P0-3：胶囊短词同步灵动岛／锁屏
             guard let phrase, !phrase.isEmpty else { return }
             Task {
+                // 待批准独立阶段（灵动岛橙徽标），
+                // 其余短语回生成态
                 await RunLiveActivityCenter.shared.update(
+                    phase: phrase.contains("需要批准")
+                        ? .approval : .generating,
                     statusPhrase: phrase
                 )
             }
