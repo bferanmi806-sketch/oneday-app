@@ -253,9 +253,6 @@ struct ChatBottomBarView: View {
     var slashCommandPaletteSlot: AnyView? = nil
     var liveRunDockVisible: Bool = false
     var liveRunDockView: AnyView? = nil
-    /// 忙时三选模式条（转向/排队/打断）：只在本线
-    /// 程忙时由 ChatView 注入，空即不占行
-    var busyModeBarView: AnyView? = nil
     // 输入舱段依赖（透传下两件结构体）
     var dictation: DictationController
     var dictationFailureBarView: AnyView?
@@ -280,6 +277,9 @@ struct ChatBottomBarView: View {
     var editConfirmMessage: String
     var onConfirmEditSend: () -> Void
     var onCancelEditSend: () -> Void
+    /// 忙时三选模式条（转向/排队/打断）：只在本线
+    /// 程忙时由 ChatView 注入，空即不占行
+    var busyModeBarView: AnyView? = nil
 
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
