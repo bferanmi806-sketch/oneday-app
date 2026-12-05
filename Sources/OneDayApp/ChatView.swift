@@ -5448,11 +5448,6 @@ struct ChatView: View {
         return result
     }
 
-    /// 后台步骤（终端／代码等）→ 折叠卡，不进主时间线
-    var backgroundLiveToolCards: [ToolCard] {
-        liveToolCards.filter { !Self.isUserFacingInteractiveToolCard($0) }
-    }
-
     var currentThreadAnchoredIDs: Set<String> {
         guard let entries = currentThread?.entries else { return [] }
         return ApprovalAnchor.anchoredRecordIDs(

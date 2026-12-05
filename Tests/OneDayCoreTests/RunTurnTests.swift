@@ -9,16 +9,8 @@ import XCTest
 /// 排除/思考回填）。
 final class RunTurnTests: XCTestCase {
 
-    func testVisibleMessageIdentityAndHiddenDelta() throws {
+    func testHiddenDeltaIsNotVisibleText() {
         var parser = RunEventParser()
-        var assembler = StreamSegmentAssembler()
-        for id in ["12", "12", "13"] {
-            let envelope = try XCTUnwrap(parser.consume(line: "data: {\"event\":\"message.delta\",\"message_id\":\(id),\"delta\":\"字\"}"))
-            if assembler.startsNewMessage(id: envelope.visibleMessageID) { assembler.sealCurrentSegment() }
-            assembler.offer("字", messageID: envelope.visibleMessageID)
-        }
-        XCTAssertEqual(assembler.fullSegments, ["字字", "字"])
-        XCTAssertFalse(assembler.startsNewMessage(id: nil))
         let hidden = parser.consume(line: #"data: {"event":"message.delta","display_kind":"hidden","delta":"internal"}"#)
         XCTAssertEqual(hidden?.event, .other(name: "message.delta"))
     }

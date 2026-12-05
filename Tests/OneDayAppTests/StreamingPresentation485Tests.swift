@@ -72,10 +72,28 @@ final class StreamingPresentation485Tests: XCTestCase {
             from: "func followRunEvents(",
             to: "func sealStreamSegment()"
         )
-        XCTAssertTrue(follow.contains("streamAssembler.offer(delta, messageID: envelope.visibleMessageID)"))
+        XCTAssertTrue(follow.contains("streamAssembler.offer(delta)"))
         XCTAssertTrue(
             follow.contains("offerStreamPublish()"),
             "delta 分支须同点喂队列")
+    }
+
+    /// 普通工具开始即封段：旁白气泡必须先于工具卡/工具行入列，
+    /// 且不再以交互卡分类为条件（无旁白时封段本身为 no-op）。
+    func testOrdinaryToolStartSealsNarrationBeforeToolRow() throws {
+        let append = try segment(
+            chatView,
+            from: "func appendLiveToolCard(",
+            to: "func completeLiveToolCard("
+        )
+        let seal = try XCTUnwrap(append.range(of: "sealStreamSegment()")?.lowerBound)
+        let card = try XCTUnwrap(append.range(of: "liveToolCards.append(card)")?.lowerBound)
+        let row = try XCTUnwrap(append.range(of: "liveTurnStore.appendTool(")?.lowerBound)
+        XCTAssertLessThan(seal, card)
+        XCTAssertLessThan(seal, row)
+        XCTAssertFalse(
+            append.contains("if Self.isUserFacingInteractiveToolCard(card)"),
+            "普通工具封段不许再被交互卡条件挡住")
     }
 
     /// 全量落定三拍：封段（sealStreamSegment 本

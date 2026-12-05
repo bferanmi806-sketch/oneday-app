@@ -20,18 +20,57 @@ final class StreamSegmentAssemblerTests: XCTestCase {
         XCTAssertEqual(assembler.currentFullText, "\nnext  \n")
     }
 
-    func testToolBoundariesFixSegmentIDsBeforeDisplayDrain() {
+    /// 多步交织装配实证：旁白→普通工具→旁白→普通工具→终条。
+    /// 每段旁白在工具行入列前封存，终条独立成段，顺序不串。
+    func testNarrationToolNarrationFinalKeepsBubbleOrder() {
         var assembler = StreamSegmentAssembler()
-        var order: [StreamSegmentAssembler.OrderItem] = [.text]
-        assembler.offer("A")
-        XCTAssertEqual(assembler.sealCurrentSegment(recording: &order), "A")
-        order += [.tool("t1"), .text]
-        assembler.offer("B")
-        XCTAssertEqual(assembler.sealCurrentSegment(recording: &order), "B")
-        order.append(.tool("t2"))
-        XCTAssertNil(assembler.sealCurrentSegment(recording: &order))
-        XCTAssertEqual(order, [.sealedText(0), .tool("t1"), .sealedText(1), .tool("t2")])
-        XCTAssertEqual(assembler.sealedSegments, ["A", "B"])
+        var timeline = LiveTurnTimeline()
+
+        timeline.openTextSegment(index: assembler.sealedSegments.count, now: 0)
+        assembler.offer("我先查一下")
+        XCTAssertEqual(assembler.sealCurrentSegment(), "我先查一下")
+        timeline.appendTool(
+            id: "t1", name: "search", title: "搜索", summary: "", now: 1)
+        timeline.completeTool(id: "t1", failed: false, now: 2)
+
+        timeline.openTextSegment(index: assembler.sealedSegments.count, now: 3)
+        assembler.offer("查到了，再核对一遍")
+        XCTAssertEqual(assembler.sealCurrentSegment(), "查到了，再核对一遍")
+        timeline.appendTool(
+            id: "t2", name: "read_file", title: "读取文件", summary: "", now: 4)
+        timeline.completeTool(id: "t2", failed: false, now: 5)
+
+        timeline.openTextSegment(index: assembler.sealedSegments.count, now: 6)
+        assembler.offer("最终答复")
+
+        XCTAssertEqual(assembler.sealedSegments, ["我先查一下", "查到了，再核对一遍"])
+        XCTAssertEqual(
+            assembler.fullSegments,
+            ["我先查一下", "查到了，再核对一遍", "最终答复"])
+        XCTAssertEqual(
+            timeline.parts.map(\.kind),
+            [.text, .tool, .text, .tool, .text])
+        XCTAssertEqual(timeline.parts.compactMap(\.segmentIndex), [0, 1, 2])
+        XCTAssertEqual(timeline.parts.compactMap(\.toolID), ["t1", "t2"])
+    }
+
+    /// 无旁白普通轮零回归：工具先行时封段不产空段，
+    /// 终条仍是第 0 段、全文逐字不变。
+    func testOrdinaryToolWithoutNarrationDoesNotCreateSegment() {
+        var assembler = StreamSegmentAssembler()
+        var timeline = LiveTurnTimeline()
+
+        XCTAssertNil(assembler.sealCurrentSegment())
+        timeline.appendTool(
+            id: "t1", name: "search", title: "搜索", summary: "", now: 0)
+        timeline.completeTool(id: "t1", failed: false, now: 1)
+        timeline.openTextSegment(index: assembler.sealedSegments.count, now: 2)
+        assembler.offer("最终答复")
+
+        XCTAssertTrue(assembler.sealedSegments.isEmpty)
+        XCTAssertEqual(assembler.fullSegments, ["最终答复"])
+        XCTAssertEqual(timeline.parts.map(\.kind), [.tool, .text])
+        XCTAssertEqual(timeline.parts.compactMap(\.segmentIndex), [0])
     }
 
 
@@ -89,11 +128,9 @@ final class StreamSegmentAssemblerTests: XCTestCase {
     /// 带上一段任何字
     func testTerminalOutputMayContainOnlyLastVisibleMessage() {
         var assembler = StreamSegmentAssembler()
-        var order: [StreamSegmentAssembler.OrderItem] = [.text]
-        XCTAssertNil(assembler.sealCurrentSegment(recording: &order))
-        XCTAssertTrue(order.isEmpty)
+        XCTAssertNil(assembler.sealCurrentSegment())
         assembler.offer("我查一下")
-        assembler.sealCurrentSegment(recording: &order)
+        assembler.sealCurrentSegment()
         assembler.offer("查到")
         assembler.applyTerminalOutput("查到了")
         XCTAssertEqual(assembler.fullSegments, ["我查一下", "查到了"])

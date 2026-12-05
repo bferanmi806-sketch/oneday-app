@@ -577,7 +577,6 @@ public struct RunEventEnvelope: Sendable, Equatable {
     public let seq: Int?
     public let event: RunStreamEvent
     public var timestamp: Double?
-    public var visibleMessageID: String?
     public var child: RunChildProgress?
 
     public init(seq: Int?, event: RunStreamEvent) {
@@ -721,10 +720,6 @@ public struct RunEventParser: Sendable {
         let isText = name == "message.delta" || name == "message.interim"
         let hidden = isText && (string("display_kind") == "hidden" || dict["hidden"] as? Bool == true)
         var envelope = RunEventEnvelope(seq: seq, event: hidden ? .other(name: name) : event)
-        if isText && !hidden {
-            let id = string("message_id") ?? (dict["message_id"] as? NSNumber)?.stringValue
-            envelope.visibleMessageID = id.flatMap { $0.isEmpty ? nil : $0 }
-        }
         envelope.timestamp = (dict["timestamp"] as? NSNumber)?.doubleValue
         if name == "subagent.start" || name == "subagent.complete" {
             let id = string("subagent_id") ?? string("child_session_id")
