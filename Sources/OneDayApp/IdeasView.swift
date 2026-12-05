@@ -953,6 +953,18 @@ struct IdeaDetailView: View {
         case .chat:
             Button {
                 Task {
+                    // 新本体点子：服务端建会话派 run；
+                    // 回 nil（旧工作区）才走看板转任务。
+                    if (try? await store.runNative(
+                        appState: appState, idea: idea
+                    )) != nil {
+                        if let fresh = store.ideas.first(
+                            where: { $0.id == idea.id }
+                        ) {
+                            openIdeaChat(fresh)
+                        }
+                        return
+                    }
                     await store.convertToTask(
                         appState: appState, idea: idea,
                         kanban: kanban

@@ -1,0 +1,428 @@
+import Foundation
+
+// MARK: - Hermes 本体动态/点子原生契约
+//
+// 服务端正源：hermes_cli/web_routers/feed_ideas.py。
+// App 现形态继续消费 BridgeFeedPost/BridgeIdea，本文件
+// 只做原生 DTO 解码与诚实映射，不编造服务端没有的
+// 分类、分数、删除或创建时间。
+
+public enum NativeFeedIdeasID {
+    public static let feedPrefix = "native-feed:"
+    public static let ideaPrefix = "native-idea:"
+    public static let sessionPrefix = "native-session:"
+
+    public static func feed(_ id: Int) -> String { feedPrefix + String(id) }
+    public static func idea(_ id: Int) -> String { ideaPrefix + String(id) }
+    public static func sessionTask(_ id: String) -> String {
+        sessionPrefix + id
+    }
+
+    public static func feedID(_ raw: String) -> Int? {
+        guard raw.hasPrefix(feedPrefix) else { return nil }
+        return Int(raw.dropFirst(feedPrefix.count))
+    }
+
+    public static func ideaID(_ raw: String) -> Int? {
+        guard raw.hasPrefix(ideaPrefix) else { return nil }
+        return Int(raw.dropFirst(ideaPrefix.count))
+    }
+
+    public static func isNativeFeed(_ raw: String) -> Bool {
+        feedID(raw) != nil
+    }
+
+    public static func isNativeIdea(_ raw: String) -> Bool {
+        ideaID(raw) != nil
+    }
+
+    public static func sessionID(taskID: String?) -> String? {
+        guard let taskID, taskID.hasPrefix(sessionPrefix) else {
+            return nil
+        }
+        let value = String(taskID.dropFirst(sessionPrefix.count))
+        return value.isEmpty ? nil : value
+    }
+}
+
+public struct NativeDispatchReceipt: Decodable, Equatable, Sendable {
+    public let sessionID: String
+    public let runID: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionID = "session_id"
+        case runID = "run_id"
+    }
+
+    public init(sessionID: String, runID: String? = nil) {
+        self.sessionID = sessionID
+        self.runID = runID
+    }
+}
+
+enum NativeFeedIdeasDate {
+    static func epoch(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if let number = Double(value) { return number }
+
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: value) {
+            return date.timeIntervalSince1970
+        }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        if let date = plain.date(from: value) {
+            return date.timeIntervalSince1970
+        }
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = TimeZone(secondsFromGMT: 0)
+        day.dateFormat = "yyyy-MM-dd"
+        return day.date(from: value)?.timeIntervalSince1970
+    }
+}
+
+public struct NativeFeedSource: Decodable, Equatable, Sendable {
+    public let title: String?
+    public let url: String?
+
+    public var bridgeLink: BridgeFeedLink? {
+        guard let url, !url.isEmpty else { return nil }
+        return BridgeFeedLink(title: title ?? url, url: url)
+    }
+}
+
+public struct NativeFeedUnit: Decodable, Equatable, Sendable {
+    public let id: Int
+    public let kind: String?
+    public let kicker: String?
+    public let category: String?
+    public let title: String?
+    public let bodyMD: String?
+    public let why: String?
+    public let sources: [NativeFeedSource]
+    public let loved: Bool
+    public let seen: Bool
+    public let deadlineAt: String?
+    public let actionRequired: Bool
+    public let ideaID: Int?
+    public let runID: String?
+    public let createdAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, kicker, category, title, why, sources
+        case loved, seen
+        case bodyMD = "body_md"
+        case deadlineAt = "deadline_at"
+        case actionRequired = "action_required"
+        case ideaID = "idea_id"
+        case runID = "run_id"
+        case createdAt = "created_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind)
+        kicker = try c.decodeIfPresent(String.self, forKey: .kicker)
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        bodyMD = try c.decodeIfPresent(String.self, forKey: .bodyMD)
+        why = try c.decodeIfPresent(String.self, forKey: .why)
+        sources = try c.decodeIfPresent(
+            [NativeFeedSource].self, forKey: .sources
+        ) ?? []
+        loved = try c.decodeIfPresent(Bool.self, forKey: .loved) ?? false
+        seen = try c.decodeIfPresent(Bool.self, forKey: .seen) ?? false
+        deadlineAt = try c.decodeIfPresent(String.self, forKey: .deadlineAt)
+        actionRequired = try c.decodeIfPresent(
+            Bool.self, forKey: .actionRequired
+        ) ?? false
+        ideaID = try c.decodeIfPresent(Int.self, forKey: .ideaID)
+        runID = try c.decodeIfPresent(String.self, forKey: .runID)
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+    }
+
+    public var bridgePost: BridgeFeedPost {
+        let created = NativeFeedIdeasDate.epoch(createdAt) ?? 0
+        let rawKind = (kind ?? "post").lowercased()
+        let postKind: FeedPostKind
+        switch rawKind {
+        case "onboarding": postKind = .seed
+        case "idea": postKind = .event
+        default: postKind = .research
+        }
+        let label = [category, kicker]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        let refs: [BridgeFeedRef] = ideaID.map {
+            [BridgeFeedRef(type: "idea", id: NativeFeedIdeasID.idea($0))]
+        } ?? []
+        return BridgeFeedPost(
+            id: NativeFeedIdeasID.feed(id),
+            kind: postKind,
+            title: title ?? "",
+            body: bodyMD ?? "",
+            refs: refs,
+            links: sources.compactMap(\.bridgeLink),
+            why: why,
+            direction: label,
+            createdAt: created,
+            expiresAt: NativeFeedIdeasDate.epoch(deadlineAt),
+            // 原生契约只给 seen/loved 布尔，不给时刻；
+            // true 时以帖子创建时间占位只表达状态，
+            // 不冒充真实已读/点赞时刻。
+            readAt: seen ? created : nil,
+            emoji: rawKind == "onboarding" ? "🧭" : nil,
+            likedAt: loved ? created : nil,
+            category: label,
+            usefulness: nil,
+            eventKind: rawKind == "idea" ? "idea" : nil
+        )
+    }
+}
+
+public struct NativeFeedUnitsResponse: Decodable, Sendable {
+    public let units: [NativeFeedUnit]
+}
+
+public struct NativeFeedWhyResponse: Decodable, Sendable {
+    public let why: String?
+    public let sources: [NativeFeedSource]
+
+    private enum CodingKeys: String, CodingKey { case why, sources }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        why = try c.decodeIfPresent(String.self, forKey: .why)
+        sources = try c.decodeIfPresent(
+            [NativeFeedSource].self, forKey: .sources
+        ) ?? []
+    }
+}
+
+public struct NativeFeedBrief: Decodable, Sendable {
+    public let text: String
+    public let edited: Bool
+    public let updatedAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case text, edited
+        case updatedAt = "updated_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        edited = try c.decodeIfPresent(Bool.self, forKey: .edited) ?? false
+        updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
+    }
+
+    public func bridgeDoc(expandStarted: Bool? = nil) -> BridgeBriefDoc {
+        let epoch = NativeFeedIdeasDate.epoch(updatedAt)
+        return BridgeBriefDoc(
+            brief: text,
+            interest: text,
+            briefUpdatedAt: epoch,
+            interestUpdatedAt: epoch,
+            expanding: false,
+            expandStarted: expandStarted,
+            text: text,
+            polished: false,
+            polishStateRaw: "idle"
+        )
+    }
+}
+
+public struct NativeFeedBriefSaveResponse: Decodable, Sendable {
+    public let changed: Bool
+    public let generation: NativeGenerationReceipt?
+
+    private enum CodingKeys: String, CodingKey { case changed, generation }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        changed = try c.decodeIfPresent(Bool.self, forKey: .changed) ?? false
+        generation = try c.decodeIfPresent(
+            NativeGenerationReceipt.self, forKey: .generation
+        )
+    }
+}
+
+public struct NativeGenerationReceipt: Decodable, Sendable {
+    public let status: String?
+}
+
+public struct NativeFeedStatus: Decodable, Sendable {
+    public struct LastGeneration: Decodable, Sendable {
+        public let status: String?
+        public let triggerKind: String?
+        public let startedAt: String?
+        public let finishedAt: String?
+        public let unitID: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case status
+            case triggerKind = "trigger_kind"
+            case startedAt = "started_at"
+            case finishedAt = "finished_at"
+            case unitID = "unit_id"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            status = try c.decodeIfPresent(String.self, forKey: .status)
+            triggerKind = try c.decodeIfPresent(
+                String.self, forKey: .triggerKind
+            )
+            startedAt = try c.decodeIfPresent(
+                String.self, forKey: .startedAt
+            )
+            finishedAt = try c.decodeIfPresent(
+                String.self, forKey: .finishedAt
+            )
+            unitID = try c.decodeIfPresent(Int.self, forKey: .unitID)
+        }
+    }
+
+    public let postCount: Int
+    public let generating: Bool
+    public let lastGeneration: LastGeneration?
+    public let lastSuccessAt: String?
+    public let unreadNotifications: Int
+    public let nextGenerationEstimate: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case generating
+        case postCount = "post_count"
+        case lastGeneration = "last_generation"
+        case lastSuccessAt = "last_success_at"
+        case unreadNotifications = "unread_notifications"
+        case nextGenerationEstimate = "next_generation_estimate"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        postCount = try c.decodeIfPresent(Int.self, forKey: .postCount) ?? 0
+        generating = try c.decodeIfPresent(
+            Bool.self, forKey: .generating
+        ) ?? false
+        lastGeneration = try c.decodeIfPresent(
+            LastGeneration.self, forKey: .lastGeneration
+        )
+        lastSuccessAt = try c.decodeIfPresent(
+            String.self, forKey: .lastSuccessAt
+        )
+        unreadNotifications = try c.decodeIfPresent(
+            Int.self, forKey: .unreadNotifications
+        ) ?? 0
+        nextGenerationEstimate = try c.decodeIfPresent(
+            String.self, forKey: .nextGenerationEstimate
+        )
+    }
+
+    public var generationInfo: BridgeGenerationInfo {
+        let lastRun = NativeFeedIdeasDate.epoch(lastSuccessAt)
+            ?? NativeFeedIdeasDate.epoch(lastGeneration?.finishedAt)
+            ?? NativeFeedIdeasDate.epoch(lastGeneration?.startedAt)
+        var history: [BridgeGenerationRun] = []
+        if let lastGeneration,
+           let started = NativeFeedIdeasDate.epoch(lastGeneration.startedAt) {
+            history = [BridgeGenerationRun(
+                at: started,
+                trigger: lastGeneration.triggerKind ?? "",
+                status: lastGeneration.status ?? "",
+                produced: lastGeneration.unitID == nil ? 0 : 1,
+                dropped: 0
+            )]
+        }
+        return BridgeGenerationInfo(
+            lastRunAt: lastRun,
+            nextRunAt: NativeFeedIdeasDate.epoch(nextGenerationEstimate),
+            running: generating,
+            history: history
+        )
+    }
+
+    public var bridgeFeedGeneration: BridgeFeedGeneration {
+        BridgeFeedGeneration(
+            assembly: nil,
+            morning: nil,
+            research: generationInfo,
+            unread: unreadNotifications
+        )
+    }
+}
+
+public struct NativeIdea: Decodable, Equatable, Sendable {
+    public let id: Int
+    public let title: String?
+    public let body: String?
+    public let why: String?
+    public let status: String?
+    public let source: String?
+    public let createdAt: String?
+    public let expiresAt: String?
+    public let builtSessionID: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, body, why, status, source
+        case createdAt = "created_at"
+        case expiresAt = "expires_at"
+        case builtSessionID = "built_session_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        body = try c.decodeIfPresent(String.self, forKey: .body)
+        why = try c.decodeIfPresent(String.self, forKey: .why)
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+        expiresAt = try c.decodeIfPresent(String.self, forKey: .expiresAt)
+        builtSessionID = try c.decodeIfPresent(
+            String.self, forKey: .builtSessionID
+        )
+    }
+
+    public var bridgeIdea: BridgeIdea {
+        let mappedStatus: IdeaStatus
+        switch (status ?? "active").lowercased() {
+        case "built": mappedStatus = .adopted
+        case "dismissed", "retired": mappedStatus = .dismissed
+        case "expired": mappedStatus = .expired
+        default: mappedStatus = .pending
+        }
+        let rawSource = (source ?? "").lowercased()
+        let mappedSource: IdeaSource =
+            rawSource == "manual" ? .manual : .generated
+        return BridgeIdea(
+            id: NativeFeedIdeasID.idea(id),
+            title: title ?? "",
+            detail: body ?? "",
+            goalId: nil,
+            createdAt: NativeFeedIdeasDate.epoch(createdAt) ?? 0,
+            source: mappedSource,
+            evidence: why ?? "",
+            status: mappedStatus,
+            // built_session_id 不是 kanban task；用带
+            // 前缀的 taskId 槽承载并由 UI 识别打开
+            // 服务端会话，绝不冒充任务 id。
+            taskId: builtSessionID.map(NativeFeedIdeasID.sessionTask),
+            expiresAt: NativeFeedIdeasDate.epoch(expiresAt),
+            // 原生契约无分类；现列表会丢无分类卡，
+            // 诚实落「其他」，不猜具体类别。
+            category: "other",
+            kind: .chat
+        )
+    }
+}
+
+public struct NativeIdeasResponse: Decodable, Sendable {
+    public let ideas: [NativeIdea]
+}

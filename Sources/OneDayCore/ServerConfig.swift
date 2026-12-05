@@ -39,6 +39,9 @@ public struct ServerConfig: Equatable, Sendable {
     }
 
     /// 只折叠协议、主机和默认端口。工作区路径和账号保持大小写。
+    /// Hermes 本体分端口部署（仪表盘 19119/网关 18642、
+    /// 9119/8642）时，网关端口归一到仪表盘端口：用户
+    /// 填任一端口，本地账号与数据命名空间都一致。
     public var canonicalAddress: String {
         guard var address = URLComponents(string: baseString) else { return baseString }
         address.scheme = address.scheme?.lowercased()
@@ -46,7 +49,53 @@ public struct ServerConfig: Equatable, Sendable {
         if (address.scheme == "https" && address.port == 443) || (address.scheme == "http" && address.port == 80) {
             address.port = nil
         }
+        if let port = address.port,
+           let dashboard = Self.dashboardPort(forGatewayPort: port) {
+            address.port = dashboard
+        }
         return address.string ?? baseString
+    }
+
+    private static func dashboardPort(forGatewayPort port: Int) -> Int? {
+        switch port {
+        case 18642: return 19119
+        case 8642: return 9119
+        default: return nil
+        }
+    }
+
+    private static func gatewayPort(forDashboardPort port: Int) -> Int? {
+        switch port {
+        case 19119: return 18642
+        case 9119: return 8642
+        default: return nil
+        }
+    }
+
+    private enum Surface { case dashboard, gateway }
+
+    private func surfaceURL(_ path: String, surface: Surface) -> URL {
+        guard var components = URLComponents(string: baseString),
+              let port = components.port else {
+            return URL(string: baseString + path)!
+        }
+        switch surface {
+        case .gateway:
+            if let gateway = Self.gatewayPort(forDashboardPort: port) {
+                components.port = gateway
+            }
+        case .dashboard:
+            if let dashboard = Self.dashboardPort(forGatewayPort: port) {
+                components.port = dashboard
+            }
+        }
+        // 分端口本体按根地址部署；同源反代与未知端口
+        // 不改端口，只在已知端口对内互换。
+        let prefix = components.path == "/" ? "" : components.path
+        components.path = prefix + path
+        components.query = nil
+        components.fragment = nil
+        return components.url ?? URL(string: baseString + path)!
     }
 
     public func localAccountID(gatewayKey: String) -> String {
@@ -66,8 +115,24 @@ public struct ServerConfig: Equatable, Sendable {
         URLComponents(string: baseString)?.host ?? baseString
     }
 
-    /// 由根地址拼端点：path 以 / 开头，如 /health、/v1/models
+    /// 由根地址拼端点：path 以 / 开头，如 /health、/v1/models。
+    /// 已知 Hermes 分端口对自动分流：/health、/v1/*
+    /// 去网关端口，/auth/* 与 /api/* 去仪表盘端口；
+    /// 生产同源域名与未知端口保持原样。/api/sessions*
+    /// 默认仪表盘面，网关写口须显式走 gatewayEndpoint。
     public func endpoint(_ path: String) -> URL {
-        URL(string: baseString + path)! // swiftlint:disable:this force_unwrapping
+        let clean = path.hasPrefix("/") ? path : "/" + path
+        if clean == "/health" || clean.hasPrefix("/health/")
+            || clean == "/v1" || clean.hasPrefix("/v1/") {
+            return surfaceURL(clean, surface: .gateway)
+        }
+        return surfaceURL(clean, surface: .dashboard)
+    }
+
+    /// 显式网关面端点（/api/sessions 建行、模型切换等
+    /// Bearer 写口）：分端口时去网关端口，同源不变。
+    public func gatewayEndpoint(_ path: String) -> URL {
+        let clean = path.hasPrefix("/") ? path : "/" + path
+        return surfaceURL(clean, surface: .gateway)
     }
 }

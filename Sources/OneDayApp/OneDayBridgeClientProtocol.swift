@@ -31,6 +31,15 @@ protocol OneDayBridgeClientProtocol: Sendable {
     func sendFeedDiscussSignal(
         config: ServerConfig, id: String, note: String?
     ) async throws
+    /// 原生动态讨论：服务端建会话派 run；旧工作区回 nil，
+    /// 调用方走本地引用线程。
+    func discussFeedPost(
+        config: ServerConfig, id: String
+    ) async throws -> NativeDispatchReceipt?
+    func deleteFeedPost(config: ServerConfig, id: String) async throws
+    func feedPostWhy(
+        config: ServerConfig, post: BridgeFeedPost
+    ) async throws -> BridgeFeedPost?
 
     // MARK: - 点子
 
@@ -47,6 +56,10 @@ protocol OneDayBridgeClientProtocol: Sendable {
     func generationInfo(
         config: ServerConfig
     ) async throws -> BridgeGenerationInfo
+    /// 原生点子运行：服务端建会话派 run；旧工作区回 nil。
+    func runIdea(
+        config: ServerConfig, id: String
+    ) async throws -> NativeDispatchReceipt?
 
     // MARK: - 目标
 
@@ -111,4 +124,24 @@ extension OneDayBridgeClientProtocol {
     func sendFeedDiscussSignal(
         config: ServerConfig, id: String, note: String?
     ) async throws {}
+
+    func discussFeedPost(
+        config: ServerConfig, id: String
+    ) async throws -> NativeDispatchReceipt? { nil }
+
+    func deleteFeedPost(
+        config: ServerConfig, id: String
+    ) async throws {
+        throw OneDayBridgeError.failed(
+            L10n.string("这台服务器还不支持删除动态。")
+        )
+    }
+
+    func feedPostWhy(
+        config: ServerConfig, post: BridgeFeedPost
+    ) async throws -> BridgeFeedPost? { nil }
+
+    func runIdea(
+        config: ServerConfig, id: String
+    ) async throws -> NativeDispatchReceipt? { nil }
 }

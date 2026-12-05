@@ -201,7 +201,7 @@ final class FeedStore {
     }
 
     init(
-        client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient(),
+        client: OneDayBridgeClientProtocol = NativeFeedIdeasClient(),
         snapshotFileURL: URL = FeedStore.defaultSnapshotFileURL
     ) {
         self.client = client
@@ -581,6 +581,41 @@ final class FeedStore {
         guard let config = appState.config else { return }
         if let settled = try? await client.markFeedPostRead(
             config: config, id: post.id
+        ) {
+            settlePost(settled)
+        }
+    }
+
+    // MARK: - 原生面（新本体：讨论派活/删除/理由回读）
+
+    func discussNative(
+        appState: AppState, post: BridgeFeedPost
+    ) async throws -> NativeDispatchReceipt? {
+        guard let config = appState.config else { return nil }
+        return try await client.discussFeedPost(
+            config: config, id: post.id
+        )
+    }
+
+    func deletePost(appState: AppState, post: BridgeFeedPost) async {
+        guard let config = appState.config else { return }
+        let removed = posts
+        posts = posts.filter { $0.id != post.id }
+        persistSnapshot()
+        do {
+            try await client.deleteFeedPost(config: config, id: post.id)
+        } catch {
+            posts = removed
+            persistSnapshot()
+            likeNotice = L10n.string("删除没成功，请稍后再试。")
+        }
+    }
+
+    func refreshWhy(appState: AppState, post: BridgeFeedPost) async {
+        guard let config = appState.config,
+              let current = self.post(id: post.id) else { return }
+        if let settled = try? await client.feedPostWhy(
+            config: config, post: current
         ) {
             settlePost(settled)
         }

@@ -17,6 +17,9 @@ enum CredentialKey {
     /// 含 24h access_token 与 30d 滑动 refresh_token，随
     /// 断开连接一并清除（纳入 all）
     static let shortLivedTokenPair = "auth.shortLivedTokenPair"
+    /// Hermes 本体密码会话 AT/RT（JSON）；新服模式
+    /// 下替代 api.key，断开连接一并清除。
+    static let passwordSession = "auth.passwordSession"
     /// 旧桥共用钥的发放键（0.5.0–0.32.1 历史）：设置页
     /// 「桥钥匙」曾写入本键、桥客户端曾以它作 Bearer。
     /// 0.33.1 起无人读写（桥请求改用 api.key、入口在服
@@ -25,7 +28,7 @@ enum CredentialKey {
     /// all（断开连接不清它，生命周期独立）
     static let writeGateKey = "writegate.key"
 
-    static let all = [baseURL, username, password, apiKey, shortLivedTokenPair]
+    static let all = [baseURL, username, password, apiKey, shortLivedTokenPair, passwordSession]
 }
 
 /// 身份键名（根治版包 1，DESIGN §330）：主线钦定身
@@ -57,6 +60,11 @@ enum BridgeCredential {
             KeychainStore.read(account: CredentialKey.apiKey)
         ), !hermesKey.isEmpty {
             return hermesKey
+        }
+        // 新本体密码会话：无 api.key 时 AT 直授权桥面
+        if let session = KeychainStore.readPasswordSession(),
+           !session.accessToken.isEmpty {
+            return session.accessToken
         }
         // 兜底：独立桥钥（writegate.key，过渡期存量/服务间内部使用）
         return WriteGateKeyStatus.sanitizedForStorage(
@@ -191,5 +199,27 @@ enum KeychainStore {
 
     static func deleteShortLivedTokenPair() {
         delete(account: CredentialKey.shortLivedTokenPair)
+    }
+
+    static func savePasswordSession(_ tokens: PasswordSessionTokens) {
+        guard let data = try? JSONEncoder().encode(tokens),
+              let text = String(data: data, encoding: .utf8) else {
+            return
+        }
+        save(text, account: CredentialKey.passwordSession)
+    }
+
+    static func readPasswordSession() -> PasswordSessionTokens? {
+        guard let text = read(account: CredentialKey.passwordSession),
+              let data = text.data(using: .utf8) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(
+            PasswordSessionTokens.self, from: data
+        )
+    }
+
+    static func deletePasswordSession() {
+        delete(account: CredentialKey.passwordSession)
     }
 }
