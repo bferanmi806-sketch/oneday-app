@@ -44,11 +44,35 @@ final class SmokeGateMigrationTests: XCTestCase {
         "identity.namePushPending", "identity.avatarPushPending",
     ]
 
+    /// 账号域模型账清理（2026-12-05 残红分诊）：模型
+    /// 选择账自 98fc9532 起按账号分域落盘（非 legacy
+    /// 账号走 `oneday.chat.<id>` suite、键仍为
+    /// chatModelBySession），只清 .standard 已够不着
+    /// 它——②的后半段 selectSessionModel 落进 suite
+    /// 后会把主线键永久占住，后续每次运行的播种都
+    /// 被「主线已有选择」闸挡下（自污染、与运行次
+    /// 序无关地恒红）。本类的连接型 fixture 统一走
+    /// hermes.didichou.site＋key "smoke"，故按同一
+    /// 推导清 suite；legacy 账号的账在 .standard、
+    /// 已由 touchedDefaultsKeys 覆盖。
+    private nonisolated func clearAccountScopedModelChoices() {
+        guard let config = ServerConfig(
+            rawInput: "hermes.didichou.site"
+        ) else { return }
+        let id = config.localAccountID(gatewayKey: "smoke")
+        guard UserDefaults.standard.string(
+            forKey: "oneday.chat.legacyOwner.v1"
+        ) != id else { return }
+        UserDefaults(suiteName: "oneday.chat." + id)?
+            .removeObject(forKey: "chatModelBySession")
+    }
+
     override func tearDown() {
         let defaults = UserDefaults.standard
         for key in touchedDefaultsKeys {
             defaults.removeObject(forKey: key)
         }
+        clearAccountScopedModelChoices()
         // 非演示连接在本机钥匙串落了假凭据，逐件清回
         for account in [
             CredentialKey.baseURL, CredentialKey.apiKey,
@@ -133,6 +157,10 @@ final class SmokeGateMigrationTests: XCTestCase {
     /// 在首次目录刷新时播种给主线会话键且只播一次——
     /// 播种后用户改选不许被二次刷新顶掉。
     func testA2LegacyChatModelSeededExactlyOnce() async throws {
+        // 账号域存量先清（同 tearDown 注）：suite 里
+        // 若有往轮残账，播种闸会把本例误判成「用户
+        // 已选过」——fixture 必须从真空开始
+        clearAccountScopedModelChoices()
         let defaults = UserDefaults.standard
         defaults.set("deepseek-v4-pro", forKey: "chatModelID")
         defaults.removeObject(forKey: "chatModelMigrated149")
