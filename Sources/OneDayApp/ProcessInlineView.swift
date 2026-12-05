@@ -305,7 +305,10 @@ struct ProcessInlineRowView: View {
 struct LiveActivityRowView: View {
     /// 文案派生结果（行构建拍定行高、行内定文案共用）
     enum Label: Equatable {
-        case replying
+        /// 正文已在流：本行是答复上方的过程头
+        /// （已思考），永不居终条下方报「正在
+        /// 回复」（2026-12-05 先生真机亲点）
+        case process
         case tool(String)
         case title(String)
         case reasoning(String)
@@ -314,7 +317,7 @@ struct LiveActivityRowView: View {
         /// 行修订标签（模式切换即换修订、驱动行高更新）
         var revisionTag: String {
             switch self {
-            case .replying: return "replying"
+            case .process: return "process"
             case .tool: return "tool"
             case .title: return "title"
             case .reasoning: return "reasoning"
@@ -334,7 +337,7 @@ struct LiveActivityRowView: View {
     /// 点按切换展开（无过程段时行内自关）
     let onToggle: (() -> Void)?
 
-    /// 文案派生（规格层级）：正文在流先行；工具执
+    /// 文案派生（规格层级）：工具执
     /// 行期工具短语优先（在干什么比在想什么更实，
     /// 与胶囊同短语表）；思考期滚动标题（整理稿）
     /// 替微光推理尾巴；无标题回落**最新一条**思考
@@ -344,7 +347,6 @@ struct LiveActivityRowView: View {
         parts: [LiveTurnPart], publishedTextEmpty: Bool,
         liveTitle: String?
     ) -> Label {
-        if !publishedTextEmpty { return .replying }
         if let tool = parts.last(where: {
             $0.kind == .tool && $0.isOpen
         }) {
@@ -355,6 +357,7 @@ struct LiveActivityRowView: View {
                 )
             )
         }
+        if !publishedTextEmpty { return .process }
         if let liveTitle, !liveTitle.isEmpty {
             return .title(liveTitle)
         }
@@ -416,7 +419,9 @@ struct LiveActivityRowView: View {
                             .timeIntervalSinceReferenceDate
                             - startedAt
                         Text(
-                            "思考中 · 已用时 "
+                            (store.publishedText.isEmpty
+                                ? "思考中 · 已用时 "
+                                : "已思考 · 已用时 ")
                                 + ProcessDurationText.format(
                                     max(elapsed, 1)
                                 )
@@ -426,7 +431,11 @@ struct LiveActivityRowView: View {
                         .foregroundStyle(Palette.inkSecondary)
                     }
                 } else {
-                    Text("思考中 · \(steps.count) 步")
+                    Text(
+                        (store.publishedText.isEmpty
+                            ? "思考中 · " : "已思考 · ")
+                            + "\(steps.count) 步"
+                    )
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                 }
@@ -444,7 +453,10 @@ struct LiveActivityRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("思考中，已展开")
+        .accessibilityLabel(
+            store.publishedText.isEmpty
+                ? "思考中，已展开" : "已思考，已展开"
+        )
         .accessibilityHint("点按收起思考过程")
     }
 
@@ -487,10 +499,8 @@ struct LiveActivityRowView: View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             Group {
                 switch label {
-                case .replying:
-                    LiveShimmerText(
-                        text: "正在回复", bandColor: Palette.inkMuted
-                    )
+                case .process:
+                    Text("已思考")
                 case .tool(let phrase):
                     LiveShimmerText(
                         text: phrase, bandColor: Palette.inkMuted

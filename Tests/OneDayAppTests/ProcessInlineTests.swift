@@ -197,13 +197,35 @@ final class LiveTitleActivityRowTests: XCTestCase {
         }
     }
 
-    func testPublishedTextStillWins() {
+    /// 正文已在流：活动行转答复上方过程头，
+    /// 永不居终条下方报「正在回复」（先生
+    /// 2026-12-05 真机亲点）
+    func testPublishedTextBecomesProcessHeader() {
         let label = LiveActivityRowView.derive(
             parts: thinkingParts(),
             publishedTextEmpty: false,
             liveTitle: "核验网关与内存"
         )
-        XCTAssertEqual(label, .replying)
+        XCTAssertEqual(label, .process)
+    }
+
+    /// 工具执行期即使正文残留也报工具短语
+    /// （活动行居尾，封段后正文已清为常态）
+    func testOpenToolBeatsProcessHeader() {
+        var timeline = LiveTurnTimeline()
+        timeline.appendReasoning("先查状态", now: 0)
+        timeline.appendTool(
+            id: "t1", name: "terminal",
+            title: "执行命令", summary: "docker ps", now: 1
+        )
+        let label = LiveActivityRowView.derive(
+            parts: timeline.parts,
+            publishedTextEmpty: false,
+            liveTitle: nil
+        )
+        guard case .tool = label else {
+            return XCTFail("工具期应显工具短语，实得 \(label)")
+        }
     }
 
     func testPhaseFallbackWithoutPartsOrTitle() {

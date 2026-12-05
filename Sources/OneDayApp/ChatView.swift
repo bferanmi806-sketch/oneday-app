@@ -3278,7 +3278,38 @@ struct ChatView: View {
             $0.thread?.id == currentThreadID && !$0.isPendingSend && !$0.sendFailed
                 && $0.sendState?.remainsInQueue == true
         } ?? false
-        if preparingHere || sendTask != nil || activeRunThreadID != nil {
+        // 2026-12-05 活动行退场（先生真机亲点：
+        // 「最后的气泡都出来了，下面怎么还在正在
+        // 回复」）：状态行只在生成期存在且是流的
+        // 尾元素；正文已在流时活动行转答复上方
+        // 的过程头（已思考），无过程（直答）整行
+        // 退场——最终答复下方永不出现状态行。工
+        // 具执行期仍居尾报工具短语（封段后正文
+        // 已清，天然回尾）
+        let activityPresent = agentActivity() != nil
+        let textStreaming = !liveTurnStore.publishedText.isEmpty
+        let activityParts = liveTurnStore.structureParts
+        let activityHasProcess = activityParts.contains {
+            $0.kind != .text
+        }
+        let activityOpenTool = activityParts.contains {
+            $0.kind == .tool && $0.isOpen
+        }
+        let activityAboveBubble = activityPresent
+            && textStreaming && activityHasProcess
+            && !activityOpenTool
+        let activityVisible = activityPresent
+            && !(textStreaming && !activityHasProcess
+                && !activityOpenTool)
+        var activityInsertIndex: Int? = nil
+        var activityGapBefore: CGFloat? = nil
+        // 在飞只认本线程：别线程的 run 不许在本页
+        // 冒直播行/活动行（切会话回来同理）
+        let runHere = preparingHere
+            || ((sendTask != nil || activeRunThreadID != nil)
+                && (activeRunThreadID == nil
+                    || activeRunThreadID == currentThreadID))
+        if runHere {
             // §494：首个发布快照到达后占位行原位
             // 换直播正文行（同键落定不换装，见
             // liveStreamingRow）；未到/未武装/半
@@ -3286,17 +3317,27 @@ struct ChatView: View {
             let nextGap = ChatRowGrouping.gapKind(previous: previousGapInput,
                 current: .init(role: "assistant", isPlainBubble: true, hasDivider: false))
             let gapBefore = nextGap == .group ? OneDayMetrics.chatGroupGap : nil
+            if activityAboveBubble {
+                activityInsertIndex = rows.count
+                activityGapBefore = gapBefore
+            }
             // 2026-12-05 思考呈现二修：直播区只出正文
             // 气泡行（打开段一段一行）——过程单元行退
             // 出主流：reasoning/tool 不成行，只喂尾部活
             // 动行文案与落定计数；封段正文已由晋级条目
             // 在到达位定格（对位表 §一）
             if let liveRow = liveStreamingRow(
-                composer: composer, gapBefore: gapBefore
+                composer: composer,
+                gapBefore: activityAboveBubble
+                    ? OneDayMetrics.chatGroupGap : gapBefore
             ) {
                 rows.append(liveRow)
             }
         }
+        // 流尾坐标：尾部活动行插在此处（回告卡/
+        // 空态之前）——状态行是流的尾元素，不许
+        // 挂在无关卡片下方
+        let streamTailIndex = rows.count
         if let overviewStore {
             for item in ReportCardPolicy.cards(
                 notifications: overviewStore.notifications,
@@ -3390,17 +3431,30 @@ struct ChatView: View {
                 )
             }
         }
-        // 2026-12-04 智能体活动行（OpenBot 对齐，用户
-        // 亲点）：等待发送／上传／提交／思考全窗口共用
-        // 尾部一行——文案随相位改字不改位。
-        // 2026-12-05 二修：在飞期恒在席——正文气泡只
-        // 承载内容、不再兼任状态位，活动行是活态的唯
-        // 一出口（气泡在到达位流式、活动行恒居尾
-        // 部）；旧「正文行/思考行在席即让位」抑制退役
-        if agentActivity() != nil {
-            rows.append(
-                livePlaceholderRow(composer: composer, gapBefore: nil)
+        // 活动行落位（口径见上方 activityAboveBubble
+        // 注释）：正文在流且有过程——插直播气泡之
+        // 前作过程头（直播行缺席时插半截条目之前）；
+        // 其余生成期居尾；落定同拍 agentActivity
+        // 归 nil 整行退场，终条下方只剩操作钮
+        if activityVisible {
+            let activityRow = livePlaceholderRow(
+                composer: composer,
+                gapBefore: activityGapBefore
             )
+            if activityAboveBubble {
+                let partialIndex = rows.lastIndex {
+                    $0.entryID.map(livePartialEntryIDs.contains)
+                        ?? false
+                }
+                if let index = activityInsertIndex
+                    ?? partialIndex {
+                    rows.insert(activityRow, at: index)
+                } else {
+                    rows.append(activityRow)
+                }
+            } else {
+                rows.insert(activityRow, at: streamTailIndex)
+            }
         }
         // 治本优化：styleKey 已在各行构造点直接折入 revision（条目/工具组/回告/空态/直播），
         // 彻底删除旧的 O(N) `rows.map` 全表克隆循环，保住 nativeRowMemo 零分配复用红利。
@@ -6437,8 +6491,12 @@ struct ChatView: View {
             return .outbox(outboxActivityLabel(for: lastUser))
         }
         // 相位只在真在飞时接（sendTask 起手至落定／
-        // 对账恢复的在飞形态）
-        guard sendTask != nil || activeRunThreadID != nil else {
+        // 对账恢复的在飞形态）；在飞属别线程时本页
+        // 不报状态（切会话不串行）
+        guard sendTask != nil || activeRunThreadID != nil,
+              activeRunThreadID == nil
+                || activeRunThreadID == currentThreadID
+        else {
             return nil
         }
         if lastUser.sendState == .sending { return .sending }
