@@ -230,6 +230,77 @@ final class ChatFindWiringTests: XCTestCase {
         )
     }
 
+    /// 深位查找落定后（扩展保留在账）触发非查找
+    /// 落底：落点意图经 pinToBottom 漏斗消费时先
+    /// 收口扩展——最终偏移＝未扩口径真最大、底
+    /// inset 回到无扩展基线，不带扩展量落底偏高。
+    /// 触发口用清空重装（冷开同形）重新武装落点
+    /// 意图，不走 scrollToBottom 命令口（彼自带收
+    /// 口、验不到漏斗）
+    func testDeepFindSettledThenIntentLandingClosesExtension() throws {
+        assemble()
+        apply(makeRows(count: 40))
+        drain(1.2)
+        let baselineInset = handle.bottomInset
+        // 深位目标（末行）：其下内容高不足以够到顶
+        // 留位线、落定必记账扩展
+        materialize(39)
+        handle.focusEntry(ids[39])
+        drain(1.0)
+        let shown = try XCTUnwrap(polledShownPosition(of: 39))
+        XCTAssertEqual(
+            shown, expectedLanding, accuracy: 2,
+            "查找落点须停在顶留位，实测 \(shown) 期望 \(expectedLanding)"
+        )
+        // 前提一：扩展真在账且落定后保留（底 inset
+        // 显著高于无扩展基线）；前提不成立则本测无
+        // 意义
+        XCTAssertGreaterThan(
+            handle.bottomInset, baselineInset + 50,
+            "深位落定后扩展须保留在账：基线 \(baselineInset) 实测 \(handle.bottomInset)"
+        )
+        // 清空行集不许顺手清账（收口只归落底意图）
+        apply(makeRows(count: 0))
+        drain(0.6)
+        XCTAssertGreaterThan(
+            handle.bottomInset, baselineInset + 50,
+            "清空行集后扩展账须仍在：实测 \(handle.bottomInset)"
+        )
+        // 重装武装落点意图，落定拍经漏斗钉底
+        apply(makeRows(count: 40))
+        drain(1.2)
+        window?.layoutIfNeeded()
+        // 收口证据一：底 inset 回到无扩展基线（账已
+        // 清、对账已落写）
+        XCTAssertEqual(
+            handle.bottomInset, baselineInset, accuracy: 1,
+            "非查找落底后扩展须收口：底 inset 应回基线 \(baselineInset)，实测 \(handle.bottomInset)"
+        )
+        // 收口证据二：最终偏移＝未扩口径真最大（距
+        // 底真 0、不带扩展量）。落定后平台迟到布局
+        // 回调有个位数 pt 级漂移（实测 5pt、与扩展
+        // 量级相差两个数量级），待偏移跨两读稳定后
+        // 按 8pt 容差验——本断言验的是扩展不在落点
+        // 内，非逐点复刻钉值
+        let cv = controller.collectionView
+        var stableOffset = cv.contentOffset.y
+        for _ in 0..<10 {
+            drain(0.3)
+            if abs(cv.contentOffset.y - stableOffset) < 0.5 {
+                break
+            }
+            stableOffset = cv.contentOffset.y
+        }
+        let trueMax = max(
+            -cv.contentInset.top,
+            cv.contentSize.height + baselineInset - cv.bounds.height
+        )
+        XCTAssertEqual(
+            stableOffset, trueMax, accuracy: 8,
+            "最终落点须为未扩口径真最大：实测 \(stableOffset) 期望 \(trueMax)"
+        )
+    }
+
     // MARK: - 着色施加
 
     /// 呈现串副本上全部命中区间真带背景色、区间
