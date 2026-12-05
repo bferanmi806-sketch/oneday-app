@@ -1,0 +1,109 @@
+import Foundation
+import LocalAuthentication
+import OneDayCore
+import SwiftUI
+
+// MARK: - 应用锁（设置 → 服务与安全 → 应用锁）
+//
+// 开启后：冷启动与回前台都须先过面容（系统弹层先走 Face ID，
+// Face ID 失败/不可用时系统自动退回设备密码——.deviceOwnerAuthentication
+// 策略本就是这个行为，不会把人锁死在门外）。开关本身的开/关也要
+// 先通过一次验证，防止别人拿到已解锁的手机顺手关掉锁。
+// 偏好键沿 AppPreferences 先例收口：appLockEnabled.v1。
+
+@MainActor @Observable final class AppLockStore {
+    static let shared = AppLockStore()
+
+    private static let enabledKey = "appLockEnabled.v1"
+
+    /// 开关态：不用 @AppStorage——它写在 @Observable 类里不触发
+    /// 界面刷新；didSet 直写 UserDefaults，@Observable 照常追踪。
+    var isEnabled: Bool {
+        didSet { UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey) }
+    }
+
+    /// 门面是否正在盖住主界面（冷启动上锁 / 回后台上锁后为真）。
+    var isLocked = false
+    /// 本机生物识别可用性（开关置灰与否、面容按钮文案都看它）。
+    var biometryKind: LABiometryType = .none
+    var biometryAvailable = false
+    /// 最近一次验证失败的人话原因（门面/设置行共用展示）。
+    var lastFailureText: String?
+
+    /// 设置行状态文案：面容 ID 可用 / 触控 ID 可用 / 不支持原因。
+    var biometryStatusText: String {
+        guard biometryAvailable else {
+            return L10n.string("此设备不支持生物识别，无法开启应用锁。")
+        }
+        switch biometryKind {
+        case .faceID: return L10n.string("面容 ID 可用")
+        case .touchID: return L10n.string("触控 ID 可用")
+        default: return L10n.string("生物识别可用")
+        }
+    }
+
+    private init() {
+        isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
+        refreshBiometry()
+    }
+
+    func refreshBiometry() {
+        let context = LAContext()
+        var error: NSError?
+        biometryAvailable = context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+        biometryKind = context.biometryType
+    }
+
+    /// 一次验证：Face ID 优先，失败自动退回设备密码。
+    /// - Returns: 验证是否通过（用户取消/失败都返回 false，不抛错）。
+    func evaluate() async -> Bool {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            lastFailureText = L10n.string("此设备不支持生物识别，无法开启应用锁。")
+            return false
+        }
+        do {
+            let ok = try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: L10n.string("确认是你本人在打开 Hodie")
+            )
+            if ok { lastFailureText = nil }
+            return ok
+        } catch {
+            lastFailureText = L10n.string("验证失败，请再试一次。")
+            return false
+        }
+    }
+
+    /// 开锁：验证通过才把开关置真。
+    func requestEnable() async -> Bool {
+        refreshBiometry()
+        guard biometryAvailable else {
+            lastFailureText = L10n.string("此设备不支持生物识别，无法开启应用锁。")
+            return false
+        }
+        guard await evaluate() else { return false }
+        isEnabled = true
+        return true
+    }
+
+    /// 关锁：同样先验证，防止别人顺手关掉。
+    func requestDisable() async -> Bool {
+        guard await evaluate() else { return false }
+        isEnabled = false
+        isLocked = false
+        return true
+    }
+
+    /// 冷启动：开关开着就先上锁（不看会话态——锁的是 App 本身，
+    /// 面容通过后登录流程照常走，不会把没登录的人挡在门外）。
+    func lockOnLaunch() {
+        if isEnabled { isLocked = true }
+    }
+
+    /// 回后台：开关开着就上锁，回前台再验。
+    func noteWentBackground() {
+        if isEnabled { isLocked = true }
+    }
+}

@@ -120925,6 +120925,123 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "切换到浅色模式" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "切換到淺色模式" } }
       }
+    },
+    "应用锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "App Lock" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Verrouillage de l'app" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "应用锁" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "應用鎖" } }
+      }
+    },
+    "启动或回到 App 时，先用面容验证，确认是你本人才能进入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "When you open the app or come back to it, verify with Face ID first to confirm it's you." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "À l'ouverture de l'app ou à votre retour, vérifiez votre identité avec Face ID pour confirmer que c'est bien vous." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "启动或回到 App 时，先用面容验证，确认是你本人才能进入。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "啟動或回到 App 時，先用面容驗證，確認是你本人才能進入。" } }
+      }
+    },
+    "此设备不支持生物识别，无法开启应用锁。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This device doesn't support biometrics, so App Lock can't be turned on." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Cet appareil ne prend pas en charge la biométrie : le verrouillage de l'app ne peut pas être activé." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此设备不支持生物识别，无法开启应用锁。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "此裝置不支援生物辨識，無法開啟應用鎖。" } }
+      }
+    },
+    "验证失败，请再试一次。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Verification failed. Please try again." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Échec de la vérification. Veuillez réessayer." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "验证失败，请再试一次。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "驗證失敗，請再試一次。" } }
+      }
+    },
+    "确认是你本人在打开 Hodie": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Confirm it's you opening Hodie" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Confirmez que c'est bien vous qui ouvrez Hodie" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "确认是你本人在打开 Hodie" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "確認是你本人在打開 Hodie" } }
+      }
+    },
+    "锁得严实，为你而开。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Sealed tight. Opened by you." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Bien verrouillé. Ouvert par vous." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "锁得严实，为你而开。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "鎖得嚴實，為你而開。" } }
+      }
+    },
+    "为你放在这里的东西，多一层安静的保护。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "A calm extra layer of security for everything you keep here." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Une couche de sécurité discrète pour tout ce que vous gardez ici." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "为你放在这里的东西，多一层安静的保护。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "為你放在這裡的東西，多一層安靜的保護。" } }
+      }
+    },
+    "点按旋转 · 拖动查看": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tap to spin · Drag to inspect" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Touchez pour tourner · Glissez pour inspecter" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "点按旋转 · 拖动查看" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "點按旋轉 · 拖動查看" } }
+      }
+    },
+    "使用面容解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unlock with Face ID" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Déverrouiller avec Face ID" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "使用面容解锁" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "使用面容解鎖" } }
+      }
+    },
+    "使用触控 ID 解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Unlock with Touch ID" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Déverrouiller avec Touch ID" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "使用触控 ID 解锁" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "使用觸控 ID 解鎖" } }
+      }
+    },
+    "面容 ID 可用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Face ID available" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Face ID disponible" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "面容 ID 可用" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "面容 ID 可用" } }
+      }
+    },
+    "触控 ID 可用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Touch ID available" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Touch ID disponible" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "触控 ID 可用" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "觸控 ID 可用" } }
+      }
+    },
+    "生物识别可用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Biometrics available" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Biométrie disponible" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "生物识别可用" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "生物辨識可用" } }
+      }
     }
   }
 }
