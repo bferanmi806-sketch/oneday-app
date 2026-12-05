@@ -1655,18 +1655,44 @@ struct DrawerView: View {
 
 /// 单列折叠布局，独立成件供宿主几何回归测试直接覆盖。
 /// 不使用 GridRow；多子视图和 ForEach 都必须纵向堆叠。
+///
+/// 折叠态无障碍剪枝（UITests 分诊定性 B）：旧形态只把
+/// 内容视觉归零（高 0＋clipped＋opacity 0）再挂
+/// `.accessibilityHidden`——但宿主是 ScrollView＋
+/// LazyVStack，已实体化的行在系统 AX 树里是平铺元素，
+/// 祖先的 hidden 标记剪不掉它们，VoiceOver 与自动化
+/// 树仍可达（基线 UITest 实证：折叠满 5 秒「动态」仍
+/// 在按钮树）。原生 DisclosureGroup 的通行形态是折叠
+/// 时内容根本不在层级里，故本件改两段式卸载：折叠动
+/// 画期内容保持挂载（高度过渡与旧观感逐字一致），高
+/// 度落定归零后整根卸载、AX 树随之剪净；展开时
+/// `!collapsed` 在同一动画事务内直接放行内容挂载，
+/// 不经状态中转、无跳变。
 struct DrawerCollapsibleContent<Content: View>: View {
     var collapsed: Bool
     let content: Content
 
+    /// 折叠动画落定前的挂载保留：折叠开始时仍为 true，
+    /// 内容留树里把高度动画跑完；高度归零后置 false 卸
+    /// 载。展开一拍即复位 true，为下一轮折叠备好。
+    @State private var contentKeptMounted: Bool
+
     init(collapsed: Bool, @ViewBuilder content: () -> Content) {
         self.collapsed = collapsed
         self.content = content()
+        _contentKeptMounted = State(initialValue: !collapsed)
+    }
+
+    /// 内容在树条件：展开恒在；折叠仅动画保留期内在。
+    private var contentInTree: Bool {
+        !collapsed || contentKeptMounted
     }
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            content
+            if contentInTree {
+                content
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: collapsed ? 0 : nil, alignment: .top)
@@ -1674,5 +1700,21 @@ struct DrawerCollapsibleContent<Content: View>: View {
         .opacity(collapsed ? 0 : 1)
         .allowsHitTesting(!collapsed)
         .accessibilityHidden(collapsed)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { renderedHeight in
+            // 折叠高度落定归零＝动画跑完，此刻才卸载内
+            // 容；动画中途高度大于零、内容不动，观感与
+            // 旧形态一致。归零判定只认折叠态，展开内容
+            // 天然高为零时不误卸。
+            if collapsed, contentKeptMounted, renderedHeight < 0.5 {
+                contentKeptMounted = false
+            }
+        }
+        .onChange(of: collapsed) { _, isCollapsed in
+            if !isCollapsed {
+                contentKeptMounted = true
+            }
+        }
     }
 }
