@@ -61,8 +61,18 @@ final class ChatLiveTurnStore {
 
     /// 滚动标题落账：只收带标题且 seq 递增的响应；
     /// generating 的空标题、absent/failed、重复 seq
-    /// 一律不写——已上屏标题不因空响应消失、不回退
-    func applyLiveTitle(_ response: ThinkingLiveTitleResponse) {
+    /// 一律不写——已上屏标题不因空响应消失、不回退。
+    /// resettingSeq＝门认领到新一轮：先清旧轮标题与
+    /// seq 基线（旧标题不许在新轮赖着），再按守卫
+    /// 收本响应
+    func applyLiveTitle(
+        _ response: ThinkingLiveTitleResponse,
+        resettingSeq: Bool = false
+    ) {
+        if resettingSeq {
+            liveTitleSeq = 0
+            liveTitle = nil
+        }
         guard let title = response.title, !title.isEmpty,
               response.seq > liveTitleSeq
         else { return }

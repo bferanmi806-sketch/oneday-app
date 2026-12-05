@@ -177,3 +177,49 @@ public struct ThinkingLiveTitleResponse: Decodable, Equatable, Sendable {
         ) ?? status.isTerminal
     }
 }
+
+/// 滚动标题轮次门（session-current 取数键的配套，
+/// 2026-12-05 补环）：run 事件面不带 turn_id，客户
+/// 端改按会话问「当前 live 行」——窗口开启时问到的
+/// 可能是上一轮的终态行（历史），也可能中途换轮。
+/// 门按 turn_id 认领：首个非终态响应认领本轮；认
+/// 领前的终态/absent 是历史，不上屏、不停轮询；认
+/// 领后异轮非终态＝换轮（seq 基线重置再上屏）；本
+/// 轮终态上屏后停。seq 守卫/terminal 停/失败静默
+/// 语义不变，只是「本轮」由门认领而非取数键保证。
+/// 本体将来在事件带 turn_id 时可切回 /live 精确键，
+/// 门对 nil turn_id（精确键形态）同样成立。
+public struct LiveTitleGate: Sendable {
+    public enum Decision: Equatable, Sendable {
+        case ignore
+        case apply
+        case applyResettingSeq
+        case applyAndStop
+    }
+
+    private var adoptedTurnID: String?
+    private var hasAdopted = false
+
+    public init() {}
+
+    public mutating func ingest(
+        _ response: ThinkingLiveTitleResponse
+    ) -> Decision {
+        if response.status == .absent
+            || response.status == .unknown {
+            return .ignore
+        }
+        if !hasAdopted {
+            if response.terminal { return .ignore }
+            hasAdopted = true
+            adoptedTurnID = response.turnID
+            return .apply
+        }
+        if response.turnID != adoptedTurnID {
+            if response.terminal { return .ignore }
+            adoptedTurnID = response.turnID
+            return .applyResettingSeq
+        }
+        return response.terminal ? .applyAndStop : .apply
+    }
+}

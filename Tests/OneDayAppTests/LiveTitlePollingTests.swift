@@ -47,7 +47,7 @@ final class LiveTitlePollingTests: XCTestCase {
             interval: .milliseconds(1),
             failureBackoff: .milliseconds(1),
             fetch: { try await script.next() },
-            apply: { applied.append($0.status) }
+            apply: { response, _ in applied.append(response.status) }
         )
         XCTAssertEqual(applied, [.generating, .ready, .superseded])
         let calls = await script.calls
@@ -71,7 +71,7 @@ final class LiveTitlePollingTests: XCTestCase {
             interval: .milliseconds(1),
             failureBackoff: .milliseconds(1),
             fetch: { try await script.next() },
-            apply: { titles.append($0.title) }
+            apply: { response, _ in titles.append(response.title) }
         )
         XCTAssertEqual(titles, ["整理风险", nil])
     }
@@ -84,7 +84,7 @@ final class LiveTitlePollingTests: XCTestCase {
                 interval: .milliseconds(5),
                 failureBackoff: .milliseconds(5),
                 fetch: { try await script.next() },
-                apply: { _ in }
+                apply: { _, _ in }
             )
         }
         try? await Task.sleep(for: .milliseconds(30))
@@ -92,5 +92,79 @@ final class LiveTitlePollingTests: XCTestCase {
         await task.value
         let calls = await script.calls
         XCTAssertGreaterThan(calls, 0)
+    }
+
+    /// session-current 补环：窗口开启先问到上一轮
+    /// 终态行（历史）——不上屏、不停轮询；本轮活
+    /// 行到达才认领，终态停
+    @MainActor
+    func testHistoryTerminalIgnoredUntilLiveTurn() async {
+        let script = Script([
+            .success(ThinkingLiveTitleResponse(
+                turnID: "old", status: .superseded,
+                title: "上一轮标题", seq: 8
+            )),
+            .success(ThinkingLiveTitleResponse(
+                status: .absent
+            )),
+            .success(ThinkingLiveTitleResponse(
+                turnID: "new", status: .generating
+            )),
+            .success(ThinkingLiveTitleResponse(
+                turnID: "new", status: .ready,
+                title: "本轮标题", seq: 1
+            )),
+            .success(ThinkingLiveTitleResponse(
+                turnID: "new", status: .superseded,
+                title: "本轮标题", seq: 1
+            )),
+            .success(ThinkingLiveTitleResponse(
+                turnID: "new", status: .ready,
+                title: "不该被问到", seq: 2
+            )),
+        ])
+        var applied: [(String?, String?)] = []
+        await LiveTitlePolling.run(
+            interval: .milliseconds(1),
+            failureBackoff: .milliseconds(1),
+            fetch: { try await script.next() },
+            apply: { response, _ in
+                applied.append((response.turnID, response.title))
+            }
+        )
+        XCTAssertEqual(applied.map(\.0), ["new", "new", "new"])
+        XCTAssertEqual(
+            applied.map(\.1), [nil, "本轮标题", "本轮标题"]
+        )
+        let calls = await script.calls
+        XCTAssertEqual(calls, 5)
+    }
+
+    /// 中途换轮（同会话新一轮活行出现）：认领新轮
+    /// 并以 resettingSeq=true 落账，seq 基线重置
+    @MainActor
+    func testTurnSwitchResetsSeq() async {
+        let script = Script([
+            .success(ThinkingLiveTitleResponse(
+                turnID: "a", status: .ready,
+                title: "甲轮", seq: 5
+            )),
+            .success(ThinkingLiveTitleResponse(
+                turnID: "b", status: .ready,
+                title: "乙轮", seq: 1
+            )),
+            .success(ThinkingLiveTitleResponse(
+                turnID: "b", status: .superseded,
+                title: "乙轮", seq: 1
+            )),
+        ])
+        var resets: [Bool] = []
+        await LiveTitlePolling.run(
+            interval: .milliseconds(1),
+            failureBackoff: .milliseconds(1),
+            fetch: { try await script.next() },
+            apply: { _, resetting in resets.append(resetting) }
+        )
+        XCTAssertEqual(resets, [false, true, false])
     }
 }

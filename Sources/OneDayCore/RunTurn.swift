@@ -579,12 +579,13 @@ public struct RunEventEnvelope: Sendable, Equatable {
     public var timestamp: Double?
     public var visibleMessageID: String?
     public var child: RunChildProgress?
-    /// 本轮 turn_id（滚动标题轮询键）：服务端事件
-    /// 现行不带此字段（2026-12-05 字段白名单核查：
-    /// api_server_runs 事件构造全固定字段、platforms
-    /// 面零 turn_id），解析器宽容提取——服务端一旦
-    /// 在任一事件带上 turn_id，客户端轮询自动接
-    /// 通；缺席恒 nil、活动行回落现行形态，零回归
+    /// 本轮 turn_id（滚动标题精确键接缝）：服务端
+    /// 事件现行不带此字段（2026-12-05 字段白名单
+    /// 核查：api_server_runs 事件构造全固定字段、
+    /// platforms 面零 turn_id），轮询已改走插件
+    /// /live/current 按会话取当前行＋LiveTitleGate
+    /// 认领；解析器宽容提取保留——本体将来在任一
+    /// 事件带上 turn_id 时可切回 /live 精确键
     public var turnID: String?
 
     public init(seq: Int?, event: RunStreamEvent) {
@@ -622,8 +623,6 @@ public struct RunEventParser: Sendable {
               let name = dict["event"] as? String
         else { return nil }
         let seq = (dict["seq"] as? NSNumber)?.intValue
-        // 真机取证（临时探针）：原始事件名与 key 集
-        print("[OD-EV] \(name) keys=\(dict.keys.sorted().joined(separator: ","))")
         func string(_ key: String) -> String? {
             dict[key] as? String
         }
