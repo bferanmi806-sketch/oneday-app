@@ -1248,26 +1248,64 @@ private struct InlineWebCodeBlockCard: View {
 
 extension MessageQuote {
     /// 先解析再截断，避免预览在粗体、链接或代码标记中间切开。
+    /// §392 收口（2026-12-05）：解析只走 Core——块经
+    /// MarkdownParser、行内经 InlineRunBuilder，App 层
+    /// 不再自带系统全量解析；本函数只做呈现走查，与旧
+    /// 系统解析走查同口径逐字截断：块界并单空格、空白
+    /// 折叠、intent 按 run 旗标回填（旧走查同样只搬
+    /// intent、链接不带）。表格随全仓 Core 读法逐格成
+    /// 段（旧系统解析无表格读法、管道符字面直出，此处
+    /// 按现行呈现读法收敛）；代码块原文直通、不作行内
+    /// 解析（旧解析代码段同样无行内 intent）。
     nonisolated func preview(maxLength: Int = 60) -> AttributedString {
-        guard role == "assistant", let parsed = try? AttributedString(markdown: content) else {
+        guard role == "assistant" else {
             return AttributedString(summary(maxLength: maxLength))
+        }
+        var units: [[InlineRun]] = []
+        for block in MarkdownParser.parse(content) {
+            switch block {
+            case .paragraph(let text):
+                units.append(InlineRunBuilder.runs(for: text))
+            case .heading(let text, _):
+                units.append(InlineRunBuilder.runs(for: text))
+            case .code(let code, _):
+                units.append(InlineRunBuilder.plainRuns(code))
+            case .blockquote(let lines):
+                for line in lines {
+                    units.append(InlineRunBuilder.runs(for: line.text))
+                }
+            case .list(let items):
+                for item in items {
+                    units.append(InlineRunBuilder.runs(for: item.text))
+                }
+            case .table(let header, _, let rows):
+                for cell in header + rows.flatMap({ $0 }) {
+                    units.append(InlineRunBuilder.runs(for: cell))
+                }
+            case .divider:
+                continue
+            }
         }
         var preview = AttributedString()
         var count = 0
-        var lastBlock: PresentationIntent?
         var needsSpace = false
-        for run in parsed.runs {
-            let block = run.presentationIntent
-            if count > 0 && block != lastBlock { needsSpace = true }
-            lastBlock = block
-            for character in parsed[run.range].characters {
-                if character.isWhitespace { needsSpace = count > 0; continue }
-                if count + (needsSpace ? 1 : 0) >= maxLength { preview.append(AttributedString("…")); return preview }
-                if needsSpace { preview.append(AttributedString(" ")); count += 1; needsSpace = false }
-                var piece = AttributedString(String(character))
-                piece.inlinePresentationIntent = run.inlinePresentationIntent
-                preview.append(piece)
-                count += 1
+        for (index, runs) in units.enumerated() {
+            if index > 0, count > 0 { needsSpace = true }
+            for run in runs {
+                var intent = InlinePresentationIntent()
+                if run.strong { intent.insert(.stronglyEmphasized) }
+                if run.emphasis { intent.insert(.emphasized) }
+                if run.code { intent.insert(.code) }
+                if run.strikethrough { intent.insert(.strikethrough) }
+                for character in run.text {
+                    if character.isWhitespace { needsSpace = count > 0; continue }
+                    if count + (needsSpace ? 1 : 0) >= maxLength { preview.append(AttributedString("…")); return preview }
+                    if needsSpace { preview.append(AttributedString(" ")); count += 1; needsSpace = false }
+                    var piece = AttributedString(String(character))
+                    if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+                    preview.append(piece)
+                    count += 1
+                }
             }
         }
         return preview

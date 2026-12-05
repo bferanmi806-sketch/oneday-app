@@ -1430,7 +1430,8 @@ struct ArticleBody: View {
                         .multilineTextAlignment(.leading)
                 } else if compact {
                     Button { onOpenArticle?() } label: {
-                        Text((try? AttributedString(markdown: media.text)) ?? AttributedString(media.text))
+                        // §392：行内解析走 Core 管线（cellAttributed），App 层不再自带系统解析
+                        Text(MarkdownText.cellAttributed(media.text, strongFont: .subheadline.weight(.bold)))
                             .font(.subheadline)
                             .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(3)
