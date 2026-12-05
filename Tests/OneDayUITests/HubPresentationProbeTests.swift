@@ -110,16 +110,27 @@ final class HubPresentationProbeTests: XCTestCase {
 
     func testOpenExistingSideThreadAndReturn() throws {
         let app = XCUIApplication()
+        // 裸启动改 demo 启动（2026-12-05）：干净机裸
+        // 启停在连接面、抽屉入口不可点（基线实证首
+        // 点即败）；演示装配自带本地旁聊行
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         let menu = app.buttons["drawer.open"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
+        // 抽屉真开信号＝旁聊组头在场（与 DrawerIA 同
+        // 口径），动画落定后再点行
+        XCTAssertTrue(app.buttons["旁聊"].firstMatch.waitForExistence(timeout: 10))
         let side = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "drawer.row.side.local.")).firstMatch
         try XCTSkipUnless(side.exists && side.isHittable, "需要一个可见的本地旁聊")
         side.tap()
         let ready = NSPredicate(format: "isHittable == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 12), .completed)
         menu.tap()
-        app.buttons["主线聊天"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["旁聊"].firstMatch.waitForExistence(timeout: 10))
+        let mainRow = app.buttons["主线聊天"].firstMatch
+        XCTAssertTrue(mainRow.waitForExistence(timeout: 10))
+        mainRow.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 12), .completed)
     }
 
@@ -197,11 +208,21 @@ final class HubPresentationProbeTests: XCTestCase {
         let menu = app.buttons["drawer.open"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
-        app.buttons["新建会话"].firstMatch.tap()
+        // 抽屉真开信号＝旁聊组头在场（与 DrawerIA 同
+        // 口径）；旧版开抽屉后直点行、动画未落定即
+        // 点空（基线实证第二程 waiter 超时），改先
+        // 等组头与目标行在场再点
+        XCTAssertTrue(app.buttons["旁聊"].firstMatch.waitForExistence(timeout: 10))
+        let create = app.buttons["新建会话"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
         let ready = NSPredicate(format: "isHittable == true")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 8), .completed)
         menu.tap()
-        app.buttons["主线聊天"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["旁聊"].firstMatch.waitForExistence(timeout: 10))
+        let mainRow = app.buttons["主线聊天"].firstMatch
+        XCTAssertTrue(mainRow.waitForExistence(timeout: 10))
+        mainRow.tap()
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: menu)], timeout: 8), .completed)
     }
 
@@ -241,9 +262,7 @@ final class HubPresentationProbeTests: XCTestCase {
         defer { app.terminate() }
 
         let capsuleEl = app.buttons["topbar.identityCapsule"]
-        let avatarEl = app.buttons["topbar.hubAvatarButton"]
-        guard capsuleEl.waitForExistence(timeout: 30),
-              avatarEl.waitForExistence(timeout: 10)
+        guard capsuleEl.waitForExistence(timeout: 30)
         else {
             emit(lines + ["VERDICT=PROBE-NOT-UP"])
             XCTFail("演示装配顶簇未出现")
@@ -259,8 +278,9 @@ final class HubPresentationProbeTests: XCTestCase {
             "CHAT_TABBAR exists=\(tabBar.exists) "
                 + "frame=\(tabBar.exists ? fmt(tabBar.frame) : "n/a")")
 
-        // 首开：点头像中心，量到「✕ 在屏＋锚格＋模型入口齐」
-        let first = openHubAndMeasure(app, avatarEl: avatarEl)
+        // 首开：点胶囊中心（独立头像钮退役后的唯一
+        // 入口），量到「✕ 在屏＋锚格＋模型入口齐」
+        let first = openHubAndMeasure(app, entryEl: capsuleEl)
         lines.append(
             "FIRST_OPEN_MS=\(first.ms) ready=\(first.ready)")
         lines.append(
@@ -296,7 +316,7 @@ final class HubPresentationProbeTests: XCTestCase {
             "CHAT_TABBAR_AFTER exists=\(tabAfter.exists)")
 
         // 重开：同法量耗时（同会话热态，第 4 条主判据）
-        let second = openHubAndMeasure(app, avatarEl: avatarEl)
+        let second = openHubAndMeasure(app, entryEl: capsuleEl)
         lines.append(
             "REOPEN_MS=\(second.ms) ready=\(second.ready)")
         lines.append(
@@ -315,14 +335,14 @@ final class HubPresentationProbeTests: XCTestCase {
             "pop 回聊天后底栏未回归（变体 K 回归门）")
     }
 
-    /// 点头像→轮询至中枢内容齐（✕ 在屏＋工作/身份两锚格
+    /// 点胶囊→轮询至中枢内容齐（✕ 在屏＋工作/身份两锚格
     /// ＋选择模型入口全数存在且可命中），返回耗时毫秒
     private func openHubAndMeasure(
-        _ app: XCUIApplication, avatarEl: XCUIElement
+        _ app: XCUIApplication, entryEl: XCUIElement
     ) -> (ms: Int, ready: Bool, shellMs: Int) {
         let origin = app.windows.firstMatch.coordinate(
             withNormalizedOffset: CGVector(dx: 0, dy: 0))
-        let frame = avatarEl.frame
+        let frame = entryEl.frame
         let start = Date()
         origin.withOffset(CGVector(
             dx: frame.midX, dy: frame.midY)).tap()

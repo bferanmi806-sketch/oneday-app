@@ -92,8 +92,8 @@ public enum MotionTokens {
     /// 真机读作「字先浮出来、行后硬跳」。时长另出
     /// disclosureDuration 供 UIView.animate 同源取用，
     /// 两侧不许各写一份字面量
-    public static let disclosure = Animation.easeInOut(duration: 0.26)
-    public static let disclosureDuration: TimeInterval = 0.26
+    public static let disclosure = Animation.easeOut(duration: 0.28)
+    public static let disclosureDuration: TimeInterval = 0.28
     /// sectionCollapse：分区折叠及箭头旋转，smooth
     /// 0.25/0.3s 按相差 ≤0.05s 收为同档。既有 swap/
     /// pageCrossfade 为 easeInOut，其余弹簧参数也非

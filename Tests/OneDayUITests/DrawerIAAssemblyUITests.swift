@@ -7,9 +7,12 @@ import XCTest
 /// 的，当时装配层无任何断言钉住入口行集合与分组
 /// 归属，CI 全绿照样出包。本套件打 -odDemoMode
 /// 真 App 生产装配、按生产汉堡钮开抽屉，读系统
-/// AX 按钮树（allElementsBoundByIndex 即树序、与
-/// 视觉序同向，DrawerRowContextMenuTests 的失败
-/// 取证快照实证），钉：
+/// AX 按钮树，钉序以元素帧纵序为准（minY 主序、
+/// 同带 minX 次序）——AX 树序与视觉序不恒同向
+/// （2026-12-05 基线实测：旁聊组头在树序里抢到
+/// 第二位、视觉上却在选项卡组各行之后；旧版按
+/// 树序钉序当场红），树序只作失败取证的全树清
+/// 单用。钉：
 /// - 入口行全集在场且全序为：选项卡组头→主线聊
 ///   天→动态→点子→目标→资源库→旁聊组头（频道区
 ///   已迁设置「消息渠道」，抽屉只留会话切换；
@@ -112,11 +115,21 @@ final class DrawerIAAssemblyUITests: XCTestCase {
         )
     }
 
-    /// 按钮树序过滤出钉序标签
+    /// 钉序标签过滤＋按帧纵序（视觉序）排序：
+    /// AX 树序不作数（见文件头注），minY 主序、
+    /// 同带（差 ≤2）以 minX 次序
     private func pinnedSequence(in app: XCUIApplication) -> [String] {
-        app.buttons.allElementsBoundByIndex.compactMap { element in
-            pinnedOrder.contains(element.label) ? element.label : nil
+        let hits = app.buttons.allElementsBoundByIndex.compactMap {
+            element -> (label: String, minY: CGFloat, minX: CGFloat)? in
+            guard pinnedOrder.contains(element.label) else {
+                return nil
+            }
+            return (element.label, element.frame.minY, element.frame.minX)
         }
+        return hits.sorted { a, b in
+            if abs(a.minY - b.minY) > 2 { return a.minY < b.minY }
+            return a.minX < b.minX
+        }.map { $0.label }
     }
 
     /// 失败取证：全树按钮的标识/标签紧凑清单（与

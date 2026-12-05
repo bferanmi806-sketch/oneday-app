@@ -17,6 +17,9 @@ final class LibraryLayoutPinUITests: XCTestCase {
 
     func testLoadedGridCardsStayWithinTheirColumns() throws {
         let app = XCUIApplication()
+        // 裸启动改 demo 启动（2026-12-05）：干净机裸启停在
+        // 连接面、本页永不出现；演示装配直达已连接态
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         let library = app.tabBars.firstMatch.buttons.element(boundBy: 4)
         XCTAssertTrue(library.waitForExistence(timeout: 15))
@@ -38,7 +41,14 @@ final class LibraryLayoutPinUITests: XCTestCase {
 
     func testVisibleChatBubbleHasNativeMenu() throws {
         let app = XCUIApplication()
+        // 裸启动改 demo 启动（2026-12-05）：干净机裸启停在
+        // 连接面、本页永不出现；演示装配直达已连接态。
+        // 演示主聊只有卡片、无聊天气泡正文（探针实证
+        // textViews 为空），按本仓既有口径开演示种子
+        // 会话取真气泡（与 LongPress440 同路）
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
+        openSeededThread(in: app)
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 15))
         let win = app.frame
@@ -46,8 +56,10 @@ final class LibraryLayoutPinUITests: XCTestCase {
             let frame = element.frame
             return frame.width > 30 && frame.midY > 160 && frame.midY < win.maxY - 170 && element.isHittable
         })
+        // 压按 1.5 秒（与 LongPress440 同口径：现行长
+        // 按阈值下 1 秒压不出菜单）
         text.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .withOffset(CGVector(dx: -5, dy: 0)).press(forDuration: 1)
+            .withOffset(CGVector(dx: -5, dy: 0)).press(forDuration: 1.5)
         XCTAssertTrue(app.buttons["复制"].firstMatch.waitForExistence(timeout: 5))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "chat-menu-bubble"
@@ -57,19 +69,51 @@ final class LibraryLayoutPinUITests: XCTestCase {
 
     func testTallAssistantBubblePreview() throws {
         let app = XCUIApplication()
+        // 裸启动改 demo 启动（2026-12-05）：同上，开演
+        // 示种子会话取真气泡；高气泡在种子会话上段，
+        // 下滑露面（探针实证首屏最高格仅 95pt、下滑
+        // 后 370pt）
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
+        openSeededThread(in: app)
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 15))
         let visible = app.frame.insetBy(dx: 16, dy: 155)
-        let cells = list.cells.allElementsBoundByIndex.map { $0.frame.intersection(visible) }
-        let rect = try XCTUnwrap(cells.max(by: { $0.height < $1.height }))
-        try XCTSkipUnless(rect.height > 145, "需要屏内的多段回复")
+        func tallestRect() -> CGRect? {
+            list.cells.allElementsBoundByIndex
+                .map { $0.frame.intersection(visible) }
+                .max(by: { $0.height < $1.height })
+        }
+        var rect = tallestRect()
+        for _ in 0..<4 where (rect?.height ?? 0) <= 145 {
+            list.swipeDown()
+            Thread.sleep(forTimeInterval: 0.8)
+            rect = tallestRect()
+        }
+        let tallRect = try XCTUnwrap(rect)
+        try XCTSkipUnless(tallRect.height > 145, "需要屏内的多段回复")
+        // 高气泡正文文本视图：压按落正文上段（探针实
+        // 证压格心打开预览 sheet 无「复制」、压正文
+        // 出原生菜单；压按 1.5 秒与 LongPress440 同
+        // 口径）
+        let tallText = app.textViews.allElementsBoundByIndex
+            .filter {
+                $0.identifier != "composerField"
+                    && $0.isHittable && $0.frame.height > 145
+            }
+            .max(by: { $0.frame.height < $1.frame.height })
+        try XCTSkipUnless(tallText != nil, "需要屏内的多段回复正文")
         let before = XCTAttachment(screenshot: app.screenshot())
         before.name = "chat-menu-rich-before"
         before.lifetime = .keepAlways
         add(before)
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: rect.midX, dy: rect.midY)).press(forDuration: 1)
+        if let tallText {
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(
+                    dx: tallText.frame.minX + 40,
+                    dy: tallText.frame.minY + 60
+                )).press(forDuration: 1.5)
+        }
         let copyAppeared = app.buttons["复制"].firstMatch.waitForExistence(timeout: 4)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "chat-menu-rich-bubble"
@@ -78,13 +122,74 @@ final class LibraryLayoutPinUITests: XCTestCase {
         XCTAssertTrue(copyAppeared)
     }
 
+    /// 开演示种子会话（与 LongPress440 同口径：抽屉
+    /// 里「服务器状态」种子行）——演示主聊只有卡片，
+    /// 真聊天气泡在种子会话里
+    private func openSeededThread(in app: XCUIApplication) {
+        XCTAssertTrue(
+            app.collectionViews.firstMatch
+                .waitForExistence(timeout: 15),
+            "原生面未在场"
+        )
+        let openButton = app.buttons["drawer.open"]
+        XCTAssertTrue(
+            openButton.waitForExistence(timeout: 15),
+            "抽屉入口未出现"
+        )
+        if openButton.isHittable { openButton.tap() }
+        let rows = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@",
+                "drawer.row.side.local."
+            )
+        )
+        var target: XCUIElement?
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, target == nil {
+            for row in rows.allElementsBoundByIndex
+            where row.label.contains("服务器状态") {
+                target = row
+                break
+            }
+            if target == nil {
+                Thread.sleep(forTimeInterval: 0.4)
+            }
+        }
+        guard let found = target else {
+            XCTFail("抽屉里找不到演示种子会话行")
+            return
+        }
+        let rowID = found.identifier
+        var row = app.buttons[rowID]
+        var scrolls = 0
+        while row.exists, row.frame.minY > 620, scrolls < 10 {
+            if app.scrollViews.firstMatch.exists {
+                app.scrollViews.firstMatch.swipeUp()
+            } else {
+                app.swipeUp()
+            }
+            scrolls += 1
+            Thread.sleep(forTimeInterval: 0.4)
+            row = app.buttons[rowID]
+        }
+        row.tap()
+        XCTAssertTrue(
+            app.buttons["topbar.identityCapsule"]
+                .waitForExistence(timeout: 15),
+            "点种子行后顶栏胶囊未出现"
+        )
+        Thread.sleep(forTimeInterval: 1.0)
+    }
+
     func testHeaderPinnedInContentAndEmptyStates() {
         let app = XCUIApplication()
         app.launchArguments = [
             "-odDemoMode", "-AppleLanguages", "(zh-Hans)",
         ]
         app.launch()
-        let tab = app.tabBars.buttons["资源库"]
+        // 底栏改名（2026-12-05）：格标签已改「资料」；
+        // 页内大标题仍是「资源库」（生产页标题未改），下方照旧
+        let tab = app.tabBars.buttons["资料"]
         XCTAssertTrue(tab.waitForExistence(timeout: 25))
         tab.tap()
         let drawerBtn = app.buttons["会话列表"]

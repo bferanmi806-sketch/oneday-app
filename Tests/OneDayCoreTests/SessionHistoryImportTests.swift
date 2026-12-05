@@ -418,3 +418,114 @@ final class SessionHistoryImportTests: XCTestCase {
     }
 
 }
+
+/// 历史成段二期：服务端 transcript 导入成段——旁
+/// 白段/工具行/终条段按行序独立成项，思考按轮聚
+/// 合只挂首段；无旁白轮整条逐字不变。
+final class HistorySegmentsImportTests: XCTestCase {
+    private func interleavedMessages() -> [SessionMessage] {
+        [
+            SessionMessage(
+                id: 10, role: "user", content: "明天天气如何",
+                timestamp: 1762000000
+            ),
+            SessionMessage(
+                id: 11, role: "assistant",
+                content: "我先查一下天气",
+                timestamp: 1762000001,
+                reasoningContent: "先想第一步"
+            ),
+            SessionMessage(
+                id: 12, role: "assistant", content: "",
+                timestamp: 1762000002,
+                toolCalls: [SessionToolCall(
+                    id: "call-1", name: "web_search",
+                    arguments: "{}"
+                )],
+                reasoningContent: "再想第二步"
+            ),
+            SessionMessage(
+                id: 13, role: "tool",
+                content: "{\"ok\":true}",
+                timestamp: 1762000003,
+                toolCallID: "call-1", toolName: "web_search"
+            ),
+            SessionMessage(
+                id: 14, role: "assistant",
+                content: "明天晴，最高 18 度。",
+                timestamp: 1762000004,
+                reasoningContent: "最后想第三步"
+            ),
+        ]
+    }
+
+    func testRichItemsKeepSegmentAndToolOrder() {
+        let items = SessionHistoryImport.richItems(
+            from: interleavedMessages()
+        )
+        XCTAssertEqual(
+            items.map(\.role),
+            ["user", "assistant", "tool", "assistant"]
+        )
+        XCTAssertEqual(
+            items.map(\.content),
+            ["明天天气如何", "我先查一下天气", "",
+             "明天晴，最高 18 度。"]
+        )
+        XCTAssertEqual(
+            items.map(\.serverRowID), [10, 11, nil, 14]
+        )
+        // 思考聚合只挂首段，终条段不重复
+        XCTAssertEqual(
+            items[1].reasoning,
+            "先想第一步\n\n再想第二步\n\n最后想第三步"
+        )
+        XCTAssertNil(items[3].reasoning)
+        // 对账守恒：段拼接与服务端全文逐字一致
+        let joined = items
+            .filter { $0.role == "assistant" }
+            .map(\.content)
+            .joined(separator: "\n\n")
+        XCTAssertEqual(
+            joined, "我先查一下天气\n\n明天晴，最高 18 度。"
+        )
+    }
+
+    func testSettleKeepsSegmentsAndOrigins() {
+        let settled = RunTranscriptSettle.settle(
+            messages: interleavedMessages()
+        )
+        XCTAssertEqual(
+            settled.finalTexts,
+            ["我先查一下天气", "明天晴，最高 18 度。"]
+        )
+        XCTAssertEqual(
+            settled.textOrigins.map(\.rowID), [11, 14]
+        )
+        XCTAssertEqual(settled.toolCards.count, 1)
+        XCTAssertEqual(
+            settled.finalText,
+            "我先查一下天气\n\n明天晴，最高 18 度。"
+        )
+    }
+
+    /// 无旁白轮：单行整条导入，正文逐字不变、不硬拆
+    func testNoNarrationTurnStaysWholeVerbatim() {
+        let items = SessionHistoryImport.richItems(from: [
+            SessionMessage(
+                id: 20, role: "user", content: "在吗",
+                timestamp: 1762000100
+            ),
+            SessionMessage(
+                id: 21, role: "assistant",
+                content: "在的。\n\n有什么事？",
+                timestamp: 1762000101,
+                reasoningContent: "简单想想"
+            ),
+        ])
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items[1].content, "在的。\n\n有什么事？")
+        XCTAssertEqual(items[1].reasoning, "简单想想")
+        XCTAssertEqual(items[1].serverRowID, 21)
+    }
+}

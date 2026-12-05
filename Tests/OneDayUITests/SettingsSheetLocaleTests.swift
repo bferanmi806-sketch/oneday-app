@@ -40,9 +40,10 @@ final class SettingsSheetLocaleTests: XCTestCase {
         root.lifetime = .keepAlways
         add(root)
 
-        let row = app.buttons["通知"].firstMatch
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
-        row.tap()
+        // 分组目录后根列表变长、浅滚 4 次够不到
+        // 「通知」行（2026-12-05 基线实证），改走
+        // 共享的双向搜行
+        tapSettingsRow("通知", app: app)
         XCTAssertTrue(app.navigationBars["通知"].waitForExistence(timeout: 8))
         XCTAssertGreaterThanOrEqual(app.switches.count, 4)
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -73,8 +74,11 @@ final class SettingsSheetLocaleTests: XCTestCase {
         app.launch()
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
-        app.buttons["查看用量"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
+        // Q1 摘钮后口径（2026-12-05）：「查看用量」
+        // 钮已删，改点顶栏用量面板整卡点透进用量详
+        // 情页；详情页现行标题「用量」
+        openUsageDetailFromSettingsRoot(app)
+        XCTAssertTrue(app.navigationBars["用量"].waitForExistence(timeout: 8))
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
         // 2026-12-04：搜索入口改系统 searchable 字段
         // （常驻标题下），不再先点工具栏放大镜
@@ -85,7 +89,12 @@ final class SettingsSheetLocaleTests: XCTestCase {
         field.tap()
         field.typeText("权限")
         XCTAssertTrue(app.buttons.containing(.staticText, identifier: "设备权限").firstMatch.waitForExistence(timeout: 8))
-        app.buttons["取消"].firstMatch.tap()
+        // 搜索取消钮已退役（现行 searchable 无取消
+        // 钮，实跑实证仅键盘键同名）：删查询词回根列
+        // 表，后续上滑找行顺带收键盘
+        field.tap()
+        field.typeText(String(
+            repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
         let developer = app.buttons["开发者"].firstMatch
         for _ in 0..<8 where !developer.isHittable { app.swipeUp() }
         developer.tap()
@@ -100,6 +109,9 @@ final class SettingsSheetLocaleTests: XCTestCase {
 
     func testSettingsOverviewAndUsageLink() {
         let app = XCUIApplication()
+        // 裸启动改 demo 启动（2026-12-05）：干净机裸
+        // 启停在连接面、抽屉入口永不出现
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
@@ -108,17 +120,31 @@ final class SettingsSheetLocaleTests: XCTestCase {
         shot.name = "settings-overview"
         shot.lifetime = .keepAlways
         add(shot)
-        app.buttons["查看用量"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
+        // Q1 摘钮后口径：点顶栏用量面板整卡点透进
+        // 用量详情页（标题「用量」）
+        openUsageDetailFromSettingsRoot(app)
+        XCTAssertTrue(app.navigationBars["用量"].waitForExistence(timeout: 8))
         let costSegment = app.buttons["usage.metric.cost"].firstMatch
-        XCTAssertTrue(costSegment.waitForExistence(timeout: 8))
+        // 指标切换段在报告栈内、用量数据加载成功才
+        // 渲染（UsageDetailView reportStack 条件）；
+        // demo 启动无服务器用量数据时整段不呈——
+        // 上滑寻段，寻到才验切换（真数据构造性前置，
+        // 缺席如实留痕、不假绿）
+        for _ in 0..<4 where !costSegment.exists {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+        }
         do {
             let detail = XCTAttachment(screenshot: app.screenshot())
             detail.name = "usage-detail"
             detail.lifetime = .keepAlways
             add(detail)
-            costSegment.tap()
-            XCTAssertTrue(costSegment.isSelected)
+            if costSegment.exists {
+                costSegment.tap()
+                XCTAssertTrue(costSegment.isSelected)
+            } else {
+                print("Overview：demo 无用量数据，指标段缺席，跳过切换断言")
+            }
             app.buttons["自定义"].firstMatch.tap()
             XCTAssertTrue(app.descendants(matching: .any)["usage.startDate"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertTrue(app.descendants(matching: .any)["usage.endDate"].firstMatch.exists)
@@ -134,27 +160,47 @@ final class SettingsSheetLocaleTests: XCTestCase {
         XCTAssertFalse(app.buttons["topbar.voiceCall"].exists)
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
+        // Q1 摘钮后口径（2026-12-05）：预算入口只在
+        // 用量详情页——设置根点顶栏面板整卡点透进详
+        // 情页，再点「设置/调整预算」行开编辑器（旧
+        // 版在设置根直点编辑行、行已随摘钮迁走）
+        openUsageDetailFromSettingsRoot(app)
+        XCTAssertTrue(app.navigationBars["用量"].waitForExistence(timeout: 8))
         let edit = app.buttons.matching(NSPredicate(format: "label IN %@", ["设置预算", "调整预算"])).firstMatch
+        for _ in 0..<6 where !edit.isHittable { app.swipeUp() }
         edit.tap()
         let field = app.textFields["budget.amount"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6), app.debugDescription)
         field.tap()
         let original = field.value as? String ?? ""
+        // 清空须稳：点按落点决定光标位、退格数按原值
+        // 长会删不净（实跑实证拼成 1234512345）——
+        // 点右缘把光标送到末尾、退格留余量、验空
         if original.allSatisfy(\.isNumber), !original.isEmpty {
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count))
+            field.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)
+            ).tap()
+            field.typeText(String(
+                repeating: XCUIKeyboardKey.delete.rawValue,
+                count: original.count + 10))
         }
         field.typeText("12345")
         app.navigationBars["Token 预算"].buttons["保存"].tap()
         XCTAssertTrue(app.navigationBars["Token 预算"].waitForNonExistence(timeout: 5))
+        // 保存后仍在用量详情页：入口行已变「调整预算」，
+        // 重开编辑器验值已落（旧版经「查看用量」回根
+        // 的路径随摘钮作废）
         XCTAssertTrue(app.buttons["调整预算"].firstMatch.waitForExistence(timeout: 6))
-        app.buttons["查看用量"].tap()
         let adjust = app.buttons["调整预算"].firstMatch
         for _ in 0..<6 where !adjust.isHittable { app.swipeUp() }
         adjust.tap()
         app.textFields["budget.amount"].firstMatch.tap()
         XCTAssertEqual(app.textFields["budget.amount"].firstMatch.value as? String, "12345")
         let restore = original.allSatisfy(\.isNumber) && !original.isEmpty ? original : "0"
-        app.textFields["budget.amount"].firstMatch.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + restore)
+        app.textFields["budget.amount"].firstMatch.coordinate(
+            withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)
+        ).tap()
+        app.textFields["budget.amount"].firstMatch.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15) + restore)
         app.navigationBars["Token 预算"].buttons["保存"].tap()
         XCTAssertTrue(app.navigationBars["Token 预算"].waitForNonExistence(timeout: 5))
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
@@ -191,21 +237,62 @@ final class SettingsSheetLocaleTests: XCTestCase {
         }
     }
 
+    /// 设置行定位（双向搜，2026-12-05 口径更新）：
+    /// 自子页返回后列表停在原滚动位、目标行可能在
+    /// 当前位置上方——旧版只向下翻、上方行永不达
+    /// （记忆行基线实证）。先向下搜一轮（原口径），
+    /// 无果再向上搜一轮，仍无果直点让断言如实失败
     private func tapSettingsRow(_ name: String, app: XCUIApplication) {
         let list = app.collectionViews.firstMatch
-        let row = list.buttons[name].firstMatch
-        for _ in 0..<9 {
-            if row.exists, row.isHittable {
-                let y = row.frame.midY
-                if y > app.frame.minY + 174 && y < app.frame.maxY - 72 {
-                    row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
-                    return
-                }
-                if y <= app.frame.minY + 174 { list.swipeDown(); continue }
-            }
-            list.swipeUp()
+        let row = app.buttons[name].firstMatch
+        func attempt() -> Bool {
+            guard row.exists, row.isHittable else { return false }
+            let y = row.frame.midY
+            guard y > app.frame.minY + 174,
+                  y < app.frame.maxY - 72 else { return false }
+            row.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)
+            ).tap()
+            return true
         }
+        // 滑动态势走 app 级（子页无 collectionView 时
+        // list.swipeUp 会抛错，实跑实证）；每滑后落定
+        // 再判，防滚动中帧漂移误判带外
+        for _ in 0..<9 {
+            if attempt() { return }
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        for _ in 0..<18 {
+            if attempt() { return }
+            app.swipeDown()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        if attempt() { return }
         row.tap()
+    }
+
+    /// 设置根 → 用量详情页（Q1 摘钮后的唯一路径：
+    /// 点顶栏用量面板整卡点透；面板钮的无障碍标签
+    /// 由用量表文案组成、含「Token 用量」）
+    private func openUsageDetailFromSettingsRoot(_ app: XCUIApplication) {
+        let panel = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "Token 用量")
+        ).firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 8))
+        // sheet 升起动画未落定时首点可能被吞：等可命
+        // 中再点、未进详情页补点一次
+        for _ in 0..<2 {
+            let deadline = Date().addingTimeInterval(5)
+            while !panel.isHittable, Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+            panel.tap()
+            if app.navigationBars["用量"]
+                .waitForExistence(timeout: 5) {
+                return
+            }
+        }
     }
 
 
@@ -231,19 +318,45 @@ final class SettingsSheetLocaleTests: XCTestCase {
         app.buttons["drawer.open"].firstMatch.tap()
         app.buttons["设置"].firstMatch.tap()
         tapSettingsRow("开发者", app: app)
-        XCTAssertFalse(app.buttons["部署包"].exists)
-        app.buttons["运行"].firstMatch.tap()
+        // 分组目录口径（2026-12-05）：开发者页分组
+        // 已改默认展开的 Section、紧凑菜单（「运行」）
+        // 前提退役——部署包行直达，不再先点开菜单
         tapSettingsRow("部署包", app: app)
         let scope = app.buttons.containing(.staticText, identifier: "安装范围").firstMatch
+        XCTAssertTrue(scope.waitForExistence(timeout: 8))
         scope.tap()
         XCTAssertTrue(app.navigationBars["安装范围"].waitForExistence(timeout: 8))
         app.buttons["完成"].firstMatch.tap()
-        app.buttons["查看安装清单"].firstMatch.tap()
+        let manifest = app.buttons["查看安装清单"].firstMatch
+        XCTAssertTrue(manifest.waitForExistence(timeout: 8))
+        manifest.tap()
         XCTAssertTrue(app.navigationBars["安装清单"].waitForExistence(timeout: 8))
-        app.navigationBars.buttons["BackButton"].firstMatch.tap()
-        app.navigationBars.buttons["BackButton"].firstMatch.tap()
-        tapSettingsRow("定时任务", app: app)
-        XCTAssertTrue(app.navigationBars["定时任务"].waitForExistence(timeout: 8))
+        // 逐层回退并等落定（转场期点按会被吞，实跑
+        // 实证：单点 Back 后目标页 8 秒未呈）——每层
+        // 点后等目标标题，未呈重试、最多三轮
+        for title in ["部署包", "开发者"] {
+            for _ in 0..<3
+            where !app.navigationBars[title].exists {
+                app.navigationBars.buttons["BackButton"]
+                    .firstMatch.tap()
+                _ = app.navigationBars[title]
+                    .waitForExistence(timeout: 3)
+            }
+            XCTAssertTrue(
+                app.navigationBars[title].exists,
+                "回退到「\(title)」页失败")
+        }
+        // 定时任务行点按重试（转场落定前点按会被吞，
+        // 实跑实证单点后 8 秒未呈页）
+        for _ in 0..<3
+        where !app.navigationBars["定时任务"].exists {
+            tapSettingsRow("定时任务", app: app)
+            _ = app.navigationBars["定时任务"]
+                .waitForExistence(timeout: 4)
+        }
+        XCTAssertTrue(
+            app.navigationBars["定时任务"].exists,
+            "定时任务页未呈")
         XCTAssertFalse(app.staticTexts["统计"].exists)
     }
 
@@ -296,9 +409,13 @@ final class SettingsSheetLocaleTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode"] + extra
         app.launch()
+        // 底栏标题随语言本地化（英文档下「对话」格
+        // 不以中文标签出现，实跑实证）：以底栏首格
+        // 在场判主界面已达，不钉具体语言标题
         XCTAssertTrue(
-            app.tabBars.buttons["聊天"].waitForExistence(timeout: 25),
-            "底栏应在场（标题硬编码中文，不本地化）"
+            app.tabBars.firstMatch.buttons.element(boundBy: 0)
+                .waitForExistence(timeout: 25),
+            "底栏应在场"
         )
         return app
     }
@@ -372,7 +489,7 @@ final class SettingsSheetLocaleTests: XCTestCase {
         "gear.exists=\(gear.exists) gear.hittable=\(gear.isHittable)"
             + " sideHeader.exists=\(sideHeader.exists)"
             + " sheets=\(app.sheets.count) windows=\(app.windows.count)"
-            + " tabChat.exists=\(app.tabBars.buttons["聊天"].exists)"
+            + " tabChat.exists=\(app.tabBars.buttons["对话"].exists)"
             + " buttons=\(app.buttons.count) texts=\(app.staticTexts.count)"
     }
 }

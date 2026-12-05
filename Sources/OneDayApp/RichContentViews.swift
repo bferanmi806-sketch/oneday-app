@@ -313,7 +313,7 @@ struct ToolCardView: View {
                     monospaced: card.category == .terminal
                 )
             } else {
-                detailField("结果", text: "进行中…", monospaced: false)
+                detailField("结果", text: "进行中", monospaced: false)
             }
             HStack(spacing: OneDayMetrics.iconTextGap) {
                 Text("工具名")

@@ -129,6 +129,12 @@ public enum SessionHistoryImport {
         /// 文只存干净正文；与 quote 同槽互斥；非
         /// user 项与无来源引用项恒 nil
         public let sourceQuote: SourceQuote?
+        /// 历史成段二期（2026-12-05）：本轮思考原文
+        /// 聚合——只挂本轮首个可见 assistant 段
+        /// （与直播落定同口径：思考单元在首段前出
+        /// 一次，不逐段重复）；其余段与非 assistant
+        /// 项恒 nil。服务端行无思考则 nil
+        public let reasoning: String?
 
         public init(
             role: String, content: String, date: Date?,
@@ -139,7 +145,8 @@ public enum SessionHistoryImport {
             options: MessageOptions? = nil,
             vaultRequest: MessageVaultRequest? = nil,
             quote: MessageQuote? = nil,
-            sourceQuote: SourceQuote? = nil
+            sourceQuote: SourceQuote? = nil,
+            reasoning: String? = nil
         ) {
             self.role = role
             self.content = content
@@ -153,6 +160,7 @@ public enum SessionHistoryImport {
             self.vaultRequest = vaultRequest
             self.quote = quote
             self.sourceQuote = sourceQuote
+            self.reasoning = reasoning
         }
     }
 
@@ -304,6 +312,57 @@ public enum SessionHistoryImport {
                 ? normalizedUserContent(message.content).text
                 : AttachedImageRef.parse(message.content).text
         })
+        // 历史成段二期：思考按轮聚合挂首段。轮界＝
+        // user 行；轮内各 assistant 行思考（中间步
+        // 多为空正文＋思考）顺序拼接，挂到本轮首
+        // 个可见 assistant 行——与直播落定「思考只
+        // 挂首段」同形，历史重开思考单元不丢、不
+        // 逐段重复。行 id 非正的异常行不挂（无坐标
+        // 可认，宁缺毋错位）
+        var reasoningByRowID: [Int: String] = [:]
+        var turnReasoning: [String] = []
+        var turnFirstRowID: Int?
+        func flushTurnReasoning() {
+            if let rowID = turnFirstRowID,
+               !turnReasoning.isEmpty {
+                reasoningByRowID[rowID] = turnReasoning
+                    .joined(separator: "\n\n")
+            }
+            turnReasoning = []
+            turnFirstRowID = nil
+        }
+        for message in messages {
+            if message.role == "user" {
+                flushTurnReasoning()
+                continue
+            }
+            guard message.role == "assistant" else {
+                continue
+            }
+            let thought = (
+                message.reasoningContent
+                    ?? message.reasoning ?? ""
+            ).trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if !thought.isEmpty {
+                turnReasoning.append(thought)
+            }
+            if turnFirstRowID == nil {
+                let parsed = AttachedImageRef.parse(
+                    message.content
+                )
+                if !parsed.text.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ).isEmpty || !parsed.paths.isEmpty
+                    || !message.attachments.isEmpty {
+                    turnFirstRowID = Self.serverRowID(
+                        of: message
+                    )
+                }
+            }
+        }
+        flushTurnReasoning()
         return ToolCardBuilder.build(from: messages).compactMap { item in
             switch item {
             case .toolCard(let card, let date):
@@ -367,7 +426,9 @@ public enum SessionHistoryImport {
                     serverRowID: Self.serverRowID(of: message),
                     reactions: message.reactions,
                         options: message.options,
-                        vaultRequest: message.vaultRequest
+                        vaultRequest: message.vaultRequest,
+                    reasoning: Self.serverRowID(of: message)
+                        .flatMap { reasoningByRowID[$0] }
                 )
             }
         }

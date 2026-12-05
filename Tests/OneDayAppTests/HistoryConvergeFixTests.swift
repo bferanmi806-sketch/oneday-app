@@ -257,3 +257,152 @@ final class HistoryConvergeFixTests: XCTestCase {
         XCTAssertEqual(thread.entries.count, 3)
     }
 }
+
+/// 历史成段二期 App 验收：兜底落定的未钉桩段绑回
+/// 各自行身份（旁白不被终条覆写）、回补不重复落
+/// 段、历史导入落盘后段序与思考在位。
+@MainActor
+final class HistorySegmentsAppTests: XCTestCase {
+    private var swiftDataMount = SwiftDataTestMount()
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema([ChatThread.self, ChatEntry.self])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(
+                schema: schema, isStoredInMemoryOnly: true
+            )]
+        )
+        swiftDataMount.retain(container)
+        return container.mainContext
+    }
+
+    private func interleavedMessages() -> [SessionMessage] {
+        [
+            SessionMessage(
+                id: 10, role: "user", content: "明天天气如何",
+                timestamp: 1762000000
+            ),
+            SessionMessage(
+                id: 11, role: "assistant",
+                content: "我先查一下天气",
+                timestamp: 1762000001,
+                reasoningContent: "先想第一步"
+            ),
+            SessionMessage(
+                id: 12, role: "assistant", content: "",
+                timestamp: 1762000002,
+                toolCalls: [SessionToolCall(
+                    id: "call-1", name: "web_search",
+                    arguments: "{}"
+                )],
+                reasoningContent: "再想第二步"
+            ),
+            SessionMessage(
+                id: 13, role: "tool",
+                content: "{\"ok\":true}",
+                timestamp: 1762000003,
+                toolCallID: "call-1", toolName: "web_search"
+            ),
+            SessionMessage(
+                id: 14, role: "assistant",
+                content: "我先查一下天气，明天晴，最高 18 度。",
+                timestamp: 1762000004,
+                reasoningContent: "最后想第三步"
+            ),
+        ]
+    }
+
+    func testUnpinnedSegmentsBindToOwnRows() throws {
+        let context = try makeContext()
+        let thread = ChatThread(title: "成段")
+        context.insert(thread)
+        // 状态 output 兜底落定形态：段在位、行号缺席、
+        // 合成时刻（与服务端行时刻不等）
+        let narration = ChatEntry(
+            role: "assistant", content: "我先查一下天气",
+            thread: thread
+        )
+        narration.createdAt = Date(
+            timeIntervalSince1970: 1762000100
+        )
+        let final = ChatEntry(
+            role: "assistant",
+            content: "我先查一下天气，明天晴，最高 18 度。",
+            thread: thread
+        )
+        final.createdAt = Date(
+            timeIntervalSince1970: 1762000101
+        )
+        context.insert(narration)
+        context.insert(final)
+        try context.save()
+
+        let items = SessionHistoryImport.richItems(
+            from: interleavedMessages()
+        )
+        let bound = SessionHistoryInserter
+            .bindUnpinnedSegments(
+                items: items, entries: thread.entries,
+                isUnverified: { _ in true }
+            )
+        XCTAssertEqual(Set(bound), [narration.id, final.id])
+        XCTAssertEqual(narration.serverRowID, 11)
+        XCTAssertEqual(narration.content, "我先查一下天气")
+        XCTAssertEqual(final.serverRowID, 14)
+        // 思考聚合回填首段，终条段不重复
+        XCTAssertEqual(
+            narration.reasoning,
+            "先想第一步\n\n再想第二步\n\n最后想第三步"
+        )
+        XCTAssertNil(final.reasoning)
+
+        // 回补过滤（行号＋指纹）：已绑段不重复落盘
+        let knownRowIDs = Set(
+            thread.entries.compactMap(\.serverRowID)
+        )
+        let prints = Set(thread.entries.map {
+            SessionHistoryInserter.fingerprint(of: $0)
+        })
+        let unseen = SessionHistorySync.unseenItems(
+            items.filter { item in
+                guard let rowID = item.serverRowID
+                else { return true }
+                return !knownRowIDs.contains(rowID)
+            },
+            existing: prints
+        )
+        XCTAssertFalse(unseen.contains {
+            $0.role == "assistant"
+        })
+    }
+
+    func testHistoryImportLandsSegmentsInOrder() throws {
+        let context = try makeContext()
+        let thread = ChatThread(title: "历史成段")
+        context.insert(thread)
+        SessionHistoryInserter.insert(
+            messages: interleavedMessages(),
+            into: thread, context: context
+        )
+        try context.save()
+        let sorted = thread.sortedEntries
+        XCTAssertEqual(
+            sorted.map(\.role),
+            ["user", "assistant", "tool", "assistant"]
+        )
+        XCTAssertEqual(
+            sorted.map(\.content),
+            ["明天天气如何", "我先查一下天气", "",
+             "我先查一下天气，明天晴，最高 18 度。"]
+        )
+        XCTAssertEqual(
+            sorted.map(\.serverRowID), [10, 11, nil, 14]
+        )
+        XCTAssertEqual(
+            sorted[1].reasoning,
+            "先想第一步\n\n再想第二步\n\n最后想第三步"
+        )
+        XCTAssertNil(sorted[3].reasoning)
+    }
+}
