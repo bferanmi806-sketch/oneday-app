@@ -788,6 +788,10 @@ struct ScriptedRunsClient: HermesClientProtocol {
         throw HermesError.unreachable("离线桩")
     }
 
+    func kanbanCreateBoard(config: ServerConfig) async throws {
+        throw HermesError.unreachable("离线桩")
+    }
+
     func kanbanBoard(
         config: ServerConfig, board: String
     ) async throws -> KanbanBoardSnapshot {

@@ -81,23 +81,28 @@ final class ThemeAlign431Tests: XCTestCase {
     /// 大小三 selection＋形象 impact 沿旧；背景/强调/
     /// 文字/圆角四新点随 §503 分区同落；语言触点随
     /// 语言节迁 LanguageSettingsView、由下一用例钉）
+    /// 触点形态改钉（2026-12-05 测试口径更新）：外
+    /// 观 v4/v5 改版后触点不再走 .odSensoryFeedback
+    /// 声明式触发，改动作点直呼 Haptics.selection()
+    /// （设置触感线同口径）——逐点改钉「触感呼叫＋
+    /// 紧邻写键」的动作点形态
     func testAppearanceHapticPointsPresent() throws {
         let appearance = try fileText("OneDayApp/AppearanceView.swift")
         XCTAssertTrue(appearance.contains(
-            ".odSensoryFeedback(.selection, trigger: chatThemeID)"))
+            "Haptics.selection()\n            chatThemeID = item.id"))
         XCTAssertTrue(appearance.contains(
-            ".odSensoryFeedback(.selection, trigger: appearanceModeRaw)"))
+            "Haptics.selection()\n            if !selected { appearanceModeRaw = item.rawValue }"))
         // 2026-11-25 合并改钉（归因亲验）：all-8-issues 波次
         // 外观页明示移除「虚拟形象大小」与「气泡圆角」两微调
         // 项，avatarSizeRaw／bubbleStyleRaw／avatarMenuTap-
         // Count 三触点随项退役；余下五点在位不变
         XCTAssertFalse(appearance.contains("avatarSizeRaw"))
         XCTAssertTrue(appearance.contains(
-            ".odSensoryFeedback(.selection, trigger: bgPatternRaw)"))
+            "Haptics.selection()\n            bgPatternRaw = option.rawValue"))
         XCTAssertTrue(appearance.contains(
             "accentOverrideRaw"))
         XCTAssertTrue(appearance.contains(
-            ".odSensoryFeedback(.selection, trigger: chatTextSizeRaw)"))
+            "Haptics.selection()\n                chatTextSizeRaw = ChatTextSizeTier.allCases[index].rawValue"))
         XCTAssertFalse(appearance.contains("bubbleStyleRaw"))
         XCTAssertFalse(appearance.contains("appLanguageRaw"))
     }

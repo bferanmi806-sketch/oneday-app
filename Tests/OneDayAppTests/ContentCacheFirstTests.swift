@@ -17,6 +17,16 @@ final class ContentCacheFirstTests: XCTestCase {
         AppState(client: DemoHermesClient(), demoMode: .connected)
     }
 
+    /// 目标簇专用夹具（2026-12-05 口径更新）：GoalsStore
+    /// 加载是「看板优先＋Markdown 兜底」——Demo 客户端
+    /// 能出演看板时看板路先赢、桥 Markdown 路永不被测。
+    /// 换全抛桩客户端：看板路要么被门跳过、要么抛错回
+    /// 落，兜底 Markdown 路（桥脚本计数）才真正被测——
+    /// 兜底路径钉测价值保住
+    private func makeMarkdownAppState() -> AppState {
+        AppState(client: FailingHermesClient(), demoMode: .connected)
+    }
+
     private func tempSnapshotURL(_ name: String) -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent(
@@ -355,7 +365,7 @@ final class ContentCacheFirstTests: XCTestCase {
 
     func testGoalsFailureKeepsCachedContent() async {
         let url = tempSnapshotURL("GoalListSnapshot-v1.json")
-        let appState = makeAppState()
+        let appState = makeMarkdownAppState()
         let goal = sampleGoal(id: "cachefix-goal-1")
 
         let scriptA = BridgeScript()
@@ -395,7 +405,7 @@ final class ContentCacheFirstTests: XCTestCase {
             client: ScriptedBridgeClient(script: script),
             snapshotFileURL: url
         )
-        await store.load(appState: makeAppState())
+        await store.load(appState: makeMarkdownAppState())
         XCTAssertTrue(store.goals.isEmpty)
         XCTAssertNotEqual(store.loadState, .ready)
         XCTAssertNil(store.staleNoticeText)
@@ -403,7 +413,7 @@ final class ContentCacheFirstTests: XCTestCase {
 
     func testGoalsEmptyRefreshDoesNotWipeContent() async {
         let url = tempSnapshotURL("GoalListSnapshot-v1.json")
-        let appState = makeAppState()
+        let appState = makeMarkdownAppState()
         let goal = sampleGoal(id: "cachefix-goal-2")
         let script = BridgeScript()
         script.goalsList = [goal]

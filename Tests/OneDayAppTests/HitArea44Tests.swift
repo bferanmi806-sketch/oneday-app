@@ -124,9 +124,12 @@ final class HitArea44Tests: XCTestCase {
         let chat = mainChat + "\n" + sendChat + "\n" + barChat
         let compensation =
             "ComposerLayout.buttonHeight) / 2"
+        // 切段尾锚改钉（2026-12-05 测试口径更新）：
+        // 发送键无障碍名增「正在核对预算」中间态（发
+        // 送前预算核对），尾锚随之改到三段式末段
         let send = segment(
             chat, from: "private var sendStopButton",
-            to: "停止生成\" : \"发送\")"
+            to: "正在核对预算\" : \"发送\")"
         )
         assertChain(
             send, visual: "Palette.primaryPale, in: Circle())",
