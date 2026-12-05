@@ -1058,6 +1058,11 @@ protocol HermesClientProtocol: Sendable {
     func thinkingSummary(
         config: ServerConfig, sessionID: String, replyMessageID: Int
     ) async throws -> ThinkingSummaryResponse
+    /// GET /api/plugins/thinking-summary/live?session_id=&turn_id=
+    /// （dashboard 登录鉴权；直播期轮询滚动标题）
+    func thinkingLiveTitle(
+        config: ServerConfig, sessionID: String, turnID: String
+    ) async throws -> ThinkingLiveTitleResponse
 }
 
 /// URLSession 实现。会话 cookie 走 .shared 存储：登录一次，
@@ -1069,6 +1074,14 @@ extension HermesClientProtocol {
     ) async throws -> ThinkingSummaryResponse {
         throw HermesError.unexpectedStatus(
             endpoint: L10n.string("思考摘要"), status: 501
+        )
+    }
+
+    func thinkingLiveTitle(
+        config: ServerConfig, sessionID: String, turnID: String
+    ) async throws -> ThinkingLiveTitleResponse {
+        throw HermesError.unexpectedStatus(
+            endpoint: L10n.string("滚动标题"), status: 501
         )
     }
 

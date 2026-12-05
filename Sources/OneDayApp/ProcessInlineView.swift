@@ -300,6 +300,8 @@ struct LiveActivityRowView: View {
     /// 文案派生结果（行构建拍定行高、行内定文案共用）
     enum Label: Equatable {
         case replying
+        case tool(String)
+        case title(String)
         case reasoning(String)
         case phase
 
@@ -307,6 +309,8 @@ struct LiveActivityRowView: View {
         var revisionTag: String {
             switch self {
             case .replying: return "replying"
+            case .tool: return "tool"
+            case .title: return "title"
             case .reasoning: return "reasoning"
             case .phase: return "phase"
             }
@@ -324,14 +328,30 @@ struct LiveActivityRowView: View {
     /// 点按切换展开（无过程段时行内自关）
     let onToggle: (() -> Void)?
 
-    /// 文案派生（规格三级）：正文在流先行；否则取
-    /// **最新一条**思考段原文（自尾向前找，空白折叠
-    /// 成单空格）；再否则归相位词。工具步不单独成
-    /// 文案——工具在跑而有旧思考原文时仍显思考原文。
+    /// 文案派生（规格层级）：正文在流先行；工具执
+    /// 行期工具短语优先（在干什么比在想什么更实，
+    /// 与胶囊同短语表）；思考期滚动标题（整理稿）
+    /// 替微光推理尾巴；无标题回落**最新一条**思考
+    /// 段原文（自尾向前找，空白折叠成单空格）；再
+    /// 否则归相位词。
     static func derive(
-        parts: [LiveTurnPart], publishedTextEmpty: Bool
+        parts: [LiveTurnPart], publishedTextEmpty: Bool,
+        liveTitle: String?
     ) -> Label {
         if !publishedTextEmpty { return .replying }
+        if let tool = parts.last(where: {
+            $0.kind == .tool && $0.isOpen
+        }) {
+            return .tool(
+                ToolCardClassifier.capsuleStatusPhrase(
+                    forToolName: tool.toolName ?? "",
+                    preview: tool.toolSummary ?? ""
+                )
+            )
+        }
+        if let liveTitle, !liveTitle.isEmpty {
+            return .title(liveTitle)
+        }
         for part in parts.reversed() where part.kind == .reasoning {
             let collapsed = part.text
                 .split(whereSeparator: { $0.isWhitespace })
@@ -427,7 +447,8 @@ struct LiveActivityRowView: View {
     private var collapsedBody: some View {
         let label = Self.derive(
             parts: store.timeline.parts,
-            publishedTextEmpty: store.publishedText.isEmpty
+            publishedTextEmpty: store.publishedText.isEmpty,
+            liveTitle: store.liveTitle
         )
         return Group {
             if let onToggle, hasProcess {
@@ -449,6 +470,18 @@ struct LiveActivityRowView: View {
                     LiveShimmerText(
                         text: "正在回复…", bandColor: Palette.inkMuted
                     )
+                case .tool(let phrase):
+                    LiveShimmerText(
+                        text: phrase, bandColor: Palette.inkMuted
+                    )
+                case .title(let title):
+                    // 整理稿是标题不是原文碎片：静字呈现，
+                    // 换题淡入淡出不跳字（swap 档）
+                    Text(title)
+                        .lineLimit(1)
+                        .id(title)
+                        .transition(.opacity)
+                        .animation(MotionTokens.swap, value: title)
                 case .reasoning(let text):
                     LiveShimmerText(
                         text: text, bandColor: Palette.inkMuted,

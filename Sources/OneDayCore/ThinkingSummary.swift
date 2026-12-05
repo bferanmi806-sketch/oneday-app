@@ -87,3 +87,93 @@ public struct ThinkingSummaryResponse: Decodable, Equatable, Sendable {
         )
     }
 }
+
+/// 滚动标题契约（插件 thinking-summary v0.2 /live）：
+/// 直播期按 (session_id, turn_id) 轮询当前思考的
+/// 一行动态标题。ready 带标题与 seq（只增不减，
+/// 客户端 seq 不增不换）；generating 标题可空（推
+/// 理未攒够）；absent/failed 回落现行活动行；
+/// superseded＝轮已落定、terminal=true，客户端停
+/// 轮询转落定摘要。缺席永不报错面。
+public enum ThinkingLiveTitleStatus: String, Equatable, Sendable {
+    case ready
+    case generating
+    case failed
+    case notApplicable = "not_applicable"
+    case absent
+    case superseded
+    /// 服务端新状态或契约漂移：按缺席处理
+    case unknown
+
+    public var isTerminal: Bool {
+        switch self {
+        case .superseded, .failed, .notApplicable:
+            return true
+        case .ready, .generating, .absent, .unknown:
+            return false
+        }
+    }
+}
+
+public struct ThinkingLiveTitleResponse: Decodable, Equatable, Sendable {
+    public let sessionID: String?
+    public let turnID: String?
+    public let status: ThinkingLiveTitleStatus
+    public let title: String?
+    public let seq: Int
+    public let updatedAt: String?
+    public let terminal: Bool
+
+    public init(
+        sessionID: String? = nil, turnID: String? = nil,
+        status: ThinkingLiveTitleStatus, title: String? = nil,
+        seq: Int = 0, updatedAt: String? = nil,
+        terminal: Bool? = nil
+    ) {
+        self.sessionID = sessionID
+        self.turnID = turnID
+        self.status = status
+        self.title = title
+        self.seq = seq
+        self.updatedAt = updatedAt
+        self.terminal = terminal ?? status.isTerminal
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionID = "session_id"
+        case turnID = "turn_id"
+        case status
+        case title
+        case seq
+        case updatedAt = "updated_at"
+        case terminal
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessionID = try container.decodeIfPresent(
+            String.self, forKey: .sessionID
+        )
+        turnID = try container.decodeIfPresent(
+            String.self, forKey: .turnID
+        )
+        let rawStatus = try container.decodeIfPresent(
+            String.self, forKey: .status
+        )
+        status = rawStatus.flatMap(
+            ThinkingLiveTitleStatus.init(rawValue:)
+        ) ?? .unknown
+        title = try container.decodeIfPresent(
+            String.self, forKey: .title
+        )
+        seq = try container.decodeIfPresent(
+            Int.self, forKey: .seq
+        ) ?? 0
+        updatedAt = try container.decodeIfPresent(
+            String.self, forKey: .updatedAt
+        )
+        terminal = try container.decodeIfPresent(
+            Bool.self, forKey: .terminal
+        ) ?? status.isTerminal
+    }
+}

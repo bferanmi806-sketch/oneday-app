@@ -5158,7 +5158,8 @@ struct ChatView: View {
         let parts = liveTurnStore.structureParts
         let derived = LiveActivityRowView.derive(
             parts: parts,
-            publishedTextEmpty: liveTurnStore.publishedText.isEmpty
+            publishedTextEmpty: liveTurnStore.publishedText.isEmpty,
+            liveTitle: liveTurnStore.liveTitle
         )
         let twoLine: Bool
         if case .reasoning = derived {

@@ -2045,6 +2045,12 @@ extension ChatView {
         let endBox = EndBox()
         var received = false
         let owner = appState.accountGeneration
+        // 滚动标题轮询：turn_id 一到即起（服务端事件
+        // 现行不带、恒不起，活动行回落现行形态）；
+        // 本订阅窗口结束（终态/断线/切线程）随 defer
+        // 收掉，重挂窗口再起，seq 守卫防标题回退
+        var liveTitlePollTask: Task<Void, Never>?
+        defer { liveTitlePollTask?.cancel() }
         let stream = appState.client.runEvents(
             config: config, apiKey: apiKey,
             runID: runID, lastSeq: lastEventSeq,
@@ -2053,6 +2059,29 @@ extension ChatView {
         for await envelope in stream {
             if Task.isCancelled || owner != appState.accountGeneration || currentThreadID != thread.id { break }
             received = true
+            if liveTitlePollTask == nil, !demoMode,
+               !appState.isDemo,
+               let turnID = envelope.turnID,
+               !entry.sessionID.isEmpty {
+                let sessionID = entry.sessionID
+                let admin = appState
+                let store = liveTurnStore
+                liveTitlePollTask = Task { @MainActor in
+                    await LiveTitlePolling.run(
+                        fetch: {
+                            try await admin.performAdmin {
+                                client, config in
+                                try await client.thinkingLiveTitle(
+                                    config: config,
+                                    sessionID: sessionID,
+                                    turnID: turnID
+                                )
+                            }
+                        },
+                        apply: { store.applyLiveTitle($0) }
+                    )
+                }
+            }
             if let seq = envelope.seq {
                 if seq <= lastEventSeq { continue }
                 lastEventSeq = seq

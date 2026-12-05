@@ -33,12 +33,19 @@ final class ChatLiveTurnStore {
     /// 结构代次：行的增删与开闭。外层 body 只观察它
     private(set) var structureGeneration = 0
 
+    /// 滚动标题（直播期思考的一行动态标题）：轮询
+    /// 写入、活动行订阅。nil＝无标题，活动行回落
+    /// 微光推理尾巴
+    private(set) var liveTitle: String?
+
     // MARK: 非观察面
 
     /// 结构快照：行高估算与修订键的输入，只在结构变化时
     /// 整体拷贝一次，正文增长不碰
     @ObservationIgnored private(set) var structureParts: [LiveTurnPart] = []
     @ObservationIgnored private var lastToken = ""
+    /// 已上屏标题的 seq：只增不减，不增不换
+    @ObservationIgnored private var liveTitleSeq = 0
 
     func reset() {
         timeline.reset()
@@ -47,7 +54,20 @@ final class ChatLiveTurnStore {
         isFirstBatch = true
         structureParts = []
         lastToken = ""
+        liveTitle = nil
+        liveTitleSeq = 0
         structureGeneration += 1
+    }
+
+    /// 滚动标题落账：只收带标题且 seq 递增的响应；
+    /// generating 的空标题、absent/failed、重复 seq
+    /// 一律不写——已上屏标题不因空响应消失、不回退
+    func applyLiveTitle(_ response: ThinkingLiveTitleResponse) {
+        guard let title = response.title, !title.isEmpty,
+              response.seq > liveTitleSeq
+        else { return }
+        liveTitleSeq = response.seq
+        liveTitle = title
     }
 
     /// 正文快照上屏：只动 `publishedText`／`generation`，

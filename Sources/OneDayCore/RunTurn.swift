@@ -579,6 +579,13 @@ public struct RunEventEnvelope: Sendable, Equatable {
     public var timestamp: Double?
     public var visibleMessageID: String?
     public var child: RunChildProgress?
+    /// 本轮 turn_id（滚动标题轮询键）：服务端事件
+    /// 现行不带此字段（2026-12-05 字段白名单核查：
+    /// api_server_runs 事件构造全固定字段、platforms
+    /// 面零 turn_id），解析器宽容提取——服务端一旦
+    /// 在任一事件带上 turn_id，客户端轮询自动接
+    /// 通；缺席恒 nil、活动行回落现行形态，零回归
+    public var turnID: String?
 
     public init(seq: Int?, event: RunStreamEvent) {
         self.seq = seq
@@ -726,6 +733,9 @@ public struct RunEventParser: Sendable {
             envelope.visibleMessageID = id.flatMap { $0.isEmpty ? nil : $0 }
         }
         envelope.timestamp = (dict["timestamp"] as? NSNumber)?.doubleValue
+        envelope.turnID = string("turn_id").flatMap {
+            $0.isEmpty ? nil : $0
+        }
         if name == "subagent.start" || name == "subagent.complete" {
             let id = string("subagent_id") ?? string("child_session_id")
             if let id, !id.isEmpty {

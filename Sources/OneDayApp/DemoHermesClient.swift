@@ -1350,4 +1350,5 @@ extension DemoHermesClient {
     func opsHooks(config: ServerConfig) async throws -> OpsHooksPage { throw HermesError.demoLimitReached }
     func kanbanDecompose(config: ServerConfig, board: String, id: String) async throws -> KanbanDecomposeReceipt { throw HermesError.demoLimitReached }
     func thinkingSummary(config: ServerConfig, sessionID: String, replyMessageID: Int) async throws -> ThinkingSummaryResponse { throw HermesError.demoLimitReached }
+    func thinkingLiveTitle(config: ServerConfig, sessionID: String, turnID: String) async throws -> ThinkingLiveTitleResponse { throw HermesError.demoLimitReached }
 }

@@ -120,3 +120,118 @@ final class ProcessInlineTests: XCTestCase {
         XCTAssertNil(ledger.thinkingSummary(for: "thinking-y"))
     }
 }
+
+
+/// 滚动标题活动行钉测：标题替尾巴、工具期短语
+/// 优先、无标题回落微光尾巴、正文优先不变；
+/// 标题账 seq 只增不换、空响应不清屏、reset 归零。
+final class LiveTitleActivityRowTests: XCTestCase {
+
+    private func thinkingParts() -> [LiveTurnPart] {
+        var timeline = LiveTurnTimeline()
+        timeline.appendReasoning("先查网关状态再看内存", now: 0)
+        return timeline.parts
+    }
+
+    func testTitleReplacesReasoningTail() {
+        let label = LiveActivityRowView.derive(
+            parts: thinkingParts(),
+            publishedTextEmpty: true,
+            liveTitle: "核验网关与内存"
+        )
+        XCTAssertEqual(label, .title("核验网关与内存"))
+    }
+
+    func testOpenToolPhraseBeatsTitle() {
+        var timeline = LiveTurnTimeline()
+        timeline.appendReasoning("先查状态", now: 0)
+        timeline.appendTool(
+            id: "t1", name: "terminal",
+            title: "执行命令", summary: "docker ps", now: 1
+        )
+        let label = LiveActivityRowView.derive(
+            parts: timeline.parts,
+            publishedTextEmpty: true,
+            liveTitle: "核验网关与内存"
+        )
+        guard case .tool(let phrase) = label else {
+            return XCTFail("工具执行期应显工具短语，实得 \(label)")
+        }
+        XCTAssertTrue(phrase.contains("运行命令"), phrase)
+    }
+
+    func testClosedToolReturnsToTitle() {
+        var timeline = LiveTurnTimeline()
+        timeline.appendReasoning("先查状态", now: 0)
+        timeline.appendTool(
+            id: "t1", name: "terminal",
+            title: "执行命令", summary: "docker ps", now: 1
+        )
+        timeline.completeTool(id: "t1", failed: false, now: 2)
+        timeline.appendReasoning("再想想下一步", now: 3)
+        let label = LiveActivityRowView.derive(
+            parts: timeline.parts,
+            publishedTextEmpty: true,
+            liveTitle: "整理下一步"
+        )
+        XCTAssertEqual(label, .title("整理下一步"))
+    }
+
+    func testNoTitleFallsBackToReasoningTail() {
+        for title in [nil, ""] as [String?] {
+            let label = LiveActivityRowView.derive(
+                parts: thinkingParts(),
+                publishedTextEmpty: true,
+                liveTitle: title
+            )
+            XCTAssertEqual(label, .reasoning("先查网关状态再看内存"))
+        }
+    }
+
+    func testPublishedTextStillWins() {
+        let label = LiveActivityRowView.derive(
+            parts: thinkingParts(),
+            publishedTextEmpty: false,
+            liveTitle: "核验网关与内存"
+        )
+        XCTAssertEqual(label, .replying)
+    }
+
+    func testPhaseFallbackWithoutPartsOrTitle() {
+        let label = LiveActivityRowView.derive(
+            parts: [], publishedTextEmpty: true, liveTitle: nil
+        )
+        XCTAssertEqual(label, .phase)
+    }
+
+    @MainActor
+    func testStoreSeqGuardAndReset() {
+        let store = ChatLiveTurnStore()
+        store.applyLiveTitle(ThinkingLiveTitleResponse(
+            status: .ready, title: "甲", seq: 1
+        ))
+        XCTAssertEqual(store.liveTitle, "甲")
+        // seq 不增不换
+        store.applyLiveTitle(ThinkingLiveTitleResponse(
+            status: .ready, title: "乙", seq: 1
+        ))
+        XCTAssertEqual(store.liveTitle, "甲")
+        // 空标题不清空已上屏
+        store.applyLiveTitle(ThinkingLiveTitleResponse(
+            status: .generating, title: nil, seq: 2
+        ))
+        XCTAssertEqual(store.liveTitle, "甲")
+        // seq 递增才换
+        store.applyLiveTitle(ThinkingLiveTitleResponse(
+            status: .ready, title: "乙", seq: 2
+        ))
+        XCTAssertEqual(store.liveTitle, "乙")
+        // reset 归零，seq 从头收
+        store.reset()
+        XCTAssertNil(store.liveTitle)
+        store.applyLiveTitle(ThinkingLiveTitleResponse(
+            status: .ready, title: "丙", seq: 1
+        ))
+        XCTAssertEqual(store.liveTitle, "丙")
+    }
+}
