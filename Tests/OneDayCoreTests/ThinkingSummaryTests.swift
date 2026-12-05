@@ -152,3 +152,89 @@ final class ThinkingLiveTitleTests: XCTestCase {
         XCTAssertNil(empty?.turnID)
     }
 }
+
+
+/// 轮次门钉测（session-current 补环）：用 2026-12-05
+/// 真服联调实抓的 /live/current 载荷序列回放——长轮
+/// absent→generating→ready 滚动→superseded 停；短轮
+/// absent→superseded(seq 0) 全程 ignore（活动行回落
+/// 微光、不停轮询等窗口关闭）；上一轮终态行是历史。
+final class LiveTitleGateTests: XCTestCase {
+
+    private func decode(
+        _ json: String
+    ) throws -> ThinkingLiveTitleResponse {
+        try JSONDecoder().decode(
+            ThinkingLiveTitleResponse.self, from: Data(json.utf8)
+        )
+    }
+
+    func testRealLongTurnSequence() throws {
+        let payloads = [
+            #"{"session_id":"livetitle-current-long-20261205","turn_id":null,"status":"absent","title":null,"seq":0,"updated_at":null,"terminal":false}"#,
+            #"{"session_id":"livetitle-current-long-20261205","turn_id":"livetitle-current-long-20261205:livetitle-current-long-20261205:0b278a66","status":"generating","title":null,"seq":0,"updated_at":"2026-12-05T08:54:35.986993+00:00","terminal":false}"#,
+            #"{"session_id":"livetitle-current-long-20261205","turn_id":"livetitle-current-long-20261205:livetitle-current-long-20261205:0b278a66","status":"ready","title":"查询高陵房价与西安房贷利率","seq":1,"updated_at":"2026-12-05T08:54:37.825500+00:00","terminal":false}"#,
+            #"{"session_id":"livetitle-current-long-20261205","turn_id":"livetitle-current-long-20261205:livetitle-current-long-20261205:0b278a66","status":"ready","title":"核算租金涨幅盈亏平衡点","seq":10,"updated_at":"2026-12-05T08:56:17.318027+00:00","terminal":false}"#,
+            #"{"session_id":"livetitle-current-long-20261205","turn_id":"livetitle-current-long-20261205:livetitle-current-long-20261205:0b278a66","status":"superseded","title":"撰写租买十年账分析报告","seq":11,"updated_at":"2026-12-05T08:56:37.162122+00:00","terminal":true}"#,
+        ]
+        var gate = LiveTitleGate()
+        let decisions = try payloads.map {
+            gate.ingest(try decode($0))
+        }
+        XCTAssertEqual(decisions, [
+            .ignore, .apply, .apply, .apply, .applyAndStop,
+        ])
+    }
+
+    func testRealShortTurnAllIgnored() throws {
+        let payloads = [
+            #"{"session_id":"livetitle-current-short-20261205","turn_id":null,"status":"absent","title":null,"seq":0,"updated_at":null,"terminal":false}"#,
+            #"{"session_id":"livetitle-current-short-20261205","turn_id":"livetitle-current-short-20261205:livetitle-current-short-20261205:7ac4b6e4","status":"superseded","title":null,"seq":0,"updated_at":"2026-12-05T08:56:38.723734+00:00","terminal":true}"#,
+        ]
+        var gate = LiveTitleGate()
+        let decisions = try payloads.map {
+            gate.ingest(try decode($0))
+        }
+        XCTAssertEqual(decisions, [.ignore, .ignore])
+    }
+
+    func testHistoryThenTurnSwitch() {
+        var gate = LiveTitleGate()
+        // 上一轮终态行：历史，不认领
+        XCTAssertEqual(
+            gate.ingest(ThinkingLiveTitleResponse(
+                turnID: "old", status: .superseded,
+                title: "旧", seq: 8
+            )),
+            .ignore
+        )
+        XCTAssertEqual(
+            gate.ingest(ThinkingLiveTitleResponse(
+                turnID: "a", status: .ready, title: "甲", seq: 3
+            )),
+            .apply
+        )
+        // 异轮终态：不误停
+        XCTAssertEqual(
+            gate.ingest(ThinkingLiveTitleResponse(
+                turnID: "b", status: .superseded,
+                title: "乙", seq: 1
+            )),
+            .ignore
+        )
+        // 异轮活行：换轮重置
+        XCTAssertEqual(
+            gate.ingest(ThinkingLiveTitleResponse(
+                turnID: "b", status: .ready, title: "乙", seq: 1
+            )),
+            .applyResettingSeq
+        )
+        XCTAssertEqual(
+            gate.ingest(ThinkingLiveTitleResponse(
+                turnID: "b", status: .superseded,
+                title: "乙", seq: 1
+            )),
+            .applyAndStop
+        )
+    }
+}
