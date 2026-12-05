@@ -144,7 +144,7 @@ struct CronJobsView: View {
                 Task { await store.refresh() }
             }
         }
-        .sheet(isPresented: $showBlueprints) {
+        .blurScaleSheet(isPresented: $showBlueprints) {
             CronBlueprintPickerView {
                 Task { await store.refresh() }
             }

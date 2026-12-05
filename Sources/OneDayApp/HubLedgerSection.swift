@@ -147,7 +147,7 @@ struct HubLedgerSection: View {
                 }
             }
         }
-        .sheet(item: $selectedDetailItem) { item in
+        .blurScaleSheet(item: $selectedDetailItem) { item in
             NavigationStack {
                 destination(for: item, chrome: .bottomSheet)
             }

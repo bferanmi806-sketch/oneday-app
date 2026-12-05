@@ -825,11 +825,12 @@ struct DefaultModelPickerView: View {
                 .disabled(store.pendingDefault != nil || draft.map { isCurrentDefault($0.owner, $0.model) } != false)
             }
         }
-        .alert(L10n.string("默认模型未保存"), isPresented: $saveFailed) {
-            Button("好") {}
-        } message: {
-            Text("已保留你的选择，可以再次保存。")
-        }
+        .blurScaleNotice(
+            isPresented: $saveFailed,
+            title: L10n.string("默认模型未保存"),
+            message: "已保留你的选择，可以再次保存。",
+            buttonTitle: "好"
+        )
         .searchable(text: $query, prompt: Text("搜索模型"))
         .navigationTitle("默认模型")
         .navigationBarTitleDisplayMode(.inline)

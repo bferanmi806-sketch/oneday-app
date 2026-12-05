@@ -178,56 +178,47 @@ struct ConversationMaintenanceView: View {
         }
         .task { await reload() }
         .refreshable { await reload() }
-        .sheet(isPresented: $showEmptyCleanup) {
+        .blurScaleSheet(isPresented: $showEmptyCleanup) {
             EmptyCleanupSheet {
                 Task { await reload() }
             }
         }
-        .alert(
-            "删除所选会话？",
-            isPresented: $showBatchDeleteConfirm
+        .confirmAlert(
+            isPresented: $showBatchDeleteConfirm,
+            title: "删除所选会话？",
+            message: selectionHasMergeBucket ? SideChatLink.mergeBucketWarning : "将删除 \(selection.count) 条会话，删除后不可恢复。",
+            actionTitle: "删除",
+            isDestructive: true
         ) {
-            Button("删除", role: .destructive) {
-                // 触感矩阵（表 D）：删除确认落锤＝
-                // impact heavy；删除后不再叠 success
-                // （同一因果链只震一次）
-                Haptics.impact(.heavy)
-                runBatch(.delete)
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            if selectionHasMergeBucket {
-                Text(SideChatLink.mergeBucketWarning)
-            } else {
-                Text("将删除 \(selection.count) 条会话，删除后不可恢复。")
-            }
+            // 触感矩阵（表 D）：删除确认落锤＝
+            // impact heavy；删除后不再叠 success
+            // （同一因果链只震一次）
+            Haptics.impact(.heavy)
+            runBatch(.delete)
+
         }
-        .alert(
-            "归档所选会话？",
-            isPresented: $showBatchArchiveConfirm
+        .confirmAlert(
+            isPresented: $showBatchArchiveConfirm,
+            title: "归档所选会话？",
+            message: SideChatLink.mergeBucketWarning,
+            actionTitle: "归档",
+            isDestructive: false
         ) {
-            // 287 件六：归档可恢复，摘红钮
-            Button("归档") { runBatch(.archive) }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(SideChatLink.mergeBucketWarning)
+            runBatch(.archive)
         }
-        .alert(
-            "清理旧会话？",
-            isPresented: $showPruneConfirm
+        .confirmAlert(
+            isPresented: $showPruneConfirm,
+            title: "清理旧会话？",
+            message: "将删除 \(store.pruneDryRunCount ?? 0) 条超过 "
+                    + "\(pruneDaysText) 天的旧会话，删除后不可恢复。",
+            actionTitle: "清理",
+            isDestructive: true
         ) {
-            Button("清理", role: .destructive) {
-                // 清理即批量删除旧会话，同属删除确认
-                // 落锤口径（表 D）
-                Haptics.impact(.heavy)
-                Task { await runPrune(dryRun: false) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(
-                "将删除 \(store.pruneDryRunCount ?? 0) 条超过 "
-                    + "\(pruneDaysText) 天的旧会话，删除后不可恢复。"
-            )
+            // 清理即批量删除旧会话，同属删除确认
+            // 落锤口径（表 D）
+            Haptics.impact(.heavy)
+            Task { await runPrune(dryRun: false) }
+
         }
     }
 

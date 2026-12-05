@@ -607,7 +607,7 @@ struct CloudComputerDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $showCredentialForm) {
+        .blurScaleSheet(isPresented: $showCredentialForm) {
             if let connection {
                 NavigationStack {
                     Form {
