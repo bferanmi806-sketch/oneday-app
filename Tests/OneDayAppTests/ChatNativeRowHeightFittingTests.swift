@@ -1354,6 +1354,26 @@ final class ChatNativeRowHeightFittingTests: XCTestCase {
 /// 等、间隙 24±2。旧 BTIER 压测（R3 ⑮′）保
 /// 留对照、本例是其生产链替代门。
 @MainActor
+// MARK: - 生产链压测（§329／§374.3）
+//
+// 滚动稳定性断言口径（2026-12-05 改口径，滚动
+// 重拟合诊断线定性 A）：滚动中的改高是设计内
+// 一次性收敛——未入窗行持临界估算高，入窗
+// 时由 settleProvisionalHeight 就地量测换确
+// 高，每行恰 1 次、收敛后零反复
+// （诊断 TRACE 实证：全行收敛后至 476 步终点
+// 再无改高）。旧断言「装配后滚动全程零提供者
+// 调用＋contentSize 逐值不动」与该设计正面冲
+// 突——首趟滚动必然伴随收敛改高（基线实测：
+// 主例提供者 168→546、contentSize −24），属
+// 期望过期。现行口径：断言前先全程预滚动令全
+// 行收敛（判据＝连续两趟全程滚动零提供者调用
+// ＋高谱逐值不变＋contentSize 逐值不变，即
+// provisional 全清的可观察等价信号——任一行
+// 仍持临界高，入窗即触发就地量测、三信号必
+// 动），其后取快照，断言窗内断言零新增提供者
+// 调用＋contentSize 逐值不变＋高谱逐值不变。
+// C 类估算校准（量级 ≤2pt）不在本口径内。
 final class ChatNativeRowHeightProductionChainTests: XCTestCase {
 
     private final class DeviceWindow: UIWindow {
@@ -1573,6 +1593,83 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
         return condition()
     }
 
+    // MARK: - 预滚动收敛（2026-12-05 改口径）
+
+    /// 全程滚动一趟：自当前位小步到顶、再小步
+    /// 回底（40pt 一步、每 5 步部分 drain，与断
+    /// 言滚动同式）——让每一行至少入窗一次，触
+    /// 发设计内的入窗量测收敛
+    private func fullScrollSweep(
+        cv: UICollectionView
+    ) {
+        var y = cv.contentOffset.y
+        var step = 0
+        while y > 0 {
+            y = max(0, y - 40)
+            cv.contentOffset = CGPoint(x: 0, y: y)
+            window.layoutIfNeeded()
+            step += 1
+            if step % 5 == 0 {
+                RunLoop.main.run(
+                    until: Date().addingTimeInterval(0.02)
+                )
+            }
+        }
+        // 回底目标在到顶后按当下 contentSize 重
+        // 算（收敛改高会移动底位）
+        let downTarget = max(
+            0, cv.contentSize.height - cv.bounds.height
+        )
+        while y < downTarget {
+            y = min(downTarget, y + 40)
+            cv.contentOffset = CGPoint(x: 0, y: y)
+            window.layoutIfNeeded()
+            step += 1
+            if step % 5 == 0 {
+                RunLoop.main.run(
+                    until: Date().addingTimeInterval(0.02)
+                )
+            }
+        }
+        // 趟末 drain：让就地量测引发的落定拍与异
+        // 步回填 flush 干净再采样
+        RunLoop.main.run(
+            until: Date().addingTimeInterval(0.1)
+        )
+        window.layoutIfNeeded()
+    }
+
+    /// 等全行收敛：反复全程预滚动，直到连续两
+    /// 趟全程滚动都不再引发任何收敛动静——趟
+    /// 前趟后采用高谱逐值相同、提供者计数不
+    /// 变、contentSize 高逐值不变（provisional
+    /// 全清的可观察等价信号）
+    private func awaitHeightConvergence(
+        vc: ChatRootViewController,
+        cv: UICollectionView
+    ) -> Bool {
+        var cleanSweeps = 0
+        for _ in 0..<8 {
+            let heightsBefore = vc.testAdoptedRowHeights
+            let passesBefore =
+                vc.testSectionProviderCallCount
+            let sizeBefore = cv.contentSize.height
+            fullScrollSweep(cv: cv)
+            if vc.testAdoptedRowHeights == heightsBefore,
+                vc.testSectionProviderCallCount
+                    == passesBefore,
+                abs(cv.contentSize.height - sizeBefore)
+                    <= 0.5
+            {
+                cleanSweeps += 1
+                if cleanSweeps >= 2 { return true }
+            } else {
+                cleanSweeps = 0
+            }
+        }
+        return false
+    }
+
     // MARK: - 主例
 
     func testProductionChainContinuousScrollIsStable()
@@ -1653,6 +1750,19 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
             "生产链行集须在滚动前落定（采用高谱与提供者计数稳定）"
         )
 
+        // 预滚动收敛（2026-12-05 改口径，见类头
+        // 注）：静止落定只覆盖已入窗行——未入窗行
+        // 仍持临界估算高，断言滚动一开即被入窗量
+        // 测改高。故先全程预滚动令全行收敛，快照
+        // 与断言窗自此开始
+        let converged = awaitHeightConvergence(
+            vc: vc, cv: cv
+        )
+        XCTAssertTrue(
+            converged,
+            "生产链行集须在断言前全行收敛（连续两趟全程滚动零收敛动静）"
+        )
+
         // 采用高谱：极端高差在席（长 markdown 行
         // 数百 pt、短行数十 pt）
         let adopted = vc.testAdoptedRowHeights
@@ -1704,10 +1814,11 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
             )
         }
 
-        // 连续小步滚动：自底向顶、再回底（≈40pt
-        // 一步、每 5 步部分 drain 一次）——全程布
+        // 连续小步滚动（断言窗）：自底向顶、再回
+        // 底（≈40pt 一步、每 5 步部分 drain 一
+        // 次）——全行已在预滚动中收敛确高，窗内布
         // 局提供者零新增调用、contentSize 逐值不
-        // 动（无失效源、无修正、稳态）
+        // 动、高谱逐值不变（无失效源、无再收敛）
         let steadySize = cv.contentSize
         let passesBefore = vc.testSectionProviderCallCount
         let maxOffset = max(
@@ -1746,6 +1857,10 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
             accuracy: 0.5,
             "滚动往返后 contentSize 须逐值不变"
         )
+        XCTAssertEqual(
+            vc.testAdoptedRowHeights, adopted,
+            "滚动往返后采用高谱须逐值不变（确高行不再改高）"
+        )
         for index in [0, 7, 21, expectedSections - 1] {
             XCTAssertEqual(
                 try frame(at: index).height,
@@ -1763,10 +1878,11 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
     /// §329 压测的单 section 变体：同一种子页、
     /// 同一生产链（真 ChatView 挂窗取行），仅布
     /// 局构造经 ChatListSingleSectionFeature 旗
-    /// 翻为单 section——断言同口径：落定相位后
-    /// 采用高＝帧高逐行、间隙 24±2、连续小步滚
-    /// 动往返全程提供者零新增调用、contentSize
-    /// 逐值不动（§329 成环在新构造下不复现的生
+    /// 翻为单 section——断言同口径：落定相位＋预
+    /// 滚动收敛后采用高＝帧高逐行、间隙双令牌抽
+    /// 样、收敛后断言窗内连续小步滚动往返提供者
+    /// 零新增调用、contentSize 与高谱逐值不动
+    /// （§329 成环在新构造下不复现的生
     /// 产链证据；托管内容与新构造的相互作用在
     /// 本例射程内、真机观察期仍归组版清单）
     func testProductionChainContinuousScrollIsStableSingleSection()
@@ -1831,6 +1947,16 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
         XCTAssertTrue(
             settled,
             "单 section 生产链行集须在滚动前落定（采用高谱与提供者计数稳定）"
+        )
+
+        // 预滚动收敛（同主例，2026-12-05 改口
+        // 径）：断言前先全程预滚动令全行收敛
+        let converged = awaitHeightConvergence(
+            vc: vc, cv: cv
+        )
+        XCTAssertTrue(
+            converged,
+            "单 section 生产链行集须在断言前全行收敛（连续两趟全程滚动零收敛动静）"
         )
 
         let adopted = vc.testAdoptedRowHeights
@@ -1913,6 +2039,10 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
             cv.contentSize.height, steadySize.height,
             accuracy: 0.5,
             "单 section 滚动往返后 contentSize 须逐值不变"
+        )
+        XCTAssertEqual(
+            vc.testAdoptedRowHeights, adopted,
+            "单 section 滚动往返后采用高谱须逐值不变（确高行不再改高）"
         )
         for index in [0, 7, 21, expectedRows - 1] {
             XCTAssertEqual(
