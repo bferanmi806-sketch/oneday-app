@@ -50,7 +50,7 @@
 - `Sources/OneDayCore/LiveTurnTimeline.swift`
 - `Sources/OneDayCore/StreamSegmentAssembler.swift`
 - `StreamSegmentAssembler.OrderItem` 与 `ChatLiveTurnStore.orderItems`
-- `ChatView.livePlaceholderRow` 的独立尾行实体装配（活动视图保留为投影行组件）
+- 活动行独立尾行实体口径（在飞恒出尾行）；行构建改由 activity().rendersAsRow 门控，replying/settled 不成行
 - `liveToolCards` 独立状态数组（改部件派生）
 - 落定过程的 `pendingProcessTraces` 二次重排缓冲（改历史部件投影）
 
@@ -66,3 +66,9 @@
 2. 直播 store/事件接线切到部件，删 timeline/assembler。
 3. 渲染行装配切到投影（直播与落定/历史），删尾行实体与二次重排。
 4. 注册表、相关测试组、构建；五态装配证据。
+
+## 落地证据（2026-12-05 本线）
+- 五态序由 Core 钉测逐态断言：思考中活动行、工具期短语优先、终条在流无活动行（先生缺陷场景）、落定 fold＋终条/交互卡在外、历史映射同序；旧时间线/段装配语义（顺序守恒、段身份、快照对账、恢复往返、事故回放）迁入 OrderedTurnPartsLegacySemanticsTests。
+- 相关测试组：OrderedTurnParts/Legacy/ChatTurnGrouping/StreamingSmoothQueue/ProcessInline/LiveTitle/ChatSimplified/StreamingPresentation 共 78 项全过；RunTurn/HistorySegments/SessionHistorySync/Import/Binder 共 98 项全过。全量门按先生新节奏不跑。
+- 注册表 12 条核查通过（12 处接入点全在册）。
+- 保留非排序机制：publishedText 逐字调速快照、匀速队列、封段 drain、思考落盘累积器、胶囊短语栈——均不持有呈现序。
