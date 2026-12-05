@@ -12,15 +12,28 @@ import XCTest
 final class ProcessInlineTests: XCTestCase {
 
     func testLiveStepsKeepArrivalOrderAndSkipText() {
-        var timeline = LiveTurnTimeline()
-        timeline.appendReasoning("先想想从哪查", now: 0)
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("先想想从哪查", now: 0)
         timeline.appendTool(
-            id: "t1", name: "terminal",
-            title: "执行命令", summary: "docker ps", now: 1
+            card: ToolCard(
+                id: "t1", toolName: "terminal",
+                category: .terminal, title: "执行命令",
+                summary: "docker ps", result: nil,
+                resultFailed: false
+            ),
+            interactive: false, now: 1
         )
-        timeline.completeTool(id: "t1", failed: true, now: 2)
+        timeline.updateTool(
+            card: ToolCard(
+                id: "t1", toolName: "terminal",
+                category: .terminal, title: "执行命令",
+                summary: "docker ps", result: "x",
+                resultFailed: true
+            ),
+            interactive: false, now: 2
+        )
         timeline.openTextSegment(index: 0, now: 3)
-        timeline.appendReasoning("再想想下一步", now: 4)
+        timeline.appendThinking("再想想下一步", now: 4)
 
         let steps = ProcessInlineStep.liveSteps(from: timeline.parts)
         XCTAssertEqual(steps.map(\.kind), [.thought, .progress, .thought])
@@ -32,8 +45,8 @@ final class ProcessInlineTests: XCTestCase {
     }
 
     func testLiveStepsDropBlankReasoning() {
-        var timeline = LiveTurnTimeline()
-        timeline.appendReasoning("   \n  ", now: 0)
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("   \n  ", now: 0)
         XCTAssertTrue(
             ProcessInlineStep.liveSteps(from: timeline.parts).isEmpty
         )
@@ -136,9 +149,9 @@ final class ProcessInlineTests: XCTestCase {
 /// 标题账 seq 只增不换、空响应不清屏、reset 归零。
 final class LiveTitleActivityRowTests: XCTestCase {
 
-    private func thinkingParts() -> [LiveTurnPart] {
-        var timeline = LiveTurnTimeline()
-        timeline.appendReasoning("先查网关状态再看内存", now: 0)
+    private func thinkingParts() -> [TurnPart] {
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("先查网关状态再看内存", now: 0)
         return timeline.parts
     }
 
@@ -152,11 +165,16 @@ final class LiveTitleActivityRowTests: XCTestCase {
     }
 
     func testOpenToolPhraseBeatsTitle() {
-        var timeline = LiveTurnTimeline()
-        timeline.appendReasoning("先查状态", now: 0)
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("先查状态", now: 0)
         timeline.appendTool(
-            id: "t1", name: "terminal",
-            title: "执行命令", summary: "docker ps", now: 1
+            card: ToolCard(
+                id: "t1", toolName: "terminal",
+                category: .terminal, title: "执行命令",
+                summary: "docker ps", result: nil,
+                resultFailed: false
+            ),
+            interactive: false, now: 1
         )
         let label = LiveActivityRowView.derive(
             parts: timeline.parts,
@@ -170,14 +188,27 @@ final class LiveTitleActivityRowTests: XCTestCase {
     }
 
     func testClosedToolReturnsToTitle() {
-        var timeline = LiveTurnTimeline()
-        timeline.appendReasoning("先查状态", now: 0)
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("先查状态", now: 0)
         timeline.appendTool(
-            id: "t1", name: "terminal",
-            title: "执行命令", summary: "docker ps", now: 1
+            card: ToolCard(
+                id: "t1", toolName: "terminal",
+                category: .terminal, title: "执行命令",
+                summary: "docker ps", result: nil,
+                resultFailed: false
+            ),
+            interactive: false, now: 1
         )
-        timeline.completeTool(id: "t1", failed: false, now: 2)
-        timeline.appendReasoning("再想想下一步", now: 3)
+        timeline.updateTool(
+            card: ToolCard(
+                id: "t1", toolName: "terminal",
+                category: .terminal, title: "执行命令",
+                summary: "docker ps", result: "ok",
+                resultFailed: false
+            ),
+            interactive: false, now: 2
+        )
+        timeline.appendThinking("再想想下一步", now: 3)
         let label = LiveActivityRowView.derive(
             parts: timeline.parts,
             publishedTextEmpty: true,

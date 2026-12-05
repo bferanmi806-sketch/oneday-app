@@ -277,7 +277,7 @@ final class StreamingSmoothQueueTests: XCTestCase {
     // MARK: - 前缀单调＋落定逐字一致（§494 平移）
 
     func testSnapshotsArePrefixesAndFinalFlushMatchesAssembler() {
-        var assembler = StreamSegmentAssembler()
+        var assembler = OrderedTurnParts()
         var queue = StreamingSmoothQueue()
         let deltas = [
             "第一段", "继续生长", "，直到工具打断",
@@ -286,7 +286,7 @@ final class StreamingSmoothQueueTests: XCTestCase {
         var now = 0.0
         var snapshots: [String] = []
         for (index, delta) in deltas.enumerated() {
-            assembler.offer(delta)
+            assembler.appendTextDelta(delta, now: 0)
             now += 0.1
             if let snapshot = queue.offer(
                 assembler.mergedFullText, now: now
@@ -294,7 +294,7 @@ final class StreamingSmoothQueueTests: XCTestCase {
                 snapshots.append(snapshot)
             }
             if index == 2 {
-                XCTAssertNotNil(assembler.sealCurrentSegment())
+                XCTAssertNotNil(assembler.sealCurrentText(now: 0))
                 // 封段不再 flush——drain 排空后已显与封
                 // 段全文一致
                 queue.beginDrain()
@@ -333,21 +333,21 @@ final class StreamingSmoothQueueTests: XCTestCase {
     // MARK: - 断流恢复回放拼接（§494 平移）
 
     func testReplaySpliceAfterRestoreConvergesToSameText() {
-        var continuous = StreamSegmentAssembler()
+        var continuous = OrderedTurnParts()
         var continuousQueue = StreamingSmoothQueue()
         let partA = ["甲段起手", "，继续"]
         let partB = ["，工具后新段", "，收尾"]
-        for delta in partA { continuous.offer(delta) }
-        continuous.sealCurrentSegment()
-        for delta in partB { continuous.offer(delta) }
+        for delta in partA { continuous.appendTextDelta(delta, now: 0) }
+        continuous.sealCurrentText(now: 0)
+        for delta in partB { continuous.appendTextDelta(delta, now: 0) }
         _ = continuousQueue.offer(continuous.mergedFullText, now: 0)
         _ = continuousQueue.flush()
 
-        var restored = StreamSegmentAssembler()
-        restored.restore(
-            sealed: ["甲段起手，继续"], current: "")
-        _ = restored.sealCurrentSegment()
-        for delta in partB { restored.offer(delta) }
+        var restored = OrderedTurnParts()
+        restored.restoreTextSegments(
+            sealed: ["甲段起手，继续"], current: "", now: 0)
+        _ = restored.sealCurrentText(now: 0)
+        for delta in partB { restored.appendTextDelta(delta, now: 0) }
         var restoredQueue = StreamingSmoothQueue()
         _ = restoredQueue.offer(restored.mergedFullText, now: 0)
         _ = restoredQueue.flush()

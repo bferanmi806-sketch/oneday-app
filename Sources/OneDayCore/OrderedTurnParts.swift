@@ -359,6 +359,7 @@ public struct OrderedTurnParts: Equatable, Sendable {
         }) {
             if parts[existing].status != .running {
                 closeParts(kinds: [.thinking], now: now)
+                _ = sealCurrentText(now: now)
                 parts[existing].status = .running
                 parts[existing].endedAt = nil
             }
@@ -368,6 +369,8 @@ public struct OrderedTurnParts: Equatable, Sendable {
             return parts[existing].id
         }
         closeParts(kinds: [.thinking], now: now)
+        // 切段即封前段：运行中文本部件恒至多一件
+        _ = sealCurrentText(now: now)
         let id = makeID(.narration)
         parts.append(TurnPart(
             id: id, kind: .narration, status: .running,
@@ -436,7 +439,7 @@ public struct OrderedTurnParts: Equatable, Sendable {
             ($0.kind == .tool || $0.kind == .interactive)
                 && $0.toolID == card.id
         }) else {
-            appendTool(card: card, interactive: interactive, now: now)
+            // 未知工具完成事件忽略，不凭空起部件
             return
         }
         parts[index].toolCard = card

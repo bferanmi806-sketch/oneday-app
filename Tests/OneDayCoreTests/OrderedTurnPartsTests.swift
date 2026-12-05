@@ -165,3 +165,149 @@ final class OrderedTurnPartsTests: XCTestCase {
         XCTAssertEqual(turn.currentText, "终条")
     }
 }
+
+/// 旧时间线/段装配钉测迁移（2026-12-05 有序部件
+/// 重构）：顺序守恒、段身份、快照对账、恢复往返
+/// 语义逐条保留，载体换有序部件。
+final class OrderedTurnPartsLegacySemanticsTests: XCTestCase {
+    private func toolCard(_ id: String, failed: Bool = false) -> ToolCard {
+        ToolCard(
+            id: id, toolName: "shell", category: .terminal,
+            title: "执行命令", summary: "ls",
+            result: failed ? "err" : nil, resultFailed: failed
+        )
+    }
+
+    func testAlternatingSequenceKeepsArrivalOrder() {
+        var turn = OrderedTurnParts()
+        turn.appendThinking("先想一下", now: 0)
+        turn.appendThinking("再想一下", now: 0.1)
+        turn.appendTool(card: toolCard("t1"), interactive: false, now: 1)
+        turn.updateTool(
+            card: ToolCard(
+                id: "t1", toolName: "shell", category: .terminal,
+                title: "执行命令", summary: "ls", result: "ok",
+                resultFailed: false
+            ),
+            interactive: false, now: 2.2
+        )
+        turn.openTextSegment(index: 0, now: 2.3)
+        turn.appendTextDelta("旁白", now: 2.4)
+        turn.appendThinking("又想了想", now: 5)
+        turn.openTextSegment(index: 1, now: 6)
+        XCTAssertEqual(
+            turn.parts.map(\.kind),
+            [.thinking, .tool, .narration, .thinking, .narration])
+    }
+
+    func testThinkingDeltasMergeAndTextInterruptResumes() {
+        var turn = OrderedTurnParts()
+        let first = turn.appendThinking("第一句", now: 0)
+        let second = turn.appendThinking("，第二句", now: 0.05)
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(turn.parts[0].text, "第一句，第二句")
+        let textID = turn.openTextSegment(index: 0, now: 1)
+        turn.appendThinking("插队想想", now: 2)
+        XCTAssertTrue(
+            turn.parts.first { $0.id == textID }?.isOpen ?? false,
+            "思考插队不许收掉正在写的正文部件")
+        let resumed = turn.openTextSegment(index: 0, now: 3)
+        XCTAssertEqual(resumed, textID)
+    }
+
+    func testToolCompletesInPlaceAndReplayDoesNotDuplicate() {
+        var turn = OrderedTurnParts()
+        turn.appendThinking("想", now: 0)
+        let row = turn.appendTool(
+            card: toolCard("t1"), interactive: false, now: 1)
+        let replay = turn.appendTool(
+            card: toolCard("t1"), interactive: false, now: 5)
+        XCTAssertEqual(row, replay)
+        XCTAssertEqual(turn.parts.count, 2)
+        XCTAssertEqual(turn.parts.last?.startedAt, 1)
+        turn.updateTool(
+            card: toolCard("t1", failed: true),
+            interactive: false, now: 3.5)
+        XCTAssertEqual(turn.parts.count, 2)
+        XCTAssertEqual(turn.parts.last?.toolFailed, true)
+        XCTAssertEqual(
+            turn.parts.last?.elapsedSeconds(now: 99) ?? 0,
+            2.5, accuracy: 0.001)
+        turn.updateTool(
+            card: toolCard("nope"), interactive: false, now: 4)
+        XCTAssertEqual(turn.parts.count, 2, "未知工具完成忽略")
+    }
+
+    func testSegmentSwitchClosesPreviousAndEmptySealIsNil() {
+        var turn = OrderedTurnParts()
+        XCTAssertNil(turn.sealCurrentText(now: 0))
+        turn.appendTextDelta("甲", now: 0)
+        XCTAssertEqual(turn.sealCurrentText(now: 1), "甲")
+        XCTAssertNil(turn.sealCurrentText(now: 1))
+        turn.appendTextDelta("乙", now: 2)
+        XCTAssertEqual(turn.currentText, "乙")
+        XCTAssertEqual(turn.fullTextSegments, ["甲", "乙"])
+        XCTAssertEqual(turn.mergedFullText, "甲\n\n乙")
+    }
+
+    func testIncidentReplaySegmentsDoNotCarryOver() {
+        let segmentA = "好，我换个更可靠的方式——用 Replicate 的公开 "
+            + "DeOldify 模型，不需要 API key 的那种，或者直接调一个免费的彩色化服务。"
+        let segmentB = "好，我直接用 colorize.cc 或 DeepAI 的免费接口，不需要注册。先试 DeepAI。"
+        var turn = OrderedTurnParts()
+        for chunk in ["好，我换个", "更可靠的方式——用 Replicate 的公开 ",
+                      "DeOldify 模型，不需要 API key 的那种，",
+                      "或者直接调一个免费的彩色化服务。"] {
+            turn.appendTextDelta(chunk, now: 0)
+        }
+        XCTAssertEqual(turn.sealCurrentText(now: 1), segmentA)
+        for chunk in ["好，我直接用 colorize.cc 或 ",
+                      "DeepAI 的免费接口，不需要注册。先试 DeepAI。"] {
+            turn.appendTextDelta(chunk, now: 2)
+        }
+        XCTAssertEqual(turn.currentText, segmentB)
+        XCTAssertEqual(turn.sealedTextSegments, [segmentA])
+        XCTAssertEqual(turn.mergedFullText, segmentA + "\n\n" + segmentB)
+    }
+
+    func testSnapshotWhitespaceAndTerminalOutputLastMessage() {
+        var turn = OrderedTurnParts()
+        let original = "    first  \n    "
+        XCTAssertTrue(turn.applyCumulativeSnapshot(original, now: 0))
+        XCTAssertEqual(turn.currentText, original)
+        _ = turn.sealCurrentText(now: 1)
+        turn.appendTextDelta("\nnext", now: 2)
+        XCTAssertTrue(
+            turn.applyCumulativeSnapshot(original + "\nnext  \n", now: 3))
+        XCTAssertEqual(turn.currentText, "\nnext  \n")
+
+        var other = OrderedTurnParts()
+        other.appendTextDelta("我查一下", now: 0)
+        _ = other.sealCurrentText(now: 1)
+        other.appendTextDelta("查到", now: 2)
+        other.applyTerminalOutput("查到了", now: 3)
+        XCTAssertEqual(other.fullTextSegments, ["我查一下", "查到了"])
+    }
+
+    func testRestoreRoundTripAndReset() {
+        var turn = OrderedTurnParts()
+        turn.restoreTextSegments(
+            sealed: ["第一段"], current: "第二段半截", now: 0)
+        turn.appendTextDelta("续", now: 1)
+        XCTAssertEqual(turn.fullTextSegments, ["第一段", "第二段半截续"])
+        turn.reset()
+        XCTAssertTrue(turn.isEmpty)
+        let id = turn.appendThinking("新一轮", now: 10)
+        XCTAssertEqual(id, "thinking-1")
+    }
+
+    func testDropThinkingKeepsToolAndText() {
+        var turn = OrderedTurnParts()
+        turn.appendThinking("想", now: 0)
+        turn.appendTool(card: toolCard("t1"), interactive: false, now: 1)
+        turn.appendThinking("再想", now: 2)
+        turn.openTextSegment(index: 0, now: 3)
+        turn.dropThinkingParts()
+        XCTAssertEqual(turn.parts.map(\.kind), [.tool, .narration])
+    }
+}
