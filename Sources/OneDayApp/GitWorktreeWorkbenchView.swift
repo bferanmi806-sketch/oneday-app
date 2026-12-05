@@ -200,6 +200,7 @@ struct GitWorktreeWorkbenchView: View {
                                 .font(.caption)
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .contentShape(Rectangle())
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(file.staged ? "取消暂存" : "暂存") {

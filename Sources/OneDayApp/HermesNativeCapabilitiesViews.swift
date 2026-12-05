@@ -772,8 +772,9 @@ struct WorkspaceFilesBrowserView: View {
                                 }
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.settingsRow)
                     }
                 } header: {
                     SettingsSectionHeader("已发现工作区")
@@ -832,8 +833,9 @@ struct WorkspaceFilesBrowserView: View {
                                     .foregroundStyle(Palette.inkMuted)
                             }
                             .frame(minHeight: 46)
+                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.settingsRow)
                     }
                 }
             } header: {

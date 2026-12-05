@@ -553,6 +553,7 @@ struct CloudComputerDetailView: View {
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .contentShape(Rectangle())
                     }
                 } header: {
                     SettingsSectionHeader("凭据与密钥")
