@@ -750,12 +750,15 @@ struct MarkdownText: View {
     }
 
     /// 整篇文档拼装（§392，FeedView 紧凑卡专用）：块经
+    /// 整篇文档拼装（§392，FeedView 紧凑卡专用）：块经
     /// Core MarkdownParser 切分、行内走 cellAttributed
     /// 同口径映射、块间以 \n 连接（旧系统全量解析靠块
-    /// 呈现分行，字符流同果）；段内软换行压成空格（旧
-    /// 解析字符流里软换行即空格一字）；代码块原文直
-    /// 通、表格逐格成行、任务项保留 [ ] 字面——均按旧
-    /// 解析字符流实测对位（BSmallDifferentialTests 对拍）
+    /// 呈现分行，字符流同果）；段内软换行压成空格、硬
+    /// 换行保 \n（paragraphUnit 源层切段）；引用多行
+    /// 同块空格连；代码块原文直通且尾补一换行（旧字
+    /// 符流尾带）；表格逐格成行、任务项保留 [ ] 字
+    /// 面——均按旧解析字符流实测对位（对拍证据在验证
+    /// 树的 BSmallDifferentialTests，非常驻测试）
     nonisolated static func articleAttributed(
         _ text: String, strongFont: Font
     ) -> AttributedString {
@@ -770,17 +773,30 @@ struct MarkdownText: View {
         }
         for block in MarkdownParser.parse(text) {
             switch block {
-            case .paragraph(let text), .heading(let text, _):
+            case .paragraph(let text):
+                appendUnit(paragraphUnit(text, strongFont: strongFont))
+            case .heading(let text, _):
                 appendUnit(
                     flattenSoftBreaks(
                         cellAttributed(text, strongFont: strongFont)
                     )
                 )
             case .code(let code, _):
-                appendUnit(AttributedString(code))
+                // 旧解析的代码字符流尾带一换行，Core 已剥
+                appendUnit(
+                    AttributedString(
+                        code.isEmpty || code.hasSuffix("\n")
+                            ? code : code + "\n"
+                    )
+                )
             case .blockquote(let lines):
-                for line in lines {
-                    appendUnit(
+                // 旧解析里引用多行同属一块、行间以空格连
+                var unit = AttributedString()
+                for (index, line) in lines.enumerated() {
+                    if index > 0 {
+                        unit.append(AttributedString(" "))
+                    }
+                    unit.append(
                         flattenSoftBreaks(
                             cellAttributed(
                                 line.text, strongFont: strongFont
@@ -788,6 +804,7 @@ struct MarkdownText: View {
                         )
                     )
                 }
+                appendUnit(unit)
             case .list(let items):
                 for item in items {
                     var unit = AttributedString()
@@ -797,11 +814,9 @@ struct MarkdownText: View {
                         )
                     }
                     unit.append(
-                        cellAttributed(
-                            item.text, strongFont: strongFont
-                        )
+                        paragraphUnit(item.text, strongFont: strongFont)
                     )
-                    appendUnit(flattenSoftBreaks(unit))
+                    appendUnit(unit)
                 }
             case .table(let header, _, let rows):
                 for cell in header + rows.flatMap({ $0 }) {
@@ -812,6 +827,51 @@ struct MarkdownText: View {
             case .divider:
                 appendUnit(AttributedString("⸻"))
             }
+        }
+        return result
+    }
+
+    /// 段落拼装：硬换行（行尾两空格或反斜杠）在旧解析
+    /// 字符流里是 \n 一字、软换行是空格一字；runs 层
+    /// 两者同形，故先在源文本按硬换行切段（段末标记
+    /// 剥除）、段间以 \n 连接、段内走压平
+    private static func paragraphUnit(
+        _ text: String, strongFont: Font
+    ) -> AttributedString {
+        var segments: [String] = []
+        var current = ""
+        let lines = text.split(
+            separator: "\n", omittingEmptySubsequences: false
+        )
+        for (index, line) in lines.enumerated() {
+            if index > 0 {
+                let previous = lines[index - 1]
+                if previous.hasSuffix("  ") || previous.hasSuffix("\\") {
+                    while current.hasSuffix(" ") {
+                        current.removeLast()
+                    }
+                    if current.hasSuffix("\\") {
+                        current.removeLast()
+                    }
+                    segments.append(current)
+                    current = ""
+                } else {
+                    current += "\n"
+                }
+            }
+            current += line
+        }
+        segments.append(current)
+        var result = AttributedString()
+        for (index, segment) in segments.enumerated() {
+            if index > 0 {
+                result.append(AttributedString("\n"))
+            }
+            result.append(
+                flattenSoftBreaks(
+                    cellAttributed(segment, strongFont: strongFont)
+                )
+            )
         }
         return result
     }
