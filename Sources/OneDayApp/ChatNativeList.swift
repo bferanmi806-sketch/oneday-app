@@ -1588,6 +1588,12 @@ final class ChatRootViewController: UIViewController,
     private func restorePositionAfterHeightChange() {
         guard let anchor = pendingHeightAnchor else { return }
         pendingHeightAnchor = nil
+        // §426 补口：键盘离底保持窗内——本锚由事
+        // 务几何变化带入的高度结算所记，照常恢复
+        // 落位即把结算转成位置移动；锚就地作废、
+        // 位置不动（结算已入账、内容几何照常收
+        // 敛，差额只落在锚点行的屏上位置）
+        if keyboardPositionHold { return }
         guard !userInteracting && !userBrowsing, focusTargetID == nil,
               let indexPath = dataSource.indexPath(for: anchor.key),
               let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return }
@@ -1728,6 +1734,28 @@ final class ChatRootViewController: UIViewController,
     private var keyboardTransactionDeadline: CFTimeInterval = 0
     /// §438 落定拍键盘窗冻结记账（窗末唤醒拍认领）
     private var settleDeferredDuringKeyboard = false
+    /// §426 补口（2026-12-05 离底位置保持定因）：
+    /// 键盘升降事务开始时若无钉底意图（用户离底
+    /// 阅读），本保持窗开启——事务几何变化（底
+    /// inset 跳变）会把量测窗内未定高行带入回喂
+    /// 结算，高度账随之收缩/增长，高度锚恢复若
+    /// 照常按「锚点视觉位不变」改写 offset，等于
+    /// 把键盘引发的结算转成用户位置移动（实测：
+    /// 离底升起被拖 −78pt＝锚点上方 2 行定高修
+    /// 正 39×2，级联排空前共 −117pt）。窗内高度
+    /// 锚一律作废不落位（见 restorePositionAft-
+    /// erHeightChange），高度结算本身照常入账、
+    /// 几何照常收敛；窗的关闭归落定拍拍末清算：
+    /// 整整一拍间隔内高度账无新写入且无待恢复
+    /// 锚，才算事务引发的结算级联排空、恢复常
+    /// 态锚补偿
+    private var keyboardPositionHold = false
+    /// 高度账写入计数（acceptHostedSize 实际改
+    /// 高、整表落写高谱/间距账实际变更时递增）
+    /// ——保持窗排空判定与落定拍拍末留账逐值对
+    /// 账（与 §302.3 几何稳定账同式）
+    private var heightLedgerWriteCount = 0
+    private var heightLedgerWritesAtSettleEnd = 0
     /// §302.3 意图消费的几何稳定账：上一落定拍的
     /// contentSize——与本拍逐值同才算几何静止；消
     /// 费另须本拍钉前已在底（上一钉熬过整拍布局
@@ -2362,6 +2390,13 @@ final class ChatRootViewController: UIViewController,
         }
         keyboardUp = up
         if !up { keyboardTopInWindow = nil }
+        // §426 补口：保持窗随翻转同拍定档——本侧
+        // 意图为真（在底跟随）则窗不开、§426/§438
+        // 钉底链逐字照旧；意图为假（离底）则开
+        // 窗，事务引发的高度结算不许再经锚恢复
+        // 改动用户位置（排空清算见落定拍拍末）
+        keyboardPositionHold = !(up ? keyboardPinIntent
+            : keyboardHidePinIntent)
         // 台账 189：落位模式随键盘翻转同拍对账——
         // 升起切常量链（§194 帧顶常量、本包不动）、
         // 收起切回静息入流（胶囊参照已在上方
@@ -3452,6 +3487,7 @@ final class ChatRootViewController: UIViewController,
         guard ledger != layoutBox.gapBeforeByKey
         else { return }
         layoutBox.gapBeforeByKey = ledger
+        heightLedgerWriteCount += 1
         rememberPositionBeforeHeightChange()
         pendingLayoutInvalidation = true
     }
@@ -3484,6 +3520,7 @@ final class ChatRootViewController: UIViewController,
         layoutBox.rowOrder = newRows.map(\.key)
         writeGapLedgerFull(rows: newRows)
         if heightsChanged {
+            heightLedgerWriteCount += 1
             rememberPositionBeforeHeightChange()
             pendingLayoutInvalidation = true
         }
@@ -3508,6 +3545,7 @@ final class ChatRootViewController: UIViewController,
         entry.height = height
         entry.provisional = false
         layoutBox.heightByKey[key] = entry
+        heightLedgerWriteCount += 1
         pendingLayoutInvalidation = true
         pendingLayoutInvalidationUrgent = true
         scheduleSettle()
@@ -4712,6 +4750,20 @@ final class ChatRootViewController: UIViewController,
         stepSearchFocus()
         layoutArrow()
         report()
+        // §426 补口：保持窗排空清算——整整一拍间
+        // 隔高度账无新写入、且无待恢复锚悬置，才
+        // 认定事务引发的结算级联已排空、关窗恢复
+        // 常态锚补偿；本拍留账供下一拍对账（只在
+        // 全链落定拍记账，滚动/抽屉/键盘冻结的早
+        // 退拍不记，与 §302.3 稳定账同式）
+        if keyboardPositionHold,
+           heightLedgerWriteCount
+               == heightLedgerWritesAtSettleEnd,
+           pendingHeightAnchor == nil {
+            keyboardPositionHold = false
+        }
+        heightLedgerWritesAtSettleEnd =
+            heightLedgerWriteCount
     }
 
     /// 搜索落点的一拍（台账 150）：量目标行屏上位
