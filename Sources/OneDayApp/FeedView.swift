@@ -1930,7 +1930,6 @@ struct FeedBriefEditorView: View {
         }
         .blurScaleAlert(
             isPresented: $draftConflictShown,
-            titleVisibility: .visible,
             title: "有未保存的修改",
             message: "上次写的内容还没保存，和服务器上的简报不一样。",
             actions: [

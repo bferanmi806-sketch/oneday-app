@@ -104,7 +104,7 @@ enum PadlockMotion {
 // MARK: - Interaction state
 
 final class PadlockInteraction {
-    static let shared = PadlockInteraction()
+    nonisolated(unsafe) static let shared = PadlockInteraction()
     var dragging = false
     var yaw: Double = 0, pitch: Double = 0
     var vYaw: Double = 0, vPitch: Double = 0
