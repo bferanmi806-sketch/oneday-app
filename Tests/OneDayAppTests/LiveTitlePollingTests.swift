@@ -26,6 +26,19 @@ final class LiveTitlePollingTests: XCTestCase {
 
     private struct Boom: Error {}
 
+    /// 间隔钉：成功半秒（提速后）、失败退避两秒
+    /// 不变——改间隔必须同步改此钉，不许静默漂移
+    func testDefaultIntervalsArePinned() {
+        XCTAssertEqual(
+            LiveTitlePolling.defaultInterval,
+            .milliseconds(500)
+        )
+        XCTAssertEqual(
+            LiveTitlePolling.defaultFailureBackoff,
+            .seconds(2)
+        )
+    }
+
     @MainActor
     func testTerminalStopsPolling() async {
         let script = Script([
