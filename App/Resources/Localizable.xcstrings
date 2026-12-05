@@ -106291,15 +106291,6 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "已還原「%@」" } }
       }
     },
-    "已成功导入 %@ 条会话（共 %@ 条消息），可在侧边抽屉的旁聊列表中打开续聊。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Successfully imported %@ conversations (%@ messages in total). Open them from the side-chat list in the side drawer to continue." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ conversations importées avec succès (%@ messages au total). Ouvrez-les depuis la liste des discussions annexes dans le tiroir latéral pour continuer." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已成功导入 %@ 条会话（共 %@ 条消息），可在侧边抽屉的旁聊列表中打开续聊。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "已成功匯入 %@ 段對話（共 %@ 則訊息），可在側邊抽屜的旁聊清單中開啟續聊。" } }
-      }
-    },
     "已成功签发 24 小时短时票据并安全存入钥匙串。" : {
       "extractionState" : "manual",
       "localizations" : {
