@@ -1224,9 +1224,7 @@ struct MonthlyTokenBudgetSection: View {
                 Text(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算")
                     .foregroundStyle(Palette.ink)
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                DisclosureChevron(font: .footnote.weight(.semibold))
             }
             .frame(minHeight: 48)
             .contentShape(Rectangle())
