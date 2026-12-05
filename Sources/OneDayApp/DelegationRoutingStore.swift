@@ -82,7 +82,7 @@ final class DelegationRoutingStore {
             let fresh = try await ops.load()
             state = .ready(fresh)
             if fresh.configured == backend {
-                setNote("委派后端已换成「\(backend)」", problem: false)
+                setNote(L10n.format("委派后端已换成「%@」", backend), problem: false)
             } else {
                 setNote(
                     "服务端受理了切换，但回读仍是「\(fresh.configured)」，先按原样显示。",
@@ -92,7 +92,7 @@ final class DelegationRoutingStore {
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("切换后端失败，请稍后再试。", problem: true)
+            setNote(L10n.string("切换后端失败，请稍后再试。"), problem: true)
         }
     }
 
@@ -126,15 +126,15 @@ final class DelegationRoutingStore {
             }
             let defaultMatch = fresh.modelRouteDefault == defaultRoute
             if routesMatch && defaultMatch {
-                setNote("模型路由已保存", problem: false)
+                setNote(L10n.string("模型路由已保存"), problem: false)
                 return true
             } else {
-                setNote("服务端受理了保存，但回读对不上，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了保存，但重新读取后对不上，先按服务端原样显示。"), problem: true)
             }
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("保存模型路由失败，请稍后再试。", problem: true)
+            setNote(L10n.string("保存模型路由失败，请稍后再试。"), problem: true)
         }
         return false
     }
@@ -163,15 +163,15 @@ final class DelegationRoutingStore {
             let routesMatch = fresh.profileRoutes == routes
             let defaultMatch = fresh.profileRouteDefault == defaultRoute
             if routesMatch && defaultMatch {
-                setNote("档案路由已保存", problem: false)
+                setNote(L10n.string("档案路由已保存"), problem: false)
                 return true
             } else {
-                setNote("服务端受理了保存，但回读对不上，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了保存，但重新读取后对不上，先按服务端原样显示。"), problem: true)
             }
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("保存档案路由失败，请稍后再试。", problem: true)
+            setNote(L10n.string("保存档案路由失败，请稍后再试。"), problem: true)
         }
         return false
     }

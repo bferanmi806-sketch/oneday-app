@@ -373,7 +373,7 @@ struct CronBlueprintFormView: View {
         guard let values = CronBlueprintFill.values(
             fields: blueprint.fields, texts: assembled
         ) else {
-            errorMessage = "有必填项还没填。"
+            errorMessage = L10n.string("有必填项还没填。")
             return
         }
         isSubmitting = true

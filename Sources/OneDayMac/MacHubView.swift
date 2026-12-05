@@ -27,7 +27,7 @@ struct MacHubView: View {
             } header: {
                 Text("管理面")
             } footer: {
-                Text("全部走现行网关 API，零新后端；写动作以回读为终局。")
+                Text("全部走现行网关 API，零新后端；写动作以重新读取为准。")
                     .font(.caption)
             }
         }

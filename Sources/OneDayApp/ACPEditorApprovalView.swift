@@ -96,8 +96,8 @@ struct ACPEditorApprovalView: View {
                     Task { await persistConfig(key: "mobile_approval_push", value: .bool(newValue)) }
                 }
 
-                Picker("传输桥接模式", selection: $transportMode) {
-                    Text("WebSocket + stdio 桥接").tag("stdio_ws_bridge")
+                Picker("传输连接模式", selection: $transportMode) {
+                    Text("WebSocket + stdio 连接").tag("stdio_ws_bridge")
                     Text("仅局域网 WebSocket").tag("lan_ws")
                     Text("仅本地 stdio").tag("local_stdio")
                 }

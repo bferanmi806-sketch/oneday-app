@@ -245,7 +245,7 @@ extension HermesClient {
     func customEndpoints(config: ServerConfig) async throws -> CustomEndpointsResponse {
         try await getJSON(
             config: config, path: "/api/providers/custom-endpoints",
-            endpoint: L10n.string("自定义模型端点")
+            endpoint: L10n.string("自定义模型地址")
         )
     }
 
@@ -263,7 +263,7 @@ extension HermesClient {
         if let model, !model.isEmpty { body["model"] = .string(model) }
         try await sendJSON(
             config: config, path: "/api/providers/custom-endpoints",
-            method: "POST", endpoint: L10n.string("保存自定义端点"),
+            method: "POST", endpoint: L10n.string("保存自定义地址"),
             body: body
         )
     }
@@ -272,7 +272,7 @@ extension HermesClient {
         let encoded = encodedPathSegment(endpointID)
         try await sendJSON(
             config: config, path: "/api/providers/custom-endpoints/\(encoded)/activate",
-            method: "POST", endpoint: L10n.string("启用自定义端点"),
+            method: "POST", endpoint: L10n.string("启用自定义地址"),
             body: [:]
         )
     }
@@ -281,7 +281,7 @@ extension HermesClient {
         let encoded = encodedPathSegment(endpointID)
         try await sendJSON(
             config: config, path: "/api/providers/custom-endpoints/\(encoded)",
-            method: "DELETE", endpoint: L10n.string("删除自定义端点")
+            method: "DELETE", endpoint: L10n.string("删除自定义地址")
         )
     }
 
@@ -296,7 +296,7 @@ extension HermesClient {
         if let model, !model.isEmpty { body["model"] = .string(model) }
         return try await sendJSONDecoding(
             config: config, path: "/api/providers/custom-endpoints/validate",
-            method: "POST", endpoint: L10n.string("校验自定义端点"),
+            method: "POST", endpoint: L10n.string("校验自定义地址"),
             body: body
         )
     }

@@ -954,7 +954,7 @@ public enum SelfCheckReportBuilder {
             rows.append(missing.isEmpty
                 ? SelfCheckRow(
                     id: "endpointIntegrity", title: "接口完整性",
-                    status: .ok, value: "关键端点齐全"
+                    status: .ok, value: "关键地址齐全"
                 )
                 : SelfCheckRow(
                     id: "endpointIntegrity", title: "接口完整性",

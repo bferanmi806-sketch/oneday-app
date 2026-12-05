@@ -408,7 +408,7 @@ struct MemoryRewindSheet: View {
         do {
             try await appState.applyDashboardConfig(["memory": .object(["backend": .string(backend)])])
             Haptics.success()
-            statusMessage = "已切换记忆后端为 \(backend)。"
+            statusMessage = L10n.format("已切换记忆后端为 %@。", backend)
         } catch {
             statusMessage = (error as? HermesError)?.userMessage ?? "后端切换失败，请稍后再试。"
         }

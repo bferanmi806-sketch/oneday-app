@@ -91,20 +91,20 @@ final class WebhooksStore {
             do {
                 fresh = try await ops.load()
             } catch {
-                setNote("订阅已创建，暂时无法刷新名单。请下拉刷新。", problem: true)
+                setNote(L10n.string("订阅已创建，暂时无法刷新名单。请下拉刷新。"), problem: true)
                 return true
             }
             state = .ready(fresh)
             if fresh.subscriptions.contains(where: { $0.name == receipt.route.name }) {
-                setNote("订阅「\(receipt.route.name)」已建好", problem: false)
+                setNote(L10n.format("订阅「%@」已建好", receipt.route.name), problem: false)
             } else {
-                setNote("服务端受理了新建，但回读名单里还没有它，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了新建，但重新读取名单里还没有它，先按服务端原样显示。"), problem: true)
             }
             return true
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("新建订阅失败，请稍后再试。", problem: true)
+            setNote(L10n.string("新建订阅失败，请稍后再试。"), problem: true)
         }
         return false
     }
@@ -119,15 +119,15 @@ final class WebhooksStore {
             let fresh = try await ops.load()
             state = .ready(fresh)
             if fresh.subscriptions.contains(where: { $0.name == name }) {
-                setNote("服务端受理了删除，但回读里它还在，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了删除，但重新读取里它还在，先按服务端原样显示。"), problem: true)
             } else {
                 if oneTimeSecret?.name == name { oneTimeSecret = nil }
-                setNote("订阅「\(name)」已删除", problem: false)
+                setNote(L10n.format("订阅「%@」已删除", name), problem: false)
             }
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("删除订阅失败，请稍后再试。", problem: true)
+            setNote(L10n.string("删除订阅失败，请稍后再试。"), problem: true)
         }
     }
 
@@ -149,12 +149,12 @@ final class WebhooksStore {
                     problem: false
                 )
             } else {
-                setNote("服务端受理了启停，但回读对不上，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了启停，但重新读取对不上，先按服务端原样显示。"), problem: true)
             }
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("启停订阅失败，请稍后再试。", problem: true)
+            setNote(L10n.string("启停订阅失败，请稍后再试。"), problem: true)
         }
     }
 
@@ -169,16 +169,16 @@ final class WebhooksStore {
             let fresh = try await ops.load()
             state = .ready(fresh)
             if receipt.needsRestart {
-                setNote("平台开关已打开，但网关还没自动重启——重启后外部事件才开始进来。", problem: true)
+                setNote(L10n.string("平台开关已打开，但网关还没自动重启——重启后外部事件才开始进来。"), problem: true)
             } else if fresh.platformEnabled {
-                setNote("外部事件已开启", problem: false)
+                setNote(L10n.string("外部事件已开启"), problem: false)
             } else {
-                setNote("服务端受理了开启，但回读仍是关着的，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了开启，但重新读取仍是关着的，先按服务端原样显示。"), problem: true)
             }
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("开启外部事件失败，请稍后再试。", problem: true)
+            setNote(L10n.string("开启外部事件失败，请稍后再试。"), problem: true)
         }
     }
 

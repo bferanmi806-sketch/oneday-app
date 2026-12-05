@@ -1273,7 +1273,7 @@ struct AddComputerView: View {
                                 dismiss()
                             }
                         } header: {
-                            Text("凭据与验活")
+                            Text("凭据与验证")
                         }
                         Section {
                             Button("稍后再填") { dismiss() }

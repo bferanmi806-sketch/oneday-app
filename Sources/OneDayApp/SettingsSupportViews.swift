@@ -768,7 +768,7 @@ private struct ReleaseEvidenceCardView: View {
                 .listRowBackground(Palette.surface)
 
                 Section("说明") {
-                    Label("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与回读结果。", systemImage: "info.circle")
+                    Label("本卡随包固化当前发布证据；后续可建为例行，自动收集构建、验包、归档与读取结果。", systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)

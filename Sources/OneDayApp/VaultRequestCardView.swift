@@ -499,11 +499,11 @@ struct VaultRequestCardView: View {
     /// 立刻清空内存明文，绝不把任何明文密码写入聊天记录。
     private func submit(request: MessageVaultRequest, decision: String) async {
         guard decision != "fulfill" || canFulfill(request) else {
-            errorMessage = "请填写完整凭证。"
+            errorMessage = L10n.string("请填写完整凭证。")
             return
         }
         guard appState.config != nil else {
-            errorMessage = "当前未连接到 Hermes 服务器。"
+            errorMessage = L10n.string("当前未连接到 Hermes 服务器。")
             return
         }
         isSubmitting = true
@@ -598,7 +598,7 @@ struct VaultRequestCardView: View {
             if !unconfirmedKeys.isEmpty {
                 lines.append("没核到（可能已写入）：\(unconfirmedKeys.joined(separator: "、"))")
             }
-            errorMessage = "凭证写入未全部确认。\(lines.joined(separator: "；"))。"
+            errorMessage = L10n.format("凭证写入未全部确认。%@。", lines.joined(separator: "；"))
                 + "请核对后重试，重复写入同一值不会产生副本。"
             return
         }

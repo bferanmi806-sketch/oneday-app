@@ -119,7 +119,7 @@ struct AISettingsAuditView: View {
                         Text("暂无匹配的审计记录")
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
-                        Text("当 AI 经白名单通道（settings_admin）调整可逆配置时，每条变更都会实时落盘在此处。")
+                        Text("当 AI 经白名单通道（settings_admin）调整可逆配置时，每条变更都会实时保存在此处。")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }

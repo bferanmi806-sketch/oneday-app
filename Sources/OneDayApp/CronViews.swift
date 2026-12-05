@@ -1179,7 +1179,7 @@ struct CronJobFormView: View {
                 // 回执丢了但值已落：按保存成功收尾
                 return true
             case .assessment(let assessment):
-                errorMessage = "保存没确认成功："
+                errorMessage = L10n.string("保存没确认成功：")
                     + ((updateError as? HermesError)?.userMessage ?? "请求失败")
                     + "；回读显示未更新的字段："
                     + assessment.mismatched.map { cronFieldLabel($0) }
@@ -1187,7 +1187,7 @@ struct CronJobFormView: View {
                     + "，请核对后重试。"
                 return false
             case .readFailed:
-                errorMessage = "保存回执未确认，回读也没读到，请回列表核对任务是否已更新。"
+                errorMessage = L10n.string("保存回执未确认，重新读取也没读到，请回列表核对任务是否已更新。")
                 return false
             }
         }
@@ -1198,7 +1198,7 @@ struct CronJobFormView: View {
             // 拿回读断链拦保存结论；列表重进会再读
             return true
         case .assessment(let assessment):
-            errorMessage = "已提交保存，但回读对不上（"
+            errorMessage = L10n.string("已提交保存，但重新读取对不上（")
                 + assessment.mismatched.map { cronFieldLabel($0) }
                     .joined(separator: "、")
                 + "），请回列表核对后再试。"

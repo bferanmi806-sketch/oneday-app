@@ -835,7 +835,7 @@ private struct LiveStreamWebView: UIViewRepresentable {
             if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
             DispatchQueue.main.async {
                 self.isLoading = false
-                self.errorMessage = "实时流加载失败，可切到「免登直控」直接操作。"
+                self.errorMessage = L10n.string("实时流加载失败，可切到「免登直控」直接操作。")
             }
         }
 
@@ -848,7 +848,7 @@ private struct LiveStreamWebView: UIViewRepresentable {
             if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
             DispatchQueue.main.async {
                 self.isLoading = false
-                self.errorMessage = "实时流连接中断，可重试或切到「免登直控」。"
+                self.errorMessage = L10n.string("实时流连接中断，可重试或切到「免登直控」。")
             }
         }
     }

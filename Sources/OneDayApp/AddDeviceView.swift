@@ -414,7 +414,7 @@ struct AuthSessionsView: View {
         } catch let error as HermesError {
             errorMessage = error.userMessage
         } catch {
-            errorMessage = "读取会话列表失败，请稍后重试。"
+            errorMessage = L10n.string("读取会话列表失败，请稍后重试。")
         }
     }
 
@@ -431,7 +431,7 @@ struct AuthSessionsView: View {
             } catch let error as HermesError {
                 errorMessage = error.userMessage
             } catch {
-                errorMessage = "签发短时票据失败，请确认服务端已部署最新补丁。"
+                errorMessage = L10n.string("签发短时票据失败，请确认服务端已部署最新补丁。")
             }
         }
     }
@@ -455,7 +455,7 @@ struct AuthSessionsView: View {
             } catch let error as HermesError {
                 errorMessage = error.userMessage
             } catch {
-                errorMessage = "撤销会话失败，请稍后再试。"
+                errorMessage = L10n.string("撤销会话失败，请稍后再试。")
             }
         }
     }

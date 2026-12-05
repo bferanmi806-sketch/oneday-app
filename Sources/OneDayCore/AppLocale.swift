@@ -103,7 +103,7 @@ public enum AppLocale {
     }
 }
 
-/// 语言覆盖四档（§145）：跟随系统／简体中文／繁
+/// 语言覆盖五档（§145）：跟随系统／简体中文／繁
 /// 體中文／English。rawValue 即持久化值——显式档
 /// 就是其 Locale 标识、跟随系统档用哨兵值 system，
 /// 单一事实源（@AppStorage 与上方读口同引此枚举）
@@ -112,6 +112,7 @@ public enum AppLanguagePreference: String, CaseIterable, Identifiable {
     case simplifiedChinese = "zh-Hans"
     case traditionalChinese = "zh-Hant"
     case english = "en"
+    case french = "fr"
 
     public var id: String { rawValue }
 
@@ -129,6 +130,7 @@ public enum AppLanguagePreference: String, CaseIterable, Identifiable {
         case .simplifiedChinese: return "简体中文"
         case .traditionalChinese: return "繁体中文"
         case .english: return "English"
+        case .french: return "Français"
         }
     }
 }

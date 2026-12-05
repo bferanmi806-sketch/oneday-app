@@ -615,7 +615,7 @@ extension ModelManagementStore {
             if readBack == assignment {
                 notice = L10n.string("已保存，新会话起生效。")
             } else {
-                notice = L10n.string("服务端受理了保存，但回读对不上，先按服务端原样显示。")
+                notice = L10n.string("服务端受理了保存，但重新读取后对不上，先按服务端原样显示。")
             }
         } catch {
             notice = (error as? HermesError)?.userMessage

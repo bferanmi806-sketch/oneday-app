@@ -540,7 +540,7 @@ struct HealthCheckView: View {
                             .font(.rowTitleL)
                             .foregroundStyle(Palette.ink)
                     }
-                    Text("档案以服务端为准，这里只报现行值，不参与对账判定。")
+                    Text("档案以服务端为准，这里只报现行值，不参与核对判定。")
                         .font(.rowSubtitle)
                         .foregroundStyle(Palette.inkSecondary)
                 }
@@ -561,7 +561,7 @@ struct HealthCheckView: View {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 ProgressView()
                 HStack(spacing: 4) {
-                    Text("正在对账…")
+                    Text("正在核对…")
                     Text(since, style: .timer)
                         .monospacedDigit()
                 }

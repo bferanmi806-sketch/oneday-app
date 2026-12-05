@@ -78,15 +78,15 @@ final class MoaStore {
             if normalized.presets == edited.presets
                 && normalized.defaultPreset == edited.defaultPreset
                 && normalized.effectivePresetName == edited.effectivePresetName {
-                setNote("会商配置已保存", problem: false)
+                setNote(L10n.string("会商配置已保存"), problem: false)
                 return true
             } else {
-                setNote("服务端受理了保存，但回读对不上，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了保存，但重新读取后对不上，先按服务端原样显示。"), problem: true)
             }
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("保存会商配置失败，请稍后再试。", problem: true)
+            setNote(L10n.string("保存会商配置失败，请稍后再试。"), problem: true)
         }
         return false
     }

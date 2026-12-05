@@ -7,9 +7,12 @@ import SwiftUI
 enum ProcessDurationText {
     static func format(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded()))
-        if total < 60 { return "\(total) 秒" }
-        let rest = total % 60
-        return "\(total / 60) 分 \(rest < 10 ? "0" : "")\(rest) 秒"
+        if total < 60 {
+            return L10n.format("%lld 秒", total)
+        }
+        return L10n.format(
+            "%lld 分 %02lld 秒", total / 60, total % 60
+        )
     }
 }
 
@@ -272,15 +275,20 @@ struct ProcessInlineRowView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(label) \(meta)")
-            .accessibilityValue(expanded ? "已展开" : "已收起")
+            .accessibilityValue(
+                L10n.string(expanded ? "已展开" : "已收起")
+            )
             .accessibilityHint(
-                expanded ? "点按收起思考过程" : "点按展开思考过程"
+                L10n.string(
+                    expanded
+                        ? "点按收起思考过程" : "点按展开思考过程"
+                )
             )
             if expanded {
                 ProcessInlineContentView(
                     steps: steps,
                     summarySections: summarySections,
-                    emptyText: "暂无过程记录"
+                    emptyText: L10n.string("暂无过程记录")
                 )
                 .transition(.opacity)
             }
@@ -386,7 +394,7 @@ struct LiveActivityRowView: View {
                         from: store.timeline.parts
                     ),
                     summarySections: nil,
-                    emptyText: "思考中"
+                    emptyText: L10n.string("思考中")
                 )
                 .transition(.opacity)
             }
@@ -419,22 +427,27 @@ struct LiveActivityRowView: View {
                             .timeIntervalSinceReferenceDate
                             - startedAt
                         Text(
-                            (store.publishedText.isEmpty
-                                ? "思考中 · 已用时 "
-                                : "已思考 · 已用时 ")
-                                + ProcessDurationText.format(
+                            L10n.format(
+                                store.publishedText.isEmpty
+                                    ? "思考中 · 已用时 %@ · %lld 步"
+                                    : "已思考 · 已用时 %@ · %lld 步",
+                                ProcessDurationText.format(
                                     max(elapsed, 1)
-                                )
-                                + " · \(steps.count) 步"
+                                ),
+                                steps.count
+                            )
                         )
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                     }
                 } else {
                     Text(
-                        (store.publishedText.isEmpty
-                            ? "思考中 · " : "已思考 · ")
-                            + "\(steps.count) 步"
+                        L10n.format(
+                            store.publishedText.isEmpty
+                                ? "思考中 · %lld 步"
+                                : "已思考 · %lld 步",
+                            steps.count
+                        )
                     )
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
@@ -454,10 +467,12 @@ struct LiveActivityRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            store.publishedText.isEmpty
-                ? "思考中，已展开" : "已思考，已展开"
+            L10n.string(
+                store.publishedText.isEmpty
+                    ? "思考中，已展开" : "已思考，已展开"
+            )
         )
-        .accessibilityHint("点按收起思考过程")
+        .accessibilityHint(L10n.string("点按收起思考过程"))
     }
 
     /// 未展开形态：文案与微光照旧；有过程可展开时

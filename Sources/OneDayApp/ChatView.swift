@@ -4672,14 +4672,16 @@ struct ChatView: View {
         ) ?? reasoningEntry?.reasoningSeconds
         let label: String
         if hasReasoning, let totalSeconds {
-            label = "已思考（用时 "
-                + ProcessDurationText.format(totalSeconds) + "）"
+            label = L10n.format(
+                "已思考（用时 %@）",
+                ProcessDurationText.format(totalSeconds)
+            )
         } else if hasReasoning {
-            label = "已思考"
+            label = L10n.string("已思考")
         } else {
-            label = "过程"
+            label = L10n.string("过程")
         }
-        let meta = "· \(steps.count) 步"
+        let meta = L10n.format("· %lld 步", steps.count)
         let expanded = rowStateLedger.expansionOverride(for: key)
             ?? false
         let summaryState = rowStateLedger.thinkingSummary(for: key)
@@ -10221,7 +10223,7 @@ struct ComposerBarLayout: Layout {
             currentThreadID = thread.id
             return thread
         case .mismatch:
-            errorMessage = "当前会话定位失败：界面选中的会话在本地已不存在，本条未发送。请从抽屉重新打开会话。"
+            errorMessage = L10n.string("当前会话定位失败：界面选中的会话在本地已不存在，本条未发送。请从抽屉重新打开会话。")
             return nil
         }
     }
