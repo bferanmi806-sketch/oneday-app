@@ -1,12 +1,12 @@
 # Getting started
 
-OneDay is the iOS client. Your agent runs on a **Hermes** server you control. This page gets a first-time user from zero to a working chat.
+Hodie is the iOS client. Your agent runs on a **Hermes** server you control. This page gets a first-time user from zero to a working chat.
 
 ## What you need
 
 1. A reachable **Hermes** instance ([NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)) — Dashboard + API on the same host is the usual setup.
 2. An **iPhone with iOS 26+**, or Xcode 26 + Tuist if you build from source.
-3. Either a Dashboard **username/password**, or an **API_SERVER_KEY**.
+3. Your Dashboard **username/password** — password manages everything; no API key needed.
 
 Server-side install and networking details: [deploy.md](deploy.md).
 
@@ -23,8 +23,7 @@ Server-side install and networking details: [deploy.md](deploy.md).
 2. Tap **连接我的 Hermes**.
 3. Enter your server URL (HTTPS preferred; LAN HTTP is allowed for self-host).
 4. Choose auth:
-   - **Password** — Dashboard account; the app exchanges a session for an API key and stores both in Keychain.
-   - **API key** — paste `API_SERVER_KEY` when you only expose the API gateway.
+   - **Password** — Dashboard account; the app signs in and keeps the session in Keychain. The password session authorizes both dashboard and gateway; no key handoff.
 5. Connect. On success you land in chat.
 
 Credentials never leave the device Keychain for a third-party cloud — see [PRIVACY-POLICY.md](PRIVACY-POLICY.md).

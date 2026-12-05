@@ -618,7 +618,7 @@ public enum SettingsCatalog {
             id: "quickDeploy", group: .agent,
             title: "快速部署配置包",
             summary: "一键部署中文技能、人格规矩模板与定时任务",
-            keywords: ["快速部署", "部署", "配置包", "软圆", "开箱", "技能包", "hermes-kit", "deploy", "kit"],
+            keywords: ["快速部署", "部署", "配置包", "天天", "开箱", "技能包", "hermes-kit", "deploy", "kit"],
             destination: .quickDeploy, showsInBrowse: false
         ),
         SettingsCatalogEntry(

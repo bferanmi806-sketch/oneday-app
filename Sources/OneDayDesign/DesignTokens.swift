@@ -1,7 +1,7 @@
 import OneDayCore
 import SwiftUI
 
-// MARK: - 设计令牌（v2 定版，见 docs/DESIGN-V2.md）
+// MARK: - 设计令牌（定版见 docs/DESIGN-V4.md）
 // 定版融合句沿礼记：「纸墨为体，玻璃为用。」内容层（分组、列表、
 // 表单、消息）永远纸墨平面、零玻璃零阴影零描边；玻璃只活在功能
 // 层（发送键），且染色只许走主题强调令牌（Palette.primary /

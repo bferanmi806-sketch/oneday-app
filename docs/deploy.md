@@ -1,14 +1,14 @@
 # Deploy
 
-End-to-end path: **Hermes server → OneDay iOS client → optional Chinese Quick Deploy kit**.
+End-to-end path: **Hermes server → Hodie iOS client → optional Chinese Quick Deploy kit**.
 
-OneDay does not host your agent. You (or your ops) deploy Hermes; the app talks to that host only.
+Hodie does not host your agent. You (or your ops) deploy Hermes; the app talks to that host only.
 
 ## 1. Deploy Hermes
 
 Official upstream: [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent). Follow their install / Docker guide for your environment.
 
-### What OneDay expects
+### What Hodie expects
 
 | Surface | Typical role | Auth |
 | :--- | :--- | :--- |

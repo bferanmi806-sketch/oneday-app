@@ -1474,7 +1474,7 @@ public enum OneDayMetrics {
     /// 圆角 16；全 App 通用 odGroup 的 containerCorner
     /// 23 不动，本值只供 odSettingsGroup 消费）
     public static let settingsGroupCorner: CGFloat = 16
-    /// 分区外距（组节奏定版，DESIGN-V2 §3.2「分区标题
+    /// 分区外距（组节奏定版，DESIGN-V4「分区标题
     /// 上 28 下 8」）：手搓页 SectionLabel 之上的留白
     /// 与页末最后一组之下的收尾留白同值同族——下 8
     /// 即 spacingS、本值管 28 一侧。此前 38 处以字

@@ -1,4 +1,4 @@
-# OneDay — 开源版 Muse，跑在你自己的 Hermes 上
+# Hodie（有天）— 开源版 Muse，跑在你自己的 Hermes 上
 
 [English](README.md) · **简体中文**
 
@@ -8,7 +8,7 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-**OneDay 是开源版 Muse：住在你自己的 [Hermes](https://github.com/NousResearch/hermes-agent) 服务器上的个人 AI 助手。**
+**Hodie（有天）是开源版 Muse：住在你自己的 [Hermes](https://github.com/NousResearch/hermes-agent) 服务器上的个人 AI 助手。**
 
 原生 iOS App，基于 Hermes Agent 0.23.5 开发。助手名叫**天天**——记住你说过的每一句「有天我会……」，在合适的时候把它递回你手边，陪你把「有天」过成「这一天」。
 
@@ -63,7 +63,7 @@ Hermes 服务器（自托管）网关 :8642、仪表盘 :9119
 ## 快速开始
 
 1. 部署 **Hermes**——[官方仓库](https://github.com/NousResearch/hermes-agent)，冒烟：`curl -fsS https://YOUR_HOST/health`
-2. 构建 OneDay：`tuist install && tuist generate`（Xcode 26＋Tuist，方案 OneDayApp）
+2. 构建 Hodie（有天）：`tuist install && tuist generate`（Xcode 26＋Tuist，方案 OneDayApp）
 3. 用面板密码登录 → 开聊。
 4. 可选：**设置 → 快速部署配置包**装中文 kit。
 

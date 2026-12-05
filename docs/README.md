@@ -1,6 +1,6 @@
-# OneDay documentation
+# Hodie documentation
 
-English is the default for the repository front door ([`README.md`](../README.md)). Product and ops docs below are written for the people who ship and run OneDay; several legal / brand pages are Chinese-first because that is the locale they ship in.
+English is the default for the repository front door ([`README.md`](../README.md)). Product and ops docs below are written for the people who ship and run Hodie; several legal / brand pages are Chinese-first because that is the locale they ship in.
 
 **Start here**
 
@@ -29,7 +29,6 @@ English is the default for the repository front door ([`README.md`](../README.md
 | [API-SURFACE.md](API-SURFACE.md) | Hermes API surface this client targets |
 | [API-PATHS.txt](API-PATHS.txt) | Path inventory |
 | [version-compatibility-contract.md](version-compatibility-contract.md) | App / Hermes / companion version gates |
-| [short-lived-token-adr.md](short-lived-token-adr.md) | Access-token lifetime ADR |
 | [hub-activity-retention.md](hub-activity-retention.md) | Hub activity retention rules |
 | [mac-parity.md](mac-parity.md) | macOS parity notes |
 
@@ -53,8 +52,7 @@ App ships a packaged zip as `App/Resources/hermes-kit-cn-v4.0.zip` (mother files
 ## Design records (archive)
 
 Numbered design decisions live in `DESIGN-V4.md` and are cited from code
-comments by section — treat it as a ledger, not scratch. `DESIGN-V2.md` and
-`DESIGN-V3-NOTES.md` are cited the same way. `reference/` holds the brand
+comments by section — treat it as a ledger, not scratch. `reference/` holds the brand
 mark (`oneday-mark.svg`) and sidebar research. One-off measurement reports
 and superseded milestone notes were removed in the 2026-12-05 cleanup;
 git history retains them.

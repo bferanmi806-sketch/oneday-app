@@ -15,25 +15,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 读取日历来显示日程、回答日程问题，也可添加事件。授权后，日程摘要可同步到你配置的 Hermes 服务器。"
+            "value": "有天 读取日历来显示日程、回答日程问题，也可添加事件。授权后，日程摘要可同步到你配置的 Hermes 服务器。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 讀取行事曆以顯示行程、回答行程問題，也可新增事件。授權後，行程摘要可同步到你設定的 Hermes 伺服器。"
+            "value": "有天 讀取行事曆以顯示行程、回答行程問題，也可新增事件。授權後，行程摘要可同步到你設定的 Hermes 伺服器。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay reads your calendar to show events and answer schedule questions, and can add events. When authorized, event summaries can sync to your Hermes server."
+            "value": "Hodie reads your calendar to show events and answer schedule questions, and can add events. When authorized, event summaries can sync to your Hermes server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay lit votre calendrier pour afficher vos événements et répondre à vos questions. Il peut ajouter des événements et synchroniser leurs résumés avec votre serveur Hermes."
+            "value": "Hodie lit votre calendrier pour afficher vos événements et répondre à vos questions. Il peut ajouter des événements et synchroniser leurs résumés avec votre serveur Hermes."
           }
         }
       }
@@ -43,25 +43,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 读取提醒事项来显示待办、回答待办问题，也可添加提醒。授权后，未完成提醒可同步到你配置的 Hermes 服务器。"
+            "value": "有天 读取提醒事项来显示待办、回答待办问题，也可添加提醒。授权后，未完成提醒可同步到你配置的 Hermes 服务器。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 讀取提醒事項以顯示待辦、回答待辦問題，也可新增提醒。授權後，未完成的提醒可同步到你設定的 Hermes 伺服器。"
+            "value": "有天 讀取提醒事項以顯示待辦、回答待辦問題，也可新增提醒。授權後，未完成的提醒可同步到你設定的 Hermes 伺服器。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay reads your reminders to show tasks and answer questions, and can add reminders. When authorized, unfinished reminders can sync to your Hermes server."
+            "value": "Hodie reads your reminders to show tasks and answer questions, and can add reminders. When authorized, unfinished reminders can sync to your Hermes server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay lit vos rappels pour afficher vos tâches et répondre à vos questions. Il peut ajouter des rappels et synchroniser les tâches en cours avec votre serveur Hermes."
+            "value": "Hodie lit vos rappels pour afficher vos tâches et répondre à vos questions. Il peut ajouter des rappels et synchroniser les tâches en cours avec votre serveur Hermes."
           }
         }
       }
@@ -72,13 +72,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许后，OneDay 会在附件面板显示最近照片，供你选择要发送的图片。"
+            "value": "允许后，有天 会在附件面板显示最近照片，供你选择要发送的图片。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "允許後，OneDay 會在附件面板顯示最近照片，供你選取要傳送的圖片。"
+            "value": "允許後，有天 會在附件面板顯示最近照片，供你選取要傳送的圖片。"
           }
         },
         "en": {
@@ -100,25 +100,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要把图片存入你的相册：只在你在图片查看器里点「下载」时保存你选中的那一张图片，不会读取你的相册。"
+            "value": "有天 需要把图片存入你的相册：只在你在图片查看器里点「下载」时保存你选中的那一张图片，不会读取你的相册。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要把圖片存入你的相簿：只在你在圖片檢視器裡點「下載」時儲存你選中的那一張圖片，不會讀取你的相簿。"
+            "value": "有天 需要把圖片存入你的相簿：只在你在圖片檢視器裡點「下載」時儲存你選中的那一張圖片，不會讀取你的相簿。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs to save images to your photo library. It only saves the one image you selected, when you tap Download in the image viewer. It never reads your photo library."
+            "value": "Hodie needs to save images to your photo library. It only saves the one image you selected, when you tap Download in the image viewer. It never reads your photo library."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin d'enregistrer des images dans votre photothèque : il n'enregistre que l'image que vous avez sélectionnée, lorsque vous touchez « Télécharger » dans le visionneur d'images. Il ne lit jamais votre photothèque."
+            "value": "Hodie a besoin d'enregistrer des images dans votre photothèque : il n'enregistre que l'image que vous avez sélectionnée, lorsque vous touchez « Télécharger » dans le visionneur d'images. Il ne lit jamais votre photothèque."
           }
         }
       }
@@ -129,25 +129,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 使用麦克风在 iPhone 上将听写内容转成文字。"
+            "value": "有天 使用麦克风在 iPhone 上将听写内容转成文字。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 使用麥克風在 iPhone 上將聽寫內容轉成文字。"
+            "value": "有天 使用麥克風在 iPhone 上將聽寫內容轉成文字。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay uses the microphone to transcribe dictated messages on your iPhone."
+            "value": "Hodie uses the microphone to transcribe dictated messages on your iPhone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay utilise le microphone pour transcrire vos messages dictés sur votre iPhone."
+            "value": "Hodie utilise le microphone pour transcrire vos messages dictés sur votre iPhone."
           }
         }
       }
@@ -157,25 +157,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 使用语音识别把你的话转成文字；识别在你的 iPhone 本机完成，录音不会离开手机。"
+            "value": "有天 使用语音识别把你的话转成文字；识别在你的 iPhone 本机完成，录音不会离开手机。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 使用語音辨識把你的話轉成文字；辨識在你的 iPhone 本機完成，錄音不會離開手機。"
+            "value": "有天 使用語音辨識把你的話轉成文字；辨識在你的 iPhone 本機完成，錄音不會離開手機。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay uses speech recognition to turn your speech into text. Recognition happens entirely on your iPhone, and recordings never leave the phone."
+            "value": "Hodie uses speech recognition to turn your speech into text. Recognition happens entirely on your iPhone, and recordings never leave the phone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay utilise la reconnaissance vocale pour transcrire vos paroles en texte ; la reconnaissance s'effectue entièrement sur votre iPhone, et les enregistrements ne quittent jamais votre téléphone."
+            "value": "Hodie utilise la reconnaissance vocale pour transcrire vos paroles en texte ; la reconnaissance s'effectue entièrement sur votre iPhone, et les enregistrements ne quittent jamais votre téléphone."
           }
         }
       }
@@ -186,25 +186,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要使用相机：只有智能体在对话里请你拍照或扫描文档、或你在相机详情页亲手点拍照时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不进系统相册。"
+            "value": "有天 需要使用相机：只有智能体在对话里请你拍照或扫描文档、或你在相机详情页亲手点拍照时才会打开取景框；拍到的图片只存进 有天 自己的文件夹，不进系统相册。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要使用相機：只有智慧代理在對話裡請你拍照或掃描文件、或你在相機詳情頁親手點拍照時才會打開取景框；拍到的圖片只存進 OneDay 自己的資料夾，不進系統相簿。"
+            "value": "有天 需要使用相機：只有智慧代理在對話裡請你拍照或掃描文件、或你在相機詳情頁親手點拍照時才會打開取景框；拍到的圖片只存進 有天 自己的資料夾，不進系統相簿。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs the camera: the viewfinder opens only when your agent asks you in chat to take a photo or scan a document, or when you tap the shutter yourself on the camera page. Captured images are saved only into OneDay's own folder, never into the system photo library."
+            "value": "Hodie needs the camera: the viewfinder opens only when your agent asks you in chat to take a photo or scan a document, or when you tap the shutter yourself on the camera page. Captured images are saved only into Hodie's own folder, never into the system photo library."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin d'accéder à l'appareil photo : le viseur ne s'ouvre que lorsque votre agent vous demande, dans une conversation, de prendre une photo ou de numériser un document, ou lorsque vous touchez vous-même le déclencheur sur la page de l'appareil photo ; les images capturées sont enregistrées uniquement dans le dossier propre à OneDay, jamais dans la photothèque du système."
+            "value": "Hodie a besoin d'accéder à l'appareil photo : le viseur ne s'ouvre que lorsque votre agent vous demande, dans une conversation, de prendre une photo ou de numériser un document, ou lorsque vous touchez vous-même le déclencheur sur la page de l'appareil photo ; les images capturées sont enregistrées uniquement dans le dossier propre à Hodie, jamais dans la photothèque du système."
           }
         }
       }
@@ -215,25 +215,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要在你开着 App 时读取你的位置：只有智能体在对话里问你在哪、查附近地点时才现读一次，现读现回，不做后台定位，不保存你的位置记录。"
+            "value": "有天 需要在你开着 App 时读取你的位置：只有智能体在对话里问你在哪、查附近地点时才现读一次，现读现回，不做后台定位，不保存你的位置记录。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 需要在你開著 App 時讀取你的位置：只有智慧代理在對話裡問你在哪、查附近地點時才現讀一次，現讀現回，不做背景定位，不保存你的位置記錄。"
+            "value": "有天 需要在你開著 App 時讀取你的位置：只有智慧代理在對話裡問你在哪、查附近地點時才現讀一次，現讀現回，不做背景定位，不保存你的位置記錄。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay needs your location while the app is open: it is read once, only when your agent asks where you are or looks up nearby places, and answered live — no background tracking, and no location history is kept."
+            "value": "Hodie needs your location while the app is open: it is read once, only when your agent asks where you are or looks up nearby places, and answered live — no background tracking, and no location history is kept."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay a besoin d'accéder à votre position lorsque l'app est ouverte : elle n'est lue qu'une seule fois, uniquement lorsque votre agent vous demande où vous êtes ou recherche des lieux à proximité, et la réponse est immédiate — aucun suivi en arrière-plan, et aucun historique de position n'est conservé."
+            "value": "Hodie a besoin d'accéder à votre position lorsque l'app est ouverte : elle n'est lue qu'une seule fois, uniquement lorsque votre agent vous demande où vous êtes ou recherche des lieux à proximité, et la réponse est immédiate — aucun suivi en arrière-plan, et aucun historique de position n'est conservé."
           }
         }
       }
@@ -244,25 +244,25 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 使用本地网络连接你填写的局域网 Hermes 服务器，以便聊天、读取工作区和管理任务。"
+            "value": "有天 使用本地网络连接你填写的局域网 Hermes 服务器，以便聊天、读取工作区和管理任务。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay 使用本機網路連線到你指定的區域網路 Hermes 伺服器，以便聊天、讀取工作區和管理任務。"
+            "value": "有天 使用本機網路連線到你指定的區域網路 Hermes 伺服器，以便聊天、讀取工作區和管理任務。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay connects to the Hermes server you specify on your local network for chat, workspace files, and tasks."
+            "value": "Hodie connects to the Hermes server you specify on your local network for chat, workspace files, and tasks."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay se connecte au serveur Hermes de votre réseau local pour les conversations, les fichiers et les tâches."
+            "value": "Hodie se connecte au serveur Hermes de votre réseau local pour les conversations, les fichiers et les tâches."
           }
         }
       }

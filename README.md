@@ -1,4 +1,4 @@
-# OneDay — an open-source Muse, running on your own Hermes
+# Hodie — an open-source Muse, running on your own Hermes
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -8,9 +8,9 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 ![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)
 
-**OneDay is an open-source Muse: a personal AI companion that lives on your own [Hermes](https://github.com/NousResearch/hermes-agent) server.**
+**Hodie is an open-source Muse: a personal AI companion that lives on your own [Hermes](https://github.com/NousResearch/hermes-agent) server.**
 
-OneDay is a native iOS app developed against Hermes Agent 0.23.5. The assistant inside is **Tiantian （天天）** — it remembers every “one day I will…” you have ever said, and helps you turn someday into today. **One Day is Today.**
+Hodie is a native iOS app developed against Hermes Agent 0.23.5. The assistant inside is **Tiantian （天天）** — it remembers every “one day I will…” you have ever said, and helps you turn someday into today. **One Day is Today.**
 
 The brand mark is a blue geometric ring — a circle left open, like an unfinished “one day…”, with a single dot beside the gap: the full stop. The product character is **一日伴 (Day Companion)**, a felt character with a sun disk on the chest, used for avatars and empty states, not the app icon. Brand story and brand rights: [`BRAND.md`](BRAND.md).
 
@@ -36,7 +36,7 @@ The brand mark is a blue geometric ring — a circle left open, like an unfinish
 ## Architecture
 
 ```
-┌──────────────────────────── OneDay (this repo) ────────────────────────────┐
+┌──────────────────────────── Hodie (this repo; engineering codename OneDay) ────────────────────────────┐
 │ Sources/OneDayApp     SwiftUI app: connect, chat, hub, feed/ideas, files,  │
 │                       settings, appearance                                  │
 │ Sources/OneDayCore    API models, SSE/run events, transport, kit parser    │
@@ -68,7 +68,7 @@ The client targets Hermes 0.23.5. The full surface is in [`docs/API-SURFACE.md`]
 ## Quick start
 
 1. Deploy **Hermes** — [official repo](https://github.com/NousResearch/hermes-agent). Smoke: `curl -fsS https://YOUR_HOST/health`
-2. Build OneDay:
+2. Build Hodie:
 
 ```sh
 tuist install && tuist generate   # Xcode 26 + Tuist; scheme OneDayApp

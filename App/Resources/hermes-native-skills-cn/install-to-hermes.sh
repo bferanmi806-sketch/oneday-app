@@ -548,12 +548,12 @@ if [ "$DRY_RUN" = true ]; then
 else
   echo "🎉 配置包 v4.0（天天）安装完成！接下来你可以："
   echo "  1. 重启 Hermes 网关使新 SOUL.md、agent.system_prompt 与技能目录生效。"
-  echo "  2. 打开 OneDay →「设置 → 技能」，确认 16 本核心常驻技能（含 Muse-聊天卡片）已就位。"
-  echo "  3. 打开 OneDay →「对话」，直接开始与天天协作。"
+  echo "  2. 打开 有天 →「设置 → 技能」，确认 16 本核心常驻技能（含 Muse-聊天卡片）已就位。"
+  echo "  3. 打开 有天 →「对话」，直接开始与天天协作。"
   echo "  4. 如需 Notion 等 OAuth 连接器：在 config.yaml 里补 dashboard.public_url 为你的公网域名（如 https://hermes.example.com），否则授权回调会落到局域网地址被拒。"
   echo ""
   if [ "$GATE_CHECKED" = true ] && [ "$GATE_COUNT" -gt 0 ]; then
-    echo "🚪 开门清单（还差以下 $GATE_COUNT 项，OneDay 才能从外部连上这台 Hermes）："
+    echo "🚪 开门清单（还差以下 $GATE_COUNT 项，有天 才能从外部连上这台 Hermes）："
     printf "%s" "$GATE_MISSING_TEXT"
   elif [ "$GATE_CHECKED" = true ]; then
     echo "🚪 开门检查：API 对外监听与面板登录变量已就位 ✅"
