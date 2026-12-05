@@ -114,7 +114,7 @@ struct SettingsView: View {
                         // 测试找不到钮（sheet 本已呈现）。改 Text(verbatim:)
                         // 钉死逐字，与齿轮「设置」／底栏「聊天」等结构
                         // 名的既有口径一致；可见文案仍走目录本地化，不动。
-                        .accessibilityLabel(Text(verbatim: "关闭设置"))
+                        .accessibilityLabel(Text(L10n.string("关闭设置")))
                     }
                 }
             }
@@ -142,9 +142,9 @@ struct SettingsView: View {
             // 只余搜索 activate(.disconnect) 路径在用
             .confirmAlert(
                 isPresented: $showDisconnectConfirm,
-                title: "断开连接？",
-                message: "将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。",
-                actionTitle: "断开"
+                title: L10n.string("断开连接？"),
+                message: L10n.string("将清除这台手机上保存的服务器凭据与登录会话。本地聊天记录保留。"),
+                actionTitle: L10n.string("断开")
             ) {
                 appState.disconnect()
             }
@@ -358,7 +358,7 @@ struct SettingsView: View {
             navRow(icon: "sparkles", title: L10n.string("主动提醒"), route: .proactiveAutomation)
             valueNavRow(icon: "cpu", title: L10n.string("模型"), value: identityStyleLabel, route: .models)
         } header: {
-            sectionHeader("智能体")
+            sectionHeader(L10n.string("智能体"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -407,7 +407,7 @@ struct SettingsView: View {
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .settingsSeparatorToIconEdge()
         } header: {
-            sectionHeader("应用偏好")
+            sectionHeader(L10n.string("应用偏好"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -422,7 +422,7 @@ struct SettingsView: View {
                 navRow(icon: "person.badge.key", title: L10n.string("账号授权"), route: .agent(.providerOAuthPortal))
                 navRow(icon: "chevron.left.forwardslash.chevron.right", title: L10n.string("开发者"), route: .agentWorkspace)
             } header: {
-                sectionHeader("服务与安全")
+                sectionHeader(L10n.string("服务与安全"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -431,7 +431,7 @@ struct SettingsView: View {
                 navRow(icon: "questionmark.circle", title: L10n.string("帮助"), route: .help)
                 navRow(icon: "info.circle", title: L10n.string("关于"), route: .about)
             } header: {
-                sectionHeader("支持")
+                sectionHeader(L10n.string("支持"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -452,38 +452,38 @@ struct SettingsView: View {
         switch group {
         case .diagnostics:
             [
-                .init(title: "网关", symbol: "network", route: .gateway, value: gatewayStateWord),
-                .init(title: "连接", symbol: "antenna.radiowaves.left.and.right", route: .connectionSelfCheck, value: lastSelfCheckWord ?? "未检"),
-                .init(title: "体检", symbol: "stethoscope", route: .healthCheck, value: lastHealthWord ?? "未检"),
-                .init(title: "日志", symbol: "doc.text", route: .logs),
-                .init(title: "诊断", symbol: "doc.text.magnifyingglass", route: .chatDiagnostics)
+                .init(title: L10n.string("网关"), symbol: "network", route: .gateway, value: gatewayStateWord),
+                .init(title: L10n.string("连接"), symbol: "antenna.radiowaves.left.and.right", route: .connectionSelfCheck, value: lastSelfCheckWord ?? L10n.string("未检")),
+                .init(title: L10n.string("体检"), symbol: "stethoscope", route: .healthCheck, value: lastHealthWord ?? L10n.string("未检")),
+                .init(title: L10n.string("日志"), symbol: "doc.text", route: .logs),
+                .init(title: L10n.string("诊断"), symbol: "doc.text.magnifyingglass", route: .chatDiagnostics)
             ]
         case .runtime:
             [
-                .init(title: "部署包", symbol: "shippingbox", route: .quickDeploy),
-                .init(title: "工具集", symbol: "wrench.and.screwdriver", route: .agent(.toolsets)),
-                .init(title: "定时任务", symbol: "clock.arrow.2.circlepath", route: .agent(.cron)),
-                .init(title: "主会话", symbol: "link", route: .mainSession),
-                .init(title: "插件", symbol: "shippingbox", route: .agent(.plugins)),
-                .init(title: "导入", symbol: "square.and.arrow.down.on.square", route: .externalSessionImport)
+                .init(title: L10n.string("部署包"), symbol: "shippingbox", route: .quickDeploy),
+                .init(title: L10n.string("工具集"), symbol: "wrench.and.screwdriver", route: .agent(.toolsets)),
+                .init(title: L10n.string("定时任务"), symbol: "clock.arrow.2.circlepath", route: .agent(.cron)),
+                .init(title: L10n.string("主会话"), symbol: "link", route: .mainSession),
+                .init(title: L10n.string("插件"), symbol: "shippingbox", route: .agent(.plugins)),
+                .init(title: L10n.string("导入"), symbol: "square.and.arrow.down.on.square", route: .externalSessionImport)
             ]
         case .security:
             [
-                .init(title: "护栏", symbol: "shield.lefthalf.filled", route: .securityGuardrails),
-                .init(title: "审计", symbol: "checklist.checked", route: .aiSettingsAudit),
-                .init(title: "配对", symbol: "person.badge.key", route: .pairingManagement),
-                .init(title: "编辑器", symbol: "macwindow.badge.plus", route: .acpEditorBridge)
+                .init(title: L10n.string("护栏"), symbol: "shield.lefthalf.filled", route: .securityGuardrails),
+                .init(title: L10n.string("审计"), symbol: "checklist.checked", route: .aiSettingsAudit),
+                .init(title: L10n.string("配对"), symbol: "person.badge.key", route: .pairingManagement),
+                .init(title: L10n.string("编辑器"), symbol: "macwindow.badge.plus", route: .acpEditorBridge)
             ]
         case .workbench:
             [
-                .init(title: "终端", symbol: "terminal", route: .agent(.hostPTY)),
-                .init(title: "多智能体", symbol: "person.3.sequence", route: .agent(.botRoster)),
-                .init(title: "委派", symbol: "arrow.triangle.branch", route: .agent(.delegation)),
-                .init(title: "地址", symbol: "point.3.connected.trianglepath.dotted", route: .agent(.customEndpoints)),
-                .init(title: "本地模型", symbol: "cpu", route: .agent(.localModels)),
+                .init(title: L10n.string("终端"), symbol: "terminal", route: .agent(.hostPTY)),
+                .init(title: L10n.string("多智能体"), symbol: "person.3.sequence", route: .agent(.botRoster)),
+                .init(title: L10n.string("委派"), symbol: "arrow.triangle.branch", route: .agent(.delegation)),
+                .init(title: L10n.string("地址"), symbol: "point.3.connected.trianglepath.dotted", route: .agent(.customEndpoints)),
+                .init(title: L10n.string("本地模型"), symbol: "cpu", route: .agent(.localModels)),
                 .init(title: "Git", symbol: "arrow.triangle.pull", route: .agent(.gitWorkbench)),
-                .init(title: "工作区", symbol: "folder", route: .agent(.workspaceFiles)),
-                .init(title: "桌面与事件", symbol: "display", route: .agent(.nativeDisplayEvents))
+                .init(title: L10n.string("工作区"), symbol: "folder", route: .agent(.workspaceFiles)),
+                .init(title: L10n.string("桌面与事件"), symbol: "display", route: .agent(.nativeDisplayEvents))
             ]
         }
     }
@@ -622,7 +622,7 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            sectionHeader("搜索结果")
+            sectionHeader(L10n.string("搜索结果"))
         }
         .listRowBackground(Palette.surface)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -837,7 +837,7 @@ struct SettingsView: View {
                 HStack(spacing: OneDayMetrics.iconTextGap) {
                     AppIconView(size: 19, cornerRadius: 5)
                     if footerVersionCopied {
-                        Label("已复制版本信息", systemImage: "checkmark")
+                        Label(L10n.string("已复制版本信息"), systemImage: "checkmark")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Palette.successText)
                     } else {
@@ -1034,8 +1034,8 @@ struct SettingsView: View {
 enum TokenPeriod: String, CaseIterable, Identifiable {
     case day, week, month
     var id: Self { self }
-    var title: String { switch self { case .day: "今日"; case .week: "本周"; case .month: "本月" } }
-    var label: String { switch self { case .day: "日预算"; case .week: "周预算"; case .month: "月预算" } }
+    var title: String { switch self { case .day: L10n.string("今日"); case .week: L10n.string("本周"); case .month: L10n.string("本月") } }
+    var label: String { switch self { case .day: L10n.string("日预算"); case .week: L10n.string("周预算"); case .month: L10n.string("月预算") } }
     func start(_ now: Date) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
@@ -1090,11 +1090,11 @@ enum TokenBudgetPolicy {
                 try await client.usageAnalytics(config: config, days: 32)
             }
             guard generation == appState.accountGeneration, scope == Self.scope(appState),
-                  !Task.isCancelled else { return "连接已切换，请重新发送。" }
+                  !Task.isCancelled else { return L10n.string("连接已切换，请重新发送。") }
             guard enabled(scope: scope) else { return nil }
             let readings = record(usage, scope: scope, now: .now)
             return blockReason(readings, scope: scope)
-        } catch { return "暂时无法核对用量，消息未发送。请检查连接后重试，或调整预算保护。" }
+        } catch { return L10n.string("暂时无法核对用量，消息未发送。请检查连接后重试，或调整预算保护。") }
     }
 
     static func blockReason(_ readings: [TokenPeriod: Double], scope: String,
@@ -1102,9 +1102,9 @@ enum TokenBudgetPolicy {
         for period in TokenPeriod.allCases {
             let limit = defaults.integer(forKey: period.key(scope))
             guard limit > 0 else { continue }
-            guard let used = readings[period] else { return "暂时无法核对用量，消息未发送。请稍后重试或调整预算保护。" }
+            guard let used = readings[period] else { return L10n.string("暂时无法核对用量，消息未发送。请稍后重试或调整预算保护。") }
             if used >= Double(limit) {
-                return "\(period.title)已使用 \(AdminFormat.count(used)) Token，达到\(period.label) \(AdminFormat.count(limit))。请调整预算或等待新周期。"
+                return L10n.format("%@已使用 %@ Token，达到%@ %@。请调整预算或等待新周期。", period.title, AdminFormat.count(used), period.label, AdminFormat.count(limit))
             }
         }
         return nil
@@ -1180,7 +1180,7 @@ struct MonthlyTokenBudgetSection: View {
                 planLimitContent
                 budgetEntryRow
             } header: {
-                SettingsSectionHeader("限额")
+                SettingsSectionHeader(L10n.string("限额"))
             }
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
@@ -1221,7 +1221,7 @@ struct MonthlyTokenBudgetSection: View {
             editBudget = true
         } label: {
             HStack {
-                Text(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算")
+                Text(monthly > 0 || daily > 0 || weekly > 0 ? L10n.string("调整预算") : L10n.string("设置预算"))
                     .foregroundStyle(Palette.ink)
                 Spacer()
                 DisclosureChevron(font: .footnote.weight(.semibold))
@@ -1342,7 +1342,7 @@ private struct PlanLimitWindows: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             if window.limit > 0 {
-                Text("重置 " + Self.resetFormatter.string(from: resetDate(window.period)))
+                Text(L10n.string("重置 ") + Self.resetFormatter.string(from: resetDate(window.period)))
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
                     .lineLimit(1)
@@ -1352,14 +1352,14 @@ private struct PlanLimitWindows: View {
 
     private func lineText(_ window: Window) -> String {
         let title = window.period.title
-        if window.limit == 0 { return "\(title) · 未设预算" }
-        if window.used < 0 { return "\(title) · 待统计" }
+        if window.limit == 0 { return L10n.format("%@ · 未设预算", title) }
+        if window.used < 0 { return L10n.format("%@ · 待统计", title) }
         let remaining = remainingPercent(window) ?? 0
         let percent = { (value: Double) in
             value.formatted(.number.precision(.fractionLength(0...1)).locale(AppLocale.uiLocale))
         }
-        if remaining < 0 { return "\(title) · 已超出 \(percent(-remaining))%" }
-        return "\(title) · 剩余 \(percent(remaining))%"
+        if remaining < 0 { return L10n.format("%@ · 已超出 %@%", title, percent(-remaining)) }
+        return L10n.format("%@ · 剩余 %@%", title, percent(remaining))
     }
 
     /// 重置时间格式照参照 PLAN_LIMIT_RESET_FORMAT：月/日＋时:分
@@ -1414,9 +1414,9 @@ private struct BudgetMeter: View {
     }
 
     private var budgetLine: String {
-        var line = "预算 " + compact(Double(limit)) + " Token"
+        var line = L10n.string("预算 ") + compact(Double(limit)) + " Token"
         if used >= 0 {
-            line += " · " + (used > Double(limit) ? "已超出 " : "剩余 ")
+            line += " · " + (used > Double(limit) ? L10n.string("已超出 ") : L10n.string("剩余 "))
             line += compact(abs(Double(limit) - used))
         }
         return line
@@ -1429,19 +1429,19 @@ private struct BudgetMeter: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(period.title + " Token 用量").font(.headline)
+                    Text(L10n.format("%@ Token 用量", period.title)).font(.headline)
                     Spacer()
                     if limit > 0, used >= 0 {
                         let ratio = used / Double(limit)
-                        Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
+                        Text(ratio > 0 && ratio < 0.001 ? L10n.string("已使用 <0.1%") : L10n.string("已使用 ") + ratio.formatted(.percent.precision(.fractionLength(0...1))))
                             .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
-                    } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
+                    } else { Text(limit > 0 ? L10n.string("待统计") : L10n.string("未设预算")).foregroundStyle(.secondary) }
                 }.font(.subheadline.monospacedDigit())
                 if limit > 0 {
                     Text(budgetLine)
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else if used >= 0 {
-                    Text("已用 " + AdminFormat.count(used) + " Token")
+                    Text(L10n.string("已用 ") + AdminFormat.count(used) + " Token")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 // 轨道恒在位：未设预算/待统计时画空轨道，不让整条被数据条件关死。
@@ -1450,7 +1450,7 @@ private struct BudgetMeter: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text("估算费用").font(.headline)
                 if tokensPerYuan > 0, used >= 0 {
-                    Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
+                    Text(L10n.string("估算已用 ") + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
                          (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
                         .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
@@ -1527,24 +1527,24 @@ struct TokenBudgetEditor: View {
                     ForEach([TokenPeriod.month, .week, .day]) { period in
                         HStack {
                             Text(period.label)
-                            TextField("不限", text: Binding(get: { amounts[period] ?? "" }, set: { amounts[period] = $0 }))
+                            TextField(L10n.string("不限"), text: Binding(get: { amounts[period] ?? "" }, set: { amounts[period] = $0 }))
                                 .multilineTextAlignment(.trailing)
                                 .keyboardType(useMoney ? .decimalPad : .numberPad)
                                 .accessibilityLabel(period.label)
                                 .accessibilityIdentifier(period == .month ? "budget.amount" : "budget." + period.rawValue)
-                            Text(useMoney ? "元" : "Token").foregroundStyle(.secondary)
+                            Text(useMoney ? L10n.string("元") : "Token").foregroundStyle(.secondary)
                         }
                     }
                 } header: { Text("周期预算") } footer: { Text("留空或填 0 表示不限。日预算按天更新，周预算从周一开始，月预算从每月 1 日开始。") }
                 Section {
                     HStack {
-                        TextField("金额", text: $rateYuan).keyboardType(.decimalPad).accessibilityLabel("换算金额")
+                        TextField(L10n.string("金额"), text: $rateYuan).keyboardType(.decimalPad).accessibilityLabel("换算金额")
                         Text("元 =")
-                        TextField("Token 数量", text: $rateTokens).keyboardType(.numberPad).accessibilityLabel("换算 Token 数量")
+                        TextField(L10n.string("Token 数量"), text: $rateTokens).keyboardType(.numberPad).accessibilityLabel("换算 Token 数量")
                         Text("Token")
                     }
                     if rate != nil || useMoney {
-                        Picker("预算输入单位", selection: Binding(get: { useMoney }, set: { money in
+                        Picker(L10n.string("预算输入单位"), selection: Binding(get: { useMoney }, set: { money in
                             guard let limits, let rate else { return }
                             for period in TokenPeriod.allCases {
                                 let n = limits[period] ?? 0
@@ -1562,7 +1562,7 @@ struct TokenBudgetEditor: View {
                         .font(.footnote).foregroundStyle(Palette.warningText)
                 }
                 Section {
-                    Toggle("达到预算后暂停发送", isOn: $stop)
+                    Toggle(L10n.string("达到预算后暂停发送"), isOn: $stop)
                         .accessibilityIdentifier("budget.stop")
                 } footer: { Text("任一周期达到预算后，本机暂停新消息。按已上报用量核对，已开始的回复可能超出预算。") }
             }
@@ -1837,7 +1837,7 @@ struct SettingsValueRow: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(copied ? "已复制" : value)
+                    Text(copied ? L10n.string("已复制") : value)
                         .font(monospaced ? .metaMonospaced : .rowSubtitle)
                         .foregroundStyle(copied ? Palette.successText : Palette.inkSecondary)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)

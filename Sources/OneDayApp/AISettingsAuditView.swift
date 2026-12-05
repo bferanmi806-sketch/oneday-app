@@ -20,10 +20,10 @@ private struct SettingsAuditEventItem: Identifiable, Equatable {
 
     var actionLabel: String {
         switch action {
-        case "set": return "修改配置"
-        case "register": return "注册设置项"
-        case "delete": return "删除覆盖"
-        case "revoke": return "撤销回滚"
+        case "set": return L10n.string("修改配置")
+        case "register": return L10n.string("注册设置项")
+        case "delete": return L10n.string("删除覆盖")
+        case "revoke": return L10n.string("撤销回滚")
         default: return action
         }
     }
@@ -73,14 +73,14 @@ struct AISettingsAuditView: View {
             SettingsHeroCard(
                 symbol: "checkmark.shield.fill",
                 tint: Palette.tintGreenInk,
-                title: "审计",
-                subtitle: "每次改动都留底，可回滚。",
-                statusText: isLoading || errorMessage != nil ? nil : events.isEmpty ? "暂无变更" : "AI 变更 \(agentMutationCount) 次",
+                title: L10n.string("审计"),
+                subtitle: L10n.string("每次改动都留底，可回滚。"),
+                statusText: isLoading || errorMessage != nil ? nil : events.isEmpty ? L10n.string("暂无变更") : L10n.format("AI 变更 %@ 次", agentMutationCount),
                 statusTone: agentMutationCount > 0 ? .warning : .healthy
             )
 
             Section {
-                Picker("筛选范围", selection: $filter) {
+                Picker(L10n.string("筛选范围"), selection: $filter) {
                     ForEach(Filter.allCases) { item in
                         Text(item.rawValue).tag(item)
                     }
@@ -130,7 +130,7 @@ struct AISettingsAuditView: View {
                     }
                 }
             } header: {
-                SettingsSectionHeader("变更记录")
+                SettingsSectionHeader(L10n.string("变更记录"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -150,7 +150,7 @@ struct AISettingsAuditView: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 SettingsStatusPill(
-                    text: item.isAgentActor ? "AI 变更" : "主人操作",
+                    text: item.isAgentActor ? L10n.string("AI 变更") : L10n.string("主人操作"),
                     tone: item.isAgentActor ? .warning : .neutral
                 )
                 Text(item.actionLabel)
@@ -232,7 +232,7 @@ struct AISettingsAuditView: View {
                     runID: nil,
                     action: "set",
                     key: "hermes.config",
-                    beforeSummary: "日志记录",
+                    beforeSummary: L10n.string("日志记录"),
                     afterSummary: String(trimmed.prefix(120)),
                     revokes: nil
                 )
@@ -246,12 +246,12 @@ struct AISettingsAuditView: View {
     private func revoke(eventID: String) async {
         revokingID = eventID
         errorMessage = nil
-        noticeMessage = "纯原生 Hermes 模式请在「设置 → 配置」中直接修改或通过检查点恢复。"
+        noticeMessage = L10n.string("纯原生 Hermes 模式请在「设置 → 配置」中直接修改或通过检查点恢复。")
         revokingID = nil
     }
 
     private static func summarize(_ raw: Any?) -> String {
-        guard let raw, !(raw is NSNull) else { return "空" }
+        guard let raw, !(raw is NSNull) else { return L10n.string("空") }
         if let b = raw as? Bool { return b ? "true" : "false" }
         if let s = raw as? String { return s.isEmpty ? "\"\"" : s }
         if let n = raw as? NSNumber { return n.stringValue }

@@ -50,8 +50,8 @@ struct MessagingChannelsSettingsView: View {
                 symbol: "bubble.left.and.bubble.right.fill",
                 tint: Color(hex: 0x34C759),
                 title: L10n.string("消息渠道"),
-                subtitle: "把消息平台接到同一套记忆。",
-                statusText: "已连 \(connectedCount) 个",
+                subtitle: L10n.string("把消息平台接到同一套记忆。"),
+                statusText: L10n.format("已连 %@ 个", connectedCount),
                 statusTone: connectedCount > 0 ? .healthy : .neutral
             )
 
@@ -82,7 +82,7 @@ struct MessagingChannelsSettingsView: View {
                 SettingsSectionHeader(
                     visibleOfficialPlatforms.isEmpty
                         ? L10n.string("可用渠道")
-                        : "官方支持渠道（\(visibleOfficialPlatforms.count)）"
+                        : L10n.format("官方支持渠道（%@）", visibleOfficialPlatforms.count)
                 )
             } footer: {
                 if let err = statusStore.loadError, !err.isEmpty {
@@ -280,7 +280,7 @@ struct MessagingChannelsSettingsView: View {
         }
         let reqCount = platform.envVars.filter(\.required).count
         return reqCount > 0
-            ? "未配置 · 需填写 \(reqCount) 项必填参数"
+            ? L10n.format("未配置 · 需填写 %@ 项必填参数", reqCount)
             : L10n.string("未配置 · 点击设置")
     }
 
@@ -356,7 +356,7 @@ struct DynamicMessagingChannelConfigView: View {
                 tint: MessagingChannelsSettingsView.fallbackTint(for: livePlatform.id),
                 title: displayTitle,
                 subtitle: livePlatform.description?.nilIfBlank
-                    ?? "配置 \(displayTitle) 的官方环境变量，保存后将自动同步到 Hermes 网关。",
+                    ?? L10n.format("配置 %@ 的官方环境变量，保存后将自动同步到 Hermes 网关。", displayTitle),
                 statusText: heroBadge.text,
                 statusTone: heroBadge.tone
             )
@@ -373,10 +373,10 @@ struct DynamicMessagingChannelConfigView: View {
             }
 
             Section {
-                Toggle("启用此渠道", isOn: $enabled)
+                Toggle(L10n.string("启用此渠道"), isOn: $enabled)
                     .tint(Palette.primary)
             } header: {
-                SettingsSectionHeader("状态开关")
+                SettingsSectionHeader(L10n.string("状态开关"))
             }
             .listRowBackground(Palette.surface)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -387,7 +387,7 @@ struct DynamicMessagingChannelConfigView: View {
                         envVarField(envVar)
                     }
                 } header: {
-                    SettingsSectionHeader("连接参数")
+                    SettingsSectionHeader(L10n.string("连接参数"))
                 } footer: {
                     Text("已配置的参数留空表示保持原值不变；如需清空请点右侧「清除」。")
                         .font(.footnote)
@@ -407,7 +407,7 @@ struct DynamicMessagingChannelConfigView: View {
                             ProgressView()
                                 .padding(.trailing, 6)
                         }
-                        Text(isSaving ? "正在保存并生效…" : "保存并重启网关")
+                        Text(isSaving ? L10n.string("正在保存并生效…") : L10n.string("保存并重启网关"))
                             .font(.body.weight(.semibold))
                         Spacer()
                     }
@@ -426,7 +426,7 @@ struct DynamicMessagingChannelConfigView: View {
                             appState.router.pendingOpenChannelID = livePlatform.id
                         } label: {
                             HStack {
-                                Label("打开专属向导与渠道会话", systemImage: "bubble.left.and.text.bubble.right")
+                                Label(L10n.string("打开专属向导与渠道会话"), systemImage: "bubble.left.and.text.bubble.right")
                                     .foregroundStyle(Palette.ink)
                                 Spacer()
                                 DisclosureChevron(font: .caption2.weight(.semibold))
@@ -438,7 +438,7 @@ struct DynamicMessagingChannelConfigView: View {
                        let url = URL(string: docsRaw) {
                         Link(destination: url) {
                             HStack {
-                                Label("查看官方配置文档", systemImage: "book")
+                                Label(L10n.string("查看官方配置文档"), systemImage: "book")
                                     .foregroundStyle(Palette.primary)
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
@@ -448,7 +448,7 @@ struct DynamicMessagingChannelConfigView: View {
                         }
                     }
                 } header: {
-                    SettingsSectionHeader("更多")
+                    SettingsSectionHeader(L10n.string("更多"))
                 }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -492,9 +492,9 @@ struct DynamicMessagingChannelConfigView: View {
         )
         let isSecret = Self.isSecretKey(envVar)
         let placeholder: String = {
-            if isCleared { return "保存后将清除" }
-            if envVar.isSet { return "已配置（留空保持不变）" }
-            return envVar.required ? "必填" : "选填"
+            if isCleared { return L10n.string("保存后将清除") }
+            if envVar.isSet { return L10n.string("已配置（留空保持不变）") }
+            return envVar.required ? L10n.string("必填") : L10n.string("选填")
         }()
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -577,7 +577,7 @@ struct DynamicMessagingChannelConfigView: View {
                 let names = missingRequired
                     .map { $0.label?.nilIfBlank ?? Self.humanizeEnvKey($0.key) }
                     .joined(separator: "、")
-                errorMessage = L10n.format("还差必填参数：%@", names)
+                errorMessage = L10n.format(L10n.string("还差必填参数：%@"), names)
                 Haptics.error()
                 return
             }
@@ -595,7 +595,7 @@ struct DynamicMessagingChannelConfigView: View {
             )
             fieldValues.removeAll()
             clearedKeys.removeAll()
-            noticeMessage = receipt.applyError ?? receipt.message ?? "配置已保存"
+            noticeMessage = receipt.applyError ?? receipt.message ?? L10n.string("配置已保存")
             Haptics.success()
         } catch let err as ChannelsBridgeError {
             errorMessage = ChannelStatusStore.message(for: err)

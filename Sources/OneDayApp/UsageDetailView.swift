@@ -162,7 +162,7 @@ struct UsageDetailView: View {
     // MARK: - 周期切换（参照 UsageSegments：轨道高 38.3，系统分段实测 32 上下补 3）
 
     private var pickerBlock: some View {
-        Picker("周期", selection: $days) {
+        Picker(L10n.string("周期"), selection: $days) {
             Text("7 天").tag(7)
             Text("30 天").tag(30)
             Text("90 天").tag(90)
@@ -178,7 +178,7 @@ struct UsageDetailView: View {
     private var customDateBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(spacing: 0) {
-                DatePicker("开始日期", selection: Binding(get: { startDate }, set: { date in
+                DatePicker(L10n.string("开始日期"), selection: Binding(get: { startDate }, set: { date in
                     startDate = date
                     if endDate < date { endDate = date }
                     selectedDay = nil
@@ -187,7 +187,7 @@ struct UsageDetailView: View {
                 .padding(.horizontal, 16)
                 .frame(minHeight: 48)
                 Divider().padding(.leading, 16)
-                DatePicker("结束日期", selection: $endDate, in: startDate...max(startDate, Date.now), displayedComponents: .date)
+                DatePicker(L10n.string("结束日期"), selection: $endDate, in: startDate...max(startDate, Date.now), displayedComponents: .date)
                     .accessibilityIdentifier("usage.endDate")
                     .padding(.horizontal, 16)
                     .frame(minHeight: 48)
@@ -226,7 +226,7 @@ struct UsageDetailView: View {
     // MARK: - 服务器状态（参照 MachineUsageSummary：36pt 环＋14pt 图标＋百分比＋名称）
 
     private var serverStatusSection: some View {
-        usageSection("机器") {
+        usageSection(L10n.string("机器")) {
             Group {
                 if appState.config == nil {
                     Text("还没连上服务器，连上后这里会显示服务器状态。")
@@ -243,13 +243,13 @@ struct UsageDetailView: View {
                         HStack(spacing: 8) {
                             if let memoryPercent, let memory = status.memory {
                                 metricItem(
-                                    percent: memoryPercent, label: "内存", icon: "memorychip",
+                                    percent: memoryPercent, label: L10n.string("内存"), icon: "memorychip",
                                     detail: sizeDetail(memory)
                                 )
                             }
                             if let diskPercent, let disk = status.disk {
                                 metricItem(
-                                    percent: diskPercent, label: "磁盘", icon: "internaldrive",
+                                    percent: diskPercent, label: L10n.string("磁盘"), icon: "internaldrive",
                                     detail: sizeDetail(disk)
                                 )
                             }
@@ -345,7 +345,7 @@ struct UsageDetailView: View {
         let format = { (mb: Double) in
             ByteCountFormatter.string(fromByteCount: Int64(mb * 1_048_576), countStyle: .file)
         }
-        return "已用 \(format(used)) / 共 \(format(totalMB))"
+        return L10n.format("已用 %@ / 共 %@", format(used), format(totalMB))
     }
 
     private func loadServerStatus() async {
@@ -361,7 +361,7 @@ struct UsageDetailView: View {
     // MARK: - 限额（参照 PlanLimitsSummary 段；卡形态由预算组件的 rendersAsCard 出）
 
     private var planSection: some View {
-        usageSection("限额") {
+        usageSection(L10n.string("限额")) {
             MonthlyTokenBudgetSection(
                 server: appState.config?.baseString,
                 scope: TokenBudgetPolicy.scope(appState),
@@ -413,8 +413,8 @@ struct UsageDetailView: View {
             ? "—" : AdminFormat.count(totals.tokens)
         let costText = totals.totalEstimatedCost.map(money) ?? "—"
         return HStack(spacing: 12) {
-            totalCard(label: "不含缓存读取的 Token", value: tokensText)
-            totalCard(label: "估算费用", value: costText)
+            totalCard(label: L10n.string("不含缓存读取的 Token"), value: tokensText)
+            totalCard(label: L10n.string("估算费用"), value: costText)
         }
     }
 
@@ -486,7 +486,7 @@ struct UsageDetailView: View {
             ? "—" : AdminFormat.count(day.tokens)
         let cost = day.estimatedCost.map(money) ?? "—"
         let sessions = day.sessions.map(AdminFormat.count) ?? "—"
-        return "\(AdminFormat.usageDay(day.day))：Token \(tokens) · 估算费用 \(cost) · 会话 \(sessions)"
+        return L10n.format("%@：Token %@ · 估算费用 %@ · 会话 %@", AdminFormat.usageDay(day.day), tokens, cost, sessions)
     }
 
     private func dailySection(_ usage: UsageAnalytics) -> some View {
@@ -495,9 +495,9 @@ struct UsageDetailView: View {
         let labels = series.enumerated().compactMap { index, day in
             index.isMultiple(of: max(1, Int(ceil(Double(series.count) / 5)))) ? day.day : nil
         }
-        return usageSection("每日用量") {
+        return usageSection(L10n.string("每日用量")) {
             VStack(alignment: .leading, spacing: 16) {
-                Picker("统计指标", selection: $metric) {
+                Picker(L10n.string("统计指标"), selection: $metric) {
                     Text("Token").tag(Metric.tokens)
                         .accessibilityIdentifier("usage.metric.tokens")
                     Text("估算费用").tag(Metric.cost)
@@ -509,7 +509,7 @@ struct UsageDetailView: View {
                 .padding(.vertical, 4)
 
                 if series.isEmpty {
-                    Text(metric == .cost ? "当前周期暂无每日费用记录" : "当前周期暂无每日记录")
+                    Text(metric == .cost ? L10n.string("当前周期暂无每日费用记录") : L10n.string("当前周期暂无每日记录"))
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 } else {
@@ -518,20 +518,20 @@ struct UsageDetailView: View {
                     let ticks = yAxisTicks(for: series)
                     Chart(series) { day in
                         let value = amount(day) ?? 0
-                        AreaMark(x: .value("日期", day.day), y: .value(metric.rawValue, value))
+                        AreaMark(x: .value(L10n.string("日期"), day.day), y: .value(L10n.string(metric.rawValue), value))
                             .interpolationMethod(.monotone)
                             .foregroundStyle(Palette.primary.opacity(0.10))
-                        LineMark(x: .value("日期", day.day), y: .value(metric.rawValue, value))
+                        LineMark(x: .value(L10n.string("日期"), day.day), y: .value(L10n.string(metric.rawValue), value))
                             .interpolationMethod(.monotone)
                             .foregroundStyle(Palette.primary)
                             .lineStyle(StrokeStyle(lineWidth: 2))
                             .accessibilityLabel(AdminFormat.usageDay(day.day))
                             .accessibilityValue(formatted(amount(day)))
                         if selectedDay == day.day {
-                            RuleMark(x: .value("日期", day.day))
+                            RuleMark(x: .value(L10n.string("日期"), day.day))
                                 .foregroundStyle(Palette.inkSecondary.opacity(0.35))
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            PointMark(x: .value("日期", day.day), y: .value(metric.rawValue, value))
+                            PointMark(x: .value(L10n.string("日期"), day.day), y: .value(L10n.string(metric.rawValue), value))
                                 .foregroundStyle(Palette.primary)
                                 .symbolSize(36)
                         }
@@ -557,7 +557,7 @@ struct UsageDetailView: View {
                 }
 
                 // 汇总行照参照：选中日出合计，未选给提示行，无数据提示换周期
-                Text(selected.map(daySummary) ?? (series.isEmpty ? "换个周期试试。" : "选择某一天即可查看其合计。"))
+                Text(selected.map(daySummary) ?? (series.isEmpty ? L10n.string("换个周期试试。") : L10n.string("选择某一天即可查看其合计。")))
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }
@@ -585,20 +585,20 @@ struct UsageDetailView: View {
 
     private func activitySection(_ usage: UsageAnalytics) -> some View {
         var rows: [(String, String)] = [
-            ("会话数", usage.totals.totalSessions.map(AdminFormat.count) ?? "—"),
-            ("请求次数", usage.totals.totalAPICalls.map(AdminFormat.count) ?? "—"),
+            (L10n.string("会话数"), usage.totals.totalSessions.map(AdminFormat.count) ?? "—"),
+            (L10n.string("请求次数"), usage.totals.totalAPICalls.map(AdminFormat.count) ?? "—"),
         ]
         if let calls = usage.totals.totalAPICalls, let sessions = usage.totals.totalSessions, sessions > 0 {
-            rows.append(("每会话平均请求", (Double(calls) / Double(sessions)).formatted(.number.precision(.fractionLength(1)))))
+            rows.append((L10n.string("每会话平均请求"), (Double(calls) / Double(sessions)).formatted(.number.precision(.fractionLength(1)))))
         }
         if let calls = usage.totals.totalAPICalls, calls > 0,
            usage.totals.totalInput != nil || usage.totals.totalOutput != nil {
-            rows.append(("每次请求平均 Token", AdminFormat.count(usage.totals.tokens / Double(calls))))
+            rows.append((L10n.string("每次请求平均 Token"), AdminFormat.count(usage.totals.tokens / Double(calls))))
         }
         if let peak = usage.daily.filter({ $0.inputTokens != nil || $0.outputTokens != nil }).max(by: { $0.tokens < $1.tokens }) {
-            rows.append(("用量最高的一天", "\(AdminFormat.usageDay(peak.day)) · \(AdminFormat.count(peak.tokens))"))
+            rows.append((L10n.string("用量最高的一天"), "\(AdminFormat.usageDay(peak.day)) · \(AdminFormat.count(peak.tokens))"))
         }
-        return usageSection("活动") {
+        return usageSection(L10n.string("活动")) {
             labeledRows(rows)
         }
     }
@@ -606,10 +606,10 @@ struct UsageDetailView: View {
     // MARK: - Token 明细（Hermes analytics 只给输入/输出；缓存分项无数据源，缺席）
 
     private func breakdownSection(_ usage: UsageAnalytics) -> some View {
-        usageSection("Token 明细") {
+        usageSection(L10n.string("Token 明细")) {
             labeledRows([
-                ("输入 Token", usage.totals.totalInput.map(AdminFormat.count) ?? "—"),
-                ("输出 Token", usage.totals.totalOutput.map(AdminFormat.count) ?? "—"),
+                (L10n.string("输入 Token"), usage.totals.totalInput.map(AdminFormat.count) ?? "—"),
+                (L10n.string("输出 Token"), usage.totals.totalOutput.map(AdminFormat.count) ?? "—"),
             ])
         }
     }
@@ -619,7 +619,7 @@ struct UsageDetailView: View {
     private func modelsSection(_ models: ModelAnalytics) -> some View {
         let dedupedModels = models.deduplicated.sorted { $0.tokens > $1.tokens }
         let total = max(dedupedModels.map(\.tokens).reduce(0, +), 1)
-        return usageSection("按模型分布") {
+        return usageSection(L10n.string("按模型分布")) {
             VStack(spacing: 0) {
                 ForEach(Array(dedupedModels.enumerated()), id: \.offset) { index, model in
                     if index > 0 {
@@ -716,7 +716,7 @@ struct UsageDetailView: View {
                                                  refreshed: breakdown == nil ? nil : Date())
         } catch {
             guard current() else { return }
-            errorMessage = (error as? HermesError)?.userMessage ?? "用量没读出来，可能是网络或服务暂时没响应"
+            errorMessage = (error as? HermesError)?.userMessage ?? L10n.string("用量没读出来，可能是网络或服务暂时没响应")
         }
     }
 }

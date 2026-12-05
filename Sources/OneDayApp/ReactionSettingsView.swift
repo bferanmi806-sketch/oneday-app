@@ -48,7 +48,7 @@ struct ReactionSettingsView: View {
                     }
                     .tint(Palette.primary)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
-                } header: { SettingsSectionHeader("智能体") }
+                } header: { SettingsSectionHeader(L10n.string("智能体")) }
                 .listRowBackground(Palette.surface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }

@@ -16,16 +16,16 @@ struct VoiceSettingsView: View {
     }
 
     private static let ttsEngines: [TTSEngineOption] = [
-        .init(id: "edge", name: "Edge TTS（免费）", defaultVoice: "zh-CN-XiaoxiaoNeural"),
+        .init(id: "edge", name: L10n.string("Edge TTS（免费）"), defaultVoice: "zh-CN-XiaoxiaoNeural"),
         .init(id: "openai", name: "OpenAI TTS", defaultVoice: "alloy"),
         .init(id: "elevenlabs", name: "ElevenLabs", defaultVoice: "Rachel"),
-        .init(id: "kokoro", name: "Kokoro（本地高速）", defaultVoice: "zf_xiaobei"),
+        .init(id: "kokoro", name: L10n.string("Kokoro（本地高速）"), defaultVoice: "zf_xiaobei"),
         .init(id: "qwen", name: "Qwen CosyVoice", defaultVoice: "longxiaochun"),
         .init(id: "cartesia", name: "Cartesia Sonic", defaultVoice: "sonic-multilingual"),
         .init(id: "google", name: "Google Cloud TTS", defaultVoice: "cmn-CN-Wavenet-A"),
         .init(id: "azure", name: "Azure Speech", defaultVoice: "zh-CN-XiaoyiNeural"),
-        .init(id: "piper", name: "Piper（离线轻量）", defaultVoice: "zh_CN-huayan-medium"),
-        .init(id: "macos_say", name: "macOS Say（宿主机）", defaultVoice: "Tingting"),
+        .init(id: "piper", name: L10n.string("Piper（离线轻量）"), defaultVoice: "zh_CN-huayan-medium"),
+        .init(id: "macos_say", name: L10n.string("macOS Say（宿主机）"), defaultVoice: "Tingting"),
     ]
 
     @State private var selectedEngine = "edge"
@@ -44,9 +44,9 @@ struct VoiceSettingsView: View {
             SettingsHeroCard(
                 symbol: "speaker.wave.2.fill",
                 tint: Color(hex: 0x5856D6),
-                title: "语音播报",
-                subtitle: "选择朗读音色与语速。",
-                statusText: speechPlayer.availability == .unknown ? "待检测" : speechPlayer.availability.word,
+                title: L10n.string("语音播报"),
+                subtitle: L10n.string("选择朗读音色与语速。"),
+                statusText: speechPlayer.availability == .unknown ? L10n.string("待检测") : speechPlayer.availability.word,
                 statusTone: availabilityTone
             )
 
@@ -68,7 +68,7 @@ struct VoiceSettingsView: View {
                 .frame(minHeight: 54)
 
             } header: {
-                SettingsSectionHeader("自动朗读")
+                SettingsSectionHeader(L10n.string("自动朗读"))
             } footer: {
                 Text(availabilityFooter)
                     .font(.footnote)
@@ -99,7 +99,7 @@ struct VoiceSettingsView: View {
                 }
 
                 LabeledContent("音色 ID") {
-                    TextField("输入音色标识", text: $voiceName)
+                    TextField(L10n.string("输入音色标识"), text: $voiceName)
                         .multilineTextAlignment(.trailing)
                         .font(.metaMonospaced)
                         .textInputAutocapitalization(.never)
@@ -130,7 +130,7 @@ struct VoiceSettingsView: View {
                     Haptics.impact(.soft)
                     speechPlayer.toggle(
                         entryID: UUID(),
-                        content: "你好，这是 OneDay 语音试听。当前音色为 \(voiceName)。",
+                        content: L10n.format("你好，这是 OneDay 语音试听。当前音色为 %@。", voiceName),
                         appState: appState
                     )
                 } label: {
@@ -148,7 +148,7 @@ struct VoiceSettingsView: View {
                     .frame(minHeight: 52)
                 }
             } header: {
-                SettingsSectionHeader("语音合成")
+                SettingsSectionHeader(L10n.string("语音合成"))
             } footer: {
                 if let saveNotice {
                     Text(saveNotice)
@@ -169,7 +169,7 @@ struct VoiceSettingsView: View {
         .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(isSaving ? "正在保存…" : "保存") { Task { await saveVoiceConfig() } }
+                Button(isSaving ? L10n.string("正在保存…") : L10n.string("保存")) { Task { await saveVoiceConfig() } }
                     .disabled(isSaving || appState.config == nil)
             }
         }
@@ -192,11 +192,11 @@ struct VoiceSettingsView: View {
     private var availabilityFooter: String {
         switch speechPlayer.availability {
         case .available:
-            return "长按回复可单条朗读；开启自动朗读后，新回复生成完成将自动播报。"
+            return L10n.string("长按回复可单条朗读；开启自动朗读后，新回复生成完成将自动播报。")
         case .unavailable:
-            return "当前服务器尚未启用语音朗读功能，可在下方选择引擎并保存启用。"
+            return L10n.string("当前服务器尚未启用语音朗读功能，可在下方选择引擎并保存启用。")
         case .unknown:
-            return "暂时无法读取语音配置，连接服务器后自动刷新。"
+            return L10n.string("暂时无法读取语音配置，连接服务器后自动刷新。")
         }
     }
 
@@ -246,14 +246,14 @@ struct VoiceSettingsView: View {
             await speechPlayer.refreshAvailability(appState: appState, force: true)
             let actual = speechPlayer.lastProvider ?? ""
             if !actual.isEmpty && actual.lowercased() != selectedEngine.lowercased() {
-                saveNotice = "配置已保存，但服务端当前实际生效引擎为 \(providerText)（如未生效，请检查环境变量中是否已配置 \(selectedEngine) 的 API Key）。"
+                saveNotice = L10n.format("配置已保存，但服务端当前实际生效引擎为 %@（如未生效，请检查环境变量中是否已配置 %@ 的 API Key）。", providerText, selectedEngine)
             } else {
-                saveNotice = "朗读配置已同步，点上方「试听当前音色」即可验证效果。"
+                saveNotice = L10n.string("朗读配置已同步，点上方「试听当前音色」即可验证效果。")
             }
             isError = false
             Haptics.success()
         } catch {
-            saveNotice = (error as? HermesError)?.userMessage ?? "保存失败：\(error.localizedDescription)"
+            saveNotice = (error as? HermesError)?.userMessage ?? L10n.format("保存失败：%@", error.localizedDescription)
             isError = true
             Haptics.error()
         }

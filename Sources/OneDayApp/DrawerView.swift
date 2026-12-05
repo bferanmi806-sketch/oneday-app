@@ -206,15 +206,13 @@ struct DrawerView: View {
             drawerBackdrop
                 .ignoresSafeArea(edges: [.top, .bottom])
         }
-        .alert(
-            "重命名会话",
-            isPresented: Binding(
+        .alert(L10n.string("重命名会话"), isPresented: Binding(
                 get: { renamingThread != nil },
                 set: { if !$0 { renamingThread = nil } }
             )
         ) {
-            TextField("会话标题", text: $renameText)
-            Button("取消", role: .cancel) { renamingThread = nil }
+            TextField(L10n.string("会话标题"), text: $renameText)
+            Button(L10n.string("取消"), role: .cancel) { renamingThread = nil }
             Button("保存") { commitRenameThread() }
         }
         // 删除二次确认（287 件六归一）：全 App 统一
@@ -226,34 +224,30 @@ struct DrawerView: View {
                 get: { pendingDeleteThread != nil },
                 set: { if !$0 { pendingDeleteThread = nil } }
             ),
-            title: "删除这个旁聊？",
-            message: "这会永久删除聊天及其消息。此操作无法撤销。",
-            actionTitle: "删除"
+            title: L10n.string("删除这个旁聊？"),
+            message: L10n.string("这会永久删除聊天及其消息。此操作无法撤销。"),
+            actionTitle: L10n.string("删除")
         ) {
             if let thread = pendingDeleteThread {
                 pendingDeleteThread = nil
                 performDeleteThread(thread)
             }
         }
-        .alert(
-            "没改成",
-            isPresented: Binding(
+        .alert(L10n.string("没改成"), isPresented: Binding(
                 get: { archiveFailureReason != nil },
                 set: { if !$0 { archiveFailureReason = nil } }
             )
         ) {
-            Button("好", role: .cancel) { archiveFailureReason = nil }
+            Button(L10n.string("好"), role: .cancel) { archiveFailureReason = nil }
         } message: {
             Text(archiveFailureReason ?? "")
         }
-        .alert(
-            "没改成",
-            isPresented: Binding(
+        .alert(L10n.string("没改成"), isPresented: Binding(
                 get: { pinFailureReason != nil },
                 set: { if !$0 { pinFailureReason = nil } }
             )
         ) {
-            Button("好", role: .cancel) { pinFailureReason = nil }
+            Button(L10n.string("好"), role: .cancel) { pinFailureReason = nil }
         } message: {
             Text(pinFailureReason ?? "")
         }
@@ -504,8 +498,7 @@ struct DrawerView: View {
     /// 随件自带：stateText 尾件＋块高 36＋样板头墨）
     @ViewBuilder
     private var drawerTabSection: some View {
-        drawerCollapsibleHeader(
-            "选项卡", key: DrawerSectionKey.navigation
+        drawerCollapsibleHeader(L10n.string("选项卡"), key: DrawerSectionKey.navigation
         )
         drawerCollapsibleContent(
             collapsed: drawerSectionCollapsed(
@@ -515,7 +508,7 @@ struct DrawerView: View {
             drawerMainThreadRow
             drawerNavRow(
                 symbol: TabBarSymbols.feed.normal,
-                title: "动态",
+                title: L10n.string("动态"),
                 selected: drawerSelection == .surface(.feed)
             ) {
                 onClose()
@@ -523,7 +516,7 @@ struct DrawerView: View {
             }
             drawerNavRow(
                 symbol: TabBarSymbols.ideas.normal,
-                title: "点子",
+                title: L10n.string("点子"),
                 selected: drawerSelection == .surface(.ideas)
             ) {
                 onClose()
@@ -531,7 +524,7 @@ struct DrawerView: View {
             }
             drawerNavRow(
                 symbol: TabBarSymbols.goals.normal,
-                title: "目标",
+                title: L10n.string("目标"),
                 selected: drawerSelection == .surface(.goals)
             ) {
                 onClose()
@@ -539,7 +532,7 @@ struct DrawerView: View {
             }
             drawerNavRow(
                 symbol: TabBarSymbols.files.normal,
-                title: "资源库",
+                title: L10n.string("资源库"),
                 selected: drawerSelection == .surface(.files)
             ) {
                 onClose()
@@ -563,7 +556,7 @@ struct DrawerView: View {
         let hasUnread = !isSelected && (mainID.map { appState.isThreadUnread($0) } ?? false)
         return drawerNavRow(
             symbol: TabBarSymbols.chat.normal,
-            title: "主线聊天",
+            title: L10n.string("主线聊天"),
             // 0.36.7：本行在单一政策里是主线会话的
             // 代表行——只有「正在看主线」时带胶囊，
             // 不再是「人在聊天表面」的指示（§10.2）
@@ -614,7 +607,7 @@ struct DrawerView: View {
     private func drawerSideSection(
         rows: [DrawerSideRow], titles: [UUID: String]
     ) -> some View {
-        drawerCollapsibleHeader("旁聊", key: DrawerSectionKey.sideChats)
+        drawerCollapsibleHeader(L10n.string("旁聊"), key: DrawerSectionKey.sideChats)
         drawerCollapsibleContent(
             collapsed: drawerSectionCollapsed(DrawerSectionKey.sideChats)
         ) {
@@ -650,9 +643,9 @@ struct DrawerView: View {
 
         var title: String {
             switch self {
-            case .today: return "今天"
-            case .last7Days: return "近 7 天"
-            case .earlier: return "更早"
+            case .today: return L10n.string("今天")
+            case .last7Days: return L10n.string("近 7 天")
+            case .earlier: return L10n.string("更早")
             }
         }
     }
@@ -695,7 +688,7 @@ struct DrawerView: View {
             // 层强制为展开（搜到一半不许被折叠挡住）；
             // 点它切换的是同一本账（旁聊区键）
             CollapsibleSectionHeader(
-                title: "旁聊",
+                title: L10n.string("旁聊"),
                 isCollapsed: false,
                 titleFont: .sectionLabel,
                 // 2026-11-21 样板对齐包：与常态分区头
@@ -769,7 +762,7 @@ struct DrawerView: View {
                                 Image(systemName: "text.magnifyingglass")
                                     .font(.caption)
                                     .foregroundStyle(Palette.primary)
-                                Text(hit.title?.isEmpty == false ? (hit.title ?? "历史会话") : "历史会话")
+                                Text(hit.title?.isEmpty == false ? (hit.title ?? L10n.string("历史会话")) : L10n.string("历史会话"))
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(Palette.ink)
                                     .lineLimit(1)
@@ -1182,25 +1175,25 @@ struct DrawerView: View {
             Button {
                 beginRenameThread(thread)
             } label: {
-                Label("重命名", systemImage: "pencil")
+                Label(L10n.string("重命名"), systemImage: "pencil")
             }
             Button {
                 togglePinThread(thread)
             } label: {
                 Label(
-                    thread.isPinned ? "取消置顶" : "置顶",
+                    thread.isPinned ? L10n.string("取消置顶") : L10n.string("置顶"),
                     systemImage: thread.isPinned ? "pin.slash" : "pin"
                 )
             }
             Button {
                 performArchiveThread(thread)
             } label: {
-                Label("归档", systemImage: "archivebox")
+                Label(L10n.string("归档"), systemImage: "archivebox")
             }
             Button(role: .destructive) {
                 pendingDeleteThread = thread
             } label: {
-                Label("删除会话", systemImage: "trash")
+                Label(L10n.string("删除会话"), systemImage: "trash")
             }
         }
         .accessibilityIdentifier(
@@ -1553,7 +1546,7 @@ struct DrawerView: View {
                 // ContentView 消费点收抽屉（点达须看得
                 // 见，见彼处三处注）
                 systemName: "gearshape",
-                label: "设置"
+                label: L10n.string("设置")
             ) {
                 appState.router.settingsSheetRequested = true
             }
@@ -1563,7 +1556,7 @@ struct DrawerView: View {
                 // 内区像素复测无字形墨迹、占位字距胶
                 // 囊左缘 17.4pt 即文字本体），只换皮
                 // 不换机制：过滤逻辑/清除钮一字不动
-                TextField("搜索会话", text: $drawerQuery)
+                TextField(L10n.string("搜索会话"), text: $drawerQuery)
                     // 0.20.0 字阶：底条搜索字约 18（图中占
                     // 位字量级介于分区头与行题之间）
                     .font(.bodyText)
@@ -1593,7 +1586,7 @@ struct DrawerView: View {
             .glassEffect(.regular, in: Capsule())
             drawerRoundButton(
                 systemName: "square.and.pencil",
-                label: "新建会话"
+                label: L10n.string("新建会话")
             ) {
                 // 台账 147：延迟导航待办在位时整下忽
                 // 略（不建新线程、不重复跳页）
