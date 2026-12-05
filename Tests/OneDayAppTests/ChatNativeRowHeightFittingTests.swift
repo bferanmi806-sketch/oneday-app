@@ -1601,7 +1601,12 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
         // （2026-11-24 定版），每轮 1 条共 3 条不占
         // 列表行、审批区行亦不占行；回告条目以
         // trace-group 行在列（键序实测对账）
-        let expectedSections = entryCount - 3
+        // 2026-12-05 口径更新（测试口径更新线）：思
+        // 考呈现二修后思考块移出气泡——带思考的条目
+        // 落定后多一行过程摘要行，每轮 +1 共 +3，
+        // 与审批出列 −3 相抵（306 树实跑对账：期望
+        // 39、实测 42）
+        let expectedSections = entryCount - 3 + 3
 
         var controller: ChatRootViewController?
         let mounted = waitUntil {
@@ -1767,8 +1772,9 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
         }
         var entryCount = 0
         try assembleSeededPage(entryCount: &entryCount)
-        // 行集口径同主例改钉：审批条目出列 −3
-        let expectedRows = entryCount - 3
+        // 行集口径同主例改钉：审批出列 −3、思考摘
+        // 要行 +3（2026-12-05 口径更新，同主例注）
+        let expectedRows = entryCount - 3 + 3
 
         var controller: ChatRootViewController?
         let mounted = waitUntil {
@@ -1838,11 +1844,21 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
                 "行 \(index) 帧高须＝采用高（单 section 布局零修正）"
             )
         }
+        // 间隙抽样口径同主例（2026-12-05 更新）：
+        // 组内 chatGroupGap、轮间 chatTurnGap
+        let gapExpectations: [Int: CGFloat] = [
+            0: OneDayMetrics.chatTurnGap,
+            5: OneDayMetrics.chatGroupGap,
+            13: OneDayMetrics.chatTurnGap,
+            20: OneDayMetrics.chatTurnGap,
+            33: OneDayMetrics.chatGroupGap,
+            expectedRows - 2: OneDayMetrics.chatTurnGap,
+        ]
         for index in [0, 5, 13, 20, 33, expectedRows - 2] {
             let gap = try frame(at: index + 1).minY
                 - frame(at: index).maxY
             XCTAssertEqual(
-                gap, index == 5 ? OneDayMetrics.chatGroupGap : OneDayMetrics.spacingL, accuracy: 2.0,
+                gap, gapExpectations[index] ?? OneDayMetrics.chatTurnGap, accuracy: 2.0,
                 "行 \(index) 的组内／组间间距错误，实测 \(gap)"
             )
         }
