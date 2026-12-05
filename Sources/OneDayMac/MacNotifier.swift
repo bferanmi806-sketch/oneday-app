@@ -97,7 +97,7 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate,
 
     private func postExec(_ record: MacExecApproval) {
         let content = UNMutableNotificationContent()
-        content.title = "新的待批：执行命令"
+        content.title = L10n.string("新的待批：执行命令")
         content.body = record.description.isEmpty
             ? record.command : record.description
         content.categoryIdentifier = Self.execCategory
@@ -108,7 +108,7 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate,
 
     private func postGate(_ record: WriteGateRecord) {
         let content = UNMutableNotificationContent()
-        content.title = "新的待批：\(ApprovalCardCopy.question(for: record))"
+        content.title = L10n.format("新的待批：%@", ApprovalCardCopy.question(for: record))
         content.body = ApprovalCardCopy.summaryLine(for: record)
         content.categoryIdentifier = Self.gateCategory
         content.userInfo = [

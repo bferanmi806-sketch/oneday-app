@@ -118873,6 +118873,25 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "，未成功" } }
       }
     }
+,
+    "新的待批：%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New approval needed: %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nouvelle approbation requise : %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新的待批：%@" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "新的待批：%@" } }
+      }
+    },
+    "新的待批：执行命令" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New approval needed: run a command" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nouvelle approbation requise : exécuter une commande" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新的待批：执行命令" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "新的待批：執行命令" } }
+      }
+    }
 
   }
 }
