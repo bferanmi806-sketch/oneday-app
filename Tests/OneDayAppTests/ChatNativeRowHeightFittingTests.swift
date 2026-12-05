@@ -1681,12 +1681,25 @@ final class ChatNativeRowHeightProductionChainTests: XCTestCase {
                 "行 \(index) 帧高须＝采用高（布局零修正）"
             )
         }
-        // 间隙抽样：24±2
+        // 间隙抽样（2026-12-05 口径更新）：现行原生
+        // 列表间隙双令牌——同组连排 chatGroupGap、
+        // 轮间 chatTurnGap；旧「24＝spacingL」口径随
+        // 旧装配退役。抽样点按 42 行新行序逐点对位
+        // （306 树实跑：组内点 5/33 实测 4、轮间点
+        // 0/13/20 实测 10）
+        let gapExpectations: [Int: CGFloat] = [
+            0: OneDayMetrics.chatTurnGap,
+            5: OneDayMetrics.chatGroupGap,
+            13: OneDayMetrics.chatTurnGap,
+            20: OneDayMetrics.chatTurnGap,
+            33: OneDayMetrics.chatGroupGap,
+            expectedSections - 2: OneDayMetrics.chatTurnGap,
+        ]
         for index in [0, 5, 13, 20, 33, expectedSections - 2] {
             let gap = try frame(at: index + 1).minY
                 - frame(at: index).maxY
             XCTAssertEqual(
-                gap, index == 5 ? OneDayMetrics.chatGroupGap : OneDayMetrics.spacingL, accuracy: 2.0,
+                gap, gapExpectations[index] ?? OneDayMetrics.chatTurnGap, accuracy: 2.0,
                 "行 \(index) 的组内／组间间距错误，实测 \(gap)"
             )
         }
