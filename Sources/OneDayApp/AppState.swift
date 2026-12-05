@@ -60,6 +60,10 @@ final class AppState {
     private(set) var sessionAPIKey: String?
     /// 会话期面板密码（与 sessionAPIKey 同口径，供静默换票；不进日志）
     private(set) var sessionPassword: String?
+    /// 新本体密码会话（密码管全部）：AT 直授权网关，
+    /// sessionAPIKey 镜像 AT 供全 App Bearer 口径不变；
+    /// 旧服恒 nil，走 API_SERVER_KEY 钥匙路。
+    private(set) var passwordSession: PasswordSessionTokens?
     /// 刚验证成功后的宽限期：禁止后台 401 误触发软登出清空刚写入的凭据
     private var credentialsGraceUntil: Date?
     /// 凭据恢复代次（登录成功 / 更新密钥 / 401 自动换票成功时递增，
@@ -1059,7 +1063,9 @@ final class AppState {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // 大厂口径：有地址 +（对话钥 或 面板密码）即可进主界面；
         // 缺钥时由 bootstrap 用 cookie / 密码自动补齐，绝不为缺钥踢回欢迎页。
-        guard !storedKey.isEmpty || !storedPassword.isEmpty else {
+        let storedSession = KeychainStore.readPasswordSession()
+        guard !storedKey.isEmpty || !storedPassword.isEmpty
+            || storedSession != nil else {
             phase = .needsConnection
             return
         }
@@ -1068,6 +1074,12 @@ final class AppState {
         config.username = storedUsername.isEmpty ? nil : storedUsername
         self.config = config
         if !storedKey.isEmpty { sessionAPIKey = storedKey }
+        if let storedSession {
+            passwordSession = storedSession
+            if sessionAPIKey == nil {
+                sessionAPIKey = storedSession.accessToken
+            }
+        }
         if !storedPassword.isEmpty { sessionPassword = storedPassword }
         if UserDefaults.standard.string(forKey: Self.legacyChatOwnerKey) == nil {
             let verified = !storedUsername.isEmpty && storedUsername == lastDashboardUsername && base == lastConnectedBaseURL
@@ -1119,7 +1131,30 @@ final class AppState {
             sessionAPIKey = stored
             return stored
         }
+        if let session = passwordSession
+            ?? KeychainStore.readPasswordSession(),
+           !session.accessToken.isEmpty {
+            passwordSession = session
+            sessionAPIKey = session.accessToken
+            return session.accessToken
+        }
         return nil
+    }
+
+    /// 密码会话落盘：内存＋Keychain，AT 镜像进
+    /// sessionAPIKey；新服模式删旧 api.key 防双账。
+    func adoptPasswordSession(
+        _ tokens: PasswordSessionTokens, deleteStoredAPIKey: Bool = false
+    ) {
+        passwordSession = tokens
+        sessionAPIKey = tokens.accessToken
+        credentialsGraceUntil = Date().addingTimeInterval(180)
+        if !isDemo {
+            KeychainStore.savePasswordSession(tokens)
+            if deleteStoredAPIKey {
+                KeychainStore.delete(account: CredentialKey.apiKey)
+            }
+        }
     }
 
     /// 密码登录 / 换票成功后的统一落盘：内存 + Keychain 双写，并打开误清宽限期。
@@ -1400,11 +1435,58 @@ final class AppState {
             )
             step = .credentialValid
             onStep(step)
-            try await client.login(
-                config: config, username: username, password: password
-            )
+            let sessionTokens = isDemo ? nil : try await client
+                .loginPasswordSession(
+                    config: config, username: username,
+                    password: password
+                )
             step = .serviceInfo
             onStep(step)
+            // 新本体密码管全部：capabilities 广告
+            // password_session 且 AT 真能过网关，则整链
+            // 无钥匙——不 reveal、不存 api.key。
+            if let sessionTokens,
+               let caps = try? await client.capabilities(
+                   config: config, apiKey: sessionTokens.accessToken
+               ),
+               caps.authPasswordSession == true,
+               let ids = try? await client.models(
+                   config: config, apiKey: sessionTokens.accessToken
+               ) {
+                if let first = ids.first { modelID = first }
+                let status = try? await client.status(config: config)
+                let options = try? await client.modelOptions(config: config)
+                var connectedConfig = config
+                connectedConfig.username = username
+                prepareForConnectedServer(
+                    connectedConfig, key: sessionTokens.accessToken
+                )
+                self.config = connectedConfig
+                sessionPassword = password
+                if !isDemo {
+                    KeychainStore.save(
+                        connectedConfig.baseString,
+                        account: CredentialKey.baseURL
+                    )
+                    KeychainStore.save(
+                        username, account: CredentialKey.username
+                    )
+                    rememberDashboardUsername(username)
+                    KeychainStore.save(
+                        password, account: CredentialKey.password
+                    )
+                }
+                adoptPasswordSession(
+                    sessionTokens, deleteStoredAPIKey: true
+                )
+                noteCredentialsRecovered()
+                return ConnectionServiceInfo(
+                    host: connectedConfig.host,
+                    hermesVersion: status?.version ?? health.version,
+                    modelCount: options?.count,
+                    latencyMs: latencyMs
+                )
+            }
             // 演示模式：reveal 在演示客户端是冻结面——
             // 用演示假钥（不出设备，与既有演示口径一致）
             let fetchedKey: String
@@ -1994,7 +2076,43 @@ final class AppState {
                 return current
             }
             guard self.accountGeneration == generation else { return nil }
-            // ① cookie 仍有效：直接 reveal
+            // ① 新服密码会话：refresh 轮换 AT（整链吊销
+            // 时清会话，再落到密码重登重建）
+            if let session = self.passwordSession
+                ?? KeychainStore.readPasswordSession(),
+               let config = self.config {
+                if let next = try? await self.client
+                    .refreshPasswordSession(
+                        config: config, tokens: session
+                    ) {
+                    self.adoptPasswordSession(next)
+                    self.gatewayAuthIssueMessage = nil
+                    return next.accessToken
+                }
+                self.passwordSession = nil
+                if !self.isDemo {
+                    KeychainStore.deletePasswordSession()
+                }
+                if let password = self.password, !password.isEmpty {
+                    let user = self.resolvedDashboardUsername()
+                    if let tokens = try? await self.client
+                        .loginPasswordSession(
+                            config: config, username: user,
+                            password: password
+                        ),
+                       let caps = try? await self.client.capabilities(
+                           config: config, apiKey: tokens.accessToken
+                       ),
+                       caps.authPasswordSession == true {
+                        self.adoptPasswordSession(
+                            tokens, deleteStoredAPIKey: true
+                        )
+                        self.gatewayAuthIssueMessage = nil
+                        return tokens.accessToken
+                    }
+                }
+            }
+            // ② cookie 仍有效：直接 reveal（旧服钥匙路）
             if let key = await self.syncAPIKeyFromDashboardSessionIfPossible() {
                 return key
             }
@@ -2241,8 +2359,17 @@ final class AppState {
             return
         }
         if let config {
+            let tokens = passwordSession
+                ?? KeychainStore.readPasswordSession()
+            let client = self.client
+            Task {
+                await client.logoutPasswordSession(
+                    config: config, tokens: tokens
+                )
+            }
             client.clearCookies(config: config)
         }
+        passwordSession = nil
         resetSessionScope()
         shortLivedTokenPair = nil
         sessionAPIKey = nil

@@ -414,6 +414,23 @@ public struct BridgeFeedPost: Decodable, Equatable, Identifiable, Sendable {
         )
     }
 
+    /// 原生 /why 回读后只换理由与来源链接，其余帖面
+    /// 字段原样保留（不拿半份回执重构整帖）。
+    public func withWhy(
+        _ why: String?, links: [BridgeFeedLink]
+    ) -> BridgeFeedPost {
+        BridgeFeedPost(
+            id: id, kind: kind, title: title, body: body,
+            refs: refs, links: links, why: why,
+            images: images, sourceCard: sourceCard,
+            direction: direction,
+            createdAt: createdAt, expiresAt: expiresAt,
+            readAt: readAt, emoji: emoji, likedAt: likedAt,
+            category: category, usefulness: usefulness,
+            eventKind: eventKind
+        )
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, kind, title, body, refs, links, why
         case images, sourceCard, direction

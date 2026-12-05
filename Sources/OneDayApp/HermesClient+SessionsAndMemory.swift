@@ -430,7 +430,8 @@ extension HermesClient {
         }
         try await sendJSON(
             config: config, path: "/api/sessions", method: "POST",
-            endpoint: L10n.string("网关建会话"), body: body, bearer: apiKey
+            endpoint: L10n.string("网关建会话"), body: body, bearer: apiKey,
+            gatewaySurface: true
         )
     }
 
@@ -470,7 +471,8 @@ extension HermesClient {
             method: "POST",
             endpoint: L10n.string("会话模型切换"),
             body: ["model": .string(model)],
-            bearer: apiKey
+            bearer: apiKey,
+            gatewaySurface: true
         )
     }
 

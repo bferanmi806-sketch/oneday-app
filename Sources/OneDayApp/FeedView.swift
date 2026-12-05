@@ -1006,6 +1006,28 @@ struct FeedView: View {
     /// 发消息）
     private func discuss(_ post: BridgeFeedPost) {
         markRead(post)
+        // 新本体：服务端建会话派 run 后直接打开该
+        // 会话线程；旧工作区回 nil 走本地引用线程。
+        Task {
+            if let receipt = try? await store.discussNative(
+                appState: appState, post: post
+            ) {
+                let thread = ChatThread()
+                thread.serverSessionID = receipt.sessionID
+                modelContext.insert(thread)
+                try? modelContext.save()
+                appState.sessionLedger.linkFeedDiscussThread(
+                    thread.id, postID: post.id
+                )
+                appState.router.drawerThreadSelection = thread.id
+                appState.router.mainTabSwitchRequest = .chat
+                return
+            }
+            discussLocally(post)
+        }
+    }
+
+    private func discussLocally(_ post: BridgeFeedPost) {
         let thread: ChatThread
         if let linkedID = appState.sessionLedger.threadID(
             forFeedDiscussPostID: post.id

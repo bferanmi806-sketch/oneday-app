@@ -25,6 +25,20 @@ protocol HermesClientProtocol: Sendable {
     /// 与网页端/伴生面板同一把用户密码；cookie 由
     /// URLSession 共享存储持有，本方法只判成败）
     func login(config: ServerConfig, username: String, password: String) async throws
+    /// 密码登录并抽 AT/RT（新本体密码管全部）；旧服/
+    /// 假客户端回 nil，调用方再按 capabilities 分流。
+    func loginPasswordSession(
+        config: ServerConfig, username: String, password: String
+    ) async throws -> PasswordSessionTokens?
+    func refreshPasswordSession(
+        config: ServerConfig, tokens: PasswordSessionTokens
+    ) async throws -> PasswordSessionTokens
+    func logoutPasswordSession(
+        config: ServerConfig, tokens: PasswordSessionTokens?
+    ) async
+    func currentPasswordSession(
+        config: ServerConfig
+    ) -> PasswordSessionTokens?
     /// GET /api/status（免登录）
     func status(config: ServerConfig) async throws -> ServerStatus
     /// GET /api/hermes/update/check（需会话）：自更新
@@ -1733,9 +1747,21 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     func sendJSON(
         config: ServerConfig, path: String, method: String, endpoint: String,
         body: [String: JSONValue]? = nil, timeout: TimeInterval? = nil,
-        query: [URLQueryItem] = [], bearer: String? = nil
+        query: [URLQueryItem] = [], bearer: String? = nil,
+        gatewaySurface: Bool = false
     ) async throws {
-        var request = URLRequest(url: url(config: config, path: path, query: query))
+        let target: URL
+        if gatewaySurface {
+            var components = URLComponents(
+                url: config.gatewayEndpoint(path),
+                resolvingAgainstBaseURL: false
+            )
+            if !query.isEmpty { components?.queryItems = query }
+            target = components?.url ?? config.gatewayEndpoint(path)
+        } else {
+            target = url(config: config, path: path, query: query)
+        }
+        var request = URLRequest(url: target)
         request.httpMethod = method
         if let timeout {
             request.timeoutInterval = timeout
@@ -1813,37 +1839,14 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     }
 
     func login(config: ServerConfig, username: String, password: String) async throws {
-        // 官方原生 Hermes Dashboard 密码登录：
-        // 1) 先查 GET /api/auth/providers 获取密码登录 provider id（缺省回落 "local"）
-        // 2) 调用 POST /auth/password-login {provider, username, password, next: ""}
-        //    验证成功后服务端下发 Dashboard 会话 cookie 至 URLSession 共享存储。
-        let providerID = await resolvePasswordAuthProvider(config: config)
-        var request = URLRequest(url: config.endpoint("/auth/password-login"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: String] = [
-            "provider": providerID,
-            "username": username,
-            "password": password,
-            "next": "",
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (_, http) = try await dataRequest(request)
-        switch http.statusCode {
-        case 200...299:
-            return
-        case 401, 403:
-            throw HermesError.loginRejected
-        case 429:
-            throw HermesError.loginRateLimited
-        default:
-            throw HermesError.loginFailed(status: http.statusCode)
-        }
+        _ = try await loginPasswordSession(
+            config: config, username: username, password: password
+        )
     }
 
     /// 查询官方 /api/auth/providers 提取密码认证 provider 标识；
     /// 服务端未开启认证或探测失败时回落默认 "local"。
-    private func resolvePasswordAuthProvider(config: ServerConfig) async -> String {
+    func resolvePasswordAuthProvider(config: ServerConfig) async -> String {
         var request = URLRequest(url: config.endpoint("/api/auth/providers"))
         request.timeoutInterval = 10
         guard let (data, http) = try? await dataRequest(request),
@@ -2925,3 +2928,32 @@ enum RewindError: Error {
 
 /// 空响应类型：用于无返回体的 POST 端点（如发送邮件）
 struct EmptyResponse: Decodable {}
+
+
+/// 密码会话默认实现：Demo 与测试假客户端只走旧
+/// login，清 cookie 即登出；真客户端在
+/// HermesClient+PasswordSession 覆写全链。
+extension HermesClientProtocol {
+    func loginPasswordSession(
+        config: ServerConfig, username: String, password: String
+    ) async throws -> PasswordSessionTokens? {
+        try await login(config: config, username: username, password: password)
+        return nil
+    }
+
+    func refreshPasswordSession(
+        config: ServerConfig, tokens: PasswordSessionTokens
+    ) async throws -> PasswordSessionTokens {
+        throw HermesError.sessionExpired
+    }
+
+    func logoutPasswordSession(
+        config: ServerConfig, tokens: PasswordSessionTokens?
+    ) async {
+        clearCookies(config: config)
+    }
+
+    func currentPasswordSession(
+        config: ServerConfig
+    ) -> PasswordSessionTokens? { nil }
+}

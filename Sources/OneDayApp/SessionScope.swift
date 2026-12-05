@@ -70,7 +70,7 @@ final class SessionScope {
 
     func ideasStore() -> IdeasStore {
         if let existing = _ideasStore { return existing }
-        let store = IdeasStore(client: NativeWorkspaceBridgeClient())
+        let store = IdeasStore(client: NativeFeedIdeasClient())
         _ideasStore = store
         return store
     }

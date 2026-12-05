@@ -188,7 +188,7 @@ final class IdeasStore: TenantResettable {
     }
 
     init(
-        client: OneDayBridgeClientProtocol = NativeWorkspaceBridgeClient(),
+        client: OneDayBridgeClientProtocol = NativeFeedIdeasClient(),
         snapshotFileURL: URL = IdeasStore.defaultSnapshotFileURL
     ) {
         self.client = client
@@ -752,6 +752,21 @@ final class IdeasStore: TenantResettable {
     /// adopted）→ 结算段三分验核 taskId 落字才算完成。
     /// 回写失败时任务已在板上、点子未标已转：标记未
     /// 定走待核账／待同步提示，不假成功、也不回滚任务
+    /// 原生点子运行：服务端建会话派 run；旧工作区
+    /// 回 nil，视图回落 convertToTask 看板路。
+    func runNative(
+        appState: AppState, idea: BridgeIdea
+    ) async throws -> NativeDispatchReceipt? {
+        guard let config = appState.config else { return nil }
+        let receipt = try await client.runIdea(
+            config: config, id: idea.id
+        )
+        if receipt != nil {
+            await refetch(appState: appState)
+        }
+        return receipt
+    }
+
     func convertToTask(
         appState: AppState, idea: BridgeIdea, kanban: KanbanStore
     ) async {

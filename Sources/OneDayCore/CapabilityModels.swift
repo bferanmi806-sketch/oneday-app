@@ -12,6 +12,11 @@ public struct CapabilitiesResponse: Decodable, Sendable {
     public let platform: String?
     public let model: String?
     public let authRequired: Bool?
+    /// 新本体：网关是否接受可选机器 API key
+    public let authAPIKey: Bool?
+    /// 新本体：密码会话 access token 可否直授权网关。
+    /// 旧本体无此字段（nil），客户端据此分流旧钥匙路。
+    public let authPasswordSession: Bool?
     public let runtimeMode: String?
     public let features: [String: JSONValue]
     public let endpoints: [String: Endpoint]
@@ -37,6 +42,14 @@ public struct CapabilitiesResponse: Decodable, Sendable {
     private struct AuthBody: Decodable {
         let type: String?
         let required: Bool?
+        let apiKey: Bool?
+        let passwordSession: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case type, required
+            case apiKey = "api_key"
+            case passwordSession = "password_session"
+        }
     }
 
     private struct RuntimeBody: Decodable {
@@ -53,9 +66,12 @@ public struct CapabilitiesResponse: Decodable, Sendable {
         object = try container.decodeIfPresent(String.self, forKey: .object)
         platform = try container.decodeIfPresent(String.self, forKey: .platform)
         model = try container.decodeIfPresent(String.self, forKey: .model)
-        authRequired = try container.decodeIfPresent(
+        let auth = try container.decodeIfPresent(
             AuthBody.self, forKey: .auth
-        )?.required
+        )
+        authRequired = auth?.required
+        authAPIKey = auth?.apiKey
+        authPasswordSession = auth?.passwordSession
         runtimeMode = try container.decodeIfPresent(
             RuntimeBody.self, forKey: .runtime
         )?.mode
