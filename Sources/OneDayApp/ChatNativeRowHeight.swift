@@ -1135,6 +1135,15 @@ struct ChatNativeRowHeightComposer {
             && facets.localImageDecoded[index]
     }
 
+    private func facetBusyBadge(
+        for entryID: UUID
+    ) -> String? {
+        if ledger != nil {
+            return BusyModeStore.badge(for: entryID)?.rawValue
+        }
+        return facets.busyBadges[entryID]
+    }
+
     private func facetFailureKind(
         for entryID: UUID
     ) -> SendFailureKind {
@@ -1328,6 +1337,9 @@ struct ChatNativeRowHeightComposer {
                 parts.append(
                     "sf\(facetFailureKind(for: entry.id).rawValue)"
                 )
+            }
+            if let badge = facetBusyBadge(for: entry.id) {
+                parts.append("bb\(badge)")
             }
             if !entry.allImageDatas.isEmpty {
                 // 本地图行：任一解出即出卡（与合成
@@ -3779,6 +3791,12 @@ struct ChatNativeRowHeightComposer {
             slots.append(
                 OneDayMetrics.spacingMicro
                     + max(textHeight, resendHeight)
+            )
+        }
+        if facetBusyBadge(for: entry.id) != nil {
+            slots.append(
+                OneDayMetrics.spacingMicro
+                    + swiftLineHeight(plainFont(.caption1))
             )
         }
         var total: CGFloat = 0

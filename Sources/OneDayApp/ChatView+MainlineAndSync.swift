@@ -1817,13 +1817,19 @@ extension ChatView {
         seedSnapshot: [SeedEntry], context: [ChatMessage],
         instructions: String? = nil
     ) {
+        // 忙时模式在发送时捕获并落账：重发沿用本条
+        // 原模式，新发取输入区当前选择
+        let busyMode = BusyModeStore.entryMode(userEntry.id)
+            ?? BusyModeStore.selectedMode
+        BusyModeStore.setEntryMode(busyMode, for: userEntry.id)
         submitJobs[userEntry.id] = SubmitJob(
             thread: thread, userEntry: userEntry, text: text,
             filePayloads: filePayloads,
             presetFilePaths: presetFilePaths,
             seedSnapshot: seedSnapshot, context: context,
             frameStartedAt: sendFrameStartedAt,
-            instructions: instructions
+            instructions: instructions,
+            busyMode: busyMode
         )
         kickSubmitPump(thread: thread)
     }

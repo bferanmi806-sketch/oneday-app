@@ -172,7 +172,8 @@ struct ScriptedToolsetsClient: HermesClientProtocol {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String, instructions: String?
+        idempotencyKey: String, instructions: String?,
+        busyMode: BusyInputMode?
     ) async throws -> RunSubmitResponse {
         throw HermesError.unreachable("离线桩")
     }

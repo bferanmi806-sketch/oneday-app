@@ -277,6 +277,9 @@ struct ChatBottomBarView: View {
     var editConfirmMessage: String
     var onConfirmEditSend: () -> Void
     var onCancelEditSend: () -> Void
+    /// 忙时三选模式条（转向/排队/打断）：只在本线
+    /// 程忙时由 ChatView 注入，空即不占行
+    var busyModeBarView: AnyView? = nil
 
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
@@ -360,6 +363,10 @@ struct ChatBottomBarView: View {
             if liveRunDockVisible, let liveRunDockView {
                 liveRunDockView
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if let busyModeBarView {
+                busyModeBarView
+                    .transition(.opacity)
             }
             ChatInputBarView(
                 dictation: dictation,

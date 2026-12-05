@@ -42,6 +42,14 @@ public enum SessionHistoryImport {
         message.displayKind != "hidden" && !isRecoveryEnvelope(role: message.role, content: message.content)
     }
 
+    /// 忙时转向行（display_kind=steer）：轮内注入的
+    /// user 行，正文带服务端标记包装——导入/补缺不
+    /// 当普通用户条目（本地转向气泡已在场，导入会
+    /// 双份且露标记原文）；落定段提取单独认它不截段
+    public static func isSteerRow(_ message: SessionMessage) -> Bool {
+        message.role == "user" && message.displayKind == "steer"
+    }
+
     /// 重叠分页/重放出现同一行时只保留最新投影，保持首次出现的位置。
     public static func visibleTranscript(_ messages: [SessionMessage]) -> [SessionMessage] {
         var rows: [SessionMessage] = []
@@ -74,7 +82,8 @@ public enum SessionHistoryImport {
         from messages: [SessionMessage]
     ) -> [Entry] {
         visibleTranscript(messages).compactMap { message in
-            guard message.role == "user" || message.role == "assistant",
+            guard !isSteerRow(message),
+                  message.role == "user" || message.role == "assistant",
                   !message.content.trimmingCharacters(
                       in: .whitespacesAndNewlines
                   ).isEmpty

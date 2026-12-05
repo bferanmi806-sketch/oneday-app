@@ -219,7 +219,8 @@ struct DemoHermesClient: HermesClientProtocol {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String, instructions: String?
+        idempotencyKey: String, instructions: String?,
+        busyMode: BusyInputMode?
     ) async throws -> RunSubmitResponse {
         RunSubmitResponse(
             runID: "demo-run", statusRaw: "started", replayed: false

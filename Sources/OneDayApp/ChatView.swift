@@ -40,6 +40,13 @@ struct ChatView: View {
     @State var mentionRosterProfiles: [ProfileItem] = []
     @State var isLoadingMentionRoster = false
     @State var queuedFollowUpMessages: [String] = []
+    /// 忙时三选模式（转向默认）：输入区开关写、
+    /// 发送链经 BusyModeStore 读同一键
+    @AppStorage(BusyInputMode.storageKey)
+    var busyModeRaw = BusyInputMode.default.rawValue
+    /// pending_steer 已回队的 run 集（防终态状态多
+    /// 次轮询重复回队）
+    @State var replayedPendingSteerRunIDs: Set<String> = []
     @StateObject var residentSubagents = ResidentSubagentStore.shared
     @State var showSpawnResidentSheet = false
     var visibleRunEntry: RunLedgerEntry? {
@@ -197,6 +204,10 @@ struct ChatView: View {
         /// 进 runs 的 instructions 字段，不进 text／
         /// context 正文；无注入恒 nil
         var instructions: String? = nil
+        /// 本条发送时捕获的忙时模式（launchTurn 落
+        /// 账）：忙时提交按此走 busy_mode，排队模式
+        /// 由提交泵扣留到轮终
+        var busyMode: BusyInputMode = .default
     }
 
     /// §451 提交结果（泵的堵/通判定面）：accepted
@@ -2592,7 +2603,9 @@ struct ChatView: View {
                 }
                 pendingEditSend = nil
             },
-            onCancelEditSend: { pendingEditSend = nil }
+            onCancelEditSend: { pendingEditSend = nil },
+            busyModeBarView: busyModeBarVisible
+                ? AnyView(busyModeBar) : nil
         )
         .onChange(of: errorMessage) { _, newValue in
             // G-03（§389）：横幅详情/时刻与
@@ -6579,6 +6592,70 @@ struct ChatView: View {
     /// 点），旧读口下首发从第一帧到落定无任何标
     /// 记即此病灶；点按动作仍走 resendPending 的
     /// isPendingSend 守卫（真待发条目才重发）
+    /// 忙时三选模式条显隐：本线程有未落定轮次
+    /// （账本在席）才明示——模式只在忙时有意义，
+    /// 静置不占输入区行高
+    var busyModeBarVisible: Bool {
+        guard let thread = currentThread else { return false }
+        return !appState.runLedger.entries(
+            forThreadID: thread.id
+        ).isEmpty
+    }
+
+    /// 忙时三选开关（转向/排队/打断，默认转向、
+    /// 持久化）：忙时发送按此处置，界面明示不静默
+    var busyModeBar: some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            Text(L10n.string("忙时发送"))
+                .font(.caption)
+                .foregroundStyle(Palette.inkSecondary)
+            Picker(
+                L10n.string("忙时发送"),
+                selection: Binding(
+                    get: {
+                        BusyInputMode(rawValue: busyModeRaw)
+                            ?? .default
+                    },
+                    set: { mode in
+                        busyModeRaw = mode.rawValue
+                        Haptics.selection()
+                    }
+                )
+            ) {
+                Text(L10n.string("转向"))
+                    .tag(BusyInputMode.steer)
+                Text(L10n.string("排队"))
+                    .tag(BusyInputMode.queue)
+                Text(L10n.string("打断"))
+                    .tag(BusyInputMode.interrupt)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// 转向/降级/打断气泡徽标（气泡下小字行，与
+    /// 失败状态行同位同高口径，行高 facet 同步）
+    func busyBadgeRow(
+        _ badge: BusyModeStore.Badge
+    ) -> some View {
+        let text: String = switch badge {
+        case .steered:
+            L10n.string("已注入，下一工具步吸收")
+        case .degradedQueue:
+            L10n.string("已降级排队，轮终自动发送")
+        case .interrupted:
+            L10n.string("已打断上一轮")
+        }
+        return Text(text)
+            .font(.caption)
+            .foregroundStyle(Palette.inkSecondary)
+            .padding(.top, OneDayMetrics.spacingMicro)
+            .accessibilityLabel(text)
+    }
+
     @ViewBuilder
     func failedStatusRow(
         for entry: ChatEntry
@@ -7001,6 +7078,11 @@ struct ChatView: View {
                     }
                     if entry.sendFailed {
                         failedStatusRow(for: entry)
+                    }
+                    if let badge = BusyModeStore.badge(
+                        for: entry.id
+                    ) {
+                        busyBadgeRow(badge)
                     }
                 }
                 // §265（S3）：整行菜单自此不在行根挂载

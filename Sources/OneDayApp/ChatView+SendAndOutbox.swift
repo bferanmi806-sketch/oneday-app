@@ -320,7 +320,9 @@ extension ChatView {
             presetFilePaths: entry.remoteFilePaths,
             seedSnapshot: parts.seedSnapshot,
             context: [parts.outgoing],
-            frameStartedAt: nil
+            frameStartedAt: nil,
+            busyMode: BusyModeStore.entryMode(entry.id)
+                ?? BusyModeStore.selectedMode
         )
     }
 
@@ -436,6 +438,26 @@ extension ChatView {
             ) {
             case .submit(let entryID):
                 guard let entry = byID[entryID] else { return }
+                // 忙时排队扣留：本条模式=排队且同线程
+                // 有未落定轮次时不提交——条目留待发态
+                // 原位可编辑/撤回，轮终由落定踢泵自动
+                // 发（driveAcceptedTurn 收尾）＋5 秒唤
+                // 醒钟兜底（App 级落定不经本页时）
+                let holdMode = submitJobs[entryID]?.busyMode
+                    ?? BusyModeStore.entryMode(entryID)
+                    ?? BusyModeStore.selectedMode
+                if holdMode == .queue,
+                   appState.runLedger.entries(
+                       forThreadID: thread.id
+                   ).contains(where: {
+                       $0.userEntryID != entryID.uuidString
+                   }) {
+                    armOutboxWake(
+                        Date().addingTimeInterval(5),
+                        threadID: thread.id
+                    )
+                    return
+                }
                 let registeredJob = submitJobs[entryID]
                 let job = registeredJob
                     ?? rebuiltSubmitJob(
@@ -719,7 +741,8 @@ extension ChatView {
         return await performSubmit(
             thread: thread, tail: tail,
             sessionID: shape.sessionID, userEntry: userEntry,
-            instructions: job.instructions
+            instructions: job.instructions,
+            busyMode: job.busyMode
         )
     }
 
@@ -733,7 +756,8 @@ extension ChatView {
     func performSubmit(
         thread: ChatThread, tail: ChatMessage,
         sessionID: String?, userEntry: ChatEntry,
-        instructions: String?
+        instructions: String?,
+        busyMode: BusyInputMode
     ) async -> SubmissionOutcome {
         guard appState.config != nil else {
             markTurnFailed(
@@ -786,6 +810,14 @@ extension ChatView {
             instructions: instructions,
             submittedAt: Date()
         ))
+        // 忙时三选能力门：capabilities 无 busy_modes
+        // 广告（旧服务端/现行服）不带字段、回旧排队
+        // 行为；排队模式的客户端扣留不依赖服务端
+        let caps = await appState
+            .refreshCapabilitiesRegistryIfNeeded()
+        let serverBusy = caps?.supportsBusyMode == true
+        let wireMode: BusyInputMode? = serverBusy
+            ? busyMode : nil
         var attempt = 0
         var unknownAttempts = 0
         var gateWaits = 0
@@ -799,8 +831,31 @@ extension ChatView {
                         input: input, model: modelName,
                         provider: choice.providerField,
                         idempotencyKey: idempotencyKey,
-                        instructions: instructions
+                        instructions: instructions,
+                        busyMode: wireMode
                     )
+                }
+                // 转向已被当前轮接受：本条不建自己的
+                // run——摘账本（不进消费环驱动旧轮第
+                // 二遍）、气泡挂已注入徽标，旧轮继续
+                // 跑并在下一工具步吸收
+                if response.isSteerAccepted {
+                    appState.runLedger.remove(
+                        userEntryID: userEntry.id
+                    )
+                    BusyModeStore.setBadge(
+                        .steered, for: userEntry.id
+                    )
+                    markAcceptedEntryAccepted(
+                        thread: thread,
+                        userEntryID: userEntry.id.uuidString
+                    )
+                    clearPendingDeliveryMark(entry: userEntry)
+                    showNotice(
+                        L10n.string("已注入，下一工具步吸收"),
+                        tier: .brief
+                    )
+                    return .accepted
                 }
                 appState.runLedger.upsert(RunLedgerEntry(
                     threadID: thread.id.uuidString,
@@ -812,6 +867,39 @@ extension ChatView {
                     instructions: instructions,
                     submittedAt: Date()
                 ))
+                // 降级/打断/旧服务端明示：不假装转向成
+                // 功，徽标＋提示同点落
+                if response.degradedFrom != nil {
+                    BusyModeStore.setBadge(
+                        .degradedQueue, for: userEntry.id
+                    )
+                    showNotice(
+                        L10n.string("已降级排队，轮终自动发送"),
+                        tier: .brief
+                    )
+                } else if busyMode == .interrupt,
+                          !response.interruptedRunIDs.isEmpty {
+                    BusyModeStore.setBadge(
+                        .interrupted, for: userEntry.id
+                    )
+                    showNotice(
+                        L10n.string("已打断上一轮"),
+                        tier: .brief
+                    )
+                } else if !serverBusy, busyMode != .queue,
+                          appState.runLedger.entries(
+                              forThreadID: thread.id
+                          ).count > 1 {
+                    BusyModeStore.setBadge(
+                        .degradedQueue, for: userEntry.id
+                    )
+                    showNotice(
+                        L10n.string(
+                            "服务器不支持忙时模式，已按排队发送"
+                        ),
+                        tier: .brief
+                    )
+                }
                 markAcceptedEntryAccepted(
                     thread: thread,
                     userEntryID: userEntry.id.uuidString
@@ -1815,7 +1903,8 @@ extension ChatView {
                         input: input, model: choice.model,
                         provider: provider,
                         idempotencyKey: ledgerEntry.idempotencyKey,
-                        instructions: instructions
+                        instructions: instructions,
+                        busyMode: nil
                     )
                 }
                 ledgerEntry.runID = response.runID
@@ -2750,7 +2839,8 @@ extension ChatView {
                             model: replayChoice.model,
                             provider: replayChoice.providerField,
                             idempotencyKey: entry.idempotencyKey,
-                            instructions: entry.instructions
+                            instructions: entry.instructions,
+                            busyMode: nil
                         )
                     }
                     entry.runID = response.runID
@@ -2874,6 +2964,17 @@ extension ChatView {
             case .some(let value) where value.status.isTerminal:
                 appState.runLedger.clearApproval(runID: runID)
                 terminalStatusHint = value
+                // 未吸收的转向回队：终态带 pending_
+                // steer 原文——新条目排队重发，不吞
+                if let pending = value.pendingSteer?
+                    .trimmingCharacters(
+                        in: .whitespacesAndNewlines
+                    ), !pending.isEmpty {
+                    replayPendingSteer(
+                        thread: thread, runID: runID,
+                        text: pending
+                    )
+                }
                 let effectiveStatus =
                     (value.status == .failed && (runMachine.stopRequested || entry.stopRequested))
                     ? .cancelled
@@ -3215,6 +3316,35 @@ extension ChatView {
     /// Queue 守卫），失败态条目在重发受理时经此
     /// 清失败标记（markSendState 的 accepted/
     /// delivered 同组语义自带）
+    /// pending_steer 回队（忙时三选）：转向未被吸
+    /// 收、轮次先终——原文新条目按排队模式重发，
+    /// 徽标明示降级；同 run 只回一次
+    func replayPendingSteer(
+        thread: ChatThread, runID: String, text: String
+    ) {
+        guard !replayedPendingSteerRunIDs.contains(runID)
+        else { return }
+        replayedPendingSteerRunIDs.insert(runID)
+        let entry = ChatEntry(
+            role: "user", content: text, thread: thread
+        )
+        modelContext.insert(entry)
+        entry.markPendingSend(in: modelContext)
+        BusyModeStore.setEntryMode(.queue, for: entry.id)
+        BusyModeStore.setBadge(.degradedQueue, for: entry.id)
+        let parts = resendJobParts(thread: thread, entry: entry)
+        launchTurn(
+            thread: thread, userEntry: entry, text: text,
+            filePayloads: [], presetFilePaths: [],
+            seedSnapshot: parts.seedSnapshot,
+            context: [parts.outgoing]
+        )
+        showNotice(
+            L10n.string("已降级排队，轮终自动发送"),
+            tier: .brief
+        )
+    }
+
     func markAcceptedEntryAccepted(
         thread: ChatThread, userEntryID: String
     ) {
@@ -3593,6 +3723,7 @@ extension ChatView {
                     && $0.createdAt > userEntry.createdAt
                     && $0.role == "user"
                     && !$0.isPendingSend
+                    && !BusyModeStore.isSteered($0.id)
             }
         )?.createdAt
         return thread.entries.filter {
