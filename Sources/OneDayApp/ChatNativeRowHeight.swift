@@ -361,6 +361,8 @@ struct ChatNativeRowHeightComposer {
     /// 头行下 spacingXS 由行构造点加，本式只算展开
     /// 区本体（左竖线＋灰字分段）。摘要就绪时节数
     /// 组替思考原文、工具步同列在后，与呈现同判。
+    /// 超 150pt 封顶（2026-12-06 块内滚动，量测与
+    /// 视图同 cap，托管回报纠到同一实测高）。
     /// 托管尺寸回报随后纠到实测高，本式管首帧不跳。
     func processInlineContentHeight(
         steps: [ProcessInlineStep],
@@ -479,10 +481,15 @@ struct ChatNativeRowHeightComposer {
                 }
             }
         }
-        return ceil(
-            blocks.reduce(0, +)
-                + OneDayMetrics.spacingM
-                * CGFloat(max(blocks.count - 1, 0))
+        // 与视图同 cap：展开区可见高上限 150pt（参
+        // 考 App 实测），超了块内滚动，量测不许再长。
+        return min(
+            ceil(
+                blocks.reduce(0, +)
+                    + OneDayMetrics.spacingM
+                    * CGFloat(max(blocks.count - 1, 0))
+            ),
+            ProcessInlineContentView.maxVisibleHeight
         )
     }
 
