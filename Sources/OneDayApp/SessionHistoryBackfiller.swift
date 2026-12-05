@@ -94,6 +94,7 @@ enum SessionHistoryInserter {
             let chatEntry = ChatEntry(
                 role: item.role, content: item.content,
                 thread: thread, sourceQuote: item.sourceQuote,
+                reasoning: item.reasoning,
                 toolCard: item.toolCard,
                 remoteImagePaths: item.imagePaths,
                 remoteFilePaths: item.fileRefs
@@ -147,8 +148,95 @@ enum SessionHistoryInserter {
             if entry.serverRowID == nil {
                 entry.serverRowID = rowID
             }
+            // 历史成段二期：存量条目思考缺席时以服
+            // 务端聚合回填（已有思考不覆写——直播落
+            // 定带时长口径优先）
+            if entry.reasoning == nil,
+               let reasoning = item.reasoning,
+               !reasoning.isEmpty {
+                entry.reasoning = reasoning
+            }
             entry.applyReactions(item.reactions)
         }
+    }
+
+    /// 历史成段二期（2026-12-05）：未钉桩段绑定
+    /// transcript 行身份。状态 output 兜底落定的
+    /// 旁白段/终条段先以未钉桩条目在位，拉回服
+    /// 务端行后按 Core HistorySegmentBinder 三相
+    /// 判定逐段绑回自己的行（逐字→双向唯一前缀
+    /// →单对时间窗），原位钉桩＋服务端真源覆写；
+    /// 配不上的段保持未钉桩等下轮，绝不贪心误绑
+    /// 把旁白气泡覆写成终条。尾对账与回补共用本
+    /// 单点。返回已绑条目 id（调用方清待核验标）
+    @discardableResult
+    static func bindUnpinnedSegments(
+        items: [SessionHistoryImport.RichItem],
+        entries: [ChatEntry],
+        isUnverified: (UUID) -> Bool
+    ) -> [UUID] {
+        let pinnedRowIDs = Set(
+            entries.compactMap(\.serverRowID)
+        )
+        let serverItems = items.filter {
+            $0.role == "assistant"
+                && $0.serverRowID != nil
+                && !pinnedRowIDs.contains($0.serverRowID!)
+        }
+        guard !serverItems.isEmpty else { return [] }
+        let localEntries = entries.filter {
+            $0.role == "assistant"
+                && $0.serverRowID == nil
+                && $0.toolCard == nil
+                && !$0.isSystemAnchored
+                && !$0.content.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ).isEmpty
+        }.sorted { $0.createdAt < $1.createdAt }
+        guard !localEntries.isEmpty else { return [] }
+        let bindings = HistorySegmentBinder.bindings(
+            local: localEntries.map {
+                HistorySegmentBinder.LocalSegment(
+                    content: $0.content,
+                    createdAt: $0.createdAt,
+                    isUnverified: isUnverified($0.id)
+                )
+            },
+            server: serverItems.map {
+                HistorySegmentBinder.ServerSegment(
+                    rowID: $0.serverRowID!,
+                    content: $0.content,
+                    date: $0.date
+                )
+            }
+        )
+        var boundIDs: [UUID] = []
+        for binding in bindings {
+            let entry = localEntries[binding.localIndex]
+            let item = serverItems[binding.serverIndex]
+            entry.serverRowID = item.serverRowID
+            if item.content != entry.content {
+                entry.content = item.content
+            }
+            if !item.imagePaths.isEmpty
+                && entry.remoteImagePaths.isEmpty {
+                entry.remoteImagePathsData = try? JSONEncoder()
+                    .encode(item.imagePaths)
+            }
+            if !item.fileRefs.isEmpty
+                && entry.remoteFilePaths.isEmpty {
+                entry.remoteFilePathsData = try? JSONEncoder()
+                    .encode(item.fileRefs)
+            }
+            if entry.reasoning == nil,
+               let reasoning = item.reasoning,
+               !reasoning.isEmpty {
+                entry.reasoning = reasoning
+            }
+            entry.applyReactions(item.reactions)
+            boundIDs.append(entry.id)
+        }
+        return boundIDs
     }
 
     /// 本地条目 → 回补指纹（组装单点在 Core
@@ -465,11 +553,34 @@ final class SessionHistoryBackfiller {
             SessionHistoryInserter.reconcileReactions(
                 items: items, entries: thread.entries
             )
+            // 历史成段二期：指纹含时刻秒，兜底落定
+            // 段的合成时刻与服务端行时刻不等、指纹
+            // 配不上——先按段绑定钉桩，再以行号＋指
+            // 纹双过滤落新项，防同段重复落一份
+            let boundIDs = SessionHistoryInserter
+                .bindUnpinnedSegments(
+                    items: items, entries: thread.entries,
+                    isUnverified: {
+                        UnverifiedEntryStore.shared
+                            .contains($0)
+                    }
+                )
+            for id in boundIDs {
+                UnverifiedEntryStore.shared.clear(id)
+            }
+            let knownRowIDs = Set(
+                thread.entries.compactMap(\.serverRowID)
+            )
             let existing = Set(thread.entries.map {
                 SessionHistoryInserter.fingerprint(of: $0)
             })
             let unseen = SessionHistorySync.unseenItems(
-                items, existing: existing
+                items.filter { item in
+                    guard let rowID = item.serverRowID
+                    else { return true }
+                    return !knownRowIDs.contains(rowID)
+                },
+                existing: existing
             )
             SessionHistoryInserter.insert(
                 items: unseen, into: thread, context: context
@@ -553,7 +664,7 @@ final class SessionHistoryBackfiller {
     ///    若存在待核验或未钉桩条目，则拉最近一页最新消息，确保能覆写半截兜底条目；
     /// 2) 按行号覆写＋未钉桩原位自愈：
     ///    - 已钉桩条目（同 `serverRowID`）：若正文短于服务端或处于待核验集，原位覆盖为服务端全文并清标；
-    ///    - 未钉桩条目（`serverRowID == nil`，如兜底落定的半截流式文本）：按待核验标记／前缀匹配／时间窗口
+    ///    - 未钉桩条目（`serverRowID == nil`，如兜底落定的旁白段/终条段）：按段绑定判定（逐字→双向唯一前缀→单对时间窗）
     ///      原位钉桩并覆写为服务端全文，杜绝「指纹不同导致半截＋全文双份并存」；
     /// 3) 补插漏收轮次：剩余未命中 `serverRowID` 与指纹的服务端消息（如智能体主动发起的旁聊/服务端写入）
     ///    按序补插进聊天流。幂等无副作用，不弹窗不打断阅读。
@@ -638,55 +749,36 @@ final class SessionHistoryBackfiller {
                 existing.applyReactions(item.reactions)
                 healedCount += 1
             }
+            if existing.reasoning == nil,
+               let reasoning = item.reasoning,
+               !reasoning.isEmpty {
+                existing.reasoning = reasoning
+            }
             if isUnverified {
                 unverifiedStore.clear(existing.id)
             }
         }
 
-        // 3) 未钉桩条目原位钉桩＋覆写（专治兜底落定半截正文与服务端全文指纹不同导致的重复消息）
-        var unpinnedAssistants = thread.sortedEntries.filter { entry in
-            entry.role == "assistant"
-                && entry.serverRowID == nil
-                && entry.toolCard == nil
-                && !entry.isSystemAnchored
-                && !entry.content.isEmpty
-        }
-        if !unpinnedAssistants.isEmpty {
-            for item in items where item.role == "assistant" {
-                guard let rowID = item.serverRowID,
-                      entriesByRowID[rowID] == nil
-                else { continue }
-                let trimmedItem = item.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmedItem.isEmpty else { continue }
-                let matchIndex = unpinnedAssistants.firstIndex { candidate in
-                    let trimmedLocal = candidate.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmedLocal.isEmpty else { return false }
-                    if trimmedItem.hasPrefix(trimmedLocal) || trimmedLocal.hasPrefix(trimmedItem) {
-                        return true
-                    }
-                    if unverifiedStore.contains(candidate.id),
-                       let itemDate = item.date,
-                       abs(candidate.createdAt.timeIntervalSince(itemDate)) <= 180 {
-                        return true
-                    }
-                    return false
+        // 3) 未钉桩段绑定行身份＋原位覆写（历史成
+        // 段二期：判定单点 HistorySegmentBinder——
+        // 逐字先行、双向唯一前缀、单对时间窗；旧
+        // 逐行贪心首命中会把旁白段误绑终条行覆写
+        // 成全文，段序串位）
+        let boundIDs = SessionHistoryInserter
+            .bindUnpinnedSegments(
+                items: items, entries: thread.entries,
+                isUnverified: {
+                    unverifiedStore.contains($0)
                 }
-                if let idx = matchIndex {
-                    let candidate = unpinnedAssistants.remove(at: idx)
-                    candidate.serverRowID = rowID
-                    if item.content != candidate.content {
-                        candidate.content = item.content
-                    }
-                    if !item.imagePaths.isEmpty && candidate.remoteImagePaths.isEmpty {
-                        candidate.remoteImagePathsData = try? JSONEncoder().encode(item.imagePaths)
-                    }
-                    if !item.fileRefs.isEmpty && candidate.remoteFilePaths.isEmpty {
-                        candidate.remoteFilePathsData = try? JSONEncoder().encode(item.fileRefs)
-                    }
-                    candidate.applyReactions(item.reactions)
-                    unverifiedStore.clear(candidate.id)
-                    entriesByRowID[rowID] = candidate
-                    healedCount += 1
+            )
+        if !boundIDs.isEmpty {
+            for id in boundIDs {
+                unverifiedStore.clear(id)
+            }
+            healedCount += boundIDs.count
+            for entry in thread.entries {
+                if let rowID = entry.serverRowID {
+                    entriesByRowID[rowID] = entry
                 }
             }
         }

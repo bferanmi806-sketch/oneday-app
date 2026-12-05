@@ -152,3 +152,144 @@ public enum SessionHistorySync {
         return "已载入 \(loaded) 条"
     }
 }
+
+/// 历史成段二期（2026-12-05）：直播封段身份绑定
+/// transcript 行身份的纯判定。落定走状态 output
+/// 兜底时，旁白段/终条段先以未钉桩条目落盘（行
+/// 号缺席）；尾对账/回补拉回服务端行后，须把每
+/// 段绑回它自己的行——绑错一段，旁白气泡会被终
+/// 条全文覆写、历史段序就此串位。旧口径逐行贪
+/// 心取首个前缀/时间窗命中者：终条行先到（尾页
+/// 截断）时旁白段（终条前缀或同窗）会被误绑。
+/// 本判定三相、宁缺毋滥：
+/// ①逐字相等先全集配对（同文多段按序消费）；
+/// ②前缀关系只在双向唯一时配对（迭代收敛）；
+/// ③待核验时间窗只在全集仅剩一对时配对。
+/// 配不上的段保持未钉桩，等下一轮对账，不硬绑。
+public enum HistorySegmentBinder {
+    /// 本地未钉桩段（直播封段落盘形态）
+    public struct LocalSegment: Equatable, Sendable {
+        public let content: String
+        public let createdAt: Date
+        public let isUnverified: Bool
+
+        public init(
+            content: String, createdAt: Date,
+            isUnverified: Bool
+        ) {
+            self.content = content
+            self.createdAt = createdAt
+            self.isUnverified = isUnverified
+        }
+    }
+
+    /// 服务端 assistant 行（transcript 真源）
+    public struct ServerSegment: Equatable, Sendable {
+        public let rowID: Int
+        public let content: String
+        public let date: Date?
+
+        public init(rowID: Int, content: String, date: Date?) {
+            self.rowID = rowID
+            self.content = content
+            self.date = date
+        }
+    }
+
+    /// 一对绑定（下标对输入序）
+    public struct Binding: Equatable, Sendable {
+        public let localIndex: Int
+        public let serverIndex: Int
+
+        public init(localIndex: Int, serverIndex: Int) {
+            self.localIndex = localIndex
+            self.serverIndex = serverIndex
+        }
+    }
+
+    public static func bindings(
+        local: [LocalSegment], server: [ServerSegment]
+    ) -> [Binding] {
+        func trimmed(_ text: String) -> String {
+            text.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        }
+        let localTexts = local.map { trimmed($0.content) }
+        let serverTexts = server.map { trimmed($0.content) }
+        var localTaken = Set<Int>()
+        var serverTaken = Set<Int>()
+        var result: [Binding] = []
+        func bind(_ l: Int, _ s: Int) {
+            localTaken.insert(l)
+            serverTaken.insert(s)
+            result.append(
+                Binding(localIndex: l, serverIndex: s)
+            )
+        }
+        // ① 逐字相等：服务端序消费本地序，同文段
+        // 不串位（旁白与终条同文时先来先绑）
+        for s in server.indices where !serverTexts[s].isEmpty {
+            if let l = local.indices.first(where: {
+                !localTaken.contains($0)
+                    && localTexts[$0] == serverTexts[s]
+            }) {
+                bind(l, s)
+            }
+        }
+        // ② 前缀：双向唯一才绑，迭代到不动点。半
+        // 截段（本地是服务端前缀）与服务端截断
+        // （反之）同口径；任一侧有第二个候选即
+        // 歧义，留待下轮，不许贪心首命中
+        func isPrefixPair(_ l: Int, _ s: Int) -> Bool {
+            let a = localTexts[l]
+            let b = serverTexts[s]
+            guard !a.isEmpty, !b.isEmpty, a != b else {
+                return false
+            }
+            return b.hasPrefix(a) || a.hasPrefix(b)
+        }
+        var progressed = true
+        while progressed {
+            progressed = false
+            for s in server.indices
+            where !serverTaken.contains(s) {
+                let candidates = local.indices.filter {
+                    !localTaken.contains($0)
+                        && isPrefixPair($0, s)
+                }
+                guard candidates.count == 1,
+                      let l = candidates.first
+                else { continue }
+                let rivals = server.indices.filter {
+                    !serverTaken.contains($0)
+                        && isPrefixPair(l, $0)
+                }
+                guard rivals.count == 1 else { continue }
+                bind(l, s)
+                progressed = true
+            }
+        }
+        // ③ 待核验时间窗：全集仅剩一对未绑且本地
+        // 段在待核验账、时刻差 ≤180 秒才绑——多
+        // 段在场时时间窗分不清谁是谁，宁可不绑
+        let freeLocal = local.indices.filter {
+            !localTaken.contains($0)
+                && !localTexts[$0].isEmpty
+        }
+        let freeServer = server.indices.filter {
+            !serverTaken.contains($0)
+                && !serverTexts[$0].isEmpty
+        }
+        if freeLocal.count == 1, freeServer.count == 1,
+           let l = freeLocal.first, let s = freeServer.first,
+           local[l].isUnverified, let date = server[s].date,
+           abs(local[l].createdAt.timeIntervalSince(date))
+               <= 180 {
+            bind(l, s)
+        }
+        return result.sorted {
+            $0.serverIndex < $1.serverIndex
+        }
+    }
+}
