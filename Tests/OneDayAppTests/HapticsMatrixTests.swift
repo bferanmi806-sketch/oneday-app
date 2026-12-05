@@ -75,9 +75,17 @@ final class HapticsMatrixTests: XCTestCase {
 
     func testDrawerGestureSnapHasLightImpact() throws {
         let drawer = try fileText("OneDayApp/DrawerContainerView.swift")
+        // 闸口改钉（2026-12-05 测试口径更新）：吸附
+        // 落点随抽屉容器改版收进呈现态翻转块——闸形
+        // 由旧 opens 比对改现行 semanticPresented
+        // 比对，字面量仍全文件只此一处
         XCTAssertTrue(
-            drawer.contains("opens != semanticPresented"),
+            drawer.contains("if semanticPresented != open {"),
             "抽屉手势吸附触感必须以状态真翻转为闸"
+        )
+        XCTAssertTrue(
+            drawer.contains("if animated { Haptics.impact(.light) }"),
+            "吸附触感只许在翻转块内、动画在场时发"
         )
         XCTAssertEqual(
             count(of: "Haptics.impact(.light)", in: drawer), 1,
