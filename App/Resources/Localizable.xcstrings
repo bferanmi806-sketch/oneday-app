@@ -4452,7 +4452,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You may stop using and uninstall OneDay at any time; see the Privacy Policy for how credentials and local data are removed. If we discontinue maintenance, we will announce it in the GitHub repository; data between your installed client and your server is unaffected."
+            "value": "You may stop using and uninstall Hodie at any time; see the Privacy Policy for how credentials and local data are removed. If we discontinue maintenance, we will announce it in the GitHub repository; data between your installed client and your server is unaffected."
           }
         },
         "zh-Hans": {
@@ -4470,7 +4470,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous pouvez à tout moment cesser d'utiliser OneDay et le désinstaller ; consultez la politique de confidentialité pour savoir comment supprimer les identifiants et les données locales. Si nous cessons la maintenance, nous l'annoncerons dans le dépôt GitHub ; les données entre votre client installé et votre serveur ne seront pas affectées."
+            "value": "Vous pouvez à tout moment cesser d'utiliser Hodie et le désinstaller ; consultez la politique de confidentialité pour savoir comment supprimer les identifiants et les données locales. Si nous cessons la maintenance, nous l'annoncerons dans le dépôt GitHub ; les données entre votre client installé et votre serveur ne seront pas affectées."
           }
         }
       }
@@ -5118,7 +5118,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your agent can: bring up the call confirmation, open the message or mail compose screen prefilled with recipients and text, or hand a passage of text — or a file from OneDay's folder — to the system share sheet. Sending is always your own tap on the system screen; the agent cannot send for you. There is no system permission for this one; the switch on the detail page is the only gate"
+            "value": "Your agent can: bring up the call confirmation, open the message or mail compose screen prefilled with recipients and text, or hand a passage of text — or a file from Hodie's folder — to the system share sheet. Sending is always your own tap on the system screen; the agent cannot send for you. There is no system permission for this one; the switch on the detail page is the only gate"
           }
         },
         "zh-Hans": {
@@ -5136,7 +5136,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre agent peut : afficher l'écran de confirmation d'appel, ouvrir l'écran de rédaction d'un SMS ou d'un e-mail prérempli avec les destinataires et le texte, ou transmettre un passage de texte — ou un fichier du dossier OneDay — à l'écran de partage du système. L'envoi se fait toujours par votre propre toucher sur l'écran du système ; l'agent ne peut pas envoyer à votre place. Il n'y a aucune autorisation système pour cet élément ; l'interrupteur de la page de détail est le seul verrou"
+            "value": "Votre agent peut : afficher l'écran de confirmation d'appel, ouvrir l'écran de rédaction d'un SMS ou d'un e-mail prérempli avec les destinataires et le texte, ou transmettre un passage de texte — ou un fichier du dossier Hodie — à l'écran de partage du système. L'envoi se fait toujours par votre propre toucher sur l'écran du système ; l'agent ne peut pas envoyer à votre place. Il n'y a aucune autorisation système pour cet élément ; l'interrupteur de la page de détail est le seul verrou"
           }
         }
       }
@@ -8305,7 +8305,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay Settings"
+            "value": "Hodie Settings"
           }
         },
         "zh-Hans": {
@@ -8323,7 +8323,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réglages OneDay"
+            "value": "Réglages Hodie"
           }
         }
       }
@@ -8855,7 +8855,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay is developed and maintained by Zhihe Shuzhi (“we”). This policy explains how OneDay handles information while you use it. If you have questions, or wish to exercise the rights described below, contact us via GitHub Issues (项目 GitHub 仓库的 Issues 页面) or by email at contact@example.com."
+            "value": "Hodie is developed and maintained by Zhihe Shuzhi (“we”). This policy explains how Hodie handles information while you use it. If you have questions, or wish to exercise the rights described below, contact us via GitHub Issues (项目 GitHub 仓库的 Issues 页面) or by email at contact@example.com."
           }
         },
         "zh-Hans": {
@@ -8873,7 +8873,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay est développé et maintenu par Zhihe Shuzhi (« nous »). Cette politique explique comment OneDay traite les informations pendant votre utilisation. Pour toute question, ou pour exercer les droits décrits ci-dessous, contactez-nous via les Issues du dépôt GitHub (项目 GitHub 仓库的 Issues 页面) ou par e-mail à contact@example.com."
+            "value": "Hodie est développé et maintenu par Zhihe Shuzhi (« nous »). Cette politique explique comment Hodie traite les informations pendant votre utilisation. Pour toute question, ou pour exercer les droits décrits ci-dessous, contactez-nous via les Issues du dépôt GitHub (项目 GitHub 仓库的 Issues 页面) ou par e-mail à contact@example.com."
           }
         }
       }
@@ -11059,7 +11059,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to OneDay"
+            "value": "Welcome to Hodie"
           }
         },
         "zh-Hans": {
@@ -11077,7 +11077,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bienvenue sur OneDay"
+            "value": "Bienvenue sur Hodie"
           }
         }
       }
@@ -14885,7 +14885,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Showing only the contacts you selected for OneDay (%lld people) — under limited access the system only provides these. This is a true subset, not the full list."
+            "value": "Showing only the contacts you selected for Hodie (%lld people) — under limited access the system only provides these. This is a true subset, not the full list."
           }
         },
         "zh-Hans": {
@@ -14903,7 +14903,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Affichage des seuls contacts que vous avez sélectionnés pour OneDay (%lld actuellement) — avec un accès limité, le système ne fournit que ceux-ci. C'est un sous-ensemble réel, pas la liste complète."
+            "value": "Affichage des seuls contacts que vous avez sélectionnés pour Hodie (%lld actuellement) — avec un accès limité, le système ne fournit que ceux-ci. C'est un sous-ensemble réel, pas la liste complète."
           }
         }
       }
@@ -15377,7 +15377,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only images inside OneDay's folder are recognized, entirely on this phone; images are never uploaded."
+            "value": "Only images inside Hodie's folder are recognized, entirely on this phone; images are never uploaded."
           }
         },
         "zh-Hans": {
@@ -15395,7 +15395,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seules les images du dossier OneDay sont reconnues ; la reconnaissance se fait localement sur ce téléphone, les images ne sont jamais envoyées."
+            "value": "Seules les images du dossier Hodie sont reconnues ; la reconnaissance se fait localement sur ce téléphone, les images ne sont jamais envoyées."
           }
         }
       }
@@ -17754,7 +17754,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your agent can: recognize text in images inside OneDay's folder, or read QR codes and barcodes in them. Recognition only reads images in that folder and runs entirely on this phone — images never leave the device. There is no system permission for this one; the switch on the detail page is the only gate"
+            "value": "Your agent can: recognize text in images inside Hodie's folder, or read QR codes and barcodes in them. Recognition only reads images in that folder and runs entirely on this phone — images never leave the device. There is no system permission for this one; the switch on the detail page is the only gate"
           }
         },
         "zh-Hans": {
@@ -17772,7 +17772,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre agent peut : reconnaître le texte des images du dossier OneDay, ou lire les QR codes et codes-barres qu'elles contiennent. La reconnaissance ne lit que les images de ce dossier et s'effectue entièrement sur ce téléphone — les images ne quittent jamais l'appareil. Il n'y a aucune autorisation système pour cette fonction ; l'interrupteur de la page de détail est la seule porte"
+            "value": "Votre agent peut : reconnaître le texte des images du dossier Hodie, ou lire les QR codes et codes-barres qu'elles contiennent. La reconnaissance ne lit que les images de ce dossier et s'effectue entièrement sur ce téléphone — les images ne quittent jamais l'appareil. Il n'y a aucune autorisation système pour cette fonction ; l'interrupteur de la page de détail est la seule porte"
           }
         }
       }
@@ -18943,7 +18943,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They are all in the captures folder of OneDay, visible on the Files page too; they never go into the system photo library."
+            "value": "They are all in the captures folder of Hodie, visible on the Files page too; they never go into the system photo library."
           }
         },
         "zh-Hans": {
@@ -18961,7 +18961,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ils se trouvent tous dans le dossier captures de OneDay, également visibles sur la page Fichiers ; ils n'entrent jamais dans la photothèque système."
+            "value": "Ils se trouvent tous dans le dossier captures de Hodie, également visibles sur la page Fichiers ; ils n'entrent jamais dans la photothèque système."
           }
         }
       }
@@ -24945,7 +24945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay Open Source Project"
+            "value": "Hodie Open Source Project"
           }
         },
         "zh-Hans": {
@@ -24963,7 +24963,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Projet open source OneDay"
+            "value": "Projet open source Hodie"
           }
         }
       }
@@ -25351,7 +25351,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos and scans always need you in person. Images are saved only into OneDay's own folder, never into the system photo library."
+            "value": "Photos and scans always need you in person. Images are saved only into Hodie's own folder, never into the system photo library."
           }
         },
         "zh-Hans": {
@@ -25369,7 +25369,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les photos et les scans nécessitent toujours votre présence. Les images sont enregistrées uniquement dans le dossier de OneDay, jamais dans la photothèque système."
+            "value": "Les photos et les scans nécessitent toujours votre présence. Les images sont enregistrées uniquement dans le dossier de Hodie, jamais dans la photothèque système."
           }
         }
       }
@@ -26800,7 +26800,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everything else works as usual without notifications. To turn them on later, open iOS Settings → OneDay anytime."
+            "value": "Everything else works as usual without notifications. To turn them on later, open iOS Settings → Hodie anytime."
           }
         },
         "zh-Hans": {
@@ -26818,7 +26818,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sans notifications, tout le reste fonctionne normalement. Pour les activer plus tard, ouvrez Réglages iOS → OneDay à tout moment."
+            "value": "Sans notifications, tout le reste fonctionne normalement. Pour les activer plus tard, ouvrez Réglages iOS → Hodie à tout moment."
           }
         }
       }
@@ -27815,7 +27815,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In-person photo/scan · saved to OneDay's folder"
+            "value": "In-person photo/scan · saved to Hodie's folder"
           }
         },
         "zh-Hans": {
@@ -27833,7 +27833,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photo/scan de documents en personne · Enregistré dans le dossier OneDay"
+            "value": "Photo/scan de documents en personne · Enregistré dans le dossier Hodie"
           }
         }
       }
@@ -34890,7 +34890,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay goal briefing"
+            "value": "Hodie goal briefing"
           }
         },
         "zh-Hans": {
@@ -34908,7 +34908,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Briefing des objectifs OneDay"
+            "value": "Briefing des objectifs Hodie"
           }
         }
       }
@@ -39152,7 +39152,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay is the client; the server side is the open-source Hermes project, and the agent's name follows the persona on your server. OneDay only talks to your own server; credentials stay in this device's keychain, chat history stays on this device, and server data belongs to you."
+            "value": "Hodie is the client; the server side is the open-source Hermes project, and the agent's name follows the persona on your server. Hodie only talks to your own server; credentials stay in this device's keychain, chat history stays on this device, and server data belongs to you."
           }
         },
         "zh-Hans": {
@@ -39170,7 +39170,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay est le client ; côté serveur, c'est le projet open source Hermes, et le nom de l'agent suit le personnage défini sur votre serveur. OneDay ne communique qu'avec votre propre serveur ; les identifiants restent dans le trousseau de cet appareil, l'historique des conversations reste sur cet appareil, et les données du serveur vous appartiennent."
+            "value": "Hodie est le client ; côté serveur, c'est le projet open source Hermes, et le nom de l'agent suit le personnage défini sur votre serveur. Hodie ne communique qu'avec votre propre serveur ; les identifiants restent dans le trousseau de cet appareil, l'historique des conversations reste sur cet appareil, et les données du serveur vous appartiennent."
           }
         }
       }
@@ -41178,7 +41178,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The agent can list, read, and write text files in OneDay's own folder — and nothing outside that folder. There's no system permission for this one; the switch on the detail page is the only gate."
+            "value": "The agent can list, read, and write text files in Hodie's own folder — and nothing outside that folder. There's no system permission for this one; the switch on the detail page is the only gate."
           }
         },
         "zh-Hans": {
@@ -41196,7 +41196,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'agent peut lister, lire et écrire des fichiers texte dans le dossier propre à OneDay — et rien en dehors de ce dossier. Il n'y a aucune autorisation système pour cet élément ; l'interrupteur de la page de détail est la seule barrière."
+            "value": "L'agent peut lister, lire et écrire des fichiers texte dans le dossier propre à Hodie — et rien en dehors de ce dossier. Il n'y a aucune autorisation système pour cet élément ; l'interrupteur de la page de détail est la seule barrière."
           }
         }
       }
@@ -41294,7 +41294,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There are no images in the OneDay folder yet. Take a photo with the camera, or put images into the folder, then come back to recognize them."
+            "value": "There are no images in the Hodie folder yet. Take a photo with the camera, or put images into the folder, then come back to recognize them."
           }
         },
         "zh-Hans": {
@@ -41312,7 +41312,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune image dans le dossier OneDay pour le moment. Prenez une photo avec l'appareil photo, ou placez des images dans le dossier, puis revenez pour les reconnaître."
+            "value": "Aucune image dans le dossier Hodie pour le moment. Prenez une photo avec l'appareil photo, ou placez des images dans le dossier, puis revenez pour les reconnaître."
           }
         }
       }
@@ -41932,7 +41932,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay Agent"
+            "value": "Hodie Agent"
           }
         },
         "zh-Hans": {
@@ -41950,7 +41950,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent OneDay"
+            "value": "Agent Hodie"
           }
         }
       }
@@ -42570,7 +42570,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay has no account system and requires no registration, and we run no server that receives user data. The app sends none of your conversations, files, device data or usage behavior back to us; it integrates no advertising SDKs and no third-party data-collection SDKs such as analytics or crash reporting."
+            "value": "Hodie has no account system and requires no registration, and we run no server that receives user data. The app sends none of your conversations, files, device data or usage behavior back to us; it integrates no advertising SDKs and no third-party data-collection SDKs such as analytics or crash reporting."
           }
         },
         "zh-Hans": {
@@ -42588,7 +42588,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay n'a pas de système de comptes, n'exige aucune inscription, et nous n'avons aucun serveur recevant les données des utilisateurs. L'app ne nous renvoie ni vos conversations, ni vos fichiers, ni les données de votre appareil, ni votre comportement d'utilisation ; elle n'intègre aucun SDK publicitaire, ni aucun SDK tiers de collecte de données, comme les statistiques ou les rapports de plantage."
+            "value": "Hodie n'a pas de système de comptes, n'exige aucune inscription, et nous n'avons aucun serveur recevant les données des utilisateurs. L'app ne nous renvoie ni vos conversations, ni vos fichiers, ni les données de votre appareil, ni votre comportement d'utilisation ; elle n'intègre aucun SDK publicitaire, ni aucun SDK tiers de collecte de données, comme les statistiques ou les rapports de plantage."
           }
         }
       }
@@ -47293,7 +47293,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your agent can: take you to a registered Settings page or a few everyday apps — allowlisted targets only; arbitrary links are never opened. There is no system permission for this one; the switch on the detail page is the only gate. Opening a target takes you out of OneDay — that is the action itself"
+            "value": "Your agent can: take you to a registered Settings page or a few everyday apps — allowlisted targets only; arbitrary links are never opened. There is no system permission for this one; the switch on the detail page is the only gate. Opening a target takes you out of Hodie — that is the action itself"
           }
         },
         "zh-Hans": {
@@ -47311,7 +47311,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'agent peut : vous amener à une page de réglages système enregistrée ou à quelques applications courantes — uniquement les cibles de la liste blanche ; les liens arbitraires ne sont jamais ouverts. Aucune autorisation système ne s'applique ici ; l'interrupteur de la page de détails est le seul garde-fou. L'ouverture d'une cible vous fait quitter OneDay — c'est l'action elle-même"
+            "value": "L'agent peut : vous amener à une page de réglages système enregistrée ou à quelques applications courantes — uniquement les cibles de la liste blanche ; les liens arbitraires ne sont jamais ouverts. Aucune autorisation système ne s'applique ici ; l'interrupteur de la page de détails est le seul garde-fou. L'ouverture d'une cible vous fait quitter Hodie — c'est l'action elle-même"
           }
         }
       }
@@ -50251,7 +50251,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What OneDay Is"
+            "value": "What Hodie Is"
           }
         },
         "zh-Hans": {
@@ -50269,7 +50269,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce qu'est OneDay"
+            "value": "Ce qu'est Hodie"
           }
         }
       }
@@ -50599,7 +50599,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos and document scans · you hold the phone and shoot in person; saved into OneDay's folder"
+            "value": "Photos and document scans · you hold the phone and shoot in person; saved into Hodie's folder"
           }
         },
         "zh-Hans": {
@@ -50617,7 +50617,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos et documents scannés · Vous prenez la photo vous-même avec le téléphone ; elle est enregistrée dans le dossier OneDay"
+            "value": "Photos et documents scannés · Vous prenez la photo vous-même avec le téléphone ; elle est enregistrée dans le dossier Hodie"
           }
         }
       }
@@ -51150,7 +51150,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay is the client; the server side is the open-source Hermes project, and your agent's name follows the persona on your server."
+            "value": "Hodie is the client; the server side is the open-source Hermes project, and your agent's name follows the persona on your server."
           }
         },
         "zh-Hans": {
@@ -51168,7 +51168,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay est le client ; le serveur est le projet open source Hermes, et le nom de votre agent suit le personnage défini sur votre serveur."
+            "value": "Hodie est le client ; le serveur est le projet open source Hermes, et le nom de votre agent suit le personnage défini sur votre serveur."
           }
         }
       }
@@ -56945,7 +56945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your agent can: set a real alarm (fixed time or countdown) after you confirm in chat — it rings through Silent and Focus; list alarms, and cancel ones it set. System alarms carry no title, so OneDay keeps titles on this phone for reference"
+            "value": "Your agent can: set a real alarm (fixed time or countdown) after you confirm in chat — it rings through Silent and Focus; list alarms, and cancel ones it set. System alarms carry no title, so Hodie keeps titles on this phone for reference"
           }
         },
         "zh-Hans": {
@@ -56963,7 +56963,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accessible par l'agent : régler un vrai réveil (heure fixe ou compte à rebours) après votre confirmation dans la discussion ; il sonne même en mode Silencieux et Concentration. Il peut aussi afficher la liste des réveils et annuler ceux qu'il a créés. Les réveils système n'ont pas de titre ; OneDay conserve les titres sur ce téléphone pour référence"
+            "value": "Accessible par l'agent : régler un vrai réveil (heure fixe ou compte à rebours) après votre confirmation dans la discussion ; il sonne même en mode Silencieux et Concentration. Il peut aussi afficher la liste des réveils et annuler ceux qu'il a créés. Les réveils système n'ont pas de titre ; Hodie conserve les titres sur ce téléphone pour référence"
           }
         }
       }
@@ -57234,7 +57234,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To the maximum extent permitted by law, OneDay is provided “as is”, and we make no express or implied warranty that the software is error-free or uninterrupted; we are not liable for indirect, incidental or consequential losses arising from the use of, or inability to use, OneDay. This section does not exclude liability that cannot lawfully be excluded."
+            "value": "To the maximum extent permitted by law, Hodie is provided “as is”, and we make no express or implied warranty that the software is error-free or uninterrupted; we are not liable for indirect, incidental or consequential losses arising from the use of, or inability to use, Hodie. This section does not exclude liability that cannot lawfully be excluded."
           }
         },
         "zh-Hans": {
@@ -57252,7 +57252,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dans la limite maximale autorisée par la loi, OneDay est fourni « en l'état », sans garantie expresse ou implicite que le logiciel est exempt d'erreurs ou fonctionne sans interruption ; nous ne sommes pas responsables des pertes indirectes, accessoires ou consécutives résultant de l'utilisation ou de l'impossibilité d'utiliser OneDay. Cette clause n'exclut pas les responsabilités qui ne peuvent légalement être exclues."
+            "value": "Dans la limite maximale autorisée par la loi, Hodie est fourni « en l'état », sans garantie expresse ou implicite que le logiciel est exempt d'erreurs ou fonctionne sans interruption ; nous ne sommes pas responsables des pertes indirectes, accessoires ou consécutives résultant de l'utilisation ou de l'impossibilité d'utiliser Hodie. Cette clause n'exclut pas les responsabilités qui ne peuvent légalement être exclues."
           }
         }
       }
@@ -59494,7 +59494,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay is the client app — it connects to your own Hermes server, and your agent's name follows the persona set on that server."
+            "value": "Hodie is the client app — it connects to your own Hermes server, and your agent's name follows the persona set on that server."
           }
         },
         "zh-Hans": {
@@ -59512,7 +59512,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay se connecte à votre propre serveur Hermes. Le nom de votre agent vient du profil défini sur ce serveur."
+            "value": "Hodie se connecte à votre propre serveur Hermes. Le nom de votre agent vient du profil défini sur ce serveur."
           }
         }
       }
@@ -60218,7 +60218,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limited to text files inside OneDay's own folder. 256 KB max per read or write, and any path outside the folder is refused."
+            "value": "Limited to text files inside Hodie's own folder. 256 KB max per read or write, and any path outside the folder is refused."
           }
         },
         "zh-Hans": {
@@ -60236,7 +60236,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limité aux fichiers texte dans le dossier propre à OneDay ; 256 Ko maximum par lecture ou écriture, et tout chemin hors de ce dossier est refusé."
+            "value": "Limité aux fichiers texte dans le dossier propre à Hodie ; 256 Ko maximum par lecture ou écriture, et tout chemin hors de ce dossier est refusé."
           }
         }
       }
@@ -62391,7 +62391,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shortcuts can only be run by name — your list cannot be enumerated. A run takes you out of OneDay for a while; the result arrives when you come back."
+            "value": "Shortcuts can only be run by name — your list cannot be enumerated. A run takes you out of Hodie for a while; the result arrives when you come back."
           }
         },
         "zh-Hans": {
@@ -62409,7 +62409,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les raccourcis ne peuvent être exécutés que par leur nom ; votre liste ne peut pas être énumérée. Une exécution vous fait quitter OneDay un moment ; le résultat arrive à votre retour."
+            "value": "Les raccourcis ne peuvent être exécutés que par leur nom ; votre liste ne peut pas être énumérée. Une exécution vous fait quitter Hodie un moment ; le résultat arrive à votre retour."
           }
         }
       }
@@ -65145,7 +65145,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Started by OneDay"
+            "value": "Started by Hodie"
           }
         },
         "zh-Hans": {
@@ -65163,7 +65163,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lancé par OneDay"
+            "value": "Lancé par Hodie"
           }
         }
       }
@@ -69929,7 +69929,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay image.png"
+            "value": "Hodie image.png"
           }
         },
         "zh-Hans": {
@@ -69947,7 +69947,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Image OneDay.png"
+            "value": "Image Hodie.png"
           }
         }
       }
@@ -74823,7 +74823,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only touches files in OneDay's folder"
+            "value": "Only touches files in Hodie's folder"
           }
         },
         "zh-Hans": {
@@ -74841,7 +74841,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ne touche que les fichiers du dossier OneDay"
+            "value": "Ne touche que les fichiers du dossier Hodie"
           }
         }
       }
@@ -76533,7 +76533,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The OneDay client is published as open source in its GitHub repository (项目 GitHub 仓库), and its use and distribution are governed by the license included in that repository. Hermes is an open-source project of Nous Research, and rights in it belong to its rights holders. Other names and marks mentioned in this agreement belong to their respective owners and imply no affiliation or endorsement."
+            "value": "The Hodie client is published as open source in its GitHub repository (项目 GitHub 仓库), and its use and distribution are governed by the license included in that repository. Hermes is an open-source project of Nous Research, and rights in it belong to its rights holders. Other names and marks mentioned in this agreement belong to their respective owners and imply no affiliation or endorsement."
           }
         },
         "zh-Hans": {
@@ -76551,7 +76551,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le client OneDay est publié en open source dans le dépôt GitHub (项目 GitHub 仓库) ; son utilisation et sa distribution sont régies par la licence incluse dans ce dépôt. Hermes est un projet open source de Nous Research, dont les droits appartiennent à ses ayants droit. Les autres noms et marques mentionnés dans cet accord appartiennent à leurs propriétaires respectifs et n'impliquent aucune affiliation ni approbation."
+            "value": "Le client Hodie est publié en open source dans le dépôt GitHub (项目 GitHub 仓库) ; son utilisation et sa distribution sont régies par la licence incluse dans ce dépôt. Hermes est un projet open source de Nous Research, dont les droits appartiennent à ses ayants droit. Les autres noms et marques mentionnés dans cet accord appartiennent à leurs propriétaires respectifs et n'impliquent aucune affiliation ni approbation."
           }
         }
       }
@@ -78534,7 +78534,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The terms for using OneDay"
+            "value": "The terms for using Hodie"
           }
         },
         "zh-Hans": {
@@ -78552,7 +78552,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conditions d'utilisation de OneDay"
+            "value": "Conditions d'utilisation de Hodie"
           }
         }
       }
@@ -78736,7 +78736,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay is intended for users who can deploy and manage a server themselves. Minors should use it under a guardian's guidance; if a guardian finds that a minor has used it without consent and data was created, they may delete it on the device and server following the paths above, or contact us for instructions."
+            "value": "Hodie is intended for users who can deploy and manage a server themselves. Minors should use it under a guardian's guidance; if a guardian finds that a minor has used it without consent and data was created, they may delete it on the device and server following the paths above, or contact us for instructions."
           }
         },
         "zh-Hans": {
@@ -78754,7 +78754,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay s'adresse aux utilisateurs capables de déployer et de gérer eux-mêmes un serveur. Les mineurs doivent l'utiliser sous la supervision d'un tuteur ; si un tuteur découvre qu'un mineur l'a utilisé sans consentement et que des données ont été créées, il peut les supprimer sur l'appareil et le serveur en suivant les étapes ci-dessus, ou nous contacter pour obtenir des instructions."
+            "value": "Hodie s'adresse aux utilisateurs capables de déployer et de gérer eux-mêmes un serveur. Les mineurs doivent l'utiliser sous la supervision d'un tuteur ; si un tuteur découvre qu'un mineur l'a utilisé sans consentement et que des données ont été créées, il peut les supprimer sur l'appareil et le serveur en suivant les étapes ci-dessus, ou nous contacter pour obtenir des instructions."
           }
         }
       }
@@ -79171,7 +79171,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only allowlisted targets open. Opening one leaves OneDay and the device session drops; it recovers when you return to the app."
+            "value": "Only allowlisted targets open. Opening one leaves Hodie and the device session drops; it recovers when you return to the app."
           }
         },
         "zh-Hans": {
@@ -79189,7 +79189,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seules les cibles de la liste blanche peuvent s'ouvrir ; l'ouverture quitte OneDay et la session de l'appareil se déconnecte, puis se rétablit automatiquement à votre retour dans l'app."
+            "value": "Seules les cibles de la liste blanche peuvent s'ouvrir ; l'ouverture quitte Hodie et la session de l'appareil se déconnecte, puis se rétablit automatiquement à votre retour dans l'app."
           }
         }
       }
@@ -80038,7 +80038,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You agree to comply with the laws and regulations of your jurisdiction, not to use OneDay for unlawful activity, not to infringe the lawful rights of others, and not to attack or interfere with systems or services you are not authorized to access. You bear the consequences of the way you use OneDay."
+            "value": "You agree to comply with the laws and regulations of your jurisdiction, not to use Hodie for unlawful activity, not to infringe the lawful rights of others, and not to attack or interfere with systems or services you are not authorized to access. You bear the consequences of the way you use Hodie."
           }
         },
         "zh-Hans": {
@@ -80056,7 +80056,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous vous engagez à respecter les lois et réglementations de votre lieu de résidence, à ne pas utiliser OneDay pour des activités illégales, à ne pas porter atteinte aux droits légitimes d'autrui et à ne pas attaquer ni perturber des systèmes ou services auxquels vous n'êtes pas autorisé à accéder. Vous assumez les conséquences de votre utilisation de OneDay."
+            "value": "Vous vous engagez à respecter les lois et réglementations de votre lieu de résidence, à ne pas utiliser Hodie pour des activités illégales, à ne pas porter atteinte aux droits légitimes d'autrui et à ne pas attaquer ni perturber des systèmes ou services auxquels vous n'êtes pas autorisé à accéder. Vous assumez les conséquences de votre utilisation de Hodie."
           }
         }
       }
@@ -80706,7 +80706,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay has no accounts of its own — your data lives only on your server."
+            "value": "Hodie has no accounts of its own — your data lives only on your server."
           }
         },
         "zh-Hans": {
@@ -80724,7 +80724,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay ne gère aucun compte. Vos données restent sur votre serveur."
+            "value": "Hodie ne gère aucun compte. Vos données restent sur votre serveur."
           }
         }
       }
@@ -83979,7 +83979,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The system only reports pass or fail; your face or fingerprint data never leaves the system, and OneDay can't touch it."
+            "value": "The system only reports pass or fail; your face or fingerprint data never leaves the system, and Hodie can't touch it."
           }
         },
         "zh-Hans": {
@@ -83997,7 +83997,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le système indique seulement si la vérification réussit ou échoue ; les données de votre visage ou de vos empreintes ne quittent jamais le système, et OneDay ne peut pas y accéder."
+            "value": "Le système indique seulement si la vérification réussit ou échoue ; les données de votre visage ou de vos empreintes ne quittent jamais le système, et Hodie ne peut pas y accéder."
           }
         }
       }
@@ -84850,7 +84850,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About OneDay"
+            "value": "About Hodie"
           }
         },
         "zh-Hans": {
@@ -84868,7 +84868,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "À propos d'OneDay"
+            "value": "À propos d'Hodie"
           }
         }
       }
@@ -84908,7 +84908,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The system only tells OneDay whether this check passed. Your face and fingerprint data never leave the system and the app cannot touch it."
+            "value": "The system only tells Hodie whether this check passed. Your face and fingerprint data never leave the system and the app cannot touch it."
           }
         },
         "zh-Hans": {
@@ -84926,7 +84926,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le système indique seulement à OneDay si cette vérification a réussi. Les données de votre visage ou de vos empreintes ne quittent jamais le système et l'app ne peut pas y accéder."
+            "value": "Le système indique seulement à Hodie si cette vérification a réussi. Les données de votre visage ou de vos empreintes ne quittent jamais le système et l'app ne peut pas y accéder."
           }
         }
       }
@@ -85749,7 +85749,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay is client software for connecting to a Hermes service you deploy yourself. Hermes is an open-source project maintained by Nous Research. OneDay itself provides no cloud service: no server of ours receives your conversations, files or device data."
+            "value": "Hodie is client software for connecting to a Hermes service you deploy yourself. Hermes is an open-source project maintained by Nous Research. Hodie itself provides no cloud service: no server of ours receives your conversations, files or device data."
           }
         },
         "zh-Hans": {
@@ -85767,7 +85767,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay est un logiciel client qui se connecte au service Hermes que vous déployez vous-même. Hermes est un projet open source maintenu par Nous Research. OneDay ne fournit aucun service cloud : aucun de nos serveurs ne reçoit vos conversations, vos fichiers ou les données de votre appareil."
+            "value": "Hodie est un logiciel client qui se connecte au service Hermes que vous déployez vous-même. Hermes est un projet open source maintenu par Nous Research. Hodie ne fournit aucun service cloud : aucun de nos serveurs ne reçoit vos conversations, vos fichiers ou les données de votre appareil."
           }
         }
       }
@@ -90357,7 +90357,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Files in OneDay's own folder · The agent can list, read, and write text files"
+            "value": "Files in Hodie's own folder · The agent can list, read, and write text files"
           }
         },
         "zh-Hans": {
@@ -90375,7 +90375,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fichiers du dossier propre à OneDay · L'agent peut lister, lire et écrire des fichiers texte"
+            "value": "Fichiers du dossier propre à Hodie · L'agent peut lister, lire et écrire des fichiers texte"
           }
         }
       }
@@ -93430,7 +93430,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your agent can: ask you to take a photo in person, or scan a paper document into images with the system scanner — framing and pressing the shutter are always yours; the agent can only start it, never shoot for you. Captured images are saved into OneDay's folder, ready for text recognition afterwards"
+            "value": "Your agent can: ask you to take a photo in person, or scan a paper document into images with the system scanner — framing and pressing the shutter are always yours; the agent can only start it, never shoot for you. Captured images are saved into Hodie's folder, ready for text recognition afterwards"
           }
         },
         "zh-Hans": {
@@ -93448,7 +93448,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre agent peut : vous demander de prendre une photo en personne, ou de numériser un document papier en images avec le scanner du système — le cadrage et le déclenchement vous reviennent toujours ; l'agent peut seulement lancer l'opération, jamais photographier à votre place. Les images capturées sont enregistrées dans le dossier de OneDay, prêtes ensuite pour la reconnaissance de texte"
+            "value": "Votre agent peut : vous demander de prendre une photo en personne, ou de numériser un document papier en images avec le scanner du système — le cadrage et le déclenchement vous reviennent toujours ; l'agent peut seulement lancer l'opération, jamais photographier à votre place. Les images capturées sont enregistrées dans le dossier de Hodie, prêtes ensuite pour la reconnaissance de texte"
           }
         }
       }
@@ -93951,7 +93951,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay only talks to your own server. Credentials are stored in this device's keychain, chat records stay on this device, and the server data belongs to you."
+            "value": "Hodie only talks to your own server. Credentials are stored in this device's keychain, chat records stay on this device, and the server data belongs to you."
           }
         },
         "zh-Hans": {
@@ -93969,7 +93969,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OneDay ne communique qu'avec votre propre serveur. Les identifiants sont stockés dans le trousseau de cet appareil, les conversations restent sur cet appareil, et les données du serveur vous appartiennent."
+            "value": "Hodie ne communique qu'avec votre propre serveur. Les identifiants sont stockés dans le trousseau de cet appareil, les conversations restent sur cet appareil, et les données du serveur vous appartiennent."
           }
         }
       }
@@ -99499,8 +99499,8 @@
     "OneDay，直连你的 Hermes 个人 AI 工作台" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "OneDay — connect directly to your Hermes personal AI workspace" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "OneDay — connectez-vous directement à votre espace de travail IA personnel Hermes" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hodie — connect directly to your Hermes personal AI workspace" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Hodie — connectez-vous directement à votre espace de travail IA personnel Hermes" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "OneDay，直连你的 Hermes 个人 AI 工作台" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "OneDay，直連你的 Hermes 個人 AI 工作台" } }
       }
@@ -102217,8 +102217,8 @@
     "分享 OneDay" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Share OneDay" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Partager OneDay" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Share Hodie" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Partager Hodie" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分享 OneDay" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "分享 OneDay" } }
       }
@@ -104188,8 +104188,8 @@
     "在主屏幕上以所选图标呈现 OneDay，点按下方按钮生效。" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "OneDay will appear on the Home Screen with the selected icon. Tap the button below to apply." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "OneDay apparaîtra sur l'écran d'accueil avec l'icône choisie. Touchez le bouton ci-dessous pour appliquer." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hodie will appear on the Home Screen with the selected icon. Tap the button below to apply." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Hodie apparaîtra sur l'écran d'accueil avec l'icône choisie. Touchez le bouton ci-dessous pour appliquer." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在主屏幕上以所选图标呈现 OneDay，点按下方按钮生效。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "在主畫面上以所選圖示呈現 OneDay，點按下方按鈕生效。" } }
       }
@@ -105448,8 +105448,8 @@
     "导入选中的 %@ 条会话到 OneDay" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Import %@ selected sessions into OneDay" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Importer %@ sessions sélectionnées dans OneDay" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Import %@ selected sessions into Hodie" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Importer %@ sessions sélectionnées dans Hodie" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导入选中的 %@ 条会话到 OneDay" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "匯入所選的 %@ 條工作階段到 OneDay" } }
       }
@@ -107068,8 +107068,8 @@
     "开启后，OneDay 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "When on, OneDay configures skills and scheduled tasks in your own Hermes instance only via official APIs. You can change times or pause anytime in “Schedule & proactive reminders.”" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois activé, OneDay configure les compétences et tâches planifiées dans votre propre instance Hermes uniquement via les API officielles. Vous pouvez modifier les horaires ou mettre en pause à tout moment dans « Planification et rappels proactifs »." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "When on, Hodie configures skills and scheduled tasks in your own Hermes instance only via official APIs. You can change times or pause anytime in “Schedule & proactive reminders.”" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois activé, Hodie configure les compétences et tâches planifiées dans votre propre instance Hermes uniquement via les API officielles. Vous pouvez modifier les horaires ou mettre en pause à tout moment dans « Planification et rappels proactifs »." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开启后，OneDay 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "開啟後，OneDay 僅透過官方介面在你自己的 Hermes 執行個體中設定技能與定時任務。你可以隨時在「定時與主動提醒」中修改時間或一鍵暫停。" } }
       }
@@ -107779,8 +107779,8 @@
     "感谢你花时间帮助 OneDay 变得更好。每一条反馈我们都会认真阅读并跟进处理。" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Thanks for helping make OneDay better. We read and follow up on every piece of feedback." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Merci d'aider à améliorer OneDay. Nous lisons chaque retour et y donnons suite." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Thanks for helping make Hodie better. We read and follow up on every piece of feedback." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Merci d'aider à améliorer Hodie. Nous lisons chaque retour et y donnons suite." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "感谢你花时间帮助 OneDay 变得更好。每一条反馈我们都会认真阅读并跟进处理。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "感謝你花時間幫助 OneDay 變得更好。每一條回饋我們都會認真閱讀並跟進處理。" } }
       }
@@ -110353,8 +110353,8 @@
     "更改后会立即应用到 OneDay。" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Changes apply to OneDay immediately." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les modifications s'appliquent immédiatement à OneDay." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Changes apply to Hodie immediately." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les modifications s'appliquent immédiatement à Hodie." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更改后会立即应用到 OneDay。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "更改後會立即套用到 OneDay。" } }
       }
@@ -117499,8 +117499,8 @@
     "连接你的 Hermes 服务器，开始在 Mac 上用 OneDay。" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect your Hermes server to start using OneDay on Mac." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connectez votre serveur Hermes pour commencer à utiliser OneDay sur Mac." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect your Hermes server to start using Hodie on Mac." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connectez votre serveur Hermes pour commencer à utiliser Hodie sur Mac." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接你的 Hermes 服务器，开始在 Mac 上用 OneDay。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連接你的 Hermes 伺服器，開始在 Mac 上用 OneDay。" } }
       }
@@ -117526,8 +117526,8 @@
     "连接后，OneDay 会通过你的 Hermes 服务器与 %@ 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Once connected, OneDay will exchange authorization information with %@ through your Hermes server. You can view permissions, test connectivity, or disconnect anytime in the Connected list." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois connecté, OneDay échangera des informations d'autorisation avec %@ via votre serveur Hermes. Vous pouvez afficher les autorisations, tester la connectivité ou vous déconnecter à tout moment dans la liste Connectés." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Once connected, Hodie will exchange authorization information with %@ through your Hermes server. You can view permissions, test connectivity, or disconnect anytime in the Connected list." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois connecté, Hodie échangera des informations d'autorisation avec %@ via votre serveur Hermes. Vous pouvez afficher les autorisations, tester la connectivité ou vous déconnecter à tout moment dans la liste Connectés." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接后，OneDay 会通过你的 Hermes 服务器与 %@ 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連線後，OneDay 會透過你的 Hermes 伺服器與 %@ 交換授權資訊。你可以隨時在「已連線」清單中查看權限、測試連通性或中斷連線。" } }
       }
