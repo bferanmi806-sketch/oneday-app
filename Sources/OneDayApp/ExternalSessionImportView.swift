@@ -354,7 +354,7 @@ struct ExternalSessionImportView: View {
         }
         try? modelContext.save()
         Haptics.success()
-        statusMessage = L10n.format("已成功导入 %@ 条会话（共 %@ 条消息），可在侧边抽屉的旁聊列表中打开续聊。", targets.count, totalMessages)
+        statusMessage = L10n.format("已成功导入 %lld 条会话（共 %lld 条消息），可在侧边抽屉的旁聊列表中打开续聊。", targets.count, totalMessages)
         parsedThreads = []
         selectedIDs = []
         pastedText = ""
