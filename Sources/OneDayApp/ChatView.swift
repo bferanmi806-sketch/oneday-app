@@ -4587,34 +4587,21 @@ struct ChatView: View {
         let dividerText = fold.dividerText
         let summaryReplyMessageID = fold.summaryReplyMessageID
         let label: String
-<<<<<<< HEAD
         if fold.hasProcessBeyondThinking {
             label = fold.totalSeconds.map {
-                "已处理（用时 "
-                    + ProcessDurationText.format($0) + "）"
-            } ?? "已处理"
+                L10n.format("已处理（用时 %@）", ProcessDurationText.format($0))
+            } ?? L10n.string("已处理")
         } else if fold.hasReasoning, let totalSeconds = fold.totalSeconds {
-            label = "已思考（用时 "
-                + ProcessDurationText.format(totalSeconds) + "）"
-        } else if fold.hasReasoning {
-            label = "已思考"
-=======
-        if hasReasoning, let totalSeconds {
             label = L10n.format(
                 "已思考（用时 %@）",
                 ProcessDurationText.format(totalSeconds)
             )
-        } else if hasReasoning {
+        } else if fold.hasReasoning {
             label = L10n.string("已思考")
->>>>>>> work/i18n
         } else {
             label = L10n.string("过程")
         }
-<<<<<<< HEAD
-        let meta = "· \(fold.stepCount) 步"
-=======
-        let meta = L10n.format("· %lld 步", steps.count)
->>>>>>> work/i18n
+        let meta = L10n.format("· %lld 步", fold.stepCount)
         let expanded = rowStateLedger.expansionOverride(for: key)
             ?? false
         let summaryState = rowStateLedger.thinkingSummary(for: key)

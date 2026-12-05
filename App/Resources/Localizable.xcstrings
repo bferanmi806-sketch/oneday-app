@@ -2,6 +2,24 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "已处理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Processed" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Traité" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已处理" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已處理" } }
+      }
+    },
+    "已处理（用时 %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Processed in %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Traité en %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已处理（用时 %@）" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已處理（用時 %@）" } }
+      }
+    },
     "天天": {
       "extractionState": "manual",
       "localizations": {
