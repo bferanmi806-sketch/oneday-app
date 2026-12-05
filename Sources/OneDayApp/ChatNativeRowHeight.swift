@@ -349,6 +349,119 @@ struct ChatNativeRowHeightComposer {
             + CGFloat(lines - 1) * step
     }
 
+    /// 过程原地展开区高（2026-12-05 DeepSeek 式）：
+    /// 与 ProcessInlineContentView 几何逐项同源——
+    /// 头行下 spacingXS 由行构造点加，本式只算展开
+    /// 区本体（左竖线＋灰字分段）。摘要就绪时节数
+    /// 组替思考原文、工具步同列在后，与呈现同判。
+    /// 托管尺寸回报随后纠到实测高，本式管首帧不跳。
+    func processInlineContentHeight(
+        steps: [ProcessInlineStep],
+        summarySections: [ThinkingSummarySection]?
+    ) -> CGFloat {
+        let textWidth = contentWidth
+            - OneDayMetrics.bubblePaddingH
+            - OneDayMetrics.spacingSM - 1
+        func paragraphHeight(
+            _ text: String, semibold: Bool = false
+        ) -> CGFloat {
+            let measured = semibold
+                ? weightedHeight(
+                    text, .footnote, .semibold, width: textWidth
+                )
+                : plainHeight(text, .footnote, width: textWidth)
+            let font = semibold
+                ? weightedFont(.footnote, .semibold)
+                : plainFont(.footnote)
+            let lines = max(
+                1,
+                Int((measured / spec(.footnote)).rounded())
+            )
+            return swiftTextHeight(
+                measured: measured,
+                stepStyle: .footnote,
+                firstLineFont: font
+            ) + CGFloat(lines - 1) * 2
+        }
+        func thoughtHeight(_ text: String) -> CGFloat {
+            let paragraphs = ProcessInlineStepBlock
+                .paragraphs(text)
+            guard !paragraphs.isEmpty else {
+                return swiftLineHeight(plainFont(.footnote))
+            }
+            return paragraphs.reduce(0) {
+                $0 + paragraphHeight($1)
+            } + OneDayMetrics.spacingS
+                * CGFloat(paragraphs.count - 1)
+        }
+        func progressHeight(
+            _ step: ProcessInlineStep
+        ) -> CGFloat {
+            let innerWidth = textWidth - 12
+                - OneDayMetrics.spacingS
+            var height = swiftTextHeight(
+                measured: plainHeight(
+                    step.text, .footnote, width: innerWidth
+                ),
+                stepStyle: .footnote,
+                firstLineFont: plainFont(.footnote)
+            )
+            if let detail = step.detail, !detail.isEmpty {
+                let measured = plainHeight(
+                    detail, .footnote, width: innerWidth
+                )
+                let lines = max(
+                    1,
+                    Int((measured / spec(.footnote)).rounded())
+                )
+                height += 2 + swiftTextHeight(
+                    measured: measured,
+                    stepStyle: .footnote,
+                    firstLineFont: plainFont(.footnote)
+                ) + CGFloat(lines - 1) * 2
+            }
+            return max(height, 12)
+        }
+        var blocks: [CGFloat] = []
+        if let summarySections, !summarySections.isEmpty {
+            for section in summarySections {
+                var height = paragraphHeight(
+                    section.title, semibold: true
+                )
+                let paragraphs = ProcessInlineStepBlock
+                    .paragraphs(section.body)
+                if !paragraphs.isEmpty {
+                    height += OneDayMetrics.spacingXS
+                        + paragraphs.reduce(0) {
+                            $0 + paragraphHeight($1)
+                        }
+                        + OneDayMetrics.spacingS
+                        * CGFloat(paragraphs.count - 1)
+                }
+                blocks.append(height)
+            }
+            for step in steps where step.kind == .progress {
+                blocks.append(progressHeight(step))
+            }
+        } else if steps.isEmpty {
+            blocks.append(swiftLineHeight(plainFont(.footnote)))
+        } else {
+            for step in steps {
+                switch step.kind {
+                case .thought:
+                    blocks.append(thoughtHeight(step.text))
+                case .progress:
+                    blocks.append(progressHeight(step))
+                }
+            }
+        }
+        return ceil(
+            blocks.reduce(0, +)
+                + OneDayMetrics.spacingM
+                * CGFloat(max(blocks.count - 1, 0))
+        )
+    }
+
     /// 自然单行宽（表格列宽/回响时间列宽用）
     private func naturalWidth(
         _ text: String, font: UIFont
@@ -1152,9 +1265,6 @@ struct ChatNativeRowHeightComposer {
         vaultCards: [VaultCardHeightInput] = []
     ) -> String {
         var parts: [String] = []
-        parts.append(
-            "rx\(Self.boolDigest(facetExpansionOverride(for: ChatRowStateKeys.reasoningEntry(entry.id))))"
-        )
         parts.append(
             "tx\(Self.boolDigest(facetExpansionOverride(for: ChatRowStateKeys.toolEntry(entry.id))))"
         )

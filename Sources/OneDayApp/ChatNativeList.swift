@@ -1252,7 +1252,13 @@ final class ChatNativeHostingCell: UICollectionViewCell {
             .id(row.key)
             .frame(maxWidth: .infinity, alignment: .leading)
         let root: AnyView
-        if row.entryID != nil || row.key.hasPrefix("stream-"), let reportHostedSize {
+        // 过程行（thinking- 落定展开／agent-activity
+        // 直播展开）同入托管回报：展开区内容随回合
+        // 生长、摘要换稿改高，都靠几何回报纠到实测
+        if row.entryID != nil || row.key.hasPrefix("stream-")
+            || row.key.hasPrefix("thinking-")
+            || row.key == "agent-activity",
+           let reportHostedSize {
             let key = row.key
             let revision = row.revision
             root = AnyView(content.fixedSize(horizontal: false, vertical: true)

@@ -1050,12 +1050,28 @@ protocol HermesClientProtocol: Sendable {
     func kanbanDecompose(config: ServerConfig, board: String, id: String) async throws -> KanbanDecomposeReceipt
     /// POST /api/plugins/kanban/runs/{run_id}/terminate?board=（停止当前运行）
     func kanbanTerminateRun(config: ServerConfig, board: String, runID: Int) async throws
+
+    // MARK: 思考摘要（thinking-summary 插件面）
+
+    /// GET /api/plugins/thinking-summary/turn?session_id=&reply_message_id=
+    /// （dashboard 登录鉴权；展开思考时取整理稿）
+    func thinkingSummary(
+        config: ServerConfig, sessionID: String, replyMessageID: Int
+    ) async throws -> ThinkingSummaryResponse
 }
 
 /// URLSession 实现。会话 cookie 走 .shared 存储：登录一次，
 /// 后续 /api/* 自动带上；进程重启后 cookie 仍在（系统持久化），
 /// 过期则由 AppState 的自动重登兜底。
 extension HermesClientProtocol {
+    func thinkingSummary(
+        config: ServerConfig, sessionID: String, replyMessageID: Int
+    ) async throws -> ThinkingSummaryResponse {
+        throw HermesError.unexpectedStatus(
+            endpoint: L10n.string("思考摘要"), status: 501
+        )
+    }
+
     func kanbanCompleteTask(config: ServerConfig, board: String, id: String,
                             result: String, summary: String) async throws {
         throw HermesError.unexpectedStatus(endpoint: L10n.string("完成任务"), status: 501)

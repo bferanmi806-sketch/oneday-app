@@ -174,9 +174,12 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
         // 行已换代为智能体活动行、行键改 agent-
         // activity，仍全仓单点构造；旧键 live-place-
         // holder 只剩原生列表的旧行清扫引用一处
+        // 2026-12-05 原地展开：原生列表托管回报多一
+        // 处键比较引用（非构造），钉改数构造形态
         XCTAssertEqual(
-            chatView.components(separatedBy: "\"agent-activity\"")
-                .count - 1,
+            chatView.components(
+                separatedBy: "key: \"agent-activity\""
+            ).count - 1,
             1,
             "agent-activity 键须单点构造"
         )
