@@ -45,8 +45,13 @@ public enum NotificationTier {
     public static func category(
         for item: OverviewNotification
     ) -> Category {
-        if item.isDecisionReceipt { return .approval }
-        if item.kind == "task_completed" { return .runCompleted }
+        if item.isDecisionReceipt || item.kind == "approval_pending" {
+            return .approval
+        }
+        if item.kind == "task_completed" || item.kind == "run_completed"
+            || item.kind == "feed_success" || item.kind == "idea_success" {
+            return .runCompleted
+        }
         let kind = item.kind.lowercased()
         if kind.contains("fail") || kind.contains("error") {
             return .failure

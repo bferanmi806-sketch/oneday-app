@@ -68,6 +68,17 @@ enum NotificationTierAlerter {
             ).summary
             content.threadIdentifier =
                 "oneday-tier-\(directive.category.rawValue)"
+            // 点按深链键：与推送 payload 同契约
+            // （kind/ref_id/action_kind），解析单源在
+            // Core PushNotificationRouteResolver
+            var userInfo: [String: String] = ["kind": item.kind]
+            if let refId = item.refId, !refId.isEmpty {
+                userInfo["ref_id"] = refId
+            }
+            if let actionKind = item.actionKind, !actionKind.isEmpty {
+                userInfo["action_kind"] = actionKind
+            }
+            content.userInfo = userInfo
             switch directive.tier {
             case .interrupt:
                 content.interruptionLevel = .timeSensitive

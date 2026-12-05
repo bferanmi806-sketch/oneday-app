@@ -6,6 +6,7 @@ import QuickLook
 import PhotosUI
 import SwiftData
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 // MARK: - ChatView 发件箱、发送提交泵与 Run 驱动引擎（#33 模块化拆分）
@@ -1160,7 +1161,10 @@ extension ChatView {
         // §385（总表 163）：续接在跑的一轮同起实时
         // 活动，落定即收（与 driveRun 同口径）
         isDrivingRun = true
-        await RunLiveActivityCenter.shared.begin(taskName: thread.title)
+        await RunLiveActivityCenter.shared.begin(
+            taskName: thread.title,
+            sessionID: thread.serverSessionID
+        )
         guard !Task.isCancelled, activeRunThreadID == thread.id else { return }
         appState.liveActivityPhrase = "处理中"
         // 提交泵和冷启动恢复共用此入口。无半截的已受理轮直接接收 SSE，
@@ -1726,7 +1730,8 @@ extension ChatView {
         // 跑沿启动、退出沿（defer 覆盖失败/取消一切
         // 出口）收
         await RunLiveActivityCenter.shared.begin(
-            taskName: thread.title
+            taskName: thread.title,
+            sessionID: thread.serverSessionID
         )
         defer {
             isDrivingRun = false
@@ -3723,9 +3728,49 @@ extension ChatView {
     /// 分支自理，此处只在失败时补 .error——调用方
     /// 已给触感的路径传 failed=false 防双响；0.36.2
     /// 失败触感自 .warning 改判 .error，表 D 归位）
-    func finishRunPresentation(failed: Bool) {
+    func finishRunPresentation(
+        failed: Bool, cancelled: Bool = false
+    ) {
         if failed {
             Haptics.error()
+        }
+        // 灵动岛终态＋长任务系统通知：整轮 ≥60 秒
+        // 且用户不在当面看这轮（App 非前台或已切走
+        // 线程）才投，避免当面看完还弹
+        let liveCenter = RunLiveActivityCenter.shared
+        let runStartedAt = liveCenter.currentStartedAt
+        let runSessionID = liveCenter.currentSessionID
+            ?? currentThread?.serverSessionID
+        let runTaskName = currentThread?.title ?? ""
+        let viewingThisRun = currentThread?.id == activeRunThreadID
+        if cancelled {
+            Task { await liveCenter.end() }
+        } else {
+            Task { await liveCenter.finish(failed: failed) }
+            if let runStartedAt,
+               Date().timeIntervalSince(runStartedAt) >= 60,
+               UIApplication.shared.applicationState != .active
+                || !viewingThisRun {
+                let item = OverviewNotification(
+                    id: "run:\(runSessionID ?? runTaskName):\(Int(runStartedAt.timeIntervalSince1970))",
+                    kind: failed ? "run_failed" : "task_completed",
+                    title: failed
+                        ? L10n.string("任务没能完成")
+                        : L10n.string("任务已完成"),
+                    body: runTaskName,
+                    createdAt: SharedFormatterPool.shared
+                        .formatISO8601(),
+                    read: false,
+                    refId: runSessionID,
+                    actionKind: "open_session"
+                )
+                let scope = ServerStorageScope.shared.activeHash
+                Task {
+                    await NotificationTierAlerter.consume(
+                        items: [item], scope: scope
+                    )
+                }
+            }
         }
         // §494：全部落定/失败/取消出口共用收尾
         // ——发布态同点整清，直播行随占位条件消
@@ -3819,7 +3864,7 @@ extension ChatView {
             }
         }
 
-        finishRunPresentation(failed: false)
+        finishRunPresentation(failed: false, cancelled: true)
         showNotice(L10n.string("已停止生成"), tier: .brief)
 
         requestBestEffortStopRun(runID: serverRunID)

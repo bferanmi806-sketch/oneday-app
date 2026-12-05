@@ -852,6 +852,9 @@ struct DemoHermesClient: HermesClientProtocol {
 
     func elevenLabsVoices(config: ServerConfig) async throws -> ElevenLabsVoicesResponse { throw HermesError.demoLimitReached }
 
+    func serverNotifications(config: ServerConfig) async throws -> ServerNotificationListResponse { throw HermesError.demoLimitReached }
+    func markServerNotificationsRead(config: ServerConfig, ids: [Int]) async throws { throw HermesError.demoLimitReached }
+
     // MARK: - 工作区文件与系统（0.2.1 样本，结构对实查回执）
 
     func files(config: ServerConfig, path: String?) async throws -> FilesListing {

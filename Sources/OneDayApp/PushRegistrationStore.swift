@@ -313,16 +313,24 @@ final class PushRegistrationStore {
 
     // MARK: 点按落点
 
-    /// 待批→枢纽审批段（既有 requestHubDestination 通
-    /// 道）；run 会话落点缺本层取数口（账本 records 需
-    /// ChatStore 现场重演），如实记 pendingRoute 待接
-    /// （§397.6 登记），不假装已达
+    /// 点按落点分发：审批→枢纽审批段并开枢纽；
+    /// 会话→pendingChatSessionID 真打开该会话；
+    /// 动态→动态格（单帖定位/失败回动态页）。
+    /// 全部走既有 AppRouter 通道，不另建第二套。
     func handleRoute(_ route: PushNotificationRoute) {
+        pendingRoute = route
+        guard let router = appState?.router else { return }
         switch route {
         case .approval:
-            appState?.router.requestHubDestination(.approvalHome)
-        case .session:
-            pendingRoute = route
+            router.requestHubDestination(.approvalHome)
+            router.mainTabSwitchRequest = .chat
+            router.hubOpenRequested = true
+        case .session(let sessionID):
+            router.requestHubDestination(.session(id: sessionID))
+        case .feedPost(let id):
+            router.requestHubDestination(.feedPost(id: id))
+        case .feedHome:
+            router.requestHubDestination(.feedHome)
         case .none:
             break
         }

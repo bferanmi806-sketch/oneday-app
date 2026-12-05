@@ -43,11 +43,14 @@ public struct OverviewNotification: Codable, Equatable, Identifiable, Sendable {
     /// 通知点达可直达那一条变化；旧桥通知无此字段、
     /// 解码为 nil，落点只达监测详情
     public let changeId: String?
+    /// 服务端账本动作（如 open_feed / retry_feed）；
+    /// 简报等旧来源缺省 nil，旧存档无此键解码为 nil。
+    public let actionKind: String?
 
     public init(
         id: String, kind: String, title: String, body: String,
         createdAt: String, read: Bool, refId: String? = nil,
-        changeId: String? = nil
+        changeId: String? = nil, actionKind: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -57,6 +60,7 @@ public struct OverviewNotification: Codable, Equatable, Identifiable, Sendable {
         self.read = read
         self.refId = refId
         self.changeId = changeId
+        self.actionKind = actionKind
     }
 
     /// 是否为审批裁决回执（kind 与 overview-bridge
@@ -129,6 +133,74 @@ public enum RunCompletionResolution {
             else { return nil }
             return item.id
         }
+    }
+}
+
+/// 服务端通知账本（中枢 notifications 表）单条。
+/// 与网页中枢同源：动态/点子成功、失败、重试等
+/// 都先落账，再由 App 轮询进通知面与系统通知。
+public struct ServerNotificationRecord: Decodable, Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let kind: String
+    public let title: String
+    public let body: String
+    public let actionKind: String?
+    public let refId: Int?
+    public let createdAt: String
+    public let readAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, title, body
+        case actionKind = "action_kind"
+        case refId = "ref_id"
+        case createdAt = "created_at"
+        case readAt = "read_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "system"
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        actionKind = try c.decodeIfPresent(String.self, forKey: .actionKind)
+        refId = try c.decodeIfPresent(Int.self, forKey: .refId)
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        readAt = try c.decodeIfPresent(String.self, forKey: .readAt)
+    }
+
+    /// 转 App 通知条目。id 加 hub: 前缀，避免与简报
+    /// 文件名 id 相撞；已读状态只认服务端 read_at。
+    public var overviewNotification: OverviewNotification {
+        OverviewNotification(
+            id: "hub:\(id)",
+            kind: kind,
+            title: title,
+            body: body,
+            createdAt: createdAt,
+            read: readAt != nil,
+            refId: refId.map(String.init),
+            actionKind: actionKind
+        )
+    }
+}
+
+/// GET /api/notifications 回执。
+public struct ServerNotificationListResponse: Decodable, Sendable, Equatable {
+    public let notifications: [ServerNotificationRecord]
+    public let unread: Int
+
+    enum CodingKeys: String, CodingKey {
+        case notifications, unread
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        notifications = try c.decodeIfPresent(
+            [ServerNotificationRecord].self, forKey: .notifications
+        ) ?? []
+        unread = try c.decodeIfPresent(Int.self, forKey: .unread)
+            ?? notifications.filter { $0.readAt == nil }.count
     }
 }
 

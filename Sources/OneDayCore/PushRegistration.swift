@@ -356,11 +356,14 @@ public enum PushReadiness {
 
 /// 推送点按落点：payload 自定义键 kind＋业务 id（批
 /// 4b §4.2 定版）——approval 带 request_id、run 带
-/// session_id；本地通知（分级提醒）不带
-/// 这些键，一律 .none（打开 App 即可，不假装有落点）
+/// session_id。本地分级通知同带 kind/ref_id/
+/// action_kind（账本条目原样），点按深链与推送
+/// 同一解析口，不另建第二套。
 public enum PushNotificationRoute: Equatable, Sendable {
     case approval(requestID: String?)
     case session(sessionID: String)
+    case feedPost(id: String)
+    case feedHome
     case none
 }
 
@@ -370,19 +373,45 @@ public enum PushNotificationRouteResolver {
     ) -> PushNotificationRoute {
         guard let kind = userInfo["kind"] as? String
         else { return .none }
+        let refID = (userInfo["ref_id"] as? String)
+            ?? (userInfo["ref_id"] as? NSNumber)?.stringValue
         switch kind {
-        case "approval":
+        case "approval", "approval_pending", "write_gate_decision":
             return .approval(
-                requestID: userInfo["request_id"] as? String
+                requestID: (userInfo["request_id"] as? String) ?? refID
             )
-        case "run":
-            if let sessionID = userInfo["session_id"] as? String,
-               !sessionID.isEmpty {
+        case "run", "task_completed", "run_completed", "run_failed":
+            let sessionID = (userInfo["session_id"] as? String) ?? refID
+            if let sessionID, !sessionID.isEmpty {
                 return .session(sessionID: sessionID)
             }
             return .none
+        case "feed_success", "idea_success":
+            if let refID, !refID.isEmpty {
+                return .feedPost(id: refID)
+            }
+            return .feedHome
+        case "feed_failure", "idea_failure":
+            return .feedHome
         default:
-            return .none
+            // 账本动作兜底：kind 未知但 action 明确时
+            // 仍给真落点，不假装无去向
+            switch userInfo["action_kind"] as? String {
+            case "open_feed":
+                if let refID, !refID.isEmpty {
+                    return .feedPost(id: refID)
+                }
+                return .feedHome
+            case "retry_feed":
+                return .feedHome
+            case "open_session":
+                if let refID, !refID.isEmpty {
+                    return .session(sessionID: refID)
+                }
+                return .none
+            default:
+                return .none
+            }
         }
     }
 }

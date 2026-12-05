@@ -4,7 +4,9 @@ import SwiftData
 
 /// 连接探活与通知状态持有（纯原生 Hermes 模式）：
 /// - 在线状态只直探官方 `/health`（带 3 次迟滞防抖与业务成功即时回写）；
-/// - 通知中心直接从官方 `/api/files?path=briefings` 读取工作区简报；
+/// - 通知中心合并两源：工作区简报与服务端中枢通知
+///   账本（/api/notifications，动态/点子成功失败与
+///   审批待办同源，旧服无账本时优雅降级）；
 /// - 已彻底停用已废除的 `/api/overview-bridge/*` 私有轮询接口。
 @MainActor
 @Observable
@@ -17,6 +19,7 @@ final class OverviewBridgeStore {
 
     private var liveness = ConnectionLiveness()
     private var isRefreshing = false
+    private var isLoadingNotifications = false
 
     @ObservationIgnored private var archive: [OverviewNotification] = []
     @ObservationIgnored private var archiveLoaded = false
@@ -106,6 +109,10 @@ final class OverviewBridgeStore {
     func poll(appState: AppState) async {
         while !Task.isCancelled {
             await refresh(appState: appState)
+            // 通知账本随探活同轮拉取：回前台即刷新、
+            // 前台每 30 秒一轮，不再只靠聊天页快照变化
+            // 间接触发（停在动态/目标格时失败通知也要到）
+            await loadNotifications(appState: appState)
             try? await Task.sleep(for: .seconds(30))
         }
     }
@@ -141,7 +148,9 @@ final class OverviewBridgeStore {
         snapshot = OverviewSnapshot(
             hermesUp: hermesChannelUp ?? true,
             activeSessions: appState.sessionLedger.visibleSessions.count,
-            pendingApprovals: 0,
+            pendingApprovals: notifications.filter {
+                $0.kind == "approval_pending" && !$0.read
+            }.count,
             unreadNotifications: unreadCount,
             generatedAt: SharedFormatterPool.shared.formatISO8601()
         )
@@ -235,6 +244,13 @@ final class OverviewBridgeStore {
             notificationsLoaded = true
             return
         }
+        guard !isLoadingNotifications else { return }
+        isLoadingNotifications = true
+        defer { isLoadingNotifications = false }
+        loadArchiveIfNeeded()
+        let readIDs = Set(archive.filter(\.read).map(\.id))
+        var briefings: [OverviewNotification] = []
+        var briefingsOK = false
         do {
             let listing = try await appState.performAdmin { client, config in
                 let root = try await HermesWorkspaceRoot.resolve(using: client, config: config)
@@ -246,10 +262,8 @@ final class OverviewBridgeStore {
                 .filter { !$0.isDirectory && $0.name.lowercased().hasSuffix(".md") }
                 .sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }
                 .prefix(20)
-            loadArchiveIfNeeded()
-            let readIDs = Set(archive.filter(\.read).map(\.id))
             let formatter = ISO8601DateFormatter()
-            let loaded: [OverviewNotification] = mdFiles.map { entry in
+            briefings = mdFiles.map { entry in
                 let id = "briefing:\(entry.path)"
                 let title = entry.name.replacingOccurrences(of: ".md", with: "")
                 let createdAt: String
@@ -268,18 +282,51 @@ final class OverviewBridgeStore {
                     refId: entry.path
                 )
             }
-            installLoadedNotifications(loaded)
-            notificationsLoaded = true
-            absorbIntoArchive(notifications)
-            await NotificationTierAlerter.consume(items: notifications, scope: scope)
+            briefingsOK = true
         } catch {
+            briefingsOK = false
+        }
+        // 服务端账本：旧服无 /api/notifications 时只降级
+        // 为简报单源，不把通知页打成失败态
+        var ledger: [OverviewNotification] = []
+        var ledgerOK = false
+        do {
+            let response = try await appState.performAdmin { client, config in
+                try await client.serverNotifications(config: config)
+            }
             guard appState.config == sourceConfig else { return }
+            ledger = response.notifications.map(\.overviewNotification)
+            ledgerOK = true
+        } catch {
+            ledgerOK = false
+        }
+        guard appState.config == sourceConfig else { return }
+        if !briefingsOK && !ledgerOK {
             if !notificationsLoaded {
                 installLoadedNotifications([])
             }
             notificationsLoaded = true
             notificationsFailed = true
+            return
         }
+        // 合并去重：同 id 以账本为准（已读真值在服务端），
+        // 按创建时间倒序；本地已读存档只兜简报与旧条目
+        var byID: [String: OverviewNotification] = [:]
+        for item in briefings { byID[item.id] = item }
+        for item in ledger {
+            var merged = item
+            if readIDs.contains(item.id) { merged.read = true }
+            byID[item.id] = merged
+        }
+        let loaded = byID.values.sorted {
+            $0.createdAt > $1.createdAt
+        }
+        installLoadedNotifications(loaded)
+        notificationsLoaded = true
+        notificationsFailed = false
+        absorbIntoArchive(notifications)
+        syncUnreadSnapshot()
+        await NotificationTierAlerter.consume(items: notifications, scope: scope)
     }
 
     /// 全部已读：按历史面（现行∪存档）清未读——
@@ -295,7 +342,26 @@ final class OverviewBridgeStore {
         }
         pokeNotificationObservation()
         syncUnreadSnapshot()
+        await writeBackLedgerRead(appState: appState, ids: pending)
         return true
+    }
+
+    /// 账本条目（hub:<id>）已读回写服务端，网页中枢
+    /// 与 App 同消；失败不回滚本地（下轮拉取以服务端
+    /// 为准会如实恢复未读，不假装已同步）
+    private func writeBackLedgerRead(
+        appState: AppState, ids: [String]
+    ) async {
+        let ledgerIDs = ids.compactMap { id -> Int? in
+            guard id.hasPrefix("hub:") else { return nil }
+            return Int(id.dropFirst(4))
+        }
+        guard !ledgerIDs.isEmpty, !appState.isDemo else { return }
+        _ = try? await appState.performAdmin { client, config in
+            try await client.markServerNotificationsRead(
+                config: config, ids: ledgerIDs
+            )
+        }
     }
 
     @discardableResult
@@ -328,6 +394,7 @@ final class OverviewBridgeStore {
             pokeNotificationObservation()
             syncUnreadSnapshot()
         }
+        await writeBackLedgerRead(appState: appState, ids: [id])
     }
 
     private func pokeNotificationObservation() {

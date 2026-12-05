@@ -897,6 +897,8 @@ private struct NotificationDetailView: View {
         case .decision: return "doc.text"
         case .monitor: return "waveform.path.ecg"
         case .task: return "link"
+        case .feed: return "newspaper"
+        case .failure: return "exclamationmark.triangle"
         case .other: return "arrow.up.right"
         }
     }
@@ -973,6 +975,8 @@ private struct NotificationGlyph: View {
         case .decision: "checkmark.shield"
         case .monitor: "waveform.path.ecg"
         case .task: "checklist"
+        case .feed: "newspaper"
+        case .failure: "exclamationmark.triangle"
         case .other: "bell"
         }
         Image(systemName: symbol)

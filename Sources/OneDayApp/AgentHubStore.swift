@@ -493,6 +493,11 @@ final class AgentHubStore {
         } else if !force, approvalState != .loading {
             return
         }
+        let hadReadyPending: Bool = {
+            if case .ready = approvalState { return true }
+            return false
+        }()
+        let pendingBeforeLoad = currentPendingRecords()
         approvalState = .loading
         guard let config = appState.config else {
             approvalState = .bridgeUnavailable
@@ -516,11 +521,15 @@ final class AgentHubStore {
             approvalState = .gateDisabled
             return
         }
-        let previousPending = currentPendingRecords()
+        let previousPending = pendingBeforeLoad
         do {
             let list = try await gateClient.pendingList(config: config)
             let filtered = applyTombstoneFilter(to: list.records)
             approvalState = .ready(filtered)
+            await notifyNewPendingApprovals(
+                previous: previousPending, current: filtered,
+                alert: hadReadyPending
+            )
         } catch let error as WriteGateError {
             approvalState = mapGateError(error)
             return
@@ -913,6 +922,60 @@ final class AgentHubStore {
         revokingRuleIDs.remove(rule.id)
     }
 
+    /// 新待批进系统通知：与站内分级提醒同一规划器
+    /// （去重/分类开关/授权门全复用）。首次加载只
+    /// 登记基线不补发积压（alert=false 时条目以
+    /// 已读形态登记），后续新增才即时打断。
+    private func notifyNewPendingApprovals(
+        previous: [WriteGateRecord],
+        current: [WriteGateRecord],
+        alert: Bool
+    ) async {
+        let previousIDs = Set(previous.map(\.id))
+        let fresh = current.filter { !previousIDs.contains($0.id) }
+        let items: [OverviewNotification]
+        if alert {
+            items = fresh.map { record in
+                OverviewNotification(
+                    id: "approval:\(record.id)",
+                    kind: "approval_pending",
+                    title: L10n.string("有事等你批准"),
+                    body: ApprovalHeadline.title(
+                        subsystem: record.subsystem,
+                        op: record.op ?? record.action,
+                        targetName: record.targetName,
+                        opCount: record.opCount,
+                        opKinds: record.opKinds,
+                        memTarget: record.memTarget,
+                        contentPreview: record.contentPreview
+                    ),
+                    createdAt: SharedFormatterPool.shared
+                        .formatISO8601(),
+                    read: false,
+                    refId: record.id
+                )
+            }
+        } else {
+            items = current.map { record in
+                OverviewNotification(
+                    id: "approval:\(record.id)",
+                    kind: "approval_pending",
+                    title: L10n.string("有事等你批准"),
+                    body: "",
+                    createdAt: SharedFormatterPool.shared
+                        .formatISO8601(),
+                    read: true,
+                    refId: record.id
+                )
+            }
+        }
+        guard !items.isEmpty else { return }
+        await NotificationTierAlerter.consume(
+            items: items,
+            scope: ServerStorageScope.shared.activeHash
+        )
+    }
+
     // MARK: - 聊天侧刷新与结果行对账（0.36.21）
 
     /// 聊天侧静默刷新（就地卡的触发点调用）：已在
@@ -938,6 +1001,9 @@ final class AgentHubStore {
         let filtered = applyTombstoneFilter(to: list.records)
 
         approvalState = .ready(filtered)
+        await notifyNewPendingApprovals(
+            previous: previous, current: filtered, alert: true
+        )
         reconcileResolvedLines(previous: previous, current: filtered)
         await refreshActivityGroups()
         await loadRules()
