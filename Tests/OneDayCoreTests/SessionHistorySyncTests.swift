@@ -227,3 +227,119 @@ final class SessionHistorySyncTests: XCTestCase {
     }
 
 }
+
+/// 历史成段二期：段绑定判定——旁白段不许被终条行
+/// 误绑覆写，配不上宁可不绑。
+final class HistorySegmentBinderTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1762000000)
+
+    private func local(
+        _ content: String, offset: TimeInterval = 0,
+        unverified: Bool = true
+    ) -> HistorySegmentBinder.LocalSegment {
+        .init(
+            content: content,
+            createdAt: t0.addingTimeInterval(offset),
+            isUnverified: unverified
+        )
+    }
+
+    private func server(
+        _ rowID: Int, _ content: String,
+        offset: TimeInterval = 0
+    ) -> HistorySegmentBinder.ServerSegment {
+        .init(
+            rowID: rowID, content: content,
+            date: t0.addingTimeInterval(offset)
+        )
+    }
+
+    /// 尾页截断只剩终条行：旁白段是终条前缀，旧贪
+    /// 心首命中会误绑旁白；逐字先行只绑终条段
+    func testExactFinalBindsFinalSegmentNotNarration() {
+        let bindings = HistorySegmentBinder.bindings(
+            local: [
+                local("我先查一下天气"),
+                local("我先查一下天气，明天晴。", offset: 1),
+            ],
+            server: [server(14, "我先查一下天气，明天晴。")]
+        )
+        XCTAssertEqual(bindings, [
+            .init(localIndex: 1, serverIndex: 0)
+        ])
+    }
+
+    func testNarrationAndFinalBindInOrder() {
+        let bindings = HistorySegmentBinder.bindings(
+            local: [
+                local("我先查一下天气"),
+                local("明天晴，最高 18 度。", offset: 2),
+            ],
+            server: [
+                server(11, "我先查一下天气"),
+                server(14, "明天晴，最高 18 度。", offset: 2),
+            ]
+        )
+        XCTAssertEqual(bindings, [
+            .init(localIndex: 0, serverIndex: 0),
+            .init(localIndex: 1, serverIndex: 1),
+        ])
+    }
+
+    /// 同文两段按序消费，不串位
+    func testIdenticalSegmentsPairInOrder() {
+        let bindings = HistorySegmentBinder.bindings(
+            local: [local("好的"), local("好的", offset: 1)],
+            server: [
+                server(11, "好的"),
+                server(12, "好的", offset: 1),
+            ]
+        )
+        XCTAssertEqual(bindings, [
+            .init(localIndex: 0, serverIndex: 0),
+            .init(localIndex: 1, serverIndex: 1),
+        ])
+    }
+
+    /// 半截段双向唯一前缀才绑
+    func testUniquePrefixBindsHalfSegment() {
+        let bindings = HistorySegmentBinder.bindings(
+            local: [local("我先查一下天")],
+            server: [server(11, "我先查一下天气")]
+        )
+        XCTAssertEqual(bindings, [
+            .init(localIndex: 0, serverIndex: 0)
+        ])
+    }
+
+    /// 两段同为一行的前缀＝歧义，宁可不绑
+    func testAmbiguousPrefixDoesNotBind() {
+        let bindings = HistorySegmentBinder.bindings(
+            local: [
+                local("我先查"),
+                local("我先查一下", offset: 1),
+            ],
+            server: [server(11, "我先查一下天气")]
+        )
+        XCTAssertTrue(bindings.isEmpty)
+    }
+
+    /// 时间窗只救单对：多段在场分不清谁是谁
+    func testTimeWindowOnlyForSinglePair() {
+        let single = HistorySegmentBinder.bindings(
+            local: [local("本地半截")],
+            server: [server(11, "服务端全文", offset: 30)]
+        )
+        XCTAssertEqual(single, [
+            .init(localIndex: 0, serverIndex: 0)
+        ])
+        let multiple = HistorySegmentBinder.bindings(
+            local: [
+                local("旁白段"),
+                local("终条段", offset: 1),
+            ],
+            server: [server(14, "服务端终条", offset: 30)]
+        )
+        XCTAssertTrue(multiple.isEmpty)
+    }
+}
