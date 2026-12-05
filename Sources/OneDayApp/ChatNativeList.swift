@@ -4641,7 +4641,7 @@ final class ChatRootViewController: UIViewController,
                         withDuration: MotionTokens.disclosureDuration,
                         delay: 0,
                         options: [
-                            .curveEaseInOut,
+                            .curveEaseOut,
                             .beginFromCurrentState,
                             .allowUserInteraction,
                         ]

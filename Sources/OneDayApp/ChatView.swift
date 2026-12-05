@@ -5230,7 +5230,7 @@ struct ChatView: View {
     ) -> String {
         switch activity {
         case .thinking:
-            return "思考中…"
+            return "思考中"
         default:
             return activity?.label ?? ""
         }
@@ -6410,9 +6410,9 @@ struct ChatView: View {
 
         var label: String {
             switch self {
-            case .sending: return "发送中…"
+            case .sending: return "发送中"
             case .thinking: return "思考中"
-            case .syncing: return "正在同步…"
+            case .syncing: return "正在同步"
             case .outbox(let text): return text
             }
         }

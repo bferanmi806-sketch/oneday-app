@@ -1954,7 +1954,7 @@ struct ChatNativeRowHeightComposer {
         let resultText = card.result.map {
             ToolResultUnwrap.isMeaningless($0)
                 ? "（无输出）" : $0
-        } ?? "进行中…"
+        } ?? "进行中"
         fields.append(toolDetailFieldHeight(
             text: resultText,
             monospaced: card.category == .terminal,

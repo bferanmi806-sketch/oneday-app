@@ -383,7 +383,7 @@ struct LiveActivityRowView: View {
                         from: store.timeline.parts
                     ),
                     summarySections: nil,
-                    emptyText: "思考中…"
+                    emptyText: "思考中"
                 )
                 .transition(.opacity)
             }
@@ -461,13 +461,19 @@ struct LiveActivityRowView: View {
         return Group {
             if let onToggle, hasProcess {
                 Button(action: onToggle) {
-                    content(label, showsChevron: true)
+                    content(
+                        label, showsChevron: true,
+                        startedAt: store.timeline.parts
+                            .first?.startedAt
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue("已收起")
                 .accessibilityHint("点按展开思考过程")
             } else {
-                content(label, showsChevron: false)
+                content(
+                    label, showsChevron: false, startedAt: nil
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -475,27 +481,29 @@ struct LiveActivityRowView: View {
 
     @ViewBuilder
     private func content(
-        _ label: Label, showsChevron: Bool
+        _ label: Label, showsChevron: Bool,
+        startedAt: TimeInterval?
     ) -> some View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             Group {
                 switch label {
                 case .replying:
                     LiveShimmerText(
-                        text: "正在回复…", bandColor: Palette.inkMuted
+                        text: "正在回复", bandColor: Palette.inkMuted
                     )
                 case .tool(let phrase):
                     LiveShimmerText(
                         text: phrase, bandColor: Palette.inkMuted
                     )
                 case .title(let title):
-                    // 整理稿是标题不是原文碎片：静字呈现，
+                    // 动态标题微光表进行中（开源通行口径），
                     // 换题淡入淡出不跳字（swap 档）
-                    Text(title)
-                        .lineLimit(1)
-                        .id(title)
-                        .transition(.opacity)
-                        .animation(MotionTokens.swap, value: title)
+                    LiveShimmerText(
+                        text: title, bandColor: Palette.inkMuted
+                    )
+                    .id(title)
+                    .transition(.opacity)
+                    .animation(MotionTokens.swap, value: title)
                 case .reasoning(let text):
                     LiveShimmerText(
                         text: text, bandColor: Palette.inkMuted,
@@ -513,6 +521,34 @@ struct LiveActivityRowView: View {
             }
             .font(.subheadline)
             .foregroundStyle(Palette.inkSecondary)
+            if showsChevron, let startedAt {
+                // 进行中已用时实时走秒（整秒，≥60 秒转
+                // 分秒，与落定头行同格式单源）
+                TimelineView(
+                    .periodic(
+                        from: Date(
+                            timeIntervalSinceReferenceDate:
+                                startedAt
+                        ),
+                        by: 1
+                    )
+                ) { context in
+                    Text(
+                        "· "
+                            + ProcessDurationText.format(
+                                max(
+                                    context.date
+                                        .timeIntervalSinceReferenceDate
+                                        - startedAt,
+                                    1
+                                )
+                            )
+                    )
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineLimit(1)
+                }
+            }
             if showsChevron {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
