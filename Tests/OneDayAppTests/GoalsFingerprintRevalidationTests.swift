@@ -13,6 +13,16 @@ final class GoalsFingerprintRevalidationTests: XCTestCase {
         AppState(client: DemoHermesClient(), demoMode: .connected)
     }
 
+    /// 目标簇专用夹具（2026-12-05 口径更新）：GoalsStore
+    /// 加载是「看板优先＋Markdown 兜底」——Demo 客户端
+    /// 能出演看板时看板路先赢、桥 Markdown 路永不被测。
+    /// 换全抛桩客户端：看板路要么被门跳过、要么抛错回
+    /// 落，兜底 Markdown 路（桥脚本计数）才真正被测——
+    /// 兜底路径钉测价值保住
+    private func makeMarkdownAppState() -> AppState {
+        AppState(client: FailingHermesClient(), demoMode: .connected)
+    }
+
     private func goal(fp: String, title: String = "目标") -> BridgeGoal {
         BridgeGoal(
             id: "g_1", title: title, note: "",
@@ -31,7 +41,7 @@ final class GoalsFingerprintRevalidationTests: XCTestCase {
         let script = BridgeScript()
         script.goalsList = [goal(fp: "fp-a")]
         let store = GoalsStore(client: ScriptedBridgeClient(script: script))
-        let appState = makeAppState()
+        let appState = makeMarkdownAppState()
         await store.load(appState: appState)
         XCTAssertEqual(store.loadState, .ready)
         XCTAssertEqual(store.goalFingerprints["g_1"], "fp-a")
@@ -48,7 +58,7 @@ final class GoalsFingerprintRevalidationTests: XCTestCase {
         script.goalsList = [goal(fp: "fp-a")]
         script.entriesByGoal["g_1"] = [entry(id: "e_1", body: "第一条")]
         let store = GoalsStore(client: ScriptedBridgeClient(script: script))
-        let appState = makeAppState()
+        let appState = makeMarkdownAppState()
         await store.load(appState: appState)
         await store.loadDetail(appState: appState, goalID: "g_1")
         XCTAssertEqual(store.entriesByGoal["g_1"]?.map(\.id), ["e_1"])
