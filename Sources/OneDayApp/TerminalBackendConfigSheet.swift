@@ -224,7 +224,7 @@ struct TerminalBackendConfigSheet: View {
         do {
             try await appState.applyDashboardConfig(["terminal": .object(terminalPatch)]
             )
-            statusMessage = "已保存并同步至 Hermes 服务端。"
+            statusMessage = L10n.string("已保存并同步至 Hermes 服务端。")
             isError = false
             Haptics.success()
         } catch {

@@ -317,10 +317,10 @@ struct ExternalSessionImportView: View {
                     let data = try Data(contentsOf: url)
                     parseRawData(data)
                 } catch {
-                    errorMessage = "读取文件失败：\(error.localizedDescription)"
+                    errorMessage = L10n.format("读取文件失败：%@", error.localizedDescription)
                 }
             case .failure(let error):
-                errorMessage = "文件选择取消或失败：\(error.localizedDescription)"
+                errorMessage = L10n.format("文件选择取消或失败：%@", error.localizedDescription)
             }
         }
     }
@@ -330,7 +330,7 @@ struct ExternalSessionImportView: View {
         statusMessage = nil
         let threads = ExternalSessionParser.parse(data: data, hint: source)
         if threads.isEmpty {
-            errorMessage = "未能识别出有效的对话消息，请确认文件为 Claude / Codex JSON、JSONL 或 Markdown。"
+            errorMessage = L10n.string("未能识别出有效的对话消息，请确认文件为 Claude / Codex JSON、JSONL 或 Markdown。")
         } else {
             parsedThreads = threads
             selectedIDs = Set(threads.map(\.id))
@@ -354,7 +354,7 @@ struct ExternalSessionImportView: View {
         }
         try? modelContext.save()
         Haptics.success()
-        statusMessage = "已成功导入 \(targets.count) 条会话（共 \(totalMessages) 条消息），可在侧边抽屉的旁聊列表中打开续聊。"
+        statusMessage = L10n.format("已成功导入 %lld 条会话（共 %lld 条消息），可在侧边抽屉的旁聊列表中打开续聊。", targets.count, totalMessages)
         parsedThreads = []
         selectedIDs = []
         pastedText = ""

@@ -25,7 +25,7 @@ struct CustomEndpointsAndPoolView: View {
             SettingsHeroCard(
                 symbol: "point.3.connected.trianglepath.dotted",
                 tint: Palette.tintSkyInk,
-                title: "端点",
+                title: "地址",
                 subtitle: "自建接口和多把密钥。",
                 statusText: selectedSegment == 0 ? "\(endpoints.count) 个端点" : "\(totalPoolKeys) 把密钥",
                 statusTone: .healthy
@@ -33,7 +33,7 @@ struct CustomEndpointsAndPoolView: View {
 
             Section {
                 Picker("管理视图", selection: $selectedSegment) {
-                    Text("自定义端点").tag(0)
+                    Text("自定义地址").tag(0)
                     Text("多 Key 凭据池").tag(1)
                 }
                 .pickerStyle(.segmented)
@@ -57,7 +57,7 @@ struct CustomEndpointsAndPoolView: View {
         }
         .pageSelectionMotion(selectedSegment)
         .settingsListLayout()
-        .navigationTitle("端点")
+        .navigationTitle("地址")
         .modifier(SettingsDetailTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -71,7 +71,7 @@ struct CustomEndpointsAndPoolView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel(selectedSegment == 0 ? "新增自定义端点" : "新增凭据池密钥")
+                .accessibilityLabel(selectedSegment == 0 ? "新增自定义地址" : "新增凭据池密钥")
             }
         }
         .refreshable {
@@ -102,13 +102,13 @@ struct CustomEndpointsAndPoolView: View {
             if loadedEndpoints == nil && errorText == nil {
                 HStack {
                     ProgressView()
-                    Text("正在加载自定义端点…")
+                    Text("正在加载自定义地址…")
                         .font(.rowSubtitle)
                         .foregroundStyle(Palette.inkSecondary)
                 }
             } else if loadedEndpoints?.isEmpty == true {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("暂未配置自定义模型端点")
+                    Text("暂未配置自定义模型地址")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
                     Text("点击右上角 + 添加 OpenAI 兼容接口地址，并一键测试 /models 连通性。")
@@ -199,7 +199,7 @@ struct CustomEndpointsAndPoolView: View {
                     Text("凭据池为空")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.ink)
-                    Text("为同一模型供应商添加多把 API Key，Hermes 将自动轮询与故障切换，降低限流风险。")
+                    Text("为同一模型供应商添加多把 API Key，Hermes 将自动切换与故障转移，降低限流风险。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                 }
@@ -334,7 +334,7 @@ private struct AddCustomEndpointSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("端点信息") {
+                Section("地址信息") {
                     TextField("名称（如 My vLLM / OneAPI）", text: $name)
                         .settingsFieldLabel("名称")
                     TextField("Base URL（如 https://api.example.com/v1）", text: $baseURL)
@@ -350,7 +350,7 @@ private struct AddCustomEndpointSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .settingsFieldLabel("默认模型 ID")
-                    Toggle("保存后设为全局默认端点", isOn: $makeDefault)
+                    Toggle("保存后设为全局默认地址", isOn: $makeDefault)
                 }
 
                 Section {
@@ -413,7 +413,7 @@ private struct AddCustomEndpointSheet: View {
             .disabled(saving)
             .interactiveDismissDisabled(saving)
             .settingsFormLayout()
-            .navigationTitle("新增自定义端点")
+            .navigationTitle("新增自定义地址")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

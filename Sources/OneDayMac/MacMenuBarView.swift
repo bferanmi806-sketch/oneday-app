@@ -140,7 +140,7 @@ struct MacMenuBarView: View {
             if let pending = statusStore.pendingApprovals {
                 Label(
                     pending > 0
-                        ? "待批 \(pending) 件" : "没有待批事项",
+                        ? L10n.format("待批 %lld 件", pending) : L10n.string("没有待批事项"),
                     systemImage: "checkmark.shield"
                 )
                 .font(.callout)

@@ -292,7 +292,7 @@ struct SecurityGuardrailsView: View {
         do {
             try await appState.applyDashboardConfig(["security": .object(securityPatch)]
             )
-            statusMessage = "安全护栏与风控策略已同步至 Hermes 服务端。"
+            statusMessage = L10n.string("安全护栏与风控策略已同步至 Hermes 服务端。")
             isError = false
             Haptics.success()
         } catch {

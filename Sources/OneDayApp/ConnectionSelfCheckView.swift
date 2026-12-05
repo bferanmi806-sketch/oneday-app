@@ -86,7 +86,7 @@ struct ConnectionSelfCheckView: View {
             }
 
             Section {
-                Text("连接自检为客户端秒级只读探活；如需服务端深度审计与备份存档，请返回上一页进入「体检与存档」。")
+                Text("连接自检为客户端秒级只读检查；如需服务端深度审计与备份存档，请返回上一页进入「体检与存档」。")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }

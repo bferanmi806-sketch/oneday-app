@@ -954,7 +954,7 @@ public enum SelfCheckReportBuilder {
             rows.append(missing.isEmpty
                 ? SelfCheckRow(
                     id: "endpointIntegrity", title: "接口完整性",
-                    status: .ok, value: "关键端点齐全"
+                    status: .ok, value: "关键地址齐全"
                 )
                 : SelfCheckRow(
                     id: "endpointIntegrity", title: "接口完整性",
@@ -1004,14 +1004,14 @@ public enum SelfCheckReportBuilder {
             if response.ledgerDegraded {
                 rows.append(SelfCheckRow(
                     id: "extApprovals", title: "待批查询", status: .warn,
-                    value: "待批 \(response.pendingCount) 件",
+                    value: L10n.format("待批 %lld 件", response.pendingCount),
                     reason: "待批账本降级，结论可能不全"
                 ))
             } else {
                 rows.append(SelfCheckRow(
                     id: "extApprovals", title: "待批查询", status: .ok,
                     value: response.pendingCount > 0
-                        ? "待批 \(response.pendingCount) 件" : "无待批"
+                        ? L10n.format("待批 %lld 件", response.pendingCount) : L10n.string("无待批")
                 ))
             }
         case .failure(.serverCode("approval_projection_unavailable")):

@@ -1287,13 +1287,13 @@ extension ChatView {
             // 以为记录被清
             if let hermesError = error as? HermesError,
                hermesError.isTransient {
-                errorMessage = "网络不可用，这条会话还没存到本机，联网后就能打开。"
+                errorMessage = L10n.string("网络不可用，这条会话还没存到本机，联网后就能打开。")
             } else if error is URLError {
-                errorMessage = "网络不可用，这条会话还没存到本机，联网后就能打开。"
+                errorMessage = L10n.string("网络不可用，这条会话还没存到本机，联网后就能打开。")
             } else if let hermesError = error as? HermesError {
                 presentError(hermesError)
             } else {
-                errorMessage = "会话导入失败，请稍后重试。"
+                errorMessage = L10n.string("会话导入失败，请稍后重试。")
             }
             return .failed
         }

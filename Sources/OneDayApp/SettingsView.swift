@@ -479,7 +479,7 @@ struct SettingsView: View {
                 .init(title: "终端", symbol: "terminal", route: .agent(.hostPTY)),
                 .init(title: "多智能体", symbol: "person.3.sequence", route: .agent(.botRoster)),
                 .init(title: "委派", symbol: "arrow.triangle.branch", route: .agent(.delegation)),
-                .init(title: "端点", symbol: "point.3.connected.trianglepath.dotted", route: .agent(.customEndpoints)),
+                .init(title: "地址", symbol: "point.3.connected.trianglepath.dotted", route: .agent(.customEndpoints)),
                 .init(title: "本地模型", symbol: "cpu", route: .agent(.localModels)),
                 .init(title: "Git", symbol: "arrow.triangle.pull", route: .agent(.gitWorkbench)),
                 .init(title: "工作区", symbol: "folder", route: .agent(.workspaceFiles)),

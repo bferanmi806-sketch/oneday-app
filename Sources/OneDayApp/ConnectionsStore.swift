@@ -49,7 +49,7 @@ final class ConnectionsStore {
             }
         } catch OneDayBridgeError.recordGone {
             // 旧版服务端尚未开放 GET /v1/front/connections/{id}/credential 时不误报“登录凭据被拒绝”
-            credentialError = L10n.string("当前服务端暂未开放凭据回读接口（云电脑状态如已生效可正常使用；如需本机预览请点下方更换凭据同步一次）。")
+            credentialError = L10n.string("当前服务端暂未开放凭据读取接口（云电脑状态如已生效可正常使用；如需本机预览请点下方更换凭据同步一次）。")
             boxCredentialMirror = nil
         } catch let error as OneDayBridgeError {
             credentialError = error.userFacingText

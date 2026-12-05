@@ -444,7 +444,7 @@ struct AgentPluginsView: View {
             }
         } catch {
             if installed.isEmpty && catalog.isEmpty {
-                errorMessage = "插件市场没读出来，可能是网络或服务暂时没响应。"
+                errorMessage = L10n.string("插件市场没读出来，可能是网络或服务暂时没响应。")
             } else {
                 notice = "插件列表刷新失败，当前显示上次已加载内容。"
             }

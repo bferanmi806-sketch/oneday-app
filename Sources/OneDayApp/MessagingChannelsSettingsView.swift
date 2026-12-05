@@ -577,7 +577,7 @@ struct DynamicMessagingChannelConfigView: View {
                 let names = missingRequired
                     .map { $0.label?.nilIfBlank ?? Self.humanizeEnvKey($0.key) }
                     .joined(separator: "、")
-                errorMessage = "还差必填参数：\(names)"
+                errorMessage = L10n.format("还差必填参数：%@", names)
                 Haptics.error()
                 return
             }
@@ -601,7 +601,7 @@ struct DynamicMessagingChannelConfigView: View {
             errorMessage = ChannelStatusStore.message(for: err)
             Haptics.error()
         } catch {
-            errorMessage = "保存失败，请稍后再试"
+            errorMessage = L10n.string("保存失败，请稍后再试")
             Haptics.error()
         }
     }

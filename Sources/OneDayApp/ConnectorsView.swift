@@ -1171,7 +1171,7 @@ private struct AddCustomMCPServerSheet: View {
                 }
 
                 if mode == .remoteHTTP {
-                    Section("远程 MCP 端点") {
+                    Section("远程 MCP 地址") {
                         TextField("https://example.com/mcp", text: $url)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
@@ -1545,15 +1545,15 @@ private struct MCPCatalogInstallSheet: View {
             return
 
         case .personalAccessToken(let spec):
-            statusMessage = "正在向 Hermes 登记 \(displayName)…"
+            statusMessage = L10n.format("正在向 Hermes 登记 %@…", displayName)
             await connectWithPersonalAccessToken(spec)
 
         case .openInstall:
-            statusMessage = "正在安装 \(displayName)…"
+            statusMessage = L10n.format("正在安装 %@…", displayName)
             await connectWithOpenInstall()
 
         case .oneTapOAuth:
-            statusMessage = "正在向 \(displayName) 发起官方授权…"
+            statusMessage = L10n.format("正在向 %@ 发起官方授权…", displayName)
             await connectWithOneTapOAuth()
         }
     }
@@ -1610,7 +1610,7 @@ private struct MCPCatalogInstallSheet: View {
         if let server = facade.servers.first(where: {
             $0.name.lowercased() == targetName.lowercased()
         }) {
-            statusMessage = "正在测通 \(displayName)…"
+            statusMessage = L10n.format("正在测通 %@…", displayName)
             await facade.test(server, appState: appState)
         }
         await facade.loadServers(appState: appState)
@@ -1760,7 +1760,7 @@ private struct MCPCatalogInstallSheet: View {
         if let authURL = await facade.startOAuth(
             serverName: targetName, appState: appState, silent: true
         ) {
-            statusMessage = "请在授权页完成 \(displayName) 登录，完成后会自动返回…"
+            statusMessage = L10n.format("请在授权页完成 %@ 登录，完成后会自动返回…", displayName)
             let flowID = facade.oauthFlows[targetName]?.flowID
 
             if let flowID {
@@ -1785,7 +1785,7 @@ private struct MCPCatalogInstallSheet: View {
                 title: "连接 \(displayName)"
             )
 
-            statusMessage = "正在确认 \(displayName) 授权结果…"
+            statusMessage = L10n.format("正在确认 %@ 授权结果…", displayName)
             let succeeded = await facade.settleOAuthAfterBrowserDismiss(
                 serverName: targetName,
                 flowID: flowID,

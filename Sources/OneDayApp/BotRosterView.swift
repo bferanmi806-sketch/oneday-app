@@ -395,7 +395,7 @@ private struct CreateSpecialistBotSheet: View {
                 case .some(false):
                     throw error
                 case .none:
-                    errorMessage = "创建回执未确认，档案名单也没读回来，请稍后核对。"
+                    errorMessage = L10n.string("创建回执未确认，档案名单也没读回来，请稍后核对。")
                     Haptics.error()
                     return
                 }
@@ -404,7 +404,7 @@ private struct CreateSpecialistBotSheet: View {
             // 口径：名字出现才算建成）；名单没读到
             // 时 POST 回执在手，不拦
             if await profileExists(trimmedName) == false {
-                errorMessage = "已提交创建，但档案名单里还没出现，请稍后核对。"
+                errorMessage = L10n.string("已提交创建，但档案名单里还没出现，请稍后核对。")
                 Haptics.error()
                 return
             }

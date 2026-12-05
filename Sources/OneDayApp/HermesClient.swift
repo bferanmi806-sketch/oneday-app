@@ -1353,23 +1353,23 @@ extension HermesClientProtocol {
     }
 
     func customEndpoints(config: ServerConfig) async throws -> CustomEndpointsResponse {
-        throw HermesError.unexpectedStatus(endpoint: L10n.string("自定义模型端点"), status: 501)
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("自定义模型地址"), status: 501)
     }
 
     func upsertCustomEndpoint(config: ServerConfig, id: String?, name: String, baseURL: String, apiKey: String?, model: String?, makeDefault: Bool) async throws {
-        throw HermesError.unexpectedStatus(endpoint: L10n.string("保存自定义端点"), status: 501)
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("保存自定义地址"), status: 501)
     }
 
     func activateCustomEndpoint(config: ServerConfig, endpointID: String) async throws {
-        throw HermesError.unexpectedStatus(endpoint: L10n.string("启用自定义端点"), status: 501)
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("启用自定义地址"), status: 501)
     }
 
     func deleteCustomEndpoint(config: ServerConfig, endpointID: String) async throws {
-        throw HermesError.unexpectedStatus(endpoint: L10n.string("删除自定义端点"), status: 501)
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("删除自定义地址"), status: 501)
     }
 
     func validateCustomEndpoint(config: ServerConfig, baseURL: String, apiKey: String?, model: String?) async throws -> CustomEndpointValidationResult {
-        throw HermesError.unexpectedStatus(endpoint: L10n.string("校验自定义端点"), status: 501)
+        throw HermesError.unexpectedStatus(endpoint: L10n.string("校验自定义地址"), status: 501)
     }
 
     func credentialPool(config: ServerConfig) async throws -> [CredentialPoolProviderGroup] {

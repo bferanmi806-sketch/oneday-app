@@ -57,7 +57,7 @@ struct MacHubGatewayView: View {
                 Button("停止") { confirmAction = "stop" }
                     .foregroundStyle(.red)
             }
-            Text("停止/重启会短暂中断所有会话的实时推送，动作后本面自动回读状态对账。")
+            Text("停止/重启会短暂中断所有会话的实时推送，动作后本面自动重新读取状态核对。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

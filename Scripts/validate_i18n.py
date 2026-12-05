@@ -5,7 +5,7 @@
 
 校验 App/Resources/Localizable.xcstrings 与
 InfoPlist.xcstrings：
-1. 每键必有 zh-Hans/zh-Hant/en 三语且非空；
+1. 每键必有 zh-Hans/zh-Hant/en/fr 四语且非空；
 2. 译文占位符（%@/%lld/%lf，含定位符 %n$ 形）与
    源键按位置-类型一致；
 3. 行话黑名单：译文不得引入源串没有的行话词
@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LANGS = ("zh-Hans", "zh-Hant", "en")
+LANGS = ("zh-Hans", "zh-Hant", "en", "fr")
 PH = re.compile(r"%(?:(\d+)\$)?(lld|lf|@|d)")
 BANNED = [
     "探活", "端点", "回读", "落盘", "真源", "桶", "scope",
@@ -81,7 +81,7 @@ def check_catalog(path: Path) -> list[str]:
             if unit.get("state") != "translated" or not unit.get("value"):
                 errors.append(f"{path.name}: 键「{key[:40]}」缺 {lang} 译文")
         want = phmap(key)
-        for lang in ("zh-Hant", "en"):
+        for lang in ("zh-Hant", "en", "fr"):
             value = locs.get(lang, {}).get("stringUnit", {}).get("value", "")
             if phmap(value) != want:
                 errors.append(
@@ -108,7 +108,7 @@ def check_catalog(path: Path) -> list[str]:
                         f"{path.name}: 键「{key[:40]}」"
                         f"源串含行话「{w}」（源串同查）"
                     )
-        for lang in ("zh-Hant", "en"):
+        for lang in ("zh-Hant", "en", "fr"):
             value = locs.get(lang, {}).get("stringUnit", {}).get("value", "")
             for word in BANNED:
                 forms = {word, BANNED_PAIRS.get(word, word)}
@@ -136,7 +136,7 @@ def main() -> int:
         for e in errors[:50]:
             print(" -", e)
         return 1
-    print(f"校验通过：{total} 键 × 三语（zh-Hans/zh-Hant/en）全覆盖、占位符一致、无行话引入")
+    print(f"校验通过：{total} 键 × 四语（zh-Hans/zh-Hant/en/fr）全覆盖、占位符一致、无行话引入")
     return 0
 
 

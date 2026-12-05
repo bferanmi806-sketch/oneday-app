@@ -674,7 +674,7 @@ extension HermesClient {
         try await getJSON(
             config: config,
             path: "/api/providers/oauth/\(nativeEncodedSegment(providerID))/poll/\(nativeEncodedSegment(sessionID))",
-            endpoint: L10n.string("轮询 OAuth 状态")
+            endpoint: L10n.string("定时检查 OAuth 状态")
         )
     }
 

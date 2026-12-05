@@ -90,9 +90,9 @@ final class ServerInternalsStore {
             let fresh = try await ops.curatorStatus()
             curator = fresh
             if fresh.paused == paused {
-                setNote(paused ? "技能整理已暂停" : "技能整理已恢复", problem: false)
+                setNote(paused ? "技能整理已暂停" : L10n.string("技能整理已恢复"), problem: false)
             } else {
-                setNote("服务端受理了，但回读对不上，先按服务端原样显示。", problem: true)
+                setNote(L10n.string("服务端受理了，但重新读取对不上，先按服务端原样显示。"), problem: true)
             }
         } catch let error as HermesError {
             if await reconcileCuratorFailure(
@@ -107,7 +107,7 @@ final class ServerInternalsStore {
             ) {
                 return
             }
-            setNote("操作失败，请稍后再试。", problem: true)
+            setNote(L10n.string("操作失败，请稍后再试。"), problem: true)
         }
     }
 
@@ -122,7 +122,7 @@ final class ServerInternalsStore {
         guard let fresh = try? await ops.curatorStatus(),
               fresh.paused == paused else { return false }
         curator = fresh
-        setNote(paused ? "技能整理已暂停" : "技能整理已恢复", problem: false)
+        setNote(paused ? "技能整理已暂停" : L10n.string("技能整理已恢复"), problem: false)
         return true
     }
 
@@ -136,11 +136,11 @@ final class ServerInternalsStore {
         do {
             let profile = try await ops.activeProfileName()
             _ = try await ops.runCurator(profile)
-            setNote("已让它现在整理一次，在后台跑，跑完后这里的「上次整理」会更新。", problem: false)
+            setNote(L10n.string("已让它现在整理一次，在后台跑，跑完后这里的「上次整理」会更新。"), problem: false)
         } catch let error as HermesError {
             setNote(error.userMessage, problem: true)
         } catch {
-            setNote("触发整理失败，请稍后再试。", problem: true)
+            setNote(L10n.string("触发整理失败，请稍后再试。"), problem: true)
         }
     }
 

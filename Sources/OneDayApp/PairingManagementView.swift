@@ -59,7 +59,7 @@ struct PairingManagementView: View {
     private var pairingStatusSummary: (text: String, tone: SettingsStatusTone)? {
         guard case .ready(let resp) = store.state else { return nil }
         if !resp.pending.isEmpty {
-            return ("待批 \(resp.pending.count)", .warning)
+            return (L10n.format("待批 %lld", resp.pending.count), .warning)
         }
         return ("已批 \(resp.approved.count)", resp.approved.isEmpty ? .neutral : .healthy)
     }

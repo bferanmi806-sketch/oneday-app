@@ -492,4 +492,59 @@ final class SettingsSheetLocaleTests: XCTestCase {
             + " tabChat.exists=\(app.tabBars.buttons["对话"].exists)"
             + " buttons=\(app.buttons.count) texts=\(app.staticTexts.count)"
     }
+
+    /// backlog 204 关闭条件：语言切换器含法语选项且可达可切换。
+    /// 当年法语译文进包但切换器无入口被判未交付；本例走真路径
+    /// 抽屉→设置→语言→应用语言菜单，断言 Français 在场，
+    /// 点选后导航题即时变 Langue（即时生效）。
+    func testLanguageSwitcherOffersFrenchAndApplies() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        app.buttons["drawer.open"].firstMatch.tap()
+        app.buttons["设置"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10))
+        // 语言行经设置搜索直达（根列表行形态随分组变化，搜索恒定）
+        let search = app.searchFields.firstMatch
+        if search.waitForExistence(timeout: 5) {
+            search.tap()
+            search.typeText("语言")
+            let hit = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS %@", "语言")
+            ).firstMatch
+            XCTAssertTrue(hit.waitForExistence(timeout: 8))
+            hit.tap()
+        } else {
+            tapSettingsRow("语言", app: app)
+        }
+        XCTAssertTrue(app.navigationBars["语言"].waitForExistence(timeout: 8))
+        let picker = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "应用语言")
+        ).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        picker.tap()
+        let french = app.buttons["Français"].firstMatch
+        XCTAssertTrue(french.waitForExistence(timeout: 8))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "language-switcher-french"
+        shot.lifetime = .keepAlways
+        add(shot)
+        french.tap()
+        // 即时生效：根重建后任一法语标志在场（导航题/设置题/选择器值）
+        let langue = app.navigationBars["Langue"]
+        let reglages = app.navigationBars["Réglages"]
+        let pickerFr = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "Français")
+        ).firstMatch
+        let deadline = Date().addingTimeInterval(10)
+        var applied = false
+        while Date() < deadline {
+            if langue.exists || reglages.exists || pickerFr.exists {
+                applied = true
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(applied)
+    }
 }

@@ -14,7 +14,7 @@ private func identityWriteErrorText(_ error: Error) -> String {
     case .unauthorized:
         return L10n.string("登录已失效，重新登录后再试。")
     case .bridgeMissing:
-        return L10n.string("身份桥还没开通，本机形象已保存。")
+        return L10n.string("身份连接还没开通，本机形象已保存。")
     case .failed(let message):
         return message
     case nil:

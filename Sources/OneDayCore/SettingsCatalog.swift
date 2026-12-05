@@ -386,7 +386,7 @@ public enum SettingsCatalog {
             id: "connectionSelfCheck", group: .serverAndWorkspace,
             title: "连接自检",
             summary: "逐项检查连接、服务状态与服务器能力",
-            keywords: ["连接", "自检", "能力", "诊断", "探活", "capabilities", "self check", "health"],
+            keywords: ["连接", "自检", "能力", "诊断", "检查", "capabilities", "self check", "health"],
             destination: .connectionSelfCheck, showsInBrowse: false, segment: .server
         ),
         // 主线对话（§470，S5-11 打包改）：会话语义
@@ -665,9 +665,9 @@ public enum SettingsCatalog {
         ),
         SettingsCatalogEntry(
             id: "customEndpoints", group: .agent,
-            title: "自定义端点",
-            summary: "管理自定义 OpenAI 兼容端点与多 Key 凭据池",
-            keywords: ["端点", "endpoint", "pool", "多key", "自定义服务商"],
+            title: "自定义地址",
+            summary: "管理自定义 OpenAI 兼容接口与多 Key 凭据池",
+            keywords: ["地址", "endpoint", "pool", "多key", "自定义服务商"],
             destination: .customEndpoints, showsInBrowse: false
         ),
         SettingsCatalogEntry(
