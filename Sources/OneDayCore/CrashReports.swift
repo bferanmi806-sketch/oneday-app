@@ -389,10 +389,3 @@ public struct ServerCrashReportItem: Decodable, Equatable, Sendable, Identifiabl
     }
 }
 
-public struct ServerCrashReportsListResponse: Decodable, Equatable, Sendable {
-    public let data: [ServerCrashReportItem]
-
-    public init(data: [ServerCrashReportItem] = []) {
-        self.data = data
-    }
-}

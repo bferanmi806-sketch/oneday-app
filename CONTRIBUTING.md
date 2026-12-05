@@ -7,13 +7,13 @@ Thanks for helping keep OneDay alive. This page gets you from clone to a running
 You need Xcode 26 and [Tuist](https://tuist.dev):
 
 ```sh
-tuist generate   # generates OneDay.xcodeproj
+tuist install && tuist generate   # generates the workspace
 ```
 
 Open `OneDay.xcodeproj`, run the `OneDayApp` scheme on an iOS 26 simulator or device.
-Unit tests: the `OneDayCoreTests` target.
+Unit tests: `OneDayCoreTests` and `OneDayAppTests` targets. The full suite runs on a regular cadence; per-package shipping is merge + build (see `docs/MAINTENANCE.md`). Count test results from xcresult bundles, not log lines.
 
-To try the app end-to-end you need a Hermes server (v0.23.0) reachable from the device.
+To try the app end-to-end you need a Hermes server (v0.23.5) reachable from the device.
 The API surface the client targets is documented in `docs/API-SURFACE.md`.
 
 ## Where things live

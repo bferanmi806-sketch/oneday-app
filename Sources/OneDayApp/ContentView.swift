@@ -223,8 +223,7 @@ struct ContentView: View {
                     .ignoresSafeArea(.keyboard, edges: selection == .chat ? .bottom : [])
             }
         }
-        // 症三定因修复（2026-11-12，探针实证 docs/
-        // shell-float-fix/FLOAT-FIX-REPORT.md）：桥默
+        // 症三定因修复（2026-11-12，探针实证，DESIGN-V4 §189）：桥默
         // 认被 SwiftUI 摆进**安全区矩形**——容器视图
         // 帧 (0,59 402×781)、自身安全区读数为零，底
         // 部 34pt 被排除在容器帧外；从几何上看，内

@@ -82,27 +82,3 @@ public struct ComputerUseStatus: Decodable, Sendable, Equatable {
 /// ComputerUseStatus 本体保留，供设置详情如实标注
 /// 本机桌面自动化状态，不再冒充浏览器状态。
 
-/// 浏览器任务保留模型（边界定义，不参与 v1 解码）：
-/// 后端任务记录接口定稿前不接任何数据源，尤其不能从
-/// 会话 timeline 的 prompt metadata 拼凑——那条路没有
-/// 缩略图、没有稳定任务边界，做出来会冒充任务列表。
-public struct BrowserTaskSummary: Identifiable, Sendable, Equatable {
-    public let id: String
-    public let title: String
-    public let domain: String
-    public let startedAt: Date?
-    public let endedAt: Date?
-    public let thumbnailURL: URL?
-
-    public init(
-        id: String, title: String, domain: String,
-        startedAt: Date?, endedAt: Date?, thumbnailURL: URL?
-    ) {
-        self.id = id
-        self.title = title
-        self.domain = domain
-        self.startedAt = startedAt
-        self.endedAt = endedAt
-        self.thumbnailURL = thumbnailURL
-    }
-}

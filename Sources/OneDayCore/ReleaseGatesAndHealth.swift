@@ -75,45 +75,6 @@ public enum VersionCompatibilityGate {
 
 // MARK: - 产品健康度与运维面板指标模型（第五批 #10 / #11）
 
-/// 对接主线 G1 服务端聚合字段的客户端消费模型；服务端未下发时可回落本地统计
-public struct ProductHealthMetrics: Codable, Equatable, Sendable {
-    public let runTotal24h: Int
-    public let runSuccessRate: Double?
-    public let runFailedCount: Int
-    public let runCancelledCount: Int
-    public let sessionLinkFailCount: Int
-    public let pendingReconcileRuns: Int
-
-    public init(
-        runTotal24h: Int = 0,
-        runSuccessRate: Double? = nil,
-        runFailedCount: Int = 0,
-        runCancelledCount: Int = 0,
-        sessionLinkFailCount: Int = 0,
-        pendingReconcileRuns: Int = 0
-    ) {
-        self.runTotal24h = runTotal24h
-        self.runSuccessRate = runSuccessRate
-        self.runFailedCount = runFailedCount
-        self.runCancelledCount = runCancelledCount
-        self.sessionLinkFailCount = sessionLinkFailCount
-        self.pendingReconcileRuns = pendingReconcileRuns
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case runTotal24h = "run_total_24h"
-        case runSuccessRate = "run_success_rate"
-        case runFailedCount = "run_failed_count"
-        case runCancelledCount = "run_cancelled_count"
-        case sessionLinkFailCount = "session_link_fail_count"
-        case pendingReconcileRuns = "pending_reconcile_runs"
-    }
-
-    public var formattedSuccessRate: String {
-        guard let rate = runSuccessRate else { return "暂无数据" }
-        return String(format: "%.1f%%", rate * 100)
-    }
-}
 
 // MARK: - 短时票据与会话管理模型（#1 短时票据）
 
@@ -181,11 +142,6 @@ public struct AuthSessionSummary: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// GET /v1/auth/sessions 响应包装
-public struct AuthSessionsListResponse: Codable, Equatable, Sendable {
-    public let object: String?
-    public let data: [AuthSessionSummary]
-}
 
 /// DELETE /v1/auth/sessions/{session_id} 撤销回执
 public struct AuthRevokeReceipt: Codable, Equatable, Sendable {

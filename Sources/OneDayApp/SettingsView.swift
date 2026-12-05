@@ -1853,53 +1853,6 @@ struct SettingsValueRow: View {
 
 // MARK: - 设置页状态与操作组件
 
-/// 次级入口的中性图标底板，仅危险操作使用警示色。
-struct SettingsGradientBadge: View {
-    let symbol: String
-    let topColor: Color
-    let bottomColor: Color
-    var size: CGFloat = 32
-
-    init(symbol: String, tint: Color, size: CGFloat = 32) {
-        self.symbol = symbol
-        self.topColor = tint
-        self.bottomColor = tint
-        self.size = size
-    }
-
-    init(symbol: String, topColor: Color, bottomColor: Color, size: CGFloat = 32) {
-        self.symbol = symbol
-        self.topColor = topColor
-        self.bottomColor = bottomColor
-        self.size = size
-    }
-
-    private var cornerRadius: CGFloat {
-        if size >= 48 { return 13 }
-        if size >= 40 { return 11 }
-        return 8
-    }
-
-    private var isDanger: Bool {
-        bottomColor == .red || bottomColor == Palette.danger
-    }
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(isDanger ? Palette.danger.opacity(0.10) : Palette.ink.opacity(0.05))
-            Image(systemName: SettingsRowIcon.outlineSymbol(for: symbol))
-                .font(.system(size: size * 0.46, weight: .regular))
-                .foregroundStyle(isDanger ? Palette.danger : Palette.ink)
-        }
-        .frame(width: size, height: size)
-        .overlay {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.5)
-        }
-        .accessibilityHidden(true)
-    }
-}
 
 // MARK: - 2. 顶部 3 列 KPI 指标条（对齐 UsageDetailView）
 

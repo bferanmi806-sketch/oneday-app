@@ -30,9 +30,6 @@ struct MacVaultEntry: Decodable, Sendable, Identifiable {
     var updatedDate: Date { Date(timeIntervalSince1970: updatedAt) }
 }
 
-struct MacVaultEntryListResponse: Decodable, Sendable {
-    let data: [MacVaultEntry]
-}
 
 struct MacVaultWriteRequest: Encodable, Sendable {
     let name: String
@@ -54,9 +51,6 @@ struct MacVaultWriteResponse: Decodable, Sendable {
     }
 }
 
-struct MacVaultRevokeResponse: Decodable, Sendable {
-    let status: String
-}
 
 /// 凭据请求（智能体经工具发起、等用户兑现/拒绝）
 struct MacVaultRequest: Decodable, Sendable, Identifiable {
@@ -81,9 +75,6 @@ struct MacVaultRequest: Decodable, Sendable, Identifiable {
     }
 }
 
-struct MacVaultRequestListResponse: Decodable, Sendable {
-    let data: [MacVaultRequest]
-}
 
 struct MacVaultRequestStatus: Decodable, Sendable {
     let requestID: String
