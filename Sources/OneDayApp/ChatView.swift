@@ -3771,7 +3771,8 @@ struct ChatView: View {
         let resolveColor: (Color) -> UIColor = { color in
             UIColor(cgColor: color.resolve(in: environment).cgColor)
         }
-        let linkColor = resolveColor(Palette.primary)
+        let userLinkColor = resolveColor(Palette.userBubbleLinkColor)
+        let assistantLinkColor = resolveColor(Palette.aiBubbleLinkColor)
         let dividerTextColor = resolveColor(Palette.inkSecondary)
         let highlightBg: UIColor? = highlighted ? resolveColor(Palette.primaryTint) : nil
         let applyFind: (NSAttributedString) -> NSAttributedString = { base in
@@ -3817,7 +3818,7 @@ struct ChatView: View {
                 attributedText: applyFind(rawAttributed),
                 dividerText: dividerText,
                 bubbleFillColor: resolveColor(Palette.userBubbleFill),
-                linkColor: linkColor,
+                linkColor: userLinkColor,
                 dividerTextColor: dividerTextColor,
                 dividerFont: dividerFont,
                 bubbleCornerRadius: OneDayMetrics.bubbleCorner,
@@ -3900,7 +3901,7 @@ struct ChatView: View {
             attributedText: applyFind(rawAttributed),
             dividerText: dividerText,
             bubbleFillColor: resolveColor(Palette.bubbleFill),
-            linkColor: linkColor,
+            linkColor: assistantLinkColor,
             dividerTextColor: dividerTextColor,
             dividerFont: dividerFont,
             bubbleCornerRadius: OneDayMetrics.assistantBubbleCorner,
@@ -6933,6 +6934,7 @@ struct ChatView: View {
                                 ],
                                 textStyle: .body,
                                 foreground: Palette.userBubbleText,
+                                linkColor: Palette.userBubbleLinkColor,
                                 onSelectionChange: { active in
                                     noteTextSelection(
                                         entryID: entry.id, active: active

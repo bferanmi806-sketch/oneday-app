@@ -1088,7 +1088,10 @@ final class ChatNativeProseContentView: UIView,
             textBottomConstraint.constant = -payload.bubblePaddingV
         }
 
-        textView.linkTextAttributes = [.foregroundColor: payload.linkColor]
+        textView.linkTextAttributes = [
+            .foregroundColor: payload.linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue
+        ]
         let textChanged = !(lastAttributedText?.isEqual(to: payload.attributedText) ?? false)
         if textChanged {
             textView.attributedText = payload.attributedText

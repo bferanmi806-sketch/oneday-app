@@ -87,6 +87,9 @@ struct SelectableInlineText: View {
     /// 级字阶、且实测行距连其规格行高都没到）
     var textStyle: UIFont.TextStyle = .body
     var foreground: Color = Palette.bodyInk
+    /// 气泡内链接色：nil＝强调色 primary（助手泡/其余面
+    /// 旧口径）；用户泡调用点传 Palette.userBubbleLinkColor。
+    var linkColor: Color? = nil
     /// §168：次级墨色解析源（dimmed 段与列表标记
     /// 用）；默认与引用块前景同档
     var dimmedForeground: Color = Palette.inkSecondaryOnFill
@@ -127,7 +130,7 @@ struct SelectableInlineText: View {
         SelectableTextRepresentable(
             attributed: presentedAttributed,
             linkColor: UIColor(
-                cgColor: Palette.primary.resolve(in: environment).cgColor
+                cgColor: (linkColor ?? Palette.primary).resolve(in: environment).cgColor
             ),
             onSelectionChange: onSelectionChange,
             openURL: openURL,
@@ -668,7 +671,8 @@ struct SelectableTextRepresentable: UIViewRepresentable {
         textView.delegate = context.coordinator
         textView.attributedText = attributed
         textView.linkTextAttributes = [
-            .foregroundColor: linkColor
+            .foregroundColor: linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
         textView.setContentCompressionResistancePriority(
             .defaultLow, for: .horizontal
@@ -717,7 +721,8 @@ struct SelectableTextRepresentable: UIViewRepresentable {
             }
         }
         uiView.linkTextAttributes = [
-            .foregroundColor: linkColor
+            .foregroundColor: linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
     }
 
