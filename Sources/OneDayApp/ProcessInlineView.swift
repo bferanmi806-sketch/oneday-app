@@ -133,7 +133,7 @@ struct ProcessInlineStep: Identifiable {
                         timeIntervalSinceReferenceDate: part.startedAt
                     )
                 )
-            case .final, .interactive:
+            case .final, .interactive, .file:
                 return nil
             }
         }
