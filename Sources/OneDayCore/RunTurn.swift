@@ -1246,8 +1246,12 @@ public struct SettledRunTurn: Sendable, Equatable {
         public let rowID: Int?
         public let date: Date
     }
-    /// 服务端只有最终 output 时，沿用直播阶段的先后顺序，供本地时间线排序。
-    public mutating func applyLiveOrder(_ order: [StreamSegmentAssembler.OrderItem], sealedCount: Int, at start: Date) {
+    /// 服务端只有最终 output 时，沿用直播有序部件的
+    /// 先后顺序，供本地时间线排序（2026-12-05 有序
+    /// 部件重构：落定序即部件序，不再有中间排序账本）
+    public mutating func applyOrderedParts(
+        _ turn: OrderedTurnParts, at start: Date
+    ) {
         var textDates: [Int: Date] = [:]
         var cardDates: [String: Date] = [:]
         var slot = 0
@@ -1255,12 +1259,18 @@ public struct SettledRunTurn: Sendable, Equatable {
             defer { slot += 1 }
             return start.addingTimeInterval(Double(slot) * 0.001)
         }
-        for item in order {
-            switch item {
-            case .text: textDates[sealedCount] = nextDate()
-            case .sealedText(let index): textDates[index] = nextDate()
-            case .tool(let id): cardDates[id] = nextDate()
-            case .reasoning: break
+        for part in turn.parts {
+            switch part.kind {
+            case .narration, .final:
+                if let index = part.segmentIndex {
+                    textDates[index] = nextDate()
+                }
+            case .tool, .interactive:
+                if let id = part.toolID {
+                    cardDates[id] = nextDate()
+                }
+            case .thinking:
+                break
             }
         }
         textOrigins = finalTexts.enumerated().compactMap { index, text in

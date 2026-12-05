@@ -3,28 +3,27 @@ import OneDayCore
 import OneDayDesign
 import SwiftUI
 
-/// 直播轮唯一容器（2026-12-04 三合一）。
+/// 直播轮唯一容器（2026-12-05 有序部件重构）。
 ///
-/// 此前直播期三套并存：`liveStreamStore`（正文逐字）、
-/// `liveTurn`（行结构）、`liveOrder`（落定序标记）。同一
-/// 件事记三处，谁都能写、谁都不负责清——「正在同步」卡
-/// 住、正文没有行，都是这个结构的下游症状。
+/// 一轮只有一个有序部件数组（Core `OrderedTurnParts`，
+/// 照 ChatBox contentParts / LibreChat parts）：思考/
+/// 旁白/工具/终条/交互卡同列一序，直播事件只追加部件
+/// 或更新部件状态。旧三套并存（段装配器＋时间线＋工具
+/// 卡数组＋落定序标记）整类退役——活动行由末部件状态
+/// 派生、落定序即部件序，不再有第二本账。
 ///
-/// 现合为一个容器，三个出口：
-/// - `timeline`        行结构与思考/工具状态（气泡订阅）
-/// - `publishedText`   打开段已发布正文（只有文字视图订阅）
-/// - `orderItems(...)` 落定序，由时间线派生，不再单独记账
-///
-/// 之所以仍保得住细粒度：`@Observable` 按**属性**追踪。
-/// 正文逐字增长只让读 `publishedText` 的视图重绘，不惊动
-/// 读 `timeline` 的气泡，更不惊动外层列表。
+/// 细粒度订阅：`@Observable` 按属性追踪。部件数组本体
+/// 不进观察面（正文逐字增长只写它，不惊动列表）；观察
+/// 面只有结构代次（行增删开闭）、过程代次（思考/工具
+/// 步变化）、已发布正文快照（逐字，只文字视图订）与
+/// 滚动标题。
 @Observable
 @MainActor
 final class ChatLiveTurnStore {
     // MARK: 观察面
 
-    private(set) var timeline = LiveTurnTimeline()
-    /// 打开段已发布正文（逐字快照）
+    /// 打开段已发布正文（逐字快照，呈现层平滑口径；
+    /// 真值在部件数组的文本部件里）
     private(set) var publishedText = ""
     /// 发布代次（StreamingLiveText 入场计划用）
     private(set) var generation = 0
@@ -32,6 +31,8 @@ final class ChatLiveTurnStore {
 
     /// 结构代次：行的增删与开闭。外层 body 只观察它
     private(set) var structureGeneration = 0
+    /// 过程代次：思考原文/工具步变化（活动行展开区订）
+    private(set) var processGeneration = 0
 
     /// 滚动标题（直播期思考的一行动态标题）：轮询
     /// 写入、活动行订阅。nil＝无标题，活动行回落
@@ -40,15 +41,35 @@ final class ChatLiveTurnStore {
 
     // MARK: 非观察面
 
-    /// 结构快照：行高估算与修订键的输入，只在结构变化时
-    /// 整体拷贝一次，正文增长不碰
-    @ObservationIgnored private(set) var structureParts: [LiveTurnPart] = []
+    /// 有序部件数组本体（单一真源）
+    @ObservationIgnored private(set) var turnParts = OrderedTurnParts()
+    /// 结构快照：行构建与行高估算的输入，只在结构/
+    /// 过程变化时整体拷贝，正文逐字增长不碰
+    @ObservationIgnored private(set) var structureParts: [TurnPart] = []
     @ObservationIgnored private var lastToken = ""
     /// 已上屏标题的 seq：只增不减，不增不换
     @ObservationIgnored private var liveTitleSeq = 0
 
+    // MARK: 部件读口（事件处理用，不进观察面）
+
+    var sealedTextSegments: [String] { turnParts.sealedTextSegments }
+    var currentText: String { turnParts.currentText }
+    var hasCurrentText: Bool { turnParts.hasCurrentText }
+    var fullTextSegments: [String] { turnParts.fullTextSegments }
+    var mergedFullText: String { turnParts.mergedFullText }
+    var toolCards: [ToolCard] { turnParts.toolCards }
+
+    /// 活动派生（活动行成行与否的唯一判据）：终条在流
+    /// 为 replying、不成行——气泡下不再挂状态行
+    func activity() -> TurnActivity {
+        turnParts.activity(
+            liveTitle: liveTitle,
+            hasPublishedText: !publishedText.isEmpty
+        )
+    }
+
     func reset() {
-        timeline.reset()
+        turnParts.reset()
         publishedText = ""
         generation = 0
         isFirstBatch = true
@@ -57,6 +78,7 @@ final class ChatLiveTurnStore {
         liveTitle = nil
         liveTitleSeq = 0
         structureGeneration += 1
+        processGeneration += 1
     }
 
     /// 滚动标题落账：只收带标题且 seq 递增的响应；
@@ -81,7 +103,7 @@ final class ChatLiveTurnStore {
     }
 
     /// 正文快照上屏：只动 `publishedText`／`generation`，
-    /// 不碰结构——读时间线的视图不会因逐字而重绘
+    /// 不碰结构——读结构代次的视图不会因逐字而重绘
     func publishText(_ snapshot: String, isFirstBatch: Bool) {
         guard snapshot != publishedText
                 || isFirstBatch != self.isFirstBatch
@@ -91,106 +113,155 @@ final class ChatLiveTurnStore {
         generation += 1
     }
 
-    /// 指纹变了才刷新快照并抬代次——正文增长不进这里
+    /// 结构指纹变了才刷新快照并抬结构代次——正文
+    /// 增长不进指纹、不抬代次
     private func syncStructure() {
-        let token = timeline.structureToken
+        let token = turnParts.structureToken
         guard token != lastToken else { return }
         lastToken = token
-        structureParts = timeline.parts
+        structureParts = turnParts.parts
         structureGeneration += 1
     }
 
-    func appendReasoning(_ delta: String, now: TimeInterval) {
-        timeline.appendReasoning(delta, now: now)
+    /// 过程变化（思考原文/工具步）：刷新快照并抬过程
+    /// 代次，结构代次只在指纹变化时同抬
+    private func syncProcess() {
+        structureParts = turnParts.parts
+        processGeneration += 1
+        syncStructure()
+    }
+
+    func appendThinking(_ delta: String, now: TimeInterval) {
+        turnParts.appendThinking(delta, now: now)
+        syncProcess()
+    }
+
+    /// 正文增量：只写部件数组，不抬任何代次（新段首
+    /// 字建部件时指纹变化、结构代次自抬）
+    func appendTextDelta(_ delta: String, now: TimeInterval) {
+        turnParts.appendTextDelta(delta, now: now)
         syncStructure()
     }
 
     func openTextSegment(index: Int, now: TimeInterval) {
-        // 已在同一段打开：**不写容器**。写 `timeline`
-        // 会让气泡重绘，而正文逐字本就走 `publishedText`
-        // 独立通道——这里是每增量一次的调用点，必须
-        // 在无结构变化时彻底静默
-        if let last = timeline.parts.last,
-           last.kind == .text, last.isOpen,
-           last.segmentIndex == index {
+        // 已在同一段打开：彻底静默（每增量一次的调用
+        // 点，正文逐字走 publishedText 独立通道）
+        if let open = turnParts.parts.last(where: {
+            $0.kind.isText && $0.status == .running
+        }), open.segmentIndex == index {
             return
         }
-        timeline.openTextSegment(index: index, now: now)
+        turnParts.openTextSegment(index: index, now: now)
         syncStructure()
+    }
+
+    /// 段边界封存：返回封存段全文（空段 nil）
+    @discardableResult
+    func sealCurrentText(now: TimeInterval) -> String? {
+        let sealed = turnParts.sealCurrentText(now: now)
+        if sealed != nil { syncProcess() }
+        return sealed
     }
 
     func appendTool(
-        id: String, name: String,
-        title: String, summary: String,
-        now: TimeInterval
+        card: ToolCard, interactive: Bool, now: TimeInterval
     ) {
-        timeline.appendTool(
-            id: id, name: name, title: title,
-            summary: summary, now: now
+        turnParts.appendTool(
+            card: card, interactive: interactive, now: now
         )
-        syncStructure()
+        syncProcess()
     }
 
-    func completeTool(
-        id: String, failed: Bool, now: TimeInterval
+    func updateTool(
+        card: ToolCard, interactive: Bool, now: TimeInterval
     ) {
-        timeline.completeTool(
-            id: id, failed: failed, now: now
+        turnParts.updateTool(
+            card: card, interactive: interactive, now: now
         )
-        syncStructure()
+        syncProcess()
+    }
+
+    /// 续屏补卡：transcript 里有、部件数组里没有的
+    /// 工具卡按到达序补进数组（已有同 id 不重起）
+    func appendMissingToolCards(
+        _ cards: [ToolCard],
+        interactive: (ToolCard) -> Bool,
+        now: TimeInterval
+    ) {
+        var changed = false
+        for card in cards
+        where !turnParts.parts.contains(where: {
+            $0.toolID == card.id
+        }) {
+            turnParts.appendTool(
+                card: card, interactive: interactive(card),
+                now: now
+            )
+            changed = true
+        }
+        if changed { syncProcess() }
+    }
+
+    /// 累积快照续屏：对账通过且打开段变长才落账，
+    /// 返回落账后的打开段全文（拒收 nil、一字不动）
+    func applyCumulativeSnapshotIfLonger(
+        _ snapshot: String, now: TimeInterval
+    ) -> String? {
+        var candidate = turnParts
+        guard candidate.applyCumulativeSnapshot(
+            snapshot, now: now
+        ), candidate.currentText.count > turnParts.currentText.count
+        else { return nil }
+        turnParts = candidate
+        syncProcess()
+        return turnParts.currentText
+    }
+
+    @discardableResult
+    func applyCumulativeSnapshot(
+        _ snapshot: String, now: TimeInterval
+    ) -> Bool {
+        guard turnParts.applyCumulativeSnapshot(
+            snapshot, now: now
+        ) else { return false }
+        syncProcess()
+        return true
+    }
+
+    func applyTerminalOutput(
+        _ output: String, now: TimeInterval
+    ) {
+        turnParts.applyTerminalOutput(output, now: now)
+        syncProcess()
+    }
+
+    /// 终态定格：全部部件定格、末文本晋升终条，活动
+    /// 自此恒为 none（终条下无活动行的机制保证）
+    func settle(now: TimeInterval) {
+        turnParts.settle(now: now)
+        syncProcess()
     }
 
     func closeAll(now: TimeInterval) {
-        timeline.closeAll(now: now)
-        syncStructure()
+        turnParts.closeAll(now: now)
+        syncProcess()
     }
 
-    func dropReasoningParts() {
-        timeline.dropReasoningParts()
-        syncStructure()
+    /// 思考移交：首个封存段落盘带走思考后撤思考件
+    func dropThinkingParts() {
+        turnParts.dropThinkingParts()
+        syncProcess()
     }
 
-    /// 断线恢复/续屏回填：整轮事件序一次性重建行
+    /// 断线恢复/续屏回填：整轮事件序一次性重建部件
     func restore(
-        _ items: [LiveTurnRestoreItem], now: TimeInterval
+        _ items: [OrderedTurnRestoreItem], now: TimeInterval
     ) {
-        timeline.restore(items, now: now)
-        structureParts = timeline.parts
-        lastToken = timeline.structureToken
+        turnParts.restore(items, now: now)
+        structureParts = turnParts.parts
+        lastToken = turnParts.structureToken
         structureGeneration += 1
-    }
-
-    /// 落定序标记（原 `liveOrder`）：从时间线派生。
-    /// 口径与原记账一致——思考只记一次、打开段记
-    /// `.text`、封存段按段号记 `.sealedText`、工具按
-    /// 到达序
-    func orderItems(
-        sealedCount: Int
-    ) -> [StreamSegmentAssembler.OrderItem] {
-        var items: [StreamSegmentAssembler.OrderItem] = []
-        var hasReasoning = false
-        var hasOpenText = false
-        for part in timeline.parts {
-            switch part.kind {
-            case .reasoning:
-                guard !hasReasoning else { continue }
-                hasReasoning = true
-                items.append(.reasoning)
-            case .tool:
-                guard let id = part.toolID else { continue }
-                items.append(.tool(id))
-            case .text:
-                let index = part.segmentIndex ?? Int.max
-                if index >= sealedCount {
-                    guard !hasOpenText else { continue }
-                    hasOpenText = true
-                    items.append(.text)
-                } else if !items.contains(.sealedText(index)) {
-                    items.append(.sealedText(index))
-                }
-            }
-        }
-        return items
+        processGeneration += 1
     }
 }
 

@@ -440,15 +440,19 @@ struct ChatNativeRowHeightComposer {
                 }
                 blocks.append(height)
             }
-            for step in steps where step.kind == .progress {
-                blocks.append(progressHeight(step))
+            for step in steps where step.kind != .thought {
+                blocks.append(
+                    step.kind == .progress
+                        ? progressHeight(step)
+                        : thoughtHeight(step.text)
+                )
             }
         } else if steps.isEmpty {
             blocks.append(swiftLineHeight(plainFont(.footnote)))
         } else {
             for step in steps {
                 switch step.kind {
-                case .thought:
+                case .thought, .narration:
                     blocks.append(thoughtHeight(step.text))
                 case .progress:
                     blocks.append(progressHeight(step))
