@@ -1,6 +1,7 @@
 import ActivityKit
 import Foundation
 import OneDayCore
+import UIKit
 
 /// 实时活动中心（总表 163，DESIGN §385.3）：聊天一
 /// 轮运行的进行态上锁屏与灵动岛——只做 App 内发起
@@ -179,15 +180,22 @@ final class RunLiveActivityCenter {
                 startedAt: currentStartedAt
                     ?? activity.content.state.startedAt
             )
-            await activity.end(
+            // 先 update 终态（岛上可见收尾），再延时
+            // end：直接 end(.after) 岛面会立刻消失、
+            // 只留锁屏，用户切走回来什么都看不到
+            await activity.update(
                 ActivityContent(
                     state: state,
                     staleDate: Date().addingTimeInterval(60)
-                ),
-                dismissalPolicy: .after(
-                    Date().addingTimeInterval(8)
                 )
             )
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(6))
+                guard currentActivityID == closingID,
+                      currentPhase?.isTerminal == true
+                else { return }
+                await endImmediately()
+            }
             return
         }
     }
@@ -211,7 +219,10 @@ final class RunLiveActivityCenter {
             permissionTask = nil
             guard !Task.isCancelled,
                   currentStartedAt != nil,
-                  currentPhase?.isTerminal != true
+                  currentPhase?.isTerminal != true,
+                  // 只在前台弹：后台请求会被系统挂起
+                  // 甚至错位弹出；不在前台就留到下一轮
+                  UIApplication.shared.applicationState == .active
             else { return }
             let state = await NotificationPermissionGate
                 .currentState()
