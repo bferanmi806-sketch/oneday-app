@@ -368,22 +368,25 @@ struct IdeasView: View {
             List {
                 ideasTitleBlock
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Palette.pageBG)
                     .listRowSeparator(.hidden)
                 if isIdeasGenerating {
                     ProactiveGeneratingBanner(kind: .ideas) {
                         Task { await store.load(appState: appState) }
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Palette.pageBG)
                     .listRowSeparator(.hidden)
                 }
                 ForEach(store.categorySections) { section in
                     groupHeader(section)
-                        .listRowBackground(Color.clear)
+                        .listRowBackground(Palette.pageBG)
                         .listRowSeparator(.hidden)
                     ForEach(section.ideas) { idea in
                         ideaRow(idea)
+                            // 行底显式铺页面底色：列表底不再靠透传，
+                            // 避免容器默认底色（黑）从行缝漏出来
+                            .listRowBackground(Palette.pageBG)
                             // 细分割线分隔、不收大留白（图二口径）；
                             // 行内边距与动态页同一条 20 边线与 8 节距
                             .listRowSeparator(.visible)
@@ -401,13 +404,13 @@ struct IdeasView: View {
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
                         .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
-                        .listRowBackground(Color.clear)
+                        .listRowBackground(Palette.pageBG)
                         .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Color.clear)
+            .background(Palette.pageBG)
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
@@ -453,9 +456,10 @@ struct IdeasView: View {
     /// 删除仍须经 deleteCandidate 确认。
     private func ideaRow(_ idea: BridgeIdea) -> some View {
         rowButton(for: idea)
-            .swipeActions(edge: .trailing, allowsFullSwipe: idea.status == .pending) {
-                rowActions(for: idea)
-            }
+            .springSwipeActions(
+                trailing: swipeActions(for: idea),
+                allowsFullSwipe: idea.status == .pending
+            )
     }
 
     private func rowButton(for idea: BridgeIdea) -> some View {
@@ -475,6 +479,34 @@ struct IdeasView: View {
         .contextMenu {
             rowActions(for: idea)
         }
+    }
+
+    /// 弹性侧滑（与长按菜单 rowActions 同动作同序；全滑直达
+    /// 首个「忽略」，删除走 deleteCandidate 确认故不涨满）
+    private func swipeActions(for idea: BridgeIdea) -> [SpringSwipeAction] {
+        var actions: [SpringSwipeAction] = []
+        if idea.status == .pending {
+            actions.append(SpringSwipeAction(
+                "忽略", systemImage: "eye.slash.fill",
+                tint: Palette.inkSecondary, doneTitle: "已忽略"
+            ) {
+                Task { await store.dismiss(appState: appState, idea: idea) }
+            })
+            if idea.source == .generated {
+                actions.append(SpringSwipeAction(
+                    "太泛了", systemImage: "hand.thumbsdown.fill",
+                    tint: Palette.inkSecondary, doneTitle: "已忽略"
+                ) {
+                    Task {
+                        await store.dismiss(
+                            appState: appState, idea: idea, tooGeneric: true
+                        )
+                    }
+                })
+            }
+        }
+        actions.append(.destructive { deleteCandidate = idea })
+        return actions
     }
 
     @ViewBuilder

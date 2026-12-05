@@ -41,7 +41,8 @@ struct FirstRunOnboardingView: View {
     @State private var isPreparingFirstWow = false
     @State private var preparingHintText = "正在为你整理今天的安排…"
 
-    private static let brandAccent = Color(red: 0.000, green: 0.322, blue: 0.851) // #0052D9 腾讯蓝
+    /// Ghost Glyph 信号蓝（令牌 GhostGlyph.Color.signal，见 DESIGN.md）
+    private static let brandAccent = GhostGlyph.Color.signal
     private static let emeraldAccent = Color(hex: 0x10B981)
 
     private var agentName: String {
@@ -114,6 +115,7 @@ struct FirstRunOnboardingView: View {
                 }
             }
         }
+        .background { GhostMistCanvas() }
         .pageSelectionMotion(machine.currentIndex)
         .pageSelectionMotion(isPreparingFirstWow)
         .onAppear {
@@ -656,19 +658,9 @@ struct FirstRunOnboardingView: View {
                         .foregroundStyle(Color.white)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: OneDayMetrics.primaryButtonHeight)
-                    .background(
-                        (state.isUsable ? Self.emeraldAccent : Self.brandAccent),
-                        in: Capsule(style: .continuous)
-                    )
-                    .shadow(
-                        color: (state.isUsable ? Self.emeraldAccent : Self.brandAccent).opacity(0.22),
-                        radius: 10,
-                        y: 4
-                    )
                 }
                 .disabled(isRequestingPermission)
-                .buttonStyle(.odPressable)
+                .buttonStyle(.ghostCTA)
 
                 if !state.isUsable && state != .denied && state != .restricted {
                     Button {
@@ -704,16 +696,9 @@ struct FirstRunOnboardingView: View {
                         .foregroundStyle(Color.white)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: OneDayMetrics.primaryButtonHeight)
-                    .background(Self.brandAccent, in: Capsule(style: .continuous))
-                    .shadow(
-                        color: Self.brandAccent.opacity(0.24),
-                        radius: 10,
-                        y: 4
-                    )
                 }
                 .disabled(isTestingModel)
-                .buttonStyle(.odPressable)
+                .buttonStyle(.ghostCTA)
 
                 Button {
                     Haptics.selection()

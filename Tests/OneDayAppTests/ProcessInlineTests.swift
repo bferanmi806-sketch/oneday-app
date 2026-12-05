@@ -217,14 +217,14 @@ final class LiveTitleActivityRowTests: XCTestCase {
         XCTAssertEqual(label, .title("整理下一步"))
     }
 
-    func testNoTitleFallsBackToReasoningTail() {
+    func testNoTitleShowsThinkingNotRawTail() {
         for title in [nil, ""] as [String?] {
             let label = LiveActivityRowView.derive(
                 parts: thinkingParts(),
                 publishedTextEmpty: true,
                 liveTitle: title
             )
-            XCTAssertEqual(label, .reasoning("先查网关状态再看内存"))
+            XCTAssertEqual(label, .thinking)
         }
     }
 

@@ -356,11 +356,11 @@ struct AgentPluginsView: View {
         }
         .padding(.vertical, 4)
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
-        .swipeActions(edge: .trailing) {
-            Button("卸载", role: .destructive) {
+        .springSwipeActions(trailing: [
+            .destructive("卸载", doneTitle: "已卸载") {
                 Task { await deletePlugin(plugin) }
-            }
-        }
+            },
+        ])
     }
 
     private func catalogRow(_ entry: AgentPluginCatalogEntry) -> some View {

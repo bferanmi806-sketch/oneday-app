@@ -665,27 +665,24 @@ struct SkillsView: View {
                                 }
                                 .padding(.vertical, 4)
                             }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                if skill.locked != true {
-                                    Button(role: .destructive) {
-                                        Haptics.selection()
-                                        confirmDeleteSkill = skill
-                                    } label: {
-                                        Label("删除", systemImage: "trash")
-                                    }
-
-                                    Button {
+                            .springSwipeActions(
+                                trailing: skill.locked == true ? [] : [
+                                    SpringSwipeAction(
+                                        skill.isEnabled ? "停用" : "启用",
+                                        systemImage: skill.isEnabled ? "pause.circle.fill" : "play.circle.fill",
+                                        tint: skill.isEnabled ? .orange : Palette.primary,
+                                        doneTitle: skill.isEnabled ? "已停用" : "已启用"
+                                    ) {
                                         Haptics.selection()
                                         Task { await toggleInstalledSkill(skill) }
-                                    } label: {
-                                        Label(
-                                            skill.isEnabled ? "停用" : "启用",
-                                            systemImage: skill.isEnabled ? "pause.circle" : "play.circle"
-                                        )
-                                    }
-                                    .tint(skill.isEnabled ? .orange : Palette.primary)
-                                }
-                            }
+                                    },
+                                    // 删除走二次确认：不涨满
+                                    .destructive {
+                                        Haptics.selection()
+                                        confirmDeleteSkill = skill
+                                    },
+                                ]
+                            )
                         }
                     } header: {
                         Text("\(group.label)（\(group.items.count)）")

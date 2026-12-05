@@ -54,7 +54,9 @@ struct MacSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        // 2026-12-06：480 定宽太窄——照 macOS 系统设置／
+        // Xcode／Slack 设置窗口，宽 ~650、可拉伸
+        .frame(minWidth: 640, idealWidth: 680, minHeight: 440)
     }
 
     /// 短时票据呈现（#75）：能力位三态如实报——支

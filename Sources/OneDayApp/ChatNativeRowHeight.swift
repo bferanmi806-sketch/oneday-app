@@ -349,6 +349,13 @@ struct ChatNativeRowHeightComposer {
             + CGFloat(lines - 1) * step
     }
 
+    /// 直播过程区限高（2026-12-06 DeepSeek 同式）：
+    /// 约四行脚注——思考原文再长也在区内贴底滚动，
+    /// 行高取 min(自然高, 本值)；落定折叠不受限
+    var liveProcessMaxHeight: CGFloat {
+        swiftLineHeight(plainFont(.footnote)) * 4
+    }
+
     /// 过程原地展开区高（2026-12-05 DeepSeek 式）：
     /// 与 ProcessInlineContentView 几何逐项同源——
     /// 头行下 spacingXS 由行构造点加，本式只算展开
@@ -363,13 +370,13 @@ struct ChatNativeRowHeightComposer {
             - OneDayMetrics.bubblePaddingH
             - OneDayMetrics.spacingSM - 1
         func paragraphHeight(
-            _ text: String, semibold: Bool = false
+            _ text: String, width: CGFloat, semibold: Bool = false
         ) -> CGFloat {
             let measured = semibold
                 ? weightedHeight(
-                    text, .footnote, .semibold, width: textWidth
+                    text, .footnote, .semibold, width: width
                 )
-                : plainHeight(text, .footnote, width: textWidth)
+                : plainHeight(text, .footnote, width: width)
             let font = semibold
                 ? weightedFont(.footnote, .semibold)
                 : plainFont(.footnote)
@@ -383,14 +390,23 @@ struct ChatNativeRowHeightComposer {
                 firstLineFont: font
             ) + CGFloat(lines - 1) * 2
         }
-        func thoughtHeight(_ text: String) -> CGFloat {
+        // 思考段前置圆点（2026-12-06 DeepSeek 同式）：
+        // 段本体可用宽要扣掉圆点列宽与间距；旁白段
+        // 不缩进，走全宽
+        let bulletIndent = ProcessInlineStepBlock.bulletWidth
+            + ProcessInlineStepBlock.bulletSpacing
+        func thoughtHeight(
+            _ text: String, indented: Bool = false
+        ) -> CGFloat {
+            let width = indented
+                ? textWidth - bulletIndent : textWidth
             let paragraphs = ProcessInlineStepBlock
                 .paragraphs(text)
             guard !paragraphs.isEmpty else {
                 return swiftLineHeight(plainFont(.footnote))
             }
             return paragraphs.reduce(0) {
-                $0 + paragraphHeight($1)
+                $0 + paragraphHeight($1, width: width)
             } + OneDayMetrics.spacingS
                 * CGFloat(paragraphs.count - 1)
         }
@@ -426,14 +442,14 @@ struct ChatNativeRowHeightComposer {
         if let summarySections, !summarySections.isEmpty {
             for section in summarySections {
                 var height = paragraphHeight(
-                    section.title, semibold: true
+                    section.title, width: textWidth, semibold: true
                 )
                 let paragraphs = ProcessInlineStepBlock
                     .paragraphs(section.body)
                 if !paragraphs.isEmpty {
                     height += OneDayMetrics.spacingXS
                         + paragraphs.reduce(0) {
-                            $0 + paragraphHeight($1)
+                            $0 + paragraphHeight($1, width: textWidth)
                         }
                         + OneDayMetrics.spacingS
                         * CGFloat(paragraphs.count - 1)
@@ -452,7 +468,11 @@ struct ChatNativeRowHeightComposer {
         } else {
             for step in steps {
                 switch step.kind {
-                case .thought, .narration:
+                case .thought:
+                    blocks.append(
+                        thoughtHeight(step.text, indented: true)
+                    )
+                case .narration:
                     blocks.append(thoughtHeight(step.text))
                 case .progress:
                     blocks.append(progressHeight(step))

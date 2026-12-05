@@ -200,28 +200,21 @@ struct CronJobsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                swipeDeleteJob = job
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-            Button {
-                Task { await swipeTogglePause(job) }
-            } label: {
-                Label(
-                    job.enabled ? "暂停" : "恢复",
-                    systemImage: job.enabled ? "pause.fill" : "play.fill"
-                )
-            }
-            .tint(Palette.warningText)
-            Button {
+        .springSwipeActions(trailing: [
+            SpringSwipeAction("立即触发", systemImage: "bolt.fill", doneTitle: "已触发") {
                 Task { await swipeTrigger(job) }
-            } label: {
-                Label("立即触发", systemImage: "bolt.fill")
-            }
-            .tint(Palette.primary)
-        }
+            },
+            SpringSwipeAction(
+                job.enabled ? "暂停" : "恢复",
+                systemImage: job.enabled ? "pause.fill" : "play.fill",
+                tint: Palette.warningText,
+                doneTitle: job.enabled ? "已暂停" : "已恢复"
+            ) {
+                Task { await swipeTogglePause(job) }
+            },
+            // 删除走二次确认：不涨满，回弹后弹确认
+            .destructive { swipeDeleteJob = job },
+        ])
     }
 
     private func swipeTogglePause(_ job: CronJob) async {

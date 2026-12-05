@@ -28,13 +28,13 @@ struct ConnectView: View {
     private var indigoAccent: Color {
         colorScheme == .dark
             ? Color(red: 0.212, green: 0.482, blue: 0.965) // #367BF6
-            : Color(red: 0.000, green: 0.322, blue: 0.851) // #0052D9 腾讯蓝
+            : GhostGlyph.Color.signal
     }
 
     private var indigoTextAccent: Color {
         colorScheme == .dark
             ? Color(red: 0.337, green: 0.584, blue: 1.000) // #5695FF
-            : Color(red: 0.000, green: 0.322, blue: 0.851) // #0052D9
+            : GhostGlyph.Color.signal
     }
 
     @State private var page: Page = .login
@@ -1102,7 +1102,7 @@ private struct HelpIndigoCardModifier: ViewModifier {
                     style: .continuous
                 )
                 .strokeBorder(
-                    Color(red: 0.000, green: 0.322, blue: 0.851)
+                    GhostGlyph.Color.signal
                         .opacity(colorScheme == .dark ? 0.26 : 0.12),
                     lineWidth: 1
                 )

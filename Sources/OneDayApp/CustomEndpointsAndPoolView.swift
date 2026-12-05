@@ -172,13 +172,11 @@ struct CustomEndpointsAndPoolView: View {
             }
         }
         .padding(.vertical, 4)
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
+        .springSwipeActions(trailing: [
+            .destructive(doneTitle: "已删除") {
                 Task { await deleteEndpoint(endpoint) }
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-        }
+            },
+        ])
     }
 
     @ViewBuilder
@@ -236,13 +234,11 @@ struct CustomEndpointsAndPoolView: View {
                                 )
                             }
                         }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
+                        .springSwipeActions(trailing: [
+                            .destructive("移除", doneTitle: "已移除") {
                                 Task { await deletePoolEntry(provider: group.provider, index: entry.index) }
-                            } label: {
-                                Label("移除", systemImage: "trash")
-                            }
-                        }
+                            },
+                        ])
                     }
                 } header: {
                     SettingsSectionHeader(group.provider.uppercased())

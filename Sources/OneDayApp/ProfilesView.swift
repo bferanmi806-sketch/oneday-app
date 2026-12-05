@@ -250,23 +250,19 @@ struct ProfilesView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("编辑档案 \(profile.name)")
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !isActive && profile.isDefault != true {
-                Button(role: .destructive) {
-                    Haptics.impact(.light)
-                    deleteTarget = profile
-                } label: {
-                    Label("删除", systemImage: "trash")
-                }
-            }
-            Button {
+        .springSwipeActions(trailing: [
+            SpringSwipeAction(
+                "导出", systemImage: "square.and.arrow.up",
+                tint: Palette.inkSecondary
+            ) {
                 Haptics.selection()
                 exportingProfile = profile
-            } label: {
-                Label("导出", systemImage: "square.and.arrow.up")
-            }
-            .tint(Palette.inkSecondary)
-        }
+            },
+            .destructive(isEnabled: !isActive && profile.isDefault != true) {
+                Haptics.impact(.light)
+                deleteTarget = profile
+            },
+        ])
         .contextMenu {
             Button("编辑档案配置与专属模型") {
                 editingProfile = profile
@@ -806,8 +802,8 @@ struct ImportProfileSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.settingsRow)
-                .swipeActions {
-                    Button("删除本地副本", role: .destructive) {
+                .springSwipeActions(trailing: [
+                    .destructive("删除副本", doneTitle: "已删除") {
                         AgentPackageLibrary.delete(
                             fileName: item.fileName
                         )
@@ -817,8 +813,8 @@ struct ImportProfileSheet: View {
                             manifest = nil
                         }
                         refreshLocalPackages()
-                    }
-                }
+                    },
+                ])
             }
             Button {
                 showPicker = true

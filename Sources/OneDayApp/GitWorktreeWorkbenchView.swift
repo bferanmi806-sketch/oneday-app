@@ -201,16 +201,19 @@ struct GitWorktreeWorkbenchView: View {
                                 .foregroundStyle(Palette.inkMuted)
                         }
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(file.staged ? "取消暂存" : "暂存") {
+                    .springSwipeActions(trailing: [
+                        SpringSwipeAction(
+                            file.staged ? "取消暂存" : "暂存",
+                            systemImage: file.staged ? "minus.circle.fill" : "plus.circle.fill",
+                            tint: file.staged ? .orange : .green,
+                            doneTitle: file.staged ? "已取消" : "已暂存"
+                        ) {
                             Task { await toggleStage(file) }
-                        }
-                        .tint(file.staged ? .orange : .green)
-
-                        Button("还原", role: .destructive) {
+                        },
+                        .destructive("还原", systemImage: "arrow.uturn.backward", doneTitle: "已还原") {
                             Task { await revert(file) }
-                        }
-                    }
+                        },
+                    ])
                 }
             }
         } header: {
@@ -301,15 +304,11 @@ struct GitWorktreeWorkbenchView: View {
                             .foregroundStyle(Palette.inkSecondary)
                     }
                     .padding(.vertical, 2)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        if !wt.isMain {
-                            Button(role: .destructive) {
-                                Task { await removeWorktree(wt) }
-                            } label: {
-                                Label("移除", systemImage: "trash")
-                            }
-                        }
-                    }
+                    .springSwipeActions(trailing: [
+                        .destructive("移除", doneTitle: "已移除", isEnabled: !wt.isMain) {
+                            Task { await removeWorktree(wt) }
+                        },
+                    ])
                 }
             }
         } header: {

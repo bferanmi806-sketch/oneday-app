@@ -62,13 +62,12 @@ struct CloudComputerListView: View {
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button("用于中枢") {
+                .springSwipeActions(leading: [
+                    SpringSwipeAction("用于中枢", systemImage: "desktopcomputer", doneTitle: "已用于中枢") {
                         Haptics.selection()
                         hubComputerID = HubActiveComputer.nativeHostID
-                    }
-                    .tint(Palette.primary)
-                }
+                    },
+                ], allowsFullSwipe: true)
 
                 NavigationLink {
                     WorkspaceFilesBrowserView()
@@ -157,13 +156,12 @@ struct CloudComputerListView: View {
                         } label: {
                             computerListRow(connection)
                         }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button("用于中枢") {
+                        .springSwipeActions(leading: [
+                            SpringSwipeAction("用于中枢", systemImage: "desktopcomputer", doneTitle: "已用于中枢") {
                                 Haptics.selection()
                                 hubComputerID = connection.id
-                            }
-                            .tint(Palette.primary)
-                        }
+                            },
+                        ], allowsFullSwipe: true)
                     }
                 }
             } header: {

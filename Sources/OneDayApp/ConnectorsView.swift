@@ -476,9 +476,7 @@ struct ConnectorsView: View {
                         let isCustom = !server.isPluginProvided
                             && !knownNames.contains(server.name.lowercased())
                         connectedServerRow(server, isCustom: isCustom)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                connectedServerSwipeActions(for: server)
-                            }
+                            .springSwipeActions(trailing: connectedServerSwipeActions(for: server))
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 12))
@@ -558,34 +556,34 @@ struct ConnectorsView: View {
         facade.servers.first(where: { $0.id == server.id }) ?? server
     }
 
-    @ViewBuilder
-    private func connectedServerSwipeActions(for server: MCPServerItem) -> some View {
+    /// 弹性侧滑动作（2026-12-06 取代系统 swipeActions，见 SpringSwipeRow）
+    private func connectedServerSwipeActions(for server: MCPServerItem) -> [SpringSwipeAction] {
         let current = resolvedConnectedServer(server)
+        var actions: [SpringSwipeAction] = []
         if !current.isPluginProvided {
-            Button(role: .destructive) {
+            actions.append(.destructive(
+                "断开", systemImage: "trash.fill", doneTitle: "已断开",
+                isEnabled: !facade.deletingServers.contains(current.name)
+            ) {
                 Haptics.selection()
                 Task {
                     _ = await facade.deleteServer(current, appState: appState)
                 }
-            } label: {
-                Label("断开", systemImage: "trash")
-            }
-            .disabled(facade.deletingServers.contains(current.name))
+            })
         }
-
-        Button {
+        actions.append(SpringSwipeAction(
+            current.enabled ? "停用" : "启用",
+            systemImage: current.enabled ? "pause.circle.fill" : "play.circle.fill",
+            tint: current.enabled ? .orange : Palette.primary,
+            doneTitle: current.enabled ? "已停用" : "已启用",
+            isEnabled: !facade.toggling.contains(current.name)
+        ) {
             Haptics.selection()
             Task {
                 await facade.setEnabled(current, to: !current.enabled, appState: appState)
             }
-        } label: {
-            Label(
-                current.enabled ? "停用" : "启用",
-                systemImage: current.enabled ? "pause.circle" : "play.circle"
-            )
-        }
-        .tint(current.enabled ? .orange : Palette.primary)
-        .disabled(facade.toggling.contains(current.name))
+        })
+        return actions
     }
 
     // MARK: - 分类映射与 Hermes 官方精选目录

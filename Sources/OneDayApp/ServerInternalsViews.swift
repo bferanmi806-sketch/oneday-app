@@ -258,13 +258,11 @@ struct OpsHooksView: View {
                                 .font(.footnote.monospaced())
                                 .foregroundStyle(Palette.inkSecondary)
                         }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
+                        .springSwipeActions(trailing: [
+                            .destructive(doneTitle: "已删除") {
                                 Task { await deleteHook(hook) }
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                        }
+                            },
+                        ])
                     }
                 } header: {
                     SettingsSectionHeader("已配的钩子（左滑删除）")

@@ -554,7 +554,7 @@ final class RenderMeasureTests: XCTestCase {
         // #6E6E73（各随其定版改钉）
         assertResolved(
             Palette.pageBG, dark: false,
-            equals: (1, 1, 1, 1),
+            equals: (0xF6 / 255.0, 0xF8 / 255.0, 0xFB / 255.0, 1),
             "pageBG 浅"
         )
         assertResolved(

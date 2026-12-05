@@ -184,12 +184,13 @@ struct ServerSessionRow<Content: View>: View {
     /// 已改乐观——未收养行删除同走本钩，物理收口
     /// 由协调器落定后统一经 DeletedSessionCloseout）
     var onDeleteRequested: ((ServerSession) -> Void)? = nil
-    /// 删除菜单项标题：必须走 LocalizedStringKey——普通
-    /// String 变量进 Label 是原文直出、永不本地化（CI 英
+    /// 删除菜单项标题：存 String——侧滑动作 SpringSwipeAction
+    /// 只收 String；Label 处再包回 LocalizedStringKey 本地化
+    /// （普通 String 进 Label 是原文直出、永不本地化，CI 英
     /// 文区域快照实证：同菜单其余三项字面量都译成英文、
     /// 唯删除项停在中文）。默认「删除」，抽屉宿主传「删
     /// 除会话」与本地行同名
-    var deleteMenuTitle: LocalizedStringKey = "删除"
+    var deleteMenuTitle: String = "删除"
     @ViewBuilder var content: () -> Content
 
     @Environment(AppState.self) private var appState
@@ -244,12 +245,10 @@ struct ServerSessionRow<Content: View>: View {
             managementActions
             deleteAction
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            deleteAction
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            managementActions
-        }
+        .springSwipeActions(
+            leading: managementSwipeActions,
+            trailing: [deleteSwipeAction]
+        )
         .alert(
             "重命名会话",
             isPresented: $showRename
@@ -354,11 +353,59 @@ struct ServerSessionRow<Content: View>: View {
         .disabled(busy)
     }
 
+    /// 弹性侧滑：与长按菜单同动作（重命名/置顶/归档），
+    /// 归档与置顶不涨满前先经原 perform 纪律
+    private var managementSwipeActions: [SpringSwipeAction] {
+        [
+            SpringSwipeAction(
+                isPinned ? "取消置顶" : "置顶",
+                systemImage: isPinned ? "pin.slash.fill" : "pin.fill",
+                tint: Palette.primary,
+                doneTitle: isPinned ? "已取消置顶" : "已置顶",
+                isEnabled: !busy
+            ) {
+                let target = !isPinned
+                pinOverride = target
+                perform(onFailed: { pinOverride = nil }) {
+                    await ServerSessionActions.setPinned(
+                        appState: appState, id: session.id,
+                        pinned: target
+                    )
+                }
+            },
+            SpringSwipeAction(
+                isArchived ? "恢复" : "归档",
+                systemImage: isArchived ? "arrow.uturn.backward" : "archivebox.fill",
+                tint: Palette.inkSecondary,
+                doneTitle: isArchived ? "已恢复" : "已归档",
+                isEnabled: !busy
+            ) {
+                if isMergeBucket, !isArchived {
+                    showBucketArchiveConfirm = true
+                } else {
+                    perform {
+                        await ServerSessionActions.setArchived(
+                            appState: appState, id: session.id,
+                            archived: !isArchived
+                        )
+                    }
+                }
+            },
+        ]
+    }
+
+    /// 删除侧滑：不涨满，回弹后走既有二次确认
+    private var deleteSwipeAction: SpringSwipeAction {
+        .destructive(deleteMenuTitle, isEnabled: !busy) {
+            showDeleteConfirm = true
+        }
+    }
+
     private var deleteAction: some View {
         Button(role: .destructive) {
             showDeleteConfirm = true
         } label: {
-            Label(deleteMenuTitle, systemImage: "trash")
+            Label(LocalizedStringKey(deleteMenuTitle), systemImage: "trash")
         }
         .disabled(busy)
     }

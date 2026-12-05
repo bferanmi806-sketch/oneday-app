@@ -689,18 +689,16 @@ struct GoalDetailView: View {
             ArticleBody(entry.body) { gallery = $0 }
         }
         .padding(.vertical, 2)
-        .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
+        .springSwipeActions(trailing: [
+            .destructive(doneTitle: "已删除") {
                 Task {
                     _ = await store.deleteEntry(
                         appState: appState, goalID: goalID,
                         entryID: entry.id
                     )
                 }
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-        }
+            },
+        ])
         .contextMenu {
             Button(role: .destructive) {
                 Task {

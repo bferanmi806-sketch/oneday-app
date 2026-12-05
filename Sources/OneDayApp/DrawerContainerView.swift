@@ -37,15 +37,12 @@ struct DrawerBridgeFingerprint: Equatable {
 /// 结构（两个长期存在的 UIHostingController，开关
 /// 抽屉从不重建——聊天滚动位/输入草稿/导航栈/生成
 /// 中回复全靠它保住）：
-/// - 底层 drawerHost：DrawerView，宽 travel；§313
-///   起与前景锁步同行（第 78 条 D1）——关闭态整体
-///   左移一个 travel 藏于主面之后（offset −travel），
-///   开合时只写它自己的 transform.translationX＝
-///   offset − travel，与前景构成同一刚性平移（Muse
-///   录屏五帧拟合与 travel 全等，prep §2.3）。§156
-///   初版「抽屉静止、前景右移露出（帘幕式）」就此
-///   变更，抽屉根视图重建时机与帧口径（x 0/宽
-///   travel）不变。
+/// - 底层 drawerHost：DrawerView，宽 travel，**静止
+///   底板**（2026-12-06 大厂标准重做：Telegram／
+///   Gmail 同式）——关态被前景整幅盖住、常驻不
+///   isHidden（隐藏/显示的首帧会让 SwiftUI 在点按
+///   那一拍同步渲染整棵侧栏）；开合只写前景
+///   transform，侧栏零 transform、零 alpha、零重建。
 /// - 前景 wrapper → clip（圆角裁切层）→ contentHost
 ///   （现有 TabView）：主页面恒按容器全尺寸布局，
 ///   位移只写 wrapper.transform 的 translationX，
@@ -291,6 +288,11 @@ final class DrawerContainerController: UIViewController,
     /// 是开合两路的唯一收口，落定事实只从这里出）
     var onDrawerSettled: ((Bool) -> Void)?
 
+    /// 定位开关：`DRAWER_NO_SHADOW=1` 关闭整屏投影，
+    /// 用于把「起手首帧卡顿」归因到阴影栅格化还是别的
+    private static let shadowsEnabled =
+        ProcessInfo.processInfo.environment["DRAWER_NO_SHADOW"] != "1"
+
     private let drawerHost = UIHostingController<AnyView>(
         rootView: AnyView(EmptyView())
     )
@@ -308,7 +310,9 @@ final class DrawerContainerController: UIViewController,
     /// 201 前柔影曾与裁切同层（§313 A-01），像素
     /// 实测证伪后投影迁出至 shadowView（见装配注）
     private let clipView = UIView()
-    private let drawerBlur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+    /// 前景白罩（开态弱化主页面正文）。2026-12-06 起
+    /// 是唯一的前景遮罩：原 5% 透明度整屏实时模糊层
+    /// 肉眼不可见却逐帧离屏采样，已删除
     private let contentWash = UIView()
     /// 关闭态左缘热区（24pt；开态隐藏不挡抽屉）
     private let edgeView = UIView()
@@ -326,6 +330,13 @@ final class DrawerContainerController: UIViewController,
     /// 上次同步给前景三层（shadow/clip/content）的容器尺寸：
     /// 拖动与动画期间尺寸未变时跳过冗余 bounds/center 赋值。
     private var lastSyncedForegroundSize: CGSize = .zero
+    /// 呈现口等值守卫：拖动每帧都走 applyOffset，
+    /// 同值重写 layer/UIView 属性同样进 CA 事务，
+    /// 纯属主线程浪费；只在本值变化时落笔
+    private var lastCornerRadius: CGFloat = -1
+    private var lastShadowOpacity: Float = -1
+    private var lastContentInteraction: Bool?
+    private var lastEdgeHidden: Bool?
     private var animator: UIViewPropertyAnimator?
     /// 在途 animator 的目标方向（true＝开）：停
     /// animator 时据此分「关被打断」（147 待办即刻
@@ -396,7 +407,11 @@ final class DrawerContainerController: UIViewController,
         drawerHost.view.addGestureRecognizer(drawerClosePan)
         view.addSubview(drawerHost.view)
         drawerHost.didMove(toParent: self)
-        drawerHost.view.isHidden = true
+        // 2026-12-06 大厂口径（Telegram／Gmail 同式）：
+        // 侧栏常驻、关态被前景完全盖住——不再 isHidden
+        // 开关。隐藏→显示的第一次切换会让 SwiftUI 在
+        // 点按那一拍同步渲染整棵侧栏（真机点按卡顿定
+        // 因），常驻后这次渲染摊到启动、开合零建树
 
         view.addSubview(foreground)
         // 台账 201 双层结构（订正 §313 A-01）：§313
@@ -433,20 +448,20 @@ final class DrawerContainerController: UIViewController,
         contentHost.view.backgroundColor = .clear
         clipView.addSubview(contentHost.view)
         contentHost.didMove(toParent: self)
-        drawerBlur.frame = clipView.bounds
-        drawerBlur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        drawerBlur.isUserInteractionEnabled = false
-        drawerBlur.accessibilityElementsHidden = true
-        clipView.addSubview(drawerBlur)
         // 蒙层走白色口径（DrawerMotion.contentWashOpacity 单源）：
         // 只弱化前景页正文、不压暗页面底色——旧黑罩 0.5 把
         // 露出条带压到约 48% 亮度（真机对比定因，2026-12-05）
         contentWash.backgroundColor = .white
         contentWash.isUserInteractionEnabled = false
         contentWash.accessibilityElementsHidden = true
-        contentWash.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        contentWash.frame = clipView.bounds
-        clipView.addSubview(contentWash)
+        // 2026-12-06 拖动中段卡顿定因之二：蒙层原先
+        // 挂在裁切层内，逐帧改 α 会把整棵圆角子树
+        // 的离屏合成缓存每帧作废。改挂前景、与裁切
+        // 层平级（纯色平层自带同半径圆角，遮罩代价
+        // 是一次贴图裁剪、不牵连内容子树）
+        contentWash.layer.cornerCurve = .continuous
+        contentWash.layer.masksToBounds = true
+        foreground.addSubview(contentWash)
         foreground.addGestureRecognizer(stripPan)
         foreground.addGestureRecognizer(stripTap)
 
@@ -574,8 +589,10 @@ final class DrawerContainerController: UIViewController,
             translationX: newOffset, y: 0
         )
         let progress = DrawerMotion.progress(offset: newOffset, travel: travel)
-        drawerHost.view.transform = CGAffineTransform(translationX: -24 * (1 - progress), y: 0)
-        drawerHost.view.alpha = 0.55 + 0.45 * progress
+        // 2026-12-06 大厂标准重做：侧栏是静止底板，只
+        // 由前景平移揭开——不淡化（alpha＜1 会让整棵
+        // 侧栏每帧走透明组离屏合成，开合卡顿主因）、
+        // 不做视差。Telegram／Gmail／Apple 抽屉同式
         let currentSize = foreground.bounds.size
         if currentSize != lastSyncedForegroundSize {
             let fullBounds = CGRect(origin: .zero, size: currentSize)
@@ -586,13 +603,27 @@ final class DrawerContainerController: UIViewController,
             clipView.center = fullCenter
             contentHost.view.bounds = fullBounds
             contentHost.view.center = fullCenter
+            contentWash.bounds = fullBounds
+            contentWash.center = fullCenter
             lastSyncedForegroundSize = currentSize
         }
+        // 圆角取两档定值（合态 0／离位即全值），不再按
+        // progress 逐帧长——旧口径在前 15% 行程里每帧
+        // 改半径，圆角遮罩与阴影路径随之逐帧重设、整
+        // 屏阴影被逐帧重栅格（真机侧滑起手「明显卡一
+        // 下」的定因；点按开合因为模型值一次落位反而
+        // 不卡）。定值后拖动每帧只写 transform 与蒙层
+        // α，阴影全程复用同一路径
         let insets = view.safeAreaInsets
-        let radius = max(34, insets.top, insets.bottom, insets.left, insets.right) * min(1, progress / 0.15)
-        clipView.layer.cornerRadius = radius
-        shadowView.layer.cornerRadius = radius
-        drawerBlur.alpha = UIAccessibility.isReduceTransparencyEnabled ? 0 : 0.05 * progress
+        let radius: CGFloat = progress > 0.001
+            ? max(34, insets.top, insets.bottom, insets.left, insets.right)
+            : 0
+        if radius != lastCornerRadius {
+            lastCornerRadius = radius
+            clipView.layer.cornerRadius = radius
+            shadowView.layer.cornerRadius = radius
+            contentWash.layer.cornerRadius = radius
+        }
         contentWash.alpha = DrawerMotion.contentWashOpacity(
             progress: progress,
             appearance: traitCollection.userInterfaceStyle == .dark ? .dark : .light
@@ -603,7 +634,7 @@ final class DrawerContainerController: UIViewController,
         // 重设、渲染端零重栅格；关态（progress 0
         // 且无动画在途）清掉防陈旧路径残留（关飞行
         // 途中 animator 在途、路径保留到落定）
-        if progress > 0 {
+        if Self.shadowsEnabled, progress > 0 {
             if shadowPathBounds != shadowView.bounds
                 || shadowPathRadius != radius {
                 shadowView.layer.shadowPath = RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -621,7 +652,11 @@ final class DrawerContainerController: UIViewController,
         // 条 D4：浅色走定值、深色归零，读容器当前
         // trait（随 trait 变化由 traitCollectionDid-
         // Change 以当前 offset 重派生）
-        shadowView.layer.shadowOpacity = progress > 0 ? 0.28 : 0
+        let shadowOpacity: Float = Self.shadowsEnabled && progress > 0 ? 0.28 : 0
+        if shadowOpacity != lastShadowOpacity {
+            lastShadowOpacity = shadowOpacity
+            shadowView.layer.shadowOpacity = shadowOpacity
+        }
         // 穿透防护：只要离开合位，内容本体不接触摸
         // （窄条的点/拖由前景手势承接）；全合位恢复。
         // §186.8 补修（Codex 异源复核）：归位动画在途
@@ -635,14 +670,22 @@ final class DrawerContainerController: UIViewController,
         // 终值重断言）；跟手拖动期 animator 恒为 nil
         // （接管时先停 animator），本条不改变拖动态
         // 语义（offset 本身即呈现事实）
-        contentHost.view.isUserInteractionEnabled =
-            newOffset <= 0 && animator == nil
-        edgeView.isHidden = semanticPresented || newOffset > 0
-        // 台账 147：无动画在途时 model 值即呈现事
-        // 实、就地回写进度（拖动逐帧/瞬时关/布局重
-        // 派生都经本口）；动画在途时 model 已跳目标
-        // 值、进度归采样链逐帧回写，不在此抢报
-        if animator == nil {
+        let contentInteractive = newOffset <= 0 && animator == nil
+        if lastContentInteraction != contentInteractive {
+            lastContentInteraction = contentInteractive
+            contentHost.view.isUserInteractionEnabled = contentInteractive
+        }
+        let edgeHidden = semanticPresented || newOffset > 0
+        if lastEdgeHidden != edgeHidden {
+            lastEdgeHidden = edgeHidden
+            edgeView.isHidden = edgeHidden
+        }
+        // 台账 147：只有确有延迟导航待办时才回写进度
+        // ——旧实现拖动逐帧无条件回写，Router 的
+        // @Observable 属性每帧变更、观察方整棵树重
+        // 渲染，侧滑跟手卡顿的定因；无待办时进度无
+        // 人消费，一律不回写
+        if animator == nil, hasPendingNavigation?() == true {
             onDrawerProgress?(progress)
         }
     }
@@ -681,19 +724,13 @@ final class DrawerContainerController: UIViewController,
     func setDrawer(
         _ open: Bool, animated: Bool, velocityX: CGFloat = 0
     ) {
-        // 起飞前先隔离抽屉键盘安全区并同步收起键盘，防止键盘动画在飞行中段触发重排卡死
-        drawerHost.safeAreaRegions = [.container]
-        resignKeyboard()
+        // 2026-12-06 交互层重写：收键盘只发生在真正开
+        // 抽屉这一拍（拖动全程不动键盘），安全区不
+        // 在开合口反复写——落定统一切换
         if open {
+            resignKeyboard()
             if drawerRootRebuildCount == 0, travel > 0 {
                 rebuildDrawerRoot()
-            }
-            let needsDrawerLayout = drawerHost.view.isHidden
-                && drawerHost.view.bounds.size.width != travel
-            drawerHost.view.isHidden = false
-            if needsDrawerLayout {
-                drawerHost.view.setNeedsLayout()
-                drawerHost.view.layoutIfNeeded()
             }
         }
         if semanticPresented != open {
@@ -712,37 +749,31 @@ final class DrawerContainerController: UIViewController,
             finishSettle(open: open)
             return
         }
-        // 以同一进度驱动前景、底板、圆角与遮罩。阻尼比 0.8，首次到达终点即钳止。
-        let start = offset
-        let distance = target - start
-        let duration = 0.3
-        let damping = 0.8
-        let frequency = (Double.pi - acos(damping)) / (duration * sqrt(1 - damping * damping))
-        let damped = frequency * sqrt(1 - damping * damping)
-        let velocity = velocityX / distance
-        let maxTravel = travel
-        let animator = UIViewPropertyAnimator(duration: duration, curve: .linear)
+        // 2026-12-06 大厂标准重做：单条系统弹簧动画。
+        // 旧实现用 30 个关键帧逐帧调 applyOffset（每帧
+        // 重写 transform／alpha／圆角／阴影路径＋阴影
+        // 逐帧重栅格），主线程节拍一乱就掉帧。现在只在
+        // 动画块里写一次目标值，由渲染进程插值
+        // （UIViewPropertyAnimator＋阻尼比，与 iOS 原生
+        // 抽屉同档）；拖动松手与点按同一曲线。
+        // 位移距离短时按比例缩短时长，快甩不拖沓
+        let distance = abs(target - offset)
+        let progressFraction = travel > 0 ? distance / travel : 1
+        let baseDuration: Double = 0.34
+        let duration = max(0.18, baseDuration * Double(
+            min(1, 0.55 + 0.45 * progressFraction)
+        ))
+        let animator = UIViewPropertyAnimator(
+            duration: duration, dampingRatio: 0.92
+        )
         animator.addAnimations { [weak self] in
-            UIView.animateKeyframes(withDuration: duration, delay: 0, options: [.calculationModeLinear]) {
-                var reachedTarget = false
-                for frame in 1...30 {
-                    let t = duration * Double(frame) / 30
-                    let remaining = exp(-damping * frequency * t) * (cos(damped * t)
-                        + (damping * frequency - velocity) / damped * sin(damped * t))
-                    reachedTarget = reachedTarget || remaining <= 0 || frame == 30
-                    let position = reachedTarget ? target : min(maxTravel, max(0, start + distance * (1 - remaining)))
-                    UIView.addKeyframe(withRelativeStartTime: Double(frame - 1) / 30,
-                                       relativeDuration: 1.0 / 30) { self?.applyOffset(position) }
-                }
-            }
+            self?.applyOffset(target)
         }
         animator.addCompletion { [weak self] position in
             guard let self else { return }
             if position == .end {
                 self.animator = nil
                 self.finishSettle(open: open)
-            } else {
-                self.setForegroundRasterized(false)
             }
         }
         self.animator = animator
@@ -753,21 +784,29 @@ final class DrawerContainerController: UIViewController,
 
     private func finishSettle(open: Bool) {
         stopProgressSampling()
-        setForegroundRasterized(false)
-        // 开态落定后恢复 .all，使抽屉内「搜索会话」聚焦时仍能正常避让键盘；关态锁定 [.container]
+#if DEBUG
+        stopDragFrameProbe()
+#endif
+        // §318：安全区只在这一处切换——开态 .all 让
+        // 抽屉内搜索聚焦时仍能避让键盘，关态锁回
+        // [.container]（全程唯一写点，开合途中零写）
         drawerHost.safeAreaRegions = open ? .all : [.container]
-        onDrawerProgress?(
-            DrawerMotion.progress(offset: offset, travel: travel)
-        )
-        if !open {
-            drawerHost.view.isHidden = true
+        // 进度回写同样只在确有延迟导航时发生
+        if hasPendingNavigation?() == true {
+            onDrawerProgress?(
+                DrawerMotion.progress(offset: offset, travel: travel)
+            )
         }
         // §186.8：归位落定的交互复位——动画路径下
         // applyOffset 因 animator 在途恒置关闭，落定
         // （完成回调已先清 animator／瞬时路径本就无
         // animator）在此按 offset 终值放行；开态终值
         // >0、恒保持关闭
-        contentHost.view.isUserInteractionEnabled = offset <= 0
+        let interactive = offset <= 0
+        if lastContentInteraction != interactive {
+            lastContentInteraction = interactive
+            contentHost.view.isUserInteractionEnabled = interactive
+        }
         syncAccessibility(open: open)
         // §365 D2：落定事实回写（桥接 Router 的开落
         // 定计数；DrawerView 的打开刷新自此只在此触
@@ -792,14 +831,6 @@ final class DrawerContainerController: UIViewController,
         )
     }
 
-    private func setForegroundRasterized(_ enabled: Bool) {
-        // §351 已将卡面设为刚体且缓存显式 shadowPath；
-        // 开启 clipView.shouldRasterize 会迫使 CoreAnimation 在开抽屉首帧对整棵实时 TabView 做离屏光栅化，直接造成卡顿。
-        if !enabled, clipView.layer.shouldRasterize {
-            clipView.layer.shouldRasterize = false
-        }
-    }
-
     private func resignKeyboard() {
         view.endEditing(true)
     }
@@ -810,7 +841,6 @@ final class DrawerContainerController: UIViewController,
     private func stopAnimatorCapturingPresentation() {
         guard let animator, animator.isRunning else {
             self.animator = nil
-            setForegroundRasterized(false)
             return
         }
         let interruptedClose = !animatorHeadingOpen
@@ -821,13 +851,47 @@ final class DrawerContainerController: UIViewController,
         animator.stopAnimation(false)
         animator.finishAnimation(at: .current)
         self.animator = nil
-        setForegroundRasterized(false)
         stopProgressSampling()
         if interruptedClose {
             onDrawerCloseInterrupted?()
         }
         applyOffset(offset)
     }
+
+    // MARK: - 拖动帧率探针（仅 DEBUG）
+
+#if DEBUG
+    private var dragFrameMeter: DragFrameMeter?
+
+    /// 拖动期逐刷新采样帧间隔：主线程卡顿会让
+    /// CADisplayLink 整拍跳过，下一次回调的 timestamp
+    /// 差值就是真实帧耗时。日志走 stderr（不缓冲），
+    /// 真机侧 `devicectl --console` 可直读
+    private func startDragFrameProbe() {
+        stopDragFrameProbe()
+        let meter = DragFrameMeter()
+        let link = CADisplayLink(
+            target: meter, selector: #selector(DragFrameMeter.tick(_:))
+        )
+        link.add(to: .main, forMode: .common)
+        meter.link = link
+        dragFrameMeter = meter
+        dragLog("drag begin")
+    }
+
+    private func stopDragFrameProbe() {
+        guard let meter = dragFrameMeter else { return }
+        dragFrameMeter = nil
+        meter.link?.invalidate()
+        meter.link = nil
+        guard meter.frames > 0 else { return }
+        let average = meter.total / Double(meter.frames)
+        dragLog(String(
+            format: "drag end frames=%d hitches=%d maxGap=%.1fms avg=%.1fms",
+            meter.frames, meter.hitches, meter.maxGap, average
+        ))
+    }
+#endif
 
     // MARK: - 手势
 
@@ -843,19 +907,18 @@ final class DrawerContainerController: UIViewController,
             stopAnimatorCapturingPresentation()
             dragStartOffset = offset
             dragLockTranslation = nil
-            if recognizer === edgePan {
-                drawerHost.safeAreaRegions = [.container]
-                resignKeyboard()
-                if drawerRootRebuildCount == 0, travel > 0 {
-                    rebuildDrawerRoot()
-                }
-                let needsDrawerLayout = drawerHost.view.isHidden
-                    && drawerHost.view.bounds.size.width != travel
-                drawerHost.view.isHidden = false
-                if needsDrawerLayout {
-                    drawerHost.view.setNeedsLayout()
-                    drawerHost.view.layoutIfNeeded()
-                }
+#if DEBUG
+            startDragFrameProbe()
+#endif
+            // 2026-12-06 交互层重写：手势起手不碰任何宿
+            // 主属性——safeAreaRegions 一赋值就触发整棵
+            // 侧栏 SwiftUI 重排、resignKeyboard 连带整
+            // 窗布局，两者叠在起手那一拍就是真机 85ms
+            // 卡顿（日志实证）。安全区只在落定切换，
+            // 键盘只在真正开抽屉那一拍收
+            if recognizer === edgePan,
+               drawerRootRebuildCount == 0, travel > 0 {
+                rebuildDrawerRoot()
             }
         case .changed:
             if dragLockTranslation == nil {
@@ -867,10 +930,15 @@ final class DrawerContainerController: UIViewController,
                     recognizer.state = .cancelled
                     return
                 }
-                guard forward >= (opening ? 12 : 8) else { return }
+                guard forward >= (opening ? 10 : 8) else { return }
                 dragLockTranslation = dx
             }
-            let target = min(travel, max(0, dragStartOffset + translation.x))
+            // 扣掉方向锁段再跟随：旧口径锁定后一次性
+            // 把锁定期已走过的 10pt 补进位移，起手处
+            // 面板会「跳一下」再跟手——大厂同式是从
+            // 锁定点零起步，1:1 跟手
+            let followed = translation.x - (dragLockTranslation ?? 0)
+            let target = min(travel, max(0, dragStartOffset + followed))
             applyOffset(target)
         case .ended:
             isDragging = false
@@ -886,7 +954,6 @@ final class DrawerContainerController: UIViewController,
         case .cancelled, .failed:
             isDragging = false
             dragLockTranslation = nil
-            setForegroundRasterized(false)
             setDrawer(semanticPresented, animated: true)
         default:
             break
@@ -907,9 +974,18 @@ final class DrawerContainerController: UIViewController,
     func gestureRecognizerShouldBegin(
         _ recognizer: UIGestureRecognizer
     ) -> Bool {
-        if recognizer === drawerClosePan, let pan = recognizer as? UIPanGestureRecognizer {
+        if recognizer === drawerClosePan,
+           let pan = recognizer as? UIPanGestureRecognizer {
+            // 2026-12-06：只认方向、不认速度阈值——旧
+            // 口径要 v.x ＜ −20 才起手，慢拖左滑整段不
+            // 响应（用户报「侧滑不灵」）；方向交给开始的
+            // 位移与速度共同判定，横向左移即接管，纵向
+            // 滚动让行抽屉列表
             let v = pan.velocity(in: view)
-            return v.x < -20 && abs(v.x) > abs(v.y) * 1.2
+            let t = pan.translation(in: view)
+            let dx = abs(t.x) > 0 ? t.x : v.x
+            let dy = abs(t.y) > 0 ? t.y : v.y
+            return dx <= 0 && abs(dx) > abs(dy)
         }
         guard recognizer === edgePan else { return true }
         return DrawerMotion.allowsOpenGesture(scene: currentGestureScene())
@@ -921,15 +997,17 @@ final class DrawerContainerController: UIViewController,
     /// roller 栈深（取层级内最大值）、UITableView.
     /// isEditing（SwiftUI List 编辑态的底座同源）
     private func currentGestureScene() -> DrawerMotion.GestureScene {
+        // 左缘开手势只在关态触发：此刻抽屉整幅被前景
+        // 盖住，不可能有列表在拖/在编辑，抽屉侧不再
+        // 扫树（真机侧滑起手卡顿的第二个定因——手势
+        // shouldBegin 里同步递归两棵宿主树）
         DrawerMotion.GestureScene(
             contentListDragging: Self.hierarchyHasDraggingScrollView(
                 contentHost.view),
-            drawerListDragging: Self.hierarchyHasDraggingScrollView(
-                drawerHost.view),
+            drawerListDragging: false,
             contentNavigationDepth: Self.controllerMaxNavigationDepth(
                 contentHost),
             isEditing: Self.hierarchyHasEditingList(contentHost.view)
-                || Self.hierarchyHasEditingList(drawerHost.view)
         )
     }
 
@@ -1013,3 +1091,45 @@ final class DrawerContainerController: UIViewController,
         false
     }
 }
+
+#if DEBUG
+/// 拖动期帧间隔探针：CADisplayLink 每刷新回调一次，
+/// 主线程卡顿会整拍跳过——相邻回调 timestamp 差值
+/// 即真实帧间隔。只在 Debug 构建存在，Release 零成本。
+final class DragFrameMeter: NSObject {
+    var link: CADisplayLink?
+    var frames = 0
+    var hitches = 0
+    var maxGap: Double = 0
+    var total: Double = 0
+    private var lastTimestamp: CFTimeInterval = 0
+
+    @objc func tick(_ link: CADisplayLink) {
+        guard lastTimestamp > 0 else {
+            lastTimestamp = link.timestamp
+            return
+        }
+        let gap = link.timestamp - lastTimestamp
+        lastTimestamp = link.timestamp
+        let expected = max(link.targetTimestamp - link.timestamp, 0.001)
+        let milliseconds = gap * 1000
+        frames += 1
+        total += milliseconds
+        maxGap = max(maxGap, milliseconds)
+        if gap > expected * 1.5 {
+            hitches += 1
+            dragLog(String(
+                format: "hitch gap=%.1fms expected=%.1fms",
+                milliseconds, expected * 1000
+            ))
+        }
+    }
+}
+
+/// stderr 不缓冲，`devicectl --console` 可实时读到
+func dragLog(_ message: String) {
+    FileHandle.standardError.write(
+        Data("[drawer-frame] \(message)\n".utf8)
+    )
+}
+#endif

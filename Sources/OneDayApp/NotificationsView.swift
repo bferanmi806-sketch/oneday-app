@@ -507,22 +507,22 @@ struct NotificationsView: View {
         // 分隔整行贯通（宪法 §3）：引导归零、发丝线
         // 自左缘起（沿旧版落法）
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-        .swipeActions(edge: .trailing) {
-            if row.hasUnread {
-                Button("标已读") {
-                    Task {
-                        // 聚合行整组同消（§454）：组内
-                        // 未读逐条标读，不留计数尾巴
-                        for entry in row.items where !entry.read {
-                            await store.markRead(
-                                appState: appState, id: entry.id
-                            )
-                        }
+        .springSwipeActions(trailing: [
+            SpringSwipeAction(
+                "标已读", systemImage: "envelope.open.fill",
+                doneTitle: "已读", isEnabled: row.hasUnread
+            ) {
+                Task {
+                    // 聚合行整组同消（§454）：组内
+                    // 未读逐条标读，不留计数尾巴
+                    for entry in row.items where !entry.read {
+                        await store.markRead(
+                            appState: appState, id: entry.id
+                        )
                     }
                 }
-                .tint(Palette.primary)
-            }
-        }
+            },
+        ])
         .accessibilityLabel(
             row.hasUnread ? "未读，\(item.title)" : item.title
         )

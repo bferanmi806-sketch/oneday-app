@@ -326,15 +326,11 @@ struct ModelSettingsView: View {
                             == .named(entry.name)
                     )
                 }
-                .swipeActions(
-                    edge: .trailing, allowsFullSwipe: false
-                ) {
-                    Button(role: .destructive) {
+                .springSwipeActions(trailing: [
+                    .destructive(L10n.string("删除")) {
                         pendingDeleteProvider = entry
-                    } label: {
-                        Label(L10n.string("删除"), systemImage: "trash")
-                    }
-                }
+                    },
+                ])
             }
             Button {
                 showProviderEditor = true

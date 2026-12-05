@@ -16,6 +16,23 @@ enum ProcessDurationText {
     }
 }
 
+/// 过程折叠 chevron（2026-12-06）：单一「›」随展开
+/// 旋转 90° 朝下，与 iOS 原生 DisclosureGroup／ChatGPT
+/// 同式——旧形态在 chevron.right／chevron.down 两个
+/// 符号间硬切，展开收起时箭头瞬跳、不跟行高动画
+struct ProcessDisclosureChevron: View {
+    let expanded: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Palette.inkMuted)
+            .rotationEffect(.degrees(expanded ? 90 : 0))
+            .animation(MotionTokens.disclosure, value: expanded)
+            .accessibilityHidden(true)
+    }
+}
+
 /// 过程一步：思考段、工具步或旁白段。直播与落定
 /// 同从有序部件派生（2026-12-05 有序部件重构）——
 /// 直播展开区只出思考/工具（旁白气泡已在流内），
@@ -32,6 +49,23 @@ struct ProcessInlineStep: Identifiable {
     let text: String
     let detail: String?
     let at: Date?
+    /// 工具步小图标（按工具类别；思考/旁白为 nil）
+    var symbol: String? = nil
+
+    /// 工具类别 → SF Symbol（DeepSeek「搜索到 N 个网页」
+    /// 放大镜、「已浏览」文档同式）
+    static func symbol(forToolName name: String?) -> String {
+        switch ToolCardClassifier.category(forToolName: name ?? "") {
+        case .search: return "magnifyingglass"
+        case .browser: return "doc.text"
+        case .file: return "doc"
+        case .terminal: return "terminal"
+        case .memory: return "bookmark"
+        case .vision: return "eye"
+        case .desktop: return "desktopcomputer"
+        default: return "puzzlepiece.extension"
+        }
+    }
 
     /// 直播部件 → 过程步：思考与工具按到达序
     static func liveSteps(
@@ -81,7 +115,8 @@ struct ProcessInlineStep: Identifiable {
                     detail: detail,
                     at: Date(
                         timeIntervalSinceReferenceDate: part.startedAt
-                    )
+                    ),
+                    symbol: symbol(forToolName: part.toolName)
                 )
             case .narration:
                 guard includeNarration else { return nil }
@@ -208,35 +243,27 @@ struct ProcessInlineStepBlock: View {
 
     var body: some View {
         switch step.kind {
-        case .thought, .narration:
-            VStack(
-                alignment: .leading,
-                spacing: OneDayMetrics.spacingS
+        case .thought:
+            // 思考段前置圆点（DeepSeek 同式），段内多段落共用一点
+            HStack(
+                alignment: .firstTextBaseline,
+                spacing: Self.bulletSpacing
             ) {
-                ForEach(
-                    Array(Self.paragraphs(step.text).enumerated()),
-                    id: \.offset
-                ) { _, paragraph in
-                    Text(paragraph)
-                        .font(.footnote)
-                        // 旁白是说出口的话、思考是心里的话：
-                        // 同列灰字区内以墨色深浅分开
-                        .foregroundStyle(
-                            step.kind == .narration
-                                ? Palette.ink
-                                : Palette.inkSecondary
-                        )
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(verbatim: "•")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkMuted)
+                    .frame(width: Self.bulletWidth)
+                    .accessibilityHidden(true)
+                paragraphsView
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        case .narration:
+            paragraphsView
         case .progress:
             HStack(
                 alignment: .top,
                 spacing: OneDayMetrics.spacingS
             ) {
-                Image(systemName: "puzzlepiece.extension")
+                Image(systemName: step.symbol ?? "puzzlepiece.extension")
                     .font(.caption2)
                     .foregroundStyle(Palette.inkMuted)
                     .frame(width: 12)
@@ -260,11 +287,41 @@ struct ProcessInlineStepBlock: View {
             }
         }
     }
+
+    /// 圆点列宽与间距（行高合成同口径扣宽）
+    static let bulletWidth: CGFloat = 6
+    static let bulletSpacing: CGFloat = 6
+
+    private var paragraphsView: some View {
+            VStack(
+                alignment: .leading,
+                spacing: OneDayMetrics.spacingS
+            ) {
+                ForEach(
+                    Array(Self.paragraphs(step.text).enumerated()),
+                    id: \.offset
+                ) { _, paragraph in
+                    Text(paragraph)
+                        .font(.footnote)
+                        // 旁白是说出口的话、思考是心里的话：
+                        // 同列灰字区内以墨色深浅分开
+                        .foregroundStyle(
+                            step.kind == .narration
+                                ? Palette.ink
+                                : Palette.inkSecondary
+                        )
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
-/// 落定态过程行（2026-12-05 先生给图定版）：灰字头
-/// 「已思考（用时 X）· N 步」＋chevron（收起朝右、
-/// 展开朝下），点按原地展开/收起，不弹 sheet。
+/// 落定态过程行（2026-12-06 对齐 ChatGPT／Claude／
+/// DeepSeek）：灰字头「已思考（用时 X）」＋随展开
+/// 旋转的 chevron，点按原地展开/收起，不弹 sheet；
+/// 「· N 步」计数退役。
 /// 展开时经 onExpanded 取服务端摘要：返回 true 表示
 /// 仍在生成中、本视图隔一秒再问，整理稿就绪且仍
 /// 展开时换上；其余状态恒显原文。
@@ -274,7 +331,6 @@ struct ProcessInlineRowView: View {
     static let summaryPollInterval: Duration = .seconds(1)
 
     let label: String
-    let meta: String
     let expanded: Bool
     let steps: [ProcessInlineStep]
     let summarySections: [ThinkingSummarySection]?
@@ -291,15 +347,7 @@ struct ProcessInlineRowView: View {
                     Text(label)
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
-                    Text(meta)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkMuted)
-                    Image(
-                        systemName: expanded
-                            ? "chevron.down" : "chevron.right"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    ProcessDisclosureChevron(expanded: expanded)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, OneDayMetrics.bubblePaddingH)
@@ -311,7 +359,7 @@ struct ProcessInlineRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(label) \(meta)")
+            .accessibilityLabel(label)
             .accessibilityValue(
                 L10n.string(expanded ? "已展开" : "已收起")
             )
@@ -344,9 +392,12 @@ struct ProcessInlineRowView: View {
     }
 }
 
-/// 智能体活动行（直播态）：未展开时微光形态逐字不
-/// 动；点按原地展开，头行活态「思考中 · 已用时」，
-/// 展开区随回合生长，再点收起。
+/// 智能体活动行（直播态，2026-12-06 对齐 DeepSeek）：
+/// 思考中默认展开、实时出思考原文与工具步骤（限高
+/// 区内自动贴底）；正文一开流即默认收起、表头换成
+/// 「已思考（用时 X）」。表头文案在思考期走微光
+/// （思考标题／工具短语／「思考中」），点按原地切换
+/// 展开，用户点过的状态沿账本、不再自动收。
 struct LiveActivityRowView: View {
     /// 文案派生结果（行构建拍定行高、行内定文案共用）
     enum Label: Equatable {
@@ -356,7 +407,9 @@ struct LiveActivityRowView: View {
         case replying
         case tool(String)
         case title(String)
-        case reasoning(String)
+        /// 思考中但没有服务端标题：只报「思考中」，
+        /// 不把思考原文尾巴搬上表头（大厂口径）
+        case thinking
         case phase
 
         /// 行修订标签（模式切换即换修订、驱动行高更新）
@@ -365,7 +418,7 @@ struct LiveActivityRowView: View {
             case .replying: return "replying"
             case .tool: return "tool"
             case .title: return "title"
-            case .reasoning: return "reasoning"
+            case .thinking: return "thinking"
             case .phase: return "phase"
             }
         }
@@ -377,8 +430,12 @@ struct LiveActivityRowView: View {
     let phaseLabel: String
     /// 相位词是否走微光（思考相位 true；等待相位 false）
     let phaseShimmers: Bool
-    /// 是否原地展开（账本记账，行构建拍传入）
+    /// 是否展开（行构建拍快照：账本覆盖 ∨ 默认口径）
     let expanded: Bool
+    /// 过程区高度（行构建已限高，与行高同口径）
+    let contentHeight: CGFloat
+    /// 过程区是否被限高截断（顶部渐隐暗示还有内容）
+    let contentClipped: Bool
     /// 点按切换展开（无过程段时行内自关）
     let onToggle: (() -> Void)?
 
@@ -411,9 +468,10 @@ struct LiveActivityRowView: View {
                 )
             )
         case .thinking(let title):
-            guard let title, !title.isEmpty else { return .phase }
-            if title == liveTitle { return .title(title) }
-            return .reasoning(title)
+            if let title, !title.isEmpty, title == liveTitle {
+                return .title(title)
+            }
+            return .thinking
         }
     }
 
@@ -426,104 +484,34 @@ struct LiveActivityRowView: View {
         }
     }
 
+    /// 2026-12-06 DeepSeek 同式：思考中过程区展开在
+    /// 表头下、实时出原文与工具步；不再有「点开才
+    /// 看得到」的折叠门槛。正文一开流由行构建把默认
+    /// 翻成收起，表头同步换成落定同款「已思考」。
     var body: some View {
-        if expanded, hasProcess {
-            VStack(
-                alignment: .leading,
-                spacing: OneDayMetrics.spacingXS
-            ) {
-                expandedHeader
-                ProcessInlineContentView(
+        let showsContent = expanded && hasProcess
+        VStack(
+            alignment: .leading,
+            spacing: showsContent ? OneDayMetrics.spacingXS : 0
+        ) {
+            header
+            if showsContent {
+                LiveProcessScrollView(
                     steps: ProcessInlineStep.liveSteps(
                         from: store.structureParts
                     ),
-                    summarySections: nil,
-                    emptyText: L10n.string("思考中")
+                    height: contentHeight,
+                    clipped: contentClipped
                 )
                 .transition(.opacity)
             }
-        } else {
-            collapsedBody
         }
     }
 
-    /// 展开头行：灰字「思考中 · 已用时 X · N 步」＋
-    /// chevron 朝下，点按收起。
-    private var expandedHeader: some View {
-        let steps = ProcessInlineStep.liveSteps(
-            from: store.structureParts
-        )
-        let startedAt = store.structureParts.first?.startedAt
-        return Button {
-            onToggle?()
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingXS) {
-                if let startedAt {
-                    TimelineView(
-                        .periodic(
-                            from: Date(
-                                timeIntervalSinceReferenceDate: startedAt
-                            ),
-                            by: 1
-                        )
-                    ) { context in
-                        let elapsed = context.date
-                            .timeIntervalSinceReferenceDate
-                            - startedAt
-                        Text(
-                            L10n.format(
-                                store.publishedText.isEmpty
-                                    ? "思考中 · 已用时 %@ · %lld 步"
-                                    : "已思考 · 已用时 %@ · %lld 步",
-                                ProcessDurationText.format(
-                                    max(elapsed, 1)
-                                ),
-                                steps.count
-                            )
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
-                    }
-                } else {
-                    Text(
-                        L10n.format(
-                            store.publishedText.isEmpty
-                                ? "思考中 · %lld 步"
-                                : "已思考 · %lld 步",
-                            steps.count
-                        )
-                    )
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, OneDayMetrics.bubblePaddingH)
-            .frame(
-                maxWidth: .infinity,
-                minHeight: OneDayMetrics.minTapTarget,
-                alignment: .leading
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-            L10n.string(
-                store.publishedText.isEmpty
-                    ? "思考中，已展开" : "已思考，已展开"
-            )
-        )
-        .accessibilityHint(L10n.string("点按收起思考过程"))
-    }
-
-    /// 未展开形态：文案与微光照旧；有过程可展开时
-    /// 文案后带 chevron 朝右（与落定行同式，先生
-    /// 2026-12-05 亲点：思考进行中也要看得出能点
-    /// 开看思考过程），整行点按原地展开。
-    private var collapsedBody: some View {
+    /// 表头：思考期为微光文案，正文开流后换「已思考
+    /// （用时 X）」；有过程可点时带 chevron，整行点按
+    /// 原地切换展开。
+    private var header: some View {
         let label = Self.derive(
             parts: store.structureParts,
             publishedTextEmpty: store.publishedText.isEmpty,
@@ -532,37 +520,52 @@ struct LiveActivityRowView: View {
         return Group {
             if let onToggle, hasProcess {
                 Button(action: onToggle) {
-                    content(
-                        label, showsChevron: true,
-                        startedAt: store.structureParts
-                            .first?.startedAt
-                    )
+                    content(label, showsChevron: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue("已收起")
-                .accessibilityHint("点按展开思考过程")
-            } else {
-                content(
-                    label, showsChevron: false, startedAt: nil
+                .accessibilityValue(
+                    L10n.string(expanded ? "已展开" : "已收起")
                 )
+                .accessibilityHint(
+                    L10n.string(
+                        expanded
+                            ? "点按收起思考过程" : "点按展开思考过程"
+                    )
+                )
+            } else {
+                content(label, showsChevron: false)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// 正文开流后的表头：与落定折叠同文案同口径
+    /// （过程部件时刻包络，不再走秒跳动）
+    private var settledLabel: String {
+        let process = store.structureParts.filter {
+            $0.kind == .thinking || $0.kind == .tool
+        }
+        if let seconds = OrderedTurnParts.processDuration(process) {
+            return L10n.format(
+                "已思考（用时 %@）",
+                ProcessDurationText.format(seconds)
+            )
+        }
+        return L10n.string("已思考")
+    }
+
     @ViewBuilder
     private func content(
-        _ label: Label, showsChevron: Bool,
-        startedAt: TimeInterval?
+        _ label: Label, showsChevron: Bool
     ) -> some View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             Group {
                 switch label {
                 case .replying:
-                    // 不成行，理论不可达；保留兜底渲染
-                    LiveShimmerText(
-                        text: "正在回复", bandColor: Palette.inkMuted
-                    )
+                    // 正文已开：过程自动收起，表头换落定
+                    // 同款「已思考（用时 X）」，不再报
+                    // 「正在回复」（回复正文本身就在下面）
+                    Text(settledLabel)
                 case .tool(let phrase):
                     LiveShimmerText(
                         text: phrase, bandColor: Palette.inkMuted
@@ -576,10 +579,10 @@ struct LiveActivityRowView: View {
                     .id(title)
                     .transition(.opacity)
                     .animation(MotionTokens.swap, value: title)
-                case .reasoning(let text):
+                case .thinking:
                     LiveShimmerText(
-                        text: text, bandColor: Palette.inkMuted,
-                        lineLimit: 2
+                        text: L10n.string("思考中"),
+                        bandColor: Palette.inkMuted
                     )
                 case .phase:
                     if phaseShimmers {
@@ -593,39 +596,8 @@ struct LiveActivityRowView: View {
             }
             .font(.subheadline)
             .foregroundStyle(Palette.inkSecondary)
-            if showsChevron, let startedAt {
-                // 进行中已用时实时走秒（整秒，≥60 秒转
-                // 分秒，与落定头行同格式单源）
-                TimelineView(
-                    .periodic(
-                        from: Date(
-                            timeIntervalSinceReferenceDate:
-                                startedAt
-                        ),
-                        by: 1
-                    )
-                ) { context in
-                    Text(
-                        "· "
-                            + ProcessDurationText.format(
-                                max(
-                                    context.date
-                                        .timeIntervalSinceReferenceDate
-                                        - startedAt,
-                                    1
-                                )
-                            )
-                    )
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Palette.inkMuted)
-                    .lineLimit(1)
-                }
-            }
             if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
-                    .accessibilityHidden(true)
+                ProcessDisclosureChevron(expanded: expanded)
             }
             Spacer(minLength: 0)
         }
@@ -633,5 +605,76 @@ struct LiveActivityRowView: View {
         .frame(minHeight: OneDayMetrics.minTapTarget)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// 直播过程区（DeepSeek 同式）：固定限高，只跟随最
+/// 新一步纵向贴底；内容超限时顶部渐隐，暗示上面还
+/// 有已划过的思考。高度由行构建与行高同口径传入，
+/// 区内不自行量高（原生行高是预排的）。
+private struct LiveProcessScrollView: View {
+    let steps: [ProcessInlineStep]
+    let height: CGFloat
+    let clipped: Bool
+
+    private static let bottomAnchor = "live-process-bottom"
+    /// 顶部渐隐带高（pt）
+    private static let topFade: CGFloat = 14
+
+    /// 增长指纹：任一部件文本或细节变化即贴底
+    private var token: String {
+        steps.map {
+            "\($0.id)#\($0.text.count)#\($0.detail?.count ?? 0)"
+        }.joined(separator: "|")
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ProcessInlineContentView(
+                        steps: steps,
+                        summarySections: nil,
+                        emptyText: L10n.string("思考中")
+                    )
+                    Color.clear
+                        .frame(height: 1)
+                        .id(Self.bottomAnchor)
+                }
+            }
+            .frame(height: height)
+            // 直播中不接手动滚动：始终贴最新一步，
+            // 避免流式增长与手势互相抢位
+            .scrollDisabled(true)
+            .mask(alignment: .top) {
+                LinearGradient(
+                    stops: clipped
+                        ? [
+                            .init(color: .clear, location: 0),
+                            .init(
+                                color: .black,
+                                location: min(
+                                    0.4, Self.topFade / max(height, 1)
+                                )
+                            ),
+                            .init(color: .black, location: 1)
+                        ]
+                        : [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 1)
+                        ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .onAppear {
+                proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+            }
+            .onChange(of: token) { _, _ in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                }
+            }
+        }
     }
 }

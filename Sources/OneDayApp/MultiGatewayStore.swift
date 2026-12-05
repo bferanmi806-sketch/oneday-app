@@ -169,14 +169,12 @@ struct MultiGatewaySection: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(switchingID != nil || appState.isDemo)
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if !isActive {
-                        Button("删除", role: .destructive) {
-                            store.delete(id: item.id)
-                            Haptics.selection()
-                        }
-                    }
-                }
+                .springSwipeActions(trailing: [
+                    .destructive(doneTitle: "已删除", isEnabled: !isActive) {
+                        store.delete(id: item.id)
+                        Haptics.selection()
+                    },
+                ])
             }
 
             Button {

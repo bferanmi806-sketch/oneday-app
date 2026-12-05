@@ -63,8 +63,9 @@ struct AppIconPickerView: View {
     private var snapAnimation: Animation {
         reduceMotion
             ? .easeOut(duration: 0.2)
-            : .spring(duration: 0.4, bounce: 0.2)
+            : .spring(response: 0.42, dampingFraction: 0.82)
     }
+
 
     private var index: Int {
         min(AppIconOption.all.count - 1, max(0, Int(progress.rounded())))
@@ -81,14 +82,15 @@ struct AppIconPickerView: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let size = min(width * 0.4, 168)
-            let spacing = width * 0.4
-            let canvasHeight = spacing * 0.42 * 2 + size * 0.95
+            // 尺寸同时受屏宽与屏高约束：小屏（SE 类）上按宽度取的
+            // 0.4 会让整页（计数＋画布＋文案＋按钮）竖向撑爆
+            let size = min(width * 0.4, geo.size.height * 0.22, 168)
+            let geometry = ArcFanGeometry(width: width, size: size)
             VStack(spacing: OneDayMetrics.spacingL) {
                 counter
                     .padding(.top, OneDayMetrics.spacingS)
-                carousel(width: width, size: size, spacing: spacing)
-                    .frame(height: canvasHeight)
+                carousel(width: width, size: size, geometry: geometry)
+                    .frame(height: geometry.canvasHeight)
                 VStack(spacing: OneDayMetrics.spacingS) {
                     Text(selectedOption.displayName)
                         .font(.title3.weight(.semibold))
@@ -157,15 +159,19 @@ struct AppIconPickerView: View {
 
     // MARK: 轮播
 
-    private func carousel(width: CGFloat, size: CGFloat, spacing: CGFloat) -> some View {
+    /// 弧形扇面（2026-12-06 取代直线轮播，形态照参考
+    /// Arc Card Deck Fan Picker）：全部图标排在一段大圆弧上，
+    /// 当前档位在弧顶并弹起，两侧邻卡自然分开让出缺口。
+    /// 每张卡的弹起由 ArcFanGeometry.placement 逐帧驱动，松手
+    /// 后按速度投射落点并弹性吸附。
+    private func carousel(
+        width: CGFloat, size: CGFloat, geometry: ArcFanGeometry
+    ) -> some View {
         ZStack {
             ForEach(Array(AppIconOption.all.enumerated()), id: \.element.id) { offset, option in
-                let distance = Double(offset) - progress
-                let offsetX = distance * spacing
-                let rotation: Double = reduceMotion ? 0 : min(2, max(-2, distance)) * 0.28
-                let scale: Double = 1 - min(abs(distance), 1.6) * 0.34
-                let blur: Double = reduceMotion ? 0 : min(abs(distance), 2) * 5
-                let fade: Double = 1 - min(1, max(0, (abs(distance) - 1.5) / 0.6))
+                let pos = ArcFanGeometry.placement(
+                    index: offset, progress: progress, geometry: geometry
+                )
                 Image(option.thumbAsset)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -176,22 +182,20 @@ struct AppIconPickerView: View {
                             style: .continuous
                         )
                     )
-                    .shadow(
-                        color: .black.opacity(0.12),
-                        radius: 12, y: 6
-                    )
-                    .rotationEffect(.radians(rotation))
-                    .scaleEffect(scale)
-                    .modifier(IconCarouselBlur(radius: blur))
-                    .opacity(fade)
-                    .offset(x: offsetX, y: -offsetX * 0.42)
-                    .zIndex(10 - abs(distance))
+                    .shadow(color: .black.opacity(0.14), radius: 10, y: 5)
+                    .scaleEffect(pos.scale)
+                    .rotationEffect(.radians(reduceMotion ? 0 : pos.angle))
+                    .position(x: pos.center.x, y: pos.center.y)
+                    .opacity(pos.opacity)
+                    .zIndex(pos.z)
             }
         }
-        .frame(width: width)
+        .frame(width: width, height: geometry.canvasHeight)
+        // 画布自裁：邻卡下半身允许延出画布，但不许压到上方计数
+        .clipped()
         .contentShape(Rectangle())
-        .gesture(dragGesture(spacing: spacing))
-        .simultaneousGesture(tapGesture(width: width, size: size))
+        .gesture(dragGesture(spacing: geometry.stepWidth))
+        .simultaneousGesture(tapGesture(width: width, size: size, geometry: geometry))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("App 图标")
         .accessibilityValue("\(selectedOption.displayName)，第 \(index + 1) 个，共 9 个")
@@ -204,8 +208,30 @@ struct AppIconPickerView: View {
         }
     }
 
+    /// 点按：命中哪张卡就把该档吸附到弧顶
+    private func tapGesture(
+        width: CGFloat, size: CGFloat, geometry: ArcFanGeometry
+    ) -> some Gesture {
+        SpatialTapGesture()
+            .onEnded { value in
+                guard let hit = ArcFanGeometry.hitIndex(
+                    at: value.location, progress: progress,
+                    geometry: geometry, size: size
+                ) else { return }
+                moveTo(hit)
+            }
+    }
+
+    /// 档位吸附（点按与无障碍增减共用）
+    private func moveTo(_ target: Int) {
+        let clamped = min(AppIconOption.all.count - 1, max(0, target))
+        withAnimation(snapAnimation) {
+            progress = Double(clamped)
+        }
+    }
+
     private func dragGesture(spacing: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 10)
+        DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if dragStart == nil { dragStart = progress }
                 let raw = (dragStart ?? progress)
@@ -214,39 +240,22 @@ struct AppIconPickerView: View {
             }
             .onEnded { value in
                 dragStart = nil
-                // 落点预判（源码原式：round(progress ＋
-                // velocity/spacing × 0.15)）
-                let velocity = -Double(value.velocity.width) / spacing
-                let target = min(
-                    Self.last,
-                    max(0, (progress + velocity * 0.15).rounded())
-                )
+                // 参考：松手沿预测甩动投射（×0.75）后取整到最近档
+                let extra = Double(value.predictedEndTranslation.width - value.translation.width) / spacing
+                let proj = progress - extra * ArcFanMotion.projectionFactor
+                let target = min(Self.last, max(0, proj.rounded()))
                 withAnimation(snapAnimation) {
                     progress = target
                 }
             }
     }
 
-    private func tapGesture(width: CGFloat, size: CGFloat) -> some Gesture {
-        SpatialTapGesture()
-            .onEnded { value in
-                let offset = Double(value.location.x) - Double(width) / 2
-                guard abs(offset) > Double(size) / 2 else { return }
-                moveTo(index + (offset > 0 ? 1 : -1))
-            }
-    }
-
-    private func moveTo(_ target: Int) {
-        let clamped = min(AppIconOption.all.count - 1, max(0, target))
-        withAnimation(snapAnimation) {
-            progress = Double(clamped)
-        }
-    }
-
-    /// 橡皮筋（源码 rubberBand 同式：越界段 ×0.35）
+    /// 橡皮筋（参考 rubber：越界段 1.6 曲线）
     private func rubberBand(_ value: Double) -> Double {
-        if value < 0 { return value * 0.35 }
-        if value > Self.last { return Self.last + (value - Self.last) * 0.35 }
+        // 参考 rubber(x) = 1.6(1 − 1/(x·0.55/1.6 + 1))，越界才作用
+        func rubber(_ x: Double) -> Double { 1.6 * (1 - 1 / (x * 0.55 / 1.6 + 1)) }
+        if value < 0 { return -rubber(-value) }
+        if value > Self.last { return Self.last + rubber(value - Self.last) }
         return value
     }
 

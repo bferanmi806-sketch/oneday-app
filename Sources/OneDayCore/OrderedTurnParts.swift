@@ -817,15 +817,6 @@ public struct OrderedTurnParts: Equatable, Sendable {
         return items
     }
 
-    /// 过程折叠步数：思考＋工具（旁白是文本不计步）
-    public static func processStepCount(
-        _ processParts: [TurnPart]
-    ) -> Int {
-        processParts.filter {
-            $0.kind == .thinking || $0.kind == .tool
-        }.count
-    }
-
     /// 过程折叠总时长：部件时刻包络跨度，<1 秒不可派生
     public static func processDuration(
         _ processParts: [TurnPart]

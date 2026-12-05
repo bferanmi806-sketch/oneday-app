@@ -2188,68 +2188,49 @@ private struct FeedLikeButton: View {
     let toggle: @MainActor (@escaping (Bool) -> Void) async -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var burst = 0
+    /// 红心粒子喷射（HeartSprayBurst.swift，2026-12-06 取代
+    /// 旧 8 点环）：每次点亮记一个起爆时刻，层内按时间函数画
+    @State private var bursts: [Double] = []
 
-    private struct Motion {
-        var scale: CGFloat = 1
-        var particles: CGFloat = 0
-    }
+    /// .footnote 下心形字形半宽约 7pt（13pt 字号的 SF 心形）
+    private static let heartHalfWidth: CGFloat = 7
 
     var body: some View {
-        let particleTint = Palette.primary
         Button {
             Task { @MainActor in
                 await toggle { liked in
-                    if liked && !reduceMotion { burst += 1 }
+                    guard liked, !reduceMotion else { return }
+                    let now = Date().timeIntervalSinceReferenceDate
+                    bursts.removeAll { now - $0 >= HeartSprayMotion.burstLife }
+                    bursts.append(now)
                 }
             }
         } label: {
             Image(systemName: isLiked ? "heart.fill" : "heart")
                 .font(.footnote)
                 .foregroundStyle(isLiked ? Palette.primary : Palette.inkSecondary)
+                .modifier(HeartSprayPop(burstAt: isLiked ? bursts.last : nil))
                 // 第 83 条同式：字形不动、命中域外扩 44
                 .frame(width: 28, height: 28)
+                .background {
+                    // 粒子层在心形之下（参考绘制序），画布放大
+                    // 到喷射半径，不参与布局与命中
+                    if !reduceMotion, isLiked, !bursts.isEmpty {
+                        HeartSprayBurstLayer(
+                            bursts: bursts,
+                            heartHalfWidth: Self.heartHalfWidth
+                        )
+                        .frame(width: 240, height: 240)
+                    }
+                }
                 .contentShape(Rectangle())
                 .padding(.vertical, 8)
                 .padding(.horizontal, 2)
                 .contentShape(Rectangle())
-                .keyframeAnimator(initialValue: Motion(), trigger: burst) { heart, motion in
-                    heart.scaleEffect(reduceMotion ? 1 : motion.scale)
-                        .overlay {
-                            if isLiked, !reduceMotion, motion.particles > 0, motion.particles < 1 {
-                                Self.particleRing(progress: motion.particles, tint: particleTint)
-                            }
-                        }
-                } keyframes: { _ in
-                    KeyframeTrack(\.scale) {
-                        LinearKeyframe(0.82, duration: 0.07)
-                        SpringKeyframe(1.18, duration: 0.14)
-                        SpringKeyframe(1, duration: 0.22)
-                    }
-                    KeyframeTrack(\.particles) {
-                        LinearKeyframe(0, duration: 0.07)
-                        LinearKeyframe(1, duration: 0.30)
-                    }
-                }
         }
         .buttonStyle(.odPressable)
         .padding(.vertical, -8)
+        .zIndex(isLiked && !bursts.isEmpty ? 1 : 0)
         .accessibilityLabel(isLiked ? "取消点赞" : "点赞")
-    }
-
-    private nonisolated static func particleRing(progress: CGFloat, tint: Color) -> some View {
-        ZStack {
-            ForEach(0..<8) { index in
-                let angle = Double(index) * .pi / 4
-                let radius = 9 + 13 * progress
-                Circle()
-                    .fill(tint)
-                    .frame(width: index.isMultiple(of: 2) ? 3 : 2)
-                    .opacity(Double(1 - progress))
-                    .offset(x: cos(angle) * radius, y: sin(angle) * radius)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

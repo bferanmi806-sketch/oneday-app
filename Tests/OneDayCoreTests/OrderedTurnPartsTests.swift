@@ -80,7 +80,6 @@ final class OrderedTurnPartsTests: XCTestCase {
         XCTAssertFalse(expanded)
         XCTAssertEqual(
             folded.map(\.kind), [.thinking, .narration, .tool])
-        XCTAssertEqual(OrderedTurnParts.processStepCount(folded), 2)
         guard case .part(let interactive) = items[1],
               case .part(let final) = items[2]
         else { return XCTFail("交互卡与终条应在折叠外") }

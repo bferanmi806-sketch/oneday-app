@@ -249,13 +249,11 @@ struct LocalModelsManagerView: View {
                             .disabled(busyID != nil)
                         }
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
+                    .springSwipeActions(trailing: [
+                        .destructive(doneTitle: "已删除") {
                             Task { await deleteModel(item.id) }
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
-                    }
+                        },
+                    ])
                 }
             }
         } header: {

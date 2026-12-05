@@ -91,6 +91,8 @@ struct ChatStandardComposerRowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var linkPreviewDebounceTask: Task<Void, Never>?
+    /// 发送键纸飞机起飞反馈（SendPaperPlaneFlight.swift）
+    @State private var sendFlight = SendFlightDirector()
 
     private var canSend: Bool {
         !composerStore.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -126,14 +128,18 @@ struct ChatStandardComposerRowView: View {
         }
         .onDisappear {
             linkPreviewDebounceTask?.cancel()
+            sendFlight.cancel()
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: sendFlight.launches)
     }
 
     /// 空输入出麦克风；有字出发送；生成中且空输入出停止。
     /// 单槽位切换，宽度不变。
     private var trailingControl: some View {
         ZStack {
-            if trailingState.isDiscKey {
+            // 起飞全程保持圆盘：发送后草稿清空会让状态机切
+            // 麦克风/停止，飞机不许在半空被换掉
+            if trailingState.isDiscKey || sendFlight.inFlight {
                 sendStopButton
                     .transition(.opacity)
             } else {
@@ -177,21 +183,55 @@ struct ChatStandardComposerRowView: View {
     }
 
     private var sendStopButtonCore: some View {
-        let isStopDisc = trailingState == .stop
+        let isStopDisc = trailingState == .stop && !sendFlight.inFlight
         return Button {
-            trailingState.activateDisc(onSend: onSend, onStop: onStop)
+            guard !sendFlight.inFlight else { return }
+            if trailingState == .send {
+                sendFlight.launch(reduceMotion: reduceMotion, onSend: onSend)
+            } else {
+                trailingState.activateDisc(onSend: onSend, onStop: onStop)
+            }
         } label: {
-            Image(systemName: isStopDisc ? "stop.fill" : "arrow.up")
-                .font(.system(
-                    size: isStopDisc ? FrameworkIcon.miniGlyphSize : FrameworkIcon.smallGlyphSize,
-                    weight: .bold
-                ))
-                .foregroundStyle(Palette.onPrimary)
+            ZStack {
+                // 停止态保留原 SF Symbol；发送态换纸飞机起飞字形
+                Image(systemName: "stop.fill")
+                    .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .bold))
+                    .foregroundStyle(Palette.onPrimary)
+                    .opacity(isStopDisc ? 1 : 0)
+                    .contentTransition(.symbolEffect(.replace))
+                SendPaperPlaneGlyph(
+                    stage: sendFlight.stage,
+                    charge: sendFlight.charge,
+                    flight: sendFlight.flight,
+                    glyphSize: FrameworkIcon.smallGlyphSize
+                )
+                .opacity(isStopDisc ? 0 : 1)
+            }
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
                 )
-                .background(Palette.primaryPale, in: Circle())
+                // 蓄力按压（参考 plate.scaleEffect(1 - 0.06 * charge)）
+                .background(
+                    ZStack {
+                        Palette.primaryPale
+                            .clipShape(Circle())
+                        // 已发送态：参考 plate 的翠绿叠加
+                        // （emerald 16% 底 + 55% 描边，easeOut 0.24 换场）
+                        Circle()
+                            .fill(SendFlightPalette.sent.opacity(0.16))
+                            .opacity(sendFlight.stage == .sent ? 1 : 0)
+                        Circle()
+                            .strokeBorder(
+                                SendFlightPalette.sent.opacity(
+                                    sendFlight.stage == .sent ? 0.55 : 0
+                                ),
+                                lineWidth: 0.75
+                            )
+                    }
+                    .animation(.easeOut(duration: 0.24), value: sendFlight.stage)
+                    .scaleEffect(1 - 0.06 * sendFlight.charge)
+                )
                 .overlay {
                     if checkingBudget && !isStopDisc {
                         ProgressView().controlSize(.small)
@@ -199,7 +239,6 @@ struct ChatStandardComposerRowView: View {
                             .background(Palette.primaryPale, in: Circle())
                     }
                 }
-                .contentTransition(.symbolEffect(.replace))
                 .frame(
                     width: OneDayMetrics.minTapTarget,
                     height: OneDayMetrics.minTapTarget
@@ -301,12 +340,6 @@ struct ChatBottomBarView: View {
     var composerShape: AnyShape
     var onComposerTap: () -> Void
     @Binding var composerCapsuleHeight: CGFloat
-    // D3 编辑确认（§352）：呈现绑定/文案/动作由
-    // ChatView 注入，语义与原内联 Binding 逐字同
-    var editConfirmPresented: Binding<Bool>
-    var editConfirmMessage: String
-    var onConfirmEditSend: () -> Void
-    var onCancelEditSend: () -> Void
     /// 忙时三选模式条（转向/排队/打断）：只在本线
     /// 程忙时由 ChatView 注入，空即不占行
     var busyModeBarView: AnyView? = nil
@@ -421,24 +454,9 @@ struct ChatBottomBarView: View {
         .fixedSize(horizontal: false, vertical: true)
         // 辅助条向上占位。父级事务不移动底部输入行；引用、附件和按钮各自在局部过渡。
         .transaction { $0.animation = nil }
-        // D3（DESIGN §352；0.50.88 自 body 根链迁来本
-        // 子树）：编辑非末轮的破坏性确认——N 轮实算
-        // （RewindTurnSlicing.roundsAfter 呈现时刻现
-        // 算）、文案明示不可恢复；取消回编辑态、发送
-        // 舱一字不动
-        .alert(
-            "编辑这条消息？",
-            isPresented: editConfirmPresented
-        ) {
-            Button("发送并删除之后内容", role: .destructive) {
-                onConfirmEditSend()
-            }
-            Button("取消", role: .cancel) {
-                onCancelEditSend()
-            }
-        } message: {
-            Text(editConfirmMessage)
-        }
+        // D3 编辑确认（DESIGN §352）2026-12-06 起改由 ChatView
+        // 页面根挂居中缩放模糊弹窗（BlurScaleDialog）——整页
+        // 退后须挂在页面根上，输入舱子树里挂不出背景退后
     }
 }
 

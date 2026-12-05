@@ -91,7 +91,7 @@ public enum SymbolMotionRegistry {
         SymbolMotionSite(
             id: "SM-6",
             file: "Sources/OneDayApp/ChatBottomBarViews.swift",
-            component: "输入舱圆盘键 发送 arrow.up↔停止 stop.fill 形变切换",
+            component: "输入舱圆盘键 停止 stop.fill 符号过渡（发送态 2026-12-06 起改纸飞机起飞反馈 SendPaperPlaneFlight，非 symbolEffect）",
             kind: .morphReplace,
             status: .registered,
             reduceMotion: "系统符号过渡自理（平台行为）"

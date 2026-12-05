@@ -613,11 +613,11 @@ struct MessagingOnboardingRelayView: View {
                         }
                         Spacer()
                     }
-                    .swipeActions(edge: .trailing) {
-                        Button("解绑", role: .destructive) {
+                    .springSwipeActions(trailing: [
+                        .destructive("解绑", systemImage: "link.badge.plus", doneTitle: "已解绑") {
                             Task { await unlinkRelay(account) }
-                        }
-                    }
+                        },
+                    ])
                 }
             } else {
                 Text("暂无已绑定的中继账号。")

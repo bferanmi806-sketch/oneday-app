@@ -392,7 +392,7 @@ public enum Palette {
     /// 提亮；纯黑档是 chatBackground 的独立维度、
     /// 不经本令牌）
     public static let pageBG = appleColor(
-        light: 0xFFFFFF, dark: UIColor(
+        light: 0xF6F8FB, dark: UIColor(
             red: 20.0 / 255.0, green: 20.0 / 255.0,
             blue: 22.0 / 255.0, alpha: 1
         )
@@ -671,7 +671,7 @@ public enum Palette {
     /// 落深灰 0x141416 与 pageBG 同阶，托卡面
     /// #1C1C1E）
     public static let settingsBG = appleColor(
-        light: 0xF6F6F7, dark: UIColor(
+        light: 0xF6F8FB, dark: UIColor(
             red: 20.0 / 255.0, green: 20.0 / 255.0,
             blue: 22.0 / 255.0, alpha: 1
         )
@@ -1081,7 +1081,7 @@ public enum Palette {
     )
     /// 发丝线（极轻中性灰 #EBEBED，暗档挂 opaqueSeparator）
     public static let hairline = appleColor(
-        light: 0xEBEBED, dark: .opaqueSeparator
+        light: 0xDFE5EE, dark: .opaqueSeparator
     )
 
     /// 分隔线色（0.36.0，宪法 §3／审计 C2）：改挂系
@@ -1405,7 +1405,7 @@ public enum OneDayMetrics {
     // 圆角梯队（同心推导的锚点，内层走 CornerRadius.concentric）
     /// 分组容器（0.6.1 改挂 OpenMuse card 圆角 23，
     /// ui.tsx:49）
-    public static let containerCorner: CGFloat = 23
+    public static let containerCorner: CGFloat = 24
     /// 侧边抽屉面板右侧圆角（0.3.6 立宪大圆角，§22）
     public static let drawerCorner: CGFloat = 28
     /// 抽屉内容左右边距（0.3.6：名字/组标签/行标题/
@@ -1607,7 +1607,7 @@ public enum OneDayMetrics {
     public static let rowIconGlyph: CGFloat = FrameworkIcon.rowGlyphSize
     /// 主按钮高（0.6.1 改挂 OpenMuse button minHeight
     /// 42，ui.tsx:72）
-    public static let primaryButtonHeight: CGFloat = 42
+    public static let primaryButtonHeight: CGFloat = 58
     /// 卡内边距（0.6.1 新增：OpenMuse card padding 20，
     /// ui.tsx:52）
     public static let cardPadding: CGFloat = 20

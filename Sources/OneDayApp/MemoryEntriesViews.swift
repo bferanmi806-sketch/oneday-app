@@ -176,17 +176,13 @@ struct MemoryEntriesSection: View {
                             } label: {
                                 entryRow(entry)
                             }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                if writable {
-                                    Button(role: .destructive) {
-                                        Haptics.selection()
-                                        store.clearDeleteNote()
-                                        forgetTarget = entry
-                                    } label: {
-                                        Label("遗忘", systemImage: "trash")
-                                    }
-                                }
-                            }
+                            .springSwipeActions(trailing: [
+                                .destructive("遗忘", isEnabled: writable) {
+                                    Haptics.selection()
+                                    store.clearDeleteNote()
+                                    forgetTarget = entry
+                                },
+                            ])
                         }
                     } header: {
                         SettingsSectionHeader(

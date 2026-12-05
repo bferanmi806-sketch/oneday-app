@@ -37,8 +37,15 @@ public extension View {
     func odGroup() -> some View {
         self
             .background(
-                Palette.surface,
+                GhostGlyph.Color.surface,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
+            )
+            // Ghost Glyph 数据卡柔影：#1F3A6E 7%、半径 18、纵向 8（DESIGN.md §4）
+            .shadow(
+                color: GhostGlyph.hex(GhostGlyph.Hex.shadowTint)
+                    .opacity(GhostGlyph.Shadow.cardOpacity),
+                radius: GhostGlyph.Shadow.cardRadius,
+                y: GhostGlyph.Shadow.cardY
             )
             // 0.41.0（收口批 C3）：0.5pt 发丝描边整段退
             // 役——定版 §3.4 原文即「surface 底、零描边
@@ -63,8 +70,14 @@ public extension View {
     func odSettingsGroup() -> some View {
         self
             .background(
-                Palette.surface,
+                GhostGlyph.Color.surface,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner)
+            )
+            .shadow(
+                color: GhostGlyph.hex(GhostGlyph.Hex.shadowTint)
+                    .opacity(GhostGlyph.Shadow.cardOpacity),
+                radius: GhostGlyph.Shadow.cardRadius,
+                y: GhostGlyph.Shadow.cardY
             )
             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner))
     }
@@ -429,20 +442,24 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.headline)
+                .font(GhostGlyph.Font.button)
                 .foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.primaryButtonHeight)
                 .background(
-                    // 2026-11-24 主按钮统一口径（主线裁
-                    // 决，§453 改判后续）：饱和蓝填充
-                    // primarySaturated（#0064D4）＋白字，
-                    // 取代 0.6.1 的 primaryPale＋onPrimary
-                    // 口径；禁用 35% 为 OneDay 既有口径
+                    // Ghost Glyph 主操作：蓝色渐变胶囊＋蓝色光晕＋顶部高光
+                    // （DESIGN.md §4「Glow capsule」），每屏至多一个
                     isEnabled
-                        ? Palette.primarySaturated
-                        : Palette.primarySaturated.opacity(0.35),
-                    in: RoundedRectangle(cornerRadius: OneDayMetrics.buttonCorner)
+                        ? AnyShapeStyle(GhostGlyph.ctaGradient)
+                        : AnyShapeStyle(GhostGlyph.ctaGradientDisabled),
+                    in: Capsule(style: .continuous)
+                )
+                .shadow(
+                    color: GhostGlyph.Color.signal.opacity(
+                        isEnabled ? GhostGlyph.Shadow.ctaOpacity : 0
+                    ),
+                    radius: GhostGlyph.Shadow.ctaRadius,
+                    y: GhostGlyph.Shadow.ctaY
                 )
                 .opacity(configuration.isPressed ? 0.85 : 1)
                 // 0.25.0（动效专包）：按压透明原为无动画

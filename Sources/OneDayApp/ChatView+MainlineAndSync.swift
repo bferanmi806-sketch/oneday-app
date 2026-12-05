@@ -74,12 +74,19 @@ extension ChatView {
     /// 此处先把条目拍平成 Core 的 SeedEntry 形态，
     /// 时间戳带本地落盘时刻）
     static func seedEntries(of thread: ChatThread, excluding entryID: UUID? = nil) -> [SeedEntry] {
+        seedEntries(sorted: thread.sortedEntries, excluding: entryID)
+    }
+
+    /// 已排序版本（2026-12-06 卡顿修）：发送帧内只排一
+    /// 次序、种子与上下文共用，长会话不再在点发送那
+    /// 一帧对全量条目反复 fault＋排序
+    static func seedEntries(sorted entries: [ChatEntry], excluding entryID: UUID? = nil) -> [SeedEntry] {
         // 聊天可靠性包：待发条目（服务端尚未受理）不
         // 进种子——种子是「服务端应有的历史」，待发
         // 消息只能由它自己的（重）发送轮作尾条投递，
         // 混进种子会绕过投递状态、在服务端落一份本
         // 地却仍标待发的双账
-        thread.sortedEntries.filter { !$0.isPendingSend && $0.id != entryID }.map {
+        entries.filter { !$0.isPendingSend && $0.id != entryID }.map {
             SeedEntry(
                 role: $0.role, content: $0.content,
                 timestamp: $0.createdAt.timeIntervalSince1970
@@ -1563,7 +1570,10 @@ extension ChatView {
         // 接时的历史导入只含既往条目，本轮新消息由
         // 随后的会话模式发送单独投递，不许在服务端
         // 落两份
-        let seedSnapshot = Self.seedEntries(of: thread)
+        // 发送帧只排一次序：种子快照与下方上下文组装
+        // 共用（新条目尚未落盘，不在 priorSorted 内）
+        let priorSorted = thread.sortedEntries
+        let seedSnapshot = Self.seedEntries(sorted: priorSorted)
         let imageDatas = pending.compactMap(\.imageData)
         let filePayloads = pending.compactMap(\.filePayload)
         // §135 D 案打点：发送帧起手时刻（条目落盘前）
@@ -1705,7 +1715,7 @@ extension ChatView {
                     showNotice(hint, tier: .brief)
                 }
                 let context = outgoingContext(
-                    of: thread, tailEntry: newEntry, text: outcome.outgoingText, quote: quote,
+                    history: priorSorted, text: outcome.outgoingText, quote: quote,
                     sourceQuote: combinedSourceQuote
                 )
                 launchTurn(
@@ -1717,7 +1727,7 @@ extension ChatView {
             }
         } else {
             let context = outgoingContext(
-                of: thread, tailEntry: newEntry, text: baseOutgoingText, quote: quote,
+                history: priorSorted, text: baseOutgoingText, quote: quote,
                 sourceQuote: combinedSourceQuote
             )
             // 文件真发送（0.36.29，契约实测冻结后开放）：
@@ -1786,7 +1796,20 @@ extension ChatView {
         sourceQuote: SourceQuote?
     ) -> [ChatMessage] {
         let entries = thread.sortedEntries
-        let history = entries.prefix { $0.id != tailEntry.id }.reversed().lazy
+        return outgoingContext(
+            history: Array(entries.prefix { $0.id != tailEntry.id }),
+            text: text, quote: quote, sourceQuote: sourceQuote
+        )
+    }
+
+    /// 已排序历史版本（2026-12-06 卡顿修）：history＝
+    /// 尾条之前的有序条目，组装口径与上式逐字一致
+    func outgoingContext(
+        history entries: [ChatEntry],
+        text: String, quote: MessageQuote?,
+        sourceQuote: SourceQuote?
+    ) -> [ChatMessage] {
+        let history = entries.reversed().lazy
             .filter { ($0.role == "user" || $0.role == "assistant") && !$0.isSystemAnchored }
             .prefix(19)
         var context: [ChatMessage] = history.reversed().map { entry in

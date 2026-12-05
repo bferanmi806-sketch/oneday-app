@@ -1040,6 +1040,29 @@ struct ChatView: View {
 
     var body: some View {
         chatScaffold
+        // D3 编辑非末轮的破坏性确认（DESIGN §352）：N 轮实
+        // 算、文案明示不可恢复；取消回编辑态、发送舱一字
+        // 不动。2026-12-06 起走居中缩放模糊弹窗（整页退后），
+        // 原系统 alert 挂在输入舱子树里
+        .blurScaleDialog(
+            isPresented: Binding(
+                get: { pendingEditSend != nil },
+                set: { if !$0 { pendingEditSend = nil } }
+            ),
+            title: "编辑这条消息？",
+            message: editSendConfirmMessage,
+            systemImage: "pencil",
+            confirm: BlurScaleDialogAction("发送并删除之后", role: .destructive) {
+                if let draft = pendingEditSend,
+                   let target = editSentTarget {
+                    withChatBudget { performEditSend(draft: draft, target: target) }
+                }
+                pendingEditSend = nil
+            },
+            cancel: BlurScaleDialogAction("取消", role: .cancel) {
+                pendingEditSend = nil
+            }
+        )
         .alert("发送已暂停", isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } })) {
             Button("返回对话", role: .cancel) {}
         } message: { Text(budgetNotice ?? "") }
@@ -2550,19 +2573,6 @@ struct ChatView: View {
             composerShape: composerShape,
             onComposerTap: { composerFocusHandle.focus() },
             composerCapsuleHeight: $composerCapsuleHeight,
-            editConfirmPresented: Binding(
-                get: { pendingEditSend != nil },
-                set: { if !$0 { pendingEditSend = nil } }
-            ),
-            editConfirmMessage: editSendConfirmMessage,
-            onConfirmEditSend: {
-                if let draft = pendingEditSend,
-                   let target = editSentTarget {
-                    withChatBudget { performEditSend(draft: draft, target: target) }
-                }
-                pendingEditSend = nil
-            },
-            onCancelEditSend: { pendingEditSend = nil },
             // 忙时模式条退役（2026-12-06）：模式改由发送
             // 键长按菜单单次选择，底部不再随运行起落跳高
             busyModeBarView: nil
@@ -2927,8 +2937,13 @@ struct ChatView: View {
             feedAwayUnread()
         }
         .onChange(of: sendPinToken) { _, _ in
+            // noteOwnSend 只取末条 id 立水位：线性取最新
+            // 条目即可，不在发送帧再整表排序（2026-12-06）
+            let newest = currentThread?.entries.max {
+                $0.createdAt < $1.createdAt
+            }
             awayUnread.noteOwnSend(
-                entryIDs: currentThread?.sortedEntries.map(\.id) ?? []
+                entryIDs: newest.map { [$0.id] } ?? []
             )
             isNearBottom = BottomFollowPolicy.nearBottomAfterOwnSend()
             scrollToBottom(animated: false)
@@ -3233,7 +3248,11 @@ struct ChatView: View {
             || ((sendTask != nil || activeRunThreadID != nil)
                 && (activeRunThreadID == nil
                     || activeRunThreadID == currentThreadID))
+        // 直播正文起点：正文开流后「已思考」头要插在
+        // 正文泡之前（DeepSeek 同式），不能挂在流尾
+        var liveTextInsertIndex: Int?
         if runHere {
+            liveTextInsertIndex = rows.count
             // §494：首个发布快照到达后占位行原位
             // 换直播正文行（同键落定不换装，见
             // liveStreamingRow）；未到/未武装/半
@@ -3371,15 +3390,32 @@ struct ChatView: View {
         // 题行、工具中出工具短语行、正文在流不成行
         // （文本部件本身就是尾元素）、终条落定无活
         // 动行。309 过程头补丁形态整支退役，不两套
-        // 并存；落位在流尾坐标（回告卡/空态之前）
-        if agentActivity() != nil,
-           liveTurnStore.activity().rendersAsRow {
-            rows.insert(
-                livePlaceholderRow(
-                    composer: composer, gapBefore: nil
-                ),
-                at: streamTailIndex
-            )
+        // 并存；思考/工具期落位在流尾坐标（回告卡/
+        // 空态之前）——状态行是流的尾元素。
+        // 2026-12-06 DeepSeek 同式：正文一开流，活动
+        // 行收起成「已思考（用时 X）」但**继续在席**，
+        // 插到正文泡之前（不许挂到回复下面）
+        if agentActivity() != nil {
+            let liveActivity = liveTurnStore.activity()
+            if liveActivity.rendersAsRow {
+                rows.insert(
+                    livePlaceholderRow(
+                        composer: composer, gapBefore: nil
+                    ),
+                    at: streamTailIndex
+                )
+            } else if case .replying = liveActivity,
+                      let liveTextInsertIndex,
+                      liveTurnStore.structureParts.contains(where: {
+                          $0.kind == .thinking || $0.kind == .tool
+                      }) {
+                rows.insert(
+                    livePlaceholderRow(
+                        composer: composer, gapBefore: nil
+                    ),
+                    at: liveTextInsertIndex
+                )
+            }
         }
         // 治本优化：styleKey 已在各行构造点直接折入 revision（条目/工具组/回告/空态/直播），
         // 彻底删除旧的 O(N) `rows.map` 全表克隆循环，保住 nativeRowMemo 零分配复用红利。
@@ -4592,9 +4628,10 @@ struct ChatView: View {
     /// 构，形态照先生 DeepSeek 定版）：灰字头＋
     /// chevron（收起朝右、展开朝下），点开原地展
     /// 开灰字分段＋左竖引用线、再点收起，不弹
-    /// sheet。纯思考轮表头「已思考（用时 X）」，
-    /// 含工具/旁白表头「已处理（用时 X）· N 步」
-    /// （步数＝思考＋工具，旁白是文本不计步）；行
+    /// sheet。表头统一「已思考（用时 X）」（2026-12-06
+    /// 对齐 ChatGPT「Thought for Xs」／DeepSeek：工具步
+    /// 也收在同一思考过程里，「已处理」「过程」两种
+    /// 表头与「· N 步」计数退役）；行
     /// 键认本轮用户条目（thinking-<token>，与直播
     /// 展开同键，用户展开过不强行折）。展开时取服
     /// 务端摘要：ready 显节数组、generating 先显
@@ -4609,22 +4646,11 @@ struct ChatView: View {
         let steps = fold.steps
         let dividerText = fold.dividerText
         let summaryReplyMessageID = fold.summaryReplyMessageID
-        let label: String
-        if fold.hasProcessBeyondThinking {
-            label = fold.totalSeconds.map {
-                L10n.format("已处理（用时 %@）", ProcessDurationText.format($0))
-            } ?? L10n.string("已处理")
-        } else if fold.hasReasoning, let totalSeconds = fold.totalSeconds {
-            label = L10n.format(
-                "已思考（用时 %@）",
-                ProcessDurationText.format(totalSeconds)
+        let label = fold.totalSeconds.map {
+            L10n.format(
+                "已思考（用时 %@）", ProcessDurationText.format($0)
             )
-        } else if fold.hasReasoning {
-            label = L10n.string("已思考")
-        } else {
-            label = L10n.string("过程")
-        }
-        let meta = L10n.format("· %lld 步", fold.stepCount)
+        } ?? L10n.string("已思考")
         let expanded = rowStateLedger.expansionOverride(for: key)
             ?? false
         let summaryState = rowStateLedger.thinkingSummary(for: key)
@@ -4641,7 +4667,6 @@ struct ChatView: View {
         var revision = ChatNativeRowRevision()
         revision.addText("process-inline")
         revision.addText(label)
-        revision.addText(meta)
         revision.addText(dividerText)
         revision.addText(styleKey)
         revision.addFlag(expanded)
@@ -4682,12 +4707,14 @@ struct ChatView: View {
                         }
                         ProcessInlineRowView(
                             label: label,
-                            meta: meta,
                             expanded: expanded,
                             steps: steps,
                             summarySections: summarySections,
                             onToggle: {
-                                toggleProcessExpansion(rowKey: key)
+                                toggleProcessExpansion(
+                                    rowKey: key,
+                                    currentlyExpanded: expanded
+                                )
                             },
                             onExpanded: {
                                 await loadThinkingSummary(
@@ -4705,15 +4732,17 @@ struct ChatView: View {
     }
 
     /// 过程行展开切换（落定/直播共用）：先报行高动
-    /// 画拍再翻账本，行高过渡与内容淡入同曲线
-    func toggleProcessExpansion(rowKey: String) {
+    /// 画拍再翻账本，行高过渡与内容淡入同曲线。当前
+    /// 态由调用方拍入（直播行默认展开、落定行默认
+    /// 收起，不能一律按账本缺省 false 取反）
+    func toggleProcessExpansion(
+        rowKey: String, currentlyExpanded: Bool
+    ) {
         Haptics.selection()
         nativeHandle.animateNextRowHeightChange()
         withAnimation(MotionTokens.disclosure) {
             rowStateLedger.setExpansion(
-                !(rowStateLedger.expansionOverride(for: rowKey)
-                    ?? false),
-                for: rowKey
+                !currentlyExpanded, for: rowKey
             )
         }
     }
@@ -4805,8 +4834,6 @@ struct ChatView: View {
         let key: String
         let steps: [ProcessInlineStep]
         let hasReasoning: Bool
-        let hasProcessBeyondThinking: Bool
-        let stepCount: Int
         let totalSeconds: Double?
         let dividerText: String?
         let summaryReplyMessageID: Int?
@@ -5044,11 +5071,6 @@ struct ChatView: View {
                     key: key,
                     steps: steps,
                     hasReasoning: hasReasoning,
-                    hasProcessBeyondThinking: folded.contains {
-                        $0.kind == .tool || $0.kind == .narration
-                    },
-                    stepCount: OrderedTurnParts
-                        .processStepCount(folded),
                     totalSeconds: totalSeconds,
                     dividerText: plan.dividers[anchor],
                     summaryReplyMessageID: reasoningEntryID
@@ -5083,8 +5105,6 @@ struct ChatView: View {
                     ),
                     steps: [],
                     hasReasoning: true,
-                    hasProcessBeyondThinking: false,
-                    stepCount: 0,
                     totalSeconds: reasoningSeconds,
                     dividerText: plan.dividers[reasoningEntryID],
                     summaryReplyMessageID:
@@ -5284,50 +5304,56 @@ struct ChatView: View {
             publishedTextEmpty: !liveTurnStore.hasPublishedText,
             liveTitle: liveTurnStore.liveTitle
         )
-        let twoLine: Bool
-        if case .reasoning = derived {
-            twoLine = true
-        } else {
-            twoLine = false
-        }
         let liveToken = activeRunUserEntryID
         let expansionKey = liveToken.map {
             Self.thinkingRowKey(token: $0)
         }
+        // 2026-12-06 大厂口径（DeepSeek 同式）：思考中
+        // 默认展开，实时看思考原文与工具步骤；正文一
+        // 开流默认收起成「已思考（用时 X）」。用户点
+        // 过的以账本为准，不再自动收
+        let processAvailable = parts.contains {
+            $0.kind == .thinking || $0.kind == .tool
+        }
+        let defaultExpanded = processAvailable
+            && !liveTurnStore.hasPublishedText
         let expanded = expansionKey.flatMap {
             rowStateLedger.expansionOverride(for: $0)
-        } ?? false
+        } ?? defaultExpanded
+        // 过程区限高（约四行脚注）：超出在区内贴底
+        // 滚动，行高只按限高后的值定
+        let naturalContentHeight = processAvailable
+            ? composer.processInlineContentHeight(
+                steps: ProcessInlineStep.liveSteps(from: parts),
+                summarySections: nil
+            )
+            : 0
+        let contentHeight = min(
+            naturalContentHeight, composer.liveProcessMaxHeight
+        )
+        let contentClipped =
+            naturalContentHeight > composer.liveProcessMaxHeight + 0.5
         var revision = ChatNativeRowRevision()
         revision.addText(activity?.label ?? "")
         revision.addText(derived.revisionTag)
         revision.addText(nativeRowStyleKey)
         revision.addCount(gapBefore == nil ? 0 : 1)
         revision.addFlag(expanded)
+        revision.addFlag(contentClipped)
+        revision.addCount(Int(contentHeight.rounded()))
         revision.addCount(liveTurnStore.structureGeneration)
         let store = liveTurnStore
         let phaseLabel = Self.activityPhaseLabel(activity)
         let phaseShimmers = activity?.isThinkingPhase ?? false
-        let extraLine = UIFont.preferredFont(
-            forTextStyle: .subheadline,
-            compatibleWith: UITraitCollection(
-                preferredContentSizeCategory: composer.sizeCategory
-            )
-        ).lineHeight
         return ChatNativeRow(
             key: "agent-activity",
             entryID: nil,
             revision: revision,
-            height: expanded
+            height: expanded && processAvailable
                 ? composer.outboxActivityRowHeight
                     + OneDayMetrics.spacingXS
-                    + composer.processInlineContentHeight(
-                        steps: ProcessInlineStep.liveSteps(
-                            from: parts
-                        ),
-                        summarySections: nil
-                    )
-                : composer.outboxActivityRowHeight
-                    + (twoLine ? extraLine : 0),
+                    + contentHeight
+                : composer.outboxActivityRowHeight,
             gapBefore: gapBefore,
             makeView: {
                 AnyView(
@@ -5336,8 +5362,15 @@ struct ChatView: View {
                         phaseLabel: phaseLabel,
                         phaseShimmers: phaseShimmers,
                         expanded: expanded,
+                        contentHeight: contentHeight,
+                        contentClipped: contentClipped,
                         onToggle: expansionKey.map { key in
-                            { toggleProcessExpansion(rowKey: key) }
+                            {
+                                toggleProcessExpansion(
+                                    rowKey: key,
+                                    currentlyExpanded: expanded
+                                )
+                            }
                         }
                     )
                 )

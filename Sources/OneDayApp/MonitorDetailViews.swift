@@ -211,20 +211,20 @@ struct MonitorDetailView: View {
                     } label: {
                         changeRow(change)
                     }
-                    .swipeActions(edge: .trailing) {
-                        if !change.read {
-                            Button("标已读") {
-                                Task {
-                                    await store.markRead(
-                                        appState: appState,
-                                        monitorID: monitorID,
-                                        changeID: change.id
-                                    )
-                                }
+                    .springSwipeActions(trailing: [
+                        SpringSwipeAction(
+                            "标已读", systemImage: "envelope.open.fill",
+                            doneTitle: "已读", isEnabled: !change.read
+                        ) {
+                            Task {
+                                await store.markRead(
+                                    appState: appState,
+                                    monitorID: monitorID,
+                                    changeID: change.id
+                                )
                             }
-                            .tint(Palette.primary)
-                        }
-                    }
+                        },
+                    ])
                 }
             }
         }
