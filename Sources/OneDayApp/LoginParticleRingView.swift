@@ -1,5 +1,7 @@
 import SwiftUI
 import MetalKit
+import OneDayCore
+import OneDayDesign
 
 // MARK: - 登录成功微粒聚环揭晓
 //
@@ -54,8 +56,8 @@ enum LoginRevealTL {
     static var completeAt: Double { freezeT + holdDuration }
 
     // 单次播放时钟：首次读取时启动，onAppear 时复位（重复登录可重播）
-    private static var t0 = CACurrentMediaTime()
-    private static var started = false
+    nonisolated(unsafe) private static var t0 = CACurrentMediaTime()
+    nonisolated(unsafe) private static var started = false
     static func reset() { t0 = CACurrentMediaTime(); started = true }
     static func now() -> Double {
         if !started { started = true; t0 = CACurrentMediaTime() }
@@ -86,7 +88,7 @@ enum LoginRevealTL {
 // MARK: - Interaction state (plain shared object, read every frame)
 
 final class LoginRevealInter {
-    static let shared = LoginRevealInter()
+    nonisolated(unsafe) static let shared = LoginRevealInter()
     var pos = CGPoint.zero
     var active = false
     var downT = -100.0
@@ -132,7 +134,7 @@ struct LoginRevealChip {
 }
 
 final class LoginRevealChipField {
-    static let shared = LoginRevealChipField()
+    nonisolated(unsafe) static let shared = LoginRevealChipField()
     var chips: [LoginRevealChip] = []
     let ringR = 0.245
     let ringThick = 0.068
