@@ -120861,6 +120861,51 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "已更新" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "已更新" } }
       }
+    },
+    "删除这篇动态？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Delete this post?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Supprimer cette publication ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "删除这篇动态？" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "刪除這篇動態？" } }
+      }
+    },
+    "只删这篇动态；已经转成的讨论不受影响。此操作无法撤销。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Only this post will be deleted; discussions already started from it won't be affected. This can't be undone." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Seule cette publication sera supprimée ; les discussions déjà lancées ne seront pas affectées. Cette action est irréversible." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "只删这篇动态；已经转成的讨论不受影响。此操作无法撤销。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "只刪這篇動態；已經轉成的討論不受影響。此操作無法撤銷。" } }
+      }
+    },
+    "为什么推这条": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Why was this suggested?" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pourquoi cette suggestion ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "为什么推这条" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "為什麼推這條" } }
+      }
+    },
+    "生成时间": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Generated at" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Généré le" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "生成时间" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "生成時間" } }
+      }
+    },
+    "选题理由": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Why it was picked" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Raison du choix" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选题理由" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "選題理由" } }
+      }
     }
   }
 }

@@ -418,7 +418,10 @@ public struct NativeIdea: Decodable, Equatable, Sendable {
             // 原生契约无分类；现列表会丢无分类卡，
             // 诚实落「其他」，不猜具体类别。
             category: "other",
-            kind: .chat
+            kind: .chat,
+            // sourceRaw 末参：BridgeIdea 初始化器里
+            // sourceRaw 在 kind 之后，实参须同序
+            sourceRaw: source
         )
     }
 }
