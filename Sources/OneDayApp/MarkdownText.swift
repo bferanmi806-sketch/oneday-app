@@ -748,6 +748,103 @@ struct MarkdownText: View {
         }
         return result
     }
+
+    /// 整篇文档拼装（§392，FeedView 紧凑卡专用）：块经
+    /// Core MarkdownParser 切分、行内走 cellAttributed
+    /// 同口径映射、块间以 \n 连接（旧系统全量解析靠块
+    /// 呈现分行，字符流同果）；段内软换行压成空格（旧
+    /// 解析字符流里软换行即空格一字）；代码块原文直
+    /// 通、表格逐格成行、任务项保留 [ ] 字面——均按旧
+    /// 解析字符流实测对位（BSmallDifferentialTests 对拍）
+    nonisolated static func articleAttributed(
+        _ text: String, strongFont: Font
+    ) -> AttributedString {
+        var result = AttributedString()
+        var isFirstUnit = true
+        func appendUnit(_ unit: AttributedString) {
+            if !isFirstUnit {
+                result.append(AttributedString("\n"))
+            }
+            isFirstUnit = false
+            result.append(unit)
+        }
+        for block in MarkdownParser.parse(text) {
+            switch block {
+            case .paragraph(let text), .heading(let text, _):
+                appendUnit(
+                    flattenSoftBreaks(
+                        cellAttributed(text, strongFont: strongFont)
+                    )
+                )
+            case .code(let code, _):
+                appendUnit(AttributedString(code))
+            case .blockquote(let lines):
+                for line in lines {
+                    appendUnit(
+                        flattenSoftBreaks(
+                            cellAttributed(
+                                line.text, strongFont: strongFont
+                            )
+                        )
+                    )
+                }
+            case .list(let items):
+                for item in items {
+                    var unit = AttributedString()
+                    if case .task(let checked) = item.marker {
+                        unit.append(
+                            AttributedString(checked ? "[x] " : "[ ] ")
+                        )
+                    }
+                    unit.append(
+                        cellAttributed(
+                            item.text, strongFont: strongFont
+                        )
+                    )
+                    appendUnit(flattenSoftBreaks(unit))
+                }
+            case .table(let header, _, let rows):
+                for cell in header + rows.flatMap({ $0 }) {
+                    appendUnit(
+                        cellAttributed(cell, strongFont: strongFont)
+                    )
+                }
+            case .divider:
+                appendUnit(AttributedString("⸻"))
+            }
+        }
+        return result
+    }
+
+    /// 段内软换行压平：cellAttributed 的 runs 里软换行
+    /// 是 \n 一字，旧系统解析字符流里是空格一字；块间
+    /// 换行由 articleAttributed 另行连接、不经本函数
+    private static func flattenSoftBreaks(
+        _ attributed: AttributedString
+    ) -> AttributedString {
+        var result = AttributedString()
+        for run in attributed.runs {
+            for character in attributed[run.range].characters {
+                var piece = AttributedString(
+                    String(character == "\n" ? " " : character)
+                )
+                if let intent = run.inlinePresentationIntent {
+                    piece.inlinePresentationIntent = intent
+                }
+                if let font = run.font {
+                    piece.font = font
+                }
+                if let link = run.link {
+                    piece.link = link
+                }
+                if let style = run.strikethroughStyle {
+                    piece.strikethroughStyle = style
+                }
+                result.append(piece)
+            }
+        }
+        return result
+    }
 }
 
 struct MarkdownInlineImage: Identifiable {
@@ -1276,14 +1373,24 @@ extension MessageQuote {
                 }
             case .list(let items):
                 for item in items {
-                    units.append(InlineRunBuilder.runs(for: item.text))
+                    if case .task(let checked) = item.marker {
+                        // 旧系统解析把任务勾选框作字面
+                        // 文本保留进字符流，预览同口径补回
+                        units.append(
+                            [InlineRun(text: checked ? "[x] " : "[ ] ")]
+                                + InlineRunBuilder.runs(for: item.text)
+                        )
+                    } else {
+                        units.append(InlineRunBuilder.runs(for: item.text))
+                    }
                 }
             case .table(let header, _, let rows):
                 for cell in header + rows.flatMap({ $0 }) {
                     units.append(InlineRunBuilder.runs(for: cell))
                 }
             case .divider:
-                continue
+                // 旧系统解析以 ⸻ 一字代表分割线进字符流
+                units.append(InlineRunBuilder.plainRuns("⸻"))
             }
         }
         var preview = AttributedString()
