@@ -90,7 +90,7 @@ struct SettingsView: View {
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 56)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(IvoryTideColors.paper)
             // 0.24.0（用户真机图：身份卡上沿被导航栏区
             // 横切成半截）：顶边改系统 soft 滚动边效——
             // 内容滑入栏下时渐隐而非被硬边切断（iOS 26
@@ -1666,7 +1666,7 @@ extension View {
             .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(IvoryTideColors.paper)
     }
 
     /// 列表负责分组和安全区；内容的最小行高随系统辅助字号继续增长。
@@ -1677,7 +1677,7 @@ extension View {
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 54)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(IvoryTideColors.paper)
             .scrollDismissesKeyboard(.interactively)
     }
 }
