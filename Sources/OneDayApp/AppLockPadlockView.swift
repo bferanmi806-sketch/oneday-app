@@ -4,7 +4,9 @@
 // 效果实录逐帧核对：紫晶锁体、锁梁弹开、星芒、紫→白渐变（420×914，5.34s）。
 // 弹簧、时序与缓动参数完整保留原值，仅做命名空间化（Clock/Motion 等通用名
 // 会撞项目符号）与一键开锁（one-shot）接入；不引入参考以外的新依赖。
-// 锁屏配色沿用参考自带的紫晶色——它是动效本身的配色，不是聊天主题色。
+// 锁屏配色跟深浅模式变（2026-12-06 先生裁）：浅色走自家晨蓝 #4699FE、
+// 与 Ivory Tide 象牙纸面协调；深色走亮紫晶（深底亮色光晕）。颜色只参数化，
+// 时序/弹簧/缓动一律不动；mode 经 uniform u.c.z 传入（0 浅色 / 1 深色）。
 //
 // 关键时序（5.5s 循环）：
 //   0.95  anticipation rattle   1.30 锁梁弹开（欠阻尼弹簧）
@@ -270,9 +272,9 @@ static float3 calcN(float3 p, Par q) {
                      e.yxy * map(p + e.yxy, q).x + e.xxx * map(p + e.xxx, q).x);
 }
 
-static float3 envMap(float3 r) {
-    float3 lo = float3(0.42, 0.30, 0.86);
-    float3 mid = float3(0.80, 0.74, 1.0);
+static float3 envMap(float3 r, float mode) {
+    float3 lo = mix(float3(0.27, 0.60, 1.00), float3(0.50, 0.36, 1.00), mode);
+    float3 mid = mix(float3(0.78, 0.87, 1.00), float3(0.82, 0.76, 1.00), mode);
     float3 hi = float3(1.0, 0.99, 1.0);
     float3 c = mix(lo, mid, smoothstep(-0.7, 0.15, r.y));
     c = mix(c, hi, smoothstep(0.1, 0.85, r.y));
@@ -280,7 +282,7 @@ static float3 envMap(float3 r) {
     float sb = smoothstep(0.50, 0.62, r.y) * smoothstep(0.55, 0.15, abs(r.x + 0.25));
     c += sb * 0.55;
     float side = smoothstep(0.72, 0.9, r.x) * smoothstep(0.7, 0.1, abs(r.y - 0.1));
-    c += side * float3(1.0, 0.82, 0.96) * 0.35;
+    c += side * mix(float3(0.55, 0.75, 1.00), float3(1.0, 0.82, 0.96), mode) * 0.35;
     return c;
 }
 
@@ -291,6 +293,7 @@ fragment float4 fmain(VOut in [[stage_in]], constant U &u [[buffer(0)]]) {
     q.roll = u.b.x; q.open = u.b.y; q.y = u.b.z; q.scale = u.b.w;
     q.squash = u.c.x;
     float glint = u.c.y;
+    float mode = u.c.z;  // 0 浅色（晨蓝）/ 1 深色（亮紫晶），Swift 侧随 colorScheme 写
 
     float2 uv = in.uv;                       // square view: -1..1
     const float K = 0.2;
@@ -303,7 +306,7 @@ fragment float4 fmain(VOut in [[stage_in]], constant U &u [[buffer(0)]]) {
     float lift = clamp(q.y * 3.0, -0.5, 0.6);
     float2 sp = float2(uv.x * 1.4 / (sw * (1.0 + 0.35 * lift)), (uv.y * 1.4 + 1.20) / 0.085);
     float sa = 0.30 * exp(-dot(sp, sp)) * (1.0 - 0.45 * lift);
-    float3 sc = float3(0.33, 0.22, 0.74);
+    float3 sc = mix(float3(0.20, 0.35, 0.75), float3(0.33, 0.22, 0.74), mode);
 
     float3 col = float3(0.0);
     float alpha = 0.0;
@@ -339,23 +342,23 @@ fragment float4 fmain(VOut in [[stage_in]], constant U &u [[buffer(0)]]) {
             float3 pb = pm - float3(0.0, -0.38, 0.0);
 
             // materials
-            float3 base = float3(0.53, 0.40, 1.0);
+            float3 base = mix(float3(0.27, 0.60, 1.00), float3(0.60, 0.47, 1.00), mode);
             float gloss = 1.0;
             if (mat > 0.5) {
-                base = float3(0.64, 0.55, 1.0);
+                base = mix(float3(0.42, 0.68, 1.00), float3(0.72, 0.62, 1.00), mode);
                 gloss = 1.4;
             } else {
                 float d2 = sdRR2(pb.xy, float2(0.455, 0.355), 0.13);
                 float front = smoothstep(0.20, 0.232, abs(pb.z));
                 float plate = smoothstep(0.012, -0.012, d2) * front;
-                base = mix(base, float3(0.66, 0.56, 1.0), plate);
+                base = mix(base, mix(float3(0.55, 0.72, 1.00), float3(0.74, 0.64, 1.00), mode), plate);
                 // soft vertical tint on the face plate
                 base *= mix(1.0, 0.90 + 0.16 * smoothstep(-0.4, 0.4, pb.y), plate);
                 float kh = keyhole(pb.xy);
                 float inKey = smoothstep(0.012, -0.006, kh) * smoothstep(0.236, 0.228, abs(pb.z));
                 float khRim = smoothstep(0.03, 0.0, abs(kh - 0.012)) * front;
-                base = mix(base, float3(0.80, 0.74, 1.0), khRim * 0.35 * (1.0 - inKey));
-                base = mix(base, float3(0.185, 0.105, 0.47), inKey);
+                base = mix(base, mix(float3(0.72, 0.82, 1.00), float3(0.80, 0.74, 1.00), mode), khRim * 0.35 * (1.0 - inKey));
+                base = mix(base, mix(float3(0.10, 0.25, 0.55), float3(0.185, 0.105, 0.47), mode), inKey);
                 gloss = mix(gloss, 0.25, inKey);
             }
 
@@ -385,19 +388,19 @@ fragment float4 fmain(VOut in [[stage_in]], constant U &u [[buffer(0)]]) {
 
             float wrap = saturate(ndl * 0.5 + 0.5);
             float diff = saturate(ndl) * sh;
-            float3 amb = mix(float3(0.50, 0.36, 0.95), float3(1.0, 0.97, 1.0), saturate(n.y * 0.5 + 0.5));
+            float3 amb = mix(mix(float3(0.42, 0.58, 1.00), float3(0.50, 0.36, 0.95), mode), float3(1.0, 0.97, 1.0), saturate(n.y * 0.5 + 0.5));
             float3 c = base * (0.40 * amb + 0.30 * wrap * wrap + 0.52 * diff) * mix(0.62, 1.0, ao);
             c *= 1.30;
 
             // subsurface-ish violet/pink bounce
-            c += float3(1.0, 0.62, 0.95) * pow(saturate(dot(n, normalize(float3(0.7, -0.35, 0.35)))), 2.0) * 0.10 * ao;
+            c += mix(float3(0.55, 0.75, 1.00), float3(1.0, 0.62, 0.95), mode) * pow(saturate(dot(n, normalize(float3(0.7, -0.35, 0.35)))), 2.0) * 0.10 * ao;
 
             float3 hv = normalize(l + v);
             float ndh = saturate(dot(n, hv));
             float spec = (pow(ndh, 90.0) * 0.85 + pow(ndh, 18.0) * 0.16) * sh * gloss;
             float fr = pow(1.0 - saturate(dot(n, v)), 3.0);
             float3 r = reflect(rd, n);
-            float3 env = envMap(r);
+            float3 env = envMap(r, mode);
             c = mix(c, env, saturate(fr * 0.62 + 0.07) * gloss * mix(0.55, 1.0, ao));
             c += spec;
 
@@ -426,6 +429,8 @@ final class PadlockMetalRenderer: NSObject, MTKViewDelegate {
     var pipeline: MTLRenderPipelineState?
     /// 弱持有：每帧读当前走法（循环待机 / 一键开锁），不拥有门面状态。
     weak var driver: PadlockUnlockDriver?
+    /// 0 浅色（晨蓝）/ 1 深色（亮紫晶）：主线程经 updateUIView 写，draw 每帧读。
+    var colorMode: Float = 0
 
     init?(view: MTKView, driver: PadlockUnlockDriver) {
         guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { return nil }
@@ -465,7 +470,7 @@ final class PadlockMetalRenderer: NSObject, MTKViewDelegate {
         var u: [SIMD4<Float>] = [
             SIMD4(Float(s.width), Float(s.height), p.yaw, p.pitch),
             SIMD4(p.roll, p.open, p.y, p.scale),
-            SIMD4(p.squash, p.glint, 0, 0)
+            SIMD4(p.squash, p.glint, colorMode, 0)
         ]
         enc.setRenderPipelineState(pipeline)
         enc.setFragmentBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride * 3, index: 0)
@@ -478,6 +483,7 @@ final class PadlockMetalRenderer: NSObject, MTKViewDelegate {
 
 struct PadlockMetalView: UIViewRepresentable {
     let driver: PadlockUnlockDriver
+    var colorScheme: ColorScheme = .light
     final class Coordinator { var renderer: PadlockMetalRenderer? }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -493,15 +499,20 @@ struct PadlockMetalView: UIViewRepresentable {
         v.isPaused = false
         v.isUserInteractionEnabled = false
         context.coordinator.renderer = PadlockMetalRenderer(view: v, driver: driver)
+        context.coordinator.renderer?.colorMode = colorScheme == .dark ? 1 : 0
         v.delegate = context.coordinator.renderer
         return v
     }
-    func updateUIView(_ uiView: MTKView, context: Context) {}
+    func updateUIView(_ uiView: MTKView, context: Context) {
+        context.coordinator.renderer?.colorMode = colorScheme == .dark ? 1 : 0
+    }
 }
 
 // MARK: - 2D flourish layer (pulse rings + sparkles)
 
 struct PadlockFlourishLayer: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         TimelineView(.animation) { tl in
             let stamp = tl.date.timeIntervalSinceReferenceDate
@@ -514,8 +525,10 @@ struct PadlockFlourishLayer: View {
                 // ambient halo breathing behind the lock (perfect circle)
                 let breathe = 0.5 + 0.5 * sin(tau / PadlockClock.period * 4 * .pi)
                 let hr = side * (0.30 + 0.012 * breathe)
+                let haloTop = colorScheme == .dark ? Color.white.opacity(0.55)
+                    : Color(red: 0.27, green: 0.60, blue: 1.00).opacity(0.30)
                 ctx.fill(Path(ellipseIn: CGRect(x: c.x - hr, y: c.y - hr, width: hr * 2, height: hr * 2)),
-                         with: .radialGradient(Gradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0)]),
+                         with: .radialGradient(Gradient(colors: [haloTop, Color.white.opacity(0)]),
                                                center: c, startRadius: 0, endRadius: hr))
 
                 burst(&ctx, c: c, side: side, x: tau - PadlockMotion.tOpen, seed: 3, strength: 1)
@@ -563,7 +576,9 @@ struct PadlockFlourishLayer: View {
                 if s == 0 { star.move(to: q) } else { star.addLine(to: q) }
             }
             star.closeSubpath()
-            let tint = i % 3 == 0 ? Color(red: 0.55, green: 0.42, blue: 0.98) : Color.white
+            let tint = i % 3 == 0
+                ? (colorScheme == .dark ? Color(red: 0.65, green: 0.50, blue: 1.00) : Color(red: 0.27, green: 0.60, blue: 1.00))
+                : Color.white
             ctx.fill(star, with: .color(tint.opacity(0.95 * life * strength)))
         }
     }
@@ -587,9 +602,21 @@ struct PadlockLockScreen: View {
     var unlockButtonTitle: String
     var onUnlockTap: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var pressed = false
-    private let violet = Color(red: 0.49, green: 0.38, blue: 0.96)
-    private let ink = Color(red: 0.07, green: 0.06, blue: 0.13)
+    /// 强调色：浅色晨蓝 #4699FE，深色亮紫晶（原参考紫）。
+    private var violet: Color {
+        colorScheme == .dark ? Color(red: 0.49, green: 0.38, blue: 0.96)
+            : Color(red: 0.27, green: 0.60, blue: 1.00)
+    }
+    private var violetTop: Color {
+        colorScheme == .dark ? Color(red: 0.58, green: 0.47, blue: 1.00)
+            : Color(red: 0.35, green: 0.65, blue: 1.00)
+    }
+    private var ink: Color {
+        colorScheme == .dark ? Color(red: 0.95, green: 0.93, blue: 0.90)
+            : Color(red: 0.12, green: 0.12, blue: 0.11)
+    }
 
     var body: some View {
         GeometryReader { g in
@@ -597,18 +624,28 @@ struct PadlockLockScreen: View {
             let s = min(w / 393, h / 852)
             let side = min(w, h * 0.50)
             ZStack {
-                Color.white
-                LinearGradient(stops: [
-                    .init(color: Color(red: 0.70, green: 0.63, blue: 1.0), location: 0),
-                    .init(color: Color(red: 0.78, green: 0.73, blue: 1.0), location: 0.30),
-                    .init(color: Color(red: 0.91, green: 0.89, blue: 1.0), location: 0.50),
-                    .init(color: .white, location: 0.64)
-                ], startPoint: .top, endPoint: .bottom)
+                if colorScheme == .dark {
+                    Color(red: 0.09, green: 0.09, blue: 0.10)
+                    LinearGradient(stops: [
+                        .init(color: Color(red: 0.35, green: 0.28, blue: 0.75), location: 0),
+                        .init(color: Color(red: 0.22, green: 0.18, blue: 0.45), location: 0.30),
+                        .init(color: Color(red: 0.13, green: 0.12, blue: 0.18), location: 0.50),
+                        .init(color: Color(red: 0.09, green: 0.09, blue: 0.10), location: 0.64)
+                    ], startPoint: .top, endPoint: .bottom)
+                } else {
+                    Color(red: 0.98, green: 0.97, blue: 0.95)
+                    LinearGradient(stops: [
+                        .init(color: Color(red: 0.85, green: 0.90, blue: 1.0), location: 0),
+                        .init(color: Color(red: 0.90, green: 0.93, blue: 1.0), location: 0.30),
+                        .init(color: Color(red: 0.95, green: 0.95, blue: 0.97), location: 0.50),
+                        .init(color: Color(red: 0.98, green: 0.97, blue: 0.95), location: 0.64)
+                    ], startPoint: .top, endPoint: .bottom)
+                }
 
                 PadlockFlourishLayer()
                     .frame(width: side * 1.5, height: side * 1.5)
                     .position(x: w / 2, y: h * 0.345)
-                PadlockMetalView(driver: driver)
+                PadlockMetalView(driver: driver, colorScheme: colorScheme)
                     .frame(width: side, height: side)
                     .position(x: w / 2, y: h * 0.345)
 
@@ -641,7 +678,7 @@ struct PadlockLockScreen: View {
                         .foregroundStyle(.white)
                         .frame(width: 216 * s, height: 50 * s)
                         .background(
-                            Capsule().fill(LinearGradient(colors: [Color(red: 0.58, green: 0.47, blue: 1.0), violet],
+                            Capsule().fill(LinearGradient(colors: [violetTop, violet],
                                                           startPoint: .top, endPoint: .bottom))
                                 .shadow(color: violet.opacity(0.38), radius: 14 * s, y: 8 * s)
                         )
@@ -692,6 +729,5 @@ struct PadlockLockScreen: View {
             )
         }
         .ignoresSafeArea()
-        .preferredColorScheme(.light)
     }
 }
