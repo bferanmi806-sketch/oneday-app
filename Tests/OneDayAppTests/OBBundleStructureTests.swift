@@ -227,7 +227,11 @@ final class OBBundleStructureTests: XCTestCase {
         // View 文件头注），bubbleCornerSection 与 chatBubble-
         // Style 键引用随之退役；Core 读口（Palette 侧断言）
         // 不动、仍由下方把守
-        XCTAssertTrue(appearance.contains("patternSection"))
+        // 2026-12-05 测试口径更新改钉：外观 v4/v5 改
+        // 版后纹理节独立成 AppearancePatternSection
+        // 结构件（旧 personalizationSection 拆节的
+        // patternSection 属性形态退役）
+        XCTAssertTrue(appearance.contains("AppearancePatternSection"))
         XCTAssertFalse(appearance.contains("bubbleCornerSection"))
         XCTAssertTrue(
             appearance.contains(
