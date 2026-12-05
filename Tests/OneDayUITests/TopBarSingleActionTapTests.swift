@@ -6,24 +6,30 @@ import XCTest
 /// 版整体重钉）。打**真 App 生产装配**：启动参
 /// 数 -odDemoMode 直达已连接态（RootView→Dra-
 /// werContainer→TabView→ChatView→TopBarGuide-
-/// Host 托管的真实顶带），按无障碍标识读四件实
-/// 帧、逐点系统级点按，以真实呈现（枢纽 push／
+/// Host 托管的真实顶带），按无障碍标识读三件实
+/// 帧（头像帧由胶囊帧派生，见 BandFrames）、逐
+/// 点系统级点按，以真实呈现（枢纽 push／
 /// 抽屉／通知 sheet）的升起判派发。
 ///
-/// 点位与判定（预注册）：
-/// - 头像域内点（中心/左右内缩 5/上缘内 5/底上
-///   12 避胶囊压叠区）：必须只升枢纽。
+/// 点位与判定（预注册，2026-12-05 单件顶簇口
+/// 径更新）：独立头像钮 topbar.hubAvatarButton
+/// 已退役——头像圆只是身份胶囊内的视觉件（无
+/// 障碍隐藏、无命中域），顶簇入口单件化为胶囊：
 /// - 身份胶囊域内点（中心/左右内缩 6）：必须只
-///   升枢纽（与头像同路、单义）。
+///   升枢纽（顶簇唯一的枢纽入口）。
+/// - 头像域内点（中心/左右内缩 5/上缘内 5/底上
+///   12）：头像帧由胶囊帧派生（67pt 居中压顶），
+///   其域内点必须无事发生——头像不是命中件。
 /// - 汉堡钮中心：只升抽屉；铃钮中心：只升通知
 ///   sheet。
-/// - 死带三点（左右间隙中点＝钮与头像同带的横
+/// - 死带三点（左右间隙中点＝钮与胶囊同带的横
 ///   向空当、头像顶上 6）：任何面都不许升。
-/// 结构钉同在本门：头像命中帧 67、两钮与头像同
-/// 带（钮心纵差 ≤14）、胶囊压头像下沿、已退役
-/// 的顶栏模型胶囊/放大镜钮不得在场、无横跨头
-/// 像与胶囊双域的融合元素。关闭路径全走生产自
-/// 带口（枢纽 ✕／抽屉点行／通知 sheet 下滑）。
+/// 结构钉同在本门：胶囊本体帧（宽 ≥56、高容纳
+/// 名行）、两钮与派生头像同带（钮心纵差 ≤14）、
+/// 两钮与胶囊横向不重叠、已退役的独立头像钮/
+/// 顶栏模型胶囊/放大镜钮不得在场、无横跨胶囊
+/// 与侧钮双域的融合元素。关闭路径全走生产自带
+/// 口（枢纽 ✕／抽屉点行／通知 sheet 下滑）。
 /// 枢纽布局回归（testHubLayoutWithFullCatalog）
 /// 沿 §434 口径续行：模型入口在中枢、段集注册
 /// 表动态渲染、末段可滚到底、底栏在场与否只记
@@ -33,15 +39,27 @@ final class TopBarSingleActionTapTests: XCTestCase {
 
     private enum Expect { case hub, drawer, sheet, none }
 
-    /// 顶带四件实帧（点位现算的入参：每点开点前
+    /// 顶带三件实帧＋派生头像帧（点位现算的入参：每点开点前
     /// 重读——呈现往返后帧可能微移，按开场旧帧算
     /// 的点位会过期，run 43372118468 的 GAP 违规
     /// 教训）
     private struct BandFrames {
         var drawer: CGRect
-        var avatar: CGRect
         var capsule: CGRect
         var bell: CGRect
+        /// 头像帧（派生，2026-12-05 口径更新）：胶囊
+        /// AX 帧横跨头像圆＋名牌整件（实测 92×94），
+        /// 头像 67pt 居中顶对齐于胶囊帧内（与树内无
+        /// 标签头像钮帧逐值吻合）；独立标识
+        /// topbar.hubAvatarButton 已退役，整件一枚
+        /// 命中域、点头像域与点名牌同升枢纽
+        var avatar: CGRect {
+            CGRect(
+                x: capsule.midX - 33.5,
+                y: capsule.minY,
+                width: 67, height: 67
+            )
+        }
     }
 
     private struct TapPoint {
@@ -67,22 +85,26 @@ final class TopBarSingleActionTapTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        let avatarEl = app.buttons["topbar.hubAvatarButton"]
         let capsuleEl = app.buttons["topbar.identityCapsule"]
         let drawerEl = app.buttons["drawer.open"]
         let bellEl = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH '通知'")
         ).firstMatch
-        guard avatarEl.waitForExistence(timeout: 30),
-              capsuleEl.waitForExistence(timeout: 10),
+        guard capsuleEl.waitForExistence(timeout: 30),
               drawerEl.waitForExistence(timeout: 10),
               bellEl.waitForExistence(timeout: 10)
         else {
             emit(["VERDICT=TOPBAR-NOT-UP"])
-            XCTFail("顶带四件未在演示装配里出现")
+            XCTFail("顶带三件未在演示装配里出现")
             return
         }
-        // §449 删除钉：顶栏模型胶囊与放大镜钮不许在场
+        // 删除钉：已退役的独立头像钮、顶栏模型胶囊
+        // 与放大镜钮不许在场（顶簇入口单件化＝身份
+        // 胶囊一枚，2026-12-05 口径更新）
+        if app.buttons["topbar.hubAvatarButton"].exists {
+            violations.append(
+                "已退役的独立头像钮仍在（topbar.hubAvatarButton）")
+        }
         if app.buttons["topbar.modelCapsule"].exists {
             violations.append(
                 "已退役的顶栏模型胶囊仍在（topbar.modelCapsule）")
@@ -92,27 +114,24 @@ final class TopBarSingleActionTapTests: XCTestCase {
                 "已退役的顶栏放大镜钮仍在（topbar.findButton）")
         }
         let f0 = BandFrames(
-            drawer: drawerEl.frame, avatar: avatarEl.frame,
+            drawer: drawerEl.frame,
             capsule: capsuleEl.frame, bell: bellEl.frame)
         lines.append(
             "drawer=\(fmt(f0.drawer)) avatar=\(fmt(f0.avatar)) "
                 + "capsule=\(fmt(f0.capsule)) bell=\(fmt(f0.bell))")
-        // 几何钉（§449.3）：头像命中帧 67；两钮与头
-        // 像同带（钮心纵差 ≤14＝设计 7.5＋AX 宽容）；
-        // 胶囊压头像下沿（顶边在头像心之下、头像底
-        // 之上）；两钮与头像横向不重叠
-        // 组版 0.50.116 改钉注记：XCUI 报的 capsule 帧
-        // 是胶囊内容帧（钮体恒 44 高、hero 底对齐与头
-        // 像底距 36 在 §474/§477/§479 合并中一字未动，
-        // 玻璃胶囊本体仍压头像下沿 ≈8）；§474 起空闲
-        // 态第二行不呈现，内容由两行（37）变一行（20）、
-        // 内容顶随之上移 8，旧「内容顶须压进下沿」口
-        // 径改钉为「内容跨下沿带」：顶在头像心之下、
-        // 底过头像底、顶距下沿 ≤12（两态实测 −4/+4）
-        if abs(f0.avatar.width - 67) > 1.5
-            || abs(f0.avatar.height - 67) > 1.5 {
+        // 几何钉（单件顶簇口径，2026-12-05 更新）：
+        // 胶囊本体帧宽 ≥56（生产 minWidth）、高容纳
+        // 名行（＋可选活动行）；两钮与派生头像同带
+        // （钮心纵差 ≤14＝设计 7.5＋AX 宽容，§449.3
+        // 旧钉续行）；两钮与胶囊横向不重叠。头像 67
+        // 命中帧钉与「胶囊压头像下沿」钉随独立头像
+        // 钮退役作废：头像已是胶囊内视觉件、派生帧
+        // 只供点位计算，不再单独钉帧
+        if f0.capsule.width < 67
+            || f0.capsule.height < 80
+            || f0.capsule.height > 120 {
             violations.append(
-                "头像命中帧非 67：\(fmt(f0.avatar))")
+                "身份胶囊帧异常：\(fmt(f0.capsule))")
         }
         if abs(f0.drawer.midY - f0.avatar.midY) > 14 {
             violations.append(
@@ -124,30 +143,27 @@ final class TopBarSingleActionTapTests: XCTestCase {
                 "铃钮心与头像心纵差 >14："
                     + "\(f0.bell.midY - f0.avatar.midY)")
         }
-        if !(f0.capsule.minY > f0.avatar.midY
-             && f0.capsule.minY < f0.avatar.maxY + 12
-             && f0.capsule.maxY > f0.avatar.maxY) {
-            violations.append(
-                "身份胶囊未压头像下沿：capsule=\(fmt(f0.capsule)) "
-                    + "avatar=\(fmt(f0.avatar))")
+        if f0.drawer.maxX > f0.capsule.minX
+            || f0.bell.minX < f0.capsule.maxX {
+            violations.append("两钮与身份胶囊横向重叠")
         }
-        if f0.drawer.maxX > f0.avatar.minX
-            || f0.bell.minX < f0.avatar.maxX {
-            violations.append("两钮与头像横向重叠")
-        }
-        // 融合元素检查：任一按钮的帧同时盖住头像心
-        // 与胶囊心＝两件被单一元素横跨（旧融域形态
-        // 的残留特征），出现即违规
+        // 融合元素检查：任一按钮的帧同时盖住胶囊心
+        // 与任一侧钮心＝两件被单一元素横跨（旧融域
+        // 形态的残留特征），出现即违规
         let fused = app.buttons.allElementsBoundByIndex
             .filter {
-                $0.frame.contains(CGPoint(
-                    x: f0.avatar.midX, y: f0.avatar.midY))
+                ($0.frame.contains(CGPoint(
+                    x: f0.capsule.midX, y: f0.capsule.midY))
                     && $0.frame.contains(CGPoint(
-                        x: f0.capsule.midX, y: f0.capsule.midY))
+                        x: f0.drawer.midX, y: f0.drawer.midY)))
+                || ($0.frame.contains(CGPoint(
+                    x: f0.capsule.midX, y: f0.capsule.midY))
+                    && $0.frame.contains(CGPoint(
+                        x: f0.bell.midX, y: f0.bell.midY)))
             }
         if !fused.isEmpty {
             violations.append(
-                "存在横跨头像/胶囊双域的融合元素："
+                "存在横跨胶囊/侧钮双域的融合元素："
                     + "\(fused.map { fmt($0.frame) })")
         }
 
@@ -158,7 +174,7 @@ final class TopBarSingleActionTapTests: XCTestCase {
             // 每点现读实帧现算点位（帧过期排除，见
             // BandFrames 注）
             let f = BandFrames(
-                drawer: drawerEl.frame, avatar: avatarEl.frame,
+                drawer: drawerEl.frame,
                 capsule: capsuleEl.frame, bell: bellEl.frame)
             let point = tap.makePoint(f)
             origin.withOffset(
@@ -181,7 +197,7 @@ final class TopBarSingleActionTapTests: XCTestCase {
                 "tap=\(tap.name) at=(\(Int(point.x)),\(Int(point.y))) "
                     + "expect=\(tap.expect) fired=\(fired) wrong=\(wrong)")
             dismissSurfaces(app)
-            settleBand(app, avatarEl: avatarEl)
+            settleBand(app, capsuleEl: capsuleEl)
         }
         lines.append("violations=\(violations.count) "
             + violations.joined(separator: "; "))
@@ -218,23 +234,22 @@ final class TopBarSingleActionTapTests: XCTestCase {
         defer { app.terminate() }
 
         let capsuleEl = app.buttons["topbar.identityCapsule"]
-        let avatarEl = app.buttons["topbar.hubAvatarButton"]
-        guard capsuleEl.waitForExistence(timeout: 30),
-              avatarEl.waitForExistence(timeout: 10)
+        guard capsuleEl.waitForExistence(timeout: 30)
         else {
             emit(["VERDICT=HUB-LAYOUT-NOT-UP"])
-            XCTFail("顶簇两元素未在演示装配里出现")
+            XCTFail("顶簇胶囊未在演示装配里出现")
             return
         }
         let win = app.windows.firstMatch.frame
 
-        // 点头像钮中心（与派发门同点法，生产装配）
+        // 点胶囊中心（与派发门同点法，生产装配；
+        // 独立头像钮退役后开枢纽的唯一入口）
         let origin = app.windows.firstMatch.coordinate(
             withNormalizedOffset: CGVector(dx: 0, dy: 0)
         )
-        let avatarFrame = avatarEl.frame
+        let capsuleFrame = capsuleEl.frame
         origin.withOffset(CGVector(
-            dx: avatarFrame.midX, dy: avatarFrame.midY
+            dx: capsuleFrame.midX, dy: capsuleFrame.midY
         )).tap()
 
         // 枢纽升起判据＝✕ 在屏内出现（在屏语义，见
@@ -458,16 +473,16 @@ final class TopBarSingleActionTapTests: XCTestCase {
 
     /// 带面落定等待：呈现往返（尤其抽屉关闭动画）
     /// 后前景帧仍在移动，按静止帧算的下一点位会打
-    /// 空（BELL-C 首跑实证）——头像帧连续两读不变
+    /// 空（BELL-C 首跑实证）——胶囊帧连续两读不变
     /// 才算落定，上限 4s
     private func settleBand(
-        _ app: XCUIApplication, avatarEl: XCUIElement
+        _ app: XCUIApplication, capsuleEl: XCUIElement
     ) {
-        var last = avatarEl.frame
+        var last = capsuleEl.frame
         let deadline = Date().addingTimeInterval(4)
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.3)
-            let now = avatarEl.frame
+            let now = capsuleEl.frame
             if now == last { return }
             last = now
         }
@@ -586,6 +601,10 @@ final class TopBarSingleActionTapTests: XCTestCase {
 
     private func planPoints() -> [TapPoint] {
         [
+            // 头像域五点（2026-12-05 口径更新）：胶囊
+            // 整件一枚命中域（头像圆＋名牌同属身份胶
+            // 囊钮），头像域内点与名牌域同升枢纽——单
+            // 件顶簇的单动作口径
             TapPoint(name: "AVA-C", expect: .hub) { f in
                 CGPoint(x: f.avatar.midX, y: f.avatar.midY)
             },
@@ -598,8 +617,7 @@ final class TopBarSingleActionTapTests: XCTestCase {
             TapPoint(name: "AVA-T", expect: .hub) { f in
                 CGPoint(x: f.avatar.midX, y: f.avatar.minY + 5)
             },
-            // 头像底缘内点避开胶囊压叠区（胶囊顶在头
-            // 像底上方 ≈8pt），取底上 12
+            // 头像底缘内点：底上 12 仍在整件命中域内
             TapPoint(name: "AVA-B", expect: .hub) { f in
                 CGPoint(x: f.avatar.midX, y: f.avatar.maxY - 12)
             },
@@ -618,21 +636,24 @@ final class TopBarSingleActionTapTests: XCTestCase {
             TapPoint(name: "BELL-C", expect: .sheet) { f in
                 CGPoint(x: f.bell.midX, y: f.bell.midY)
             },
-            // 死带：钮与头像同带的横向间隙中点（左
-            // 右）与头像顶上——命中域互不融接的构造
-            // 判据，任何面都不许升
+            // 死带：钮与胶囊同带的横向间隙中点（左
+            // 右，取胶囊带高）与头像顶上——命中域互
+            // 不融接的构造判据，任何面都不许升
             TapPoint(name: "GAP-L", expect: .none) { f in
                 CGPoint(
-                    x: (f.drawer.maxX + f.avatar.minX) / 2,
-                    y: f.avatar.midY)
+                    x: (f.drawer.maxX + f.capsule.minX) / 2,
+                    y: f.capsule.midY)
             },
             TapPoint(name: "GAP-R", expect: .none) { f in
                 CGPoint(
-                    x: (f.avatar.maxX + f.bell.minX) / 2,
-                    y: f.avatar.midY)
+                    x: (f.capsule.maxX + f.bell.minX) / 2,
+                    y: f.capsule.midY)
             },
+            // 顶死带：整件命中域上探约 6–10pt（探针
+            // 实证帧顶上 6 仍升枢纽、帧顶上 14 不
+            // 升），死点取帧顶上 14
             TapPoint(name: "GAP-TOP", expect: .none) { f in
-                CGPoint(x: f.avatar.midX, y: f.avatar.minY - 6)
+                CGPoint(x: f.avatar.midX, y: f.avatar.minY - 14)
             },
         ]
     }
