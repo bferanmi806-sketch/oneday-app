@@ -120735,6 +120735,69 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ Token 用量" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ Token 用量" } }
       }
+    },
+    "忙时发送": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "While busy" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Pendant le traitement" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "忙时发送" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "忙時發送" } }
+      }
+    },
+    "转向": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Steer" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Orienter" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "转向" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "轉向" } }
+      }
+    },
+    "打断": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Interrupt" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Interrompre" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "打断" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "打斷" } }
+      }
+    },
+    "已注入，下一工具步吸收": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Injected — absorbed at the next tool step" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Injecté — absorbé à la prochaine étape d'outil" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已注入，下一工具步吸收" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已注入，下一工具步吸收" } }
+      }
+    },
+    "已降级排队，轮终自动发送": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Queued instead — sends when this turn ends" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Mis en file — envoi à la fin du tour" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已降级排队，轮终自动发送" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已降級排隊，輪終自動發送" } }
+      }
+    },
+    "已打断上一轮": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Interrupted the previous turn" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tour précédent interrompu" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已打断上一轮" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已打斷上一輪" } }
+      }
+    },
+    "服务器不支持忙时模式，已按排队发送": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Server has no busy mode — sent as queued" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Serveur sans mode occupé — envoyé en file" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "服务器不支持忙时模式，已按排队发送" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "伺服器不支援忙時模式，已按排隊發送" } }
+      }
     }
   }
 }

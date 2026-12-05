@@ -100,7 +100,8 @@ protocol HermesClientProtocol: Sendable {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String, instructions: String?
+        idempotencyKey: String, instructions: String?,
+        busyMode: BusyInputMode?
     ) async throws -> RunSubmitResponse
     /// GET /v1/runs/{id}：run 状态轮询（终态带 out-
     /// put 全文）；404（记录过期/不存在）返回 nil，
@@ -2178,7 +2179,8 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
     func submitRun(
         config: ServerConfig, apiKey: String, sessionID: String,
         input: RunInput, model: String, provider: String?,
-        idempotencyKey: String, instructions: String?
+        idempotencyKey: String, instructions: String?,
+        busyMode: BusyInputMode?
     ) async throws -> RunSubmitResponse {
         var request = URLRequest(url: config.endpoint("/v1/runs"))
         request.httpMethod = "POST"
@@ -2237,6 +2239,12 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
         }()
         if let wireProvider {
             payload["provider"] = wireProvider
+        }
+        // 忙时三选（2026-12-05）：调用方已按
+        // capabilities 门控——nil 不带字段（旧服务
+        // 端/重演/直驱），非 nil 才进 body
+        if let busyMode {
+            payload["busy_mode"] = busyMode.rawValue
         }
         request.httpBody = try JSONSerialization.data(
             withJSONObject: payload
@@ -2365,7 +2373,8 @@ final class HermesClient: HermesClientProtocol, @unchecked Sendable {
                     approvalDescription: recovered.description,
                     approvalChoices: recovered.choices,
                     approvalExecutionGeneration: recovered.executionGeneration,
-                    pendingControls: decoded.pendingControls
+                    pendingControls: decoded.pendingControls,
+                    pendingSteer: decoded.pendingSteer
                 )
             }
             return decoded

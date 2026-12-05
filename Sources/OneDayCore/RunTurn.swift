@@ -84,12 +84,28 @@ public struct RunSubmitResponse: Decodable, Sendable, Equatable {
     /// 此落账（ClientToolCapabilityStore）
     public let clientToolsAccepted: [String]?
     public let clientToolProtocolVersion: Int?
+    /// 忙时三选回执（2026-12-05 后端契约）：实际生
+    /// 效模式／请求模式／转向目标 run／降级来源与原
+    /// 因／被打断的 run 集。旧服务端全缺席（nil），
+    /// 客户端据此走旧排队呈现，不猜
+    public let busyMode: BusyInputMode?
+    public let requestedBusyMode: BusyInputMode?
+    public let targetRunID: String?
+    public let degradedFrom: BusyInputMode?
+    public let degradedReason: String?
+    public let interruptedRunIDs: [String]
 
     enum CodingKeys: String, CodingKey {
         case runID = "run_id"
         case statusRaw = "status"
         case replayed
         case clientTools = "client_tools"
+        case busyMode = "busy_mode"
+        case requestedBusyMode = "requested_busy_mode"
+        case targetRunID = "target_run_id"
+        case degradedFrom = "degraded_from"
+        case degradedReason = "degraded_reason"
+        case interruptedRunIDs = "interrupted_run_ids"
     }
 
     private struct ClientToolsReceipt: Decodable, Sendable, Equatable {
@@ -126,18 +142,55 @@ public struct RunSubmitResponse: Decodable, Sendable, Equatable {
             clientToolsAccepted = nil
             clientToolProtocolVersion = nil
         }
+        busyMode = try container.decodeIfPresent(
+            BusyInputMode.self, forKey: .busyMode
+        )
+        requestedBusyMode = try container.decodeIfPresent(
+            BusyInputMode.self, forKey: .requestedBusyMode
+        )
+        targetRunID = try container.decodeIfPresent(
+            String.self, forKey: .targetRunID
+        )
+        degradedFrom = try container.decodeIfPresent(
+            BusyInputMode.self, forKey: .degradedFrom
+        )
+        degradedReason = try container.decodeIfPresent(
+            String.self, forKey: .degradedReason
+        )
+        interruptedRunIDs = try container.decodeIfPresent(
+            [String].self, forKey: .interruptedRunIDs
+        ) ?? []
     }
 
     public init(
         runID: String, statusRaw: String, replayed: Bool,
         clientToolsAccepted: [String]? = nil,
-        clientToolProtocolVersion: Int? = nil
+        clientToolProtocolVersion: Int? = nil,
+        busyMode: BusyInputMode? = nil,
+        requestedBusyMode: BusyInputMode? = nil,
+        targetRunID: String? = nil,
+        degradedFrom: BusyInputMode? = nil,
+        degradedReason: String? = nil,
+        interruptedRunIDs: [String] = []
     ) {
         self.runID = runID
         self.statusRaw = statusRaw
         self.replayed = replayed
         self.clientToolsAccepted = clientToolsAccepted
         self.clientToolProtocolVersion = clientToolProtocolVersion
+        self.busyMode = busyMode
+        self.requestedBusyMode = requestedBusyMode
+        self.targetRunID = targetRunID
+        self.degradedFrom = degradedFrom
+        self.degradedReason = degradedReason
+        self.interruptedRunIDs = interruptedRunIDs
+    }
+
+    /// 转向已被当前轮接受（回执 status=steered 且
+    /// 实际模式 steer）：本条不建自己的 run，旧轮
+    /// 继续跑、下一工具步吸收
+    public var isSteerAccepted: Bool {
+        statusRaw == "steered" && busyMode == .steer
     }
 }
 
@@ -160,6 +213,10 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
     /// 用列出全部 pending controls；客户端工具的恢
     /// 复路径（App 重进聊天找回挂起请求）只认这里
     public let pendingControls: [RunPendingControl]
+    /// 未被吸收的转向文本（终态回执带出）：转向注入
+    /// 后轮次先结束、模型没来得及吸收时服务端在此
+    /// 交回原文，客户端回队重发、不许吞掉
+    public let pendingSteer: String?
 
     /// 恢复用：当前挂起的客户端工具请求（无则 nil）
     public var clientToolPrompt: RunClientToolPrompt? {
@@ -186,6 +243,7 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
         case approvalRequest = "approval_request"
         case pendingApproval = "pending_approval"
         case pendingControls = "pending_controls"
+        case pendingSteer = "pending_steer"
     }
 
     public init(from decoder: Decoder) throws {
@@ -252,6 +310,9 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
             [PendingControlPayload].self, forKey: .pendingControls
         )) ?? nil
         pendingControls = (rawControls ?? []).map { $0.control }
+        pendingSteer = try container.decodeIfPresent(
+            String.self, forKey: .pendingSteer
+        )
     }
 
     public init(
@@ -259,7 +320,8 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
         error: String?, sessionID: String?, approvalRequestID: String? = nil,
         approvalCommand: String? = nil, approvalDescription: String? = nil,
         approvalChoices: [String]? = nil, approvalExecutionGeneration: Int? = nil,
-        pendingControls: [RunPendingControl] = []
+        pendingControls: [RunPendingControl] = [],
+        pendingSteer: String? = nil
     ) {
         self.runID = runID
         self.status = status
@@ -272,6 +334,7 @@ public struct RunStatusResponse: Decodable, Sendable, Equatable {
         self.approvalChoices = approvalChoices
         self.approvalExecutionGeneration = approvalExecutionGeneration
         self.pendingControls = pendingControls
+        self.pendingSteer = pendingSteer
     }
 
     /// pending_controls 单项的宽容解码：键名随服务
@@ -1407,8 +1470,13 @@ public enum RunTranscriptSettle {
             ) else { return .notFound }
             anchorIndex = index
         }
+        // 忙时转向行（display_kind=steer）是本轮内的
+        // 注入、不是下一轮起点——段界只认普通 user
+        // 行，否则转向后的终条会被截在本轮之外丢失
         let segmentEnd = messages[(anchorIndex + 1)...]
-            .firstIndex { $0.role == "user" }
+            .firstIndex {
+                $0.role == "user" && $0.displayKind != "steer"
+            }
             ?? messages.endIndex
         let segment = Array(
             messages[(anchorIndex + 1)..<segmentEnd]
@@ -1679,7 +1747,8 @@ public enum RunTranscriptSettle {
         onPair: (Int, SessionMessage) -> Void
     ) -> UserMessageReconcile {
         let serverUsers = messages.filter {
-            $0.role == "user" && SessionHistoryImport.isVisibleMessage($0)
+            $0.role == "user" && $0.displayKind != "steer"
+                && SessionHistoryImport.isVisibleMessage($0)
                 && !$0.content.trimmingCharacters(
                     in: .whitespacesAndNewlines
                 ).isEmpty

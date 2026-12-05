@@ -138,6 +138,31 @@ public struct CapabilitiesResponse: Decodable, Sendable {
         featureFlag("credential_vault")
     }
 
+    /// 忙时三选能力位（2026-12-05 后端契约）：
+    /// features.busy_modes 模式词表＋busy_mode_
+    /// default 默认模式＋run_busy_mode 布尔旗。旧
+    /// 服务端全缺席回 nil——客户端据此不带
+    /// busy_mode 字段、回旧排队行为，不报错
+    public var busyModes: [BusyInputMode]? {
+        guard case .array(let items)? = features["busy_modes"]
+        else { return nil }
+        let modes = items.compactMap { item -> BusyInputMode? in
+            guard case .string(let raw) = item else { return nil }
+            return BusyInputMode(rawValue: raw)
+        }
+        return modes.isEmpty ? nil : modes
+    }
+
+    public var busyModeDefault: BusyInputMode? {
+        guard case .string(let raw)? = features["busy_mode_default"]
+        else { return nil }
+        return BusyInputMode(rawValue: raw)
+    }
+
+    public var supportsBusyMode: Bool {
+        featureFlag("run_busy_mode") == true && busyModes != nil
+    }
+
     /// 关键端点完整性（施工图 §1.5：缺失才上屏告警）
     public var missingKeyEndpoints: [String] {
         Self.keyEndpoints.filter { endpoints[$0] == nil }
