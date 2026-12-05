@@ -127,7 +127,7 @@ struct VoiceSettingsView: View {
 
                 Button {
                     persistLocalVoicePrefs()
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     speechPlayer.toggle(
                         entryID: UUID(),
                         content: "你好，这是 OneDay 语音试听。当前音色为 \(voiceName)。",

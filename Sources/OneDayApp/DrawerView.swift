@@ -329,7 +329,9 @@ struct DrawerView: View {
 
     /// 抽屉底（§318，2026-11-17 用户拍板改实色）：
     /// 恒 Palette.chatSurface 不透明实色（浅
-    /// #FCFCFC／深纯黑），全幅盖严、零透出——
+    /// #FCFCFC／深灰 0x141416——2026-12-05 深色
+    /// 分层修复后随 chatSurface 单源），全幅盖
+    /// 严、零透出——
     /// 0.36.3 thinMaterial 半透定案与减透明回退分
     /// 支一并退役（定案变更出处见 body 背景注）。
     /// 本色即旧实板与回退分支一直用的同档，面板与
@@ -488,12 +490,15 @@ struct DrawerView: View {
         .padding(.top, OneDayMetrics.spacingS)
     }
 
-    /// 「选项卡」分区（台账 194 恢复）：组头＋六行
-    /// ——主线聊天／动态／点子／目标／资源库／全部
-    /// 对话。四导航行与主线行本体逐字沿退役前装配
-    /// （fc93ea8^ 回收，动作与选中政策一字未改）；
-    /// 全部对话行即原名单收尾行本体迁入作第六行
-    /// （动作仍经路由旗根级呈现，只迁装配位置）。
+    /// 「选项卡」分区（台账 194 恢复）：组头＋五行
+    /// ——主线聊天／动态／点子／目标／资源库。四导
+    /// 航行与主线行本体逐字沿退役前装配
+    /// （fc93ea8^ 回收，动作与选中政策一字未改）。
+    /// 2026-12-05 清理线（用户改判）：第六行「全
+    /// 部对话」整行撤下——侧栏不再展示全量会话列
+    /// 表入口，收口到设置页「全部对话」行独占
+    /// （SettingsCatalog serverSessions 条目深链直
+    /// 达全部对话页本体）；本组自此五行。
     /// 折叠走既有折叠账 navigation 键、组头走
     /// drawerCollapsibleHeader 既有口径（192 视觉值
     /// 随件自带：stateText 尾件＋块高 36＋样板头墨）
@@ -540,7 +545,6 @@ struct DrawerView: View {
                 onClose()
                 onSelectTab(.files)
             }
-            drawerAllConversationsRow
         }
     }
 
@@ -587,52 +591,6 @@ struct DrawerView: View {
             appState.router.channelViewingOrigin = nil
             appState.router.currentDrawerObject = .main
         }
-    }
-
-    /// 「全部对话」行（结构归位第二批，纲要 D2-1
-    /// 立项为名单收尾行；台账 194 迁入「选项卡」
-    /// 组作第六行归类，一级入口语义不变）：全量
-    /// 会话列表升一级面，入口住名单自身，不再埋
-    /// 设置三级路径。点按
-    /// 先收抽屉、再经路由旗请根级呈现（ContentView
-    /// 消费 allConversationsRequested，与设置齿轮
-    /// 的 settingsSheetRequested 同式）；行形态随
-    /// 导航行同簇（字形＋标题），行尾加 chevron 示
-    /// 「进一整页」（与全部对话页内频道行同式）
-    private var drawerAllConversationsRow: some View {
-        Button {
-            onClose()
-            appState.router.allConversationsRequested = true
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                Image(systemName: "rectangle.stack")
-                    // 字形口径随导航行同档（见
-                    // drawerNavRow 注）
-                    .font(.system(
-                        size: FrameworkIcon.drawerGlyphSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(Palette.ink)
-                    .frame(
-                        width: OneDayMetrics.iconSlot,
-                        alignment: .center
-                    )
-                    .accessibilityHidden(true)
-                Text("全部对话")
-                    .font(.drawerNavTitle)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: OneDayMetrics.drawerNavRowHeight)
-            .padding(.horizontal, OneDayMetrics.spacingSM)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.odPressable)
-        .padding(.horizontal, OneDayMetrics.spacingS)
-        .accessibilityLabel("全部对话")
     }
 
     // MARK: - 频道区（0.36.29，频道规格 §3）

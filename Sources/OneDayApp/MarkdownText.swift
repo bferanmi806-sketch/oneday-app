@@ -748,6 +748,127 @@ struct MarkdownText: View {
         }
         return result
     }
+
+    /// 整篇文档拼装（§392，FeedView 紧凑卡专用）：块经
+    /// 整篇文档拼装（§392，FeedView 紧凑卡专用）：块经
+    /// Core MarkdownParser 切分、行内走 cellAttributed
+    /// 同口径映射、块间以 \n 连接（旧系统全量解析靠块
+    /// 呈现分行，字符流同果）；段内换行一律压成空格
+    /// （硬换行在 Core 块文本层已与软换行同形、无从
+    /// 分辨，紧凑卡同口径连排）；引用多行
+    /// 同块空格连；代码块原文直通且尾补一换行（旧字
+    /// 符流尾带）；表格逐格成行、任务项保留 [ ] 字
+    /// 面——均按旧解析字符流实测对位（对拍证据在验证
+    /// 树的 BSmallDifferentialTests，非常驻测试）
+    nonisolated static func articleAttributed(
+        _ text: String, strongFont: Font
+    ) -> AttributedString {
+        var result = AttributedString()
+        var isFirstUnit = true
+        func appendUnit(_ unit: AttributedString) {
+            if !isFirstUnit {
+                result.append(AttributedString("\n"))
+            }
+            isFirstUnit = false
+            result.append(unit)
+        }
+        for block in MarkdownParser.parse(text) {
+            switch block {
+            case .paragraph(let text):
+                appendUnit(
+                    flattenSoftBreaks(
+                        cellAttributed(text, strongFont: strongFont)
+                    )
+                )
+            case .heading(let text, _):
+                appendUnit(
+                    flattenSoftBreaks(
+                        cellAttributed(text, strongFont: strongFont)
+                    )
+                )
+            case .code(let code, _):
+                // 旧解析的代码字符流尾带一换行，Core 已剥
+                appendUnit(
+                    AttributedString(
+                        code.isEmpty || code.hasSuffix("\n")
+                            ? code : code + "\n"
+                    )
+                )
+            case .blockquote(let lines):
+                // 旧解析里引用多行同属一块、行间以空格连
+                var unit = AttributedString()
+                for (index, line) in lines.enumerated() {
+                    if index > 0 {
+                        unit.append(AttributedString(" "))
+                    }
+                    unit.append(
+                        flattenSoftBreaks(
+                            cellAttributed(
+                                line.text, strongFont: strongFont
+                            )
+                        )
+                    )
+                }
+                appendUnit(unit)
+            case .list(let items):
+                for item in items {
+                    var unit = AttributedString()
+                    if case .task(let checked) = item.marker {
+                        unit.append(
+                            AttributedString(checked ? "[x] " : "[ ] ")
+                        )
+                    }
+                    unit.append(
+                        flattenSoftBreaks(
+                            cellAttributed(
+                                item.text, strongFont: strongFont
+                            )
+                        )
+                    )
+                    appendUnit(unit)
+                }
+            case .table(let header, _, let rows):
+                for cell in header + rows.flatMap({ $0 }) {
+                    appendUnit(
+                        cellAttributed(cell, strongFont: strongFont)
+                    )
+                }
+            case .divider:
+                appendUnit(AttributedString("⸻"))
+            }
+        }
+        return result
+    }
+
+    /// 段内软换行压平：cellAttributed 的 runs 里软换行
+    /// 是 \n 一字，旧系统解析字符流里是空格一字；块间
+    /// 换行由 articleAttributed 另行连接、不经本函数
+    private static func flattenSoftBreaks(
+        _ attributed: AttributedString
+    ) -> AttributedString {
+        var result = AttributedString()
+        for run in attributed.runs {
+            for character in attributed[run.range].characters {
+                var piece = AttributedString(
+                    String(character == "\n" ? " " : character)
+                )
+                if let intent = run.inlinePresentationIntent {
+                    piece.inlinePresentationIntent = intent
+                }
+                if let font = run.font {
+                    piece.font = font
+                }
+                if let link = run.link {
+                    piece.link = link
+                }
+                if let style = run.strikethroughStyle {
+                    piece.strikethroughStyle = style
+                }
+                result.append(piece)
+            }
+        }
+        return result
+    }
 }
 
 struct MarkdownInlineImage: Identifiable {
@@ -1248,26 +1369,74 @@ private struct InlineWebCodeBlockCard: View {
 
 extension MessageQuote {
     /// 先解析再截断，避免预览在粗体、链接或代码标记中间切开。
+    /// §392 收口（2026-12-05）：解析只走 Core——块经
+    /// MarkdownParser、行内经 InlineRunBuilder，App 层
+    /// 不再自带系统全量解析；本函数只做呈现走查，与旧
+    /// 系统解析走查同口径逐字截断：块界并单空格、空白
+    /// 折叠、intent 按 run 旗标回填（旧走查同样只搬
+    /// intent、链接不带）。表格随全仓 Core 读法逐格成
+    /// 段（旧系统解析无表格读法、管道符字面直出，此处
+    /// 按现行呈现读法收敛）；代码块原文直通、不作行内
+    /// 解析（旧解析代码段同样无行内 intent）。
     nonisolated func preview(maxLength: Int = 60) -> AttributedString {
-        guard role == "assistant", let parsed = try? AttributedString(markdown: content) else {
+        guard role == "assistant" else {
             return AttributedString(summary(maxLength: maxLength))
+        }
+        var units: [[InlineRun]] = []
+        for block in MarkdownParser.parse(content) {
+            switch block {
+            case .paragraph(let text):
+                units.append(InlineRunBuilder.runs(for: text))
+            case .heading(let text, _):
+                units.append(InlineRunBuilder.runs(for: text))
+            case .code(let code, _):
+                units.append(InlineRunBuilder.plainRuns(code))
+            case .blockquote(let lines):
+                for line in lines {
+                    units.append(InlineRunBuilder.runs(for: line.text))
+                }
+            case .list(let items):
+                for item in items {
+                    if case .task(let checked) = item.marker {
+                        // 旧系统解析把任务勾选框作字面
+                        // 文本保留进字符流，预览同口径补回
+                        units.append(
+                            [InlineRun(text: checked ? "[x] " : "[ ] ")]
+                                + InlineRunBuilder.runs(for: item.text)
+                        )
+                    } else {
+                        units.append(InlineRunBuilder.runs(for: item.text))
+                    }
+                }
+            case .table(let header, _, let rows):
+                for cell in header + rows.flatMap({ $0 }) {
+                    units.append(InlineRunBuilder.runs(for: cell))
+                }
+            case .divider:
+                // 旧系统解析以 ⸻ 一字代表分割线进字符流
+                units.append(InlineRunBuilder.plainRuns("⸻"))
+            }
         }
         var preview = AttributedString()
         var count = 0
-        var lastBlock: PresentationIntent?
         var needsSpace = false
-        for run in parsed.runs {
-            let block = run.presentationIntent
-            if count > 0 && block != lastBlock { needsSpace = true }
-            lastBlock = block
-            for character in parsed[run.range].characters {
-                if character.isWhitespace { needsSpace = count > 0; continue }
-                if count + (needsSpace ? 1 : 0) >= maxLength { preview.append(AttributedString("…")); return preview }
-                if needsSpace { preview.append(AttributedString(" ")); count += 1; needsSpace = false }
-                var piece = AttributedString(String(character))
-                piece.inlinePresentationIntent = run.inlinePresentationIntent
-                preview.append(piece)
-                count += 1
+        for (index, runs) in units.enumerated() {
+            if index > 0, count > 0 { needsSpace = true }
+            for run in runs {
+                var intent = InlinePresentationIntent()
+                if run.strong { intent.insert(.stronglyEmphasized) }
+                if run.emphasis { intent.insert(.emphasized) }
+                if run.code { intent.insert(.code) }
+                if run.strikethrough { intent.insert(.strikethrough) }
+                for character in run.text {
+                    if character.isWhitespace { needsSpace = count > 0; continue }
+                    if count + (needsSpace ? 1 : 0) >= maxLength { preview.append(AttributedString("…")); return preview }
+                    if needsSpace { preview.append(AttributedString(" ")); count += 1; needsSpace = false }
+                    var piece = AttributedString(String(character))
+                    if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+                    preview.append(piece)
+                    count += 1
+                }
             }
         }
         return preview

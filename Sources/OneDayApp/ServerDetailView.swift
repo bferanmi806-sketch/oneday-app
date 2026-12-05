@@ -99,7 +99,7 @@ struct ServerDetailView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
 
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     Task { await retest() }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
@@ -141,7 +141,7 @@ struct ServerDetailView: View {
                 Section {
                     if !showPasswordReauth, appState.hasSavedPassword, !isHealthy {
                         Button {
-                            Haptics.selection()
+                            Haptics.impact(.soft)
                             Task { await retest() }
                         } label: {
                             HStack {
@@ -155,7 +155,7 @@ struct ServerDetailView: View {
                         .buttonStyle(.plain)
 
                         Button {
-                            Haptics.selection()
+                            Haptics.impact(.soft)
                             withAnimation(.snappy(duration: 0.25)) {
                                 showPasswordReauth = true
                             }
@@ -208,7 +208,7 @@ struct ServerDetailView: View {
             } else {
                 Section {
                     Button {
-                        Haptics.selection()
+                        Haptics.impact(.soft)
                         withAnimation(.snappy(duration: 0.25)) {
                             showPasswordReauth = true
                         }
@@ -241,7 +241,7 @@ struct ServerDetailView: View {
                             placeholder: "仅开发者场景"
                         )
                         Button {
-                            Haptics.selection()
+                            Haptics.impact(.soft)
                             Task { await saveDirectKey() }
                         } label: {
                             HStack {
@@ -282,7 +282,7 @@ struct ServerDetailView: View {
 
             Section {
                 Button(role: .destructive) {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     showDisconnectConfirm = true
                 } label: {
                     HStack(spacing: 8) {

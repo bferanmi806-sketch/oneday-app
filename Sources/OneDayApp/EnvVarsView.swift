@@ -99,7 +99,7 @@ struct EnvVarsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     showAdd = true
                 } label: {
                     Image(systemName: "plus")

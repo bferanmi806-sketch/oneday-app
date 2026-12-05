@@ -352,6 +352,14 @@ final class ChatQuoteDock195Tests: XCTestCase {
         }
     }
 
+    /// 舱内输入文本视图本体（与 textViewFrame 同找法）
+    private func composerTextView() -> UITextView? {
+        guard let host = findRootVC()?.composerHost
+        else { return nil }
+        return findViews(host.view) { $0 is UITextView }
+            .first as? UITextView
+    }
+
     /// 键盘态（合成帧顶 541，§194 单常数链，全新
     /// 装配首挂）：舱顶上移 == 生长、舱底不漂
     /// （容忍系统键盘帧重申的整舱微移 2.5）
@@ -363,6 +371,22 @@ final class ChatQuoteDock195Tests: XCTestCase {
             },
             "KB：原生面舱宿主未装配"
         )
+        // 夹具同态（2026-12-05 主线追加修复）：生产
+        // 中键盘在场时输入文本视图本就是第一响应
+        // 者、引用期 focus() 是空转；夹具若不先令其
+        // 成为第一响应者，focus() 会在伪造态下触发
+        // UIKit 真实键盘通知、控制器据实切回静息模
+        // 式，造出生产不可达状态（舱底漂移恰
+        // 250.0）。先成为第一响应者并等真实键盘通
+        // 知落定，再投递伪造帧——其后 focus() 与生
+        // 产同态空转
+        let textView = composerTextView()
+        XCTAssertNotNil(textView, "KB：舱内输入文本视图未找到")
+        XCTAssertTrue(
+            textView?.becomeFirstResponder() ?? false,
+            "KB：输入文本视图未能成为第一响应者"
+        )
+        spin(seconds: 0.8)
         postKeyboard(
             name: UIResponder.keyboardWillShowNotification,
             top: 541, duration: 0

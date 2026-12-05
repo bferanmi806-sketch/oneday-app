@@ -75,10 +75,15 @@ public struct ImageViewerState: Equatable, Sendable {
 }
 
 /// 卡态图面 fitted 尺寸（0.36.4）：图按自身宽高比
-/// 完整装入给定的最大宽高内、不放大（小图按原尺
-/// 寸）——卡的形状即图的形状（规格 §3.1：图按宽
-/// 高比完整装入卡内）。非法图尺寸（≤0）回落为最
-/// 大宽高的一半方幅，不产出零尺寸。
+/// 完整装入给定的最大宽高内——卡的形状即图的形状
+/// （规格 §3.1：图按宽高比完整装入卡内）。非法图尺
+/// 寸（≤0）回落为最大宽高的一半方幅，不产出零尺寸。
+///
+/// 2026-12-04 真机点题（用户斥「大厂有留白吗」）：
+/// 去掉「只缩不放」的 1× 上限——小图按原尺寸呈现会
+/// 留出 246pt 的卡对着整屏空白；OpenBot 查看器的
+/// fitWithin 同口径（scale = min(box.w/w, box.h/h)，
+/// 无上限），查看器的职责就是把图给到最大。
 public enum ImageViewerLayout {
     public static func fittedSize(
         imageWidth: CGFloat,
@@ -93,8 +98,7 @@ public enum ImageViewerLayout {
         }
         let scale = min(
             maxWidth / imageWidth,
-            maxHeight / imageHeight,
-            1
+            maxHeight / imageHeight
         )
         return CGSize(
             width: imageWidth * scale,

@@ -438,7 +438,10 @@ final class DrawerContainerController: UIViewController,
         drawerBlur.isUserInteractionEnabled = false
         drawerBlur.accessibilityElementsHidden = true
         clipView.addSubview(drawerBlur)
-        contentWash.backgroundColor = .black
+        // 蒙层走白色口径（DrawerMotion.contentWashOpacity 单源）：
+        // 只弱化前景页正文、不压暗页面底色——旧黑罩 0.5 把
+        // 露出条带压到约 48% 亮度（真机对比定因，2026-12-05）
+        contentWash.backgroundColor = .white
         contentWash.isUserInteractionEnabled = false
         contentWash.accessibilityElementsHidden = true
         contentWash.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -466,7 +469,7 @@ final class DrawerContainerController: UIViewController,
         let bounds = view.bounds
         // 防首次零尺寸帧把抽屉位置错算到 x=0 或建出空宿主
         guard bounds.width > 0, bounds.height > 0 else { return }
-        let newTravel = min(bounds.width, 360, max(280, bounds.width - view.safeAreaInsets.right - 52))
+        let newTravel = min(bounds.width, 320, max(280, bounds.width - view.safeAreaInsets.right - 52))
         let travelChanged = newTravel != travel
         travel = newTravel
         // 抽屉未变换几何口径不变（原点 0/宽 travel/
@@ -590,7 +593,10 @@ final class DrawerContainerController: UIViewController,
         clipView.layer.cornerRadius = radius
         shadowView.layer.cornerRadius = radius
         drawerBlur.alpha = UIAccessibility.isReduceTransparencyEnabled ? 0 : 0.05 * progress
-        contentWash.alpha = progress * 0.5
+        contentWash.alpha = DrawerMotion.contentWashOpacity(
+            progress: progress,
+            appearance: traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        )
         // 阴影路径显式化（§351）：按当前 bounds 与
         // 半径生成、只在帧/半径变化时重设——飞行途
         // 中 bounds 与半径（阶跃定值）恒定，路径零

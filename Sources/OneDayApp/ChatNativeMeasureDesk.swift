@@ -135,6 +135,20 @@ final class ChatNativeRowMeasureDesk {
         let height: CGFloat
     }
 
+    /// 接缝行高登记（2026-12-04）：直播行的行高由视图侧
+    /// 直算、不经 resolve。落定行继承同一行键时若查不到
+    /// 高度就回落兜底高（120pt）——表现为落定瞬间气泡缩
+    /// 成一条、量测回填后再跳一次。凡直算行高者在此登记，
+    /// 落定即同高一帧接位
+    func noteSeamHeight(rowKey: String, height: CGFloat) {
+        guard height.isFinite, height > 0 else { return }
+        if let known = lastKnownByRow[rowKey],
+           abs(known - height) <= 0.5 {
+            return
+        }
+        lastKnownByRow[rowKey] = height
+    }
+
     /// 同步读口（body 求值内）：缓存命中回确定
     /// 高（清账与 lastKnown 回写只登记待落写、
     /// 趟末 flushCollected 开头执行——§422 纯读

@@ -33,10 +33,8 @@ struct SettingsView: View {
     @AppStorage(Haptics.enabledStorageKey) private var hapticsEnabled = true
     @AppStorage(LanguageStorageKeys.appLanguage) private var appLanguageRaw = AppLanguagePreference.system.rawValue
     @State private var searchText = ""
-    @State private var showSearchField = false
-    @FocusState private var searchFocused: Bool
     @State private var showAllConversations = false
-    /// 服务器状态：消费者——身份卡状态点、网关状态副
+    /// 服务器状态：消费者——连接状态卡、网关状态副
     /// 行、身份详情与关于页的注入值（0.22.0 值位撤除
     /// 后，各行摘要状态与其加载一并退役，见 loadSummaries）
     @State private var status: ServerStatus?
@@ -64,30 +62,32 @@ struct SettingsView: View {
                 if isSearching {
                     searchSection
                 } else {
+                    // 首屏（2026-12-04 重排）：用量 → 智能体
+                    // → 应用偏好 → 连接与扩展 → 服务与安全
+                    // → 支持。高频入口（记忆/档案/模型）提到
+                    // 首屏，低频的连接器/凭证库下沉；顶部不
+                    // 再挂服务器/账号状态卡（2026-12-05 用户
+                    // 裁定撤除）
                     overviewSection
-                    serverAndSecuritySection
-                    preferencesSection
                     agentCapabilitiesSection
+                    preferencesSection
+                    serverAndSecuritySection
                     advancedAndSupportSection
                     versionFooter
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if showSearchField {
-                    TextField("搜索设置", text: $searchText)
-                        .focused($searchFocused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .padding(12)
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 6)
-                        .background(Palette.settingsBG)
-                        .onAppear { searchFocused = true }
-                }
-            }
+            // 搜索入口（2026-12-04）：由工具栏放大镜＋
+            // 点开输入框改系统 searchable——搜索字段常驻
+            // 标题下方，进页即见，不再藏在角钮里
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Text("搜索设置")
+            )
             .listStyle(.insetGrouped)
-            .listSectionSpacing(24)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
+            .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 56)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
@@ -102,24 +102,6 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                // 0.20.0：右上圆形关闭钮（sheet 形态，
-                // 照图中圆 X；iOS 26 toolbar 玻璃圆钮由
-                // 系统呈）；栈内二级页时本钮与返回钮同
-                // 在亦无碍（关设置是根动作）
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSearchField.toggle()
-                        if !showSearchField { searchText = ""; searchFocused = false }
-                    } label: {
-                        if showSearchField {
-                            Text("取消")
-                        } else {
-                            Image(systemName: "magnifyingglass")
-                        }
-                    }
-                    .foregroundStyle(Palette.ink)
-                    .accessibilityLabel(showSearchField ? "取消" : "搜索设置")
-                }
                 if let onClose {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: onClose) {
@@ -137,9 +119,11 @@ struct SettingsView: View {
                 }
             }
             .task {
-                await loadSummaries()
-                await loadSettingsRegistry()
-
+                // 状态与注册表互不依赖：并发拉取，设置页
+                // 首屏少等一个往返
+                async let summaries: Void = loadSummaries()
+                async let registry: Void = loadSettingsRegistry()
+                _ = await (summaries, registry)
             }
             .onAppear {
                 consumePendingRoutes()
@@ -152,7 +136,7 @@ struct SettingsView: View {
             }
             .navigationDestination(for: SettingsRoute.self) { route in
                 settingsDestination(route)
-                    .environment(\.settingsDetailLayout, route != .appearance && route != .agent(.skills) && route != .agent(.mcp))
+                    .environment(\.settingsDetailLayout, route.usesSettingsDetailLayout)
             }
             // §496：断开行已迁当前服务器页，本确认框
             // 只余搜索 activate(.disconnect) 路径在用
@@ -337,11 +321,10 @@ struct SettingsView: View {
     // 审计 §3.1：标题回系统 navigationTitle；TypeScale
     // .settingsTitle 随之退役）
 
-    // MARK: - 当前连接与用量
-
+    // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), onOpenUsage: { path.append(.usage) })
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true, onOpenUsage: { path.append(.usage) })
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -408,12 +391,18 @@ struct SettingsView: View {
             Toggle(isOn: $hapticsEnabled) {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     SettingsRowIcon(symbol: "iphone.radiowaves.left.and.right")
-                    Text("触感反馈")
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("触感反馈")
+                            .font(.rowTitleL)
+                            .foregroundStyle(Palette.ink)
+                        // 副行说明影响面：开关语义不再只靠
+                        // 标题猜
+                        Text("操作确认和重要状态变化时轻震")
+                            .font(.rowSubtitle)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
                 }
             }
-            .onChange(of: hapticsEnabled) { _, enabled in if enabled { Haptics.selection() } }
             .tint(Palette.primary)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .settingsSeparatorToIconEdge()
@@ -509,38 +498,53 @@ struct SettingsView: View {
         }
         return List {
             ForEach(groups, id: \.0) { group, items in
+                // 2026-12-04：撤 DisclosureGroup 折叠——分组
+                // 即 Section、默认全展开，行走设置页唯一行
+                // 组件；此前折叠组＋22pt 图标槽＋44 行高是
+                // 另一套视觉语言，与主列表割裂
                 Section {
-                    if developerQuery.isEmpty {
-                        DisclosureGroup(L10n.string(group.rawValue)) { developerRows(items) }
-                            .foregroundStyle(Palette.ink)
-                    } else {
-                        developerRows(items)
+                    ForEach(items) { item in
+                        settingsNavRow(
+                            icon: item.symbol,
+                            title: L10n.string(item.title),
+                            value: item.value,
+                            route: item.route
+                        )
                     }
+                } header: {
+                    sectionHeader(group.rawValue)
                 }
+                .listRowBackground(Palette.surface)
+                .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
         .overlay { if groups.isEmpty { ContentUnavailableView.search(text: developerQuery) } }
-        .searchable(text: $developerQuery, prompt: Text("搜索开发者工具"))
+        .searchable(
+            text: $developerQuery,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text("搜索开发者工具")
+        )
         .settingsListLayout()
-        .environment(\.defaultMinListRowHeight, 44)
-        .listSectionSpacing(8)
         .navigationTitle("开发者")
     }
 
     private func developerGroupPage(_ group: DeveloperSettingsGroup) -> some View {
-        List { developerRows(tools(in: group)) }.settingsListLayout().navigationTitle(L10n.string(group.rawValue))
-    }
-
-    private func developerRows(_ items: [DeveloperTool]) -> some View {
-        ForEach(items) { item in
-            NavigationLink(value: item.route) {
-                HStack(spacing: 10) {
-                    Image(systemName: item.symbol).font(.body).frame(width: 22).accessibilityHidden(true)
-                    Text(L10n.string(item.title))
-                    if let value = item.value { Spacer(); Text(value).font(.subheadline).foregroundStyle(.secondary) }
-                }.foregroundStyle(Palette.ink)
+        List {
+            Section {
+                ForEach(tools(in: group)) { item in
+                    settingsNavRow(
+                        icon: item.symbol,
+                        title: L10n.string(item.title),
+                        value: item.value,
+                        route: item.route
+                    )
+                }
             }
+            .listRowBackground(Palette.surface)
+            .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
+        .settingsListLayout()
+        .navigationTitle(L10n.string(group.rawValue))
     }
 
     /// 兼容路由：运维与诊断（由搜索或旧深链进入时与开发者选项保持一致）
@@ -626,21 +630,61 @@ struct SettingsView: View {
 
     private func searchRow(_ entry: SettingsCatalogEntry) -> some View {
         Button {
+            Haptics.impact(.soft)
             activate(entry)
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(iconName(for: entry))
-                Text(L10n.string(entry.title))
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(highlightedTitle(entry))
+                        .font(.rowTitleL)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    // 所属分组面包屑：结果不再是一串无上
+                    // 下文的孤行，用户先知道它藏在哪组
+                    Text(groupBreadcrumb(entry.group))
+                        .font(.rowSubtitle)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
             .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.odPressable)
+        .buttonStyle(.settingsRow)
         .settingsSeparatorToIconEdge()
+    }
+
+    /// 命中词高亮（2026-12-04）：题内命中段走主题色
+    /// semibold，扫读时不必再逐字比对；未命中原样返回。
+    /// 只着色、不改文案（仍走 L10n 目录）
+    private func highlightedTitle(
+        _ entry: SettingsCatalogEntry
+    ) -> AttributedString {
+        var text = AttributedString(L10n.string(entry.title))
+        let query = searchText.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !query.isEmpty,
+              let range = text.range(
+                  of: query, options: .caseInsensitive
+              ) else { return text }
+        text[range].foregroundColor = Palette.primary
+        text[range].font = .rowTitleL.weight(.semibold)
+        return text
+    }
+
+    /// 条目所属分组的面包屑名（与根页组头同词）
+    private func groupBreadcrumb(_ group: SettingsGroupID) -> String {
+        switch group {
+        case .top: return L10n.string("身份")
+        case .agent: return L10n.string("智能体")
+        case .serverAndWorkspace: return L10n.string("服务与安全")
+        case .preferences: return L10n.string("应用偏好")
+        case .support: return L10n.string("支持")
+        }
     }
 
     /// 搜索点达分发：断开连接起确认框、余者压设置
@@ -739,6 +783,7 @@ struct SettingsView: View {
     private func catalogNavRow(_ entry: SettingsCatalogEntry) -> some View {
         if route(for: entry.destination) == nil {
             Button {
+                Haptics.impact(.soft)
                 activate(entry)
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
@@ -752,7 +797,7 @@ struct SettingsView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.odPressable)
+            .buttonStyle(.settingsRow)
             .settingsSeparatorToIconEdge()
         } else if let route = route(for: entry.destination) {
             navRow(
@@ -829,29 +874,95 @@ struct SettingsView: View {
         SettingsRowIcon(symbol: name, color: color == Palette.danger ? Palette.danger : nil)
     }
 
-    /// 导航行（共用行组件）：图标＋题（0.24.0 起
-    /// Body 17 regular，角色 rowTitleL），披露箭头由
-    /// NavigationLink 系统提供。0.22.0 起行尾值位整件
-    /// 撤除——值一律进各自详情页；确属状态展示不可
-    /// 撤的行走下方 statusNavRow 降为题下副行
+    /// 导航行（唯一行组件，2026-12-04 收敛）：图标＋
+    /// 题＋可选副行＋可选值位，披露箭头显式补。
+    /// 此前 navRow／valueNavRow／statusNavRow 三件各写
+    /// 一遍 HStack，行高与字阶分散；现全部走本口——
+    /// 副行承载状态，值位承载当前设置，窄屏与大字号
+    /// 下自动改上下两行（ViewThatFits），不挤不裁
+    private func settingsNavRow(
+        icon: String,
+        color: Color? = nil,
+        title: String,
+        subtitle: String? = nil,
+        value: String? = nil,
+        route: SettingsRoute
+    ) -> some View {
+        Button {
+            Haptics.impact(.soft)
+            path.append(route)
+        } label: {
+            HStack(spacing: OneDayMetrics.spacingSM) {
+                rowIcon(icon, color: color)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: OneDayMetrics.spacingS) {
+                        titleBlock(title, subtitle: subtitle)
+                        Spacer(minLength: OneDayMetrics.spacingSM)
+                        if let value {
+                            Text(value)
+                                .font(.rowSubtitle)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        titleBlock(title, subtitle: subtitle)
+                        if let value {
+                            Text(value)
+                                .font(.rowSubtitle)
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(Palette.ink)
+                Spacer(minLength: OneDayMetrics.spacingS)
+                DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
+            }
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.settingsRow)
+        .settingsSeparatorToIconEdge()
+        // 触感与导航同在 Button action 内（301 急修：点按手势
+        // 挂 NavigationLink 本体曾吞掉导航——手势识别成功后
+        // Link 在 List 内的点按被取消，只剩触感；Button 行是
+        // 不抢手势的标准形态，与 searchRow 同式）
+    }
+
+    @ViewBuilder
+    private func titleBlock(
+        _ title: String, subtitle: String?
+    ) -> some View {
+        if let subtitle, !subtitle.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.rowTitleL)
+                    .foregroundStyle(Palette.ink)
+                Text(subtitle)
+                    .font(.rowSubtitle)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
+        } else {
+            Text(title)
+                .font(.rowTitleL)
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+        }
+    }
+
     private func navRow(
         icon: String,
         color: Color? = nil,
         title: String,
         route: SettingsRoute
     ) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                rowIcon(icon, color: color)
-                Text(title)
-                    .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
-                Spacer(minLength: OneDayMetrics.spacingS)
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .settingsSeparatorToIconEdge()
+        settingsNavRow(
+            icon: icon, color: color, title: title, route: route
+        )
     }
 
     private func valueNavRow(
@@ -860,55 +971,9 @@ struct SettingsView: View {
         value: String,
         route: SettingsRoute
     ) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                rowIcon(icon)
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        Text(title).fixedSize()
-                        Spacer(minLength: 12)
-                        Text(value).foregroundStyle(Palette.inkSecondary).fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                        Text(value).font(.subheadline).foregroundStyle(Palette.inkSecondary)
-                    }
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .foregroundStyle(Palette.ink)
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .settingsSeparatorToIconEdge()
-    }
-
-    private func statusNavRow(
-        icon: String,
-        color: Color? = nil,
-        title: String,
-        status: String,
-        route: SettingsRoute
-    ) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                rowIcon(icon, color: color)
-                VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
-                    Text(title)
-                        .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
-                    Text(status)
-                        .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: OneDayMetrics.spacingS)
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .settingsSeparatorToIconEdge()
+        settingsNavRow(
+            icon: icon, title: title, value: value, route: route
+        )
     }
 
     // （infoRow 已于 0.4.0 删除，审计 §3.1：键值行统一 LabeledContent）
@@ -1050,58 +1115,288 @@ enum TokenBudgetPolicy {
 struct MonthlyTokenBudgetSection: View {
     @Environment(AppState.self) private var appState
     let server: String?
-    var onOpenUsage: (() -> Void)?
-    @State private var editBudget = false
+    /// 设置页顶卡整卡点按进用量详情（宿主以闭包注入
+    /// path 程序化导航）；UsageDetailView
+    /// 本体内嵌本节时关掉，防自跳自
+    let opensUsageDetail: Bool
+    /// 用量详情页栈形态（间距三修）：页面改纯栈后限额段由宿主出卡，
+    /// 本组件只出卡内容；设置页顶卡与 List 形态段不变
+    let rendersAsCard: Bool
+    /// 顶卡导航动作（宿主 SettingsView 注入：append .usage
+    /// 路由）；未注入时回落 NavigationLink（无手势版）
+    let onOpenUsage: (() -> Void)?
     @AppStorage private var lastRead: Double
+    @AppStorage private var monthly: Int
     @AppStorage private var daily: Int
     @AppStorage private var weekly: Int
-    @AppStorage private var monthly: Int
+    @State private var editBudget = false
     private let scope: String
 
-    init(server: String?, scope: String, onOpenUsage: (() -> Void)? = nil) {
+    init(server: String?, scope: String, opensUsageDetail: Bool = false, onOpenUsage: (() -> Void)? = nil, rendersAsCard: Bool = false) {
         self.server = server
-        self.onOpenUsage = onOpenUsage
         self.scope = scope
-        _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
+        self.opensUsageDetail = opensUsageDetail
+        self.onOpenUsage = onOpenUsage
+        self.rendersAsCard = rendersAsCard
         _monthly = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
+        _daily = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
         _weekly = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
         _lastRead = AppStorage(wrappedValue: 0, "usage.read." + scope)
     }
 
     var body: some View {
-        Section {
-            TimelineView(.periodic(from: .now, by: 60)) { timeline in
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
-                        BudgetMeter(period: period, scope: scope, date: timeline.date)
+        Group {
+            if opensUsageDetail {
+            // 设置页顶栏：紧凑面板形态（另一处参照），整卡点按进用量详情
+            Section {
+                if let onOpenUsage {
+                    Button {
+                        Haptics.impact(.soft)
+                        onOpenUsage()
+                    } label: {
+                        panelContent.foregroundStyle(Palette.ink)
                     }
-                    Button(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算") {
-                        editBudget = true
-                    }.buttonStyle(.borderless).foregroundStyle(Palette.primary)
-                    .frame(minHeight: 44)
-                    .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
-                }
-                .padding(.vertical, 12)
-                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
-                    guard let server else { return }
-                    let age = Date().timeIntervalSince1970 - lastRead
-                    guard !(0..<FreshnessGate.standardListTTL).contains(age)
-                            || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(timeline.date) else { return }
-                    let generation = appState.accountGeneration
-                    let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
-                    guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
-                          server == appState.config?.baseString else { return }
-                    if !TokenBudgetPolicy.record(fetched, scope: scope, now: timeline.date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+                    .buttonStyle(.settingsRow)
+                } else {
+                    NavigationLink(value: SettingsRoute.usage) {
+                        panelContent.foregroundStyle(Palette.ink)
+                    }
                 }
             }
-            if let onOpenUsage {
-                Button(action: onOpenUsage) {
-                    HStack { Text("查看用量"); Spacer(); Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
-                        .contentShape(Rectangle()).frame(minHeight: 44)
-                }.foregroundStyle(Palette.primary).accessibilityLabel("查看用量")
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+            } else if rendersAsCard {
+            // 用量详情页栈形态：卡由宿主 usageSection 出，本组件只出
+            // 卡内容——计划内容＋发丝线＋预算行，横距 16 与卡口径一致
+            VStack(alignment: .leading, spacing: 0) {
+                planLimitContent
+                    .padding(.horizontal, 16)
+                Divider().padding(.leading, 16)
+                budgetEntryRow
+                    .padding(.horizontal, 16)
+            }
+            } else {
+            // 用量详情页：照参照 PlanLimitsSummary 的限额段形态
+            Section {
+                planLimitContent
+                budgetEntryRow
+            } header: {
+                SettingsSectionHeader("限额")
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             }
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+    }
+
+    private var panelContent: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(TokenPeriod.allCases.filter { $0 == .month || ($0 == .day ? daily : weekly) > 0 }) { period in
+                    BudgetMeter(period: period, scope: scope, date: timeline.date)
+                }
+            }
+            .padding(.vertical, 12)
+            .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                await fetchAndRecord(date: timeline.date)
+            }
+        }
+    }
+
+    /// 用量详情页的限额段（参照 plan-limits-summary：名行左缩进环宽＋间距，
+    /// 环＋窗口行；窗口行＝「周期 · 剩余 N%」＋右侧重置时间）
+    private var planLimitContent: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            PlanLimitWindows(scope: scope, date: timeline.date)
+                .padding(.vertical, 12)
+                .task(id: UsageAnalytics.dayKey(timeline.date) + (server ?? "")) {
+                    await fetchAndRecord(date: timeline.date)
+                }
+        }
+    }
+
+    /// 预算编辑入口（先生 2026-12-05 03:51 口径：入口必须在、只落用量详情页）：
+    /// 照参照 SettingsRow 形态——行式、先 soft 触感再动作、按下 opacity 0.6
+    private var budgetEntryRow: some View {
+        Button {
+            Haptics.impact(.soft)
+            editBudget = true
+        } label: {
+            HStack {
+                Text(monthly > 0 || daily > 0 || weekly > 0 ? "调整预算" : "设置预算")
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+                DisclosureChevron(font: .footnote.weight(.semibold))
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SettingsRowPressStyle())
+        .sheet(isPresented: $editBudget) { TokenBudgetEditor(scope: scope) }
+    }
+
+    /// 拉近 32 天用量并把各周期已用量落盘（设置面板与详情限额段共用同一口径）
+    private func fetchAndRecord(date: Date) async {
+        guard let server else { return }
+        let age = Date().timeIntervalSince1970 - lastRead
+        guard !(0..<FreshnessGate.standardListTTL).contains(age)
+                || UsageAnalytics.dayKey(Date(timeIntervalSince1970: lastRead)) != UsageAnalytics.dayKey(date) else { return }
+        let generation = appState.accountGeneration
+        let fetched = try? await appState.performAdmin { client, config in try await client.usageAnalytics(config: config, days: 32) }
+        guard let fetched, !Task.isCancelled, generation == appState.accountGeneration,
+              server == appState.config?.baseString else { return }
+        if !TokenBudgetPolicy.record(fetched, scope: scope, now: date).isEmpty { lastRead = Date().timeIntervalSince1970 }
+    }
+}
+
+/// 参照 SettingsRow 的按压形态：按下 opacity 0.6、无缩放
+private struct SettingsRowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// 限额段窗口块：34pt 同心环（照 plan-limit-ring 的几何比：描边 2.25/34、
+/// 环间距 4.5/34，外圈起依次为月/周/日）＋各窗口行。环弧＝已用比，
+/// 环色与行色同走窗口色调（充裕 success／剩余 <20% warning／超出 danger）。
+private struct PlanLimitWindows: View {
+    /// 名行行盒（参照 Paragraph semibold 行高口径；系统 .body 行高
+    /// 22 偏紧，卡内容高按渲染总和倒推补到 27，随动态字号缩放）
+    @ScaledMetric(relativeTo: .body) private var planNameLineHeight: CGFloat = 27
+    @AppStorage private var monthLimit: Int
+    @AppStorage private var weekLimit: Int
+    @AppStorage private var dayLimit: Int
+    @AppStorage private var monthUsed: Double
+    @AppStorage private var weekUsed: Double
+    @AppStorage private var dayUsed: Double
+
+    init(scope: String, date: Date) {
+        _monthLimit = AppStorage(wrappedValue: 0, TokenPeriod.month.key(scope))
+        _weekLimit = AppStorage(wrappedValue: 0, TokenPeriod.week.key(scope))
+        _dayLimit = AppStorage(wrappedValue: 0, TokenPeriod.day.key(scope))
+        _monthUsed = AppStorage(wrappedValue: -1, TokenPeriod.month.usedKey(scope, date))
+        _weekUsed = AppStorage(wrappedValue: -1, TokenPeriod.week.usedKey(scope, date))
+        _dayUsed = AppStorage(wrappedValue: -1, TokenPeriod.day.usedKey(scope, date))
+    }
+
+    private struct Window {
+        let period: TokenPeriod
+        let limit: Int
+        let used: Double
+    }
+
+    /// 月窗口恒在；周/日窗口设了限额才进列（与设置面板同一过滤口径）
+    private var windows: [Window] {
+        [
+            Window(period: .month, limit: monthLimit, used: monthUsed),
+            Window(period: .week, limit: weekLimit, used: weekUsed),
+            Window(period: .day, limit: dayLimit, used: dayUsed),
+        ].filter { $0.period == .month || $0.limit > 0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("本月 Token 用量")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .padding(.leading, 46) // 环 34＋间距 12，照参照名行缩进口径
+                .frame(height: planNameLineHeight)
+            HStack(alignment: .center, spacing: 12) {
+                PlanLimitRings(windows: windows.map { (ratio: usedRatio($0), color: tone($0).ring) })
+                    .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(windows, id: \.period) { window in
+                        windowLine(window)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func usedRatio(_ window: Window) -> Double {
+        guard window.limit > 0, window.used >= 0 else { return 0 }
+        return window.used / Double(window.limit)
+    }
+
+    /// 剩余占比（未设预算/待统计为 nil）
+    private func remainingPercent(_ window: Window) -> Double? {
+        guard window.limit > 0, window.used >= 0 else { return nil }
+        return (Double(window.limit) - window.used) / Double(window.limit) * 100
+    }
+
+    private func tone(_ window: Window) -> (ring: Color, text: Color) {
+        guard let remaining = remainingPercent(window) else {
+            return (Palette.inkSecondary, Palette.ink)
+        }
+        if remaining <= 0 { return (Palette.danger, Palette.danger) }
+        if remaining < 20 { return (Palette.warning, Palette.warningText) }
+        return (Palette.success, Palette.ink)
+    }
+
+    private func windowLine(_ window: Window) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(lineText(window))
+                .font(.subheadline)
+                .foregroundStyle(tone(window).text)
+                .monospacedDigit()
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if window.limit > 0 {
+                Text("重置 " + Self.resetFormatter.string(from: resetDate(window.period)))
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private func lineText(_ window: Window) -> String {
+        let title = window.period.title
+        if window.limit == 0 { return "\(title) · 未设预算" }
+        if window.used < 0 { return "\(title) · 待统计" }
+        let remaining = remainingPercent(window) ?? 0
+        let percent = { (value: Double) in
+            value.formatted(.number.precision(.fractionLength(0...1)).locale(AppLocale.uiLocale))
+        }
+        if remaining < 0 { return "\(title) · 已超出 \(percent(-remaining))%" }
+        return "\(title) · 剩余 \(percent(remaining))%"
+    }
+
+    /// 重置时间格式照参照 PLAN_LIMIT_RESET_FORMAT：月/日＋时:分
+    private static let resetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = AppLocale.uiLocale
+        formatter.setLocalizedDateFormatFromTemplate("MMMdHHmm")
+        return formatter
+    }()
+
+    /// 周期重置点＝下个周期起点（与 TokenPeriod.start 同一历法口径）
+    private func resetDate(_ period: TokenPeriod) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        let unit: Calendar.Component = period == .day ? .day : period == .week ? .weekOfYear : .month
+        return calendar.dateInterval(of: unit, for: Date())!.end
+    }
+}
+
+/// 同心环组：外圈起逐环内缩（描边 2.25、环间距 4.5，照 plan-limit-ring 比例）
+private struct PlanLimitRings: View {
+    let windows: [(ratio: Double, color: Color)]
+
+    var body: some View {
+        ZStack {
+            ForEach(windows.indices, id: \.self) { index in
+                let inset = CGFloat(index) * 4.5
+                Circle()
+                    .stroke(Palette.ink.opacity(0.15), lineWidth: 2.25)
+                    .padding(inset)
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(max(windows[index].ratio, 0), 1)))
+                    .stroke(windows[index].color, style: StrokeStyle(lineWidth: 2.25, lineCap: .round))
+                    .padding(inset)
+                    .rotationEffect(.degrees(-90))
+            }
+        }
     }
 }
 
@@ -1122,30 +1417,52 @@ private struct BudgetMeter: View {
         value.formatted(.number.notation(.compactName).precision(.significantDigits(1...4)).locale(AppLocale.uiLocale))
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(period.title + " Token 用量").font(.headline)
-                Spacer()
-                if limit > 0, used >= 0 {
-                    let ratio = used / Double(limit)
-                    Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
-                        .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
-                } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
-            }.font(.subheadline.monospacedDigit())
-            Text(used >= 0 ? AdminFormat.count(used) : "—")
-                .font(.system(.title2, design: .rounded, weight: .semibold).monospacedDigit())
-            if limit > 0 {
-                Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                ProgressView(value: max(0, min(1, used / Double(limit)))).tint(Palette.primary)
-                    .accessibilityLabel(period.label)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(period.title + " Token 用量").font(.headline)
+                    Spacer()
+                    if limit > 0, used >= 0 {
+                        let ratio = used / Double(limit)
+                        Text(ratio > 0 && ratio < 0.001 ? "已使用 <0.1%" : "已使用 " + ratio.formatted(.percent.precision(.fractionLength(0...1))))
+                            .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
+                    } else { Text(limit > 0 ? "待统计" : "未设预算").foregroundStyle(.secondary) }
+                }.font(.subheadline.monospacedDigit())
+                if limit > 0 {
+                    Text("预算 " + compact(Double(limit)) + " Token" + (used >= 0 ? " · " + (used > Double(limit) ? "已超出 " : "剩余 ") + compact(abs(Double(limit) - used)) : ""))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else if used >= 0 {
+                    Text("已用 " + AdminFormat.count(used) + " Token")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                // 轨道恒在位：未设预算/待统计时画空轨道，不让整条被数据条件关死。
+                meterBar(ratio: limit > 0 && used >= 0 ? used / Double(limit) : 0)
             }
-            if tokensPerYuan > 0, used >= 0 {
-                Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
-                     (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
-                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("估算费用").font(.headline)
+                if tokensPerYuan > 0, used >= 0 {
+                    Text("估算已用 " + (used / tokensPerYuan).formatted(.currency(code: "CNY")) +
+                         (limit > 0 ? " / " + (Double(limit) / tokensPerYuan).formatted(.currency(code: "CNY")) : ""))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                meterBar(ratio: limit > 0 && used >= 0 ? used / Double(limit) : 0)
             }
         }
+    }
+
+    private func meterBar(ratio: Double) -> some View {
+        let fraction = max(0, min(1, ratio))
+        return GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.25))
+                Capsule().fill(Palette.primary)
+                    .frame(width: proxy.size.width * fraction)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityElement()
+        .accessibilityLabel(period.label)
+        .accessibilityValue(ratio.formatted(.percent.precision(.fractionLength(0...1))))
     }
 }
 
@@ -1334,8 +1651,9 @@ extension View {
 
     func settingsFormLayout() -> some View {
         formStyle(.grouped)
-            .listSectionSpacing(24)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
+            .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
@@ -1345,8 +1663,9 @@ extension View {
     /// 列表负责分组和安全区；内容的最小行高随系统辅助字号继续增长。
     func settingsListLayout() -> some View {
         listStyle(.insetGrouped)
-            .listSectionSpacing(24)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
+            .contentMargins(.horizontal, OneDayMetrics.settingsPageHorizontalMargin, for: .scrollContent)
+            .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 54)
             .scrollContentBackground(.hidden)
             .background(Palette.settingsBG)
@@ -1704,7 +2023,7 @@ struct SettingsEmptyStateCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let actionTitle, let action {
                 Button {
-                    Haptics.selection()
+                    Haptics.impact(.soft)
                     action()
                 } label: {
                     Text(actionTitle)
@@ -1737,7 +2056,7 @@ struct SettingsPrimaryCapsuleButton: View {
 
     var body: some View {
         Button {
-            Haptics.selection()
+            Haptics.impact(.soft)
             action()
         } label: {
             HStack(spacing: 8) {

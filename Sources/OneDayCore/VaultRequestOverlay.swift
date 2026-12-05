@@ -88,7 +88,7 @@ public struct VaultCardHeightInput: Equatable, Sendable {
     /// 估高（与 VaultRequestCardView 版式同账）：
     /// - loading：读取中矮条 → 44；
     /// - pending：精简「安全存储」卡 → 130；
-    /// - 终态：状态卡 → 64；
+    /// - 终态：状态卡 → 64（回执卡带字段行 → 82）；
     /// - missing：查无/失败灰行 → 44（与 gone 卡同量）
     public var estimatedHeight: Double {
         switch status {
@@ -99,6 +99,12 @@ public struct VaultCardHeightInput: Equatable, Sendable {
         case "pending":
             return 32 + 40 + 14 + 44
         default:
+            // 回执卡（fulfilled/submitted）带字段行
+            // （人话字段名一行）时多一行高，其余终态
+            // 仍两行 64
+            if status == "fulfilled" || status == "submitted" {
+                return fieldCount > 0 ? 64 + 18 : 64
+            }
             return 64
         }
     }

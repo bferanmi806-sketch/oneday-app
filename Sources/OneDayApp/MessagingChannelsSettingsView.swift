@@ -123,7 +123,7 @@ struct MessagingChannelsSettingsView: View {
             for: ChannelRegistry.hermesChannelID
         )
         return Button {
-            Haptics.selection()
+            Haptics.impact(.soft)
             appState.router.pendingOpenChannelID = ChannelRegistry.hermesChannelID
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
@@ -180,7 +180,7 @@ struct MessagingChannelsSettingsView: View {
 
     private func fallbackChannelRow(_ channel: ChannelDescriptor) -> some View {
         Button {
-            Haptics.selection()
+            Haptics.impact(.soft)
             appState.router.pendingOpenChannelID = channel.id
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
@@ -422,7 +422,7 @@ struct DynamicMessagingChannelConfigView: View {
                 Section {
                     if descriptor != nil {
                         Button {
-                            Haptics.selection()
+                            Haptics.impact(.soft)
                             appState.router.pendingOpenChannelID = livePlatform.id
                         } label: {
                             HStack {

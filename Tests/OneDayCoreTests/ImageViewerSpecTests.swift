@@ -11,11 +11,23 @@ final class ImageViewerSpecTests: XCTestCase {
     func testImageViewerAbsoluteValues() {
         XCTAssertEqual(ImageViewerSpec.cardHorizontalMargin, 16)
         XCTAssertEqual(ImageViewerSpec.cardCorner, 16)
-        XCTAssertEqual(ImageViewerSpec.cardMaxHeightRatio, 0.90)
-        XCTAssertEqual(ImageViewerSpec.cardTopOffsetRatio, 0.05)
+        // 2026-12-04 改判：0.90 高＋5% 顶让退役（卡态
+        // 几何改由承载按 fitWithin 算），换成 chrome
+        // 让位——顶部 44 钮＋12 呼吸，底部 24 呼吸
+        XCTAssertEqual(ImageViewerSpec.cardChromeTop, 56)
+        XCTAssertEqual(ImageViewerSpec.cardChromeBottom, 24)
         XCTAssertEqual(ImageViewerSpec.closeButtonDiameter, 44)
         XCTAssertEqual(ImageViewerSpec.chromeCapsuleHeight, 40)
         XCTAssertEqual(ImageViewerSpec.chromeButtonWidth, 44)
+    }
+
+    func testCardChromeTopClearsCloseButton() {
+        // 顶让必须盖得住关闭钮本体（44），否则图会
+        // 钻进玻璃钮底下
+        XCTAssertGreaterThanOrEqual(
+            ImageViewerSpec.cardChromeTop,
+            ImageViewerSpec.closeButtonDiameter
+        )
     }
 
     func testChromeCapsuleWidthMatchesMeasuredCapsule() {

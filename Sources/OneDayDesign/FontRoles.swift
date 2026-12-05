@@ -82,10 +82,11 @@ public extension Font {
     static let metaMonospaced: Font = .system(
         .footnote, design: .monospaced
     )
-    /// 分区头（全 App 统一）：Footnote 13 regular，墨
-    /// 色由消费点给 secondary（苹果设置同款形态；旧
-    /// subheadline 15 medium 让位）
-    static let sectionLabel: Font = .footnote
+    /// 分区头（全 App 统一）：Caption 12 regular，墨
+    /// 色由消费点给 secondary（样式线 2026-12-05：字阶
+    /// 对齐参照设置段标题 body-xs 12 口径，段标题与段
+    /// 脚注同档；旧 Footnote 13 档自此让位）
+    static let sectionLabel: Font = .caption
     /// 抽屉导航行题（§157 局部角色，用户 2026-11-11
     /// 21:01 抽屉补充方案）：Body 17 medium——抽屉内
     /// 主要导航（五导航行/频道行）比次要行重半档，

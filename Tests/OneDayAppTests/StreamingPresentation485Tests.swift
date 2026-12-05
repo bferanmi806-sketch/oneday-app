@@ -97,8 +97,11 @@ final class StreamingPresentation485Tests: XCTestCase {
         // finishSealedSegmentPromotion 晋级，段内
         // 令牌同段在席（晋级与队列复位在收尾函数
         // 内、位于本段范围内）
+        // 封段签名改钉（2026-12-05 测试口径更新）：
+        // 封段本体已迁 ChatView+SendAndOutbox、装配器
+        // 封段改无参新签名（回合序由装配器自持）
         XCTAssertTrue(
-            seal.contains("sealCurrentSegment(recording: &liveOrder)"),
+            seal.contains("sealCurrentSegment()"),
             "封段拍须先由装配器封段")
         XCTAssertTrue(
             seal.contains("promoteSealedSegmentToTimeline"),
@@ -151,8 +154,11 @@ final class StreamingPresentation485Tests: XCTestCase {
         // .isEmpty 已换代——封段直提时间线后半截名单
         // 常非空，现行以 hasPersistedOpenAssistantPartial()
         // 精确判「打开段已落盘」才让位，语义同门更准
+        // 2026-12-05 再改钉（思考呈现二修）：武装令牌
+        // streamPresentationArmed 整根删除——直播行
+        // 在席改由时间线状态直判、无武装旗，令牌数组
+        // 删该项，余四项不变
         for token in [
-            "streamPresentationArmed",
             "hasPersistedOpenAssistantPartial()",
             "liveStreamRowKey()",
             "heightIsProvisional: true",
@@ -215,7 +221,11 @@ final class StreamingPresentation485Tests: XCTestCase {
         XCTAssertTrue(finish.contains("streamingText = nil"))
     }
 
-    /// driveRun：武装直播行＋发布心跳在席
+    /// driveRun：呈现待发复位＋发布心跳在席
+    /// （2026-12-05 改钉：武装旗 streamPresenta-
+    /// tionArmed 随思考呈现二修整根删除——新发轮
+    /// 改以装配器/呈现态复位待发，心跳改独立
+    /// startPublishTicker 任务在 driveRun 内启停）
     func testDriveRunArmsPresentationAndTicker() throws {
         let drive = try segment(
             chatView,
@@ -223,8 +233,14 @@ final class StreamingPresentation485Tests: XCTestCase {
             to: "func followRunEvents("
         )
         XCTAssertTrue(
-            drive.contains("streamPresentationArmed = true"),
-            "新发轮须武装直播行")
+            drive.contains("streamAssembler.reset()"),
+            "新发轮须复位装配器待发")
+        XCTAssertTrue(
+            drive.contains("resetStreamPresentation()"),
+            "新发轮须复位呈现态待发")
+        XCTAssertTrue(
+            drive.contains("startPublishTicker()"),
+            "发布心跳须由 driveRun 启动")
         XCTAssertTrue(
             drive.contains("tickStreamPublish()"),
             "心跳须在 driveRun 期驱动队列排空")

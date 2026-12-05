@@ -379,12 +379,13 @@ struct IdeasView: View {
                     .listRowSeparator(.hidden)
                 }
                 ForEach(store.categorySections) { section in
-                    groupHeader(section.category.title)
+                    groupHeader(section)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     ForEach(section.ideas) { idea in
                         ideaRow(idea)
-                            // 图二口径：细分割线分隔，不用大留白硬撑
+                            // 细分割线分隔、不收大留白（图二口径）；
+                            // 行内边距与动态页同一条 20 边线与 8 节距
                             .listRowSeparator(.visible)
                             .listRowSeparatorTint(Palette.separator)
                             .listRowInsets(EdgeInsets(
@@ -418,16 +419,31 @@ struct IdeasView: View {
         }
     }
 
-    /// 组标题（0.47.0 §117）：照 Muse 分类组头的大
-    /// 粗体——原色、非大写，压掉 List 分区头的系统小字
-    private func groupHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.inkSecondary)
-            .accessibilityAddTraits(.isHeader)
-            .textCase(nil)
-            .padding(.top, OneDayMetrics.spacingM)
-            .padding(.bottom, OneDayMetrics.spacingS)
+    /// 组标题（0.47.0 §117）：照 Muse 分类组头的
+    /// 大粗体——原色、非大写，压掉 List 分区头的系
+    /// 统小字。本轮补一组计数胶囊：同组条数一眼可
+    /// 量，扫读时先见规模再见内容
+    private func groupHeader(
+        _ section: IdeaCategorySection
+    ) -> some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            Text(section.category.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.inkSecondary)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(section.ideas.count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.inkMuted)
+                .monospacedDigit()
+                .padding(.horizontal, 7)
+                .padding(.vertical, 1)
+                .background(Palette.fieldFill, in: Capsule())
+                .accessibilityLabel("\(section.ideas.count) 条")
+            Spacer(minLength: 0)
+        }
+        .textCase(nil)
+        .padding(.top, OneDayMetrics.spacingM)
+        .padding(.bottom, OneDayMetrics.spacingS)
     }
 
     /// §177：左滑与长按共用动作；「忽略」（放下）只给未动手过的
@@ -498,28 +514,57 @@ struct IdeasView: View {
     }
 }
 
-/// 列表按主题分组。元信息、标题和摘要共用左边线，配图归摘要下方。
+/// 列表按主题分组。行面＝内容 emoji（无底砖，§117.5）
+/// ＋标题＋次色摘要＋弱时间行；尾部轻 chevron 明示可
+/// 点开详情。元信息只留相对时间一行弱化呈现（旧实现
+/// 置顶右对齐，与标题抢第一眼），扫读顺序回到「主题
+/// →标题→摘要→时间」。
 struct IdeaRowView: View {
     let idea: BridgeIdea
     let note: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if idea.createdAt > 0 {
-                Text(IdeasView.dayTimeText(idea.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+        HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
+            Text(IdeaEmoji.display(
+                emoji: idea.emoji, category: idea.category
+            ))
+            .font(.contentEmoji)
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: OneDayMetrics.rowInnerGap) {
+                Text(idea.title)
+                    .font(.contentListTitle)
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.leading)
+                    .a11yLineLimit(2, ax: 4)
+                if !idea.detail.isEmpty {
+                    ArticleBody(
+                        idea.detail, summaryLines: 2,
+                        summaryFont: .subheadline
+                    )
+                }
+                if idea.createdAt > 0 {
+                    Text(IdeasView.dayTimeText(idea.createdAt))
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                        .monospacedDigit()
+                }
+                if let note {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.danger)
+                }
             }
-            Text(idea.title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            if !idea.detail.isEmpty { ArticleBody(idea.detail, summaryLines: 2) }
-            if let note { Text(note).font(.footnote).foregroundStyle(Palette.danger) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.inkQuaternary)
+                .padding(.top, 6)
+                .accessibilityHidden(true)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, OneDayMetrics.spacingXS)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -574,15 +619,45 @@ struct IdeaDetailView: View {
                         alignment: .leading,
                         spacing: OneDayMetrics.spacingL
                     ) {
+                        // 详情头改组（点子详情排版修复）：emoji 与标题
+                        // 同一行、正文独立成行落全宽列。旧组法把标题＋
+                        // 正文塞进 HStack 侧列，正文量测回报内容拟合宽、
+                        // 整列被锁窄（窄柱）；新组法正文回到纵列全宽。
                         VStack(
                             alignment: .leading,
                             spacing: OneDayMetrics.spacingS
                         ) {
-                            Text(idea.title)
-                                .font(.detailTitle)
-                                .foregroundStyle(Palette.bodyInk)
+                            HStack(
+                                alignment: .top,
+                                spacing: OneDayMetrics.spacingM
+                            ) {
+                                // 行首内容 emoji 与列表行同源同值
+                                // （IdeaEmoji 单口），详情头不再
+                                // 换一套模样
+                                Text(IdeaEmoji.display(
+                                    emoji: idea.emoji,
+                                    category: idea.category
+                                ))
+                                .font(.contentEmoji)
+                                .accessibilityHidden(true)
+
+                                Text(idea.title)
+                                    .font(.detailTitle)
+                                    .foregroundStyle(Palette.bodyInk)
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
+                            }
                             if !idea.detail.isEmpty {
+                                // 承载处钉全宽：与「依据」节同一口径
+                                // （同组件在全宽帧下呈现正常），不动
+                                // 共用的正文量测层
                                 ArticleBody(idea.detail) { gallery = $0 }
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
                             }
                         }
                         if IdeaDeliverablesSection.isVisible(
@@ -616,9 +691,16 @@ struct IdeaDetailView: View {
                         }
                     }
                     .padding(.horizontal, OneDayMetrics.pageGutter)
-                    .padding(.top, OneDayMetrics.spacingM)
                     .padding(.bottom, OneDayMetrics.spacingXL)
                 }
+                // 顶部内容顶距（点子详情排版修复）：给抓手与
+                // 圆角（28）留出明确距离，首行与行首图标不再
+                // 进入抓手/圆角作用区被裁。原内层顶 padding
+                // 只有 spacingM 且随内容滚走，现改钉在滚动
+                // 内容边距上
+                .contentMargins(
+                    .top, OneDayMetrics.spacingL, for: .scrollContent
+                )
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     actionBar(idea)
                 }

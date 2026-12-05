@@ -95,9 +95,13 @@ struct ImageViewerView: View {
 
     var body: some View {
         ZStack {
-            // 底：卡态＝页面底、沉浸态＝纯黑（规格
-            // §3.5）；双态切换底色交叉走 swap 令牌
-            (state.mode == .card ? Palette.pageBG : Color.black)
+            // 底：卡态＝查看器专用底、沉浸态＝纯黑（规格
+            // §3.5）；双态切换底色交叉走 swap 令牌。
+            // 2026-12-04：卡态底由 pageBG 换 viewerBackdrop
+            // ——卡面与页面同为 #FFFFFF 时白底图没有轮廓，
+            // 真机读作「大面积留白」（见 Palette 注）
+            (state.mode == .card
+                ? Palette.viewerBackdrop : Color.black)
                 .ignoresSafeArea()
             if state.hasContent {
                 // 全屏 pop 豁免：分页横滚与放大平移是
@@ -723,49 +727,32 @@ private struct ImageViewerPage: View {
 
     @ViewBuilder
     private func zoomSurface(_ image: UIImage) -> some View {
-        if mode == .card {
-            GeometryReader { proxy in
-                let fitted = ImageViewerLayout.fittedSize(
-                    imageWidth: image.size.width,
-                    imageHeight: image.size.height,
-                    maxWidth: proxy.size.width
-                        - 2 * ImageViewerSpec.cardHorizontalMargin,
-                    maxHeight: proxy.size.height * ImageViewerSpec.cardMaxHeightRatio
+        // 2026-12-04 第二次返工：卡态几何全部交回承载。
+        // 这里只传「卡/沉浸」两组常量，不再用
+        // GeometryReader 算 fitted 尺寸——上一版之所以
+        // 还歪，是 SwiftUI 侧算一次、UIKit 侧 bounds
+        // 另一次，两个数对不上；现在缩放承载自己持卡、
+        // 自己在 layoutSubviews 里按 fitWithin 落卡帧
+        // （OpenBot 查看器的 frame/picture 同构）。
+        ZoomableImageView(
+            image: image,
+            isZoomed: $isZoomed,
+            resetToken: zoomResetToken,
+            onSingleTap: onToggleMode,
+            crossfadeOnSwap: fadeSwap,
+            contentInsets: mode == .card
+                ? UIEdgeInsets(
+                    top: ImageViewerSpec.cardChromeTop,
+                    left: ImageViewerSpec.cardHorizontalMargin,
+                    bottom: ImageViewerSpec.cardChromeBottom,
+                    right: ImageViewerSpec.cardHorizontalMargin
                 )
-                ZoomableImageView(
-                    image: image,
-                    isZoomed: $isZoomed,
-                    resetToken: zoomResetToken,
-                    onSingleTap: onToggleMode,
-                    crossfadeOnSwap: fadeSwap
-                )
-                .frame(width: fitted.width, height: fitted.height)
-                .background(
-                    Palette.surface,
-                    in: RoundedRectangle(
-                        cornerRadius: ImageViewerSpec.cardCorner
-                    )
-                )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: ImageViewerSpec.cardCorner
-                    )
-                )
-                .frame(
-                    maxWidth: .infinity, maxHeight: .infinity,
-                    alignment: .top
-                )
-                .padding(.top, proxy.size.height * ImageViewerSpec.cardTopOffsetRatio)
-            }
-        } else {
-            ZoomableImageView(
-                image: image,
-                isZoomed: $isZoomed,
-                resetToken: zoomResetToken,
-                onSingleTap: onToggleMode,
-                crossfadeOnSwap: fadeSwap
-            )
-        }
+                : .zero,
+            cardCornerRadius: mode == .card
+                ? ImageViewerSpec.cardCorner : 0,
+            cardBackground: mode == .card
+                ? Palette.surface : .clear
+        )
     }
 
     // MARK: - 加载链

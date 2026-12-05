@@ -733,7 +733,8 @@ public enum ChatCardCodec {
         }
 
         // 2) 行级 [[card:kind|json]] / [[card:kind]] + 下块 JSON
-        let lines = content.components(separatedBy: "\n")
+        let lines = normalizingMarkerLines(content)
+            .components(separatedBy: "\n")
         var i = 0
         while i < lines.count {
             let trimmedLine = lines[i].trimmingCharacters(in: .whitespaces)
@@ -852,7 +853,8 @@ public enum ChatCardCodec {
     /// 从正文摘除已识别的 `[[card:…]]` 标记行（含后续 JSON 块），
     /// 供气泡 Markdown 使用；未识别内容原样保留。
     public static func strippingCardMarkers(from content: String) -> String {
-        let lines = content.components(separatedBy: "\n")
+        let lines = normalizingMarkerLines(content)
+            .components(separatedBy: "\n")
         var kept: [String] = []
         var i = 0
         while i < lines.count {
@@ -926,6 +928,48 @@ public enum ChatCardCodec {
     }
 
     // MARK: - Marker parsers
+
+    /// 行内标记归位（2026-12-04）：三个解析器都认
+    /// 「整行以 `[[card:` 开头」，模型实际会写成
+    /// 「给你几个选项：[[card:list|{…}]]」——认不出
+    /// 就整行当正文渲染，真机上就是「流式时看到卡
+    /// 片代码」的一路成因。这里只做位置归一：把行
+    /// 内出现的标记切成新的一行，解析与剥离仍共用
+    /// 同一套行级逻辑，不动各解析器。
+    ///
+    /// 门禁：前导必须是空白才不切（已经是行首标记）。
+    /// 切出来的尾段可能还带第二个标记，插回待处理
+    /// 队列按新行再判一次，尾段必然更短，收敛。
+    private static func normalizingMarkerLines(
+        _ content: String
+    ) -> String {
+        guard content.contains(lineMarkerPrefix) else {
+            return content
+        }
+        var out: [String] = []
+        for line in content.components(separatedBy: "\n") {
+            var start = line.startIndex
+            var searchFrom = line.startIndex
+            var pieces: [String] = []
+            while let range = line.range(
+                of: lineMarkerPrefix,
+                range: searchFrom..<line.endIndex
+            ) {
+                if range.lowerBound > start {
+                    pieces.append(String(line[start..<range.lowerBound]))
+                }
+                start = range.lowerBound
+                searchFrom = range.upperBound
+            }
+            if pieces.isEmpty {
+                out.append(line)
+            } else {
+                pieces.append(String(line[start...]))
+                out.append(contentsOf: pieces)
+            }
+        }
+        return out.joined(separator: "\n")
+    }
 
     private static func parseInlineMarker(_ trimmed: String) -> ChatCardDecodeResult? {
         guard trimmed.hasPrefix(lineMarkerPrefix), trimmed.hasSuffix("]]") else {

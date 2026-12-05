@@ -33,10 +33,13 @@ import UIKit
 /// 适配器与摘要函数碰——核心在后台算出与主线
 /// 程同步算逐值同高，由对拍测试钉住
 struct ChatNativeRowHeightComposer {
-    /// 发件箱状态行是用户气泡下的独立一行，与消息槽同列。
-    var outboxStatusRowHeight: CGFloat {
-        OneDayMetrics.spacingS + OneDayMetrics.spacingMicro
-            + spec(.caption1)
+    /// 回合头（2026-12-04）：
+    /// 头行视觉是 captionText 一行，但命中域按
+    /// minTapTarget 外扩；行高取
+    /// 两者较大值。前身「泡下状态行」
+    /// （outboxStatusRowHeight）随行退役
+    var outboxActivityRowHeight: CGFloat {
+        max(OneDayMetrics.minTapTarget, spec(.footnote))
     }
     /// 防御兜底高（§329）：单值常量、沿旧占位常
     /// 量语义，只在合成整体不可达时用。
@@ -1749,36 +1752,6 @@ struct ChatNativeRowHeightComposer {
         return OneDayMetrics.spacingS + 228 + metaRow
     }
 
-    // MARK: - 思考块
-
-    /// ReasoningBlock 高：头行 minTapTarget 44 恒
-    /// 在席；展开且正文非空时＋spacingXS＋正文区
-    /// （限高 maxBodyHeight、正文宽＝内容宽−左距
-    /// bubblePaddingH−竖线 2−spacingS）
-    func reasoningHeight(
-        text: String, expanded: Bool
-    ) -> CGFloat {
-        var total = OneDayMetrics.minTapTarget
-        if expanded, !text.isEmpty {
-            let bodyWidth = contentWidth
-                - OneDayMetrics.bubblePaddingH
-                - 2 - OneDayMetrics.spacingS
-            let bodyHeight = min(
-                swiftTextHeight(
-                    measured: plainHeight(
-                        text, .footnote, width: bodyWidth
-                    ),
-                    stepStyle: .footnote,
-                    firstLineFont: plainFont(.footnote)
-                ),
-                CGFloat(ReasoningPresentation.maxBodyHeight)
-            )
-            total += OneDayMetrics.spacingXS + bodyHeight
-        }
-        return total
-    }
-
-    // MARK: - 工具卡族
 
     /// 工具卡副行（ToolCardView.subtitle 同逻辑
     /// 复刻：浏览器页面行→摘要→状态兜底，Core 单
@@ -1904,24 +1877,6 @@ struct ChatNativeRowHeightComposer {
         return text
     }
 
-    /// ToolCardView 高（§330 备忘包装）：键＝卡
-    /// 本体编码摘要＋宽＋展开/素面位＋环境指纹
-    /// （合成只读卡本体与入参、无外部状态）
-    func toolCardHeight(
-        card: ToolCard, width: CGFloat,
-        expanded: Bool, plain: Bool
-    ) -> CGFloat {
-        let key = "tc|\(Self.cardDigest(card))"
-            + "|\(LayoutProductKey.quantizedWidth(Double(width)))"
-            + "|\(expanded ? "1" : "0")\(plain ? "1" : "0")"
-            + "|\(environmentFingerprint)"
-        return rowMemo(key) {
-            toolCardHeightUncached(
-                card: card, width: width,
-                expanded: expanded, plain: plain
-            )
-        }
-    }
 
     /// ToolCardView 高：plain（组内嵌）无自家内
     /// 距、独立卡内距 15；展开＋spacingS＋发丝线
@@ -3792,18 +3747,9 @@ struct ChatNativeRowHeightComposer {
             entryID: entry.id, scans: scans
         ) { facetFileExistence($0) == .exists }
         var slots: [CGFloat] = []
-        if let reasoning = entry.reasoning,
-           !reasoning.isEmpty {
-            let expanded = facetExpansionOverride(
-                for: ChatRowStateKeys.reasoningEntry(
-                    entry.id
-                )
-            ) ?? ReasoningPresentation
-                .defaultExpanded(phase: .finished)
-            slots.append(reasoningHeight(
-                text: reasoning, expanded: expanded
-            ))
-        }
+        // 2026-12-05 思考行移出气泡（对齐大厂）：思考块
+        // 是气泡之外的独立一行，行高由该行自己承担
+        // （minTapTarget），本泡不再为它留位
         for _ in entry.remoteImagePaths {
             slots.append(ChatImageSizing.cardHeight)
         }

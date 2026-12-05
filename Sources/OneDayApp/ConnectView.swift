@@ -457,28 +457,28 @@ struct ConnectView: View {
     private var passwordFields: some View {
         VStack(spacing: 0) {
             ServerAddressFieldRow(text: $serverText)
-            GroupDivider()
+            GroupDivider(inset: OneDayMetrics.spacingM)
             ServerUsernameFieldRow(text: $username)
-            GroupDivider()
+            GroupDivider(inset: OneDayMetrics.spacingM)
             ServerSecretFieldRow(
                 label: "密码", text: $password,
                 placeholder: "面板登录密码", onFocusChange: { passwordFocused = $0 }
             )
         }
-        .odGroup()
+        .odSettingsGroup()
     }
 
     private var keyFields: some View {
         VStack(spacing: 0) {
             ServerAddressFieldRow(text: $serverText)
-            GroupDivider()
+            GroupDivider(inset: OneDayMetrics.spacingM)
             ServerSecretFieldRow(
                 label: "API 密钥", text: $apiKey,
                 placeholder: "仅开发者直连",
                 demoObscured: DemoMode.current == .connectPage
             )
         }
-        .odGroup()
+        .odSettingsGroup()
     }
 
     private func authExpiredBanner(_ text: String) -> some View {
@@ -596,7 +596,7 @@ struct ConnectView: View {
                 id: \.element.rawValue
             ) { index, step in
                 if index > 0 {
-                    GroupDivider()
+                    GroupDivider(inset: OneDayMetrics.spacingM)
                 }
                 HStack(spacing: OneDayMetrics.spacingS) {
                     stepIcon(stepStates[step] ?? .waiting)
@@ -628,7 +628,7 @@ struct ConnectView: View {
                 .frame(minHeight: OneDayMetrics.minTapTarget)
             }
         }
-        .odGroup()
+        .odSettingsGroup()
     }
 
     @ViewBuilder

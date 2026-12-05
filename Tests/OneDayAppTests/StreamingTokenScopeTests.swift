@@ -21,18 +21,6 @@ import XCTest
 /// 达）、键名字面量只许出现在 Core 定义处。
 final class StreamingTokenScopeTests: XCTestCase {
 
-    private func streamingTextSource() throws -> String {
-        let testFile = URL(fileURLWithPath: #filePath)
-        let repositoryRoot = testFile
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let url = repositoryRoot.appendingPathComponent(
-            "Sources/OneDayApp/StreamingText.swift"
-        )
-        return try String(contentsOf: url, encoding: .utf8)
-    }
-
     /// §503 改判：第 104 条的打字动画开关随「回复
     /// 呈现」整节退役——外观页不再有该节与两开关
     /// 写口；入场计划恒传 true（定死常开，消费点现
@@ -69,11 +57,6 @@ final class StreamingTokenScopeTests: XCTestCase {
             try String(contentsOf: liveURL, encoding: .utf8))
         XCTAssertTrue(live.contains("StreamingEntrance.plan("))
         XCTAssertTrue(live.contains("typewriterEnabled: true"))
-        let streaming = Self.stripComments(try streamingTextSource())
-        XCTAssertFalse(
-            streaming.contains("\"chat.streaming.typewriter\""),
-            "键名字面量只许出现在 Core 定义处"
-        )
     }
 
     // MARK: - 源码守护工具（与 ChatCarrierEdgeEffectTests 同式）

@@ -394,6 +394,18 @@ struct ContentView: View {
                     appState.router.drawerPresented = false
                 }
             )
+            // 设置 sheet 形态（2026-12-05 先生亲批，照
+            // OpenBot 设置流实数）：整栈住一张 formSheet
+            // ——单一 detent 0.85 不随内容长高、grabber
+            // 可见、内容滚动优先于 sheet 拖动（参照
+            // sheetExpandsWhenScrolledToEdge=false）、
+            // 背景变暗不可交互、原生拖拽关闭保留。顶圆
+            // 角照参照 iOS 口径归系统（其 28pt 仅
+            // Android），不设 presentationCornerRadius。
+            .presentationDetents([.fraction(0.85)])
+            .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls)
+            .presentationBackgroundInteraction(.disabled)
         }
         // 0.6.0：总览桥前台轮询（30 秒一轮，OverviewBridge-
         // Store.poll）：以 scenePhase 为 task id——回前台
@@ -537,6 +549,20 @@ struct ContentView: View {
         // 字形＋标签同染的整体观感）。终审以 JJ 并排
         // 为准（垫明度/字形色逐项对 Muse）
         .tint(.primary)
+        // 栏底板隐藏后，栏下露出的是 TabView 自己的
+        // 背景——必须与当前格内容同一张底，否则栏下
+        // 又是一块异色矩形。聊天格铺 ChatBackground-
+        // Surface，其余格铺页底。
+        .background {
+            Group {
+                if selection == .chat {
+                    ChatBackgroundSurface()
+                } else {
+                    Palette.pageBG
+                }
+            }
+            .ignoresSafeArea()
+        }
         // 0.17.0（真机五修①附带，用户下令去掉）：滚动
         // 收起退役——0.4.1 为学 Muse 本体加的 .onScroll-
         // Down 最小化（commit 95ab47e）会把底栏缩成左下

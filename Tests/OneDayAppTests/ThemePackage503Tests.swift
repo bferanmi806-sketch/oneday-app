@@ -83,10 +83,17 @@ final class ThemePackage503Tests: XCTestCase {
         XCTAssertTrue(appearance.contains("Palette.userBubbleText"))
         XCTAssertFalse(appearance.contains("previewBubble"))
         XCTAssertFalse(appearance.contains("Palette.pageBG"))
-        // 主题卡片列（带名）与强调色点列在位
-        XCTAssertTrue(appearance.contains("themeCard"))
-        XCTAssertTrue(appearance.contains("presets: Self.accentPresets"))
-        XCTAssertTrue(appearance.contains("跟随主题"))
+        // 主题包节与主题色圆点排（色点＋名下沉）在
+        // 位、强调色覆盖键在页内接线；背景节「默认」
+        // 即跟随主题整包背景行（旧横滑图卡 theme-
+        // Card／预设点列 accentPresets／「跟随主题」
+        // 字面行随外观 v4/v5 改版退役，2026-12-05
+        // 测试口径更新改钉现行形态）
+        XCTAssertTrue(appearance.contains("AppearanceThemePackSection"))
+        XCTAssertTrue(appearance.contains("AppearanceThemeDotRow"))
+        XCTAssertTrue(appearance.contains(
+            "AppearanceStorageKeys.chatAccentOverride"))
+        XCTAssertTrue(appearance.contains("AppearanceChatBackgroundSection"))
         // 聊天页背景层同面（双面同源的另一半）
         let chat = try sourceText("Sources/OneDayApp/ChatView.swift")
         XCTAssertTrue(chat.contains("ChatBackgroundSurface()"))

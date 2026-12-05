@@ -156,6 +156,32 @@ public struct BridgeFeedLink: Decodable, Equatable, Sendable {
     }
 }
 
+/// 调研帖配图比例口径（2026-12-04）：配图预览不许
+/// 恒定一个比例再把图 scaledToFill 进去——固定 16:9
+/// 装 3:4 竖图要裁掉五成多高，真机读作「只显示中
+/// 间一块」。大厂同一口径：**先按原图比例出框、只
+/// 在极端比例处钳制**（X 取 2:1↔3:4，Instagram 取
+/// 1.91:1↔4:5）；钳制内的比例完整呈现，超出才裁。
+/// 图未到时骨架仍按 16:9 占位，图到换真比例（尺寸
+/// 未知时先用骨架、不猜）
+public enum FeedImageAspect {
+    /// 装载前的骨架比例（尺寸未知时的占位）
+    public static let placeholder: CGFloat = 16.0 / 9.0
+    /// 最宽允许（横向长图到此为止）
+    public static let widest: CGFloat = 1.91
+    /// 最高允许（竖长图到此为止）
+    public static let tallest: CGFloat = 3.0 / 4.0
+
+    /// 卡比例＝原图宽高比钳进 [tallest, widest]；
+    /// 非正尺寸回 nil（调用方保留骨架比例）
+    public static func clamped(
+        width: CGFloat, height: CGFloat
+    ) -> CGFloat? {
+        guard width > 0, height > 0 else { return nil }
+        return min(max(width / height, tallest), widest)
+    }
+}
+
 /// 调研帖配图：只来自来源页真图（桥侧深读抽取＋可达
 /// 性校验后才落库）；sourceUrl＝这张图出自哪篇来源
 public struct BridgeFeedImage: Decodable, Equatable, Sendable {

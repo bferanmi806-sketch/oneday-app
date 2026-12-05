@@ -390,28 +390,26 @@ struct FeedView: View {
                 .buttonStyle(.odPressable)
             }
         case .searchEntry:
-            // 滚动帧的搜索字段形态（照参照量测：浅灰
-            // 填充、高 50、大圆角、占位「搜索动态」）：
-            // 点按进真搜索行
+            // 滚动帧的搜索字段形态：浅灰填充、高 44、
+            // 大圆角、占位「搜索动态」——点按进真搜索行
             Button {
                 isSearching = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "magnifyingglass")
+                        .font(.subheadline)
                     Text("搜索动态")
                     Spacer(minLength: 0)
                 }
                 .font(.body)
                 .foregroundStyle(Palette.inkSecondary)
                 .padding(.horizontal, OneDayMetrics.spacingM)
-                .frame(height: 50)
+                .frame(height: 44)
                 .background(
                     Palette.fieldFill,
-                    in: RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusPreview
-                    )
+                    in: Capsule()
                 )
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
             }
             .buttonStyle(.odPressable)
             .accessibilityLabel("搜索动态")
@@ -419,20 +417,43 @@ struct FeedView: View {
             // 简报胶囊（静止帧形态）：当前生效简报首
             // 行单行省略；点按开简报编辑器（与滑杆钮
             // 同落点）。简报未载/为空显引导文案（与空
-            // 态同句），不假造内容
+            // 态同句），不假造内容。形态＝白面轻描边卡
+            // （与链接卡同族），首尾各一枚弱字形把「可
+            // 点开编辑」写实
             Button {
                 briefEditorShown = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingS) {
+                    Image(systemName: "text.quote")
+                        .font(.caption)
+                        .foregroundStyle(Palette.primary)
+                        .accessibilityHidden(true)
                     Text(briefPillText)
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                        .accessibilityHidden(true)
                 }
                 .font(.subheadline)
                 .foregroundStyle(Palette.inkSecondary)
                 .padding(.horizontal, OneDayMetrics.spacingM)
-                .frame(height: 40)
-                .background(Palette.fieldFill, in: Capsule())
+                .frame(height: 44)
+                .background(
+                    Palette.surface,
+                    in: RoundedRectangle(
+                        cornerRadius: OneDayMetrics.radiusCard,
+                        style: .continuous
+                    )
+                )
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: OneDayMetrics.radiusCard,
+                        style: .continuous
+                    )
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.odPressable)
@@ -689,24 +710,14 @@ struct FeedView: View {
 
     /// 列表与详情共用正文和图集，时间在标题上方，互动入口在媒体下方。
     private func postRow(_ post: BridgeFeedPost) -> some View {
-        let category = post.category?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: post.kind.symbolName).accessibilityHidden(true)
-                Text(category.flatMap { $0.isEmpty ? nil : $0 } ?? post.kind.label)
-                Spacer()
-                if !FeedSeedPosts.isSeed(post.id) {
-                    Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
-                }
-            }
-            .font(.footnote)
-            .foregroundStyle(Palette.inkSecondary)
+        VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+            postMetaLine(post)
 
             Button {
                 openPost(post)
             } label: {
                 Text(post.title)
-                    .font(.title3.weight(.semibold))
+                    .font(.contentListTitle)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.leading)
                     .a11yLineLimit(3, ax: 5)
@@ -727,10 +738,52 @@ struct FeedView: View {
             if expandedAboutID == post.id { aboutSection(post) }
             actionRow(post)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, OneDayMetrics.spacingS)
+        .listRowInsets(EdgeInsets(
+            top: OneDayMetrics.spacingS,
+            leading: OneDayMetrics.pageGutter,
+            bottom: OneDayMetrics.spacingS,
+            trailing: OneDayMetrics.pageGutter
+        ))
         .listRowBackground(Color.clear)
+        .listRowSeparatorTint(Palette.separator)
         .onAppear {
             markRead(post)
+        }
+    }
+
+    /// 帖头元信息行：类别 chip 收左、相对时间收右。
+    /// chip 走 kind 既有色族（§462 kicker 映射表，不
+    /// 新造色值）——分类是一眼扫读的主轴，比裸图标
+    /// ＋灰字更易定位；种子帖无产出时刻，不摆时间。
+    private func postMetaLine(_ post: BridgeFeedPost) -> some View {
+        let category = post.category?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = category.flatMap { $0.isEmpty ? nil : $0 }
+            ?? post.kind.label
+        return HStack(spacing: OneDayMetrics.spacingS) {
+            HStack(spacing: OneDayMetrics.spacingXS) {
+                Image(systemName: post.kind.symbolName)
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(post.kind.kickerTint)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(post.kind.kickerColor, in: Capsule())
+            .accessibilityElement(children: .combine)
+
+            Spacer(minLength: OneDayMetrics.spacingS)
+
+            if !FeedSeedPosts.isSeed(post.id) {
+                Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+                    .monospacedDigit()
+            }
         }
     }
 
@@ -800,8 +853,13 @@ struct FeedView: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
                 .fixedSize(horizontal: true, vertical: false)
+                // 第 83 条同式：命中域高外扩到 44、负内边
+                // 距抵消布局——行高仍由字形主导
+                .padding(.vertical, 14)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.vertical, -14)
             // §453：类别（kind.label）与方向撤出卡
             // 底——归详情页头部（类别原已在详情头，
             // 本包补方向），卡面只留四件
@@ -809,10 +867,10 @@ struct FeedView: View {
             // 角标、行内蓝点同批取消未读提醒面
             Spacer()
             Button {
-                markRead(post)
-                // §489（HIG 批 A／P1-01）：字面动画收编
-                // 令牌册——折叠展开走 swap 档、经 resolved
-                // 出口（Reduce Motion 开启即瞬时）
+                // 2026-12-04：此处不再顺带写已读——行出现时
+                // 已记账，展开动作里再写会在动画收尾时触发
+                // 整份 posts 替换，把 List 的行高动画打断成
+                // 跳动（录屏实证）。展开只做展开
                 withAnimation(MotionTokens.resolved(
                     MotionTokens.swap, reduceMotion: reduceMotion
                 )) {
@@ -870,7 +928,10 @@ struct FeedView: View {
                 .foregroundStyle(Palette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .transition(.opacity)
+        // 2026-12-04：撤掉 .transition(.opacity)。List 行的
+        // 高度动画与内容交叉淡入各走一套时序，展开/收起时
+        // 会与下一行重叠一帧（录屏：鬼影与文字叠压）。高度
+        // 变化交给 List 单线负责，内容随高度即时就位
     }
 
     private func openPost(_ post: BridgeFeedPost) {
@@ -896,7 +957,12 @@ struct FeedView: View {
     /// 已读回写：未读才发（§233 本地先行——markRead
     /// 先落本地已读再向桥确认，失败静默留下轮名单纠正）
     private func markRead(_ post: BridgeFeedPost) {
-        guard !post.isRead else { return }
+        // 2026-12-04：双重守卫——快照里的帖可能带旧
+        // readAt（快照命中不重算），以 store 现行值为
+        // 准再判一次，避免同一帖反复排队、每 350ms 触
+        // 发一次整份 posts 替换把列表重绘打断
+        guard !post.isRead,
+              store.post(id: post.id)?.isRead != true else { return }
         pendingReadPosts[post.id] = post
         readDebounceTask?.cancel()
         readDebounceTask = Task { @MainActor in
@@ -971,53 +1037,66 @@ struct FeedView: View {
         return try? modelContext.fetch(descriptor).first
     }
 
-    /// refs 蓝字内链：横滑小链，点达对象详情（标题
-    /// 解析不到时回类别文案，不编名）
+    /// refs 内链：行内自然折行的芯片流——旧横滑小链把
+    /// 第二屏引用藏进不可见区（可发现性差）；现按可用
+    /// 宽度折行、一次看全。芯片走 primary 淡底、点达对
+    /// 象详情（标题解析不到回类别文案，不编名）；事件
+    /// 帖源头已删除的芯片置灰、不给假链接（§459 口径
+    /// 不变）
     private func refsRow(_ post: BridgeFeedPost) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                ForEach(
-                    Array(post.refs.enumerated()), id: \.offset
-                ) { _, ref in
-                    if let type = ref.refType {
-                        if post.kind == .event,
-                           refSourceReady(type),
-                           refResolvedTitle(ref) == nil {
-                            // §459 事件帖来源行：源头实体
-                            // 已不在（删除/过期）——帖仍
-                            // 在，来源置灰标已删除、不给
-                            // 假链接
-                            HStack(spacing: OneDayMetrics.spacingXS) {
-                                Image(
-                                    systemName: type.symbolName
-                                )
-                                .font(.caption2)
-                                Text("\(type.label) · 已删除")
-                                    .lineLimit(1)
-                            }
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
-                        } else {
-                            Button {
-                                path.append(Route.ref(ref))
-                            } label: {
-                                HStack(spacing: OneDayMetrics.spacingXS) {
-                                    Image(
-                                        systemName: type.symbolName
-                                    )
-                                    .font(.caption2)
-                                    Text(refLabel(ref))
-                                        .lineLimit(1)
-                                }
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(Palette.primary)
-                            }
-                            .buttonStyle(.plain)
+        FeedChipFlowLayout(spacing: OneDayMetrics.spacingS) {
+            ForEach(
+                Array(post.refs.enumerated()), id: \.offset
+            ) { _, ref in
+                if let type = ref.refType {
+                    if post.kind == .event,
+                       refSourceReady(type),
+                       refResolvedTitle(ref) == nil {
+                        refChip(
+                            type: type,
+                            title: "\(type.label) · 已删除",
+                            enabled: false
+                        )
+                    } else {
+                        Button {
+                            path.append(Route.ref(ref))
+                        } label: {
+                            refChip(
+                                type: type,
+                                title: refLabel(ref),
+                                enabled: true
+                            )
                         }
+                        .buttonStyle(.odPressable)
+                        .accessibilityLabel("\(type.label)：\(refLabel(ref))")
                     }
                 }
             }
         }
+    }
+
+    /// 引用芯片（行面与详情共用视觉）：小字形＋单行题，
+    /// 胶囊淡底；命中域随字形外扩（mín 44 高由外层
+    /// 补，见 chip 内边距）
+    private func refChip(
+        type: FeedRefType, title: String, enabled: Bool
+    ) -> some View {
+        HStack(spacing: OneDayMetrics.spacingXS) {
+            Image(systemName: type.symbolName)
+                .font(.caption2)
+            Text(title)
+                .font(.footnote.weight(.medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(
+            enabled ? Palette.primary : Palette.inkSecondary
+        )
+        .padding(.horizontal, OneDayMetrics.spacingSM)
+        .padding(.vertical, 6)
+        .background(
+            enabled ? Palette.primaryPale : Palette.fieldFill,
+            in: Capsule()
+        )
     }
 
     /// ref 源名单就绪判据（§459）：对应 store 已成
@@ -1308,12 +1387,18 @@ struct ArticleBody: View {
     var attachments: [BridgeFeedImage] = []
     var compact = false
     var summaryLines: Int?
+    /// 行内摘要字阶（缺省 Footnote；点子/目标行可传
+    /// Subheadline 放大阅读密度，正文全文不读本值）
+    var summaryFont: Font = .footnote
     var onOpen: ((ImageViewerSession) -> Void)?
     var onOpenArticle: (() -> Void)?
 
-    init(_ text: String, summaryLines: Int? = nil, onOpen: ((ImageViewerSession) -> Void)? = nil) {
+    init(_ text: String, summaryLines: Int? = nil,
+         summaryFont: Font = .footnote,
+         onOpen: ((ImageViewerSession) -> Void)? = nil) {
         self.text = text
         self.summaryLines = summaryLines
+        self.summaryFont = summaryFont
         self.onOpen = onOpen
         compact = summaryLines != nil
     }
@@ -1338,16 +1423,19 @@ struct ArticleBody: View {
             if !media.text.isEmpty {
                 if let summaryLines {
                     Text(media.text)
-                        .font(.footnote)
+                        .font(summaryFont)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(summaryLines)
+                        .lineSpacing(2)
                         .multilineTextAlignment(.leading)
                 } else if compact {
                     Button { onOpenArticle?() } label: {
-                        Text((try? AttributedString(markdown: media.text)) ?? AttributedString(media.text))
+                        // §392：行内解析走 Core 管线（articleAttributed 整篇块拼装），App 层不再自带系统解析
+                        Text(MarkdownText.articleAttributed(media.text, strongFont: .subheadline.weight(.bold)))
                             .font(.subheadline)
                             .foregroundStyle(Palette.inkSecondary)
-                            .lineLimit(4)
+                            .lineLimit(3)
+                            .lineSpacing(2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1415,10 +1503,20 @@ private struct FeedPostImagePreview: View {
     let cornerRadius: CGFloat
     let onOpen: () -> Void
 
+    /// 实测比例（2026-12-04「只显示中间一块」根治）：
+    /// 原口径恒 16:9 出框＋scaledToFill——3:4 竖图要裁
+    /// 掉五成多高，横长图两端也各裁一截，真机读作
+    /// 「只显示中间」。现改为：装载前按 16:9 骨架占
+    /// 位，图到即换「原图比例钳进 [3:4, 1.91]」的卡
+    /// 比（X／Instagram 同口径），钳制内完整呈现、只
+    /// 在极端比例处裁
+    @State private var aspect: CGFloat = FeedImageAspect.placeholder
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Button(action: onOpen) {
             Rectangle().fill(Palette.fieldFill)
-                .aspectRatio(16 / 9, contentMode: .fit)
+                .aspectRatio(aspect, contentMode: .fit)
                 .overlay {
                     LazyImage(request: RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: longEdgeCap)) { state in
                         if let image = state.image {
@@ -1433,6 +1531,25 @@ private struct FeedPostImagePreview: View {
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
         }
         .buttonStyle(.odPressable)
+        .animation(
+            MotionTokens.resolved(
+                MotionTokens.swap, reduceMotion: reduceMotion
+            ),
+            value: aspect
+        )
+        // 比例量测（2026-12-04）：NukeUI 的 state.image 是
+        // SwiftUI Image、取不到尺寸——同请求再走一次管线
+        // （与 LazyImage 同键同缓存，命中即返回、不额外发
+        // 网络），量出原图宽高比再定卡比
+        .task(id: url) {
+            let request = RemoteImageRequestFactory.publicRequest(
+                url: url, longEdgeCap: longEdgeCap
+            )
+            if let image = try? await OneDayImagePipelines.remote
+                .image(for: request), !Task.isCancelled {
+                adopt(image.size)
+            }
+        }
         .overlay {
             ZoomSourceAnchor(
                 sourceID: ChatImageViewerItem(
@@ -1443,6 +1560,15 @@ private struct FeedPostImagePreview: View {
         }
         .accessibilityLabel(A11yText.imageLabel(fileName: url.lastPathComponent))
         .accessibilityHint(L10n.string("查看大图"))
+    }
+
+    /// 图到即换卡比（同比例重复到达不触发动画）
+    private func adopt(_ size: CGSize) {
+        guard let ratio = FeedImageAspect.clamped(
+            width: size.width, height: size.height
+        ) else { return }
+        guard abs(ratio - aspect) > 0.01 else { return }
+        aspect = ratio
     }
 }
 
@@ -1976,6 +2102,65 @@ extension FeedPostKind {
     }
 }
 
+/// 芯片自动折行布局：引用芯片数量不定，旧横滑把超出一
+/// 屏的引用藏进不可见区；本布局按可用宽度自然换行，行
+/// 内可发现性优先（Layout 协议，iOS 16+；本 App 下限
+/// iOS 26）
+private struct FeedChipFlowLayout: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(
+        proposal: ProposedViewSize, subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var width: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + spacing + size.width > maxWidth {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            x += (x > 0 ? spacing : 0) + size.width
+            width = max(width, x)
+            lineHeight = max(lineHeight, size.height)
+        }
+        return CGSize(
+            width: min(width, maxWidth),
+            height: y + lineHeight
+        )
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout ()
+    ) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var lineHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX,
+               x + spacing + size.width > bounds.maxX {
+                x = bounds.minX
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(size)
+            )
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
 private struct FeedLikeButton: View {
     let isLiked: Bool
     let toggle: @MainActor (@escaping (Bool) -> Void) async -> Void
@@ -2000,6 +2185,12 @@ private struct FeedLikeButton: View {
             Image(systemName: isLiked ? "heart.fill" : "heart")
                 .font(.footnote)
                 .foregroundStyle(isLiked ? Palette.primary : Palette.inkSecondary)
+                // 第 83 条同式：字形不动、命中域外扩 44
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+                .padding(.vertical, 8)
+                .padding(.horizontal, 2)
+                .contentShape(Rectangle())
                 .keyframeAnimator(initialValue: Motion(), trigger: burst) { heart, motion in
                     heart.scaleEffect(reduceMotion ? 1 : motion.scale)
                         .overlay {
@@ -2020,6 +2211,7 @@ private struct FeedLikeButton: View {
                 }
         }
         .buttonStyle(.odPressable)
+        .padding(.vertical, -8)
         .accessibilityLabel(isLiked ? "取消点赞" : "点赞")
     }
 

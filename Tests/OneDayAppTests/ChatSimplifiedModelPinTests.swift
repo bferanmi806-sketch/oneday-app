@@ -141,13 +141,19 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
     /// 条目入列在同一收尾拍内、无帧共存
     func testA2PlaceholderPresenceAndSettleShareInFlightFlag() throws {
         // #37 模块化拆分后 ChatView 分布在多个文件，合并读取
+        // 2026-12-05 改钉：拼读窗补原生列表新宿主
+        // ChatNativeList.swift（活动行键清扫引用在彼）
         let mainChat = try source("Sources/OneDayApp/ChatView.swift")
         let sendChat = try source("Sources/OneDayApp/ChatView+SendAndOutbox.swift")
         let overlaysChat = try source("Sources/OneDayApp/ChatView+OverlaysAndModifiers.swift")
-        let chatView = mainChat + "\n" + sendChat + "\n" + overlaysChat
+        let nativeList = try source("Sources/OneDayApp/ChatNativeList.swift")
+        let chatView = mainChat + "\n" + sendChat + "\n" + overlaysChat + "\n" + nativeList
+        // 在飞判定改钉现行形态：行组装的直播输入以
+        // 同一对旗的括号表达式单源判定（旧 if 直写
+        // 形态已随行组装改版退役）
         XCTAssertTrue(
             chatView.contains(
-                "if sendTask != nil || activeRunThreadID != nil {"
+                "(sendTask != nil || activeRunThreadID != nil)"
             ),
             "占位在飞判定未按 sendTask∨activeRunThreadID 单源"
         )
@@ -164,12 +170,21 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
             finish.contains("activeRunThreadID = nil"),
             "落定收尾未清在飞线程旗（占位会残留）"
         )
-        // 占位行键全仓单点（占位行只许一处构造）
+        // 行键改钉（2026-12-05 思考呈现二修）：占位
+        // 行已换代为智能体活动行、行键改 agent-
+        // activity，仍全仓单点构造；旧键 live-place-
+        // holder 只剩原生列表的旧行清扫引用一处
+        XCTAssertEqual(
+            chatView.components(separatedBy: "\"agent-activity\"")
+                .count - 1,
+            1,
+            "agent-activity 键须单点构造"
+        )
         XCTAssertEqual(
             chatView.components(separatedBy: "\"live-placeholder\"")
                 .count - 1,
             1,
-            "live-placeholder 键须单点构造"
+            "live-placeholder 旧键只许剩清扫引用一处"
         )
     }
 
@@ -221,17 +236,30 @@ final class ChatSimplifiedModelPinTests: XCTestCase {
     /// 零残留
     func testA4FollowReducedToEntryCountRule() throws {
         // #37 模块化拆分后 ChatView 分布在多个文件，合并读取
+        // 2026-12-05 改钉：拼读窗补原生列表新宿主
+        // ChatNativeList.swift——跟随执行已迁原生列
+        // 表尾随机制，ChatView 侧只剩近底事实重算
         let mainChat = try source("Sources/OneDayApp/ChatView.swift")
         let overlaysChat = try source("Sources/OneDayApp/ChatView+OverlaysAndModifiers.swift")
-        let chatView = mainChat + "\n" + overlaysChat
+        let nativeList = try source("Sources/OneDayApp/ChatNativeList.swift")
+        let chatView = mainChat + "\n" + overlaysChat + "\n" + nativeList
         let seg = try segment(
             chatView,
             from: ".onChange(of: currentThread?.entries.count)",
             to: ".onChange(of: sendPinToken)"
         )
         XCTAssertTrue(seg.contains("applyBottomProximity("))
-        XCTAssertTrue(seg.contains("if isNearBottom {"))
-        XCTAssertTrue(seg.contains("scrollToBottom(animated: false)"))
+        // 跟随通则的执行半（原生列表）：在底捕获待
+        // 跟随、未暂停才消费——条目变化跟随仍是单
+        // 一通则，宿主换原生列表（旧 ChatView 内联
+        // if isNearBottom 直贴形态退役）
+        XCTAssertTrue(nativeList.contains("func captureTailFollow()"))
+        XCTAssertTrue(nativeList.contains("pendingTailFollow = true"))
+        XCTAssertTrue(
+            nativeList.contains(
+                "let followTail = pendingTailFollow && !pausedTailFollow"
+            )
+        )
         for retired in [
             "StreamFollowGate", "settleStreamFollow",
             "streamFollowGate", "streamFollowPending",

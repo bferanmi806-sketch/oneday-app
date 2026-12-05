@@ -33,6 +33,9 @@ final class SettingsCatalogTests: XCTestCase {
             "privacy", "terms",
             "identity", "profiles", "memory", "skills", "models", "cron",
             "mainSession",
+            // 2026-12-05 清理线改判：全部对话入口收口
+            // 设置本行独占，条目复活（§450 退役撤销）
+            "serverSessions",
             "server", "gateway", "logs", "envVars", "usage",
             "connectors",
             "appearance", "help", "about",
@@ -50,10 +53,9 @@ final class SettingsCatalogTests: XCTestCase {
         // S4：重启只走网关状态页控制组，根行不许再
         // 长第二扇门）
         XCTAssertFalse(ids.contains("restartGateway"), "重启网关条目应已退役")
-        // 服务端会话条目已退役（§450，设置 IA 先行
-        // 包）：目的地本体是全部对话一级面，设置深链
-        // 门面属状态类重复门、整条移出（根页搜索皆无）
-        XCTAssertFalse(ids.contains("serverSessions"), "服务端会话条目应已退役（§450）")
+        // 服务端会话条目：§450 曾整条退役，2026-12-05
+        // 清理线改判复活（抽屉行撤下、入口收口本行独
+        // 占）——在位断言见上方必含清单
         // §493（设置 IA 审计全量落码）四条整条退役：
         // 状态（D1，内容 rehousing 网关页/各正主）、
         // 电脑（D4 甲，整面并入中枢电脑格）、服务器
@@ -87,6 +89,8 @@ final class SettingsCatalogTests: XCTestCase {
             // prototype-2 叶子（枢纽目的地已退役；重启
             // 网关目的地随台账 198 收敛 S4 一并退役）
             .mainSession,
+            // 2026-12-05 清理线：全部对话独占入口条目
+            .serverSessions,
             // H1-a 新增（台账 158）
             .healthCheck,
             // H13 新增（台账 33，DESIGN §357）
@@ -109,10 +113,10 @@ final class SettingsCatalogTests: XCTestCase {
             .acpEditorBridge, .hostPTY, .botRoster, .quickDeploy,
         ]
         XCTAssertEqual(covered, Set(all))
-        // §450 口径：serverSessions 目的地本体保留
-        // （activate 深链备查）但目录条目已退役——覆
-        // 盖集不含它是裁定、不是丢失（见上退役钉）
-        XCTAssertFalse(covered.contains(.serverSessions))
+        // 2026-12-05 清理线改判：serverSessions 条目
+        // 复活为全部对话在设置内的独占入口（抽屉行撤
+        // 下、入口收口本行）——覆盖集含它是现行口径
+        XCTAssertTrue(covered.contains(.serverSessions))
         // §493 口径：status/computer/serverFiles/
         // approvalRules 四目的地本体保留（深链/中枢
         // 直推备查）但目录条目已退役——覆盖集不含
@@ -164,10 +168,13 @@ final class SettingsCatalogTests: XCTestCase {
         // §493：工作区段（电脑/服务器文件退役）与维
         // 护段（密钥/体检收进当前服务器页）双双撤销
         // ——组浏览行只剩服务器段两行
+        // 2026-12-05 清理线改判：全部对话条目复活进
+        // 会话段（清单序在服务器段之后）——组浏览行
+        // 2→3
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .serverAndWorkspace).map(\.id),
             [
-                "server", "gateway",
+                "server", "gateway", "serverSessions",
             ]
         )
     }
@@ -179,14 +186,19 @@ final class SettingsCatalogTests: XCTestCase {
         // 台账 199 合流对账：会话段只剩 mainSession 一行（serverSessions 当年退役出段、§450 起条目本体整条删除）；服务器段 §450 后只剩连接本体三行（配对类收进服务器页、工具类降仅搜索）；§470 后：服务器段用量收进网关页、工作区段状态降仅搜索、会话段随主线对话改深链整段撤销——段集四段→三段
         // §493：段集三段→一段（工作区段随电脑/服务
         // 器文件退役撤销、维护段随密钥/体检收纳撤销）
+        // 2026-12-05 清理线改判：会话段随 serverSessions
+        // 复活而恢复——段集一段→两段；会话段内仅
+        // serverSessions 一行（mainSession 仍仅深链、
+        // 不进浏览段）
         XCTAssertEqual(
             segments.map(\.segment),
-            [.server]
+            [.server, .sessions]
         )
         XCTAssertEqual(
             segments.map { $0.entries.map(\.id) },
             [
                 ["server", "gateway"],
+                ["serverSessions"],
             ]
         )
         // 无段字段的组不分段（整组一个 Section）
@@ -209,23 +221,23 @@ final class SettingsCatalogTests: XCTestCase {
         )
     }
 
-    /// 全部对话在设置内无独立条目（归位合流 2026-
-    /// 11-20，纲要 D2-1／原则 6 列表只住一级面）：
-    /// 目录不许长 allConversations 本体条目。台账
-    /// 199 曾留「服务端会话」深链行（搜索恰命中一
-    /// 条）；§450（2026-11-24 用户裁：状态类整条移
-    /// 出）该深链行整条删除——设置内搜「全部对话」
-    /// 自此零命中，名单只住一级面一份
-    func testAllConversationsHasNoSettingsEntry() {
+    /// 全部对话条目口径（2026-12-05 清理线改判，
+    /// 覆盖 D2-1 独占与 §450 退役两旧口径）：抽屉
+    /// 「全部对话」行撤下，入口收口到设置目录的
+    /// serverSessions 条目独占（目的地深链直达全部
+    /// 对话一级面本体）——目录仍不许长 allConver-
+    /// sations 本体条目；搜「全部对话」恰命中
+    /// serverSessions 一条、且浏览可见（唯一门）
+    func testAllConversationsEntryIsServerSessions() {
         XCTAssertFalse(
             SettingsCatalog.entries.contains {
                 $0.id == "allConversations"
             }
         )
-        XCTAssertTrue(
-            SettingsCatalog.search("全部对话").isEmpty,
-            "§450 后设置内无全部对话深链行"
-        )
+        let hits = SettingsCatalog.search("全部对话")
+        XCTAssertEqual(hits.map(\.id), ["serverSessions"])
+        XCTAssertEqual(hits.first?.destination, .serverSessions)
+        XCTAssertTrue(hits.first?.showsInBrowse ?? false)
     }
 
     /// 侧边栏行已退役（归位合流 2026-11-20）：分区
@@ -461,7 +473,10 @@ final class SettingsCatalogTests: XCTestCase {
         // 524a5e3f）＋1.0.0 全连接器目录新增七条（皆
         // 仅搜索可达、浏览行计数不变）；偏好组浏览行
         // 随设备与权限退役 7→6、浏览行合计 18→17
-        XCTAssertEqual(SettingsCatalog.entries.count, 48)
+        // 2026-12-05 清理线再增：条目 48→49（全部对
+        // 话 serverSessions 条目复活）、服务与工作区
+        // 浏览行 2→3、浏览行合计随之 +1
+        XCTAssertEqual(SettingsCatalog.entries.count, 49)
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .top).count, 0
         )
@@ -472,7 +487,7 @@ final class SettingsCatalogTests: XCTestCase {
             SettingsCatalog.browseEntries(
                 in: .serverAndWorkspace
             ).count,
-            2
+            3
         )
         XCTAssertEqual(
             SettingsCatalog.browseEntries(in: .preferences).count,
@@ -530,7 +545,9 @@ final class SettingsCatalogTests: XCTestCase {
     /// §470（S5-11 打包改）：主线对话——改深链呈
     /// 现：条目保留、搜索（含旧名别名）直达详情页、
     /// 根页不平铺；「会话」段随之整段撤销（S5-06
-    /// 独段问题同销）
+    /// 独段问题同销）；2026-12-05 清理线改判：会
+    /// 话段随 serverSessions 复活而恢复，mainSes-
+    /// sion 本人深链口径不变（仍不进浏览段）
     func testMainSessionEntryIsDeepLinkOnly() {
         let hits = SettingsCatalog.search("主线对话")
         XCTAssertEqual(hits.first?.id, "mainSession")
@@ -541,10 +558,15 @@ final class SettingsCatalogTests: XCTestCase {
                 $0.id == "mainSession"
             }
         )
-        XCTAssertFalse(
-            SettingsCatalog.browseSegments(in: .serverAndWorkspace)
-                .contains { $0.segment == .sessions },
-            "§470：根页会话段应整段撤销"
+        // 2026-12-05 清理线改判：会话段恢复在位，段
+        // 内仅 serverSessions；mainSession 不在浏览
+        // 段内（深链口径不变的机器面）
+        let sessionsSegment = SettingsCatalog
+            .browseSegments(in: .serverAndWorkspace)
+            .first { $0.segment == .sessions }
+        XCTAssertEqual(
+            sessionsSegment?.entries.map(\.id),
+            ["serverSessions"]
         )
     }
 }

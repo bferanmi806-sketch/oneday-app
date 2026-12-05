@@ -79,6 +79,9 @@ public enum SettingsDestination: Equatable, Sendable {
     /// versationsRequested 直达，设置内不再有名单
     /// 页（旧 ServerSessionsView 已删）；§450 起目录
     /// 条目整条移出（状态类重复门），本目的地保留备查
+    /// 2026-12-05 改判：抽屉行撤下后本条目恢复为
+    /// 「全部对话」行（activate 置 showAllConversa-
+    /// tions 本页呈现，见条目注），设置成唯一入口
     case serverSessions
     case models
     case envVars
@@ -398,6 +401,20 @@ public enum SettingsCatalog {
             summary: "主要对话、会话 ID",
             keywords: ["主线会话", "主线", "当前会话", "main session"],
             destination: .mainSession, showsInBrowse: false, segment: .sessions
+        ),
+        // 全部对话（2026-12-05 清理线，用户改判 §450
+        // 与 D2-1 独占口径）：抽屉「全部对话」行整行
+        // 撤下、侧栏不再展示，入口收口到设置本行独
+        // 占——目的地沿 .serverSessions 深链（App 层
+        // activate 置 showAllConversations 直达全部
+        // 对话一级面本体，页面本体不新造）；根页会
+        // 话段浏览可见（全量会话列表的唯一门）
+        SettingsCatalogEntry(
+            id: "serverSessions", group: .serverAndWorkspace,
+            title: "全部对话",
+            summary: "全部会话列表与管理",
+            keywords: ["会话", "全部对话", "服务端会话", "网页端", "session", "sessions"],
+            destination: .serverSessions, segment: .sessions
         ),
         // 服务端会话条目已退役（§450，设置 IA 先行
         // 包）：目的地本体就是全部对话一级面（名单正

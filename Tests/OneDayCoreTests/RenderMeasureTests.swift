@@ -456,19 +456,22 @@ final class RenderMeasureTests: XCTestCase {
     /// 态色（D6）；末尾附浅档守恒三钉（浅色已定版、
     /// 本批一字未动的证据）
     func testDarkPaletteFollowsAppleSemanticTiers() {
-        // 背景三层：base 三面同锚纯黑、卡 #1C1C1E、
-        // 三级面 #2C2C2E（浮层与卡面拉开、D2 提级修复）
+        // 背景三层：base 三面同锚深灰 0x141416（2026-
+        // 12-05 深色分层修复改判：纯黑把页面与卡面、
+        // 气泡压成一团，三面改落深灰与卡面成阶梯）、
+        // 卡 #1C1C1E、三级面 #2C2C2E（浮层与卡面拉
+        // 开、D2 提级修复）
         assertResolved(
             Palette.pageBG, dark: true,
-            equals: (0, 0, 0, 1), "pageBG 暗"
+            equals: (0x14 / 255.0, 0x14 / 255.0, 0x16 / 255.0, 1), "pageBG 暗"
         )
         assertResolved(
             Palette.chatSurface, dark: true,
-            equals: (0, 0, 0, 1), "chatSurface 暗"
+            equals: (0x14 / 255.0, 0x14 / 255.0, 0x16 / 255.0, 1), "chatSurface 暗"
         )
         assertResolved(
             Palette.settingsBG, dark: true,
-            equals: (0, 0, 0, 1), "settingsBG 暗"
+            equals: (0x14 / 255.0, 0x14 / 255.0, 0x16 / 255.0, 1), "settingsBG 暗"
         )
         assertResolved(
             Palette.surface, dark: true,
@@ -477,7 +480,7 @@ final class RenderMeasureTests: XCTestCase {
         )
         assertResolved(
             Palette.bubbleFill, dark: true,
-            equals: (0x1C / 255.0, 0x1C / 255.0, 0x1E / 255.0, 1),
+            equals: (0x21 / 255.0, 0x21 / 255.0, 0x21 / 255.0, 1),
             "bubbleFill 暗"
         )
         assertResolved(

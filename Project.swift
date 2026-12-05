@@ -16,7 +16,7 @@ let project = Project(
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1",
         "MARKETING_VERSION": "1.0.5",
-        "CURRENT_PROJECT_VERSION": "296",
+        "CURRENT_PROJECT_VERSION": "307",
     ]),
     targets: [
         .target(
@@ -55,7 +55,7 @@ let project = Project(
                 // 模板不把工程设置的 MARKETING_VERSION 展开进 plist，
                 // 只写字面量才进包。
                 "CFBundleShortVersionString": "1.0.5",
-                "CFBundleVersion": "296",
+                "CFBundleVersion": "307",
                 "ITSAppUsesNonExemptEncryption": false,
                 // 2026-12-02：反馈端点改走自有域名（inkroot.cn 在 Cloudflare，
                 // 自定义域直绑同一 Worker），改善国内可达性；提交与状态查询同源。
@@ -137,7 +137,17 @@ let project = Project(
                 .external(name: "Highlightr"),
                 .external(name: "EventSource"),
                 .external(name: "MCP"),
-            ]
+            ],
+            // 备用 App 图标（2026-12-05 第 2 问）：8 款
+            // appiconset 与主图标同进资产目录编译，名字
+            // 清单在此登记，外观页经 setAlternateIconName
+            // 按同名切换（清单与资产目录、AppearanceView
+            // 选项表三处同源同名，改一处须同步三处）
+            settings: .settings(base: [
+                "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+                "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "AppIcon-MorningBlue AppIcon-SunriseOrange AppIcon-NightGold AppIcon-InkBlack AppIcon-PaperCream AppIcon-ForestGreen AppIcon-DuskPurple AppIcon-SakuraPink",
+                "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS": "YES",
+            ]),
         ),
         .target(
             // OneDay macOS 客户端（原生 SwiftUI，非
@@ -154,7 +164,7 @@ let project = Project(
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Hodie",
                 "CFBundleShortVersionString": "1.0.5",
-                "CFBundleVersion": "296",
+                "CFBundleVersion": "307",
                 "ITSAppUsesNonExemptEncryption": false,
                 // 与 iOS 同口径：允许连接局域网内的自建
                 // 服务器（http）；公网仍走 https
@@ -180,7 +190,7 @@ let project = Project(
             deploymentTargets: iOS26,
             infoPlist: .extendingDefault(with: [
                 "CFBundleShortVersionString": "1.0.5",
-                "CFBundleVersion": "296",
+                "CFBundleVersion": "307",
                 "NSExtension": [
                     "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                 ],

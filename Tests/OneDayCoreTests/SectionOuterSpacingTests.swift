@@ -15,11 +15,13 @@ final class SectionOuterSpacingTests: XCTestCase {
         XCTAssertEqual(OneDayMetrics.sectionOuterSpacing, 28)
     }
 
-    func testSectionOuterSpacingExceedsSettingsGroupSpacing() {
-        // 分区外距是页面级组节奏、恒大于设置页组距
-        // （24）与一般组距 spacingL（24）——外距被
-        // 压平到组距即组界消失，本关系钉住层级差
-        XCTAssertGreaterThan(
+    func testSectionOuterSpacingFlushWithSettingsGroupSpacing() {
+        // 2026-12-05 主线裁定：设置页组距已升到 28，
+        // 与分区外距齐平（28＝28）为现行口径，组界
+        // 由标题与卡面承担；本关系钉改判齐平，生产
+        // 令牌不动。一般组距 spacingL（24）仍在外距
+        // 之下，层级差保留。
+        XCTAssertEqual(
             OneDayMetrics.sectionOuterSpacing,
             OneDayMetrics.settingsSectionSpacing
         )

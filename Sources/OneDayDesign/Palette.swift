@@ -225,17 +225,203 @@ private func appleColor(
     #endif
 }
 
+// MARK: - 性能缓存（2026-12-05 性能线）
+// 定因：Palette 的主题相关出口原为计算属性——每次访问都
+// 现读 UserDefaults、现算对比适配（adaptedTextHex 最多
+// 24 步迭代、每步含 6 次 pow 的对比度计算）、并新分配动
+// 态 UIColor；SwiftUI body 每次求值成倍重复（外观页单页
+// 34 处 Palette 读取，改色拖动时每 tick 全量重算）。本
+// 缓存只做「同输入跳过重算」：键＝全部输入原文、值＝原
+// 计算路径的产出，逐值等价（黄金表钉在 PalettePerf-
+// EquivalenceTests）。超容量整表清空、按需重算——所缓存
+// 皆为纯函数/同输入同输出，清表不影响正确性。
+private struct PaletteInputKey: Hashable {
+    var themeID: String
+    var aiOverride: UInt32?
+    var userOverride: UInt32?
+    var textOverride: UInt32?
+    /// 助手字体颜色覆盖（2026-12-05 双目标新键，
+    /// 消费于 aiBubbleText，须入键防串值）
+    var aiTextOverride: UInt32?
+    var accentOverride: UInt32?
+    var backgroundOverride: UInt32?
+    var backgroundStyleRaw: String
+    /// 气泡填充样式（2026-12-05 新维：tint 混色消费
+    /// 用户泡与背景两对 hex，须入键防串值）
+    var bubbleFillStyleRaw: String
+    /// 深色背景样式（2026-12-05 新维：chatBackground
+    /// 深档消费，须入键）
+    var darkBackgroundStyleRaw: String
+    /// 消息颜色模式（2026-12-05 外观第五轮新维：
+    /// 用户泡解析按模式分流，须入键防串值）
+    var messageColorModeRaw: String
+
+    static func current() -> PaletteInputKey {
+        PaletteInputKey(
+            themeID: Palette.currentChatTheme.id,
+            aiOverride: AppearancePreferences.aiBubbleOverride(),
+            userOverride: AppearancePreferences.userBubbleOverride(),
+            textOverride: AppearancePreferences.textColorOverride(),
+            aiTextOverride: AppearancePreferences.aiTextColorOverride(),
+            accentOverride: AppearancePreferences.accentOverride(),
+            backgroundOverride:
+                AppearancePreferences.backgroundColorOverride(),
+            backgroundStyleRaw:
+                AppearancePreferences.backgroundStyle().rawValue,
+            bubbleFillStyleRaw:
+                AppearancePreferences.bubbleFillStyle().rawValue,
+            darkBackgroundStyleRaw:
+                AppearancePreferences.darkBackgroundStyle().rawValue,
+            messageColorModeRaw:
+                AppearancePreferences.messageColorMode().rawValue
+        )
+    }
+}
+
+private final class PalettePerfCache: @unchecked Sendable {
+    static let shared = PalettePerfCache()
+
+    private struct ColorKey: Hashable {
+        var input: PaletteInputKey
+        var slot: UInt8
+    }
+    private struct TextKey: Hashable {
+        var hex: UInt32
+        var bg: UInt32
+        var dark: Bool
+        var minContrastBits: UInt64
+    }
+    private struct SurfaceKey: Hashable {
+        var hex: UInt32
+        var dark: Bool
+        var canvas: Bool
+    }
+
+    // 存储盒用引用类型：fetch 不跨 compute 持有 inout
+    // 访问（compute 会回入本缓存，如次级文字色读主文字
+    // 色），字典的读/写都是瞬时访问，杜绝独占冲突。
+    private final class MemoBox<K: Hashable, V> {
+        var dict: [K: V] = [:]
+    }
+
+    private let lock = NSLock()
+    private let colors = MemoBox<ColorKey, Color>()
+    private let hexPairs =
+        MemoBox<ColorKey, (light: UInt32, dark: UInt32)>()
+    private let adaptedTextBox = MemoBox<TextKey, UInt32>()
+    private let adaptedSurfaceBox = MemoBox<SurfaceKey, UInt32>()
+    private let adaptedUserDarkBox = MemoBox<UInt32, UInt32>()
+    private let contrastInkBox = MemoBox<UInt32, UInt32>()
+    private let luminanceBox = MemoBox<UInt32, Double>()
+
+    private static let cap = 2048
+
+    private func fetch<K: Hashable, V>(
+        _ box: MemoBox<K, V>, _ key: K, _ compute: () -> V
+    ) -> V {
+        lock.lock()
+        let hit = box.dict[key]
+        lock.unlock()
+        if let hit { return hit }
+        let value = compute()
+        lock.lock()
+        if box.dict.count >= Self.cap { box.dict.removeAll() }
+        box.dict[key] = value
+        lock.unlock()
+        return value
+    }
+
+    func color(
+        slot: UInt8, input: PaletteInputKey, compute: () -> Color
+    ) -> Color {
+        fetch(colors, ColorKey(input: input, slot: slot), compute)
+    }
+
+    func hexPair(
+        slot: UInt8, input: PaletteInputKey,
+        compute: () -> (light: UInt32, dark: UInt32)
+    ) -> (light: UInt32, dark: UInt32) {
+        fetch(hexPairs, ColorKey(input: input, slot: slot), compute)
+    }
+
+    func adaptedText(
+        hex: UInt32, bg: UInt32, dark: Bool, minContrast: Double,
+        compute: () -> UInt32
+    ) -> UInt32 {
+        fetch(
+            adaptedTextBox,
+            TextKey(
+                hex: hex, bg: bg, dark: dark,
+                minContrastBits: minContrast.bitPattern
+            ),
+            compute
+        )
+    }
+
+    func adaptedSurface(
+        hex: UInt32, dark: Bool, canvas: Bool, compute: () -> UInt32
+    ) -> UInt32 {
+        fetch(
+            adaptedSurfaceBox,
+            SurfaceKey(hex: hex, dark: dark, canvas: canvas),
+            compute
+        )
+    }
+
+    func adaptedUserDark(hex: UInt32, compute: () -> UInt32) -> UInt32 {
+        fetch(adaptedUserDarkBox, hex, compute)
+    }
+
+    func contrastInk(hex: UInt32, compute: () -> UInt32) -> UInt32 {
+        fetch(contrastInkBox, hex, compute)
+    }
+
+    func luminance(hex: UInt32, compute: () -> Double) -> Double {
+        fetch(luminanceBox, hex, compute)
+    }
+}
+
 public enum Palette {
-    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT / Apple 原生层次；暗档挂 systemBackground）
+    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT /
+    /// Apple 原生层次；暗档 2026-12-05 深色分层修
+    /// 复：不再挂 systemBackground——其暗值即纯黑
+    /// #000000，页面与卡面、气泡全压成一团；改落
+    /// 咱们既有深灰 0x141416（雾灰背景暗档同值），
+    /// 与卡面 #1C1C1E、三级面 #2C2C2E 成阶梯（层
+    /// 级关系照参照深色令牌：页面底最深、面逐档
+    /// 提亮；纯黑档是 chatBackground 的独立维度、
+    /// 不经本令牌）
     public static let pageBG = appleColor(
-        light: 0xFFFFFF, dark: .systemBackground
+        light: 0xFFFFFF, dark: UIColor(
+            red: 20.0 / 255.0, green: 20.0 / 255.0,
+            blue: 22.0 / 255.0, alpha: 1
+        )
     )
     /// 卡面（纯白 #FFFFFF / 暗档 secondarySystemBackground #1C1C1E）
     public static let surface = appleColor(
         light: 0xFFFFFF, dark: .secondarySystemBackground
     )
+    /// 图片查看器卡态页面底（2026-12-04 真机点题）：
+    /// 卡面 surface 与 pageBG 浅色同为 #FFFFFF——白底
+    /// 文档图放进白卡、白卡再铺在白页上，三层白叠成
+    /// 一片，图没有轮廓、整屏只剩「中间一段字」，真机
+    /// 读作「左右和下面大面积留白」（量测：图本身页边
+    /// 距约 58pt、卡边 16pt、底部 5% 位，全部融进同色
+    /// 底）。大厂查看器底恒与图拉开对比（Photos／微信
+    /// ／Telegram 黑底；X 白底但图满宽出血无卡边），
+    /// 故卡态底单立一档：浅色 systemGroupedBackground
+    /// 灰、暗档纯黑（与沉浸态同底，切态不跳色）
+    public static let viewerBackdrop = appleColor(
+        light: 0xF2F2F7, dark: .black
+    )
     /// AI 底衬卡面解析后的浅/暗十六进制对（自动随浅/深外观适配，杜绝深色模式刺眼白块或浅色模式死黑块）
     public static var resolvedAIBubbleHexPair: (light: UInt32, dark: UInt32) {
+        PalettePerfCache.shared.hexPair(
+            slot: 0, input: PaletteInputKey.current()
+        ) { computeResolvedAIBubbleHexPair() }
+    }
+
+    private static func computeResolvedAIBubbleHexPair() -> (light: UInt32, dark: UInt32) {
         if let override = AppearancePreferences.aiBubbleOverride() {
             return (
                 light: adaptedSurfaceHex(override, forDark: false, isCanvas: false),
@@ -248,6 +434,12 @@ public enum Palette {
 
     /// AI 底衬卡面（支持自定义色并严格跟随浅/深外观自动适配）
     public static var bubbleFill: Color {
+        PalettePerfCache.shared.color(
+            slot: 1, input: PaletteInputKey.current()
+        ) { computeBubbleFill() }
+    }
+
+    private static func computeBubbleFill() -> Color {
         let pair = resolvedAIBubbleHexPair
         return themedColor(light: pair.light, dark: pair.dark)
     }
@@ -255,7 +447,16 @@ public enum Palette {
     /// AI 气泡内主正文色：优先尊重用户自定义聊天字体颜色（深色模式下对过暗色自动温和提亮保可读），
     /// 未设自定义字色时按实际解析后的 AI 气泡浅/暗底色自动匹配 WCAG 2.1 高对比字色
     public static var aiBubbleText: Color {
-        if let override = AppearancePreferences.textColorOverride() {
+        PalettePerfCache.shared.color(
+            slot: 2, input: PaletteInputKey.current()
+        ) { computeAIBubbleText() }
+    }
+
+    private static func computeAIBubbleText() -> Color {
+        // 双目标口径（2026-12-05）：助手字色只读助手
+        // 字体键；用户字体键（textColorOverride）自此
+        // 只管用户泡字色，两侧独立
+        if let override = AppearancePreferences.aiTextColorOverride() {
             let pair = resolvedAIBubbleHexPair
             return themedColor(
                 light: adaptedTextHex(override, againstBackground: pair.light, forDark: false),
@@ -274,7 +475,13 @@ public enum Palette {
 
     /// AI 气泡内次级文字色（引用/辅助说明）：与 aiBubbleText 同极性，确保 ≥ 4.5:1 清晰可读
     public static var aiBubbleSecondaryText: Color {
-        if AppearancePreferences.textColorOverride() != nil {
+        PalettePerfCache.shared.color(
+            slot: 3, input: PaletteInputKey.current()
+        ) { computeAIBubbleSecondaryText() }
+    }
+
+    private static func computeAIBubbleSecondaryText() -> Color {
+        if AppearancePreferences.aiTextColorOverride() != nil {
             return aiBubbleText.opacity(0.68)
         }
         if AppearancePreferences.aiBubbleOverride() != nil {
@@ -290,50 +497,103 @@ public enum Palette {
     public static let fieldFill = appleColor(
         light: 0xFFFFFF, dark: .tertiarySystemBackground
     )
-    /// 聊天表面（纯净纸白 #FFFFFF / 暗档 systemBackground）
+    /// 聊天表面（纯净纸白 #FFFFFF / 暗档深灰
+    /// 0x141416——2026-12-05 深色分层修复，与
+    /// pageBG 同口径；抽屉底同源本令牌，一并生效）
     public static let chatSurface = appleColor(
-        light: 0xFFFFFF, dark: .systemBackground
+        light: 0xFFFFFF, dark: UIColor(
+            red: 20.0 / 255.0, green: 20.0 / 255.0,
+            blue: 22.0 / 255.0, alpha: 1
+        )
     )
     /// 聊天页背景（自定义背景色严格随浅/深外观自动映射，切深色必暗、切浅色必明）
     public static var chatBackground: Color {
+        PalettePerfCache.shared.color(
+            slot: 4, input: PaletteInputKey.current()
+        ) { computeChatBackground() }
+    }
+
+    private static func computeChatBackground() -> Color {
+        // 定版面分支（standard 与图案档）恒走
+        // chatSurface 语义色原值，不经 hex 拼装（与
+        // 旧实现逐值等价，黄金表口径不变）；其余分支
+        // 走 hex 对单源
+        let style = AppearancePreferences.backgroundStyle()
+        if AppearancePreferences.backgroundColorOverride() == nil,
+           style == .standard || style == .dots
+            || style == .grid || style == .diagonal {
+            return chatSurface
+        }
+        let pair = computeChatBackgroundHexPair()
+        return themedColor(light: pair.light, dark: pair.dark)
+    }
+
+    /// 聊天背景的浅/暗 hex 对（computeChatBackground
+    /// 的值源；气泡 tint 混色的所压面亦读本对——混色
+    /// 须与真实背景同值）。深色背景样式 pureBlack 时
+    /// 深档归纯黑（2026-12-05 新维）；standard／图案
+    /// 档的 hex 形为 (0xFFFFFF, 0x141416)——与
+    /// chatSurface 的解析值逐值同（2026-12-05 深
+    /// 色分层修复后暗档同为深灰 0x141416），仅供
+    /// 混色消费，呈现仍走 chatSurface。
+    private static func computeChatBackgroundHexPair()
+        -> (light: UInt32, dark: UInt32)
+    {
+        let pureBlack = AppearancePreferences.darkBackgroundStyle()
+            == .pureBlack
+        func finish(_ light: UInt32, _ dark: UInt32)
+            -> (light: UInt32, dark: UInt32)
+        {
+            (light: light, dark: pureBlack ? 0x000000 : dark)
+        }
         if let override = AppearancePreferences.backgroundColorOverride() {
-            let lightHex = adaptedSurfaceHex(override, forDark: false, isCanvas: true)
-            let darkHex = adaptedSurfaceHex(override, forDark: true, isCanvas: true)
-            return themedColor(light: lightHex, dark: darkHex)
+            return finish(
+                adaptedSurfaceHex(override, forDark: false, isCanvas: true),
+                adaptedSurfaceHex(override, forDark: true, isCanvas: true)
+            )
         }
         switch AppearancePreferences.backgroundStyle() {
         case .theme:
             // §503「跟随主题」：当前主题整包的背景行
             let theme = currentChatTheme
-            return themedColor(
-                light: theme.backgroundLight,
-                dark: theme.backgroundDark
-            )
+            return finish(theme.backgroundLight, theme.backgroundDark)
         case .standard:
-            return chatSurface
+            return finish(0xFFFFFF, 0x141416)
         case .warmPaper:
-            return themedColor(light: 0xFAF8F4, dark: 0x181715)
+            return finish(0xFAF8F4, 0x181715)
         case .mistBlue:
-            return themedColor(light: 0xF4F7FB, dark: 0x11161F)
+            return finish(0xF4F7FB, 0x11161F)
         case .sagePaper:
-            return themedColor(light: 0xF4F8F5, dark: 0x111713)
+            return finish(0xF4F8F5, 0x111713)
         case .mist:
-            return themedColor(light: 0xF2F3F5, dark: 0x141416)
+            return finish(0xF2F3F5, 0x141416)
         case .slate:
-            return themedColor(light: 0xE8E9EC, dark: 0x1B1C20)
+            return finish(0xE8E9EC, 0x1B1C20)
         case .wechatGray:
             // §503 取样值：浅 #EDEDED（WeUI --weui-
             // BG-0）；暗档无取样、沿用雾灰暗值
-            return themedColor(light: 0xEDEDED, dark: 0x111113)
+            return finish(0xEDEDED, 0x111113)
         case .gptGray:
             // §503 取样值：浅 #F4F4F4（ChatGPT 浅面）；
             // 暗档无取样、沿用石板暗值
-            return themedColor(light: 0xF4F4F4, dark: 0x1A1A1E)
+            return finish(0xF4F4F4, 0x1A1A1E)
         case .dots, .grid, .diagonal:
             // 图案档的底色＝定版面；纹理由 ChatBack-
             // groundSurface 在本色之上叠绘（单源）
-            return chatSurface
+            return finish(0xFFFFFF, 0x141416)
         }
+    }
+
+    /// 两 hex 线性混合（t＝向 b 的份额）：气泡 tint
+    /// 混色用，公式与参照源码 mixColor 同（逐通道
+    /// 线性插值、四舍五入）
+    private static func mixHex(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let av = Double((a >> shift) & 0xFF)
+            let bv = Double((b >> shift) & 0xFF)
+            return UInt32((av + (bv - av) * t).rounded())
+        }
+        return (channel(16) << 16) | (channel(8) << 8) | channel(0)
     }
     /// 抽屉接缝中间层底（§351）：深色开态卡面横向
     /// 内缩露出的中间带读本色——深 #191919 出处＝
@@ -404,9 +664,17 @@ public enum Palette {
     public static let drawerHairline = appleColor(
         light: 0xE3E3E3, dark: .opaqueSeparator
     )
-    /// 设置页底（对标大厂/iOS 26 柔和珍珠浅灰 #F6F6F7 托纯白 #FFFFFF 大圆角卡，去冷蓝紫偏色）
+    /// 设置页底（对标大厂/iOS 26 柔和珍珠浅灰
+    /// #F6F6F7 托纯白 #FFFFFF 大圆角卡，去冷蓝紫
+    /// 偏色；暗档 2026-12-05 深色分层修复：system-
+    /// GroupedBackground 暗值同为纯黑 #000000，改
+    /// 落深灰 0x141416 与 pageBG 同阶，托卡面
+    /// #1C1C1E）
     public static let settingsBG = appleColor(
-        light: 0xF6F6F7, dark: .systemGroupedBackground
+        light: 0xF6F6F7, dark: UIColor(
+            red: 20.0 / 255.0, green: 20.0 / 255.0,
+            blue: 22.0 / 255.0, alpha: 1
+        )
     )
     /// 浮层面（OpenMuse 浮件＝白卡，ui.tsx card #FFFFFF；
     /// 暗档 0.36.1 取三级面 #2C2C2E——旧派生与卡面同
@@ -449,32 +717,93 @@ public enum Palette {
     /// 行与上述旧值逐字相同，切回默认即回原貌。
     /// 用户泡底解析后的浅/暗十六进制对（深色模式下将过亮粉彩自动沉降，品牌深色保持饱满通透）
     public static var resolvedUserBubbleHexPair: (light: UInt32, dark: UInt32) {
-        if let override = AppearancePreferences.userBubbleOverride() {
+        PalettePerfCache.shared.hexPair(
+            slot: 1, input: PaletteInputKey.current()
+        ) { computeResolvedUserBubbleHexPair() }
+    }
+
+    private static func computeResolvedUserBubbleHexPair() -> (light: UInt32, dark: UInt32) {
+        // 消息颜色模式分流（2026-12-05 外观第五
+        // 轮，照参照 model/message-color.ts 口径）：
+        // none＝素面——聊天背景按 PLAIN_BUBBLE_
+        // SHARE 0.6 混入控制面（控制面取咱们既有
+        // 灰阶对：浅 slate 底 0xE8E9EC／暗三级面
+        // 0x2C2C2E，不搬参照色值），且不吃 tint
+        // （参照 none 档样式行不出、泡恒素面）；
+        // agent＝当前主题气泡色（存量默认路径）；
+        // custom＝用户自选色，未选时回参照默认自
+        // 定义色（预设表 blue 0x4699FE，本轮先生
+        // 亲令照参照预设表落码）
+        switch AppearancePreferences.messageColorMode() {
+        case .none:
+            let bg = computeChatBackgroundHexPair()
             return (
-                light: override,
-                dark: adaptedUserBubbleDarkHex(override)
+                light: mixHex(bg.light, 0xE8E9EC, 0.6),
+                dark: mixHex(bg.dark, 0x2C2C2E, 0.6)
             )
+        case .agent, .custom:
+            break
         }
-        let theme = currentChatTheme
-        return (theme.bubbleFill(dark: false), theme.bubbleFill(dark: true))
+        let base: (light: UInt32, dark: UInt32)
+        if AppearancePreferences.messageColorMode() == .custom {
+            let seed = AppearancePreferences.userBubbleOverride()
+                ?? 0x4699FE
+            base = (
+                light: seed,
+                dark: adaptedUserBubbleDarkHex(seed)
+            )
+        } else {
+            let theme = currentChatTheme
+            base = (theme.bubbleFill(dark: false), theme.bubbleFill(dark: true))
+        }
+        // 气泡填充样式 tint（2026-12-05 新维，参照
+        // 源码 tintedMessageColor 原公式）：泡色按份
+        // 额混入所压背景色——浅档 0.20／深档 0.34；
+        // solid 档份额为 0、原值直通（存量零变化）
+        let fillStyle = AppearancePreferences.bubbleFillStyle()
+        guard fillStyle != .solid else { return base }
+        let bg = computeChatBackgroundHexPair()
+        return (
+            light: mixHex(
+                bg.light, base.light,
+                fillStyle.tintShare(forDark: false)
+            ),
+            dark: mixHex(
+                bg.dark, base.dark,
+                fillStyle.tintShare(forDark: true)
+            )
+        )
     }
 
     /// 用户泡底：支持用户自定义色覆盖，自动适配浅/深外观
     public static var userBubbleFill: Color {
+        PalettePerfCache.shared.color(
+            slot: 5, input: PaletteInputKey.current()
+        ) { computeUserBubbleFill() }
+    }
+
+    private static func computeUserBubbleFill() -> Color {
         let pair = resolvedUserBubbleHexPair
         return themedColor(light: pair.light, dark: pair.dark)
     }
 
-    /// 用户泡上的文字：若用户设置了自定义字体颜色且与当前用户气泡底色对比度 ≥ 3.2:1，
-    /// 则同步生效；若与深色实心泡冲突，自动回落 WCAG 高对比字色防隐身
+    /// 用户泡上的文字：用户设了自定义字体颜色时同步生效；
+    /// 对比度不足 3.2:1 时走 adaptedTextHex 保色相步进适配到达标，
+    /// 不再整色回落自动墨色——旧回落会把鲜艳字色直接换成默认墨色，
+    /// 预览与聊天里都表现为「换了没变化」（2026-12-05 第 3 问定因）
     public static var userBubbleText: Color {
+        PalettePerfCache.shared.color(
+            slot: 6, input: PaletteInputKey.current()
+        ) { computeUserBubbleText() }
+    }
+
+    private static func computeUserBubbleText() -> Color {
         let pair = resolvedUserBubbleHexPair
         if let override = AppearancePreferences.textColorOverride() {
-            let lightContrast = wcagContrastRatio(override, pair.light)
-            let darkContrast = wcagContrastRatio(override, pair.dark)
-            let lightHex = lightContrast >= 3.2 ? override : wcagContrastInkHex(forBackgroundHex: pair.light)
-            let darkHex = darkContrast >= 3.2 ? override : wcagContrastInkHex(forBackgroundHex: pair.dark)
-            return themedColor(light: lightHex, dark: darkHex)
+            return themedColor(
+                light: adaptedTextHex(override, againstBackground: pair.light, forDark: false, minContrast: 3.2),
+                dark: adaptedTextHex(override, againstBackground: pair.dark, forDark: true, minContrast: 3.2)
+            )
         }
         if AppearancePreferences.userBubbleOverride() != nil {
             return themedColor(
@@ -498,21 +827,68 @@ public enum Palette {
         return (hi + 0.05) / (lo + 0.05)
     }
 
-    /// 自定义字体颜色在深/浅底色上的温和可读适配：保留色相，仅当对比度不足时按极性提亮或加深
-    private static func adaptedTextHex(_ hex: UInt32, againstBackground bgHex: UInt32, forDark dark: Bool) -> UInt32 {
-        if wcagContrastRatio(hex, bgHex) >= 3.5 {
+    /// 自定义字体颜色在深/浅底色上的温和可读适配：保留色相与饱和，
+    /// 仅当对比度不足时沿亮度轴「最小步进」提亮/加深到达标为止——
+    /// 旧做法一步跳到固定亮度（浅档 0.22／暗档 0.90）会把鲜艳色
+    /// 压成近黑/近白，用户在预览里看不出换了色（2026-12-05 第 3 问
+    /// 定因）；步进适配让所选颜色以最接近原色的形态呈现，聊天与
+    /// 外观预览共用本函数，所见即所得。步进到底仍不达标时回落
+    /// WCAG 最优墨色保底（理论极值，正常色域内不会走到）。
+    private static func adaptedTextHex(
+        _ hex: UInt32, againstBackground bgHex: UInt32,
+        forDark dark: Bool, minContrast: Double = 3.5
+    ) -> UInt32 {
+        PalettePerfCache.shared.adaptedText(
+            hex: hex, bg: bgHex, dark: dark, minContrast: minContrast
+        ) {
+            adaptedTextHexUncached(
+                hex, againstBackground: bgHex,
+                forDark: dark, minContrast: minContrast
+            )
+        }
+    }
+
+    private static func adaptedTextHexUncached(
+        _ hex: UInt32, againstBackground bgHex: UInt32,
+        forDark dark: Bool, minContrast: Double = 3.5
+    ) -> UInt32 {
+        if wcagContrastRatio(hex, bgHex) >= minContrast {
             return hex
         }
-        let (h, s, _) = rgbToHSB(hex)
+        let (h, s, b) = rgbToHSB(hex)
+        let steps = 24
         if dark {
-            return hsbToRGBHex(h: h, s: min(s, 0.45), b: 0.90)
+            // 暗底：逐步提亮
+            for i in 1...steps {
+                let nb = b + (0.98 - b) * Double(i) / Double(steps)
+                let candidate = hsbToRGBHex(h: h, s: s, b: nb)
+                if wcagContrastRatio(candidate, bgHex) >= minContrast {
+                    return candidate
+                }
+            }
         } else {
-            return hsbToRGBHex(h: h, s: min(s, 0.75), b: 0.22)
+            // 浅底：逐步加深
+            for i in 1...steps {
+                let nb = b * (1.0 - 0.96 * Double(i) / Double(steps))
+                let candidate = hsbToRGBHex(h: h, s: s, b: nb)
+                if wcagContrastRatio(candidate, bgHex) >= minContrast {
+                    return candidate
+                }
+            }
         }
+        return wcagContrastInkHex(forBackgroundHex: bgHex)
     }
 
     /// WCAG 2.1 官方 sRGB 相对亮度（0.0 = 纯黑, 1.0 = 纯白）
     public static func wcagRelativeLuminance(of hex: UInt32) -> Double {
+        PalettePerfCache.shared.luminance(hex: hex) {
+            wcagRelativeLuminanceUncached(of: hex)
+        }
+    }
+
+    private static func wcagRelativeLuminanceUncached(
+        of hex: UInt32
+    ) -> Double {
         func linearize(_ channel: UInt32) -> Double {
             let c = Double(channel & 0xFF) / 255.0
             return c <= 0.03928 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
@@ -526,6 +902,14 @@ public enum Palette {
     /// WCAG 2.1 最优前景色判定：比较纯白 (#FFFFFF) 与深炭黑 (#141416) 的真实对比度，
     /// 永远返回对比度更高的一侧（全色域保证 ≥ 4.58:1，彻底杜绝白底白字/黑底黑字/中灰看不清）。
     public static func wcagContrastInkHex(forBackgroundHex hex: UInt32) -> UInt32 {
+        PalettePerfCache.shared.contrastInk(hex: hex) {
+            wcagContrastInkHexUncached(forBackgroundHex: hex)
+        }
+    }
+
+    private static func wcagContrastInkHexUncached(
+        forBackgroundHex hex: UInt32
+    ) -> UInt32 {
         let lum = wcagRelativeLuminance(of: hex)
         let contrastWhite = 1.05 / (lum + 0.05)
         let contrastBlack = (lum + 0.05) / 0.05
@@ -541,6 +925,20 @@ public enum Palette {
     /// - 深色模式下若用户选了浅色系，保留同色相自动映射为护眼深色面；
     /// - 浅色模式下若用户选了深色系，保留同色相自动映射为清爽浅色面。
     public static func adaptedSurfaceHex(
+        _ hex: UInt32,
+        forDark dark: Bool,
+        isCanvas: Bool
+    ) -> UInt32 {
+        PalettePerfCache.shared.adaptedSurface(
+            hex: hex, dark: dark, canvas: isCanvas
+        ) {
+            adaptedSurfaceHexUncached(
+                hex, forDark: dark, isCanvas: isCanvas
+            )
+        }
+    }
+
+    private static func adaptedSurfaceHexUncached(
         _ hex: UInt32,
         forDark dark: Bool,
         isCanvas: Bool
@@ -566,6 +964,14 @@ public enum Palette {
     /// 深色模式下对过浅的用户气泡（如晴空浅蓝 #E8F1FF）自动沉降为同色相深邃气泡，
     /// 而腾讯蓝 #0052D9 / 微信绿 / 钴蓝等中高饱和品牌色原样保持。
     private static func adaptedUserBubbleDarkHex(_ hex: UInt32) -> UInt32 {
+        PalettePerfCache.shared.adaptedUserDark(hex: hex) {
+            adaptedUserBubbleDarkHexUncached(hex)
+        }
+    }
+
+    private static func adaptedUserBubbleDarkHexUncached(
+        _ hex: UInt32
+    ) -> UInt32 {
         let lum = wcagRelativeLuminance(of: hex)
         guard lum > 0.45 else { return hex }
         let (h, s, _) = rgbToHSB(hex)
@@ -700,6 +1106,12 @@ public enum Palette {
     /// 线 0.05，见 ChatTheme 注），与上述旧值脱钩是
     /// 本意；暗档仍逐字相同。
     public static var primary: Color {
+        PalettePerfCache.shared.color(
+            slot: 7, input: PaletteInputKey.current()
+        ) { computePrimary() }
+    }
+
+    private static func computePrimary() -> Color {
         // §503 强调覆盖（TG accent 参数同构）：用户在
         // 外观页选了预设色点时覆盖优先（明暗同值——
         // TG 单值口径，特例见 ChatAccentPresets 注）；
@@ -726,6 +1138,12 @@ public enum Palette {
     }
     /// 强调弱面：有自定义强调色覆盖时取其 14% 浅底，否则读主题弱面行
     public static var primaryTint: Color {
+        PalettePerfCache.shared.color(
+            slot: 8, input: PaletteInputKey.current()
+        ) { computePrimaryTint() }
+    }
+
+    private static func computePrimaryTint() -> Color {
         if let override = AppearancePreferences.accentOverride() {
             return omColor(light: omHex(override), dark: softenedDarkAccent(override)).opacity(0.14)
         }
@@ -1038,12 +1456,24 @@ public enum OneDayMetrics {
     public static let drawerNavRowHeight: CGFloat = 44
     /// 设置页行最小高（对齐 Apple HIG / ChatGPT iOS 原生分组列表行高 48pt）
     public static let settingsRowHeight: CGFloat = 48
-    /// 设置页组间距（对齐 Apple iOS 原生 insetGrouped 卡片组距 20pt）
-    public static let settingsSectionSpacing: CGFloat = 20
+    /// 设置页组间距（样式线 2026-12-05：对齐参照设置页
+    /// 段间距 28——SettingsContent 段间 gap 口径；旧值
+    /// 20 为 iOS 原生 insetGrouped 组距，自此让位）
+    public static let settingsSectionSpacing: CGFloat = 28
     /// 设置页统一行盒（对齐 Apple iOS 原生 insetGrouped 卡片内边距 16pt）
     public static var settingsRowInsets: EdgeInsets {
         EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
     }
+    /// 设置页横边距（样式线 2026-12-05：对齐参照设置页
+    /// 页容器横边距 16；旧布局函数写死 20 自此收编）
+    public static let settingsPageHorizontalMargin: CGFloat = 16
+    /// 设置页顶部留白（样式线 2026-12-05：对齐参照设置
+    /// 页容器顶部 20）
+    public static let settingsPageTopMargin: CGFloat = 20
+    /// 设置段卡圆角（样式线 2026-12-05：对齐参照 grouped
+    /// 圆角 16；全 App 通用 odGroup 的 containerCorner
+    /// 23 不动，本值只供 odSettingsGroup 消费）
+    public static let settingsGroupCorner: CGFloat = 16
     /// 分区外距（组节奏定版，DESIGN-V2 §3.2「分区标题
     /// 上 28 下 8」）：手搓页 SectionLabel 之上的留白
     /// 与页末最后一组之下的收尾留白同值同族——下 8
@@ -1323,9 +1753,21 @@ public struct ChatBackgroundSurface: View {
     private var chatBackgroundColorRaw = -1
     @AppStorage(AppearanceStorageKeys.chatBackgroundPattern)
     private var chatBackgroundPatternRaw = "none"
+    @AppStorage(AppearanceStorageKeys.chatBackgroundStrength)
+    private var chatBackgroundStrengthRaw = ChatBackgroundStrength.default
 
     private var backgroundStyle: ChatBackgroundStyle {
         ChatBackgroundStyle(rawValue: chatBackgroundRaw) ?? .standard
+    }
+
+    /// 背景强度（2026-12-05 新维）：纹理不透明度随
+    /// 强度线性缩放——定版 0.07 对应源码默认强度
+    /// 0.55，未设键时（stored 默认即 0.55）与旧呈现
+    /// 逐值等价
+    private var patternOpacity: Double {
+        Self.basePatternOpacity
+            * ChatBackgroundStrength.clamped(chatBackgroundStrengthRaw)
+            / ChatBackgroundStrength.default
     }
 
     private var activePattern: ChatBackgroundPattern? {
@@ -1346,16 +1788,18 @@ public struct ChatBackgroundSurface: View {
                 Canvas { context, size in
                     draw(kind, in: &context, size: size)
                 }
-                .opacity(Self.patternOpacity)
+                .opacity(patternOpacity)
             }
         }
     }
 
-    /// 纹理不透明度（浅/暗在解析时同值取舍：取对底
-    /// 色对比的保守侧——以浅档 4% 为准、暗档同值；
-    /// 暗底上主墨（白）4% 的对比 ≈1.10、同在 ≤1.15
-    /// 线内，两档一值不分叉）
-    private static let patternOpacity: Double = 0.07
+    /// 纹理不透明度定版基值（浅/暗在解析时同值取
+    /// 舍：取对底色对比的保守侧——以浅档 4% 为准、
+    /// 暗档同值；暗底上主墨（白）4% 的对比 ≈1.10、
+    /// 同在 ≤1.15 线内，两档一值不分叉）。实际不透
+    /// 明度＝本基值按背景强度缩放（见 patternOpacity
+    /// 计算属性；强度拉满 1.0 时 ≈0.127、仍在线内）
+    private static let basePatternOpacity: Double = 0.07
 
     private func draw(
         _ kind: ChatBackgroundPattern,
@@ -1364,22 +1808,29 @@ public struct ChatBackgroundSurface: View {
         let ink = GraphicsContext.Shading.color(.primary)
         switch kind {
         case .dots:
+            // 性能线：点阵合并为一条 Path 一次 fill——圆点
+            // 间距 22 > 直径 2.4 互不重叠、同 shading 同
+            // 不透明度，合并前后栅格化逐像素一致；旧写法
+            // 整屏逐点构造 Path＋fill（数百次）。
             let step: CGFloat = 22, r: CGFloat = 1.2
+            var path = Path()
             var row = 0
             var y: CGFloat = step / 2
             while y < size.height + step {
                 var x: CGFloat = row % 2 == 0 ? step / 2 : step
                 while x < size.width + step {
-                    let rect = CGRect(
-                        x: x - r, y: y - r,
-                        width: r * 2, height: r * 2
+                    path.addEllipse(
+                        in: CGRect(
+                            x: x - r, y: y - r,
+                            width: r * 2, height: r * 2
+                        )
                     )
-                    context.fill(Path(ellipseIn: rect), with: ink)
                     x += step
                 }
                 y += step
                 row += 1
             }
+            context.fill(path, with: ink)
         case .grid:
             let step: CGFloat = 26
             var path = Path()

@@ -83,14 +83,14 @@ public enum ChatThemes {
     /// 移开一档。浅暗两档泡字对比均 ≥4.5。
     public static let all: [ChatTheme] = [
         /// 系统蓝：iMessage / Apple 蓝。泡 #0052D9 白字（6.54:1），
-        /// 浅底白、暗底纯黑，卡用系统分组灰。
+        /// 浅底白、暗底纯黑，浅卡系统分组灰、暗卡 #212121（泡/页对比闸抬档，2026-12-05）。
         ChatTheme(
             id: "tencentBlue", displayName: "系统蓝",
             bubbleLight: 0x0052D9, bubbleDark: 0x0052D9,
             bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFFFFFF,
             accentLight: 0x0052D9, accentDark: 0x6BA6FF,
             tintLight: 0xE8F2FF, tintDark: 0x102240,
-            aiCardLight: 0xF2F2F7, aiCardDark: 0x1C1C1E,
+            aiCardLight: 0xF2F2F7, aiCardDark: 0x212121,
             backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
         /// 晴空：Material 蓝。浅泡 #0B57D0 白字，暗泡淡蓝加深字。
@@ -150,7 +150,7 @@ public enum ChatThemes {
             bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x111111,
             accentLight: 0x171717, accentDark: 0xE8E8ED,
             tintLight: 0xF0F0F2, tintDark: 0x2C2C2E,
-            aiCardLight: 0xF0F0F2, aiCardDark: 0x1C1C1E,
+            aiCardLight: 0xF0F0F2, aiCardDark: 0x212121,
             backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
     ]
@@ -304,8 +304,24 @@ public enum AppearanceStorageKeys {
     public static let chatBackgroundColorOverride = "chatBackgroundColorOverride"
     /// 自定义聊天字体颜色覆盖（hex 整数，未设＝跟随主题自动对比）
     public static let chatTextColorOverride = "chatTextColorOverride"
+    /// 助手字体颜色覆盖（2026-12-05 双目标新键：hex
+    /// 整数，未设＝按助手气泡底色自动适配可读色）
+    public static let chatAITextColorOverride = "chatAITextColorOverride"
     /// 独立的聊天背景形状/纹理（none / dots / grid / diagonal）
     public static let chatBackgroundPattern = "chatBackgroundPattern"
+    /// 气泡填充样式（2026-12-05 新键：solid / tint，
+    /// 未设/脏值回 solid，存量用户呈现零变化）
+    public static let chatBubbleFillStyle = "chatBubbleFillStyle"
+    /// 深色背景样式（2026-12-05 新键：standard /
+    /// pureBlack，未设/脏值回 standard）
+    public static let chatDarkBackgroundStyle = "chatDarkBackgroundStyle"
+    /// 消息颜色模式（2026-12-05 外观第五轮新键：
+    /// none / agent / custom；未设时按用户气泡覆
+    /// 盖在否派生，存量用户呈现零变化）
+    public static let chatMessageColorMode = "chatMessageColorMode"
+    /// 背景强度（2026-12-05 新键：Double 0.1–1.0，
+    /// 未设回默认 0.55＝现行呈现）
+    public static let chatBackgroundStrength = "chatBackgroundStrength"
 }
 
 /// 外观偏好读口（0.26.0）：UserDefaults 之上的类型化
@@ -359,6 +375,104 @@ public enum AppearancePreferences {
         defaults.set(
             style.rawValue,
             forKey: AppearanceStorageKeys.chatBubbleStyle
+        )
+    }
+
+    /// 气泡填充样式（2026-12-05）：未设/脏值回 solid
+    public static func bubbleFillStyle(
+        in defaults: UserDefaults = .standard
+    ) -> ChatBubbleFillStyle {
+        let raw = defaults.string(
+            forKey: AppearanceStorageKeys.chatBubbleFillStyle
+        )
+        return ChatBubbleFillStyle(rawValue: raw ?? "") ?? .solid
+    }
+
+    public static func setBubbleFillStyle(
+        _ style: ChatBubbleFillStyle,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(
+            style.rawValue,
+            forKey: AppearanceStorageKeys.chatBubbleFillStyle
+        )
+    }
+
+    /// 深色背景样式（2026-12-05）：未设/脏值回 standard
+    public static func darkBackgroundStyle(
+        in defaults: UserDefaults = .standard
+    ) -> ChatDarkBackgroundStyle {
+        let raw = defaults.string(
+            forKey: AppearanceStorageKeys.chatDarkBackgroundStyle
+        )
+        return ChatDarkBackgroundStyle(rawValue: raw ?? "") ?? .standard
+    }
+
+    public static func setDarkBackgroundStyle(
+        _ style: ChatDarkBackgroundStyle,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(
+            style.rawValue,
+            forKey: AppearanceStorageKeys.chatDarkBackgroundStyle
+        )
+    }
+
+    /// 消息颜色模式（2026-12-05 外观第五轮）：已
+    /// 设键读键；未设时派生——用户气泡覆盖在位＝
+    /// custom、否则 agent（参照默认 mode＝agent，
+    /// 且与咱们存量呈现逐值等价）
+    public static func messageColorMode(
+        in defaults: UserDefaults = .standard
+    ) -> MessageColorMode {
+        if let raw = defaults.string(
+            forKey: AppearanceStorageKeys.chatMessageColorMode
+        ), let mode = MessageColorMode(rawValue: raw) {
+            return mode
+        }
+        return userBubbleOverride(in: defaults) != nil
+            ? .custom : .agent
+    }
+
+    /// 写消息颜色模式；传 nil＝删键复位派生
+    public static func setMessageColorMode(
+        _ mode: MessageColorMode?,
+        in defaults: UserDefaults = .standard
+    ) {
+        if let mode {
+            defaults.set(
+                mode.rawValue,
+                forKey: AppearanceStorageKeys.chatMessageColorMode
+            )
+        } else {
+            defaults.removeObject(
+                forKey: AppearanceStorageKeys.chatMessageColorMode
+            )
+        }
+    }
+
+    /// 背景强度（2026-12-05）：未设回默认 0.55，
+    /// 读出即夹回合法区间（与源码 parse 口径同）
+    public static func backgroundStrength(
+        in defaults: UserDefaults = .standard
+    ) -> Double {
+        guard defaults.object(
+            forKey: AppearanceStorageKeys.chatBackgroundStrength
+        ) != nil else { return ChatBackgroundStrength.default }
+        return ChatBackgroundStrength.clamped(
+            defaults.double(
+                forKey: AppearanceStorageKeys.chatBackgroundStrength
+            )
+        )
+    }
+
+    public static func setBackgroundStrength(
+        _ value: Double,
+        in defaults: UserDefaults = .standard
+    ) {
+        defaults.set(
+            ChatBackgroundStrength.clamped(value),
+            forKey: AppearanceStorageKeys.chatBackgroundStrength
         )
     }
 
@@ -469,6 +583,21 @@ public enum AppearancePreferences {
         _ hex: UInt32?, in defaults: UserDefaults = .standard
     ) {
         setHexOverride(hex, forKey: AppearanceStorageKeys.chatTextColorOverride, in: defaults)
+    }
+
+    /// 助手字体颜色覆盖（2026-12-05 双目标）：未设＝
+    /// 自动适配，与用户字体颜色（chatTextColorOverride）
+    /// 各自独立、互不串扰
+    public static func aiTextColorOverride(
+        in defaults: UserDefaults = .standard
+    ) -> UInt32? {
+        hexOverride(forKey: AppearanceStorageKeys.chatAITextColorOverride, in: defaults)
+    }
+
+    public static func setAITextColorOverride(
+        _ hex: UInt32?, in defaults: UserDefaults = .standard
+    ) {
+        setHexOverride(hex, forKey: AppearanceStorageKeys.chatAITextColorOverride, in: defaults)
     }
 
     public static func backgroundPatternOverride(

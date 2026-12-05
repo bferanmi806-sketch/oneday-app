@@ -66,10 +66,12 @@ final class DrawerRigidBodyTests: XCTestCase {
         controller.setDrawer(true, animated: false)
         controller.view.layoutIfNeeded()
         assertRigidFullBounds("开态（瞬时）")
-        // 开态呈现全在 transform：纵向 scaleY 等效
-        // （848/852）、横移与内容反向抵消成对
+        // 开态呈现全在 transform：刚体口径（2026-12
+        // -05 更新）——卡面不再纵向压缩（旧 scaleY
+        // 848/852 等效退役），transform.d 恒 1、只
+        // 剩横移与内容反向抵消成对
         XCTAssertEqual(
-            clipView.transform.d, 848.0 / 852.0, accuracy: 0.0001)
+            clipView.transform.d, 1, accuracy: 0.0001)
         XCTAssertEqual(clipView.transform.a, 1, accuracy: 0.0001)
         XCTAssertEqual(clipView.transform.tx, 0, accuracy: 0.001)
         XCTAssertEqual(shadowView.transform, clipView.transform)

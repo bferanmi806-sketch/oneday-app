@@ -1369,6 +1369,17 @@ final class ChatNativeListHandle {
     func restore(_ anchor: ChatListAnchor) {
         controller?.restore(anchor)
     }
+
+    /// 展开类行高过渡（2026-12-04「已思考」点开别扭
+    /// 根治）：思考块/工具卡的点按会改行高，而落定拍
+    /// 的失效冲刷默认不看动画——SwiftUI 那边字在淡入、
+    /// 这边行高硬跳，两拍错位即读作别扭。视图在点按
+    /// 时刻先报一拍，下一次行高冲刷即包进
+    /// MotionTokens.disclosureDuration 同曲线；超时未
+    /// 消费自动作废（喂入可能被滚动闸冻结到很晚）
+    func animateNextRowHeightChange() {
+        controller?.animateNextRowHeightChange()
+    }
 }
 
 /// UIKit owns interpolation and the final layout. Only the outgoing item's starting pose is customized.
@@ -1608,6 +1619,20 @@ final class ChatRootViewController: UIViewController,
     /// §366：参数类失效的紧急记账（布局参数变＝
     /// 全几何变、不许等窗，落定拍见此账立即施工）
     private var pendingLayoutInvalidationUrgent = false
+    /// 展开类行高过渡记账（2026-12-04）：「已思考」/工
+    /// 具卡点按后，下一次行高冲刷包进 disclosure 曲线。
+    /// 记期限而非布尔——喂入可能被滚动闸/抽屉窗冻结
+    /// 到很晚，超时即作废，免得后来某次无关的行高变
+    /// 更无辜地动起来；0＝无账
+    private var rowHeightAnimationDeadline: CFTimeInterval = 0
+    /// 报拍后等冲刷的最长容忍（收账窗口）：正常一拍内
+    /// 就消费，留足一轮落定节拍的余量
+    private static let rowHeightAnimationTolerance:
+        CFTimeInterval = 0.6
+    func animateNextRowHeightChange() {
+        rowHeightAnimationDeadline =
+            CACurrentMediaTime() + Self.rowHeightAnimationTolerance
+    }
     /// §366：停滚结清拆拍阶段（0＝常态；1＝下一拍
     /// 只落数据；2＝紧接一拍落布局／量测／落位）。
     /// §374.5：单拍结清缺省成立——停滚落写口直
@@ -1708,6 +1733,28 @@ final class ChatRootViewController: UIViewController,
     /// 费另须本拍钉前已在底（上一钉熬过整拍布局
     /// 冲刷、迟到回调未现形），意图置真/消解时清零
     private var landingSettleContentSize: CGFloat?
+    /// §302.3 消费判据的第二位几何账（2026-12-05
+    /// 定因补）：上一落定拍钉后留下的 offset。平
+    /// 台对布局变更的锚点回调是动画式调整（约
+    /// 0.3s 缓动、量级＝锚点上方收缩量，实测达
+    /// 566pt）——回调起步晚于落定拍的采样瞬间，
+    /// contentSize 与瞬时距离在采样点都读作「已
+    /// 稳定」，唯 offset 跨拍逐值不变能证明上一
+    /// 钉熬过整拍且无回调在途。消费须验本拍开口
+    /// offset 与本账逐值同；置真/消解时与
+    /// landingSettleContentSize 同笔清零
+    private var landingSettleOffset: CGFloat?
+    /// §302.3 消费判据的稳定时钟：当前（content-
+    /// Size，offset）账面组合首次被落定拍记下
+    /// 的时刻；组合一变即重启。落定拍可由多路触
+    /// 发背靠背连发（实测间隔 3ms），「跨拍逐值
+    /// 同」若不限时长会在回调起步前误判稳定——
+    /// 消费另须本组合保持不变满 landingStabi-
+    /// lityInterval（动画式回调实测全程约 0.3s，
+    /// 取 0.5s 留裕量；仍远小于意图 2s 窗）
+    private var landingSettleStableSince: CFTimeInterval?
+    private static let landingStabilityInterval:
+        CFTimeInterval = 0.5
     private var userInteracting = false
     /// 台账 190 留账·nanoMuse 列表三件③（DESIGN
     /// §335）：浏览态——delegate 状态机口径（will-
@@ -1727,6 +1774,25 @@ final class ChatRootViewController: UIViewController,
     /// 即弃、目标行消失即弃
     private var focusConvergence = SearchFocusConvergence()
     private var focusTargetID: UUID?
+    /// 台账 150 补（查找落点修复线）：落点滚动动
+    /// 画在飞标记与命令终点——performFocusScroll
+    /// 注释口径「收敛拍在动画结束后评估」此前无回
+    /// 调落地，落定拍可在命令同轮连发两拍、动画未
+    /// 动即误判停稳（实测两拍间隔 0.5ms、同值收敛
+    /// 于错误落点）；在飞期 stepSearchFocus 不喂评
+    /// 估，动画结束回调清标记并排拍
+    private var focusScrollAnimating = false
+    private var focusScrollTarget: CGFloat?
+    /// 台账 150 补：深位目标的底 inset 临时扩
+    /// 展——目标行以下内容高不足「视口高−顶留
+    /// 位−底留位」时物理最大偏移够不着顶留位线、
+    /// 落点恒差该段（实测尾段 659＜所需 686、恒
+    /// 差 27）。焦点在席期间按差额扩 effective-
+    /// BottomInset 使落点可达（与键盘事务经舱帧
+    /// 扩底同物理）；收口＝用户拖动／他路落点命
+    /// 令／目标消失，收敛落定后保留（读者停在落
+    /// 点阅读期间不许回弹）
+    private var focusBottomExtension: CGFloat = 0
     /// 布局未就绪时到达的恢复命令（先记账、落定
     /// 拍执行——与 gen3 restore 的等拍口径同义）
     private var pendingAnchor: ChatListAnchor?
@@ -3668,6 +3734,8 @@ final class ChatRootViewController: UIViewController,
                 landingIntent = true
                 landingIntentSince = CACurrentMediaTime()
                 landingSettleContentSize = nil
+                landingSettleOffset = nil
+                landingSettleStableSince = nil
             }
         } else if !reconfigureKeys.isEmpty {
             var snapshot = dataSource.snapshot()
@@ -4239,6 +4307,8 @@ final class ChatRootViewController: UIViewController,
             landingIntent = true
             landingIntentSince = CACurrentMediaTime()
             landingSettleContentSize = nil
+            landingSettleOffset = nil
+            landingSettleStableSince = nil
         }
         finishFeed(
             topInset: topInset,
@@ -4466,10 +4536,48 @@ final class ChatRootViewController: UIViewController,
                 pendingLayoutInvalidationUrgent = false
                 lastLayoutFlushAt = now
                 settleLayoutFlushCount += 1
-                collectionView.collectionViewLayout
-                    .invalidateLayout()
-                view.layoutIfNeeded()
-                collectionView.layoutIfNeeded()
+                // 2026-12-04：展开/收起的行高冲刷包进
+                // disclosure 曲线（点按时刻由视图报拍，
+                // 见 rowHeightAnimationDeadline）——与
+                // SwiftUI 侧的容器级动画同曲线同长短，
+                // 字与行高同拍到位；其余冲刷逐字不变，
+                // Reduce Motion 一律瞬时硬切
+                let animateRowHeights =
+                    rowHeightAnimationDeadline > now
+                rowHeightAnimationDeadline = 0
+                let flushLayout = {
+                    self.collectionView.collectionViewLayout
+                        .invalidateLayout()
+                    self.view.layoutIfNeeded()
+                    self.collectionView.layoutIfNeeded()
+                }
+                if animateRowHeights,
+                   !UIAccessibility.isReduceMotionEnabled {
+                    UIView.animate(
+                        withDuration: MotionTokens.disclosureDuration,
+                        delay: 0,
+                        options: [
+                            .curveEaseInOut,
+                            .beginFromCurrentState,
+                            .allowUserInteraction,
+                        ]
+                    ) { flushLayout() }
+                } else {
+                    // 非动画冲刷须显式无动画（2026-12-05
+                    // 定因）：集合视图对布局变更的 offset
+                    // 调整默认走约 0.3s 动画（锚点保全的
+                    // 缓动拖移），编程式收敛若不关动画，
+                    // 几何在本拍并未落定——落点消费判据
+                    // 采样落空、回调独走全程（实测残差
+                    // 566pt）。关动画后调整与 content-
+                    // Size 变更同拍同步落位（KVO 实测逐
+                    // 步落 max、终距 0）；展开/收起的
+                    // §302.5 动画冲刷走上方分支、不受
+                    // 影响
+                    UIView.performWithoutAnimation {
+                        flushLayout()
+                    }
+                }
             } else {
                 // 攒拍：记账保留、自排窗末一拍合并
                 // 施工（其间再有记账同归本账）
@@ -4501,8 +4609,23 @@ final class ChatRootViewController: UIViewController,
             didRestoreAnchor = true
         } else if landingIntent && !userInteracting {
             let prePinDistance = currentDistance()
+            let prePinOffset = collectionView.contentOffset.y
             pinToBottom()
             let csNow = collectionView.contentSize.height
+            let postPinOffset = collectionView.contentOffset.y
+            let settleNow = CACurrentMediaTime()
+            // 组合稳定判据：本拍所见（开口 offset）
+            // 与上拍留账逐值同＋该组合保持不变已满
+            // 稳定窗——动画式回调在窗内必现形（逐
+            // 拍拖动改 offset），窗满未变才算熬过
+            let pairUnchanged =
+                landingSettleContentSize == csNow
+                && landingSettleOffset == prePinOffset
+            let stableLongEnough = pairUnchanged
+                && landingSettleStableSince.map {
+                    settleNow - $0
+                        >= Self.landingStabilityInterval
+                } ?? false
             // §413：消费加一位闸——直播占位行在
             // 席（本轮未落定）时不许消费：占位行
             // 恒高使 contentSize 在生成期逐值稳
@@ -4513,7 +4636,7 @@ final class ChatRootViewController: UIViewController,
             // 钉底照常执行
             if prePinDistance <= Self.atBottomTolerance
                 && currentDistance() <= Self.atBottomTolerance
-                && landingSettleContentSize == csNow
+                && stableLongEnough
                 && !rows.contains(
                     where: { $0.key == "live-placeholder" }
                 ) {
@@ -4530,9 +4653,24 @@ final class ChatRootViewController: UIViewController,
                 // 回调在本拍开口布局落地即现形于
                 // prePinDistance、不许消费，须由后
                 // 续拍重钉且整拍无回调才收口
+                // 2026-12-05 量测修正：回调的迟到形
+                // 态不止瞬时跳变——布局变更（行高收
+                // 敛）引发的锚点回调是约 0.3s 的动
+                // 画式调整，起步晚于采样拍、首 50ms
+                // 只拖约 30pt，瞬时距离判据看不见它
+                // （旧判据据此误消费、回调独走全程
+                // 566pt 无人重钉）；故消费另验 off-
+                // set 跨拍逐值同（landingSettle-
+                // Offset）——整拍无任何拖动才算熬过
+                // 再补时间锚：落定拍多路触发可背靠
+                // 背连发（实测 3ms 间隔），逐值同必
+                // 须保持满稳定窗（0.5s＞回调全程约
+                // 0.3s）才作数，防回调起步前误判
                 landingIntent = false
                 landingSettleContentSize = nil
-            } else if CACurrentMediaTime()
+                landingSettleOffset = nil
+                landingSettleStableSince = nil
+            } else if settleNow
                 - landingIntentSince < 2.0 {
                 // 收敛尾差（H6）：意图存续期内延迟
                 // 重拍（与 gen3 §259 落定拍的
@@ -4541,10 +4679,20 @@ final class ChatRootViewController: UIViewController,
                 // 敛即停；预算按时间窗不按次数。2 秒
                 // 窗外仍未收敛则停拍、残差由现测读数
                 // 如实呈报不假装在底
+                // 留账本拍出口组合：与旧账不同即
+                // 重启稳定时钟（回调/新修正一到，
+                // 「保持不变满窗」重新计）
+                if landingSettleContentSize != csNow
+                    || landingSettleOffset != postPinOffset {
+                    landingSettleStableSince = settleNow
+                }
                 landingSettleContentSize = csNow
+                landingSettleOffset = postPinOffset
                 scheduleSettle(delay: 0.05)
             } else {
                 landingSettleContentSize = nil
+                landingSettleOffset = nil
+                landingSettleStableSince = nil
             }
         }
         // §426（缺陷三）：键盘事务钉底——意图在事
@@ -4584,7 +4732,22 @@ final class ChatRootViewController: UIViewController,
         else {
             focusConvergence.abort()
             focusTargetID = nil
+            focusBottomExtension = 0
+            scheduleSettle()
             return
+        }
+        if focusScrollAnimating {
+            // 动画在飞：本拍不喂评估（命令同轮的连
+            // 发拍会把「尚未动」误读成「已停稳」）；
+            // 偏移已达命令终点而结束回调未至（动画
+            // 被程序性取消等）时视为已落、继续评估
+            if let commanded = focusScrollTarget,
+               abs(collectionView.contentOffset.y
+                   - commanded) > 0.5 {
+                return
+            }
+            focusScrollAnimating = false
+            focusScrollTarget = nil
         }
         let shown = attrs.frame.minY
             - collectionView.contentOffset.y
@@ -4615,18 +4778,49 @@ final class ChatRootViewController: UIViewController,
                 at: indexPath(forRow: index)
             )
         else { return }
+        let landingOffset = attrs.frame.minY
+            - collectionView.contentInset.top
+            - SearchFocusConvergence.topGap
+        // 深位扩展记账：以未扩口径的物理最大偏移
+        // 为基准算差额（扩展本身不许反噬基准）；
+        // inset 施工归落定拍对账，本处只记账，动
+        // 画结束前对账必已跟进
+        let baseMaxOffset = max(
+            -collectionView.contentInset.top,
+            collectionView.contentSize.height
+                + effectiveBottomSpace + bottomMargin
+                - collectionView.bounds.height
+        )
+        let neededExtension = max(
+            0, landingOffset - baseMaxOffset
+        )
+        if abs(neededExtension - focusBottomExtension)
+            > 0.5 {
+            focusBottomExtension = neededExtension
+        }
         let target = min(
             max(
-                attrs.frame.minY
-                    - collectionView.contentInset.top
-                    - SearchFocusConvergence.topGap,
+                landingOffset,
                 -collectionView.contentInset.top
             ),
             maxOffsetY()
         )
-        collectionView.setContentOffset(
-            CGPoint(x: 0, y: target), animated: true
-        )
+        focusScrollTarget = target
+        if abs(target - collectionView.contentOffset.y)
+            > 0.5 {
+            focusScrollAnimating = true
+            collectionView.setContentOffset(
+                CGPoint(x: 0, y: target), animated: true
+            )
+        } else {
+            // 零距命令：无动画可等，本处即落（同
+            // 时接管可能在飞的旧动画——程序性取消
+            // 不发结束回调，标记由本处清）
+            focusScrollAnimating = false
+            collectionView.setContentOffset(
+                CGPoint(x: 0, y: target), animated: false
+            )
+        }
         scheduleSettle()
     }
 
@@ -4705,6 +4899,7 @@ final class ChatRootViewController: UIViewController,
 
     private var effectiveBottomInset: CGFloat {
         effectiveBottomSpace + bottomMargin
+            + focusBottomExtension
     }
     /// 在底判定容差（修复包二 §3，键盘阈值收敛）：
     /// 距底读数 <= 本值即判「在底」。原为三处判定
@@ -4752,6 +4947,21 @@ final class ChatRootViewController: UIViewController,
 
     private func pinToBottom() {
         guard insertingEntryID == nil else { return }
+        // 查找扩展收口（主线裁定）：本口是非查找
+        // 落底的唯一漏斗——落点意图消费（落定拍／
+        // 布局拍）、键盘事务与跟随钉底皆经此口。
+        // 焦点扩展是查找会话的临时账：非查找落底
+        // 一经走到本口，先清账、再按未扩口径落底，
+        // 不许带着扩展量落底偏高。清账只记账并排
+        // 一拍对账（inset 施工归落定拍 reconcile-
+        // Insets，与扩展记账侧「只记账、落定拍施
+        // 工」同式），不动落点意图链的置位／消费／
+        // 稳定窗口径；查找自身的 performFocus-
+        // Scroll 不经本口，落定路径不受影响
+        if focusBottomExtension > 0 {
+            focusBottomExtension = 0
+            scheduleSettle()
+        }
         collectionView.contentOffset = CGPoint(
             x: 0, y: maxOffsetY()
         )
@@ -4900,10 +5110,15 @@ final class ChatRootViewController: UIViewController,
             settleDeferredDuringKeyboard = false
         }
         landingSettleContentSize = nil
+        landingSettleOffset = nil
+        landingSettleStableSince = nil
         // 台账 150：搜索落点同弃——读者的位置优先
         // 于机器落点（OB 的 drags 计数同口径）
         focusConvergence.abort()
         focusTargetID = nil
+        focusScrollAnimating = false
+        focusScrollTarget = nil
+        focusBottomExtension = 0
     }
 
     func scrollViewDidEndDragging(
@@ -4916,6 +5131,19 @@ final class ChatRootViewController: UIViewController,
             userBrowsing = false
             pausedTailFollow = currentDistance() > Self.atBottomTolerance
             flushDeferredSettle()
+        }
+    }
+
+    /// 台账 150 补：落点滚动动画落定——清在飞标
+    /// 记并排一拍喂收敛评估（performFocusScroll
+    /// 注释口径的回调落地，此前缺失）
+    func scrollViewDidEndScrollingAnimation(
+        _ scrollView: UIScrollView
+    ) {
+        if focusScrollAnimating {
+            focusScrollAnimating = false
+            focusScrollTarget = nil
+            scheduleSettle()
         }
     }
 
@@ -4967,6 +5195,9 @@ final class ChatRootViewController: UIViewController,
     // MARK: 命令口（句柄转发目标，与 gen3 容器同名同义）
 
     func scrollToBottom(animated: Bool) {
+        // 台账 150 补：他路落点命令接管——焦点深
+        // 位扩展同点收口（落底按未扩口径施工）
+        focusBottomExtension = 0
         pausedTailFollow = false
         bottomScrollAnimator?.stopAnimation(true)
         bottomScrollAnimator = nil
@@ -4974,6 +5205,8 @@ final class ChatRootViewController: UIViewController,
         landingIntent = true
         landingIntentSince = CACurrentMediaTime()
         landingSettleContentSize = nil
+        landingSettleOffset = nil
+        landingSettleStableSince = nil
         guard insertingEntryID == nil else { return }
         collectionView.layoutIfNeeded()
         let target = maxOffsetY()
@@ -5022,6 +5255,9 @@ final class ChatRootViewController: UIViewController,
     }
 
     func scrollToEntry(_ id: UUID, animated: Bool) {
+        // 台账 150 补：同 scrollToBottom——他路落
+        // 点命令接管时焦点扩展同点收口
+        focusBottomExtension = 0
         guard let index = rows.firstIndex(
             where: { $0.entryID == id }
         ) else { return }
@@ -5055,6 +5291,8 @@ final class ChatRootViewController: UIViewController,
         else { return }
         landingIntent = false
         landingSettleContentSize = nil
+        landingSettleOffset = nil
+        landingSettleStableSince = nil
         pendingTailFollow = false
         pausedTailFollow = true
         focusTargetID = id

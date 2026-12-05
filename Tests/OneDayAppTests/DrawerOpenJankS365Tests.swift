@@ -217,7 +217,11 @@ final class DrawerSettleSignalS365Tests: XCTestCase {
         XCTAssertEqual(firstBuilderCalls, 0, "赋值不许触发重建")
         XCTAssertEqual(controller.drawerRootRebuildCount, 0)
 
-        window.frame = CGRect(x: 0, y: 0, width: 430, height: 852)
+        // 场景窗宽（2026-12-05 口径更新）：抽屉宽上
+        // 限已改 320（用户定版），430/393 两宽 travel
+        // 同触顶 320 无差、重建不触发——窗宽改到未触
+        // 顶区间 360/340（travel 308/288 仍互异）
+        window.frame = CGRect(x: 0, y: 0, width: 360, height: 852)
         controller.view.layoutIfNeeded()
         XCTAssertEqual(firstBuilderCalls, 1, "travel 真变拍应以落账 builder 重建")
         XCTAssertEqual(controller.drawerRootRebuildCount, 1)
@@ -230,7 +234,7 @@ final class DrawerSettleSignalS365Tests: XCTestCase {
         XCTAssertEqual(secondBuilderCalls, 0)
         XCTAssertEqual(controller.drawerRootRebuildCount, 1)
 
-        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.frame = CGRect(x: 0, y: 0, width: 340, height: 852)
         controller.view.layoutIfNeeded()
         XCTAssertEqual(secondBuilderCalls, 1, "再变 travel 应改用最新 builder")
         XCTAssertEqual(firstBuilderCalls, 1, "旧 builder 不许再被调用")

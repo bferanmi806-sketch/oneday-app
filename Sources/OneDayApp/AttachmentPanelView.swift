@@ -31,16 +31,23 @@ struct AttachmentPanelView: View {
     /// 重载后旧代的低清图不许覆写新代结果
     @State private var stripLoadGeneration = 0
     
-    /// D5：选档状态——初值回贴合档，内容态变化时
-    /// 仅当停在贴合档才跟随（确认行 ±68pt），手动
-    /// 拉到 .large 后保持、不拽回
-    @State private var selectedDetent: PresentationDetent = .medium
-    /// D5：用户是否已手动拉到 .large（开局重置、
-    /// 手动拉大后置真，用于判断内容变化时是否跟随）
-    @State private var userSelectedLarge = false
-    
+    /// 底部安全区留白（2026-12-05 动画线）：覆盖层
+    /// 呈现下系统 sheet 不再代垫底部安全区，由宿主
+    /// 按窗口实值传入（指示条机型 34、无指示条 0）；
+    /// 独立呈现（装配测试等）默认 0
+    var bottomInset: CGFloat = 0
+
+    /// 照片条淡入进度（2026-12-05 动画线）：呈现宿
+    /// 主以与面板升起同一条弹簧的进度驱动——录屏量
+    /// 测照片条透明度与面板位移同曲线并发（α 过半
+    /// ≈+0.12s、0.9 ≈+0.25s、满 ≈+0.33s）；独立呈
+    /// 现默认 1＝不淡
+    var stripOpacity: CGFloat = 1
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
 
     /// 同步读现态（不在此发任何授权请求）
     private var photoAccess: AttachmentPanel.PhotoAccess {
@@ -58,23 +65,18 @@ struct AttachmentPanelView: View {
         AttachmentPanel.showsLibrary(access: photoAccess)
     }
     
-    /// D5：贴合档位（按当前内容态算高）
-    private var fittedDetent: PresentationDetent {
-        let height = AttachmentPanel.fittedSheetHeight(
+    /// 贴合高（2026-12-05 动画线）：覆盖层呈现下面
+    /// 板高度由本视图自持——Core 纯函数按内容态算
+    /// 高，与原 D5 贴合档同一调用（showsLibrary 恒
+    /// true：库区恒在版面内、未授权时区内换授权钮）；
+    /// 确认行增减（±72pt）经 body 的 .animation 以
+    /// 呈现弹簧跟随长高/收回（量测：参照选中长高
+    /// 同弹簧、≈0.3s 落定）
+    private var fittedHeight: CGFloat {
+        AttachmentPanel.fittedSheetHeight(
             showsLibrary: true,
             hasSelection: !selectedIDs.isEmpty
         )
-        return .height(height)
-    }
-    
-    /// D5：档位集（AX 大字体回落 [.medium, .large]、
-    /// 标准字阶用 [fitted, .large]）
-    private var detents: Set<PresentationDetent> {
-        if dynamicTypeSize.isAccessibilitySize {
-            return [.medium, .large]
-        } else {
-            return [fittedDetent, .large]
-        }
     }
 
     var body: some View {
@@ -90,42 +92,30 @@ struct AttachmentPanelView: View {
             }
         }
         .padding(OneDayMetrics.spacingM)
-        // D5：系统 detent 贴合档下内容恰满（不再留大
-        // 片空白），仍需顶锚防内容漂浮（.large 档下
-        // sheet 高仍大于内容）
-        .frame(
-            maxWidth: .infinity, maxHeight: .infinity,
-            alignment: .topLeading
-        )
-        .presentationDetents(
-            detents,
-            selection: Binding(
-                get: { selectedDetent },
-                set: { newValue in
-                    selectedDetent = newValue
-                    // D5：追踪用户是否手动拉到 .large
-                    userSelectedLarge = (newValue == .large)
-                }
+        // 2026-12-05（动画线）：高度自持——标准字阶
+        // 钉 Core 贴合高、内容顶锚（确认行增减时高经
+        // .animation 随呈现弹簧跟随，见 fittedHeight）；
+        // AX 大字体行高随字阶长、纯算不可靠，不钉高
+        // 任其自然尺寸、宿主实测高驱动位移（原 D5 的
+        // AX 回落 [.medium, .large] 语义以此承接）
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .modifier(AttachmentPanelHeightModifier(
+            height: dynamicTypeSize.isAccessibilitySize
+                ? nil : fittedHeight,
+            animation: MotionTokens.resolved(
+                MotionTokens.selectionSpring,
+                reduceMotion: reduceMotion
             )
-        )
-        .presentationDragIndicator(.hidden)
-        .presentationBackground(Color(uiColor: .secondarySystemBackground))
+        ))
+        // 底部安全区留白（原 sheet 时代系统代垫）：底
+        // 色须盖满留白带，故背景在垫后施加、盖全高
+        .padding(.bottom, bottomInset)
+        .background(Color(uiColor: .secondarySystemBackground))
         .task {
             loadStrip()
-            // D5：开局回贴合档
-            userSelectedLarge = false
-            selectedDetent = dynamicTypeSize.isAccessibilitySize ? .medium : fittedDetent
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { loadStrip() }
-        }
-        .onChange(of: selectedIDs.isEmpty) { _, _ in
-            // D5：确认按钮增减时，仅当用户停在贴合档才
-            // 跟随新高度（±72pt 系统动画过渡）；已拉到 .large
-            // 不拽回；AX 档不自动跟随（回落 .medium 固定高）
-            if !userSelectedLarge && !dynamicTypeSize.isAccessibilitySize {
-                selectedDetent = fittedDetent
-            }
         }
     }
 
@@ -169,6 +159,11 @@ struct AttachmentPanelView: View {
                     }
                 }
             }
+            // 2026-12-05（动画线）：照片条淡入——录屏
+            // 量测其透明度与面板升起同弹簧同进度并发
+            // （宿主以呈现进度注入 stripOpacity）；标
+            // 题行与动作行量测为刚性随面板、不淡
+            .opacity(stripOpacity)
         }
     }
 
@@ -372,15 +367,320 @@ struct AttachmentPanelView: View {
     }
 }
 
-extension View {
-    /// 附件面板呈现口径单源（D5 起弃用）——D5 起
-    /// presentation modifiers 在 AttachmentPanelView
-    /// 本体内施加（需访问视图状态算 fitted 档），
-    /// ChatView 呈现点只需 .sheet() 本体、不再调本
-    /// 方法。本方法保留供装配测试引用旧口径
-    func attachmentPanelPresentation() -> some View {
-        self
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+/// 贴合高钉高修饰（2026-12-05 动画线）：height 为
+/// nil（AX 大字体）时不钉高、内容自然尺寸；非 nil
+/// 时钉高＋顶锚，高度变化经 animation 跟随（确认
+/// 行增减的长高/收回动画走本口，曲线＝呈现弹簧）
+private struct AttachmentPanelHeightModifier: ViewModifier {
+    let height: CGFloat?
+    let animation: Animation?
+
+    func body(content: Content) -> some View {
+        if let height {
+            content
+                .frame(height: height, alignment: .top)
+                .animation(animation, value: height)
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - 覆盖层呈现宿主（2026-12-05 动画线）
+
+/// 附件面板覆盖层呈现宿主：取代系统 sheet。参照
+/// （Muse）附件面板的出现动画经 2026-12-05 录屏
+/// 逐帧量测（30fps、顶边轨迹逐帧拟合）为：刚性卡
+/// 片自屏幕底边升起、弹簧 response 0.35／ζ 1.0 临
+/// 界阻尼、零过冲（顶边单调逼近、从未越过落点）、
+/// ≈0.45s 内收进 2px；同曲线同步压暗（黑罩峰值
+/// α≈0.23，参照气泡亮度 208→160 换算）与照片条
+/// 淡入（α 过半 ≈+0.12s、满 ≈+0.33s）；标题行/
+/// 动作行刚性随面板、无淡入无 stagger。系统 sheet
+/// 的呈现曲线不可定制，故换自有覆盖层（呈现组件
+/// 组合属 TopAnchoredPanel §487 同族做法）；量测
+/// 弹簧与 MotionTokens.selectionSpring 逐值相同，
+/// 全程只用该令牌——一支进度同驱三件（面板位移、
+/// 背景压暗、照片条淡入），与量测的同步关系一致。
+/// 关闭同弹簧逆向（录屏的关闭段与发送动作混杂、
+/// 不可作曲线样本，按开场对称处理；与令牌册「弹
+/// 簧面开合共用同一弹簧」纪律同）。收起真完成点
+/// 经 withAnimation 完成回调承接原 sheet onDismiss
+/// 的职责（宿主登记的待办动作执行点），不睡时猜
+/// 拍（§317 定案口径不变）。随本换代退役的两件旧
+/// 能力（有意为之、非遗漏）：sheet 的上拉 .large
+/// 档与下滑关闭——前者与照片条横滚手势冲突、后
+/// 者由点背景关闭＋动作行/确认钮承接。
+/// 2026-12-05（层级修复线）：本件的装配宿主由聊天
+/// 页 .overlay 提升为窗口级（见文件末 Attachment-
+/// PanelWindowHost 头注）——本件的呈现状态机与动
+/// 画口径一字未动，只换被托管的窗口层级。
+struct AttachmentPanelOverlay: View {
+    @Binding var isPresented: Bool
+    /// 相机格点选（面板内透传，下同）
+    let onCamera: () -> Void
+    /// 确认批量入条
+    let onConfirmPhotos: ([String]) -> Void
+    /// 「查看全部」
+    let onViewAll: () -> Void
+    /// 「添加文件」
+    let onAddFile: () -> Void
+    /// 「添加视频」
+    let onAddVideo: () -> Void
+    /// 收起动画真完成后回调一次（原 sheet onDismiss
+    /// 的落点：宿主在此执行待登记动作并重解析锚）
+    let onDismissed: () -> Void
+
+    /// 在场：收起动画完成才撤出层级——面板 @State
+    /// 随撤出销毁（「关面板即弃选择」旧语义不变）
+    @State private var inHierarchy = false
+    /// 呈现进度（0 藏／1 全开）：单源同驱位移、压
+    /// 暗与照片条淡入
+    @State private var progress: CGFloat = 0
+    /// 面板实高：开场播种＝无选贴合高＋底部安全区
+    /// （开场恒无选——面板每次入场新建、选择态已
+    /// 随上次撤出销毁，播种与首帧实测同值防闪位）；
+    /// 入场后由实测回写（选中长高/AX 自然高同口）
+    @State private var panelHeight: CGFloat = 0
+
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+
+    private var spring: Animation? {
+        MotionTokens.resolved(
+            MotionTokens.selectionSpring,
+            reduceMotion: reduceMotion
+        )
+    }
+
+    /// 窗口底部安全区（播种高与面板底部留白同源）
+    private var windowBottomInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first {
+            $0.activationState == .foregroundActive
+        } ?? scenes.first
+        return scene?.keyWindow?.safeAreaInsets.bottom ?? 0
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                if inHierarchy {
+                    Color.black
+                        .opacity(0.23 * progress)
+                        .ignoresSafeArea()
+                        .onTapGesture { isPresented = false }
+                    panel
+                        .offset(
+                            y: (1 - progress) * (panelHeight + 4)
+                        )
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        // 2026-12-05（底缘修复线）：根容器忽略底部安
+        // 全区——不加此行时 GeometryReader 被宿主窗口
+        // 底部安全区收顶（874 机型容器高 840），面板
+        // 内部又按设计自垫 +34 盖指示条区，34 被重复
+        // 计：面板底边停在物理屏底上方 34pt、只有压
+        // 暗层盖到底。容器跨满全窗高（874）后，面板
+        // 总高不变（贴合高 305＋自垫 34＝339），底边
+        // 落物理屏底、自垫带恰覆指示条区（840–874）。
+        // 只忽略底缘：顶缘与左右不动，宿主窗口装配
+        // （AttachmentPanelWindowHost）一字未动。
+        .ignoresSafeArea(edges: .bottom)
+        .onChange(of: isPresented) { _, presented in
+            if presented { openPanel() } else { closePanel() }
+        }
+    }
+
+    private var panel: some View {
+        AttachmentPanelView(
+            onCamera: onCamera,
+            onConfirmPhotos: onConfirmPhotos,
+            onViewAll: onViewAll,
+            onAddFile: onAddFile,
+            onAddVideo: onAddVideo,
+            bottomInset: windowBottomInset,
+            stripOpacity: progress
+        )
+        .background {
+            // 实高回写：入场后以实测为准（播种只保首
+            // 帧）；收起位移按当下实高整段滑出
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        panelHeight = proxy.size.height
+                    }
+                    .onChange(of: proxy.size.height) { _, h in
+                        panelHeight = h
+                    }
+            }
+        }
+        // 顶角：录屏量测参照面板顶角 ≈115px ≈ 42pt
+        // （连续圆角、与系统 sheet 当代形态同量级），
+        // 取 40
+        .clipShape(
+            UnevenRoundedRectangle(
+                topLeadingRadius: 40,
+                topTrailingRadius: 40,
+                style: .continuous
+            )
+        )
+        .shadow(
+            color: .black.opacity(0.15 * progress),
+            radius: 16, x: 0, y: -4
+        )
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private func openPanel() {
+        // 播种与面板 fittedHeight 同一调用（showsLibrary
+        // 恒 true、无选态）＋底部安全区：标准字阶下与
+        // 首帧实测同值；AX 自然高未知、由实测回写在一
+        // 帧内校正（且位移在 progress=1 时恒为 0）
+        panelHeight = AttachmentPanel.fittedSheetHeight(
+            showsLibrary: true,
+            hasSelection: false
+        ) + windowBottomInset
+        inHierarchy = true
+        if let spring {
+            withAnimation(spring) { progress = 1 }
+        } else {
+            progress = 1
+        }
+    }
+
+    private func closePanel() {
+        guard inHierarchy else { return }
+        let finish = {
+            // 收起途中被重新打开则不撤出、不回调
+            guard !isPresented else { return }
+            inHierarchy = false
+            onDismissed()
+        }
+        if let spring {
+            withAnimation(
+                spring,
+                completionCriteria: .logicallyComplete
+            ) {
+                progress = 0
+            } completion: {
+                finish()
+            }
+        } else {
+            progress = 0
+            finish()
+        }
+    }
+}
+
+// MARK: - 窗口级呈现宿主（2026-12-05 层级修复线）
+
+/// 附件面板窗口级呈现宿主：把 AttachmentPanel-
+/// Overlay 托管进一只独立 UIWindow（前台场景、层
+/// 级 .normal＋1、透明底），使压暗与面板罩住全
+/// 屏——含 TabView 原生底栏，面板底边直达屏底。
+///
+/// 定因（先生 305 包真机截图点名）：旧挂点是
+/// chatScaffold 上的 .overlay（ChatView.swift）——
+/// 覆盖层几何被聊天页帧封顶（本文件 Geometry-
+/// Reader 取宿主尺寸、ZStack 底锚）；而底部导航
+/// 栏是 ContentView TabView 的原生底栏，由
+/// TabView 宿主在格内容层级之外渲染，页内
+/// overlay 层级上够不到它：面板底锚落在底栏上
+/// 方、压暗不到底栏，整条底栏未压暗地露在面板
+/// 下方。参照（Muse）是压暗＋面板罩全屏、面板
+/// 底边直达屏幕底缘。
+///
+/// 口径：
+/// - 覆盖层本体（量测弹簧／压暗 0.23／顶角 40／
+///   贴合高与长高跟随／五条动作接线／收起回调时
+///   序）一字不动，本件只换宿主层级，不藏导航
+///   栏、不改其状态——底栏在覆盖层之下被压暗；
+/// - 窗在宿主（ChatView）首现时惰性安装、常驻可
+///   见、触摸按面板在场态开关：覆盖层的开关动画
+///   由其自身 onChange 驱动，须在呈现旗翻转前已
+///   在活层级里——且隐藏窗口不跑其视图的更新循
+///   环，装在隐藏窗里 onChange 永不点火、面板永
+///   不升起（本线探针第一轮实证），故窗恒可见、
+///   与旧 .overlay 挂点同条件；面板不在场时窗禁
+///   触摸（install／收起完成点关、呈现边沿开），
+///   透明窗不挡下层任何操作；
+/// - 本窗从不 makeKey：主窗恒为 key——覆盖层读
+///   keyWindow 底部安全区（34）的旧路径不变；键
+///   盘窗口层级在本窗之上，触发侧「先收键盘再升
+///   面板」的旧序不变；
+/// - 收起真完成点（覆盖层 onDismissed）先藏窗、
+///   再由宿主执行待登记动作：后续 sheet／选图器
+///   在主窗呈现，不被本窗压住；藏后本窗不拦截触
+///   摸、不压任何呈现；
+/// - 外观三档由 AppearanceWindowStyle.apply 单源
+///   写全部窗口：建窗后按当前档补调一次，新窗即
+///   刻同档；之后的切换该函数遍历全部窗口、本窗
+///   自动在列。
+@MainActor
+final class AttachmentPanelWindowHost {
+    private var window: UIWindow?
+    private var hostingController: UIHostingController<AnyView>?
+
+    /// 安装（幂等）：已有窗时只换根视图——宿主重
+    /// 建（如演示模式容器切换）后绑定与闭包须换
+    /// 新，窗本体复用；覆盖层在呈现旗为假时换根无
+    /// 可见变化（其在场态随旧根销毁、新根以收起态
+    /// 起步，与呈现旗一致）
+    func install(rootView: AnyView) {
+        if let hostingController {
+            hostingController.rootView = rootView
+            window?.isHidden = false
+            window?.isUserInteractionEnabled = false
+            return
+        }
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first {
+            $0.activationState == .foregroundActive
+        } ?? scenes.first
+        guard let scene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .normal + 1
+        window.backgroundColor = .clear
+        let hostingController = UIHostingController(
+            rootView: rootView
+        )
+        hostingController.view.backgroundColor = .clear
+        window.rootViewController = hostingController
+        // 常驻可见（见头注：隐藏窗不点火 onChange）；
+        // 面板不在场时禁触摸，透明窗不挡下层操作
+        window.isUserInteractionEnabled = false
+        window.isHidden = false
+        self.window = window
+        self.hostingController = hostingController
+        // 外观补档：建窗晚于上次 apply 时新窗不在写
+        // 入列，按当前档位重调单源 applier 补齐（该
+        // 函数遍历全部窗口、主窗同值重写无副作用）
+        AppearanceWindowStyle.apply(
+            UserDefaults.standard.string(
+                forKey: "appearanceMode"
+            ) ?? AppearanceMode.system.rawValue
+        )
+    }
+
+    /// 呈现边沿开窗触摸：覆盖层开场动画随呈现旗边
+    /// 沿在窗内同拍起跑；窗恒可见（见头注），此处
+    /// 只开触摸——压暗在场期间全屏触摸归面板（点
+    /// 背景关闭的模态语义不变）
+    func show() {
+        window?.isHidden = false
+        window?.isUserInteractionEnabled = true
+    }
+
+    /// 关窗触摸：收起真完成点与宿主消失兜底共用——
+    /// 面板已撤出层级，此后透明窗不拦截任何触摸、
+    /// 不压任何后续呈现；窗本体保持可见（覆盖层
+    /// 状态机须留在活窗口里待下一次边沿）
+    func hide() {
+        window?.isUserInteractionEnabled = false
     }
 }

@@ -49,7 +49,7 @@ struct ReasoningCard: View {
                     .background(Color.secondary.opacity(0.04))
                     .cornerRadius(8)
                     .padding(.top, 4)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
             }
         }
         .accessibilityElement(children: .combine)

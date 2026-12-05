@@ -24,3 +24,5 @@ xcuserdata/
 !releases/*.ipa
 *.bundle
 *.xcresult
+.derivedData27/
+.derivedDataDevice/

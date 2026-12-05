@@ -84,11 +84,13 @@ struct VaultRequestCardView: View {
                     title: goneStatusTitle
                 )
 
-            case .fulfilled(let ref):
+            case .fulfilled:
                 statusCard(
                     symbol: "checkmark.shield.fill",
                     color: Palette.success,
-                    title: ref.isEmpty ? "凭据已安全提供" : "凭据已安全提供（\(ref)）"
+                    title: "凭据已安全保存",
+                    subtitle: resolvedBlock.map(Self.receiptSubtitle(for:)),
+                    detail: resolvedBlock.flatMap(Self.fieldsLine(for:))
                 )
 
             case .rejected:
@@ -185,7 +187,10 @@ struct VaultRequestCardView: View {
         }
     }
 
-    private func statusCard(symbol: String, color: Color, title: String) -> some View {
+    private func statusCard(
+        symbol: String, color: Color, title: String,
+        subtitle: String? = nil, detail: String? = nil
+    ) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
@@ -194,8 +199,19 @@ struct VaultRequestCardView: View {
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Palette.ink)
-                if let block = resolvedBlock {
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                } else if let block = resolvedBlock {
                     Text(Self.loginSubtitle(for: block))
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .lineLimit(1)
+                }
+                if let detail {
+                    Text(detail)
                         .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
@@ -280,6 +296,42 @@ struct VaultRequestCardView: View {
     private func canFulfill(_ request: MessageVaultRequest) -> Bool {
         request.fields.allSatisfy { field in
             !(fieldValues[field]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        }
+    }
+
+    /// 回执卡副行（人话口径）：服务标识 · 域名——
+    /// 数据只取标记原文（service/domain），英文标
+    /// 识原样呈现、不编造品牌名；env 键名绝不上卡面
+    static func receiptSubtitle(for request: MessageVaultRequest) -> String {
+        let host = displayHost(for: request)
+        let service = request.service
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if service.isEmpty || service == host { return host }
+        if host.isEmpty { return service }
+        return "\(service) · \(host)"
+    }
+
+    /// 回执卡字段行：字段以中文名呈现（账号、密码
+    /// ……），只出字段类别、不出 env 键名；无字段
+    /// 不出行
+    static func fieldsLine(for request: MessageVaultRequest) -> String? {
+        guard !request.fields.isEmpty else { return nil }
+        return request.fields
+            .map(fieldDisplayName(for:))
+            .joined(separator: "、")
+    }
+
+    static func fieldDisplayName(for field: String) -> String {
+        switch field.lowercased() {
+        case "username", "user", "account": return "账号"
+        case "email": return "邮箱"
+        case "password", "pass", "pwd": return "密码"
+        case "api_key", "apikey": return "API 密钥"
+        case "token", "access_token": return "访问令牌"
+        case "secret", "api_secret", "client_secret": return "密钥"
+        case "client_id": return "客户端 ID"
+        case "otp", "totp", "code": return "验证码"
+        default: return field
         }
     }
 

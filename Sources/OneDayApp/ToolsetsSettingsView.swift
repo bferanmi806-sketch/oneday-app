@@ -152,7 +152,6 @@ struct ToolsetsSettingsView: View {
             Toggle("按需加载工具", isOn: $toolSearchEnabled)
                 .font(.rowTitleL)
                 .onChange(of: toolSearchEnabled) { _, val in
-                    Haptics.selection()
                     Task { await saveToolSearchConfig(key: "enabled", value: .bool(val)) }
                 }
 
@@ -172,7 +171,6 @@ struct ToolsetsSettingsView: View {
                 Toggle("常驻核心工具", isOn: $pinCoreTools)
                     .font(.rowTitleL)
                     .onChange(of: pinCoreTools) { _, val in
-                        Haptics.selection()
                         Task { await saveToolSearchConfig(key: "pin_core_tools", value: .bool(val)) }
                     }
             }
@@ -343,7 +341,7 @@ struct ToolsetsSettingsView: View {
                                 .accessibilityHidden(true)
                         }
                         Button {
-                            Haptics.selection()
+                            Haptics.impact(.soft)
                             configuringBackend = backend
                         } label: {
                             Image(systemName: "slider.horizontal.3")

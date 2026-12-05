@@ -4,8 +4,11 @@ import OneDayCore
 /// 任务数据中枢（P3，0.10.0）：活动格任务段自持——
 /// 加载三步（版本探针→板清单→板快照）、控制动作按
 /// Core 计划逐步执行＋回读确认、详情回读。口径：
-/// ①专属板 oneday 不存在＝「任务板未开通」态，绝不
-/// 拿假数据顶（建板是生产写操作、不在本包）；②写
+/// ①专属板 oneday 不在位时 App 经仪表盘接口自助
+/// 开通（2026-12-05 先生拍板方案 A，覆盖 2026-11-09
+/// 「建板 App 不代劳」旧口径）：建板接口幂等、只
+/// 建专属板、不碰用户默认板；自助开通失败才落
+/// 「任务板未开通」态，绝不拿假数据顶；②写
 /// 动作不许乐观假成功——服务端确认呈现态达到预期
 /// 才算完成，未确认把人话留在卡内提示（AgentHub-
 /// Store.decide 同口径）；③探针判枚举漂移→只读。
@@ -50,7 +53,8 @@ final class KanbanStore {
 
     /// 首次加载/手动重试共用：探针只跑一次；板清单
     /// 取不到时不臆断未开通——直取板快照、404 才落
-    /// 未开通态；清单明确无 oneday 才直接落未开通
+    /// 未开通态；清单明确无 oneday 先自助开通专属
+    /// 板（幂等），开通失败才落未开通
     func load(appState: AppState) async {
         await load(appState: appState, now: Date())
     }
@@ -101,8 +105,27 @@ final class KanbanStore {
             provisioned = slugs.contains(board)
         }
         if provisioned == false {
-            loadState = .unavailable(nil)
-            return
+            // 自助开通（2026-12-05 方案 A）：清单里没
+            // 有专属板时先经同一会话建板（幂等），重查
+            // 在位才继续加载；开通失败才落未开通。在
+            // 飞守卫 loadInFlight 已挡并发重复触发，顺
+            // 序重试重复建板亦无副作用
+            let created = (try? await appState.performAdmin { client, config in
+                try await client.kanbanCreateBoard(config: config)
+            }) != nil
+            var nowProvisioned = false
+            if created, let slugs = try? await appState.performAdmin(
+                { client, config in
+                    try await client.kanbanBoards(config: config)
+                }
+            ) {
+                nowProvisioned = slugs.contains(board)
+            }
+            guard nowProvisioned else {
+                loadState = .unavailable(nil)
+                return
+            }
+            provisioned = true
         }
         await fetchBoard(
             appState: appState,

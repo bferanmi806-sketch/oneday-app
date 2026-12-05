@@ -46,11 +46,11 @@ final class DrawerContainerControllerTests: XCTestCase {
     }
 
     func testTravelEstablishedFromLayout() {
-        // §313 单源 DrawerCardGeometry.travel、无 cap；
-        // 占比 2026-11-21 样板对齐包改 0.79（现行版
-        // 截图实测 317pt/402pt，见 DrawerCardGeometry
-        // .travelWidthFraction 注）
-        XCTAssertEqual(controller.travel, 341, accuracy: 0.5)
+        // 现行口径（2026-12-05 更新）：travel 单源在
+        // DrawerContainerView 布局式 min(宽, 320,
+        // max(280, 宽−右缘−52))——320 上限为用户定版
+        // （收 320）；窗宽 393 时 393−52＝341 触顶 320
+        XCTAssertEqual(controller.travel, 320, accuracy: 0.5)
     }
 
     /// 抽屉宿主视图＝容器 view 的第一个子视图（底层
@@ -497,7 +497,10 @@ extension DrawerContainerControllerTests {
         XCTAssertEqual(shadow.transform, clip.transform)
         XCTAssertEqual(clip.subviews[0].transform, .identity)
         XCTAssertEqual(foreground.backgroundColor, .clear)
-        XCTAssertEqual(clip.subviews.last?.alpha ?? 0, 0.5, accuracy: 0.001)
+        // 蒙层 α 口径（2026-12-05 更新）：开态蒙层
+        // 已改白罩——深色全开 α＝progress×0.10（抽屉
+        // 透光修复定版），旧黑罩 0.5 口径退役
+        XCTAssertEqual(clip.subviews.last?.alpha ?? 0, 0.10, accuracy: 0.001)
         parent.setOverrideTraitCollection(
             UITraitCollection(userInterfaceStyle: .light),
             forChild: controller)

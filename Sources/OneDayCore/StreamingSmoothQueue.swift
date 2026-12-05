@@ -1,49 +1,65 @@
 import Foundation
 
-/// 流式单一匀速平滑队列（2026-12-02 立项换代，
-/// 设计见 streaming-smooth-queue-design-20261202）：
-/// 取代「发布门 StreamingPublishGate ＋ 词级
-/// reveal StreamWordReveal」双门串联——旧制两门
-/// 各自节流、各自跳变（发布门积压 ≥180 跳尾窗、
-/// reveal 积压 >10 词 skip、封段整段晋级），屏
-/// 幕上的「一坨」是三门跳变的叠加。本队列把
-/// 「正文显到哪」收敛为单一裁定：已显恒为目标
-/// 全文前缀，推进速率是积压水位的连续函数——
-/// 增量无论怎样突发到达，屏幕都匀速吐字，无
-/// 跳窗、无 skip、无第二条队列。
+/// 流式单一匀速平滑队列（2026-12-04 阶段一换代：去
+/// 固定限速，改滞后预算制）。
 ///
-/// 速率口径：
-/// - 基础 50 字/秒（旧双门有效约 31 字/秒且慢于
-///   快模型生成、积压成常态，故上调为下限）
-/// - rate ＝ min(600, 50 ＋ 0.6 × 积压字数)：
-///   生成 g 字/秒时积压收敛 (g−50)/0.6，生成不
-///   超基础速率时积压归零、尖端即实况
-/// - 封段 drain：rate ＝ min(1500, max(600,
-///   积压/0.35))，目标 0.35 秒内排空（App 侧另
-///   有 0.8 秒硬截止兜底），排空前不晋级
+/// 旧制的问题：rate ＝ min(600, 50 ＋ 0.6×积压)——生成
+/// 慢于 50 字/秒时积压归零、尖端实时；生成快于 50
+/// 字/秒时积压收敛到 (g−50)/0.6，千字回复积压可达
+/// 数百字，屏幕永远慢半拍；服务端一次倾倒大段时要
+/// 按 600 字/秒爬完，观感就是「回复很慢」。
 ///
-/// 步进口径：预算制——每拍 budget += rate × dt
-/// （dt 钳 [0, 0.1] 秒防挂起恢复后暴冲），按词
-/// 界消费（CJK 一字、空白一串、拉丁一词含尾随
-/// 空白各为一单元，永不切开拉丁词；超长单元
-/// 按字消费）。积压为零时预算清零，不许闲置
-/// 囤积后暴吐。
+/// 新制只答一个问题：屏幕上的字比已收到的字**晚多
+/// 久**。队列记住积压里最早那一字的到达时刻 T0，
+/// 允许的滞后 L ＝ targetLagSeconds（0.3 秒）就是那
+/// 一字的显示截止。任一时刻的速率取
 ///
-/// 不变量（§494 平移）：已显恒为目标前缀；快
-/// 照序列单调；flush 后与目标逐字相等；非前
-/// 缀目标整队自重置后按首拍重发。队列只调速
-/// 不调内容：不丢字、不改序、不改字。
+///   rate ＝ max(smoothRatePerSecond,
+///               backlog / (T0 ＋ L − now))
+///
+/// 积压小、且尚未逼近截止 → 平滑档 60 字/秒的匀速
+/// 逐字；积压大 → 分母变小、速率自动抬升，把积压
+/// 按剩余窗口均摊排空（B(t) 随剩余时间线性收敛，
+/// 恰在截止时刻归零，不是永远追不上的指数衰减）。
+/// 连续生成 g 字/秒时稳态积压 ≈ 0.15×g、滞后 ≈ L/2；
+/// 服务端一次倾倒 N 字时 N 字恰在 L 内显完；回复结
+/// 束（不再来新字）时最后一字必在到达后 L 内显完。
+///
+/// 封段 drain 另立截止（beginDrain 后 L 内排空），排
+/// 空前调用方不许晋级（App 侧 pendingSeal 等本口
+/// hasUnpublished 转假）。
+///
+/// 步进口径：预算制——每拍 budget += rate × dt（dt 钳
+/// [0, 0.1] 秒防挂起恢复后暴冲），按词界消费（CJK 一
+/// 字、空白一串、拉丁一词含尾随空白各为一单元，永
+/// 不切开拉丁词；超长单元按字消费）。积压为零时预
+/// 算清零，不许闲置囤积后暴吐。
+///
+/// 不变量（§494 平移，全部保留）：已显恒为目标前
+/// 缀；快照序列单调；flush 后与目标逐字相等；非前
+/// 缀目标整队自重置后按首拍重发。队列只调速不调
+/// 内容：不丢字、不改序、不改字。
 public struct StreamingSmoothQueue: Equatable {
-    /// 基础出队速率（字/秒）
-    public static let baseRatePerSecond: Double = 50
-    /// 常规追赶速率上限（字/秒）
-    public static let maxRatePerSecond: Double = 600
-    /// 积压每多一字、速率多加（字/秒 per 字）
-    public static let catchUpPerBacklogChar: Double = 0.6
+    /// 平滑档速率（字/秒）：积压不逼近截止时的匀
+    /// 速，≈ 每 32ms 两字，肉眼为逐字
+    public static let smoothRatePerSecond: Double = 60
+    /// 允许的显示滞后（秒）：积压里最早那一字的
+    /// 显示截止 ＝ 到达时刻 ＋ 本值。
+    /// 2026-12-04 二修：由 0.3 抬到 0.9——0.3 秒的
+    /// 预算会把服务端每一批增量都压成一瞬之内甩完，
+    /// 观感是「一坨一坨」而不是流。滞后预算只负责
+    /// 「不许无限拖」，不负责「必须立刻追平」
+    public static let targetLagSeconds: Double = 0.9
+    /// 流式期追赶速率上限（字/秒）：真正的观感阀门。
+    /// 旧值 6000 ＝ 不设限，而滞后预算在 0.3 秒后永久
+    /// 处于「已过期」状态，rate 恒触顶——那才是「一坨」
+    /// 的定因。现在即使预算过期，也只按人眼可读的
+    /// 240 字/秒摊开出字；只有终态 drain 才放开
+    public static let maxRatePerSecond: Double = 240
     /// 封段 drain 速率上限（字/秒）
-    public static let drainRateCapPerSecond: Double = 1500
+    public static let drainRateCapPerSecond: Double = 6000
     /// 封段 drain 目标排空时长（秒）
-    public static let drainTargetSeconds: Double = 0.35
+    public static let drainTargetSeconds: Double = 0.3
     /// 单拍时刻差钳顶（秒）：挂起/断流恢复后首
     /// 拍不许按真实间隔暴吐
     public static let maxTickInterval: Double = 0.1
@@ -68,13 +84,24 @@ public struct StreamingSmoothQueue: Equatable {
     private var lastTickAt: TimeInterval?
     /// 未消费的出队预算（字，可带小数结转）
     private var budget: Double = 0
-
+    /// 积压里最早那一字的到达时刻（滞后预算的起
+    /// 点）；积压排空即清，下一段新文本从当前时刻
+    /// 重新起算
+    private var oldestUnpublishedAt: TimeInterval?
+    /// 封段 drain 的排空截止时刻；beginDrain 后首拍
+    /// 落地
+    private var drainDeadline: TimeInterval?
+    /// 句读微停顿的解除时刻
     private var pauseUntil: TimeInterval?
-    private static let pauseBacklogLimit = 48
+
+    /// 句读微停顿只在「几乎追平」时生效：积压超过
+    /// 本值一律不停（停顿会把只剩几十字的窗口吃
+    /// 掉，反而制造新的滞后）
+    private static let pauseBacklogLimit = 8
 
     private static func pause(after ch: Character) -> TimeInterval? {
         if "。！？.!?…".contains(ch) { return 0.10 }
-        if "，；：,;:".contains(ch) { return 0.05 }
+        if "，；：,;:" .contains(ch) { return 0.05 }
         return nil
     }
 
@@ -94,14 +121,25 @@ public struct StreamingSmoothQueue: Equatable {
         _ fullText: String, now: TimeInterval
     ) -> String? {
         if fullText != targetText {
-            targetText = fullText
-            if !fullText.hasPrefix(publishedText) {
-                pauseUntil = nil
+            if fullText.hasPrefix(publishedText) {
+                targetText = fullText
+            } else {
+                // 非前缀（重试/纠偏/换段）：整队自重置，
+                // 从空重发——旧已显一字不留在屏上
+                targetText = fullText
                 publishedText = ""
                 lastTickAt = nil
                 publishCount = 0
                 budget = 0
                 isDraining = false
+                drainDeadline = nil
+                pauseUntil = nil
+                oldestUnpublishedAt = nil
+            }
+            // 积压从零起算：这一字就是滞后预算的起点
+            if publishedText.count < targetText.count,
+               oldestUnpublishedAt == nil {
+                oldestUnpublishedAt = now
             }
         }
         return advance(now: now)
@@ -115,14 +153,14 @@ public struct StreamingSmoothQueue: Equatable {
         advance(now: now)
     }
 
-    /// 封段收尾：进 drain 模式——速率切到排空
-    /// 档，目标在 drainTargetSeconds 内显尽本
-    /// 段；排空前调用方不许晋级（App 侧持
-    /// pendingSeal 等本口 hasUnpublished 转假）
+    /// 封段收尾：进 drain 模式——截止时刻按首拍
+    /// now ＋ drainTargetSeconds 落地，余量在窗口内
+    /// 均摊显尽；排空前调用方不许晋级
     public mutating func beginDrain() {
         guard hasUnpublished else { return }
         pauseUntil = nil
         isDraining = true
+        drainDeadline = nil
     }
 
     /// 终态/落定全量对齐（仅终态拍、断流落盘拍
@@ -130,6 +168,8 @@ public struct StreamingSmoothQueue: Equatable {
     @discardableResult
     public mutating func flush() -> String? {
         pauseUntil = nil
+        oldestUnpublishedAt = nil
+        drainDeadline = nil
         guard publishedText != targetText else {
             return nil
         }
@@ -145,24 +185,35 @@ public struct StreamingSmoothQueue: Equatable {
         self = StreamingSmoothQueue()
     }
 
-    // MARK: - 速率与推进
+    // MARK: - 速率
 
-    /// 当前积压下的出队速率（字/秒）
-    public func currentRate(backlog: Int) -> Double {
+    /// 当前积压、当前时刻下的出队速率（字/秒）。
+    /// 平滑档与滞后截止取大：没逼近截止就匀速，逼近
+    /// 就按剩余窗口均摊——B(t) 线性收敛，恰在截止
+    /// 时刻归零。
+    public func publishRate(
+        backlog: Int, now: TimeInterval
+    ) -> Double {
+        let deadline: TimeInterval?
+        let cap: Double
         if isDraining {
-            return min(
-                Self.drainRateCapPerSecond,
-                max(
-                    Self.maxRatePerSecond,
-                    Double(backlog) / Self.drainTargetSeconds
-                )
-            )
+            deadline = drainDeadline
+                ?? (now + Self.drainTargetSeconds)
+            cap = Self.drainRateCapPerSecond
+        } else {
+            deadline = oldestUnpublishedAt
+                .map { $0 + Self.targetLagSeconds }
+            cap = Self.maxRatePerSecond
         }
-        return min(
-            Self.maxRatePerSecond,
-            Self.baseRatePerSecond
-                + Self.catchUpPerBacklogChar * Double(backlog)
+        guard let deadline else {
+            return Self.smoothRatePerSecond
+        }
+        // 已过截止：按一帧窗口全速追赶，绝不返回负速率
+        let remaining = max(
+            deadline - now, 1.0 / 60.0
         )
+        let needed = Double(max(backlog, 0)) / remaining
+        return min(cap, max(Self.smoothRatePerSecond, needed))
     }
 
     private mutating func advance(
@@ -170,12 +221,18 @@ public struct StreamingSmoothQueue: Equatable {
     ) -> String? {
         let backlog = targetText.count - publishedText.count
         guard backlog > 0 else {
-            // 饿死态：预算清零、时刻锚更新——下一
-            // 段新文本从基础速率起步，不继承闲置
+            // 饿死态：预算清零、时刻锚更新、滞后起
+            // 点清空——下一段新文本从到达时刻重新起
+            // 算，不继承闲置时长
             budget = 0
             lastTickAt = now
-            if isDraining { isDraining = false }
+            oldestUnpublishedAt = nil
+            isDraining = false
+            drainDeadline = nil
             return nil
+        }
+        if isDraining, drainDeadline == nil {
+            drainDeadline = now + Self.drainTargetSeconds
         }
         var elapsedFrom = lastTickAt
         if let deadline = pauseUntil {
@@ -199,14 +256,17 @@ public struct StreamingSmoothQueue: Equatable {
                 unitEnd, Self.firstReleaseCap, targetText.count
             )
             guard end > 0 else { return nil }
-            notePunctuation(in: targetText.prefix(end), backlog: backlog, now: now)
+            notePunctuation(
+                in: targetText.prefix(end),
+                backlog: backlog, now: now
+            )
             return commit(String(targetText.prefix(end)))
         }
         let dt = min(
             max(now - last, 0), Self.maxTickInterval
         )
         lastTickAt = now
-        let rate = currentRate(backlog: backlog)
+        let rate = publishRate(backlog: backlog, now: now)
         budget = min(
             budget + rate * dt,
             Self.budgetCarryCap + rate * dt
@@ -227,7 +287,12 @@ public struct StreamingSmoothQueue: Equatable {
                 end = unitEnd
                 remaining -= Double(unitLength)
                 if backlog <= Self.pauseBacklogLimit && !isDraining {
-                    notePunctuation(in: targetText.dropFirst(unitStart).prefix(unitLength), backlog: backlog, now: now)
+                    notePunctuation(
+                        in: targetText
+                            .dropFirst(unitStart)
+                            .prefix(unitLength),
+                        backlog: backlog, now: now
+                    )
                     if pauseUntil != nil { remaining = 0; break }
                 }
             } else {
@@ -244,9 +309,13 @@ public struct StreamingSmoothQueue: Equatable {
         return commit(String(targetText.prefix(end)))
     }
 
-    private mutating func notePunctuation(in unit: Substring, backlog: Int, now: TimeInterval) {
+    private mutating func notePunctuation(
+        in unit: Substring, backlog: Int, now: TimeInterval
+    ) {
         guard backlog <= Self.pauseBacklogLimit, !isDraining,
-              let last = unit.last(where: { !$0.isWhitespace && !"”’）)]}".contains($0) }),
+              let last = unit.last(where: {
+                  !$0.isWhitespace && !"”’）)]}".contains($0)
+              }),
               let duration = Self.pause(after: last) else { return }
         pauseUntil = now + duration
     }
@@ -258,6 +327,8 @@ public struct StreamingSmoothQueue: Equatable {
         publishCount += 1
         if publishedText == targetText {
             isDraining = false
+            drainDeadline = nil
+            oldestUnpublishedAt = nil
             budget = 0
         }
         return snapshot
@@ -265,7 +336,7 @@ public struct StreamingSmoothQueue: Equatable {
 
     // MARK: - 分词（平移自退役 StreamWordReveal：
     // CJK 一字一单元、空白一串一单元、拉丁一词
-    // 含尾随空白一单元）
+    // 含尾随空白各为一单元）
 
     /// 从 `from`（Character 偏移）起下一个单元的
     /// 结尾偏移

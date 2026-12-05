@@ -76,9 +76,13 @@ final class SettingsSheetLocaleTests: XCTestCase {
         app.buttons["查看用量"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
-        app.buttons["搜索设置"].firstMatch.tap()
-        let field = app.textFields["搜索设置"].firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        // 2026-12-04：搜索入口改系统 searchable 字段
+        // （常驻标题下），不再先点工具栏放大镜
+        let field = app.searchFields["搜索设置"].firstMatch.exists
+            ? app.searchFields["搜索设置"].firstMatch
+            : app.textFields["搜索设置"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
         field.typeText("权限")
         XCTAssertTrue(app.buttons.containing(.staticText, identifier: "设备权限").firstMatch.waitForExistence(timeout: 8))
         app.buttons["取消"].firstMatch.tap()
@@ -86,7 +90,8 @@ final class SettingsSheetLocaleTests: XCTestCase {
         for _ in 0..<8 where !developer.isHittable { app.swipeUp() }
         developer.tap()
         XCTAssertTrue(app.navigationBars["开发者"].waitForExistence(timeout: 8))
-        app.buttons["运行"].firstMatch.tap()
+        // 开发者页分组改为默认展开的 Section（撤折叠），
+        // 工具集直接可达
         tapSettingsRow("工具集", app: app)
         XCTAssertTrue(app.navigationBars["工具集"].waitForExistence(timeout: 8))
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
@@ -105,16 +110,15 @@ final class SettingsSheetLocaleTests: XCTestCase {
         add(shot)
         app.buttons["查看用量"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["用量统计"].waitForExistence(timeout: 8))
-        let metric = app.buttons["统计指标"].firstMatch
-        XCTAssertTrue(metric.waitForExistence(timeout: 8))
+        let costSegment = app.buttons["usage.metric.cost"].firstMatch
+        XCTAssertTrue(costSegment.waitForExistence(timeout: 8))
         do {
             let detail = XCTAttachment(screenshot: app.screenshot())
             detail.name = "usage-detail"
             detail.lifetime = .keepAlways
             add(detail)
-            metric.tap()
-            app.buttons["usage.metric.cost"].firstMatch.tap()
-            XCTAssertEqual(metric.value as? String, "估算费用")
+            costSegment.tap()
+            XCTAssertTrue(costSegment.isSelected)
             app.buttons["自定义"].firstMatch.tap()
             XCTAssertTrue(app.descendants(matching: .any)["usage.startDate"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertTrue(app.descendants(matching: .any)["usage.endDate"].firstMatch.exists)

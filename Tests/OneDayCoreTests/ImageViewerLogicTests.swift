@@ -79,7 +79,7 @@ final class ImageViewerLogicTests: XCTestCase {
 
     // MARK: - 卡态 fitted 尺寸
 
-    func testFittedSizeKeepsAspectAndNeverUpscales() {
+    func testFittedSizeKeepsAspectAndUpscalesToBox() {
         // 横图装入 371×400：按宽定档
         let wide = ImageViewerLayout.fittedSize(
             imageWidth: 1200, imageHeight: 800,
@@ -94,13 +94,15 @@ final class ImageViewerLogicTests: XCTestCase {
         )
         XCTAssertEqual(tall.height, 400, accuracy: 0.5)
         XCTAssertEqual(tall.width, 267, accuracy: 0.5)
-        // 小图不放大（原尺寸呈现）
+        // 2026-12-04 改判：小图放大填满框（OpenBot 的
+        // fitWithin 同口径）——旧「不放大、原尺寸呈现」
+        // 会让 246pt 的小图对着整屏空白
         let small = ImageViewerLayout.fittedSize(
             imageWidth: 200, imageHeight: 100,
             maxWidth: 371, maxHeight: 400
         )
-        XCTAssertEqual(small.width, 200, accuracy: 0.5)
-        XCTAssertEqual(small.height, 100, accuracy: 0.5)
+        XCTAssertEqual(small.width, 371, accuracy: 0.5)
+        XCTAssertEqual(small.height, 185.5, accuracy: 0.5)
     }
 
     func testFittedSizeDegenerateInputFallsBackToSquare() {

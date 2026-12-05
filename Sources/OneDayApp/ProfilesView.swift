@@ -779,6 +779,7 @@ struct ImportProfileSheet: View {
             }
             ForEach(localPackages) { item in
                 Button {
+                    Haptics.selection()
                     selectLocalPackage(item.fileName)
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
@@ -804,7 +805,7 @@ struct ImportProfileSheet: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.odPressable)
+                .buttonStyle(.settingsRow)
                 .swipeActions {
                     Button("删除本地副本", role: .destructive) {
                         AgentPackageLibrary.delete(
