@@ -339,7 +339,7 @@ struct ChatApprovalCard: View {
             isDeciding: store.decidingIDs.contains(record.id),
             note: store.cardNotes[record.id],
             queueProgress: queueProgress,
-            detailLinkTitle: detailExpanded ? "收起详情" : "查看详情",
+            detailLinkTitle: detailExpanded ? L10n.string("收起详情") : L10n.string("查看详情"),
             onDetail: toggleDetail,
             onAction: handleAction
         ) {

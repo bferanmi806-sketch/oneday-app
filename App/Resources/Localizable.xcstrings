@@ -118893,6 +118893,61 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "已成功匯入 %lld 段對話（共 %lld 則訊息），可在側邊抽屜的旁聊清單中開啟續聊。" } }
       }
     }
+,
+    "写入 %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Writes %lld" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Écritures %lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "写入 %lld" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "寫入 %lld" } }
+      }
+    },
+    "命令 %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Commands %lld" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Commandes %lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "命令 %lld" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "命令 %lld" } }
+      }
+    },
+    "待批 %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pending %lld" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "En attente %lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "待批 %lld" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "待批 %lld" } }
+      }
+    },
+    "待批 %lld 件" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld pending" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "%lld en attente" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "待批 %lld 件" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "待批 %lld 件" } }
+      }
+    },
+    "待批 1/%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pending 1/%lld" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "En attente 1/%lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "待批 1/%lld" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "待批 1/%lld" } }
+      }
+    },
+    "没有待批事项" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No pending approvals" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune approbation en attente" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "没有待批事项" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "沒有待批事項" } }
+      }
+    }
 
   }
 }
