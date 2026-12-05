@@ -16,10 +16,10 @@ enum ProcessDurationText {
 
 /// 过程详情步（2026-12-05 思考呈现二修）：落定摘要行
 /// 与直播活动行点开的详情页共用一步模型——思考步
-/// （原文）与进度步（工具/留痕）两类。形态照参照
-/// turn-thinking 时间线：思考＝空心圆点＋原文、进度
-/// ＝灰图标＋灰字；无状态图标、无红色失败（失败以
-/// 留痕文本本身呈现）
+/// （原文）与进度步（工具/留痕）两类。呈现对标大厂
+/// （ChatGPT／Claude，2026-12-05 先生定版）：思考＝
+/// 分段弱化文字、进度＝紧凑灰行；无项目符、无红色
+/// 失败（失败以留痕文本本身呈现）
 struct ProcessDetailStep: Identifiable, Equatable {
     enum Kind: Equatable {
         case thought
@@ -57,12 +57,16 @@ final class ProcessDetailPresenter {
     var payload: ProcessDetailPayload?
 }
 
-/// 过程详情页（2026-12-05 新建，照参照 turn-thinking-
-/// screen 构成）：页头状态行（代理名 · 步数 · 全轮已
-/// 用时——活态 1 秒跳动、落定为总时长），下接竖轨时
-/// 间线（思考空心圆点＋原文、进度 Puzzle 灰图标＋灰
-/// 字）。咱们留痕只有时间戳、无 after 字段：落定步
-/// 序按时间戳派生交错（见对位表 §五），不改事件协议
+/// 过程详情页（2026-12-05 新建；同日呈现重做，对标
+/// 大厂 ChatGPT／Claude 思考展开态，先生定版）：页头
+/// 只给一行摘要（落定「思考了 Xs · N 步」、活态
+/// 「思考中 · N 步 · 已用时」1 秒跳动），内容整段收
+/// 进浅容器降级呈现——思考原文分段、次墨、小一档字
+/// 阶，进度步紧凑灰行；无项目符、无竖轨、不以正文
+/// 强度平铺。咱们管线只有推理原文、无摘要生成环节：
+/// 本页只做呈现降级与分段，不改内容。咱们留痕只有
+/// 时间戳、无 after 字段：落定步序按时间戳派生交错，
+/// 不改事件协议
 struct ProcessDetailView: View {
     let payload: ProcessDetailPayload
     /// 活态时在席：步骤与已用时直读时间线
@@ -112,32 +116,38 @@ struct ProcessDetailView: View {
         return result
     }
 
+    /// 导航标题只给页名：时长与步数收进页头摘要行一
+    /// 处（大厂头部只给一行摘要），不在两处重复
     private var title: String {
-        if isLive { return "思考中" }
-        if let totalSeconds = payload.totalSeconds {
-            return "思考了 \(ProcessDurationText.format(totalSeconds))"
-        }
-        return "思考过程"
+        isLive ? "思考中" : "思考过程"
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
                 statusLine
-                    .padding(.bottom, OneDayMetrics.spacingM)
                 if steps.isEmpty {
                     Text(isLive ? "思考中…" : "暂无过程记录")
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                 } else {
-                    ForEach(
-                        Array(steps.enumerated()), id: \.element.id
-                    ) { index, step in
-                        ProcessDetailStepRow(
-                            step: step,
-                            isLast: index == steps.count - 1
-                        )
+                    VStack(
+                        alignment: .leading,
+                        spacing: OneDayMetrics.spacingM
+                    ) {
+                        ForEach(steps) { step in
+                            ProcessDetailStepBlock(step: step)
+                        }
                     }
+                    .padding(OneDayMetrics.spacingM)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        Palette.fillSecondary,
+                        in: RoundedRectangle(
+                            cornerRadius: OneDayMetrics.radiusCard,
+                            style: .continuous
+                        )
+                    )
                 }
             }
             .padding(.horizontal, 20)
@@ -155,8 +165,9 @@ struct ProcessDetailView: View {
         }
     }
 
-    /// 页头状态行：活态绿点＋「代理名 · N 步 · 已用时」
-    /// （1 秒跳动），落定只给「代理名 · N 步」
+    /// 页头摘要行（大厂头部口径）：落定「思考了 Xs ·
+    /// N 步」（无全轮时长只给步数）；活态绿点＋「思考
+    /// 中 · N 步 · 已用时」（1 秒跳动）
     @ViewBuilder
     private var statusLine: some View {
         HStack(spacing: OneDayMetrics.spacingS) {
@@ -170,73 +181,79 @@ struct ProcessDetailView: View {
                 if isLive, let liveStartedAt {
                     TimelineView(.periodic(from: liveStartedAt, by: 1)) { context in
                         Text(
-                            "\(payload.agentName) · \(steps.count) 步 · 已用时 "
+                            "思考中 · \(steps.count) 步 · 已用时 "
                                 + ProcessDurationText.format(
                                     context.date.timeIntervalSince(liveStartedAt)
                                 )
                         )
                     }
+                } else if let totalSeconds = payload.totalSeconds {
+                    Text(
+                        "思考了 "
+                            + ProcessDurationText.format(totalSeconds)
+                            + " · \(steps.count) 步"
+                    )
                 } else {
-                    Text("\(payload.agentName) · \(steps.count) 步")
+                    Text("\(steps.count) 步")
                 }
             }
-            .font(.caption)
+            .font(.footnote)
             .foregroundStyle(Palette.inkSecondary)
         }
     }
 }
 
-/// 详情页时间线一行：左轨 20 宽（思考＝10pt 空心圆、
-/// 2pt 描边，进度＝14pt Puzzle 灰图标），步间竖线相
-/// 连（末步无）；思考正文底距 20、进度 16（参照
-/// pb-5／pb-4 同值）
-private struct ProcessDetailStepRow: View {
+/// 详情页一步块（大厂展开态口径）：思考步＝原文按空
+/// 行分段、段距 spacingS，次墨（填充面次墨令牌）＋
+/// footnote 一档降级，无项目符；进度步＝12pt Puzzle
+/// 弱图标＋紧凑灰行（标题次墨、副文弱墨），失败只以
+/// 副文文字呈现、不标红
+private struct ProcessDetailStepBlock: View {
     let step: ProcessDetailStep
-    let isLast: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(spacing: 0) {
-                if step.kind == .thought {
-                    Circle()
-                        .strokeBorder(Palette.primary, lineWidth: 2)
-                        .frame(width: 10, height: 10)
-                        .padding(.top, 6)
-                } else {
-                    Image(systemName: "puzzlepiece")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.inkMuted)
-                        .padding(.top, 2)
-                }
-                if !isLast {
-                    Rectangle()
-                        .fill(Palette.hairline)
-                        .frame(width: 1)
-                        .frame(maxHeight: .infinity)
-                        .padding(.top, 6)
-                }
-            }
-            .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                if step.kind == .thought {
-                    Text(step.text)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+        if step.kind == .thought {
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
+                ForEach(
+                    Array(Self.paragraphs(step.text).enumerated()),
+                    id: \.offset
+                ) { _, paragraph in
+                    Text(paragraph)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondaryOnFill)
                         .textSelection(.enabled)
-                } else {
-                    Text(step.text)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
-                }
-                if let detail = step.detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, step.kind == .thought ? 20 : 16)
+        } else {
+            HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
+                Image(systemName: "puzzlepiece")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkMuted)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(step.text)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSecondaryOnFill)
+                    if let detail = step.detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+    }
+
+    /// 推理原文按空行分段：连续空行收成一段界、段首
+    /// 尾空白裁掉、段内单换行保留；无空行即整段一块。
+    /// 只分段不改字——内容摘要化不在呈现层
+    static func paragraphs(_ text: String) -> [String] {
+        text.components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 }
 
