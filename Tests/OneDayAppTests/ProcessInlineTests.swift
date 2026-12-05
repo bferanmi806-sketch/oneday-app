@@ -228,26 +228,38 @@ final class LiveTitleActivityRowTests: XCTestCase {
         }
     }
 
-    /// 正文已在流：活动行转答复上方过程头，
+    /// 正文已在流：活动派生 replying 且不成行，
     /// 永不居终条下方报「正在回复」（先生
-    /// 2026-12-05 真机亲点）
-    func testPublishedTextBecomesProcessHeader() {
+    /// 2026-12-05 真机亲点；有序部件口径取代
+    /// 309 过程头补丁形态）
+    func testPublishedTextReplyingNotRow() {
         let label = LiveActivityRowView.derive(
             parts: thinkingParts(),
             publishedTextEmpty: false,
             liveTitle: "核验网关与内存"
         )
-        XCTAssertEqual(label, .process)
+        XCTAssertEqual(label, .replying)
+        let turn = OrderedTurnParts(
+            parts: thinkingParts(), isSettled: false
+        )
+        XCTAssertFalse(
+            turn.activity(hasPublishedText: true).rendersAsRow
+        )
     }
 
     /// 工具执行期即使正文残留也报工具短语
     /// （活动行居尾，封段后正文已清为常态）
-    func testOpenToolBeatsProcessHeader() {
-        var timeline = LiveTurnTimeline()
-        timeline.appendReasoning("先查状态", now: 0)
+    func testOpenToolBeatsReplying() {
+        var timeline = OrderedTurnParts()
+        timeline.appendThinking("先查状态", now: 0)
         timeline.appendTool(
-            id: "t1", name: "terminal",
-            title: "执行命令", summary: "docker ps", now: 1
+            card: ToolCard(
+                id: "t1", toolName: "terminal",
+                category: .terminal, title: "执行命令",
+                summary: "docker ps", result: nil,
+                resultFailed: false
+            ),
+            interactive: false, now: 1
         )
         let label = LiveActivityRowView.derive(
             parts: timeline.parts,
