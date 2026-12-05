@@ -1,20 +1,13 @@
 import Foundation
 
-/// 按可见消息身份和交互卡片记录正文边界。后台活动只更新进度。
-/// 没有消息 ID 的连续增量留在当前段，落定后以会话记录的可见行校正。
+/// 按工具/交互边界记录正文段。后台活动只更新进度。
+/// 连续增量留在当前段，边界到达时封存，落定后以会话记录的可见行校正。
 public struct StreamSegmentAssembler: Equatable {
     /// 已封存段的全文（按事件序，只读）：封段时取
     /// 当前段精确全文，非空才入列——空段不存在
     public private(set) var sealedSegments: [String] = []
     /// 当前打开段的累积器（本段增量在此入账）
-    public private(set) var currentGate = StreamPublishGate()
-
-    private var openMessageID: String?
-
-    public func startsNewMessage(id: String?) -> Bool {
-        guard let id, let openMessageID else { return false }
-        return hasCurrentContent && id != openMessageID
-    }
+    private var currentGate = StreamPublishGate()
 
     public init() {}
 
@@ -47,8 +40,7 @@ public struct StreamSegmentAssembler: Equatable {
     }
 
     /// 喂入当前段一个增量（立即入账）
-    public mutating func offer(_ delta: String, messageID: String? = nil) {
-        if let messageID, !delta.isEmpty { openMessageID = messageID }
+    public mutating func offer(_ delta: String) {
         currentGate.offer(delta)
     }
 
@@ -62,7 +54,6 @@ public struct StreamSegmentAssembler: Equatable {
     public mutating func sealCurrentSegment() -> String? {
         let text = currentGate.fullText
         guard !text.isEmpty else { return nil }
-        openMessageID = nil
         sealedSegments.append(text)
         currentGate.reset()
         return text
@@ -70,21 +61,6 @@ public struct StreamSegmentAssembler: Equatable {
 
     public enum OrderItem: Equatable {
         case reasoning, text, sealedText(Int), tool(String)
-    }
-
-    /// 事件到达时就固定段号。显示队列稍后排空时只负责呈现。
-    public mutating func sealCurrentSegment(recording order: inout [OrderItem]) -> String? {
-        let index = sealedSegments.count
-        guard let text = sealCurrentSegment() else {
-            order.removeAll { $0 == .text }
-            return nil
-        }
-        if let open = order.firstIndex(of: .text) {
-            order[open] = .sealedText(index)
-        } else {
-            order.append(.sealedText(index))
-        }
-        return text
     }
 
     /// 新一轮流开始时整器归零（封存列与当前段同清）
