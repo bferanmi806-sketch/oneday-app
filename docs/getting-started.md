@@ -6,7 +6,7 @@ Hodie is the iOS client. Your agent runs on a **Hermes** server you control. Thi
 
 1. A reachable **Hermes** instance ([NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent)) — Dashboard + API on the same host is the usual setup.
 2. An **iPhone with iOS 26+**, or Xcode 26 + Tuist if you build from source.
-3. Your Dashboard **username/password** — password manages everything; no API key needed.
+3. Your Dashboard **username/password**.
 
 Server-side install and networking details: [deploy.md](deploy.md).
 
@@ -23,7 +23,9 @@ Server-side install and networking details: [deploy.md](deploy.md).
 2. Tap **连接我的 Hermes**.
 3. Enter your server URL (HTTPS preferred; LAN HTTP is allowed for self-host).
 4. Choose auth:
-   - **Password** — Dashboard account; the app signs in and keeps the session in Keychain. The password session authorizes both dashboard and gateway; no key handoff.
+   - **Password** — Dashboard account; the app signs in and keeps the session in Keychain. Two server tracks exist during transition, and the app auto-detects which one yours is via `/v1/capabilities` — nothing to choose:
+     - **Hodie server (modified Hermes)** — password manages everything: the session authorizes both dashboard and gateway, no key handoff.
+     - **Stock Hermes** — same password sign-in, then the app receives the gateway key through the legacy key handoff. This path retires once the modified server becomes the release.
 5. Connect. On success you land in chat.
 
 Credentials never leave the device Keychain for a third-party cloud — see [PRIVACY-POLICY.md](PRIVACY-POLICY.md).

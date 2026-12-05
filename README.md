@@ -29,7 +29,7 @@ The brand mark is a blue geometric ring — a circle left open, like an unfinish
 - **Streaming chat that thinks out loud** — interleaved narration bubbles and tool rows while the agent works; a live “thinking” row with a rolling summary title, elapsed time, and tap-to-expand reasoning; settled turns collapse to a one-line `已思考（用时 X）· N 步` header with a server-written summary inside.
 - **Main chat + side chats** — one main conversation, side chats grouped by time in the drawer; feed （动态）, ideas （点子）, goals, and a file library as first-class pages.
 - **Hub** — tap the avatar for approvals and the activity ledger.
-- **Password-only sign-in** — the dashboard password session authorizes the gateway directly; no API-key handoff to the client (see *Server contract*).
+- **Password sign-in** — on the Hodie server (modified Hermes) the dashboard password session authorizes the gateway directly, no API-key handoff; stock Hermes still uses the legacy key handoff, auto-detected by the app during transition (see *Server contract*).
 - **Quick Deploy kit** — bundled Chinese skills / templates / cron (`hermes-native-skills-cn/`, kit v4.1.x) installable in-app.
 - BYO models & providers, voice dictation, on-device connectors with per-dataset privacy switches, alternate app icons, iOS 26 Liquid Glass, EN / 简 / 繁 / FR.
 
