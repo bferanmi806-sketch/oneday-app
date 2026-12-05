@@ -69,7 +69,7 @@ let project = Project(
                 "UILaunchScreen": ["UIColorName": "LaunchBackground", "UIImageName": "LaunchMark"],
                 // 自托管场景：允许连接局域网内的自建服务器（http）。
                 // 公网服务器仍走 https；上架前如需收紧在此复核
-                // （取舍记录见 docs/M1-NOTES.md）。
+                // （自托管取舍：局域网 http 放行，公网仍 https）。
                 "NSAppTransportSecurity": [
                     "NSAllowsLocalNetworking": true,
                 ],

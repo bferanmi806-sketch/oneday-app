@@ -23,8 +23,7 @@ private final class FloatDeviceWindow: UIWindow {
     }
 }
 
-/// 症三·底坞浮空回归（2026-11-12 定因，报告见
-/// docs/shell-float-fix/FLOAT-FIX-REPORT.md）
+/// 症三·底坞浮空回归（2026-11-12 定因，DESIGN-V4 §189）
 ///
 /// 真机量测：自家浮空 ≈57±2pt；同机型、同玻璃视觉
 /// 口径的 Muse 锚点 ≈23±2pt（详见报告双判据）。

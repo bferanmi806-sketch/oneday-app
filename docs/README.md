@@ -39,6 +39,7 @@ English is the default for the repository front door ([`README.md`](../README.md
 | :--- | :--- |
 | [release-rollback-runbook.md](release-rollback-runbook.md) | Feature flags, IPA rollback, server patch rollback |
 | [lifecycle-acceptance-checklist.md](lifecycle-acceptance-checklist.md) | Release acceptance checklist |
+| [MAINTENANCE.md](MAINTENANCE.md) | Release cadence, real-device acceptance, build traps, branch discipline |
 
 ## Kit (bundled with the app)
 
@@ -47,15 +48,13 @@ English is the default for the repository front door ([`README.md`](../README.md
 | [../hermes-native-skills-cn/README.md](../hermes-native-skills-cn/README.md) | Chinese native skills / workspace pack |
 | [../hermes-native-skills-cn/QUICKSTART-新用户5分钟上手.md](../hermes-native-skills-cn/QUICKSTART-新用户5分钟上手.md) | 5-minute kit bootstrap (Chinese) |
 
-App ships a packaged zip as `App/Resources/hermes-kit-cn-v3.5.zip`. In-app path: **Settings → Personalization → 快速部署配置包**.
+App ships a packaged zip as `App/Resources/hermes-kit-cn-v4.0.zip` (mother files in `hermes-native-skills-cn/`, kit v4.1.x). In-app path: **Settings → Personalization → 快速部署配置包**.
 
-## Design history & measurements (archive)
+## Design records (archive)
 
-Long-form design records, shell measurement logs, and milestone notes live in this tree for maintainers. They are **not** the getting-started path:
-
-- `DESIGN-V2.md`, `DESIGN-V3-NOTES.md`, `DESIGN-V4.md`, `DESIGN-SHELL-BATCH2.md`
-- `M1-NOTES.md`, `M2-DISCOVERY.md`, `PHASE3-HUB.md`
-- `shell-batch2-measurements/`, `shell-float-fix/`, `drawer-edge-measurements/`
-- `HERMES_V23_REFACTOR_CHECKLIST.md`, `reference/`
-
-Root-level scratch notes (`BRIEF.md`, `BUILD-NOTES.md`, `STREAMING_*.md`, `INTEGRATION_GUIDE.md`) are working papers from past branches — prefer the indexed docs above for anything you link externally.
+Numbered design decisions live in `DESIGN-V4.md` and are cited from code
+comments by section — treat it as a ledger, not scratch. `DESIGN-V2.md` and
+`DESIGN-V3-NOTES.md` are cited the same way. `reference/` holds the brand
+mark (`oneday-mark.svg`) and sidebar research. One-off measurement reports
+and superseded milestone notes were removed in the 2026-12-05 cleanup;
+git history retains them.

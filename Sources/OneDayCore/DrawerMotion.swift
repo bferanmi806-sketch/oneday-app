@@ -56,8 +56,7 @@ public enum DrawerMotion {
     public static let cornerStepProgress: CGFloat =
         DrawerCardGeometry.cornerStepProgress
     /// 前景卡圆角定值（§202 对 Muse 新参照图重新拟
-    /// 合定版：量测脚本 docs/drawer-edge-measurements/
-    /// fit_corners.py——沿前景/底层亮度突变点采样做圆
+    /// 合定版：沿前景/底层亮度突变点采样做圆
     /// 拟合；参照图 5C33CA29…jpg 1206×2622、402 逻辑
     /// 宽 @3.0，顶弧 r＝158.5px、底弧 168.5px，四组独
     /// 立估计 156–174px，取池化中心 54.5pt；与纵向内

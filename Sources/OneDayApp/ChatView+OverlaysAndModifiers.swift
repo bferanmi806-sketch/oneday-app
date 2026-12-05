@@ -131,7 +131,6 @@ final class ChatFindController {
 }
 
 
-
 /// 原生面行菜单承载开关（§330，0.50.70 热修题
 /// 2；§332 换代；台账 187 再换代）：原生面动作
 /// 面改由控制器长按识别器承载（ChatNative-
@@ -283,18 +282,6 @@ struct MessageMenuModifier: ViewModifier {
     }
 }
 
-/// 挂载点帧发布键（DESIGN §343）：MessageMenu-
-/// Modifier 的背景 GeometryReader 发布其在
-/// .global 的帧、修饰符自身在背景子树内订阅
-/// （订阅点不罩内容子树，嵌套挂载点的帧不串扰）
-struct MessageMenuFrameKey: PreferenceKey {
-    nonisolated static let defaultValue: CGRect = .zero
-    static func reduce(
-        value: inout CGRect, nextValue: () -> CGRect
-    ) {
-        value = nextValue()
-    }
-}
 
 /// 右滑引用（0.36.19 立；0.36.26 §95 按生产同
 /// 构整件重做）：气泡向右滑，横向拖动显出回复箭

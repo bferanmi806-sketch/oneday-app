@@ -2923,5 +2923,3 @@ enum RewindError: Error {
     case conflictExhausted
 }
 
-/// 空响应类型：用于无返回体的 POST 端点（如发送邮件）
-struct EmptyResponse: Decodable {}

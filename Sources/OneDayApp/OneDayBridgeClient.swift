@@ -620,22 +620,3 @@ final class OneDayBridgeClient: @unchecked Sendable {
         try await base.data(for: request, endpoint: endpoint)
     }
 }
-/// 留痕自报请求体（§383）：与桥 POST /traces 的
-/// 五要素契约同形（target 与 BridgeTraceTarget
-/// 同四键）
-private struct BridgeTraceReportRequest: Encodable {
-    struct Target: Encodable {
-        let kind: String
-        let id: String
-        let label: String
-        let ref: String
-    }
-
-    let action: String
-    let actor: String
-    let target: Target
-    let status: String
-    let result: String?
-    let error: String?
-    let detail: [String: String]?
-}

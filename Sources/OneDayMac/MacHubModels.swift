@@ -161,10 +161,3 @@ struct MacEnvRow: Identifiable, Equatable {
     var id: String { key }
 }
 
-/// 键值展示行（状态类面共用）
-struct MacKVRow: Identifiable {
-    let label: String
-    let value: String
-
-    var id: String { label }
-}

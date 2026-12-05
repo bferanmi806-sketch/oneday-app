@@ -45,27 +45,6 @@ final class ChatListScrollAnchorView: UIView {
     }
 }
 
-/// 登记锚的 SwiftUI 桥（同上）
-struct ChatListScrollAnchor: UIViewRepresentable {
-    let handle: ChatListScrollViewHandle
-
-    func makeUIView(
-        context: Context
-    ) -> ChatListScrollAnchorView {
-        let view = ChatListScrollAnchorView()
-        view.handle = handle
-        view.isUserInteractionEnabled = false
-        view.backgroundColor = .clear
-        return view
-    }
-
-    func updateUIView(
-        _ view: ChatListScrollAnchorView, context: Context
-    ) {
-        view.handle = handle
-        view.resolve()
-    }
-}
 
 /// 顶栏的透明注册容器。宿主用主栏高度限定作用范围，系统根据
 /// 列表滚动内容绘制边缘效果；透明子视图提供注册范围。

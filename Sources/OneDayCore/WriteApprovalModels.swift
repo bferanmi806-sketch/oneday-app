@@ -780,14 +780,6 @@ public struct WriteGateRulesResponse: Decodable, Equatable, Sendable {
     }
 }
 
-/// POST /rules 回执
-public struct WriteGateRuleResponse: Decodable, Equatable, Sendable {
-    public let rule: WriteGateRule
-
-    public init(rule: WriteGateRule) {
-        self.rule = rule
-    }
-}
 
 // MARK: - 分组动态模型（task-level grouped activity feed）
 

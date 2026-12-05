@@ -71,13 +71,6 @@ public struct MemoryLayerSummary: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-public struct MemoryLayersResponse: Decodable, Equatable, Sendable {
-    public let layers: [MemoryLayerSummary]
-
-    public init(layers: [MemoryLayerSummary] = []) {
-        self.layers = layers
-    }
-}
 
 public struct MemorySearchHit: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
@@ -120,15 +113,6 @@ public struct MemorySearchHit: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-public struct MemorySearchResponse: Decodable, Equatable, Sendable {
-    public let query: String
-    public let hits: [MemorySearchHit]
-
-    public init(query: String = "", hits: [MemorySearchHit] = []) {
-        self.query = query
-        self.hits = hits
-    }
-}
 
 public struct MemoryInsightItem: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
@@ -191,35 +175,6 @@ public struct MemoryInsightItem: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
-public struct MemoryInsightsResponse: Decodable, Equatable, Sendable {
-    public let insights: [MemoryInsightItem]
-
-    private enum CodingKeys: String, CodingKey {
-        case insights, data, items
-    }
-
-    public init(insights: [MemoryInsightItem] = []) {
-        self.insights = insights
-    }
-
-    public init(from decoder: Decoder) throws {
-        if let single = try? decoder.singleValueContainer(),
-           let array = try? single.decode([MemoryInsightItem].self) {
-            self.insights = array
-            return
-        }
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        if let list = try? c.decode([MemoryInsightItem].self, forKey: .insights) {
-            self.insights = list
-        } else if let list = try? c.decode([MemoryInsightItem].self, forKey: .data) {
-            self.insights = list
-        } else if let list = try? c.decode([MemoryInsightItem].self, forKey: .items) {
-            self.insights = list
-        } else {
-            self.insights = []
-        }
-    }
-}
 
 /// 中途插话纠偏回执（POST /v1/runs/{run_id}/steer）
 public struct RunSteerReceipt: Decodable, Equatable, Sendable {
