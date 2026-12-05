@@ -430,16 +430,39 @@ final class MacConversationStore {
                 lastSeq: -1
             )
             var lastSequence = -1
+            // 2026-12-06：正文走 Core 有序部件（与 iOS 同一
+            // Hermes 语义：interim 替换本步、工具边界分段、
+            // 工具后段首换行剥除），不再自己 += 拼接
+            var turn = OrderedTurnParts()
+            func publish() {
+                self.streamingText = turn.mergedFullText
+            }
             for await envelope in stream {
                 if Task.isCancelled { return }
                 if let sequence = envelope.seq {
                     guard sequence > lastSequence else { continue }
                     lastSequence = sequence
                 }
+                let now = Date().timeIntervalSinceReferenceDate
                 switch envelope.event {
-                case .contentDelta(let delta), .interim(let delta):
-                    self.streamingText += delta
-                case .toolStarted(_, let name, _):
+                case .contentDelta(let delta):
+                    turn.appendTextDelta(delta, now: now)
+                    publish()
+                case .interim(let text):
+                    turn.applyInterim(text, now: now)
+                    publish()
+                case .toolStarted(let id, let name, _):
+                    _ = turn.sealCurrentText(now: now)
+                    turn.appendTool(
+                        card: ToolCard(
+                            id: id.isEmpty ? "live-\(lastSequence)" : id,
+                            toolName: name,
+                            category: ToolCardClassifier.category(forToolName: name),
+                            title: name, summary: "",
+                            result: nil, resultFailed: false
+                        ),
+                        interactive: false, now: now
+                    )
                     self.streamingToolNotes.append("正在使用 \(name)…")
                 case .toolCompleted(_, let name, _, let failed):
                     self.streamingToolNotes.append(

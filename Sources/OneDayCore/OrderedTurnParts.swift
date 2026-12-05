@@ -333,19 +333,140 @@ public struct OrderedTurnParts: Equatable, Sendable {
 
     /// 正文增量：并入运行中文本部件；无则新起 narration。
     /// 思考插队后正文增量回到原文本部件（同段同气泡）。
+    ///
+    /// Hermes 契约（agent/stream_delivery.py `_fire_stream_delta`）：
+    /// 服务端把整轮当一条连续消息，工具轮后首个增量前
+    /// 置 "\n\n" 段落分隔。客户端在工具边界已分泡，新段
+    /// 首部换行必须剥掉——否则新泡顶部空两行，且与
+    /// run.completed 的 output（不带该前缀）对不上。
     @discardableResult
     public mutating func appendTextDelta(
         _ delta: String, now: TimeInterval
-    ) -> String {
+    ) -> String? {
         if let index = parts.lastIndex(where: {
             $0.kind.isText && $0.status == .running
         }) {
-            if !delta.isEmpty { parts[index].text += delta }
+            if parts[index].text.isEmpty {
+                parts[index].text = Self.trimLeadingNewlines(delta)
+            } else if !delta.isEmpty {
+                parts[index].text += delta
+            }
             return parts[index].id
         }
+        let trimmed = Self.trimLeadingNewlines(delta)
+        guard !trimmed.isEmpty else { return nil }
         return openTextSegment(
-            index: textParts.count, now: now, initialText: delta
+            index: textParts.count, now: now, initialText: trimmed
         )
+    }
+
+    // MARK: - Hermes 事件语义（2026-12-06 按 0.23.5 源码校准）
+
+    /// 当前步起点：最后一个工具/交互卡之后。Hermes 一
+    /// 步＝一次模型调用（正文 → 思考快照 → 工具），步
+    /// 边界就是工具边界。
+    private var currentStepStart: Int {
+        (parts.lastIndex(where: {
+            $0.kind == .tool || $0.kind == .interactive
+        }) ?? -1) + 1
+    }
+
+    /// `message.interim`（already_streamed=false）：服务端
+    /// 判定增量只流出了半截/没流出，于是把本步旁白**全文**
+    /// 重发（stream_delivery.py `_emit_interim_assistant_message`
+    /// → `_interim_content_fully_streamed` 不等即重发）。语义是
+    /// 「替换本步正文」，绝不是增量——旧实现当增量拼接，
+    /// 得到「半句＋整句」的重复。
+    public mutating func applyInterim(
+        _ text: String, now: TimeInterval
+    ) {
+        let visible = Self.trimLeadingNewlines(text)
+        guard !visible.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty else { return }
+        replaceStepText(with: visible, now: now)
+    }
+
+    /// `reasoning.available`：本步思考的**快照**（≤500 字），
+    /// 在本步正文流完、工具开始前才到（turn_response_intake.py
+    /// `_relay_thinking`）。语义：替换本步思考，并排在本步
+    /// 正文之前——旧实现按增量追加到数组尾，思考跑到正
+    /// 文下面、落定再跳回上面。
+    public mutating func applyStepReasoning(
+        _ text: String, now: TimeInterval
+    ) {
+        let snapshot = text.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !snapshot.isEmpty else { return }
+        let start = currentStepStart
+        if let index = parts[start...].firstIndex(where: {
+            $0.kind == .thinking
+        }) {
+            // 含发送即立的空思考占位：原位填入快照并定格
+            parts[index].text = snapshot
+            if parts[index].status == .running {
+                parts[index].status = .completed
+                parts[index].endedAt = now
+            }
+            return
+        }
+        // 思考在本步已结束（模型响应已收齐才发此事件）
+        let stepBegan = parts[start...].map(\.startedAt).min() ?? now
+        parts.insert(TurnPart(
+            id: makeID(.thinking), kind: .thinking,
+            status: .completed, text: snapshot,
+            startedAt: stepBegan, endedAt: now
+        ), at: start)
+    }
+
+    /// `run.completed.output`＝最后一步的 final_response（不
+    /// 是整轮累积，也不带工具后的 "\n\n" 前缀）。语义：替换
+    /// 最后一步的正文；最后一步没有正文时追加终条。旧实现
+    /// 拿它和整轮累积对账，对不上就新开一段＝末段重复。
+    public mutating func applyFinalOutput(
+        _ output: String, now: TimeInterval
+    ) {
+        let visible = Self.trimLeadingNewlines(output)
+        guard !visible.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty else { return }
+        replaceStepText(with: visible, now: now)
+    }
+
+    /// 本步正文整体替换：保留本步首个文本部件的身份
+    /// （行键不变、气泡原位改字），多余文本部件删除；
+    /// 本步无文本则新起一段。
+    private mutating func replaceStepText(
+        with text: String, now: TimeInterval
+    ) {
+        let start = currentStepStart
+        let stepTextIndices = parts.indices.filter {
+            $0 >= start && parts[$0].kind.isText
+        }
+        guard let keep = stepTextIndices.first else {
+            openTextSegment(
+                index: textParts.count, now: now, initialText: text
+            )
+            return
+        }
+        parts[keep].text = text
+        let wasRunning = stepTextIndices.contains {
+            parts[$0].status == .running
+        }
+        if wasRunning {
+            parts[keep].status = .running
+            parts[keep].endedAt = nil
+        }
+        for index in stepTextIndices.dropFirst().reversed() {
+            parts.remove(at: index)
+        }
+    }
+
+    /// 只剥首部换行（不剥空格：缩进代码块首行的空格是
+    /// 内容）。
+    static func trimLeadingNewlines(_ text: String) -> String {
+        String(text.drop(while: { $0 == "\n" || $0 == "\r" }))
     }
 
     /// 正文段开始（恢复/续屏/发布口用）：同段幂等，
@@ -456,12 +577,6 @@ public struct OrderedTurnParts: Equatable, Sendable {
         }
     }
 
-    /// 思考移交：首个封存段落盘带走思考全文后，直播
-    /// 部件撤掉思考件防重影（落定条目已同屏）。
-    public mutating func dropThinkingParts() {
-        parts.removeAll { $0.kind == .thinking }
-    }
-
     /// 落定：全部运行部件定格，最后一个文本晋升 final、
     /// 其余文本定格 narration，活动自此恒为 none。
     public mutating func settle(now: TimeInterval) {
@@ -471,8 +586,11 @@ public struct OrderedTurnParts: Equatable, Sendable {
                 parts[index].endedAt = now
             }
         }
-        // 空文本部件不入落定呈现
-        parts.removeAll { $0.kind.isText && $0.text.isEmpty }
+        // 空文本部件、空思考占位（发送即立的「思考中」
+        // 部件，服务端始终没发思考时）不入落定呈现
+        parts.removeAll {
+            ($0.kind.isText || $0.kind == .thinking) && $0.text.isEmpty
+        }
         if let lastText = parts.lastIndex(where: { $0.kind.isText }) {
             for index in parts.indices where parts[index].kind.isText {
                 parts[index].kind = index == lastText
@@ -533,26 +651,15 @@ public struct OrderedTurnParts: Equatable, Sendable {
         return true
     }
 
-    /// 终态 output：可能只含最后一条消息；已有可见
-    /// 边界时保留前段（累积快照对账优先）。
+    /// 终态 output＝最后一步的 final_response（Hermes
+    /// `_execute_run` → `result["final_response"]`）：不做整轮
+    /// 累积对账，直接替换最后一步正文（见 applyFinalOutput）。
+    /// 旧实现先当累积快照对账、对不上再新开一段——工具后
+    /// 段首 "\n\n" 一差就对不上，末段就此重复一遍。
     public mutating func applyTerminalOutput(
         _ output: String, now: TimeInterval
     ) {
-        guard !output.isEmpty else { return }
-        if applyCumulativeSnapshot(output, now: now) { return }
-        if !hasCurrentText && sealedTextSegments.last == output {
-            return
-        }
-        if let index = parts.lastIndex(where: {
-            $0.kind.isText && $0.status == .running
-        }) {
-            parts[index].text = output
-        } else {
-            openTextSegment(
-                index: textParts.count, now: now,
-                initialText: output
-            )
-        }
+        applyFinalOutput(output, now: now)
     }
 
     private static func consumeSeparator(

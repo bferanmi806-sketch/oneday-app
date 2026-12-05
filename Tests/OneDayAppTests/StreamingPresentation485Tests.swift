@@ -94,37 +94,33 @@ final class StreamingPresentation485Tests: XCTestCase {
             "普通工具封段不许再被交互卡条件挡住")
     }
 
-    /// 全量落定三拍：封段（sealStreamSegment 本
-    /// 体）＋终态＋断流落盘前（同在 followRun-
-    /// Events 本体内、共 ≥2 处）
-    func testSealAndTerminalAndStreamLostFlush() throws {
+    /// 2026-12-06 重建钉：封段只在部件内定格、不落盘；
+    /// 终态与断流各有一次全量发布；直播期写库的晋级链
+    /// 整支退役不许复活
+    func testSealDoesNotPersistAndTerminalFlushes() throws {
         let seal = try segment(
             chatView,
             from: "func sealStreamSegment()",
             to: "func appendLiveToolCard"
         )
-        // 封段拍改判（清扫线 G5 定性）：封段已不再走
-        // 发布门 flush——现行机制为有序部件封段后整段
-        // 直提时间线（promoteSealedSegmentToTimeline）
-        // ＋发布门复位，全量落定语义不变、路径换代
-        // 2026-12-02 再改判（匀速队列换代）：封段分
-        // 两路——已显尽走同步直提；尚有积压挂起
-        // pendingSeal 由队列 drain 排空后经
-        // finishSealedSegmentPromotion 晋级，段内
-        // 令牌同段在席（晋级与队列复位在收尾函数
-        // 内、位于本段范围内）
-        // 封段签名改钉（2026-12-05 测试口径更新）：
-        // 封段本体已迁 ChatView+SendAndOutbox、有序部件
-        // 封段改无参新签名（回合序由有序部件自持）
         XCTAssertTrue(
             seal.contains("sealCurrentText("),
             "封段拍须先由有序部件封段")
         XCTAssertTrue(
-            seal.contains("promoteSealedSegmentToTimeline"),
-            "封段拍须整段直提时间线（全量落定）")
-        XCTAssertTrue(
             seal.contains("streamQueue.reset()"),
-            "封段晋级收尾须复位匀速队列")
+            "封段须复位匀速队列")
+        for retired in [
+            "promoteSealedSegmentToTimeline",
+            "modelContext.insert",
+            "pendingSealText",
+        ] {
+            XCTAssertFalse(
+                seal.contains(retired),
+                "封段不许落盘/挂起晋级：\(retired)")
+            XCTAssertFalse(
+                try chatView.contains("func " + retired),
+                "退役机制不许复活：\(retired)")
+        }
         let follow = try segment(
             chatView,
             from: "func followRunEvents(",
@@ -136,6 +132,34 @@ final class StreamingPresentation485Tests: XCTestCase {
         XCTAssertGreaterThanOrEqual(
             flushCount, 2,
             "终态拍与断流拍须各有一次全量发布")
+        XCTAssertTrue(
+            follow.contains("liveTurnStore.applyInterim("),
+            "interim 须走替换语义")
+        XCTAssertTrue(
+            follow.contains("liveTurnStore.applyStepReasoning("),
+            "思考须走本步快照语义")
+        XCTAssertFalse(
+            follow.contains("case .contentDelta(let delta),\n                 .interim"),
+            "interim 不许与增量同分支拼接")
+    }
+
+    /// 卡顿钉：列表 body 路径不许读逐字快照 publishedText
+    /// （读了整页每拍重算）
+    func testRowBuildNeverReadsPublishedText() throws {
+        let rows = try segment(
+            chatView,
+            from: "func nativeRows()",
+            to: "func nativeEntryRow("
+        )
+        XCTAssertFalse(rows.contains("liveTurnStore.publishedText."))
+        let live = try segment(
+            chatView,
+            from: "func liveStreamingRow(",
+            to: "func liveStreamRowKey()"
+        )
+        XCTAssertFalse(live.contains("liveTurnStore.publishedText."))
+        XCTAssertFalse(
+            live.contains("for: liveTurnStore.publishedText,"))
     }
 
     /// 行集组装：直播行优先于占位行（同 if 分

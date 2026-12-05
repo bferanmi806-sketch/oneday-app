@@ -1,0 +1,288 @@
+import XCTest
+@testable import OneDayCore
+
+/// Hermes 0.23.5 runs 事件回放钉测（2026-12-06）。
+///
+/// 每个用例都是按服务端源码的真实发送序构造的事件流，
+/// 喂给 `RunEventParser` → `OrderedTurnParts`，断言最终
+/// 呈现「不重复、不错序」。服务端依据：
+/// - `agent/stream_delivery.py` `_fire_stream_delta`：工具轮
+///   后首个增量前置 "\n\n"
+/// - `agent/stream_delivery.py` `_emit_interim_assistant_message`：
+///   本步旁白未流尽时以 `message.interim`（already_streamed
+///   =false）**全文**重发
+/// - `agent/turn_response_intake.py` `_relay_thinking`：
+///   `reasoning.available` 是本步思考快照（≤500 字），在本
+///   步正文之后、工具之前到达
+/// - `gateway/platforms/api_server_runs.py` `_execute_run`：
+///   `run.completed.output` = 最后一步 final_response
+final class HermesEventReplayTests: XCTestCase {
+
+    // MARK: - 回放驱动（与 App 事件分支同一映射）
+
+    private func replay(_ lines: [String]) -> OrderedTurnParts {
+        var parser = RunEventParser()
+        var turn = OrderedTurnParts()
+        var now: TimeInterval = 0
+        for line in lines {
+            now += 1
+            guard let envelope = parser.consume(line: line) else {
+                continue
+            }
+            switch envelope.event {
+            case .contentDelta(let delta):
+                turn.appendTextDelta(delta, now: now)
+            case .interim(let text):
+                turn.applyInterim(text, now: now)
+            case .reasoningPreview(let text):
+                turn.applyStepReasoning(text, now: now)
+            case .toolStarted(let id, let name, _):
+                _ = turn.sealCurrentText(now: now)
+                turn.appendTool(
+                    card: card(id, name: name), interactive: false,
+                    now: now
+                )
+            case .toolCompleted(let id, let name, let preview, let failed):
+                turn.updateTool(
+                    card: card(
+                        id, name: name, result: preview, failed: failed
+                    ),
+                    interactive: false, now: now
+                )
+            case .terminal(let kind, let output):
+                if kind == .completed, let output {
+                    turn.applyTerminalOutput(output, now: now)
+                }
+                turn.settle(now: now)
+            default:
+                break
+            }
+        }
+        return turn
+    }
+
+    private func card(
+        _ id: String, name: String, result: String? = nil,
+        failed: Bool = false
+    ) -> ToolCard {
+        ToolCard(
+            id: id, toolName: name, category: .terminal,
+            title: name, summary: "", result: result,
+            resultFailed: failed
+        )
+    }
+
+    private func json(_ object: [String: Any]) -> String {
+        let data = try! JSONSerialization.data(
+            withJSONObject: object, options: [.sortedKeys]
+        )
+        return "data: " + String(data: data, encoding: .utf8)!
+    }
+
+    private func delta(_ seq: Int, _ text: String) -> String {
+        json(["seq": seq, "event": "message.delta", "delta": text])
+    }
+
+    private func interim(
+        _ seq: Int, _ text: String, streamed: Bool
+    ) -> String {
+        json([
+            "seq": seq, "event": "message.interim", "text": text,
+            "already_streamed": streamed,
+        ])
+    }
+
+    private func reasoning(_ seq: Int, _ text: String) -> String {
+        json(["seq": seq, "event": "reasoning.available", "text": text])
+    }
+
+    private func toolStart(_ seq: Int, _ id: String) -> String {
+        json([
+            "seq": seq, "event": "tool.started", "tool": "terminal",
+            "preview": "ls", "tool_call_id": id,
+        ])
+    }
+
+    private func toolDone(_ seq: Int, _ id: String) -> String {
+        json([
+            "seq": seq, "event": "tool.completed", "tool": "terminal",
+            "duration": 0.2, "error": false, "tool_call_id": id,
+        ])
+    }
+
+    private func completed(_ seq: Int, _ output: String) -> String {
+        json(["seq": seq, "event": "run.completed", "output": output])
+    }
+
+    private func texts(_ turn: OrderedTurnParts) -> [String] {
+        turn.parts.filter { $0.kind.isText }.map(\.text)
+    }
+
+    // MARK: - 根因 1：interim 是替换，不是增量
+
+    /// 服务端判定「增量只流了半截」→ interim 全文重发。
+    /// 旧实现 += 拼接，得「我先查一我先查一下目录」。
+    func testInterimAfterPartialStreamReplacesStepText() {
+        let turn = replay([
+            delta(1, "我先查一"),
+            interim(2, "我先查一下目录", streamed: false),
+            toolStart(3, "c1"),
+            toolDone(4, "c1"),
+            delta(5, "\n\n查到了"),
+            completed(6, "查到了"),
+        ])
+        XCTAssertEqual(texts(turn), ["我先查一下目录", "查到了"])
+    }
+
+    /// already_streamed=true 由解析器滤掉，零影响
+    func testInterimAlreadyStreamedIsIgnored() {
+        let turn = replay([
+            delta(1, "我先查一下"),
+            interim(2, "我先查一下", streamed: true),
+            toolStart(3, "c1"),
+            toolDone(4, "c1"),
+            delta(5, "\n\n好了"),
+            completed(6, "好了"),
+        ])
+        XCTAssertEqual(texts(turn), ["我先查一下", "好了"])
+    }
+
+    /// 本步一个增量都没流（provider 不流式）：interim 直接
+    /// 成段，不吞不叠
+    func testInterimWithoutAnyDeltaOpensSegment() {
+        let turn = replay([
+            interim(1, "先看一眼", streamed: false),
+            toolStart(2, "c1"),
+            toolDone(3, "c1"),
+            completed(4, "看完了"),
+        ])
+        XCTAssertEqual(texts(turn), ["先看一眼", "看完了"])
+    }
+
+    // MARK: - 根因 2：工具后段首 "\n\n" 与终条 output
+
+    /// 旧实现：新泡以 "\n\n" 开头（顶部空两行），且终条
+    /// output 不带前缀→累积对账失败→末段新开＝重复一遍
+    func testToolBoundaryBreakIsStrippedAndFinalNotDuplicated() {
+        let turn = replay([
+            delta(1, "我查一下"),
+            toolStart(2, "c1"),
+            toolDone(3, "c1"),
+            delta(4, "\n\n"),
+            delta(5, "结果是"),
+            delta(6, " 42"),
+            completed(7, "结果是 42"),
+        ])
+        XCTAssertEqual(texts(turn), ["我查一下", "结果是 42"])
+        XCTAssertEqual(turn.parts.last?.kind, .final)
+    }
+
+    /// 终条 output 比流出的更完整（尾部增量丢了）：替换补齐
+    func testFinalOutputCompletesTruncatedStream() {
+        let turn = replay([
+            delta(1, "答案"),
+            completed(2, "答案是 7。"),
+        ])
+        XCTAssertEqual(texts(turn), ["答案是 7。"])
+    }
+
+    /// 多工具连发、中间无正文：终条只替换最后一步，前面
+    /// 的旁白原样保留
+    func testFinalOutputOnlyTouchesLastStep() {
+        let turn = replay([
+            delta(1, "第一步说明"),
+            toolStart(2, "a"), toolDone(3, "a"),
+            delta(4, "\n\n第二步说明"),
+            toolStart(5, "b"), toolDone(6, "b"),
+            delta(7, "\n\n最终"),
+            completed(8, "最终答复"),
+        ])
+        XCTAssertEqual(
+            texts(turn), ["第一步说明", "第二步说明", "最终答复"]
+        )
+    }
+
+    /// 最后一步没有任何增量（工具后直接终态）：终条追加
+    func testFinalOutputAppendsWhenLastStepHasNoText() {
+        let turn = replay([
+            delta(1, "我查"),
+            toolStart(2, "a"), toolDone(3, "a"),
+            completed(4, "查好了"),
+        ])
+        XCTAssertEqual(texts(turn), ["我查", "查好了"])
+    }
+
+    // MARK: - 根因 3：思考是本步快照、排在本步正文前
+
+    func testReasoningSnapshotPrecedesStepText() {
+        let turn = replay([
+            delta(1, "我看看"),
+            reasoning(2, "用户要目录列表，先 ls"),
+            toolStart(3, "a"), toolDone(4, "a"),
+            delta(5, "\n\n有三个文件"),
+            reasoning(6, "列完了，直接回答"),
+            completed(7, "有三个文件"),
+        ])
+        XCTAssertEqual(
+            turn.parts.map(\.kind),
+            [.thinking, .narration, .tool, .thinking, .final]
+        )
+        XCTAssertEqual(
+            turn.parts.first?.text, "用户要目录列表，先 ls"
+        )
+    }
+
+    /// 同一步重复到达的思考快照替换而不叠加
+    func testRepeatedReasoningSnapshotReplaces() {
+        var turn = OrderedTurnParts()
+        turn.appendTextDelta("正文", now: 1)
+        turn.applyStepReasoning("想法 v1", now: 2)
+        turn.applyStepReasoning("想法 v2", now: 3)
+        let thinking = turn.parts.filter { $0.kind == .thinking }
+        XCTAssertEqual(thinking.map(\.text), ["想法 v2"])
+    }
+
+    // MARK: - 落定形态：折叠在外、终条唯一
+
+    func testSettledProjectionHasSingleFinalOutsideFold() {
+        let turn = replay([
+            delta(1, "我查"),
+            reasoning(2, "需要 ls"),
+            toolStart(3, "a"), toolDone(4, "a"),
+            delta(5, "\n\n完成"),
+            completed(6, "完成"),
+        ])
+        let items = turn.renderItems()
+        guard case .processFold(let fold, _) = items.first else {
+            return XCTFail("首项应为过程折叠")
+        }
+        XCTAssertEqual(
+            fold.map(\.kind), [.thinking, .narration, .tool]
+        )
+        guard case .part(let last) = items.last else {
+            return XCTFail("末项应为终条")
+        }
+        XCTAssertEqual(last.kind, .final)
+        XCTAssertEqual(last.text, "完成")
+        XCTAssertEqual(items.count, 2)
+    }
+
+    /// 逐字流式期间文本部件 id 恒定（行键不变＝气泡原位
+    /// 长字，不换行不跳）
+    func testTextPartIdentityStableAcrossDeltasAndInterim() {
+        var turn = OrderedTurnParts()
+        turn.appendTextDelta("一", now: 1)
+        let id = turn.parts.last?.id
+        turn.appendTextDelta("二", now: 2)
+        turn.applyInterim("一二三", now: 3)
+        XCTAssertEqual(turn.parts.last?.id, id)
+        XCTAssertEqual(turn.currentText, "一二三")
+    }
+
+    /// 段首只剥换行，不剥缩进（缩进代码块首行空格是内容）
+    func testLeadingIndentPreserved() {
+        var turn = OrderedTurnParts()
+        turn.appendTextDelta("\n\n    code", now: 1)
+        XCTAssertEqual(turn.currentText, "    code")
+    }
+}

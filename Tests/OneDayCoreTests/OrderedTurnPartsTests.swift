@@ -276,10 +276,10 @@ final class OrderedTurnPartsLegacySemanticsTests: XCTestCase {
         XCTAssertTrue(turn.applyCumulativeSnapshot(original, now: 0))
         XCTAssertEqual(turn.currentText, original)
         _ = turn.sealCurrentText(now: 1)
+        // 2026-12-06：新段首换行剥除（Hermes 工具后前置
+        // "\n\n"，客户端已分泡）
         turn.appendTextDelta("\nnext", now: 2)
-        XCTAssertTrue(
-            turn.applyCumulativeSnapshot(original + "\nnext  \n", now: 3))
-        XCTAssertEqual(turn.currentText, "\nnext  \n")
+        XCTAssertEqual(turn.currentText, "next")
 
         var other = OrderedTurnParts()
         other.appendTextDelta("我查一下", now: 0)
@@ -301,13 +301,4 @@ final class OrderedTurnPartsLegacySemanticsTests: XCTestCase {
         XCTAssertEqual(id, "thinking-1")
     }
 
-    func testDropThinkingKeepsToolAndText() {
-        var turn = OrderedTurnParts()
-        turn.appendThinking("想", now: 0)
-        turn.appendTool(card: toolCard("t1"), interactive: false, now: 1)
-        turn.appendThinking("再想", now: 2)
-        turn.openTextSegment(index: 0, now: 3)
-        turn.dropThinkingParts()
-        XCTAssertEqual(turn.parts.map(\.kind), [.tool, .narration])
-    }
 }
