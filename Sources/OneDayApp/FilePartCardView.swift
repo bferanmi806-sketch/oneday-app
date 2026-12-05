@@ -150,7 +150,7 @@ struct FilePartCardView: View {
     private var tapHint: String {
         switch phase {
         case .idle: return L10n.string("下载")
-        case .downloading: return 
+        case .downloading: return L10n.string("正在下载…")
         case .downloaded: return L10n.string("用其他应用打开")
         case .failed: return L10n.string("重试")
         }
