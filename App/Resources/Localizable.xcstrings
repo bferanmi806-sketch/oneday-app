@@ -120807,6 +120807,42 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "跳过" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "略過" } }
       }
+    },
+    "下拉刷新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Pull to refresh" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tirer pour actualiser" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "下拉刷新" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "下拉重新整理" } }
+      }
+    },
+    "松开刷新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Release to refresh" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Relâcher pour actualiser" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "松开刷新" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "鬆開重新整理" } }
+      }
+    },
+    "正在刷新…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Refreshing…" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Actualisation…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "正在刷新…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在重新整理…" } }
+      }
+    },
+    "已更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Updated just now" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Mis à jour" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已更新" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已更新" } }
+      }
     }
   }
 }

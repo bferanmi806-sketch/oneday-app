@@ -48,6 +48,8 @@ struct ChatView: View {
     /// 次轮询重复回队）
     @State var replayedPendingSteerRunIDs: Set<String> = []
     @StateObject var residentSubagents = ResidentSubagentStore.shared
+    /// 胶囊底部液态水滴下拉刷新控制器（work/capsule-drip-refresh）
+    @StateObject private var capsuleDripController = CapsuleDripController()
     @State var showSpawnResidentSheet = false
     var visibleRunEntry: RunLedgerEntry? {
         guard let thread = currentThread, activeRunThreadID == nil || activeRunThreadID == thread.id else { return nil }
@@ -2930,6 +2932,16 @@ struct ChatView: View {
             }
         )
         .ignoresSafeArea(edges: [.top, .bottom])
+        .overlay(alignment: .topLeading) {
+            // 胶囊底部液态水滴下拉刷新：挂在顶簇宿主之前，顶簇画在其上，
+            // 水滴颈部藏进胶囊底缘之后；不接命中。
+            CapsuleDripOverlay(
+                controller: capsuleDripController,
+                capsuleBottomY: nativeFedTopInset,
+                scrollHandle: listScrollHandle,
+                onRefresh: { await overviewStore?.refresh(appState: appState) }
+            )
+        }
         .overlay { topBarHostOverlay }
         .overlay(alignment: .top) { floatingToastOverlay }
         .onChange(of: currentThread?.entries.count) { _, _ in
