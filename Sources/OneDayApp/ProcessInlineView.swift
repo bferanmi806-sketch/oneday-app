@@ -448,8 +448,10 @@ struct LiveActivityRowView: View {
         .accessibilityHint("点按收起思考过程")
     }
 
-    /// 未展开形态：与原地展开改造前逐字一致，只把
-    /// 点按去向从开 sheet 换成原地展开。
+    /// 未展开形态：文案与微光照旧；有过程可展开时
+    /// 文案后带 chevron 朝右（与落定行同式，先生
+    /// 2026-12-05 亲点：思考进行中也要看得出能点
+    /// 开看思考过程），整行点按原地展开。
     private var collapsedBody: some View {
         let label = Self.derive(
             parts: store.timeline.parts,
@@ -458,18 +460,24 @@ struct LiveActivityRowView: View {
         )
         return Group {
             if let onToggle, hasProcess {
-                Button(action: onToggle) { content(label) }
-                    .buttonStyle(.plain)
+                Button(action: onToggle) {
+                    content(label, showsChevron: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue("已收起")
+                .accessibilityHint("点按展开思考过程")
             } else {
-                content(label)
+                content(label, showsChevron: false)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private func content(_ label: Label) -> some View {
-        HStack(spacing: OneDayMetrics.spacingS) {
+    private func content(
+        _ label: Label, showsChevron: Bool
+    ) -> some View {
+        HStack(spacing: OneDayMetrics.spacingXS) {
             Group {
                 switch label {
                 case .replying:
@@ -505,6 +513,12 @@ struct LiveActivityRowView: View {
             }
             .font(.subheadline)
             .foregroundStyle(Palette.inkSecondary)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.inkMuted)
+                    .accessibilityHidden(true)
+            }
             Spacer(minLength: 0)
         }
         .padding(.leading, OneDayMetrics.bubblePaddingH)
