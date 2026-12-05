@@ -55,6 +55,15 @@ final class LanguageSwitchTests: XCTestCase {
             ).identifier,
             "en"
         )
+        XCTAssertEqual(
+            AppLocale.resolve(
+                preference: .french,
+                preferredLocalizations: ["zh-Hans"]
+            ).identifier,
+            "fr"
+        )
+        // backlog 204：切换器选项集必须含法语
+        XCTAssertTrue(AppLanguagePreference.allCases.contains(.french))
     }
 
     // MARK: - 跟随系统回落 preferredLocalizations
