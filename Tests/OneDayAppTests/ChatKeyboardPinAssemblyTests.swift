@@ -238,8 +238,19 @@ final class ChatKeyboardPinAssemblyTests: XCTestCase {
         assemblePinnedAndSettled()
         let pinnedOffset = controller.collectionView.contentOffset.y
         let target = pinnedOffset - 400
-        controller.collectionView.setContentOffset(
+        // 夹具同态（2026-12-05 主线追加修复）：上翻
+        // 动作补委托生命周期（WillBeginDragging＋
+        // DidEndDragging(willDecelerate:false)），与
+        // 真实滑动同态——裸 setContentOffset 绕过拖
+        // 拽生命周期时，尾随令牌未被处置而回钉；生
+        // 产中该令牌必经拖拽接管处置
+        let cv = controller.collectionView
+        cv.delegate?.scrollViewWillBeginDragging?(cv)
+        cv.setContentOffset(
             CGPoint(x: 0, y: target), animated: false
+        )
+        cv.delegate?.scrollViewDidEndDragging?(
+            cv, willDecelerate: false
         )
         drain(0.5)
         XCTAssertFalse(
