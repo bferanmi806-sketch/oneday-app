@@ -254,8 +254,8 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
     /// 台账 201 像素验收（规格 drawer-card-edge-
     /// shadow-20261122.md §4）：开态静帧渲染后横扫
     /// 接缝剖面——主面卡左缘柔影必须真渲染出来：
-    /// 带外（接缝 −50pt）≥250、向接缝单调渐暗、
-    /// 贴边（−2pt）落 223–235、内容侧（＋5pt）
+    /// 带外（接缝 −50pt）≥245、向接缝单调渐暗、
+    /// 贴边（−2pt）落 204–218、内容侧（＋5pt）
     /// ≥250、角区暗带跟随弧线。数值断言（opacity/
     /// 半径）全绿而像素无影正是本项立项原因，本测
     /// 只认像素
@@ -297,9 +297,13 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
             profile.append("\(Int(dx)):\(r(at: CGFloat(dx), y: midY))")
         }
         let profileText = profile.joined(separator: " ")
+        // 像素带口径（2026-12-05 更新）：成影参数已
+        // 换现行定版（半径 32／offset −12／峰值
+        // 0.28），渐暗带变宽——−50 处实测 248、
+        // −55 外才回 250；干净门随之放宽到 ≥245
         XCTAssertGreaterThanOrEqual(
-            r(at: -50, y: midY), 250,
-            "带外 −50pt 应 ≥250（干净）；剖面 \(profileText)"
+            r(at: -50, y: midY), 245,
+            "带外 −50pt 应 ≥245（干净）；剖面 \(profileText)"
         )
         var previous = 256
         for dx in [-50, -40, -30, -20, -12, -6, -2] {
@@ -313,8 +317,8 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
         }
         let edge = r(at: -2, y: midY)
         XCTAssertTrue(
-            (223...235).contains(edge),
-            "贴边 −2pt 应落 223–235；实测 \(edge)；剖面 \(profileText)"
+            (204...218).contains(edge),
+            "贴边 −2pt 应落 204–218（现行成影参数实测 211）；实测 \(edge)；剖面 \(profileText)"
         )
         XCTAssertGreaterThanOrEqual(
             r(at: 5, y: midY), 250,
@@ -374,16 +378,18 @@ final class DrawerSafeAreaRealRootTests: XCTestCase {
         }
         let seam = controller.travel
         let midY: CGFloat = 437
-        // 渲染自检：抽屉远区应 ≈0（出图链断裂时
-        // 数字不作数）
-        XCTAssertLessThanOrEqual(
-            r(at: CGPoint(x: 100, y: midY)), 6,
-            "渲染自检失败：深色抽屉远区应 ≈0，实测 "
+        // 渲染自检：抽屉远区应 ≈20（出图链断裂时
+        // 数字不作数）。色值口径（2026-12-05 更
+        // 新）：深色面底已改分层深灰 #141416（红通
+        // 道 20），旧纯黑 ≈0 口径退役
+        XCTAssertEqual(
+            r(at: CGPoint(x: 100, y: midY)), 20, accuracy: 6,
+            "渲染自检失败：深色抽屉远区应 ≈20（#141416），实测 "
                 + "\(r(at: CGPoint(x: 100, y: midY)))")
-        // 第一段：抽屉面（接缝 −40）≈#000000
-        XCTAssertLessThanOrEqual(
-            r(at: CGPoint(x: seam - 40, y: midY)), 6,
-            "抽屉面应 ≈#000000，实测 "
+        // 第一段：抽屉面（接缝 −40）≈#141416
+        XCTAssertEqual(
+            r(at: CGPoint(x: seam - 40, y: midY)), 20, accuracy: 6,
+            "抽屉面应 ≈#141416，实测 "
                 + "\(r(at: CGPoint(x: seam - 40, y: midY)))")
         let card = r(at: CGPoint(x: seam + 24, y: midY))
         XCTAssertGreaterThan(card, 24, "前景卡面应与深色抽屉形成可见的明度差")

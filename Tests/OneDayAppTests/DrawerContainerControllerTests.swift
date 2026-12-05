@@ -497,7 +497,10 @@ extension DrawerContainerControllerTests {
         XCTAssertEqual(shadow.transform, clip.transform)
         XCTAssertEqual(clip.subviews[0].transform, .identity)
         XCTAssertEqual(foreground.backgroundColor, .clear)
-        XCTAssertEqual(clip.subviews.last?.alpha ?? 0, 0.5, accuracy: 0.001)
+        // 蒙层 α 口径（2026-12-05 更新）：开态蒙层
+        // 已改白罩——深色全开 α＝progress×0.10（抽屉
+        // 透光修复定版），旧黑罩 0.5 口径退役
+        XCTAssertEqual(clip.subviews.last?.alpha ?? 0, 0.10, accuracy: 0.001)
         parent.setOverrideTraitCollection(
             UITraitCollection(userInterfaceStyle: .light),
             forChild: controller)
