@@ -68,7 +68,7 @@ public enum FirstRunStep: String, CaseIterable, Identifiable, Sendable, Equatabl
         locale: Locale = AppLocale.uiLocale
     ) -> String {
         let name = agentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? L10n.string("软圆", locale: locale)
+            ? L10n.string("天天", locale: locale)
             : agentName
         switch self {
         case .calendar:

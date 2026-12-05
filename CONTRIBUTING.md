@@ -1,6 +1,6 @@
-# Contributing to OneDay
+# Contributing to Hodie
 
-Thanks for helping keep OneDay alive. This page gets you from clone to a running build and a first PR.
+Thanks for helping keep Hodie alive. This page gets you from clone to a running build and a first PR.
 
 ## Getting set up
 

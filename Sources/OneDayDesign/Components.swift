@@ -506,7 +506,7 @@ public extension ButtonStyle where Self == SecondaryButtonStyle {
 
 /// 行/钮按压态（0.2.2 动效专项）：.plain 行默认无任何按压反馈，
 /// 本样式补齐——按下时轻降透明＋微缩，松手弹簧回位。只服务
-/// 状态感知（让用户看清点中了），参数登记于 DESIGN-V3-NOTES §7。
+/// 状态感知（让用户看清点中了），参数见 DESIGN-V4。
 public struct PressableButtonStyle: ButtonStyle {
     public init() {}
 

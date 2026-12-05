@@ -5,7 +5,7 @@ import OneDayCore
 /// 首聊惊艳引擎（First-Wow Context Synthesizer）：
 /// 仅在本地轻量采集用户**已实际授权**的本机信息，绝不触发新权限弹窗、绝不编造未授权维度。
 /// 生成一段自然、清晰的首轮引导消息，送入自动新建的「初次见面」旁聊，
-/// 让软圆在进入产品的第一分钟就展现“真的懂你”的 Aha Moment。
+/// 让天天在进入产品的第一分钟就展现“真的懂你”的 Aha Moment。
 enum FirstWowContextBuilder {
 
     struct Snapshot: Sendable {
@@ -93,7 +93,7 @@ enum FirstWowContextBuilder {
         now: Date = Date()
     ) -> String {
         let cleanName = agentName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = cleanName.isEmpty ? "软圆" : cleanName
+        let displayName = cleanName.isEmpty ? "天天" : cleanName
 
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "zh_CN")

@@ -618,10 +618,7 @@ struct AgentHubView: View {
     }
 
     /// 头像＋编辑角标（L2，用户定案④打包）：头像
-    /// 0.6.0 换三狗搭档款定版图（蓝图 §3.10：吉祥物用
-    /// 自有 IP，不借 OpenMuse 水豚；素材源
-    /// ~/workspace/ip-design/STYLE-partner.webp 裁头入
-    /// SangouPartner 资产）；服务端人设的编辑在身份段
+    /// 服务端人设的编辑在身份段
     /// 内的人设编辑面（§155 前旧注「跳 ProfilesView」
     /// 是空跳、已销账）。
     /// 0.36.22（枢纽页对齐包，用户新定案覆盖上段徽章
