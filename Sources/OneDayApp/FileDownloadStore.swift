@@ -1,0 +1,394 @@
+import CryptoKit
+import Foundation
+import OneDayCore
+
+/// 文件后台下载器（文件发送三段接线·客户端，2026-12-06）。
+///
+/// 照 Telegram/WhatsApp 文档卡的下载语义：`URLSession`
+/// 后台下载任务（`URLSessionDownloadTask`），系统级断点
+/// 续传——杀 App 重进可续传；字节直接落盘、不进内存
+/// （43MB／500MB 文件不撑内存）；进度按 file_id 记状
+/// 态，与有序部件的 file 部件同键对位。
+///
+/// 与既有 `ChatFileStore` 的分工：ChatFileStore 走服务
+/// 端工作区路径（`/api/files/download?path=…`，前台
+/// `data(for:)` 整文件进内存、无续传）；本器只接文件
+/// 部件的票据 URL（`/api/files/stream?ticket=…`），
+/// 两器落盘目录也分开（`FileDownloads/` vs
+/// `ChatFileCache/`），不混口径、不抢状态。
+@MainActor
+@Observable
+final class FileDownloadStore: NSObject {
+    static let shared = FileDownloadStore()
+
+    /// 后台会话标识（系统按它在杀进程后找回任务）
+    static let backgroundIdentifier = "site.didichou.oneday.filedownload"
+
+    enum Phase: Equatable {
+        case idle
+        case downloading(received: Int64, expected: Int64)
+        case downloaded(URL)
+        case failed
+    }
+
+    private(set) var states: [String: Phase] = [:]
+
+    private var session: URLSession!
+    private var tasks: [String: URLSessionDownloadTask] = [:]
+    private var metas: [String: FilePart] = [:]
+    private var progressSeen: [String: Int64] = [:]
+    private var pausedIDs: Set<String> = []
+    private var backgroundCompletion: (() -> Void)?
+
+    private override init() {
+        super.init()
+        let config = URLSessionConfiguration.background(
+            withIdentifier: Self.backgroundIdentifier
+        )
+        config.isDiscretionary = false
+        config.waitsForConnectivity = true
+        config.sessionSendsLaunchEvents = true
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.name = "site.didichou.oneday.filedownload"
+        session = URLSession(
+            configuration: config, delegate: self, delegateQueue: queue
+        )
+        restoreFromDisk()
+        reattachInflightTasks()
+    }
+
+    // MARK: - 状态读
+
+    func state(for fileID: String) -> Phase {
+        if let recorded = states[fileID] { return recorded }
+        return .idle
+    }
+
+    /// 已落盘的本地文件（大小已知时须吻合，防半截
+    /// 文件冒充已下载，与 ChatFileStore 同口径）
+    func localURL(for file: FilePart) -> URL? {
+        let url = Self.finalURL(for: file)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        if let expected = file.fileSize,
+           let attrs = try? fm.attributesOfItem(atPath: url.path),
+           let actual = attrs[.size] as? Int64,
+           actual != expected {
+            return nil
+        }
+        return url
+    }
+
+    // MARK: - 开始／暂停／重试
+
+    /// 开始或续传：同 file_id 单飞；已落盘直接回
+    /// downloaded；有续传数据走 `withResumeData`，
+    /// 否则新起任务。票据 URL 本身即凭证，一般不
+    /// 需 Bearer；服务端另有要求时调用方传 token。
+    func start(_ file: FilePart, bearerToken: String? = nil) {
+        if let ready = localURL(for: file) {
+            states[file.fileID] = .downloaded(ready)
+            return
+        }
+        if tasks[file.fileID] != nil { return }
+        // 下载地址换过（票据重发）：旧续传数据失效，
+        // 丢弃后全新下载，不拿旧断点赌新地址
+        if let old = metas[file.fileID],
+           old.downloadURL != file.downloadURL {
+            try? FileManager.default.removeItem(at: Self.resumeURL(for: file))
+        }
+        metas[file.fileID] = file
+        saveMeta(file)
+        pausedIDs.remove(file.fileID)
+        states[file.fileID] = .downloading(received: 0, expected: file.fileSize ?? -1)
+        progressSeen[file.fileID] = 0
+        let task: URLSessionDownloadTask
+        if let resumeData = try? Data(contentsOf: Self.resumeURL(for: file)),
+           !resumeData.isEmpty {
+            task = session.downloadTask(withResumeData: resumeData)
+        } else {
+            guard let url = file.downloadURL else {
+                states[file.fileID] = .failed
+                return
+            }
+            var request = URLRequest(url: url)
+            if let bearerToken, !bearerToken.isEmpty {
+                request.setValue(
+                    "Bearer \(bearerToken)",
+                    forHTTPHeaderField: "Authorization"
+                )
+            }
+            task = session.downloadTask(with: request)
+        }
+        task.taskDescription = file.fileID
+        tasks[file.fileID] = task
+        task.resume()
+    }
+
+    /// 暂停：取消并产出续传数据落盘（下次 start 续
+    /// 传）；状态回 idle，不挂失败
+    func pause(_ fileID: String) {
+        guard let task = tasks[fileID] else { return }
+        pausedIDs.insert(fileID)
+        task.cancel(byProducingResumeData: { [weak self] data in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let data, let file = self.metas[fileID] {
+                    try? data.write(to: Self.resumeURL(for: file), options: .atomic)
+                }
+                self.tasks[fileID] = nil
+                self.states[fileID] = .idle
+            }
+        })
+    }
+
+    // MARK: - 后台唤醒
+
+    /// AppDelegate 接系统后台唤醒回调后调入：全部
+    /// 后台事件处理完时由 `urlSessionDidFinishEvents`
+    /// 调 handler 放行系统挂起
+    func handleBackgroundEvents(completionHandler: @escaping () -> Void) {
+        backgroundCompletion = completionHandler
+    }
+
+    // MARK: - 落盘布局
+
+    static func baseDirectory() -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FileDownloads", isDirectory: true)
+    }
+
+    static func directory(for file: FilePart) -> URL {
+        baseDirectory()
+            .appendingPathComponent(ChatFileStore.hashKey(for: file.fileID), isDirectory: true)
+    }
+
+    static func finalURL(for file: FilePart) -> URL {
+        directory(for: file).appendingPathComponent(sanitizedName(file.fileName))
+    }
+
+    static func resumeURL(for file: FilePart) -> URL {
+        directory(for: file).appendingPathComponent("resume.data")
+    }
+
+    static func metaURL(for file: FilePart) -> URL {
+        directory(for: file).appendingPathComponent("meta.json")
+    }
+
+    static func sanitizedName(_ name: String) -> String {
+        let base = (name as NSString).lastPathComponent
+        let cleaned = base
+            .replacingOccurrences(of: "/", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "file" : cleaned
+    }
+
+    private func saveMeta(_ file: FilePart) {
+        let url = Self.metaURL(for: file)
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let data = try JSONEncoder().encode(file)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            // 元数据落盘失败不阻断下载主流程；进程重
+            // 启后该文件回 idle、用户点按重新开始
+        }
+    }
+
+    /// 重启恢复（磁盘态）：元数据在册且成品在盘
+    /// （大小吻合）→ downloaded；其余回 idle（续传
+    /// 数据在盘时下次 start 自动续上）
+    private func restoreFromDisk() {
+        let fm = FileManager.default
+        let base = Self.baseDirectory()
+        guard let dirs = try? fm.contentsOfDirectory(
+            at: base, includingPropertiesForKeys: nil
+        ) else { return }
+        for dir in dirs {
+            let metaURL = dir.appendingPathComponent("meta.json")
+            guard let data = try? Data(contentsOf: metaURL),
+                  let file = try? JSONDecoder().decode(FilePart.self, from: data)
+            else { continue }
+            metas[file.fileID] = file
+            if let ready = localURL(for: file) {
+                states[file.fileID] = .downloaded(ready)
+            } else {
+                states[file.fileID] = .idle
+            }
+        }
+    }
+
+    /// 重启恢复（在途任务）：后台会话在系统侧活着，
+    /// 杀进程后任务仍在跑——按 taskDescription 认领
+    /// 回来，进度继续走代理回调
+    private func reattachInflightTasks() {
+        session.getAllTasks { [weak self] allTasks in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for task in allTasks {
+                    guard let download = task as? URLSessionDownloadTask,
+                          let fileID = download.taskDescription,
+                          !fileID.isEmpty
+                    else { continue }
+                    self.tasks[fileID] = download
+                    let received = download.countOfBytesReceived
+                    let expected = download.countOfBytesExpectedToReceive
+                    self.states[fileID] = .downloading(
+                        received: received, expected: expected
+                    )
+                }
+            }
+        }
+    }
+
+    private func noteProgress(
+        fileID: String, received: Int64, expected: Int64
+    ) {
+        // 节流：每 ≥64KB 或到满才刷新一次状态，防高频
+        // 回调把卡面拖进重绘风暴（与 ChatFileStore 同口径）
+        let last = progressSeen[fileID] ?? 0
+        guard received - last >= 65_536
+                || (expected > 0 && received >= expected)
+        else { return }
+        progressSeen[fileID] = received
+        if tasks[fileID] != nil {
+            states[fileID] = .downloading(received: received, expected: expected)
+        }
+    }
+}
+
+// MARK: - URLSessionDownloadDelegate（系统回调在代理队列，
+// 状态写回主线程；任务失败的续传数据是唯一跨进程断点）
+extension FileDownloadStore: URLSessionDownloadDelegate {
+    nonisolated func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        guard let fileID = downloadTask.taskDescription, !fileID.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            self?.noteProgress(
+                fileID: fileID, received: totalBytesWritten,
+                expected: totalBytesExpectedToWrite
+            )
+        }
+    }
+
+    nonisolated func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        guard let fileID = downloadTask.taskDescription, !fileID.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard let file = self.metas[fileID] else { return }
+            do {
+                // 大小对账：服务端给过 file_size 的须吻
+                // 合，否则是半截文件、不冒充已下载
+                if let expected = file.fileSize,
+                   let attrs = try? FileManager.default.attributesOfItem(atPath: location.path),
+                   let actual = attrs[.size] as? Int64,
+                   actual != expected {
+                    throw FileDownloadError.sizeMismatch
+                }
+                // 摘要对账：服务端给过 sha256 的须吻
+                // 合（流式分块算，不整文件进内存）
+                if let sha = file.sha256, !sha.isEmpty {
+                    let actual = try Self.sha256Hex(of: location)
+                    guard actual.lowercased() == sha.lowercased() else {
+                        throw FileDownloadError.checksumMismatch
+                    }
+                }
+                let fm = FileManager.default
+                let dest = Self.finalURL(for: file)
+                try fm.createDirectory(
+                    at: dest.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                if fm.fileExists(atPath: dest.path) {
+                    try fm.removeItem(at: dest)
+                }
+                try fm.moveItem(at: location, to: dest)
+                try? fm.removeItem(at: Self.resumeURL(for: file))
+                self.tasks[fileID] = nil
+                self.states[fileID] = .downloaded(dest)
+            } catch {
+                try? FileManager.default.removeItem(
+                    at: Self.finalURL(for: file)
+                )
+                self.tasks[fileID] = nil
+                self.states[fileID] = .failed
+            }
+        }
+    }
+
+    nonisolated func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        guard let fileID = task.taskDescription, !fileID.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // 成功收尾走 didFinishDownloadingTo，此处
+            // 只处理失败／取消；用户暂停不挂失败
+            if self.pausedIDs.contains(fileID) {
+                self.pausedIDs.remove(fileID)
+                self.tasks[fileID] = nil
+                self.states[fileID] = .idle
+                return
+            }
+            guard let error else { return }
+            if (error as NSError).code == NSURLErrorCancelled {
+                self.tasks[fileID] = nil
+                self.states[fileID] = .idle
+                return
+            }
+            // 失败留续传数据：下次 start 自动续上
+            if let resumeData = (error as NSError)
+                .userInfo[NSURLSessionDownloadTaskResumeData] as? Data,
+               let file = self.metas[fileID] {
+                try? resumeData.write(
+                    to: Self.resumeURL(for: file), options: .atomic
+                )
+            }
+            self.tasks[fileID] = nil
+            self.states[fileID] = .failed
+        }
+    }
+
+    nonisolated func urlSessionDidFinishEvents(
+        forBackgroundURLSession session: URLSession
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self, let handler = self.backgroundCompletion else { return }
+            self.backgroundCompletion = nil
+            handler()
+        }
+    }
+
+    /// 流式 SHA-256（1MB 分块读，不整文件进内存）
+    private static func sha256Hex(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 1 << 20) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+enum FileDownloadError: Error {
+    case sizeMismatch
+    case checksumMismatch
+}

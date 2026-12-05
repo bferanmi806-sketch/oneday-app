@@ -492,6 +492,11 @@ final class MacConversationStore {
                     // 观察到也只忽略，答复由手机执行器
                     // 负责，Mac 不抢答。
                     break
+                case .filePart:
+                    // 文件部件是 iOS 面能力（2026-12-06
+                    // 客户端接线）：Mac 面暂不呈现，与
+                    // .other 同口径忽略
+                    break
                 case .other:
                     break
                 }

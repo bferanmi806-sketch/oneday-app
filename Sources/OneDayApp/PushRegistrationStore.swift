@@ -109,6 +109,24 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate {
             failureDescription: error.localizedDescription
         )
     }
+
+    /// 后台下载唤醒（文件发送，2026-12-06）：系统在
+    /// 后台会话事件到齐时唤醒 App，把放行回调交给
+    /// FileDownloadStore，事件处理完它再调回调放行
+    /// 系统挂起；回调只存不直接调（调早了系统会掐
+    /// 断未完成的后台任务）
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard identifier == FileDownloadStore.backgroundIdentifier else { return }
+        Task { @MainActor in
+            FileDownloadStore.shared.handleBackgroundEvents(
+                completionHandler: completionHandler
+            )
+        }
+    }
 }
 
 /// 推送登记存储（总表 138／G-21 准备面，DESIGN §397）：

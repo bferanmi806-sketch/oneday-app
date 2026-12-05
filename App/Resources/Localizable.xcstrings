@@ -100059,6 +100059,24 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "下載" } }
       }
     },
+    "已下载" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Downloaded" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Téléchargé" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已下载" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "已下載" } }
+      }
+    },
+    "保存到文件" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save to Files" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Enregistrer dans Fichiers" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保存到文件" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "儲存到檔案" } }
+      }
+    },
     "下载备份包" : {
       "extractionState" : "manual",
       "localizations" : {

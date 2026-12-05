@@ -2290,6 +2290,11 @@ extension ChatView {
                 }
             case .clientToolResponded:
                 activeRunClientTool = nil
+            case .filePart(let part):
+                // 文件部件与 text/image 同级下发：即入有
+                // 序部件（恒在过程折叠外），下载状态另
+                // 由 FileDownloadStore 按 file_id 记
+                liveTurnStore.appendFile(part, now: Self.liveNow)
             case .terminal(let kind, let output):
                 appState.runLedger.clearApproval(runID: runID, sequence: envelope.seq)
                 appState.liveActivityPhrase = nil
@@ -3707,6 +3712,24 @@ extension ChatView {
             modelContext.insert(cardEntry)
             ids.append(cardEntry.id)
         }
+        func persistFilePart(_ file: FilePart) {
+            // 文件部件半截落盘：以 content_blocks 信封
+            // 为条目正文（与落定同形），重进后气泡按
+            // 信封渲染文件卡；下载状态不落盘（重进后
+            // 按 file_id 回读下载器状态）
+            guard let content = MessageBlockCodec.encode([.file(file)]) else { return }
+            let fileEntry = ChatEntry(
+                role: "assistant", content: content,
+                thread: thread
+            )
+            fileEntry.createdAt = endDate.addingTimeInterval(
+                Double(slot) * 0.001
+            )
+            slot += 1
+            modelContext.insert(fileEntry)
+            insertedAssistant = true
+            ids.append(fileEntry.id)
+        }
         func persistSegment(_ text: String) {
             // 思考挂第一条助理条目：思考是本轮的单一
             // 折叠单元、不按段拆（与落定口径同）
@@ -3736,6 +3759,10 @@ extension ChatView {
             case .tool, .interactive:
                 if let card = part.toolCard {
                     persistCard(card)
+                }
+            case .file:
+                if let file = part.file {
+                    persistFilePart(file)
                 }
             case .thinking:
                 continue
