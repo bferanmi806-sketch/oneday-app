@@ -83,14 +83,14 @@ public enum ChatThemes {
     /// 移开一档。浅暗两档泡字对比均 ≥4.5。
     public static let all: [ChatTheme] = [
         /// 系统蓝：iMessage / Apple 蓝。泡 #0052D9 白字（6.54:1），
-        /// 浅底白、暗底纯黑，卡用系统分组灰。
+        /// 浅底白、暗底纯黑，浅卡系统分组灰、暗卡 #212121（泡/页对比闸抬档，2026-12-05）。
         ChatTheme(
             id: "tencentBlue", displayName: "系统蓝",
             bubbleLight: 0x0052D9, bubbleDark: 0x0052D9,
             bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0xFFFFFF,
             accentLight: 0x0052D9, accentDark: 0x6BA6FF,
             tintLight: 0xE8F2FF, tintDark: 0x102240,
-            aiCardLight: 0xF2F2F7, aiCardDark: 0x1C1C1E,
+            aiCardLight: 0xF2F2F7, aiCardDark: 0x212121,
             backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
         /// 晴空：Material 蓝。浅泡 #0B57D0 白字，暗泡淡蓝加深字。
@@ -150,7 +150,7 @@ public enum ChatThemes {
             bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x111111,
             accentLight: 0x171717, accentDark: 0xE8E8ED,
             tintLight: 0xF0F0F2, tintDark: 0x2C2C2E,
-            aiCardLight: 0xF0F0F2, aiCardDark: 0x1C1C1E,
+            aiCardLight: 0xF0F0F2, aiCardDark: 0x212121,
             backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
     ]

@@ -65,7 +65,7 @@ final class ChatThemeTests: XCTestCase {
         XCTAssertEqual(theme.tintLight, 0xE8F2FF)
         XCTAssertEqual(theme.tintDark, 0x102240)
         XCTAssertEqual(theme.aiCardLight, 0xF2F2F7)
-        XCTAssertEqual(theme.aiCardDark, 0x1C1C1E)
+        XCTAssertEqual(theme.aiCardDark, 0x212121)
         XCTAssertEqual(theme.backgroundLight, 0xFFFFFF)
         XCTAssertEqual(theme.backgroundDark, 0x000000)
     }
