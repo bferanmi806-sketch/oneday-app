@@ -779,7 +779,8 @@ struct DefaultModelPickerView: View {
     @State private var draft: DefaultPickSelection?
     @State private var saveFailed = false
 
-    private var disclosure = ModelProviderDisclosure()
+    // 不加 private：普通 private 存储属性会让成员初始化器变 private（CI Xcode 26.6），跨文件构造即报错
+    var disclosure = ModelProviderDisclosure()
     private var search: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func matches(_ models: [String]) -> [String] {

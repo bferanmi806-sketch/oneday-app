@@ -28,7 +28,8 @@ struct ChatModelPickerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    private var disclosure = ModelProviderDisclosure()
+    // 不加 private：普通 private 存储属性会让成员初始化器变 private（CI Xcode 26.6），跨文件构造即报错
+    var disclosure = ModelProviderDisclosure()
 
     private var isSearching: Bool {
         !query.trimmingCharacters(in: .whitespaces).isEmpty
