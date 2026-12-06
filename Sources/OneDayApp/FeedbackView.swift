@@ -87,11 +87,13 @@ struct FeedbackView: View {
                 }
             }
         }
-        .onAppear {
-            if diagnosticsSnapshot == nil {
-                diagnosticsSnapshot = FeedbackService.collectDiagnostics(appState: appState)
-            }
-        }
+        // PROBE-BISECT-2: onAppear 诊断收集先停——判别推页崩溃是否由推页过渡期内
+        // 的 @State 赋值（diagnosticsSnapshot）触发。
+        // .onAppear {
+        //     if diagnosticsSnapshot == nil {
+        //         diagnosticsSnapshot = FeedbackService.collectDiagnostics(appState: appState)
+        //     }
+        // }
         .onChange(of: selectedPhotoItems) { _, newItems in
             Task { await loadPickedPhotos(newItems) }
         }
