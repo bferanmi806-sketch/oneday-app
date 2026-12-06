@@ -381,7 +381,7 @@ struct DeliverablesView: View {
         }
         .padding(.horizontal, OneDayMetrics.pageGutter)
         .padding(.vertical, OneDayMetrics.spacingSM)
-        .background(.ultraThinMaterial)
+        .background(DesignTokens.pageBackground)
     }
 
     // MARK: - 顶部身份区（§498 共同簇：左抽屉钮／中央身份区／右放大镜＋菜单）

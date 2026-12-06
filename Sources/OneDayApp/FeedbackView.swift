@@ -503,7 +503,7 @@ struct FeedbackView: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 12)
-            .background(.ultraThinMaterial)
+            .background(DesignTokens.pageBackground)
         }
     }
 
