@@ -2956,6 +2956,13 @@ struct ChatView: View {
         .onChange(of: currentThreadID) { oldID, newID in
             handleThreadSwitch(oldID: oldID, newID: newID)
         }
+        // 主题换色一次失效（320）：nativeRowStyleKey 是主题＋
+        // 覆盖＋字号的指纹，主题一变即变——不等滚动/新消息触
+        // 发重配，直接令控制器一次失效全部可见行（滚动冻结
+        // 不拦纯换色，见 invalidateThemeNow）。
+        .onChange(of: nativeRowStyleKey) { _, _ in
+            nativeHandle.invalidateThemeNow()
+        }
         // §293（R2／H8）→§302：本面在 ChatView 侧
         // 仍不订阅键盘通知、不走键盘锚定挂账链
         // （anchorToBottomAfterKeyboardCarrier 一

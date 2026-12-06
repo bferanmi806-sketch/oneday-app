@@ -547,9 +547,19 @@ struct ChatPreviewBounds: UIViewRepresentable {
 
 struct ChatBubbleBackground: View {
     @Environment(\.chatBubbleJoins) private var joins
+    /// 主题换色一次全变（320）：气泡填充只读 Palette 静态
+    /// 求值、读它不产生依赖——托管行因此只在控制器重配
+    /// 时才换色。本视图直接观察主题键，主题一变 SwiftUI
+    /// 一次重渲全部可见托管泡，不走 diffable 重配/滚动触发。
+    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
     let user: Bool
 
     var body: some View {
+        // 读一次即建依赖（值不参与绘制，颜色仍走 Palette 单源）
+        _ = (chatThemeID, userBubbleOverrideRaw, aiBubbleOverrideRaw, appearanceModeRaw)
         let radius = user ? OneDayMetrics.bubbleCorner : OneDayMetrics.assistantBubbleCorner
         UnevenRoundedRectangle(cornerRadii: joins.radii(user: user, outer: radius))
             .fill(user ? Palette.userBubbleFill : Palette.bubbleFill)
@@ -1326,6 +1336,11 @@ final class ChatNativeListHandle {
 
     func scrollToBottom(animated: Bool) {
         controller?.scrollToBottom(animated: animated)
+    }
+
+    /// 主题换色一次失效（320）：直调控制器 invalidateThemeNow。
+    func invalidateThemeNow() {
+        controller?.invalidateThemeNow()
     }
 
     func scrollToEntry(_ id: UUID, animated: Bool) {
@@ -3406,6 +3421,28 @@ final class ChatRootViewController: UIViewController,
                 arrowView: pending.arrowView
             )
         }
+    }
+
+    /// 主题换色一次失效（320）：主题只改颜色、不改行集与
+    /// 高度——滚动冻结（currentFeedFreeze）不适用于纯换色。
+    /// 被寄存的喂入若只有更新、无增删/序变，立即落写（新
+    /// 行的散文载荷已按新主题重建）；再把当前可见行一次
+    /// 重配（reconfigure 不改高度、不动滚动位置）。散文行
+    /// 的冻结正文/链接色随重配一次换新；托管行另有
+    /// ChatBubbleBackground 的主题观察兜底。
+    func invalidateThemeNow() {
+        if let pending = pendingApply, let changeSet = pending.changeSet,
+           changeSet.inserted.isEmpty && changeSet.deleted.isEmpty && !changeSet.orderChanged {
+            pendingApply = nil
+            applyPendingFeed(pending)
+        }
+        let visibleKeys = collectionView.indexPathsForVisibleItems.compactMap {
+            dataSource.itemIdentifier(for: $0)
+        }
+        guard !visibleKeys.isEmpty else { return }
+        var snapshot = dataSource.snapshot()
+        snapshot.reconfigureItems(visibleKeys)
+        applySnapshot(snapshot, reconfiguring: visibleKeys.count)
     }
 
     /// 布局参数同步进匣（applyNow 与 apply-
