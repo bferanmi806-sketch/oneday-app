@@ -216,12 +216,12 @@ struct MCPCatalogDetailView: View {
                 )
 
                 Section {
-                    SettingsValueRow(symbol: "checkmark.seal", tint: Palette.tintGreen, title: "安装状态", value: liveEntry.stateLabel)
+                    SettingsValueRow(symbol: "checkmark.seal", tint: Palette.tintGreenIcon, title: "安装状态", value: liveEntry.stateLabel)
                     if let transport = liveEntry.transport, !transport.isEmpty {
                         SettingsValueRow(symbol: "arrow.left.arrow.right", tint: Palette.tintTeal, title: "传输", value: transport)
                     }
                     if let authType = liveEntry.authType, !authType.isEmpty {
-                        SettingsValueRow(symbol: "key", tint: Palette.tintOrange, title: "鉴权", value: authType)
+                        SettingsValueRow(symbol: "key", tint: Palette.tintOrangeIcon, title: "鉴权", value: authType)
                     }
                 } header: {
                     SettingsSectionHeader("服务概览")

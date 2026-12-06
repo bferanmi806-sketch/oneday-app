@@ -1188,11 +1188,12 @@ public enum Palette {
     public static let tintIndigo = Color(UIColor.systemIndigo)
     public static let tintTeal = Color(UIColor.systemTeal)
     public static let tintPurple = Color(UIColor.systemPurple)
-    public static let tintOrange = Color(UIColor.systemOrange)
-    public static let tintGreen = Color(UIColor.systemGreen)
     public static let tintRed = Color(UIColor.systemRed)
     public static let tintMint = Color(UIColor.systemMint)
     public static let tintYellow = Color(UIColor.systemYellow)
+    /// 行图标前景 tint（320 扫查线新增；同名 tintGreen/tintOrange 自 Batch 5 起是点缀面色，前景另立 *Icon 名）
+    public static let tintGreenIcon = Color(UIColor.systemGreen)
+    public static let tintOrangeIcon = Color(UIColor.systemOrange)
     /// 状态文字绿（2026-11-15，第 85 条对比度收口）：
     /// success 本职是状态点/图标色，浅档 systemGreen
     /// 作可读文字仅 2.22:1——一切要读的状态字（「通

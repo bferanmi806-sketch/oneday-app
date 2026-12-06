@@ -86,7 +86,7 @@ struct MacVaultRequestCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "key.fill")
-                    .foregroundStyle(Palette.tintOrange)
+                    .foregroundStyle(Palette.tintOrangeIcon)
                 Text("智能体请求凭据")
                     .font(.headline)
             }

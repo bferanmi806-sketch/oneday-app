@@ -294,7 +294,7 @@ struct CheckpointHistorySheet: View {
             List {
                 SettingsHeroCard(
                     symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
-                    tint: Palette.tintOrange,
+                    tint: Palette.tintOrangeIcon,
                     title: "文件检查点与回滚",
                     subtitle: "看改过的文件，可一键恢复。",
                     statusText: snapshots.isEmpty ? "随时可回滚" : "\(snapshots.count) 个检查点",
@@ -308,7 +308,7 @@ struct CheckpointHistorySheet: View {
                         onRollback("/rollback")
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "arrow.uturn.backward.circle.fill", color: Palette.tintOrange)
+                            SettingsRowIcon(symbol: "arrow.uturn.backward.circle.fill", color: Palette.tintOrangeIcon)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("回滚至最近一次文件检查点")
                                     .font(.rowTitleL)

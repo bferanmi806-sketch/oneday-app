@@ -270,7 +270,7 @@ struct GatewayView: View {
                 )
                 SettingsValueRow(
                     symbol: "gauge.medium",
-                    tint: Palette.tintOrange,
+                    tint: Palette.tintOrangeIcon,
                     title: "负载",
                     value: systemStats.loadAvg.map {
                         $0.map { AdminFormat.count($0) }.joined(separator: " / ")

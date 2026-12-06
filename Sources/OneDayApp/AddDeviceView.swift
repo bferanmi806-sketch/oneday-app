@@ -280,7 +280,7 @@ struct AuthSessionsView: View {
                 if let pair = appState.shortLivedTokenPair {
                     SettingsValueRow(
                         symbol: "person.badge.shield.checkmark",
-                        tint: Palette.tintGreen,
+                        tint: Palette.tintGreenIcon,
                         title: "当前会话",
                         value: pair.sessionID,
                         monospaced: true,

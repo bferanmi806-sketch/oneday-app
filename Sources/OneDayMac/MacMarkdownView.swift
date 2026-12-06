@@ -225,7 +225,7 @@ struct MacCodeBlockView: View {
             case .keyword:
                 part.foregroundColor = Palette.tintPurple
             case .string:
-                part.foregroundColor = Palette.tintGreen
+                part.foregroundColor = Palette.tintGreenIcon
             case .comment:
                 part.foregroundColor = Palette.inkMuted
             case .number:

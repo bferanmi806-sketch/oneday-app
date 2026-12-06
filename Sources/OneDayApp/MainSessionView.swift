@@ -132,7 +132,7 @@ struct MainSessionView: View {
                     if record.candidateCount > 1 {
                         SettingsValueRow(
                             symbol: "list.number",
-                            tint: Palette.tintOrange,
+                            tint: Palette.tintOrangeIcon,
                             title: "同名候选",
                             value: "\(record.candidateCount) 条（已自动选定）"
                         )
@@ -147,7 +147,7 @@ struct MainSessionView: View {
                     }
                     SettingsValueRow(
                         symbol: "checkmark.seal",
-                        tint: Palette.tintGreen,
+                        tint: Palette.tintGreenIcon,
                         title: "认领时间",
                         value: Self.activityText(record.claimedAt)
                     )
