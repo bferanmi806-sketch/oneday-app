@@ -10,7 +10,7 @@
 
 1. 各线分支合入整合树，冲突逐处说明；语义抽查（同文件多线改动时核关键接缝在位）。
 2. 注册表校验：`Scripts/ci/check_symbol_motion.py` 等 CI 校验脚本 EXIT=0。
-3. 构建：模拟器 Debug、Release（generic iOS 无签名）、OneDayMac 方案，三构建绿。
+3. 构建：模拟器 Debug、Release（generic iOS 无签名），两构建绿。
 4. 升版单独一笔：`Project.swift` 四处版本号（`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` 与两处 Info.plist 镜像值）同步改。
 5. 无签名 Release IPA 既定配方打包，**四点验读 IPA 本体**（不看日志打印）：
    - `CFBundleVersion` / `CFBundleShortVersionString` 与目标一致；
@@ -53,7 +53,7 @@
 | `Sources/OneDayApp` | SwiftUI App：连接、聊天、抽屉、中枢、动态/点子、文件、设置、外观 |
 | `Sources/OneDayCore` | API 模型、SSE/run 事件、传输、部署包解析（无 UI） |
 | `Sources/OneDayDesign` | 设计令牌与共享组件（数值走令牌不直写） |
-| `Sources/OneDayMac` / `Sources/OneDayWidgets` | macOS 伴侣壳 / 小组件 |
+| `Sources/OneDayWidgets` | 小组件 |
 | `App/Resources` | 资产目录（图标、角色、连接器品牌图）＋部署包 zip |
 | `Tests/` | OneDayAppTests / OneDayCoreTests / OneDayUITests |
 | `hermes-native-skills-cn/` | 部署包母本（技能、提示词、模板）——改动走母本同步流程 |

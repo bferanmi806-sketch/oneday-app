@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// 跨平台统一网络传输底座（iOS OneDayApp 与 macOS OneDayMac 共用）：
+/// 跨平台统一网络传输底座（iOS OneDayApp 使用）：
 /// - 统一 HTTP/2 连接池与共享 Cookie 存储，杜绝各业务 Client / View 各自创建孤立 `URLSession`；
 /// - 基于 `OSAllocatedUnfairLock` 实现 Swift 6 严格并发安全的状态与回调管理；
 /// - 内置 `OneDayTelemetry` 性能区间打点与通道可达性回执。

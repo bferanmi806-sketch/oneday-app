@@ -41,7 +41,6 @@ The brand mark is a blue geometric ring — a circle left open, like an unfinish
 │                       settings, appearance                                  │
 │ Sources/OneDayCore    API models, SSE/run events, transport, kit parser    │
 │ Sources/OneDayDesign  design tokens & shared components (values = tokens)  │
-│ Sources/OneDayMac     macOS companion shell                                 │
 │ Sources/OneDayWidgets widgets                                               │
 │ App/Resources         asset catalogs + hermes-kit-cn zip                    │
 │ hermes-native-skills-cn/  deployment-kit mother files (skills, prompts)     │
@@ -81,7 +80,7 @@ tuist install && tuist generate   # Xcode 26 + Tuist; scheme OneDayApp
 
 ## Building & releasing
 
-- **Per package: merge + build, ship.** A package is merged, built (Debug/Release + Mac scheme), packaged as an unsigned IPA, and verified against the IPA itself (version/build, alternate icons, permission strings, binary marker) before delivery. The full test suite runs on a regular cadence, not as a per-package gate.
+- **Per package: merge + build, ship.** A package is merged, built (Debug/Release), packaged as an unsigned IPA, and verified against the IPA itself (version/build, alternate icons, permission strings, binary marker) before delivery. The full test suite runs on a regular cadence, not as a per-package gate.
 - Version lives in `Project.swift` (`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`, mirrored into Info.plist values) — bump in its own commit.
 - Release checklist, real-device acceptance, and the known build traps (Tuist plist corruption, never restoring `Derived/` between generate and packaging, counting tests from xcresult bundles) are in [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md). Rollback: [`docs/release-rollback-runbook.md`](docs/release-rollback-runbook.md).
 

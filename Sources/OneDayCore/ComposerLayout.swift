@@ -1,5 +1,4 @@
-#if os(iOS)
-// Mac 地基棒平台守卫：发送舱量测链是 iOS 输入面专属（UIFont/TextKit），macOS 编译排除；iOS 侧内容一字未动。
+// 发送舱量测链是 iOS 输入面专属（UIFont/TextKit）。
 import Foundation
 import UIKit
 
@@ -261,4 +260,3 @@ public enum ComposerLayout {
     }
 }
 
-#endif
