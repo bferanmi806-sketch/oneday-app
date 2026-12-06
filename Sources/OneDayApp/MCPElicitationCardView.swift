@@ -222,6 +222,8 @@ struct MCPElicitationCardView: View {
                             .background(Palette.fillTertiary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.odPressable)
+                    .contentShape(Rectangle())
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                     Button {
                         Haptics.success()
@@ -236,6 +238,8 @@ struct MCPElicitationCardView: View {
                             .background(Palette.primary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.odPressable)
+                    .contentShape(Rectangle())
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                 }
             }
         }

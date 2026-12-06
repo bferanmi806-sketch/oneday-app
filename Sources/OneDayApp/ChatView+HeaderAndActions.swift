@@ -63,10 +63,12 @@ extension ChatView {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清除搜索词")
+                    .contentShape(Rectangle())
+                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 38)
+            .frame(height: OneDayMetrics.minTapTarget)
             .glassEffect(.regular, in: Capsule())
 
             HStack(spacing: 4) {
@@ -84,6 +86,8 @@ extension ChatView {
                 .disabled(findController.session.matches.isEmpty)
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("上一条命中")
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                 Button {
                     navigateToNextMatch()
@@ -99,6 +103,8 @@ extension ChatView {
                 .disabled(findController.session.matches.isEmpty)
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("下一条命中")
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                 Button {
                     closeFind()
@@ -111,6 +117,8 @@ extension ChatView {
                 }
                 .buttonStyle(.odPressable)
                 .accessibilityLabel("关闭搜索")
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .padding(.horizontal, OneDayMetrics.pageGutter)

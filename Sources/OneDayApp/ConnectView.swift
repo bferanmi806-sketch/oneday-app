@@ -422,6 +422,8 @@ struct ConnectView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .contentShape(Rectangle())
+        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
     }
 
     private var connectionButton: some View {

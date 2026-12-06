@@ -205,6 +205,8 @@ struct UsageDetailView: View {
             InlineError(message)
             Button("重试") { Task { await load(force: true) } }
                 .foregroundStyle(Palette.primary)
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -271,6 +273,8 @@ struct UsageDetailView: View {
                         Spacer()
                         Button("重试") { Task { await loadServerStatus() } }
                             .foregroundStyle(Palette.primary)
+                        .contentShape(Rectangle())
+                        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)

@@ -53,6 +53,8 @@ public struct FloatingToastView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.primary)
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
 
             Button {
@@ -66,6 +68,8 @@ public struct FloatingToastView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("关闭提示")
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(.leading, OneDayMetrics.spacingM)
         .padding(.trailing, OneDayMetrics.spacingS)

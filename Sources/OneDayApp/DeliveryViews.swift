@@ -448,7 +448,7 @@ struct DeliveryFileCard: View {
                         Image(systemName: "ellipsis")
                             .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .semibold))
                             .foregroundStyle(Palette.inkSecondary)
-                            .frame(width: 40, height: 40)
+                            .frame(width: OneDayMetrics.minTapTarget, height: OneDayMetrics.minTapTarget)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("更多操作")

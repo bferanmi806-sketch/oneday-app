@@ -1179,6 +1179,8 @@ struct ProactiveGeneratingBanner: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Palette.primary)
                 .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

@@ -267,6 +267,8 @@ struct HubAuditSection: View {
                 .font(.subheadline.weight(.medium))
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .listRowSeparator(.hidden)

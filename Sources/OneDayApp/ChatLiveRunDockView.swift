@@ -100,6 +100,8 @@ struct ChatLiveRunDockView: View {
                                 .background(Palette.primaryTint, in: Capsule())
                             }
                             .buttonStyle(.plain)
+                            .contentShape(Rectangle())
+                            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                         }
                         ForEach(parallelSpecialistCapsules) { item in
                             Button {
@@ -132,6 +134,8 @@ struct ChatLiveRunDockView: View {
                                 )
                             }
                             .buttonStyle(.plain)
+                            .contentShape(Rectangle())
+                            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                         }
                     }
                 }
@@ -184,6 +188,8 @@ struct ChatLiveRunDockView: View {
                         }
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Palette.primary)
+                        .contentShape(Rectangle())
+                        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
                     if showQueueList {
                         ForEach(Array(queuedMessages.enumerated()), id: \.offset) { idx, msg in
@@ -197,6 +203,8 @@ struct ChatLiveRunDockView: View {
                                     Button("立即插话") { onPromoteQueuedToSteer(idx) }
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(Palette.primary)
+                                    .contentShape(Rectangle())
+                                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                                 }
                                 if let onRemoveQueued {
                                     Button {
@@ -208,6 +216,8 @@ struct ChatLiveRunDockView: View {
                                     }
                                     .accessibilityLabel("清除")
                                     .buttonStyle(.plain)
+                                    .contentShape(Rectangle())
+                                    .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                                 }
                             }
                             .padding(.horizontal, 8)
@@ -409,6 +419,8 @@ struct ChatLiveRunDockView: View {
                         in: Capsule()
                     )
                     .disabled(clarifyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
     }

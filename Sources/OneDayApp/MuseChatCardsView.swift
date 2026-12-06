@@ -618,6 +618,8 @@ struct ChatProductCardView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                                 .padding(.top, 2)
+                                .contentShape(Rectangle())
+                                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                             }
                         }
                         Spacer(minLength: 0)
@@ -955,6 +957,8 @@ struct ChatHTMLCardView: View {
                             Button("查看源码", systemImage: "chevron.left.forwardslash.chevron.right") {
                                 showingSource = true
                             }
+                            .contentShape(Rectangle())
+                            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                         }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(role: .close) { showingDocument = false }.accessibilityLabel("关闭")
@@ -1140,6 +1144,8 @@ private struct ChatHTMLReferenceCardView: View {
                         if failure != nil {
                             Button("重试") { Task { await load() } }
                                 .font(.subheadline.weight(.semibold))
+                            .contentShape(Rectangle())
+                            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                         }
                     }
                     .padding(14)

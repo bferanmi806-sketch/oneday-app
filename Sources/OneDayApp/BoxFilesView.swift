@@ -105,6 +105,8 @@ struct BoxFilesView: View {
                         }
                         .buttonStyle(.odPressable)
                         .disabled(index == crumbs.count - 1)
+                        .contentShape(Rectangle())
+                        .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
                 }
             }
