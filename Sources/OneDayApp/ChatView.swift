@@ -1330,267 +1330,12 @@ struct ChatView: View {
 
     var chatScaffold: some View {
         chatScaffoldBase
-        .onChange(of: showAttachPanel) { _, presented in
-            // 呈现边沿开窗触摸；收起边沿不在此关——面
-            // 板还在窗内走退场动画，关窗触摸在真完成
-            // 点（见上 onDismissed）。呈现侧锚重解析由
-            // 下方既有同旗 onChange 分工承接、本处不重复
-            if presented {
-                attachPanelWindowHost.show()
-            }
-        }
-        .onDisappear {
-            // 宿主消失兜底：关窗触摸（孤儿窗以禁触摸
-            // 态留置、不挡任何操作）；面板若开着静默
-            // 收旗——待登记动作只在正常收起完成点执行，
-            // 宿主已不在场时不补跑（与旧挂点随宿主同灭
-            // 的语义一致）
-            attachPanelPendingAction = nil
-            if showAttachPanel { showAttachPanel = false }
-            attachPanelWindowHost.hide()
-        }
-        // R1（修正）：键盘帧更新包到达即整包入快照
-        // ——动画以通知参数原值推进（曲线映射见
-        // keyboardSnapshotAnimation）；快照的窗口
-        // 高由宿主回报喂入（window.bounds 真值），
-        // 本页根几何高是页内可用高、不是窗口高，
-        // 不许再喂（首版误喂 729≠874、留位整体偏
-        // 移，验收轮实测坐实）
-        .onChange(of: kbFrameUpdate) { _, update in
-            guard let update else { return }
-            withAnimation(
-                keyboardSnapshotAnimation(
-                    duration: update.duration,
-                    curveRaw: update.curveRawValue
-                )
-            ) {
-                kbSnapshot.keyboardTopInWindow =
-                    update.topInWindow
-                kbSnapshot.animationDuration =
-                    update.duration
-                kbSnapshot.animationCurveRawValue =
-                    update.curveRawValue
-            }
-        }
-        // 0.19.0：抽屉「枢纽」导航行的开枢纽请求通道
-        //（AppState.router.hubOpenRequested 置位—消费—清零，
-        // 与 cronCreateRequested 同式）：抽屉先切聊天格
-        // 再置位，本页在场消费、开枢纽 sheet
-        .onChange(of: appState.router.hubOpenRequested) { _, requested in
-            if requested {
-                appState.router.hubOpenRequested = false
-                presentHub()
-            }
-        }
-        // 0.4.1：「选择」纯文本 sheet（长按菜单发起，
-        // 选型见 DESIGN-V4 §26）
-        .sheet(item: $selectionPayload) { payload in
-            SelectableTextSheet(text: payload.text)
-        }
-        // §330：原生面 UIKit 行菜单「分享」的系统
-        // 分享单（与「选择」sheet 同排）
-        .sheet(item: $messageSharePayload) { payload in
-            MessageShareSheet(text: payload.text)
-        }
-        // D3 破坏性确认与线程作废纪律（DESIGN §352）
-        // 0.50.88 迁位：确认框改挂 bottomBar 子树、作废
-        // 三行并入下方既有 currentThreadID 处理器——本
-        // 根链不再为 D3 多裹两层类型（真机启动崩溃热修，
-        // 见 DESIGN §354）
-        // （§449 退役：顶栏模型选择面 sheet 随顶栏
-        // 模型胶囊整件删除——选择面唯一宿主改中枢
-        // 页内 modelEntryRow 的 sheet，见 AgentHub-
-        // View）
-        // 0.8.0（P1）：图片点开全屏查看（本地图与历史
-        // 服务端图共用一个查看器）；文件牌点开走系统
-        // QuickLook（字节先经文件下载通道落临时目录）
-        // 0.36.4：查看器换代——集合载荷（同线程图片序、
-        // 可翻页）＋ImageViewerView 双态；呈现承载走
-        // UIKit zoom 转场（本页无导航栈，见 Zoom-
-        // TransitionCover 注）
-        .blur(radius: 14 * imageZoomProgress)
-        .scaleEffect(1 - 0.07 * imageZoomProgress)
-        .overlay {
-            if let imageZoomItem {
-                ImageZoomViewer(
-                    image: imageZoomItem.image,
-                    sourceRect: imageZoomItem.sourceRect,
-                    imageLabel: imageZoomItem.accessibilityLabel,
-                    closeLabel: L10n.string("关闭"),
-                    zoomHint: L10n.string("双击放大，再次双击还原"),
-                    progressBinding: $imageZoomProgress,
-                    onDismiss: { imageZoomItem = nil }
-                )
-            }
-        }
-        .fullScreenCover(item: $imageViewerSession) { session in
-            // §247.2 试点：起始页条目 id 作 zoom 源键，
-            // 消息流图片两主面已挂 ZoomSourceAnchor
-            ZoomTransitionCover(
-                sourceID: session.items.indices.contains(
-                    session.initialIndex
-                )
-                    ? session.items[session.initialIndex].id
-                    : nil
-            ) {
-                ImageViewerView(
-                    items: session.items,
-                    initialIndex: session.initialIndex
-                )
-            }
-        }
-        // 原生上下文菜单＋顶部玻璃反应条已迁入 ChatNativeList（UICollectionView
-        // 原生 UIContextMenuInteraction + UITargetedPreview），不再弹全屏 cover
-        // §125：文件打开页（中间页）——聊天侧点牌的
-        // 唯一落点（图片仍走上方全屏查看器、不经此页）
-        // §129 落点、§219 改通道：失败页「让智能体重
-        // 新发」改走引用槽位——文件引用挂进当前线程
-        // 发送舱（FileOpenView 回的是 FileQuote 值、
-        // 不再是整段机器文直写 input），发不发由用户
-        // 点发送为准；宿主不在的落点见 FileOpenView
-        // §452.6：聊天侧 QuickLook 直达（全屏，QL 自
-        // 带分享出口）与兜底页两呈示面，与下方中间页
-        // sheet 分工：中间页只剩文件引用块重开一途
-        .fullScreenCover(item: $chatQuickLookItem) { item in
-            NavigationStack {
-                QuickLookPreview(url: item.url)
-                    .ignoresSafeArea()
-                    .navigationTitle(item.name)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") {
-                                chatQuickLookItem = nil
-                            }
-                        }
-                    }
-            }
-            .fullscreenPopBridge()
-        }
-        .sheet(item: $chatFallbackTarget) { target in
-            FileFallbackView(target: target)
-        }
-        .blurScaleSheet(item: $fileOpenTarget) { target in
-            FileOpenView(
-                target: target, origin: .conversation,
-                onRequestResend: { quote in
-                    fileOpenTarget = nil
-                    if currentThreadID != nil {
-                        // 引用槽位单一在场：文件引用入
-                        // 槽即挤掉消息引用与动态引用
-                        // （后入覆盖，与呈现侧收口同律）；
-                        // 线程在场守卫沿 §129
-                        pendingSourceQuote = .file(quote)
-                        pendingQuote = nil
-                        pendingQuoteIsFork = false
-                        pendingFeedQuote = nil
-                        composerFocusHandle.focus()
-                    }
-                }
-            )
-        }
+        chatScaffoldMid
         // 0.4.1：引用是发送舱的临时态，切换线程即作废，
         // 不许跨线程带过去；0.7.0 两处增补——草稿轻保活
         // （M1）与分流种子转入（M4），见下
         .onChange(of: currentThreadID) { oldID, newID in
-            // D3/D2（DESIGN §352；0.50.88 自根链迁入本处）：
-            // 编辑武装与乐观隐藏是当前线程临时态，切线程即作废
-            editSentTarget = nil
-            pendingEditSend = nil
-            rewindHiddenEntryIDs = []
-            // 0.30.0（落点记忆）：当前线程恒落盘——冷启/
-            // 视图重建时由 ChatLandingResolution 恢复上
-            // 次对话（页签不与主线绑定）；这是全仓唯一
-            // 写入点，置空（删当前线程）即清记录
-            appState.sideChats.setLastThreadID(newID)
-            // 台账 148：切入线程即解析一次未读分界锚
-            // 并推进水位（锚定格本次观看，见 refresh-
-            // UnreadAnchor）
-            if oldID != newID {
-                refreshUnreadAnchor()
-            }
-            // 0.7.0（M1 轻保活）：切走前把输入框草稿存回
-            // 旁聊状态、切入后恢复目标线程的草稿（发送后
-            // 的空串存回即删草稿）；线程已被删的切走不回
-            // 存（threads 名单已无此 id，防死键残留）
-            if let oldID, oldID != newID,
-               threads.contains(where: { $0.id == oldID }) {
-                appState.sideChats.setDraft(input, for: oldID)
-            }
-            input = newID.flatMap { appState.sideChats.draft(for: $0) } ?? ""
-            consumeGoalTaskHandoffIfNeeded()
-            // 基础止血包（P4）：待发附件随线程分格——
-            // 切走前把工作集存回旧线程格（旧线程已删
-            // 则整格丢弃，与草稿死键纪律一致；无线程
-            // 的落地态用落地格收纳），切入后取目标线
-            // 程格作新工作集；附件从此只在所属会话里
-            // 呈现与发送，不再串带
-            if oldID != newID {
-                if let oldID {
-                    if threads.contains(where: { $0.id == oldID }) {
-                        attachmentStash.store(attachments, for: oldID)
-                    }
-                } else {
-                    attachmentStash.store(
-                        attachments, for: Self.landingAttachmentStashID
-                    )
-                }
-                attachments = attachmentStash.take(
-                    for: newID ?? Self.landingAttachmentStashID
-                ) ?? []
-            }
-            #if DEBUG
-            let arguments = ProcessInfo.processInfo.arguments
-            if oldID == nil, newID != nil, arguments.contains("-odDemoMode"), arguments.contains("-odComposerPhotoFixture") {
-                let size = CGSize(width: 32, height: 32)
-                let jpeg = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { ctx in
-                    UIColor.systemBlue.setFill()
-                    ctx.fill(CGRect(origin: .zero, size: size))
-                }
-                attachments = [PendingAttachment(kind: .image(jpeg))]
-            }
-            #endif
-            // §210：离开的线程名下若有待发动态引用，
-            // 在此定点作废（规格 §3.3：切换线程即清）
-            // ——只清离开者；新落点线程名下的待发引用
-            // 由派生呈现自动接上，不再被本次清理追毁
-            // （§208 种子制下清理是全局的、落位后任一
-            // 再变更即误杀，定因见 §210 报告）
-            if let oldID, oldID != newID {
-                appState.pendingQuotes.feedQuotesByThread
-                    .removeValue(forKey: oldID)
-                // §219：点子／文件待发引用同律定点作废
-                appState.pendingQuotes.sourceQuotesByThread
-                    .removeValue(forKey: oldID)
-            }
-            // 0.7.0（M4）：分流种子经 pendingForkQuote 暂存
-            // 穿过本次清理、转入新旁聊的待发送引用
-            if let fork = pendingForkQuote {
-                pendingQuote = fork
-                pendingForkQuote = nil
-                pendingQuoteIsFork = true
-            } else {
-                pendingQuote = nil
-                pendingQuoteIsFork = false
-            }
-            // §210：落点线程名下有待发动态引用时，收
-            // 口呈现侧动作（挤掉消息引用＋聚焦）；引
-            // 用本体已在 AppState 表内、呈现是派生，
-            // 无「消费」一说（见 applyPendingFeedQuote-
-            // IfNeeded）
-            applyPendingFeedQuoteIfNeeded()
-            // §219：点子／文件待发引用同式收口（落点线
-            // 程名下有引用在场时挤掉消息引用＋聚焦）
-            applyPendingSourceQuoteIfNeeded()
-            // 0.36.7（频道规格 §10.3）：当前线程同步为
-            // 抽屉当前对象引用——落点解析/抽屉改道/新
-            // 建/导入最终都汇到 currentThreadID 变更、
-            // 在此一处派生，抽屉胶囊只问单一政策
-            // （DrawerSelectionPolicy）；0.4.5 的
-            // activeThreadID 回写退役。0.36.29：派生
-            // 改经 syncDrawerObjectFromCurrentThread
-            // （频道出处优先于线程派生，见该函数注）
-            syncDrawerObjectFromCurrentThread()
+            handleCurrentThreadChange(oldID: oldID, newID: newID)
         }
         // 链接预览 300ms 防抖已下沉至孤立叶子视图 ChatStandardComposerRowView，
         // 避免按键在 ChatView 根层建立对 input 的依赖。
@@ -1887,6 +1632,277 @@ struct ChatView: View {
                         }
                     )
                 )
+            )
+        }
+    }
+
+
+    /// 线程切换收口：自 chatScaffold 的 onChange(currentThreadID) 抽出——
+    /// 整段单表达式令类型检查器超时（315 构建实证），拆段各自求解；逻辑逐字不变
+    private func handleCurrentThreadChange(oldID: UUID?, newID: UUID?) {
+        // D3/D2（DESIGN §352；0.50.88 自根链迁入本处）：
+        // 编辑武装与乐观隐藏是当前线程临时态，切线程即作废
+        editSentTarget = nil
+        pendingEditSend = nil
+        rewindHiddenEntryIDs = []
+        // 0.30.0（落点记忆）：当前线程恒落盘——冷启/
+        // 视图重建时由 ChatLandingResolution 恢复上
+        // 次对话（页签不与主线绑定）；这是全仓唯一
+        // 写入点，置空（删当前线程）即清记录
+        appState.sideChats.setLastThreadID(newID)
+        // 台账 148：切入线程即解析一次未读分界锚
+        // 并推进水位（锚定格本次观看，见 refresh-
+        // UnreadAnchor）
+        if oldID != newID {
+            refreshUnreadAnchor()
+        }
+        // 0.7.0（M1 轻保活）：切走前把输入框草稿存回
+        // 旁聊状态、切入后恢复目标线程的草稿（发送后
+        // 的空串存回即删草稿）；线程已被删的切走不回
+        // 存（threads 名单已无此 id，防死键残留）
+        if let oldID, oldID != newID,
+           threads.contains(where: { $0.id == oldID }) {
+            appState.sideChats.setDraft(input, for: oldID)
+        }
+        input = newID.flatMap { appState.sideChats.draft(for: $0) } ?? ""
+        consumeGoalTaskHandoffIfNeeded()
+        // 基础止血包（P4）：待发附件随线程分格——
+        // 切走前把工作集存回旧线程格（旧线程已删
+        // 则整格丢弃，与草稿死键纪律一致；无线程
+        // 的落地态用落地格收纳），切入后取目标线
+        // 程格作新工作集；附件从此只在所属会话里
+        // 呈现与发送，不再串带
+        if oldID != newID {
+            if let oldID {
+                if threads.contains(where: { $0.id == oldID }) {
+                    attachmentStash.store(attachments, for: oldID)
+                }
+            } else {
+                attachmentStash.store(
+                    attachments, for: Self.landingAttachmentStashID
+                )
+            }
+            attachments = attachmentStash.take(
+                for: newID ?? Self.landingAttachmentStashID
+            ) ?? []
+        }
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if oldID == nil, newID != nil, arguments.contains("-odDemoMode"), arguments.contains("-odComposerPhotoFixture") {
+            let size = CGSize(width: 32, height: 32)
+            let jpeg = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { ctx in
+                UIColor.systemBlue.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+            }
+            attachments = [PendingAttachment(kind: .image(jpeg))]
+        }
+        #endif
+        // §210：离开的线程名下若有待发动态引用，
+        // 在此定点作废（规格 §3.3：切换线程即清）
+        // ——只清离开者；新落点线程名下的待发引用
+        // 由派生呈现自动接上，不再被本次清理追毁
+        // （§208 种子制下清理是全局的、落位后任一
+        // 再变更即误杀，定因见 §210 报告）
+        if let oldID, oldID != newID {
+            appState.pendingQuotes.feedQuotesByThread
+                .removeValue(forKey: oldID)
+            // §219：点子／文件待发引用同律定点作废
+            appState.pendingQuotes.sourceQuotesByThread
+                .removeValue(forKey: oldID)
+        }
+        // 0.7.0（M4）：分流种子经 pendingForkQuote 暂存
+        // 穿过本次清理、转入新旁聊的待发送引用
+        if let fork = pendingForkQuote {
+            pendingQuote = fork
+            pendingForkQuote = nil
+            pendingQuoteIsFork = true
+        } else {
+            pendingQuote = nil
+            pendingQuoteIsFork = false
+        }
+        // §210：落点线程名下有待发动态引用时，收
+        // 口呈现侧动作（挤掉消息引用＋聚焦）；引
+        // 用本体已在 AppState 表内、呈现是派生，
+        // 无「消费」一说（见 applyPendingFeedQuote-
+        // IfNeeded）
+        applyPendingFeedQuoteIfNeeded()
+        // §219：点子／文件待发引用同式收口（落点线
+        // 程名下有引用在场时挤掉消息引用＋聚焦）
+        applyPendingSourceQuoteIfNeeded()
+        // 0.36.7（频道规格 §10.3）：当前线程同步为
+        // 抽屉当前对象引用——落点解析/抽屉改道/新
+        // 建/导入最终都汇到 currentThreadID 变更、
+        // 在此一处派生，抽屉胶囊只问单一政策
+        // （DrawerSelectionPolicy）；0.4.5 的
+        // activeThreadID 回写退役。0.36.29：派生
+        // 改经 syncDrawerObjectFromCurrentThread
+        // （频道出处优先于线程派生，见该函数注）
+        syncDrawerObjectFromCurrentThread()
+    }
+
+
+    /// chatScaffold 中段（键盘帧跟随＋枢纽请求＋呈示面群）：
+    /// 自 chatScaffold 抽出——整段单表达式令类型检查器超时
+    /// （315 构建实证），拆段各自求解；修饰顺序与语义逐字不变
+    private var chatScaffoldMid: some View {
+        chatScaffoldBase
+        .onChange(of: showAttachPanel) { _, presented in
+            // 呈现边沿开窗触摸；收起边沿不在此关——面
+            // 板还在窗内走退场动画，关窗触摸在真完成
+            // 点（见上 onDismissed）。呈现侧锚重解析由
+            // 下方既有同旗 onChange 分工承接、本处不重复
+            if presented {
+                attachPanelWindowHost.show()
+            }
+        }
+        .onDisappear {
+            // 宿主消失兜底：关窗触摸（孤儿窗以禁触摸
+            // 态留置、不挡任何操作）；面板若开着静默
+            // 收旗——待登记动作只在正常收起完成点执行，
+            // 宿主已不在场时不补跑（与旧挂点随宿主同灭
+            // 的语义一致）
+            attachPanelPendingAction = nil
+            if showAttachPanel { showAttachPanel = false }
+            attachPanelWindowHost.hide()
+        }
+        // R1（修正）：键盘帧更新包到达即整包入快照
+        // ——动画以通知参数原值推进（曲线映射见
+        // keyboardSnapshotAnimation）；快照的窗口
+        // 高由宿主回报喂入（window.bounds 真值），
+        // 本页根几何高是页内可用高、不是窗口高，
+        // 不许再喂（首版误喂 729≠874、留位整体偏
+        // 移，验收轮实测坐实）
+        .onChange(of: kbFrameUpdate) { _, update in
+            guard let update else { return }
+            withAnimation(
+                keyboardSnapshotAnimation(
+                    duration: update.duration,
+                    curveRaw: update.curveRawValue
+                )
+            ) {
+                kbSnapshot.keyboardTopInWindow =
+                    update.topInWindow
+                kbSnapshot.animationDuration =
+                    update.duration
+                kbSnapshot.animationCurveRawValue =
+                    update.curveRawValue
+            }
+        }
+        // 0.19.0：抽屉「枢纽」导航行的开枢纽请求通道
+        //（AppState.router.hubOpenRequested 置位—消费—清零，
+        // 与 cronCreateRequested 同式）：抽屉先切聊天格
+        // 再置位，本页在场消费、开枢纽 sheet
+        .onChange(of: appState.router.hubOpenRequested) { _, requested in
+            if requested {
+                appState.router.hubOpenRequested = false
+                presentHub()
+            }
+        }
+        // 0.4.1：「选择」纯文本 sheet（长按菜单发起，
+        // 选型见 DESIGN-V4 §26）
+        .sheet(item: $selectionPayload) { payload in
+            SelectableTextSheet(text: payload.text)
+        }
+        // §330：原生面 UIKit 行菜单「分享」的系统
+        // 分享单（与「选择」sheet 同排）
+        .sheet(item: $messageSharePayload) { payload in
+            MessageShareSheet(text: payload.text)
+        }
+        // D3 破坏性确认与线程作废纪律（DESIGN §352）
+        // 0.50.88 迁位：确认框改挂 bottomBar 子树、作废
+        // 三行并入下方既有 currentThreadID 处理器——本
+        // 根链不再为 D3 多裹两层类型（真机启动崩溃热修，
+        // 见 DESIGN §354）
+        // （§449 退役：顶栏模型选择面 sheet 随顶栏
+        // 模型胶囊整件删除——选择面唯一宿主改中枢
+        // 页内 modelEntryRow 的 sheet，见 AgentHub-
+        // View）
+        // 0.8.0（P1）：图片点开全屏查看（本地图与历史
+        // 服务端图共用一个查看器）；文件牌点开走系统
+        // QuickLook（字节先经文件下载通道落临时目录）
+        // 0.36.4：查看器换代——集合载荷（同线程图片序、
+        // 可翻页）＋ImageViewerView 双态；呈现承载走
+        // UIKit zoom 转场（本页无导航栈，见 Zoom-
+        // TransitionCover 注）
+        .blur(radius: 14 * imageZoomProgress)
+        .scaleEffect(1 - 0.07 * imageZoomProgress)
+        .overlay {
+            if let imageZoomItem {
+                ImageZoomViewer(
+                    image: imageZoomItem.image,
+                    sourceRect: imageZoomItem.sourceRect,
+                    imageLabel: imageZoomItem.accessibilityLabel,
+                    closeLabel: L10n.string("关闭"),
+                    zoomHint: L10n.string("双击放大，再次双击还原"),
+                    progressBinding: $imageZoomProgress,
+                    onDismiss: { imageZoomItem = nil }
+                )
+            }
+        }
+        .fullScreenCover(item: $imageViewerSession) { session in
+            // §247.2 试点：起始页条目 id 作 zoom 源键，
+            // 消息流图片两主面已挂 ZoomSourceAnchor
+            ZoomTransitionCover(
+                sourceID: session.items.indices.contains(
+                    session.initialIndex
+                )
+                    ? session.items[session.initialIndex].id
+                    : nil
+            ) {
+                ImageViewerView(
+                    items: session.items,
+                    initialIndex: session.initialIndex
+                )
+            }
+        }
+        // 原生上下文菜单＋顶部玻璃反应条已迁入 ChatNativeList（UICollectionView
+        // 原生 UIContextMenuInteraction + UITargetedPreview），不再弹全屏 cover
+        // §125：文件打开页（中间页）——聊天侧点牌的
+        // 唯一落点（图片仍走上方全屏查看器、不经此页）
+        // §129 落点、§219 改通道：失败页「让智能体重
+        // 新发」改走引用槽位——文件引用挂进当前线程
+        // 发送舱（FileOpenView 回的是 FileQuote 值、
+        // 不再是整段机器文直写 input），发不发由用户
+        // 点发送为准；宿主不在的落点见 FileOpenView
+        // §452.6：聊天侧 QuickLook 直达（全屏，QL 自
+        // 带分享出口）与兜底页两呈示面，与下方中间页
+        // sheet 分工：中间页只剩文件引用块重开一途
+        .fullScreenCover(item: $chatQuickLookItem) { item in
+            NavigationStack {
+                QuickLookPreview(url: item.url)
+                    .ignoresSafeArea()
+                    .navigationTitle(item.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                chatQuickLookItem = nil
+                            }
+                        }
+                    }
+            }
+            .fullscreenPopBridge()
+        }
+        .sheet(item: $chatFallbackTarget) { target in
+            FileFallbackView(target: target)
+        }
+        .blurScaleSheet(item: $fileOpenTarget) { target in
+            FileOpenView(
+                target: target, origin: .conversation,
+                onRequestResend: { quote in
+                    fileOpenTarget = nil
+                    if currentThreadID != nil {
+                        // 引用槽位单一在场：文件引用入
+                        // 槽即挤掉消息引用与动态引用
+                        // （后入覆盖，与呈现侧收口同律）；
+                        // 线程在场守卫沿 §129
+                        pendingSourceQuote = .file(quote)
+                        pendingQuote = nil
+                        pendingQuoteIsFork = false
+                        pendingFeedQuote = nil
+                        composerFocusHandle.focus()
+                    }
+                }
             )
         }
     }
