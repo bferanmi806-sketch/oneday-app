@@ -36,6 +36,10 @@ final class FeedStore {
     /// 否掉时落此一句，视图层以轻提示呈现、用户点掉
     /// 即清；成功路径恒 nil
     private(set) var likeNotice: String?
+    /// 删除失败的轻提醒：与点赞通道分开——删失败只
+    /// 报删除失败，不许借点赞文案顶上来（2026-12-06
+    /// 先生报删动态弹「点赞没成功」即此串线）
+    private(set) var deleteNotice: String?
 
     private let client: OneDayBridgeClientProtocol
     private var loadRequest: UUID?
@@ -143,6 +147,10 @@ final class FeedStore {
     /// FA-2 写死）；UserDefaults 落盘，键只存 id 集合
     private(set) var deletedSeedIDs: Set<String> = []
     private static let seedDeletedKey = "feed.seed.deletedIDs.v1"
+    /// 删过的简报文件帖 id（本地标记，删了不复活——
+    /// 与种子帖同式）；UserDefaults 落盘，键只存 id 集合
+    private(set) var deletedBriefingIDs: Set<String> = []
+    private static let briefingDeletedKey = "feed.briefing.deletedIDs.v1"
 
     /// 当前可见的种子帖：从未产出且无真帖时才非空
     /// （判定收口在 Core FeedSeedPosts.visible）
@@ -168,6 +176,7 @@ final class FeedStore {
     static func clearPersistedMarks() {
         let scoped = ScopedUserDefaults.shared
         scoped.removeObject(forKey: seedDeletedKey)
+        scoped.removeObject(forKey: briefingDeletedKey)
         scoped.removeAll(withPrefix: "native.feed.read.")
         scoped.removeAll(withPrefix: "native.feed.liked.")
         // 落盘内容快照同清（缓存优先包）：服务端既
@@ -185,9 +194,14 @@ final class FeedStore {
         briefDraftText = nil
         briefError = nil
         likeNotice = nil
+        deleteNotice = nil
         deletedSeedIDs = []
         if let saved = ScopedUserDefaults.shared.stringArray(forKey: Self.seedDeletedKey) {
             deletedSeedIDs = Set(saved)
+        }
+        deletedBriefingIDs = []
+        if let saved = ScopedUserDefaults.shared.stringArray(forKey: Self.briefingDeletedKey) {
+            deletedBriefingIDs = Set(saved)
         }
         freshness = FreshnessGate(ttl: FreshnessGate.standardListTTL)
         loadState = .loading
@@ -210,6 +224,11 @@ final class FeedStore {
             forKey: Self.seedDeletedKey
         ) {
             deletedSeedIDs = Set(saved)
+        }
+        if let saved = ScopedUserDefaults.shared.stringArray(
+            forKey: Self.briefingDeletedKey
+        ) {
+            deletedBriefingIDs = Set(saved)
         }
     }
 
@@ -487,7 +506,10 @@ final class FeedStore {
     /// 替换，附带清扫仍由 load 在装载后单独走
     func installLoadedPosts(_ loaded: [BridgeFeedPost]) {
         var seen = Set<String>()
-        posts = loaded.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+        posts = loaded.filter {
+            !$0.id.isEmpty && !deletedBriefingIDs.contains($0.id)
+                && seen.insert($0.id).inserted
+        }
     }
 
     /// 乐观翻心（同步落点，点按当拍生效）：只改目标
@@ -520,6 +542,10 @@ final class FeedStore {
 
     func clearLikeNotice() {
         likeNotice = nil
+    }
+
+    func clearDeleteNotice() {
+        deleteNotice = nil
     }
 
     /// 点/取消点赞：目标态由当前态取反——**点按当拍
@@ -606,6 +632,14 @@ final class FeedStore {
     }
 
     func deletePost(appState: AppState, post: BridgeFeedPost) async {
+        // 简报文件帖（briefings/*.md 拆条，id 是文件
+        // 路径不是 native-feed: 数字）：桥上没有这条
+        // 的服务端删除——走种子帖同式本地标记删除，
+        // 删了不复活；不许调桥等一个必败的回执
+        if NativeFeedIdeasID.feedID(post.id) == nil {
+            deleteBriefingPostLocally(post)
+            return
+        }
         guard let config = appState.config else { return }
         let removed = posts
         posts = posts.filter { $0.id != post.id }
@@ -615,8 +649,20 @@ final class FeedStore {
         } catch {
             posts = removed
             persistSnapshot()
-            likeNotice = L10n.string("删除没成功，请稍后再试。")
+            deleteNotice = L10n.string("删除没成功，请稍后再试。")
         }
+    }
+
+    /// 简报文件帖本地删除（与 deleteSeed 同式）：只
+    /// 落本地墓碑标记＋快照，本机不再呈现；下轮拉
+    /// 取经 installLoadedPosts 过滤，不复活
+    private func deleteBriefingPostLocally(_ post: BridgeFeedPost) {
+        deletedBriefingIDs.insert(post.id)
+        ScopedUserDefaults.shared.set(
+            Array(deletedBriefingIDs), forKey: Self.briefingDeletedKey
+        )
+        posts = posts.filter { $0.id != post.id }
+        persistSnapshot()
     }
 
     func refreshWhy(appState: AppState, post: BridgeFeedPost) async {
