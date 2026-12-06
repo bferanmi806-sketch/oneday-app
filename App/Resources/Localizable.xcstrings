@@ -29,6 +29,69 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "天天" } }
       }
     },
+    "接管云电脑": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Take over the cloud computer" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Prendre le contrôle de l'ordinateur cloud" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "接管云电脑" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "接管雲電腦" } }
+      }
+    },
+    "查看实时桌面": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "View the live desktop" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Voir le bureau en direct" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "查看实时桌面" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "查看即時桌面" } }
+      }
+    },
+    "展开桌面预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Expand the desktop preview" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Développer l'aperçu du bureau" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "展开桌面预览" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "展開桌面預覽" } }
+      }
+    },
+    "收起桌面预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Collapse the desktop preview" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réduire l'aperçu du bureau" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "收起桌面预览" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "收起桌面預覽" } }
+      }
+    },
+    "展开地图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Expand the map" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Développer la carte" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "展开地图" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "展開地圖" } }
+      }
+    },
+    "收起地图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Collapse the map" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réduire la carte" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "收起地图" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "收起地圖" } }
+      }
+    },
+    "打开导航": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Open navigation" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir la navigation" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "打开导航" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "打開導航" } }
+      }
+    },
     "有天": {
       "extractionState": "manual",
       "localizations": {

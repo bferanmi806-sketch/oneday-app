@@ -487,7 +487,7 @@ struct ChatMapCardView: View {
                                 .background(Palette.primary, in: Capsule())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("打开导航")
+                        .accessibilityLabel(L10n.string("打开导航"))
                     }
                     Button { mapExpanded.toggle() } label: {
                         Image(systemName: mapExpanded ? "chevron.up" : "chevron.down")
@@ -496,7 +496,7 @@ struct ChatMapCardView: View {
                             .frame(width: 36, height: 36)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(mapExpanded ? "收起地图" : "展开地图")
+                    .accessibilityLabel(mapExpanded ? L10n.string("收起地图") : L10n.string("展开地图"))
                 }
                 .padding(12)
                 if mapExpanded {

@@ -462,7 +462,7 @@ struct CloudComputerActionCardView: View {
                         .background(Palette.settingsBG, in: Capsule())
                 }
                 .buttonStyle(.odPressable)
-                .accessibilityLabel(card.needsTakeover ? "接管云电脑" : "查看实时桌面")
+                .accessibilityLabel(card.needsTakeover ? L10n.string("接管云电脑") : L10n.string("查看实时桌面"))
                 Button { previewExpanded.toggle() } label: {
                     Image(systemName: previewExpanded ? "chevron.up" : "chevron.down")
                         .font(.subheadline.weight(.semibold))
@@ -470,7 +470,7 @@ struct CloudComputerActionCardView: View {
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(previewExpanded ? "收起桌面预览" : "展开桌面预览")
+                .accessibilityLabel(previewExpanded ? L10n.string("收起桌面预览") : L10n.string("展开桌面预览"))
             }
 
             if previewExpanded {

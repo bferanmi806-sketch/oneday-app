@@ -175,7 +175,7 @@ struct GoalBriefingLetterView: View {
                         }
                     }
                     Text(briefing.title)
-                        .font(.title3.weight(.semibold))
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(Palette.bodyInk)
                     // 信体：按段落分段的纯文本
                     VStack(
