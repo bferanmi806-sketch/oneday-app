@@ -25,7 +25,7 @@ enum ReplyCompletedNotifier {
     /// (currentThreadID) 与 scenePhase 切后台／回前台
     /// 维护；对账路无视图在场信息时以此为准判
     /// viewingThisRun）。nil＝没在看任何对话。
-    static var viewingThreadID: String?
+    static var viewingThreadID: UUID?
 
     /// 摘要：正文前 60 字（按字符计），空白折叠成单空格。
     static func preview60(_ text: String) -> String {
@@ -41,7 +41,7 @@ enum ReplyCompletedNotifier {
     /// 去重账在权限检查前先落盘（MainActor 串行，防两
     /// 路同轮竞态各推一条）；权限不过时该轮不再补推。
     static func notifyIfNeeded(
-        sessionID: String, threadID: String, runID: String,
+        sessionID: String?, threadID: UUID, runID: String?,
         finalText: String?, appIsActive: Bool
     ) async {
         guard let finalText,
@@ -49,6 +49,10 @@ enum ReplyCompletedNotifier {
                 in: .whitespacesAndNewlines
               ).isEmpty
         else { return }
+        // 会话／轮次 id 缺失即无深链身份，不推
+        // （调用方传原生类型：thread.id 为 UUID、
+        // sessionID／runID 为 String?，见各落定钩子）。
+        guard let sessionID, let runID else { return }
         let mode = ReplyNotificationPreferences.mode()
         let viewingThisRun = viewingThreadID == threadID
         guard ReplyNotificationPreferences.shouldNotify(
