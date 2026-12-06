@@ -35,7 +35,7 @@ struct CrashReportsView: View {
         List {
             SettingsHeroCard(
                 symbol: "exclamationmark.triangle.fill",
-                tint: records.isEmpty ? Color(hex: 0x34C759) : Color(hex: 0xFF9500),
+                tint: records.isEmpty ? Palette.success : Color(hex: 0xFF9500),
                 title: "崩溃报告",
                 subtitle: "本机崩溃记录。",
                 statusText: records.isEmpty ? "运行稳定" : "本机 \(records.count) 条",

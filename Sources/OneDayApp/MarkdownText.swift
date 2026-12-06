@@ -1259,8 +1259,11 @@ private struct InlineWebCodeBlockCard: View {
                 margin: 0; padding: 12px; width: 100%; height: 100%;
                 box-sizing: border-box;
                 display: flex; align-items: center; justify-content: center;
-                background: #FFFFFF;
+                background: \(PaletteCSS.hex(Palette.surface, dark: false));
                 overflow: hidden;
+              }
+              @media (prefers-color-scheme: dark) {
+                html, body { background: \(PaletteCSS.hex(Palette.surface, dark: true)); }
               }
               svg { max-width: 100%; max-height: 100%; height: auto; display: block; }
             </style>

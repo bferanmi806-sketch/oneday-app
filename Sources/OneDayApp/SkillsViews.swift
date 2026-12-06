@@ -1125,7 +1125,7 @@ struct SkillCategoryBadge: View {
             return ("sparkles", Color(hex: 0x7C5CFF), Color(hex: 0x5856D6))
         }
         if key.contains("meeting") || key.contains("briefing") {
-            return ("text.badge.checkmark", Color(hex: 0x34C759), Color(hex: 0x1F9D55))
+            return ("text.badge.checkmark", Palette.success, Palette.success)
         }
         if key.contains("code") || key.contains("debug") || key.contains("api") || key.contains("sql") || key.contains("dev") {
             return ("chevron.left.forwardslash.chevron.right", Color(hex: 0x2F3640), Color(hex: 0x1C1C1E))
@@ -1137,7 +1137,7 @@ struct SkillCategoryBadge: View {
             return ("arrow.triangle.branch", Color(hex: 0xFF7A45), Color(hex: 0xE84118))
         }
         if key.contains("data") || key.contains("sheet") || key.contains("excel") || key.contains("finance") {
-            return ("chart.bar.xaxis", Color(hex: 0x34C759), Color(hex: 0x1F9D55))
+            return ("chart.bar.xaxis", Palette.success, Palette.success)
         }
         if key.contains("calendar") || key.contains("plan") || key.contains("travel") {
             return ("calendar", Color(hex: 0xFF9F0A), Color(hex: 0xFF6B00))

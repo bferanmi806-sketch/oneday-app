@@ -1020,13 +1020,13 @@ struct ChatHTMLCardView: View {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src data:;">
         <style>
           :root {
-            --od-bg: #FFFFFF; --od-ink: #111111;
-            --od-secondary: #6B7280; --od-accent: #2563EB;
+            --od-bg: \(PaletteCSS.hex(Palette.surface, dark: false)); --od-ink: \(PaletteCSS.hex(Palette.ink, dark: false));
+            --od-secondary: \(PaletteCSS.hex(Palette.inkSecondary, dark: false)); --od-accent: \(PaletteCSS.hex(Palette.primary, dark: false));
           }
           @media (prefers-color-scheme: dark) {
             :root {
-              --od-bg: #1C1C1E; --od-ink: #F5F5F7;
-              --od-secondary: #A1A1AA; --od-accent: #60A5FA;
+              --od-bg: \(PaletteCSS.hex(Palette.surface, dark: true)); --od-ink: \(PaletteCSS.hex(Palette.ink, dark: true));
+              --od-secondary: \(PaletteCSS.hex(Palette.inkSecondary, dark: true)); --od-accent: \(PaletteCSS.hex(Palette.primary, dark: true));
             }
           }
           html, body {

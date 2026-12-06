@@ -61,7 +61,7 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
     var nightGlow: Color {
         switch self {
         case .auto, .moon: return Color(red: 0.149, green: 0.435, blue: 0.910)
-        case .sun: return GhostGlyph.Color.signal // Ghost Glyph 信号蓝
+        case .sun: return Color(IvoryTideColors.uiAccent) // Ivory 强调蓝
         case .star: return Color(red: 0.094, green: 0.451, blue: 0.961)
         }
     }
