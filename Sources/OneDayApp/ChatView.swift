@@ -4626,7 +4626,12 @@ struct ChatView: View {
         composer: ChatNativeRowHeightComposer,
         gapBefore: CGFloat?
     ) -> ChatNativeRow {
-        let text = CitationMarker.strip(in: part.text)
+        // 定格旁白泡同剥卡片标记（与 noteStreamPublish
+        // 同口径：含 [[card:...]] 的封段在落定换入前
+        // 不许裸奔进气泡）
+        let text = ChatCardCodec.strippingCardMarkers(
+            from: CitationMarker.strip(in: part.text)
+        )
         var revision = ChatNativeRowRevision()
         revision.addText(text)
         revision.addText(nativeRowStyleKey)
@@ -5263,7 +5268,13 @@ struct ChatView: View {
     func noteStreamPublish(_ snapshot: String?, forceLayoutSync: Bool = false) {
         // 引用标注剥离（CitationMarker，与落定扫描链同
         // 函数同口）：未闭合跨度扣到文末不上屏
-        let cleaned = snapshot.map(CitationMarker.strip(in:))
+        // 卡片标记剥离（320：流式直播泡此前只剥引用标注，
+        // [[card:map|...]] 原样上屏、深色真机截图实证；
+        // 落定路在 ChatView:7107 已剥，此处与落定同口径；
+        // 半截标记按编解码器宁缺毋滥整段摘除）
+        let cleaned = snapshot
+            .map(CitationMarker.strip(in:))
+            .map(ChatCardCodec.strippingCardMarkers(from:))
         guard let cleaned,
               cleaned != liveTurnStore.publishedTextSnapshot
         else { return }
