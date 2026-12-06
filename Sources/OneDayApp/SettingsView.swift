@@ -29,6 +29,27 @@ struct SettingsView: View {
 
     @Environment(AppState.self) private var appState
     @State private var path: [SettingsRoute] = []
+
+    /// 入栈守门 Binding（320）：重复值根本进不了 path。
+    /// NavigationLink(value:) 不走 pushSettingsRoute，0.35s
+    /// 过渡期内二次命中会把同一路由连塞两次，boundPathChange
+    /// 直接陷阱；事后 onChange 清理来不及（陷阱在同一更新
+    /// 周期内、onChange 跑之前先触发）。本处在值进入 state
+    /// 之前就拦住，14 处 Link＋Button＋深链全走同一口。
+    /// 只拦连续重复（末两项相等），合法往返（回退后再进
+    /// 同一页）与整段替换不受影响。
+    private var guardedSettingsPath: Binding<[SettingsRoute]> {
+        Binding(
+            get: { path },
+            set: { newValue in
+                if newValue.count >= 2,
+                   newValue[newValue.count - 1] == newValue[newValue.count - 2] {
+                    return
+                }
+                path = newValue
+            }
+        )
+    }
     /// 顶部搜索词（§164）：非空即搜索态——列表只剩
     /// 搜索结果一节，过滤走 Core SettingsCatalog.search
     @AppStorage(Haptics.enabledStorageKey) private var hapticsEnabled = true
@@ -58,7 +79,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: guardedSettingsPath) {
             List {
                 if isSearching {
                     searchSection
@@ -139,11 +160,13 @@ struct SettingsView: View {
                 settingsDestination(route)
                     .environment(\.settingsDetailLayout, route.usesSettingsDetailLayout)
             }
-            // 318 横扫：栈级防重——path 里连续重复值会顶坏
-            // boundPathChange（服务器双击即此病）。pushSettingsRoute
-            //（317）已拦 Button 行；本处兜底 NavigationLink 与整段
-            // 替换漏网的重复。合法往返不连续，不受影响；去重在同
-            // 一更新周期内完成，onChange 再触发时条件已不成立。
+            // 320：栈级防重第二道。第一道是入栈守门 Binding
+            // guardedSettingsPath——重复值根本进不了 path；
+            // NavigationLink 双击的重复若从别处漏网，本处再清
+            // 一次。注意：事后清理不保证拦住陷阱（陷阱可能在
+            // 同一更新周期内、onChange 跑之前先触发），所以
+            // 本处只是兜底，不许当作唯一防线。合法往返不连续，
+            // 不受影响。
             .onChange(of: path) { _, newPath in
                 guard newPath.count >= 2,
                       newPath[newPath.count - 1] == newPath[newPath.count - 2] else { return }

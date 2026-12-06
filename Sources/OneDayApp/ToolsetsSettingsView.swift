@@ -37,7 +37,7 @@ struct ToolsetsSettingsView: View {
                 tint: Palette.accent,
                 title: L10n.string("工具集"),
                 subtitle: L10n.string("工具开关和执行环境。"),
-                statusText: store.list.map { L10n.format("已开 %@/%@", enabledToolsetCount, $0.data.count) },
+                statusText: store.list.map { L10n.format("已开 %@/%@", String(enabledToolsetCount), String($0.data.count)) },
                 statusTone: enabledToolsetCount > 0 ? .healthy : .neutral
             )
 
@@ -453,7 +453,7 @@ struct ToolsetDetailView: View {
             .disabled(store.togglingNames.contains(row.name))
             if !row.tools.isEmpty {
                 DisclosureGroup(
-                    L10n.format("包含的工具（%@）", row.tools.count)
+                    L10n.format("包含的工具（%@）", String(row.tools.count))
                 ) {
                     ForEach(row.tools, id: \.self) { tool in
                         Text(tool)
@@ -831,7 +831,7 @@ struct ToolsetDetailView: View {
             }
             envDrafts = [:]
             actionIsError = false
-            actionFeedback = L10n.format("已保存 %@ 项工具集密钥", payload.count)
+            actionFeedback = L10n.format("已保存 %@ 项工具集密钥", String(payload.count))
             Haptics.success()
             await store.loadDetail(name: name, appState: appState)
         } catch {

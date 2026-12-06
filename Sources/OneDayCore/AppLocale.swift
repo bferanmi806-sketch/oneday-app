@@ -154,9 +154,94 @@ public enum L10n {
         NSLocalizedString(key, bundle: AppLocale.bundle(for: locale), comment: "")
     }
 
+    /// %@ 只接受对象：Int/Double/Bool 等标量直传会在
+    /// __CFStringAppendFormatCore 里当指针解引用而闪退
+    /// （2026-12-06 真机 .ips：消息渠道页 `%@` 传 Int 1，
+    /// 崩在 KERN_INVALID_ADDRESS at 0x1；推页求值即崩，
+    /// 延后挂载／防双击都治不了）。调用点仍应传对象
+    /// （String/NSNumber），此处是兜底：把落在 %@ 位上
+    /// 的标量先装箱成字符串；%d/%lld/%f 等位置不动。
+    /// 参数个数对不上（少传）不在此兜底范围内。
     public static func format(
         _ key: String, locale: Locale = AppLocale.uiLocale, _ args: CVarArg...
     ) -> String {
-        String(format: string(key, locale: locale), arguments: args)
+        let template = string(key, locale: locale)
+        return String(format: template, arguments: boxedArguments(template: template, args: args))
+    }
+
+    /// 扫描模板里的转换符，只把 %@ 位（顺序或 %n$@ 定位）
+    /// 上的标量装箱。%% 不占参数；%* 宽不在本地化串里出现，
+    /// 本实现不处理。
+    private static func boxedArguments(template: String, args: [CVarArg]) -> [CVarArg] {
+        guard !args.isEmpty else { return args }
+        var boxed = args
+        var sequentialIndex = 0
+        var cursor = template.startIndex
+        while cursor < template.endIndex {
+            guard template[cursor] == "%" else {
+                cursor = template.index(after: cursor)
+                continue
+            }
+            cursor = template.index(after: cursor)
+            // %% 是字面百分号，不占参数
+            if cursor < template.endIndex, template[cursor] == "%" {
+                cursor = template.index(after: cursor)
+                continue
+            }
+            // %n$@ 定位参数（翻译重排时用）
+            var positional: Int?
+            let digitsStart = cursor
+            while cursor < template.endIndex, template[cursor].isNumber {
+                cursor = template.index(after: cursor)
+            }
+            if cursor < template.endIndex, template[cursor] == "$",
+               digitsStart < cursor,
+               let number = Int(template[digitsStart..<cursor]) {
+                positional = number - 1
+                cursor = template.index(after: cursor)
+            }
+            // 标志／宽度／精度（数字或 .数字）
+            while cursor < template.endIndex,
+                  "-+ 0#".contains(template[cursor])
+                  || template[cursor].isNumber || template[cursor] == "." {
+                cursor = template.index(after: cursor)
+            }
+            // 长度修饰 h/l/ll/L/q/z/t/j
+            while cursor < template.endIndex, "hlLqztj".contains(template[cursor]) {
+                cursor = template.index(after: cursor)
+            }
+            guard cursor < template.endIndex else { break }
+            let conversion = template[cursor]
+            cursor = template.index(after: cursor)
+            let argIndex = positional ?? sequentialIndex
+            sequentialIndex += 1
+            guard conversion == "@" else { continue }
+            guard argIndex >= 0, argIndex < boxed.count else { continue }
+            boxed[argIndex] = boxScalarForObjectSpecifier(boxed[argIndex])
+        }
+        return boxed
+    }
+
+    /// %@ 位上的标量（Int/Double/Bool 等）直传会被当成
+    /// 对象指针解引用；先转字符串。对象（String/NSNumber/
+    /// Date/NSArray 等）与 Optional 原样放过。
+    private static func boxScalarForObjectSpecifier(_ arg: CVarArg) -> CVarArg {
+        switch arg {
+        case let value as Int: return String(value)
+        case let value as Int8: return String(value)
+        case let value as Int16: return String(value)
+        case let value as Int32: return String(value)
+        case let value as Int64: return String(value)
+        case let value as UInt: return String(value)
+        case let value as UInt8: return String(value)
+        case let value as UInt16: return String(value)
+        case let value as UInt32: return String(value)
+        case let value as UInt64: return String(value)
+        case let value as Double: return String(value)
+        case let value as Float: return String(value)
+        case let value as Bool: return String(value)
+        case let value as Character: return String(value)
+        default: return arg
+        }
     }
 }

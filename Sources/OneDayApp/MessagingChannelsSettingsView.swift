@@ -51,7 +51,7 @@ struct MessagingChannelsSettingsView: View {
                 tint: Palette.success,
                 title: L10n.string("消息渠道"),
                 subtitle: L10n.string("把消息平台接到同一套记忆。"),
-                statusText: L10n.format("已连 %@ 个", connectedCount),
+                statusText: L10n.format("已连 %@ 个", String(connectedCount)),
                 statusTone: connectedCount > 0 ? .healthy : .neutral
             )
 
@@ -82,7 +82,7 @@ struct MessagingChannelsSettingsView: View {
                 SettingsSectionHeader(
                     visibleOfficialPlatforms.isEmpty
                         ? L10n.string("可用渠道")
-                        : L10n.format("官方支持渠道（%@）", visibleOfficialPlatforms.count)
+                        : L10n.format("官方支持渠道（%@）", String(visibleOfficialPlatforms.count))
                 )
             } footer: {
                 if let err = statusStore.loadError, !err.isEmpty {
@@ -280,7 +280,7 @@ struct MessagingChannelsSettingsView: View {
         }
         let reqCount = platform.envVars.filter(\.required).count
         return reqCount > 0
-            ? L10n.format("未配置 · 需填写 %@ 项必填参数", reqCount)
+            ? L10n.format("未配置 · 需填写 %@ 项必填参数", String(reqCount))
             : L10n.string("未配置 · 点击设置")
     }
 
