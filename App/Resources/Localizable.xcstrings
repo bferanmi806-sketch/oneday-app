@@ -108034,6 +108034,15 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "思考中 · 已用時 %@ · %lld 步" } }
       }
     },
+    "思考了 %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Thought for %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Réflexion de %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "思考了 %@" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "思考了 %@" } }
+      }
+    },
     "思考了 4 秒" : {
       "extractionState" : "manual",
       "localizations" : {

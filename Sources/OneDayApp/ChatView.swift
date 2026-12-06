@@ -3388,7 +3388,7 @@ struct ChatView: View {
         // 并存；思考/工具期落位在流尾坐标（回告卡/
         // 空态之前）——状态行是流的尾元素。
         // 2026-12-06 DeepSeek 同式：正文一开流，活动
-        // 行收起成「已思考（用时 X）」但**继续在席**，
+        // 行收起成「思考了 X 秒」但**继续在席**，
         // 插到正文泡之前（不许挂到回复下面）
         if agentActivity() != nil {
             let liveActivity = liveTurnStore.activity()
@@ -4617,7 +4617,7 @@ struct ChatView: View {
     /// 构，形态照先生 DeepSeek 定版）：灰字头＋
     /// chevron（收起朝右、展开朝下），点开原地展
     /// 开灰字分段＋左竖引用线、再点收起，不弹
-    /// sheet。表头统一「已思考（用时 X）」（2026-12-06
+    /// sheet。表头统一「思考了 X 秒」（2026-12-06
     /// 对齐 ChatGPT「Thought for Xs」／DeepSeek：工具步
     /// 也收在同一思考过程里，「已处理」「过程」两种
     /// 表头与「· N 步」计数退役）；行
@@ -4640,7 +4640,7 @@ struct ChatView: View {
         let summaryReplyMessageID = fold.summaryReplyMessageID
         let label = fold.totalSeconds.map {
             L10n.format(
-                "已思考（用时 %@）", ProcessDurationText.format($0)
+                "思考了 %@", ProcessDurationText.format($0)
             )
         } ?? L10n.string("已思考")
         let expanded = rowStateLedger.expansionOverride(for: key)

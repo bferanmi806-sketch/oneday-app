@@ -522,7 +522,7 @@ struct ProcessInlineStepBlock: View {
 }
 
 /// 落定态过程行（2026-12-06 对齐 ChatGPT／Claude／
-/// DeepSeek）：灰字头「已思考（用时 X）」＋摘要首行
+/// DeepSeek）：灰字头「思考了 X 秒」＋摘要首行
 /// 预览＋随展开旋转的 chevron，点按原地展开/收起，
 /// 不弹 sheet；「· N 步」计数退役。
 /// 摘要获取改为落定时即取（行一出现就取一次，不依
@@ -663,7 +663,7 @@ struct ProcessInlineRowView: View {
 /// 智能体活动行（直播态，2026-12-06 对齐 DeepSeek）：
 /// 思考中默认展开、实时出思考原文与工具步骤（限高
 /// 区内自动贴底）；正文一开流即默认收起、表头换成
-/// 「已思考（用时 X）」。表头文案在思考期走微光
+/// 「思考了 X 秒」。表头文案在思考期走微光
 /// （思考标题／工具短语／「思考中」），点按原地切换
 /// 展开，用户点过的状态沿账本、不再自动收。
 struct LiveActivityRowView: View {
@@ -826,7 +826,7 @@ struct LiveActivityRowView: View {
                 switch label {
                 case .replying:
                     // 正文已开：过程自动收起，表头换落定
-                    // 同款「已思考（用时 X）」，不再报
+                    // 同款「思考了 X 秒」，不再报
                     // 「正在回复」（回复正文本身就在下面）
                     Text(settledLabel)
                 case .tool(let phrase):
