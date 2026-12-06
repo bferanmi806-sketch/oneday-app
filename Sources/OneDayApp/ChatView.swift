@@ -3380,30 +3380,33 @@ struct ChatView: View {
         // 题行、工具中出工具短语行、正文在流不成行
         // （文本部件本身就是尾元素）、终条落定无活
         // 动行。309 过程头补丁形态整支退役，不两套
-        // 并存；思考/工具期落位在流尾坐标（回告卡/
-        // 空态之前）——状态行是流的尾元素。
-        // 2026-12-06 DeepSeek 同式：正文一开流，活动
-        // 行收起成「思考了 X 秒」但**继续在席**，
-        // 插到正文泡之前（不许挂到回复下面）
+        // 并存。
+        // 2026-12-07 整轮常驻定版：活动行整轮固定锚
+        // 在正文泡之前一席（liveTextInsertIndex），
+        // 不再随相位在流尾与泡前之间搬家——相位翻
+        // 转只改行内文案与步列表，行位不动、气泡不
+        // 跳（旧口径思考/工具期落流尾、正文期落泡
+        // 前，工具在正文后开跑即整行搬家）。正文泡
+        // 未出生（发送/等待相位、无在飞锚）时回落
+        // 流尾坐标（回告卡/空态之前）。
         if agentActivity() != nil {
             let liveActivity = liveTurnStore.activity()
-            if liveActivity.rendersAsRow {
+            let hasProcessParts = liveTurnStore.structureParts
+                .contains(where: {
+                    $0.kind == .thinking || $0.kind == .tool
+                })
+            let isReplyingWithProcess: Bool = {
+                if case .replying = liveActivity {
+                    return hasProcessParts
+                }
+                return false
+            }()
+            if liveActivity.rendersAsRow || isReplyingWithProcess {
                 rows.insert(
                     livePlaceholderRow(
                         composer: composer, gapBefore: nil
                     ),
-                    at: streamTailIndex
-                )
-            } else if case .replying = liveActivity,
-                      let liveTextInsertIndex,
-                      liveTurnStore.structureParts.contains(where: {
-                          $0.kind == .thinking || $0.kind == .tool
-                      }) {
-                rows.insert(
-                    livePlaceholderRow(
-                        composer: composer, gapBefore: nil
-                    ),
-                    at: liveTextInsertIndex
+                    at: liveTextInsertIndex ?? streamTailIndex
                 )
             }
         }
@@ -5458,8 +5461,10 @@ struct ChatView: View {
 
     /// 智能体活动行（2026-12-04，OpenBot 对齐，用户
     /// 亲点）：等待发送／上传／提交／思考全窗口共用
-    /// 尾部这一行——文案随相位改字不改位。行键恒定、
-    /// 相位变化只改修订不换行，故文案切换不闪。
+    /// 尾部这一行——文案随相位改字不改位。行键与
+    /// 落定折叠行同键（thinking-<本轮用户条目>，无
+    /// 令牌时回落 agent-activity），相位变化只改
+    /// 修订不换行，故文案切换不闪、落定不换行。
     /// 2026-12-05 二修：本体换 LiveActivityRowView
     /// （文案三级派生＋微光），行高在构建拍按结构快
     /// 照定档——思考原文态给两行高（原文逐字增长只
@@ -5499,7 +5504,8 @@ struct ChatView: View {
         let naturalContentHeight = processAvailable
             ? composer.processInlineContentHeight(
                 steps: ProcessInlineStep.liveSteps(from: parts),
-                summarySections: nil
+                summarySections: nil,
+                thoughtAsPlaceholder: true
             )
             : 0
         let contentHeight = min(
@@ -5520,7 +5526,11 @@ struct ChatView: View {
         let phaseLabel = Self.activityPhaseLabel(activity)
         let phaseShimmers = activity?.isThinkingPhase ?? false
         return ChatNativeRow(
-            key: "agent-activity",
+            // 整轮常驻：直播期就用落定折叠行同键——
+            // 落定只翻展开态（applySettledTurn 清零的
+            // 正是此键）与表头文案，不换行、不重建；
+            // 无本轮令牌（发送前相位）回落旧键
+            key: expansionKey ?? "agent-activity",
             entryID: nil,
             revision: revision,
             height: expanded && processAvailable
