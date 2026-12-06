@@ -230,10 +230,23 @@ struct ChatView: View {
     /// 终态状态回执（合成落定与失败文案的证据源）
     @State var terminalStatusHint: RunStatusResponse?
 
-    /// 外观·聊天主题/形象大小（0.26.0）：本页观察两
-    /// 键——主题变更即重渲本页（气泡/强调重新求值）、
-    /// 形象档喂胶囊头像与空态形象边长。键名单一出处
-    /// ＝Core AppearanceStorageKeys
+    /// 外观·聊天主题/形象大小（0.26.0）：本页观察主题＋
+    /// 覆盖键——主题/自定义色一变即重渲本页（气泡/强调重
+    /// 新求值，见 nativeRowStyleKey 指纹）、形象档喂胶囊
+    /// 头像与空态形象边长。键名单一出处＝Core
+    /// AppearanceStorageKeys
+    @AppStorage(AppearanceStorageKeys.chatTheme)
+    var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride)
+    var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride)
+    var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
+    var bgColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
+    var textColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride)
+    var aiTextColorOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.avatarSize)
     var avatarSizeRaw = AvatarSizeTier.medium.rawValue
     @AppStorage(AppearanceStorageKeys.chatBubbleStyle)
@@ -4511,6 +4524,12 @@ struct ChatView: View {
             components(DesignTokens.accent),
             appearanceModeRaw,
             bubbleStyleRaw,
+            chatThemeID,
+            "\(userBubbleOverrideRaw)",
+            "\(aiBubbleOverrideRaw)",
+            "\(bgColorOverrideRaw)",
+            "\(textColorOverrideRaw)",
+            "\(aiTextColorOverrideRaw)",
             aiSelfReactionsEnabled ? "ai1" : "ai0",
         ].joined(separator: "|")
     }

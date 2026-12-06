@@ -272,8 +272,13 @@ public enum DesignTokens {
     public static let rowBackground = pageBackground
     /// 卡面：HIG secondarySystemBackground（浅 #F2F2F7／深 #1C1C1E）。
     public static let cardSurface = Color(.secondarySystemBackground)
-    /// 聊天页底：与页面底同值。
-    public static let chatBackground = pageBackground
+    /// 聊天页底：主题背景（覆盖在位即固定色，否则跟随当前主题；与页面底脱钩）。
+    public static var chatBackground: Color {
+        themeColor(
+            dim: { (light: $0.backgroundLight, dark: $0.backgroundDark) },
+            override: AppearancePreferences.backgroundColorOverride()
+        )
+    }
     /// Sheet 底：HIG systemBackground（不许手铺 material）。
     public static let sheetBackground = Color(.systemBackground)
     /// 输入框／字段底：HIG secondarySystemBackground。
@@ -285,16 +290,26 @@ public enum DesignTokens {
     /// 三级底：HIG tertiarySystemBackground。
     public static let tertiaryBackground = Color(.tertiarySystemBackground)
 
-    // MARK: - 气泡（抄大厂：AI 无泡，用户单泡）
+    // MARK: - 气泡（主题换值：同一套令牌、主题换值）
 
-    /// AI 消息底：无泡（.clear）。正文＋旁白同式。
-    public static let aiMessageBackground = Color.clear
-    /// 用户泡底：HIG secondarySystemBackground（抄 ChatGPT 浅灰泡）。
-    public static let userBubbleFill = Color(.secondarySystemBackground)
-    /// 用户泡字：HIG label。
-    public static let userBubbleText = Color(.label)
-    /// AI 消息字：HIG label（与泡字同色）。
-    public static let aiMessageText = Color(.label)
+    /// AI 消息底：主题 aiCard（正文独立成泡、泡色走主题；覆盖在位即固定色）。
+    public static var aiMessageBackground: Color {
+        themeColor(
+            dim: { (light: $0.aiCardLight, dark: $0.aiCardDark) },
+            override: AppearancePreferences.aiBubbleOverride()
+        )
+    }
+    /// 用户泡底：主题 bubble（覆盖在位即固定色）。
+    public static var userBubbleFill: Color {
+        themeColor(
+            dim: { (light: $0.bubbleLight, dark: $0.bubbleDark) },
+            override: AppearancePreferences.userBubbleOverride()
+        )
+    }
+    /// 用户泡字：主题 bubbleText（字色覆盖／泡色覆盖自适应在内）。
+    public static var userBubbleText: Color { userBubbleTextColor() }
+    /// AI 消息字：主色 label（字色覆盖／泡色覆盖自适应在内）。
+    public static var aiMessageText: Color { aiMessageTextColor() }
 
     // MARK: - 文字（HIG 四档灰＋语义色）
 
@@ -430,15 +445,30 @@ public enum DesignTokens {
         public static let pageBackground = UIColor.systemBackground
         public static let cardSurface = UIColor.secondarySystemBackground
         /// 用户泡底（UIKit 镜像）。
-        public static let userBubbleFill = UIColor.secondarySystemBackground
+        public static var userBubbleFill: UIColor {
+            themeUIColor(
+                dim: { (light: $0.bubbleLight, dark: $0.bubbleDark) },
+                override: AppearancePreferences.userBubbleOverride()
+            )
+        }
         /// 用户泡字（UIKit 镜像）。
-        public static let userBubbleText = UIColor.label
+        public static var userBubbleText: UIColor { userBubbleTextUIColor() }
         /// AI 泡底（UIKit 镜像）。
-        public static let aiMessageBackground = UIColor.clear
+        public static var aiMessageBackground: UIColor {
+            themeUIColor(
+                dim: { (light: $0.aiCardLight, dark: $0.aiCardDark) },
+                override: AppearancePreferences.aiBubbleOverride()
+            )
+        }
         /// AI 正文（UIKit 镜像）：主色 label。
-        public static let aiMessageText = UIColor.label
+        public static var aiMessageText: UIColor { aiMessageTextUIColor() }
         /// 聊天页底（UIKit 镜像）。
-        public static let chatBackground = UIColor.systemBackground
+        public static var chatBackground: UIColor {
+            themeUIColor(
+                dim: { (light: $0.backgroundLight, dark: $0.backgroundDark) },
+                override: AppearancePreferences.backgroundColorOverride()
+            )
+        }
     }
 
     // MARK: - 私有构造
@@ -454,6 +484,96 @@ public enum DesignTokens {
                 alpha: traits.userInterfaceStyle == .dark ? darkAlpha : 1
             )
         })
+    }
+
+    // MARK: - 主题解析（323：同一套令牌、主题换值）
+
+    /// hex → 不透明 UIColor。
+    private static func uiColor(hex: UInt32, alpha: CGFloat = 1) -> UIColor {
+        UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
+
+    /// 相对亮度（WCAG 同式）。
+    private static func relativeLuminance(hex: UInt32) -> Double {
+        func lin(_ c: Double) -> Double {
+            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let r = Double((hex >> 16) & 0xFF) / 255
+        let g = Double((hex >> 8) & 0xFF) / 255
+        let b = Double(hex & 0xFF) / 255
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
+    /// 按底色亮度取可读字色（浅底黑字／深底白字）。
+    private static func adaptedTextColor(for hex: UInt32) -> Color {
+        relativeLuminance(hex: hex) > 0.5 ? Color.black : Color.white
+    }
+
+    /// 按底色亮度取可读字色（UIColor 版）。
+    private static func adaptedTextUIColor(for hex: UInt32) -> UIColor {
+        relativeLuminance(hex: hex) > 0.5 ? .black : .white
+    }
+
+    /// 主题一维 → 动态 UIColor（覆盖在位即固定色，否则跟随当前主题明暗）。
+    private static func themeUIColor(
+        dim: @escaping (ChatTheme) -> (light: UInt32, dark: UInt32),
+        override: UInt32?
+    ) -> UIColor {
+        if let override { return uiColor(hex: override) }
+        let theme = AppearancePreferences.chatTheme()
+        return UIColor { traits in
+            uiColor(hex: traits.userInterfaceStyle == .dark
+                ? dim(theme).dark : dim(theme).light)
+        }
+    }
+
+    /// 主题一维 → 动态 Color（与 themeUIColor 同源）。
+    private static func themeColor(
+        dim: @escaping (ChatTheme) -> (light: UInt32, dark: UInt32),
+        override: UInt32?
+    ) -> Color {
+        Color(uiColor: themeUIColor(dim: dim, override: override))
+    }
+
+    /// 用户泡字 → 动态 UIColor（字色覆盖／泡色覆盖自适应／主题泡字三档）。
+    private static func userBubbleTextUIColor() -> UIColor {
+        if let override = AppearancePreferences.textColorOverride() {
+            return uiColor(hex: override)
+        }
+        if let bubble = AppearancePreferences.userBubbleOverride() {
+            return adaptedTextUIColor(for: bubble)
+        }
+        let theme = AppearancePreferences.chatTheme()
+        return UIColor { traits in
+            uiColor(hex: traits.userInterfaceStyle == .dark
+                ? theme.bubbleTextDark : theme.bubbleTextLight)
+        }
+    }
+
+    /// 用户泡字 → 动态 Color（与 userBubbleTextUIColor 同源）。
+    private static func userBubbleTextColor() -> Color {
+        Color(uiColor: userBubbleTextUIColor())
+    }
+
+    /// AI 正文色 → 动态 UIColor（字色覆盖／泡色覆盖自适应／主色 label 三档）。
+    private static func aiMessageTextUIColor() -> UIColor {
+        if let override = AppearancePreferences.aiTextColorOverride() {
+            return uiColor(hex: override)
+        }
+        if let bubble = AppearancePreferences.aiBubbleOverride() {
+            return adaptedTextUIColor(for: bubble)
+        }
+        return .label
+    }
+
+    /// AI 正文色 → 动态 Color（与 aiMessageTextUIColor 同源）。
+    private static func aiMessageTextColor() -> Color {
+        Color(uiColor: aiMessageTextUIColor())
     }
 
     /// 浅 hex／暗系统色双值色（暗档为 UIKit 系统色时用，如 secondarySystemFill）。

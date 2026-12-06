@@ -50,6 +50,8 @@ struct AppearanceView: View {
     var body: some View {
         List {
             AppearanceModeSection()
+            AppearanceThemePackSection()
+            AppearanceMessageColorSection()
             AppearanceTextSizeSection()
             AppearanceAppIconRowSection()
         }
@@ -280,10 +282,250 @@ private struct AppearanceAppIconRowSection: View {
     }
 }
 
+// MARK: - 主题色（323 接回：9 套主题，点选即换整包、清掉全部单项覆盖）
 
-// MARK: - 色点组件（颜色页签各段共用）
+/// hex 亮度判断（浅色回 true；WCAG 相对亮度口径）。
+private func appearanceHexIsLight(_ hex: UInt32) -> Bool {
+    func lin(_ c: Double) -> Double {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    let r = Double((hex >> 16) & 0xFF) / 255
+    let g = Double((hex >> 8) & 0xFF) / 255
+    let b = Double(hex & 0xFF) / 255
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.5
+}
 
-/// 预设色点（参照色点行原几何：32pt 圆点、选中对
-/// 勾 14pt bold 用底色可读墨、未选按下 opacity
-/// 0.6；不设选中描边环——浅色点仅留 1pt 发丝描边
-/// 兜可见性，与参照背景段点阵的带描边口径同）
+/// hex 整数合法性（-1/越界＝无覆盖）。
+private func appearanceHexValid(_ raw: Int) -> UInt32? {
+    (0...0xFFFFFF).contains(raw) ? UInt32(raw) : nil
+}
+
+/// Color → hex 整数（取色器写盘用；取不到分量回 nil）。
+private func appearanceHex(of color: Color) -> UInt32? {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    guard UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) else {
+        return nil
+    }
+    return (UInt32(r * 255) << 16) | (UInt32(g * 255) << 8) | UInt32(b * 255)
+}
+
+/// 主题色圆点排：圆点只留色点＋名（点内色＝主题强调色）；点选整包主题并清掉全部单项覆盖。
+private struct AppearanceThemePackSection: View {
+    @Environment(\.colorScheme) private var systemScheme
+
+    @AppStorage(AppearanceStorageKeys.appearanceMode)
+    private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.chatTheme)
+    private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride)
+    private var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride)
+    private var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
+    private var bgColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
+    private var textColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride)
+    private var aiTextColorOverrideRaw = -1
+
+    private var isDark: Bool {
+        switch AppearanceMode(rawValue: appearanceModeRaw) ?? .system {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemScheme == .dark
+        }
+    }
+
+    private var hasAnyCustomOverride: Bool {
+        aiBubbleOverrideRaw >= 0
+            || userBubbleOverrideRaw >= 0
+            || bgColorOverrideRaw >= 0
+            || textColorOverrideRaw >= 0
+            || aiTextColorOverrideRaw >= 0
+    }
+
+    var body: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: OneDayMetrics.spacingSM) {
+                    ForEach(ChatThemes.all) { item in
+                        themeDot(item)
+                    }
+                }
+                .padding(.vertical, OneDayMetrics.spacingXS)
+            }
+            .listRowInsets(EdgeInsets(
+                top: 8, leading: 20, bottom: 8, trailing: 20
+            ))
+        } header: {
+            SettingsSectionHeader(L10n.string("主题色"))
+        } footer: {
+            Text("点选主题即换整包颜色，并清除下方的自定义颜色。")
+                .font(.footnote)
+                .foregroundStyle(DesignTokens.secondaryText)
+        }
+        .listRowBackground(DesignTokens.rowBackground)
+    }
+
+    private func themeDot(_ item: ChatTheme) -> some View {
+        let selected = item.id == chatThemeID && !hasAnyCustomOverride
+        let hex = isDark ? item.accentDark : item.accentLight
+        return Button {
+            Haptics.selection()
+            chatThemeID = item.id
+            resetAllCustomizations()
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: hex))
+                        .frame(width: 44, height: 44)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(
+                                appearanceHexIsLight(hex)
+                                    ? DesignTokens.scrimBlack
+                                    : DesignTokens.highlightWhite
+                            )
+                    }
+                }
+                .overlay {
+                    Circle()
+                        .stroke(
+                            selected
+                                ? DesignTokens.accent : DesignTokens.separator,
+                            lineWidth: selected ? 2.4 : 1
+                        )
+                        .frame(width: 44, height: 44)
+                }
+                Text(item.displayName)
+                    .font(.caption2)
+                    .foregroundStyle(DesignTokens.secondaryText)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            item.displayName + (selected ? L10n.string("，已选") : "")
+        )
+    }
+
+    private func resetAllCustomizations() {
+        aiBubbleOverrideRaw = -1
+        userBubbleOverrideRaw = -1
+        bgColorOverrideRaw = -1
+        textColorOverrideRaw = -1
+        aiTextColorOverrideRaw = -1
+    }
+}
+
+// MARK: - 消息颜色（323 接回：用户泡／AI 泡／背景／字色自定义覆盖）
+
+/// 消息颜色段：每行＝名＋系统取色器＋「跟随主题」复位；自定义色优先于主题。
+private struct AppearanceMessageColorSection: View {
+    @Environment(\.colorScheme) private var systemScheme
+
+    @AppStorage(AppearanceStorageKeys.appearanceMode)
+    private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.chatTheme)
+    private var chatThemeID = ChatThemes.defaultID
+    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride)
+    private var userBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride)
+    private var aiBubbleOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride)
+    private var bgColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatTextColorOverride)
+    private var textColorOverrideRaw = -1
+    @AppStorage(AppearanceStorageKeys.chatAITextColorOverride)
+    private var aiTextColorOverrideRaw = -1
+
+    private var isDark: Bool {
+        switch AppearanceMode(rawValue: appearanceModeRaw) ?? .system {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemScheme == .dark
+        }
+    }
+
+    private var theme: ChatTheme {
+        ChatThemes.theme(forID: chatThemeID)
+    }
+
+    var body: some View {
+        Section {
+            colorRow(
+                title: "用户气泡",
+                raw: $userBubbleOverrideRaw,
+                fallbackHex: isDark ? theme.bubbleDark : theme.bubbleLight
+            )
+            colorRow(
+                title: "AI 气泡",
+                raw: $aiBubbleOverrideRaw,
+                fallbackHex: isDark ? theme.aiCardDark : theme.aiCardLight
+            )
+            colorRow(
+                title: "聊天背景",
+                raw: $bgColorOverrideRaw,
+                fallbackHex: isDark ? theme.backgroundDark : theme.backgroundLight
+            )
+            colorRow(
+                title: "用户文字",
+                raw: $textColorOverrideRaw,
+                fallbackHex: isDark ? theme.bubbleTextDark : theme.bubbleTextLight
+            )
+            colorRow(
+                title: "AI 文字",
+                raw: $aiTextColorOverrideRaw,
+                fallbackHex: isDark ? 0xFFFFFF : 0x000000
+            )
+        } header: {
+            SettingsSectionHeader(L10n.string("消息颜色"))
+        } footer: {
+            Text("自定义颜色优先于主题；点“跟随主题”清除单项，回到当前主题色。文字颜色会自动调整，保持清晰可读。")
+                .font(.footnote)
+                .foregroundStyle(DesignTokens.secondaryText)
+        }
+        .listRowBackground(DesignTokens.rowBackground)
+    }
+
+    private func colorRow(
+        title: String, raw: Binding<Int>, fallbackHex: UInt32
+    ) -> some View {
+        HStack {
+            Text(title)
+                .font(.body)
+                .foregroundStyle(DesignTokens.primaryText)
+            Spacer()
+            if raw.wrappedValue >= 0 {
+                Button(L10n.string("跟随主题")) {
+                    Haptics.selection()
+                    raw.wrappedValue = -1
+                }
+                .font(.subheadline)
+                .foregroundStyle(DesignTokens.accent)
+            }
+            ColorPicker(
+                "",
+                selection: pickerBinding(raw: raw, fallbackHex: fallbackHex)
+            )
+            .labelsHidden()
+        }
+    }
+
+    private func pickerBinding(
+        raw: Binding<Int>, fallbackHex: UInt32
+    ) -> Binding<Color> {
+        Binding(
+            get: {
+                Color(hex: appearanceHexValid(raw.wrappedValue) ?? fallbackHex)
+            },
+            set: { newValue in
+                if let hex = appearanceHex(of: newValue) {
+                    raw.wrappedValue = Int(hex)
+                }
+            }
+        )
+    }
+}
