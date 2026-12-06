@@ -61,6 +61,28 @@ struct FeedView: View {
     }
     @State private var path = NavigationPath()
     @State private var imageViewerSession: ImageViewerSession?
+    /// 单图快看（Stringers B32 变形查看器）：单张照片走它，多张仍走图库会话
+    @State private var imageZoomItem: ImageZoomItem?
+    /// 快看变形进度（0→1）：根内容据此同步模糊＋后退
+    @State private var imageZoomProgress: CGFloat = 0
+
+    /// 单张照片快看：取到图开变形查看器，取不到回落图库。
+    private func openSingleImage(_ item: ChatImageViewerItem) {
+        Task {
+            if let image = await ImageZoomResolver.resolve(item: item, appState: appState) {
+                await MainActor.run {
+                    imageZoomItem = ImageZoomItem(
+                        image: image, sourceRect: nil,
+                        accessibilityLabel: ImageZoomResolver.label(for: item)
+                    )
+                }
+            } else {
+                await MainActor.run {
+                    imageViewerSession = ImageViewerSession(items: [item], initialIndex: 0)
+                }
+            }
+        }
+    }
     /// 简报编辑器（0.38.0 两层制）呈现
     @State private var briefEditorShown = false
     /// 页头身份簇开中枢（§486：簇自聊天页同件接入
@@ -324,6 +346,21 @@ struct FeedView: View {
             }
         }
         .fullscreenPopBridge()
+        .blur(radius: 14 * imageZoomProgress)
+        .scaleEffect(1 - 0.07 * imageZoomProgress)
+        .overlay {
+            if let imageZoomItem {
+                ImageZoomViewer(
+                    image: imageZoomItem.image,
+                    sourceRect: imageZoomItem.sourceRect,
+                    imageLabel: imageZoomItem.accessibilityLabel,
+                    closeLabel: L10n.string("关闭"),
+                    zoomHint: L10n.string("双击放大，再次双击还原"),
+                    progressBinding: $imageZoomProgress,
+                    onDismiss: { imageZoomItem = nil }
+                )
+            }
+        }
         .fullScreenCover(item: $imageViewerSession) { session in
             ImageViewerView(items: session.items, initialIndex: session.initialIndex)
         }
@@ -829,6 +866,21 @@ struct FeedView: View {
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.vertical, OneDayMetrics.spacingSM)
             }
+            .buttonStyle(.odPressable)
+
+            ArticleBody(
+                post: post, compact: true,
+                onOpen: { session in
+                    markRead(post)
+                    imageViewerSession = session
+                },
+                onOpenArticle: { openPost(post) },
+                onOpenSingleImage: { item in
+                    markRead(post)
+                    openSingleImage(item)
+                }
+            )
+            if !post.refs.isEmpty { refsRow(post) }
             if expandedAboutID == post.id { aboutSection(post) }
             actionRow(post)
         }
@@ -1547,6 +1599,8 @@ struct ArticleBody: View {
     var summaryFont: Font = .footnote
     var onOpen: ((ImageViewerSession) -> Void)?
     var onOpenArticle: (() -> Void)?
+    /// 单张照片快看回调（nil＝未接，单张也走图库）
+    var onOpenSingleImage: ((ChatImageViewerItem) -> Void)?
 
     init(_ text: String, summaryLines: Int? = nil,
          summaryFont: Font = .footnote,
@@ -1560,11 +1614,13 @@ struct ArticleBody: View {
 
     init(post: BridgeFeedPost, compact: Bool,
          onOpen: @escaping (ImageViewerSession) -> Void,
-         onOpenArticle: (() -> Void)? = nil) {
+         onOpenArticle: (() -> Void)? = nil,
+         onOpenSingleImage: ((ChatImageViewerItem) -> Void)? = nil) {
         text = post.body
         self.compact = compact
         self.onOpen = onOpen
         self.onOpenArticle = onOpenArticle
+        self.onOpenSingleImage = onOpenSingleImage
         attachments = post.images.filter { image in
             !compact || image.sourceUrl.isEmpty ||
                 (post.sourceCard?.url != image.sourceUrl && !post.links.contains { $0.url == image.sourceUrl })
@@ -1612,7 +1668,13 @@ struct ArticleBody: View {
                                 }
                                 return photo.viewerItem
                             }
-                            onOpen?(ImageViewerSession(items: items, initialIndex: index))
+                            if photos.count == 1,
+                               let single = items.first,
+                               let openSingle = onOpenSingleImage {
+                                openSingle(single)
+                            } else {
+                                onOpen?(ImageViewerSession(items: items, initialIndex: index))
+                            }
                         }
                         ZStack {
                             if case .remoteURL(let url) = photo.source {

@@ -34319,6 +34319,35 @@
         }
       }
     },
+    "双击放大，再次双击还原": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-tap to zoom in, double-tap again to reset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击放大，再次双击还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙擊放大，再次雙擊還原"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-toucher pour agrandir, double-toucher à nouveau pour réinitialiser"
+          }
+        }
+      }
+    },
     "被调用时现读现回；你开启「数据同步」后，过去 30 天到未来 90 天的日程清单（不含备注）会存一份在你自己的服务器上供智能体查询，可随时关掉并删除。": {
       "extractionState": "manual",
       "localizations": {

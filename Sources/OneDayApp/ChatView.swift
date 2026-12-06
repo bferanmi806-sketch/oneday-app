@@ -870,6 +870,10 @@ struct ChatView: View {
     /// 预览的呈现载荷；流式工具卡列（累积完成即入列、
     /// 本轮收尾落盘，见 driveRun）
     @State var imageViewerSession: ImageViewerSession?
+    /// 单图快看（Stringers B32 变形查看器）：单图点按走它，多图仍走图库会话
+    @State private var imageZoomItem: ImageZoomItem?
+    /// 快看变形进度（0→1）：根内容据此同步模糊＋后退（参考背景 blur 14·pc／scale 1−0.07·pc）
+    @State private var imageZoomProgress: CGFloat = 0
     /// §125：文件牌点开统一进中间页（FileOpenView
     /// sheet），旧「点牌直达 QL（filePreviewItem）/
     /// 不可预览直落分享单（fileShareItem）」两件套呈
@@ -1470,6 +1474,21 @@ struct ChatView: View {
         // 可翻页）＋ImageViewerView 双态；呈现承载走
         // UIKit zoom 转场（本页无导航栈，见 Zoom-
         // TransitionCover 注）
+        .blur(radius: 14 * imageZoomProgress)
+        .scaleEffect(1 - 0.07 * imageZoomProgress)
+        .overlay {
+            if let imageZoomItem {
+                ImageZoomViewer(
+                    image: imageZoomItem.image,
+                    sourceRect: imageZoomItem.sourceRect,
+                    imageLabel: imageZoomItem.accessibilityLabel,
+                    closeLabel: L10n.string("关闭"),
+                    zoomHint: L10n.string("双击放大，再次双击还原"),
+                    progressBinding: $imageZoomProgress,
+                    onDismiss: { imageZoomItem = nil }
+                )
+            }
+        }
         .fullScreenCover(item: $imageViewerSession) { session in
             // §247.2 试点：起始页条目 id 作 zoom 源键，
             // 消息流图片两主面已挂 ZoomSourceAnchor
@@ -7829,6 +7848,27 @@ struct ChatView: View {
                     )
                 }
             }
+        }
+        // 单图快看：整条线程只有这一张图时走 Stringers 变形查看器；
+        // 多图仍走图库会话（翻页不丢）。取不到图回落图库。
+        if collected.count == 1, let only = collected.first {
+            let sourceRect = ZoomSourceRegistry.shared.view(for: only.id)
+                .map { $0.convert($0.bounds, to: nil) }
+            Task {
+                if let image = await ImageZoomResolver.resolve(item: only, appState: appState) {
+                    await MainActor.run {
+                        imageZoomItem = ImageZoomItem(
+                            image: image, sourceRect: sourceRect,
+                            accessibilityLabel: ImageZoomResolver.label(for: only)
+                        )
+                    }
+                } else {
+                    await MainActor.run {
+                        imageViewerSession = ImageViewerSession(items: [only], initialIndex: 0)
+                    }
+                }
+            }
+            return
         }
         if let index = collected.firstIndex(of: item) {
             imageViewerSession = ImageViewerSession(
