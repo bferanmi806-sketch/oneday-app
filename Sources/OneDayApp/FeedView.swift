@@ -142,7 +142,7 @@ struct FeedView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if store.loadState != .ready {
                     Text("动态")
-                        .font(.pageTitle)
+                        .font(.ivoryPageTitle)
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
@@ -186,8 +186,12 @@ struct FeedView: View {
                 }
             }
             .background {
-                Palette.pageBG
-                    .ignoresSafeArea()
+                ZStack(alignment: .bottom) {
+                    IvoryTideColors.paper
+                        .ignoresSafeArea()
+                    TideBackgroundView(state: .idle, heightFraction: 0.16)
+                }
+                .ignoresSafeArea()
             }
             // §486：页头整簇改页内自持（ContentPage-
             // Header＋大标题＋字段槽，见 feedPageHead），

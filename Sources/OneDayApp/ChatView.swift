@@ -927,6 +927,10 @@ struct ChatView: View {
 
     var isStreaming: Bool { streamingText != nil }
 
+
+    /// Ivory Tide 潮汐态：流式生成中＝说话（陶土），其余＝聆听（粉蓝）。
+    var ivoryTideState: IvoryTideState { isStreaming ? .speaking : .listening }
+
     /// 助手当前活动状态短语（状态行用）：按优先级判定当前状态，
     /// 返回人话短语；nil＝空闲或由其他机制（needsApproval）呈现
     /// 只在本轮真在飞时出词——落定后相位偶发残留
@@ -1314,6 +1318,17 @@ struct ChatView: View {
         // 式下底栏坞是页卡的一部分、随卡同走，不需要
         // 也不应该再隐藏（口径变化见 §30）
         chatSurface
+        .background {
+            ZStack(alignment: .bottom) {
+                IvoryTideColors.paper
+                    .ignoresSafeArea()
+                TideBackgroundView(
+                    state: ivoryTideState,
+                    heightFraction: 0.45
+                )
+            }
+            .ignoresSafeArea()
+        }
         // 基础止血包（P6）：服务端会话导入的等待呈现
         // ——旧口径 importingSessionID 只作防重入闸、
         // 无任何视图消费，导入期间页面零反馈（停在
@@ -3773,8 +3788,7 @@ struct ChatView: View {
         let resolveColor: (Color) -> UIColor = { color in
             UIColor(cgColor: color.resolve(in: environment).cgColor)
         }
-        let userLinkColor = resolveColor(Palette.userBubbleLinkColor)
-        let assistantLinkColor = resolveColor(Palette.aiBubbleLinkColor)
+        let linkColor = resolveColor(Palette.primary)
         let dividerTextColor = resolveColor(Palette.inkSecondary)
         let highlightBg: UIColor? = highlighted ? resolveColor(Palette.primaryTint) : nil
         let applyFind: (NSAttributedString) -> NSAttributedString = { base in
@@ -3810,22 +3824,22 @@ struct ChatView: View {
                             textStyle: style, category: category, boldText: isBold
                         )
                     },
-                    textColor: resolveColor(Palette.userBubbleText),
-                    dimmedColor: resolveColor(Palette.inkSecondaryOnFill)
+                    textColor: IvoryTideColors.uiInk,
+                    dimmedColor: IvoryTideColors.uiSecondary,
                 )
             }
             let entryID = entry.id
             return ChatNativeProsePayload(
                 isUser: true,
-                attributedText: applyFind(rawAttributed),
+                attributedText: applyFind(IvoryTideTranscript.restyled(rawAttributed, isUser: true)),
                 dividerText: dividerText,
-                bubbleFillColor: resolveColor(Palette.userBubbleFill),
-                linkColor: userLinkColor,
+                bubbleFillColor: .clear,
+                linkColor: linkColor,
                 dividerTextColor: dividerTextColor,
                 dividerFont: dividerFont,
-                bubbleCornerRadius: OneDayMetrics.bubbleCorner,
-                bubblePaddingH: OneDayMetrics.bubblePaddingH,
-                bubblePaddingV: OneDayMetrics.bubblePaddingV,
+                bubbleCornerRadius: 0,
+                bubblePaddingH: 0,
+                bubblePaddingV: 0,
                 bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
                 bubbleOpacity: CGFloat(Self.userBubbleOpacity(
                     isWaitingOutbox: Self.isOutboxWaitingState(entry.sendState)
@@ -3893,22 +3907,22 @@ struct ChatView: View {
                         textStyle: style, category: category, boldText: isBold
                     )
                 },
-                textColor: resolveColor(Palette.aiBubbleText),
-                dimmedColor: resolveColor(Palette.aiBubbleSecondaryText)
+                textColor: IvoryTideColors.uiReply,
+                dimmedColor: IvoryTideColors.uiSecondary,
             )
         }
         let entryID = entry.id
         return ChatNativeProsePayload(
             isUser: false,
-            attributedText: applyFind(rawAttributed),
+            attributedText: applyFind(IvoryTideTranscript.restyled(rawAttributed, isUser: false)),
             dividerText: dividerText,
-            bubbleFillColor: resolveColor(Palette.bubbleFill),
-            linkColor: assistantLinkColor,
+            bubbleFillColor: .clear,
+            linkColor: linkColor,
             dividerTextColor: dividerTextColor,
             dividerFont: dividerFont,
-            bubbleCornerRadius: OneDayMetrics.assistantBubbleCorner,
-            bubblePaddingH: OneDayMetrics.bubblePaddingH,
-            bubblePaddingV: OneDayMetrics.bubblePaddingV,
+            bubbleCornerRadius: 0,
+            bubblePaddingH: 0,
+            bubblePaddingV: 0,
             bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
             bubbleOpacity: 1.0,
             highlightBackgroundColor: highlightBg,
@@ -6317,11 +6331,65 @@ struct ChatView: View {
             appState: appState,
             explorationSeed: starterExplorationSeed
         )
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: OneDayMetrics.spacingS) {
-                Text("快捷开始")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+        VStack(alignment: .leading, spacing: IvoryTideSpacing.promptGap) {
+            ForEach(suggestions) { suggestion in
+                Button {
+                    Haptics.selection()
+                    StarterSuggestionsAssembly.markUsed(suggestion)
+                    switch suggestion.destination {
+                    case .chat:
+                        input = suggestion.text
+                        send()
+                    case .idea(let id):
+                        appState.router.ideaOpenRequest = id
+                        appState.router.mainTabSwitchRequest = .ideas
+                    case .session(let id):
+                        openEchoSession(id)
+                    case .goal(let id):
+                        appState.router.goalOpenRequest = id
+                        appState.router.mainTabSwitchRequest = .goals
+                    case .approvals:
+                        appState.router.requestHubDestination(.approvalHome)
+                        appState.router.hubOpenRequested = true
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.string(suggestion.title))
+                            .font(.ivoryPrompt)
+                            .foregroundStyle(IvoryTideColors.ink)
+                            .multilineTextAlignment(.leading)
+                        if !suggestion.subtitle.isEmpty {
+                            Text(L10n.string(suggestion.subtitle))
+                                .font(.ivoryAside)
+                                .foregroundStyle(IvoryTideColors.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(IvoryPressButtonStyle())
+                .contextMenu {
+                    Button {
+                        input = suggestion.text
+                        composerFocusHandle.focusAtEnd()
+                    } label: {
+                        Label("填入输入框编辑", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        Haptics.light()
+                        StarterSuggestionsAssembly.markDismissed(suggestion)
+                        starterExplorationSeed += 1
+                    } label: {
+                        Label("不感兴趣", systemImage: "hand.thumbsdown")
+                    }
+                }
+            }
+            Text(L10n.string("Or just start talking. I'll keep the thread."))
+                .font(.ivoryAside)
+                .foregroundStyle(IvoryTideColors.secondary)
+                .padding(.top, 8)
+            HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 Button {
                     Haptics.selection()
@@ -6329,142 +6397,30 @@ struct ChatView: View {
                         starterExplorationSeed += 1
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .regular))
-                        Text("换一批")
-                            .font(.footnote.weight(.medium))
-                    }
-                    .foregroundStyle(Palette.inkSecondary)
-                    .frame(minHeight: OneDayMetrics.minTapTarget)
-                    .contentShape(Rectangle())
+                    Text("换一批")
+                        .font(.ivoryLabel)
+                        .foregroundStyle(IvoryTideColors.secondary)
                 }
-                .buttonStyle(.odPressable)
+                .buttonStyle(IvoryPressButtonStyle())
                 .accessibilityLabel(L10n.string("换一批快捷任务"))
             }
-            .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
-                ForEach(suggestions) { suggestion in
-                    Button {
-                        Haptics.selection()
-                        StarterSuggestionsAssembly.markUsed(suggestion)
-                        switch suggestion.destination {
-                        case .chat:
-                            input = suggestion.text
-                            send()
-                        case .idea(let id):
-                            appState.router.ideaOpenRequest = id
-                            appState.router.mainTabSwitchRequest = .ideas
-                        case .session(let id):
-                            openEchoSession(id)
-                        case .goal(let id):
-                            appState.router.goalOpenRequest = id
-                            appState.router.mainTabSwitchRequest = .goals
-                        case .approvals:
-                            appState.router.requestHubDestination(.approvalHome)
-                            appState.router.hubOpenRequested = true
-                        }
-                    } label: {
-                        HStack(alignment: .center, spacing: 12) {
-                            Image(systemName: suggestion.symbol)
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(
-                                    suggestion.tier == .actionNeeded
-                                        ? Palette.danger
-                                        : Palette.ink
-                                )
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    suggestion.tier == .actionNeeded
-                                        ? Palette.danger.opacity(0.10)
-                                        : Palette.fillQuaternary,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                )
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(L10n.string(suggestion.title))
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
-                                        .lineLimit(1)
-                                    if let reasonTag = suggestion.reasonTag,
-                                       !reasonTag.isEmpty {
-                                        Text(L10n.string(reasonTag))
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundStyle(
-                                                suggestion.tier == .actionNeeded
-                                                    ? Palette.danger
-                                                    : Palette.ink
-                                            )
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(
-                                                suggestion.tier == .actionNeeded
-                                                    ? Palette.danger.opacity(0.10)
-                                                    : Palette.fillQuaternary,
-                                                in: Capsule()
-                                            )
-                                    }
-                                }
-                                Text(L10n.string(suggestion.subtitle))
-                                    .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            Spacer(minLength: 4)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.inkMuted)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.odPressable)
-                    .contextMenu {
-                        Button {
-                            input = suggestion.text
-                            composerFocusHandle.focusAtEnd()
-                        } label: {
-                            Label("填入输入框编辑", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            Haptics.light()
-                            StarterSuggestionsAssembly.markDismissed(suggestion)
-                            starterExplorationSeed += 1
-                        } label: {
-                            Label("不感兴趣", systemImage: "hand.thumbsdown")
-                        }
-                    }
-                    if suggestion.id != suggestions.last?.id {
-                        Divider().padding(.leading, 62)
-                    }
-                }
-            }
-            .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            IvoryCapsule(
+                centerKind: .waveform,
+                caption: L10n.string("Ready and listening"),
+                onPlus: { showAttachPanel = true },
+                onCenter: { composerFocusHandle.focusAtEnd() },
+                onClose: { input = "" }
+            )
+            .padding(.top, IvoryTideSpacing.captionToCapsule)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, OneDayMetrics.spacingM)
+        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .padding(.top, 34)
         .onAppear {
             StarterSuggestionsAssembly.recordImpressions(suggestions)
         }
-        .onChange(of: starterExplorationSeed) { _, _ in
-            let refreshed = StarterSuggestionsAssembly.currentSuggestions(
-                appState: appState,
-                explorationSeed: starterExplorationSeed
-            )
-            StarterSuggestionsAssembly.recordImpressions(refreshed)
-        }
-        .task {
-            await StarterSuggestionsAssembly
-                .loadContextIfNeeded(appState: appState)
-        }
     }
+
+
 
     /// 条目行内容（§257 起两承载共用同一构建，防两
     /// 承载行内容分叉）：分隔条（有则）＋气泡本体，
