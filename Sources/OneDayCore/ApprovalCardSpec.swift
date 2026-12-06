@@ -60,11 +60,11 @@ public enum ApprovalCardSpec {
     public static let buttonHeight: CGFloat = 36
     /// 裁决钮纵距
     public static let buttonSpacing: CGFloat = 10
-    /// 文字级钮高（D10 定版④）：驳回无填充、只
+    /// 文字级钮高（323 按苹果标准改 44pt＝HIG 最小触控目标，原 D10 定版④ 36）：驳回无填充、只
     /// 占一行文字高，不占胶囊 48——行高合成经
     /// actionStackHeight 同读此值，视图层不许
     /// 另给数
-    public static let textButtonHeight: CGFloat = 36
+    public static let textButtonHeight: CGFloat = 44
 
     /// 动作栈：可裁决才有栈且恒为三档全栈；不可裁决
     /// 零钮——卡面只留说明与去向，不摆假按钮（审批
