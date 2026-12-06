@@ -1,5 +1,6 @@
 import ActivityKit
 import OneDayCore
+import OneDayDesign
 import SwiftUI
 import WidgetKit
 
@@ -23,7 +24,7 @@ struct RingMark: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(Color(red: 0, green: 0.322, blue: 0.851))
+                .fill(Palette.primary)
             Circle()
                 .trim(from: 0.08, to: 0.92)
                 .stroke(.white, style: StrokeStyle(
@@ -52,7 +53,7 @@ struct RunLiveActivityWidget: Widget {
                     RingMark(size: 36)
                     if context.state.phase == .approval {
                         Circle()
-                            .fill(.orange)
+                            .fill(Palette.warning)
                             .frame(width: 10, height: 10)
                             .overlay(Circle().stroke(.white, lineWidth: 1.5))
                             .offset(x: 3, y: -3)
@@ -67,7 +68,7 @@ struct RunLiveActivityWidget: Widget {
                         .font(.caption)
                         .foregroundStyle(
                             context.state.phase == .failed
-                                ? Color.red : Color.secondary
+                                ? Palette.danger : Color.secondary
                         )
                         .lineLimit(1)
                 }
@@ -78,7 +79,7 @@ struct RunLiveActivityWidget: Widget {
                         : "checkmark.circle.fill")
                         .foregroundStyle(
                             context.state.phase == .failed
-                                ? Color.red : Color(red: 0, green: 0.322, blue: 0.851)
+                                ? Palette.danger : Palette.primary
                         )
                 } else {
                     Text(context.state.startedAt, style: .timer)
@@ -89,7 +90,7 @@ struct RunLiveActivityWidget: Widget {
             .padding()
             .activityBackgroundTint(Color.white.opacity(0.92))
             .activitySystemActionForegroundColor(
-                Color(red: 0, green: 0.322, blue: 0.851)
+                Palette.primary
             )
             .widgetURL(URL(string: context.state.phase == .approval
                 ? "oneday://approvals" : "oneday://chat"))
@@ -100,7 +101,7 @@ struct RunLiveActivityWidget: Widget {
                         RingMark(size: 30)
                         if context.state.phase == .approval {
                             Circle()
-                                .fill(.orange)
+                                .fill(Palette.warning)
                                 .frame(width: 9, height: 9)
                                 .offset(x: 2, y: -2)
                         }
@@ -113,8 +114,8 @@ struct RunLiveActivityWidget: Widget {
                             : "checkmark.circle.fill")
                             .foregroundStyle(
                                 context.state.phase == .failed
-                                    ? Color.red
-                                    : Color(red: 0.42, green: 0.65, blue: 1)
+                                    ? Palette.danger
+                                    : Palette.tintBlue
                             )
                     } else {
                         Text(context.state.startedAt, style: .timer)
@@ -145,8 +146,8 @@ struct RunLiveActivityWidget: Widget {
                         ? "xmark.circle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(
                             context.state.phase == .failed
-                                ? Color.red
-                                : Color(red: 0.42, green: 0.65, blue: 1)
+                                ? Palette.danger
+                                : Palette.tintBlue
                         )
                 } else {
                     Text(context.state.startedAt, style: .timer)
@@ -158,7 +159,7 @@ struct RunLiveActivityWidget: Widget {
             }
             .widgetURL(URL(string: context.state.phase == .approval
                 ? "oneday://approvals" : "oneday://chat"))
-            .keylineTint(Color(red: 0.42, green: 0.65, blue: 1))
+            .keylineTint(Palette.tintBlue)
         }
     }
 }

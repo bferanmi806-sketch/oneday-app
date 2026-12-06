@@ -199,7 +199,7 @@ let project = Project(
                 ],
             ]),
             sources: ["Sources/OneDayWidgets/**"],
-            dependencies: [.target(name: "OneDayCore")]
+            dependencies: [.target(name: "OneDayCore"), .target(name: "OneDayDesign")]
         ),
         .target(
             name: "OneDayCoreTests",
