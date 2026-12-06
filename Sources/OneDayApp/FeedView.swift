@@ -438,7 +438,7 @@ struct FeedView: View {
     }
 
     /// 字段槽切换判定：过阈值换搜索入口、回阈值内
-    /// 还简报胶囊（状态不变不重写，免无谓重绘）
+    /// 还简报头（状态不变不重写，免无谓重绘）
     private func updateFieldSlot(_ offset: CGFloat) {
         let swapped = offset > Self.collapseThreshold
         if swapped != fieldSlotSwapped {
@@ -447,9 +447,9 @@ struct FeedView: View {
     }
 
     /// 标题下字段槽的形态（§486.2【推定待真机帧翻
-    /// 案】）：静止态＝简报胶囊首行、滚过阈值＝搜索
+    /// 案】）：静止态＝简报头首行、滚过阈值＝搜索
     /// 字段顶替、搜索激活中＝真搜索行。依据＝审计
-    /// §1.3 槽位推定（静止帧见简报胶囊、滚动帧同位
+    /// §1.3 槽位推定（静止帧见简报头、滚动帧同位
     /// 见搜索字段）；翻案时只改本判定与 collapse-
     /// Threshold，两形态件本体不动。§498：本切换是
     /// 全 App 唯一保留的滚动形态变化——整行交互件
@@ -511,60 +511,41 @@ struct FeedView: View {
             .buttonStyle(.odPressable)
             .accessibilityLabel("搜索动态")
         case .brief:
-            // 简报胶囊（静止帧形态）：当前生效简报首
-            // 行单行省略；点按开简报编辑器（与滑杆钮
-            // 同落点）。简报未载/为空显引导文案（与空
-            // 态同句），不假造内容。形态＝白面轻描边卡
-            // （与链接卡同族），首尾各一枚弱字形把「可
-            // 点开编辑」写实
-            Button {
-                briefEditorShown = true
-            } label: {
-                HStack(spacing: OneDayMetrics.spacingS) {
-                    Image(systemName: "text.quote")
-                        .font(.caption)
+            // 简报头（321：分节／筛选头形态，不再是卡片）：
+            // 当前关注主题一行素字＋右侧「编辑」文——不挂
+            // 白面、描边与 chevron，不长得像列表项；编辑
+            // 入口另有顶栏滑杆钮常驻，此处只留一个小文
+            // 字钮不断可达性
+            HStack(spacing: OneDayMetrics.spacingS) {
+                Image(systemName: "text.quote")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .accessibilityHidden(true)
+                Text(briefPillText)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button {
+                    briefEditorShown = true
+                } label: {
+                    Text("编辑")
+                        .font(.subheadline)
                         .foregroundStyle(Palette.primary)
-                        .accessibilityHidden(true)
-                    Text(briefPillText)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
-                        .accessibilityHidden(true)
                 }
-                .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
-                .padding(.horizontal, OneDayMetrics.spacingM)
-                .frame(height: 44)
-                .background(
-                    Palette.surface,
-                    in: RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusCard,
-                        style: .continuous
-                    )
-                )
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: OneDayMetrics.radiusCard,
-                        style: .continuous
-                    )
-                    .strokeBorder(Palette.hairline, lineWidth: 1)
-                }
-                .contentShape(Rectangle())
+                .buttonStyle(.odPressable)
+                .accessibilityLabel("编辑简报")
             }
-            .buttonStyle(.odPressable)
-            .accessibilityLabel("编辑简报")
         }
     }
 
-    /// 简报胶囊文案：生效全文（FeedBriefBoard 单源
+    /// 简报头文案：生效全文（FeedBriefBoard 单源
     /// 口径，与编辑器同读）的首行
     private var briefPillText: String {
         let raw = store.briefDoc
             .map(FeedBriefBoard.effectiveText) ?? ""
         // S1：取首行前先剥 Markdown 标记——不再把偏好
-        // 文件的标题行（# …）原样端上简报胶囊
+        // 文件的标题行（# …）原样端上简报头
         let text = FeedBriefBoard.displayText(raw)
         let firstLine = text
             .split(separator: "\n", omittingEmptySubsequences: false)
@@ -698,6 +679,9 @@ struct FeedView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                    feedGroupHeader(title: FeedPostKind.seed.label, count: store.seedPosts.count)
+                        .listRowBackground(Palette.pageBG)
+                        .listRowSeparator(.hidden)
                     ForEach(store.seedPosts) { post in
                         postRow(post)
                     }
@@ -819,9 +803,12 @@ struct FeedView: View {
                     }
                 }
 
-                if !snapshot.visiblePosts.isEmpty {
-                    Section {
-                        ForEach(snapshot.visiblePosts) { post in
+                if !snapshot.visibleSections.isEmpty {
+                    ForEach(snapshot.visibleSections, id: \.title) { section in
+                        feedGroupHeader(title: section.title, count: section.posts.count)
+                            .listRowBackground(Palette.pageBG)
+                            .listRowSeparator(.hidden)
+                        ForEach(section.posts) { post in
                             postRow(post)
                         }
                     }
@@ -861,10 +848,35 @@ struct FeedView: View {
         }
     }
 
-    /// 列表与详情共用正文和图集，时间在标题上方，互动入口在媒体下方。
+    /// 组标题（321，照点子 IdeasView.groupHeader 同文）：
+    /// 类别名 subheadline semibold＋计数胶囊
+    private func feedGroupHeader(title: String, count: Int) -> some View {
+        HStack(spacing: OneDayMetrics.spacingS) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.inkSecondary)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.inkSecondary)
+                .monospacedDigit()
+                .padding(.horizontal, 7)
+                .padding(.vertical, 1)
+                .overlay {
+                    Capsule()
+                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                }
+                .accessibilityLabel("\(count) 条")
+            Spacer(minLength: 0)
+        }
+        .textCase(nil)
+        .padding(.top, OneDayMetrics.spacingM)
+        .padding(.bottom, OneDayMetrics.spacingS)
+    }
+
+    /// 列表与详情共用正文和图集，时间在正文下方，互动入口在媒体下方。
     private func postRow(_ post: BridgeFeedPost) -> some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
-            postMetaLine(post)
 
             // 2026-12-06 展开卡退役：点帖直接走原生推页（.post → FeedPostDetailView），
             // 不再弹自定义展开卡。卡内图是 Button，整行包 Button 会嵌套点按错乱，故沿用卡片
@@ -874,7 +886,7 @@ struct FeedView: View {
                     .font(.contentListTitle)
                     .foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.leading)
-                    .a11yLineLimit(3, ax: 5)
+                    .a11yLineLimit(2, ax: 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 // 正文＋图集只在此处渲染一次（卡外旧的一套已删）
                 ArticleBody(
@@ -888,6 +900,12 @@ struct FeedView: View {
                         openSingleImage(item)
                     }
                 )
+                if !FeedSeedPosts.isSeed(post.id) {
+                    Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .monospacedDigit()
+                }
                 if !post.refs.isEmpty { refsRow(post) }
             }
             .contentShape(Rectangle())
@@ -937,44 +955,6 @@ struct FeedView: View {
         }
     }
 
-    /// 帖头元信息行：类别 chip 收左、相对时间收右。
-    /// 2026-12-06 先生亲令去色：chip 无底色——墨色
-    /// 字＋发丝线描边，分类靠图标＋文案辨识，不靠
-    /// 色块；§462 kicker 色族映射表随之退役删除。
-    /// 种子帖无产出时刻，不摆时间。
-    private func postMetaLine(_ post: BridgeFeedPost) -> some View {
-        let category = post.category?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = category.flatMap { $0.isEmpty ? nil : $0 }
-            ?? post.kind.label
-        return HStack(spacing: OneDayMetrics.spacingS) {
-            HStack(spacing: OneDayMetrics.spacingXS) {
-                Image(systemName: post.kind.symbolName)
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
-                Text(label)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .overlay {
-                Capsule()
-                    .strokeBorder(Palette.hairline, lineWidth: 1)
-            }
-            .accessibilityElement(children: .combine)
-
-            Spacer(minLength: OneDayMetrics.spacingS)
-
-            if !FeedSeedPosts.isSeed(post.id) {
-                Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
-                    .monospacedDigit()
-            }
-        }
-    }
 
     /// 动作行（0.47.0；§453 收简约对 Muse 卡底
     /// 定版）：♡＋讨论＋短相对时间＋ⓘ 四件——类别
@@ -1678,7 +1658,7 @@ struct ArticleBody: View {
                     Text(MarkdownText.articleAttributed(media.text, strongFont: .subheadline.weight(.bold)))
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(3)
+                        .lineLimit(2)
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)

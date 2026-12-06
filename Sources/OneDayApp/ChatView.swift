@@ -3363,7 +3363,7 @@ struct ChatView: View {
                     key: "empty-suggestions",
                     entryID: nil,
                     revision: emptyRevision,
-                    height: composer.emptySuggestionsHeight(texts: currentStarters.map(\.subtitle)),
+                    height: composer.emptySuggestionsHeight(suggestions: currentStarters.map { ($0.title, $0.subtitle) }),
                     makeView: { AnyView(emptyStateSuggestions) }
                 )
             )
@@ -6345,14 +6345,16 @@ struct ChatView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.string(suggestion.title))
-                            .font(.ivoryPrompt)
+                            .font(.contentListTitle)
                             .foregroundStyle(IvoryTideColors.ink)
                             .multilineTextAlignment(.leading)
+                            .a11yLineLimit(2, ax: 4)
                         if !suggestion.subtitle.isEmpty {
                             Text(L10n.string(suggestion.subtitle))
-                                .font(.ivoryAside)
+                                .font(.subheadline)
                                 .foregroundStyle(IvoryTideColors.secondary)
                                 .multilineTextAlignment(.leading)
+                                .lineLimit(2)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
