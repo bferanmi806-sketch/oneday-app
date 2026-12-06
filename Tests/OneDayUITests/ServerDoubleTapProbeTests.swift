@@ -138,22 +138,22 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         print("DIAG_DEPTH2 pushed 形象与名称")
     }
 
-    /// 判别二（带参值）：设置 → 部署包（深 1）→「查看已装技能」（NavigationLink .agent(.skills)，深 2，带参）。
-    /// 若也崩，触发口径指向「带参路由值」；若不崩，带参值无罪，病在反馈目的页／帮助源页。
+    /// 判别二（带参值）：设置 → 开发者（深 1）→「多智能体」（Button .agent(.botRoster)，深 2，带参）。
+    /// 若也崩，触发口径指向「带参路由值」；若不崩，带参值无罪，病在 .feedback 值／反馈目的页。
+    /// （上一版走部署包 → 查看已装技能，未见该行：QuickDeploy 页在演示态下未渲染此行，改道。）
     func testAgentPayloadDepthTwo() {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-odDiagNavPath", "-appLanguage", "zh-Hans"]
         app.launch()
         openSettings(app)
         tapSettingsRow("开发者", app: app)
-        tapRowDirect("部署包", app: app)
-        tapRowDirect("查看已装技能", app: app)
+        tapRowDirect("多智能体", app: app)
         for i in 0..<10 {
             Thread.sleep(forTimeInterval: 0.5)
             print("DIAG_AGENT \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
         }
         XCTAssertEqual(app.state, .runningForeground, "深 2 带参推页后应用不在前台")
-        print("DIAG_AGENT survived 部署包→技能")
+        print("DIAG_AGENT survived 开发者→多智能体")
     }
 
     /// 判别三（换源页）：设置 → 关于（深 1）→「意见反馈」（NavigationLink .feedback(.other)，深 2）。
