@@ -62,18 +62,103 @@ struct FeedbackView: View {
     }
 
     var body: some View {
-        // PROBE-BISECT-4: 整个 body 只剩一个 Text——判别崩溃在 body／修饰符里，
-        // 还是在 FeedbackView 类型本身（属性包装／init／import）里。
-        Text("反馈外壳占位")
+        Group {
+            if let ticketID = submittedTicketID {
+                successStateView(ticketID: ticketID)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .opacity.combined(with: .scale(scale: 0.96))
+                    )
+            } else {
+                composerView
+            }
+        }
+        .background(Palette.settingsBG.ignoresSafeArea())
+        .navigationTitle("意见反馈")
+        .modifier(SettingsDetailTitle())
+        .toolbar {
+            if isPresentedModally {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") {
+                        Haptics.light()
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear {
+            if diagnosticsSnapshot == nil {
+                diagnosticsSnapshot = FeedbackService.collectDiagnostics(appState: appState)
+            }
+        }
+        .onChange(of: selectedPhotoItems) { _, newItems in
+            Task { await loadPickedPhotos(newItems) }
+        }
+        .blurScaleSheet(isPresented: $showDiagnosticsPreview) {
+            diagnosticsPreviewSheet
+        }
+        // PROBE-BISECT-5: 只停 .sheet（系统邮件兜底）——判别推页崩溃是否由
+        // sheet 内容里的 UIViewControllerRepresentable（FeedbackMailComposer／
+        // MFMailComposeViewController）在推页过渡期内被提前实例化引起。
+        // 其余 body（表单／onAppear／blurScaleSheet／toolbar 等）全部恢复原样。
+        // .sheet(isPresented: $showMailComposer) {
+        //     FeedbackMailComposer(
+        //         recipient: FeedbackEndpointConfig.supportEmail,
+        //         subject: "【OneDay 反馈】\(category.title)",
+        //         body: FeedbackService.buildPlainTextReport(
+        //             category: category,
+        //             message: message,
+        //             contact: contact,
+        //             diagnostics: includeDiagnostics ? diagnosticsSnapshot : nil,
+        //             includesDiagnosticFiles: includeDiagnostics,
+        //             omittedDiagnosticFilenames: includeDiagnostics
+        //                 ? FeedbackService.collectDiagnosticPackage()
+        //                     .omittedFilenames
+        //                 : []
+        //         ),
+        //         attachments: mailAttachments()
+        //     )
+        // }
+        .animation(
+            MotionTokens.resolved(MotionTokens.liquidSpring, reduceMotion: reduceMotion),
+            value: submittedTicketID
+        )
     }
 
     // MARK: - 表单主界面
 
     private var composerView: some View {
-        // PROBE-BISECT-3: 整个表单换成占位——判别崩溃在表单各节里，还是在 body 外壳
-        // （background／navigationTitle／SettingsDetailTitle／toolbar／blurScaleSheet／
-        // sheet／animation／环境）里。
-        Text("反馈表单占位")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                descriptionSection
+                categorySection
+                screenshotsSection
+                contactSection
+                diagnosticsSection
+
+                if let unconfirmedNotice {
+                    SettingsInlineBanner(
+                        symbol: "paperplane.circle.fill",
+                        message: unconfirmedNotice,
+                        tone: .neutral
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
+                if let fallbackReason {
+                    fallbackCard(reason: fallbackReason)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            submitBar
+        }
     }
 
     private var categorySection: some View {
@@ -188,9 +273,11 @@ struct FeedbackView: View {
                 }
 
                 if attachedImages.count < maxScreenshots {
-                    // PROBE-BISECT-1: PhotosPicker 摘掉换占位钮——判别推页崩溃是否由它引起。
-                    Button {
-                    } label: {
+                    PhotosPicker(
+                        selection: $selectedPhotoItems,
+                        maxSelectionCount: maxScreenshots - attachedImages.count,
+                        matching: .images
+                    ) {
                         VStack(spacing: 5) {
                             Image(systemName: "photo.badge.plus")
                                 .font(.system(size: 20, weight: .regular))
