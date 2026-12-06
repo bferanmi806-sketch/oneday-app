@@ -1221,6 +1221,43 @@ final class ContentRefreshFeedback {
         token = UUID()
         phase = nil
     }
+
+    /// 下拉刷新服务端生成等待上限：工作区路径触发定时任务同步回执、超时 600 秒，
+    /// 原生路径默认 60 秒；前台手势不等那么久，超时即按失败收口（服务端任务继续
+    /// 跑，文件落盘后下次下拉即读到新内容）。视图侧 90 秒兜底是第二道网。
+    nonisolated static let generationTimeout: Duration = .seconds(30)
+
+    /// 生成超时哨兵：只用于把“等太久”与服务端报错区分开。
+    enum GenerationTimeoutError: Error { case timedOut }
+
+    /// 在上限内跑一次服务端生成；超时取消底层请求并抛 GenerationTimeoutError。
+    /// 两个子任务都不把取消当错误往外抛，组退出时不改写胜负。
+    nonisolated static func awaitGeneration(
+        _ work: @escaping @Sendable () async throws -> Void
+    ) async throws {
+        let finished = try await withThrowingTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                do {
+                    try await work()
+                    return true
+                } catch is CancellationError {
+                    return false
+                }
+            }
+            group.addTask {
+                do {
+                    try await Task.sleep(for: generationTimeout)
+                    return false
+                } catch {
+                    return true
+                }
+            }
+            let first = try await group.next() ?? true
+            group.cancelAll()
+            return first
+        }
+        if !finished { throw GenerationTimeoutError.timedOut }
+    }
 }
 
 struct ContentRefreshNotice: View {
