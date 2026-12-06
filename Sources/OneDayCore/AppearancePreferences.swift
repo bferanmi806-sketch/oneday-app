@@ -9,6 +9,39 @@ public enum AppearanceStorageKeys {
     public static let chatTextSize = "chatTextSize"
 }
 
+/// 虚拟形象大小三档（0.26.0）：作用面＝聊天页顶部身
+/// 份胶囊头像＋聊天空态形象（枢纽大头像 110 与连接页
+/// 吉祥物不在辖区——那是品牌呈现面、非聊天形象）。
+/// 中档 28＝现行胶囊头像边长锚（0.22.0 定版），小
+/// 24/大 34 按胶囊 ViewThatFits 布局不破落值：名字
+/// 恒 fixedSize＋最高优先级、胶囊宽随内容自适应，
+/// 头像 ±6 不挤断名字（构造论证见 §53）。
+public enum AvatarSizeTier: String, CaseIterable, Identifiable, Sendable {
+    case small
+    case medium
+    case large
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .small: return "小"
+        case .medium: return "中"
+        case .large: return "大"
+        }
+    }
+
+    /// 身份胶囊头像边长（聊天胶囊与 IdentityAnchor
+    /// 三面同源共用此档，见 §53 的同源顺带登记）
+    public var capsulePointSize: CGFloat {
+        switch self {
+        case .small: return 24
+        case .medium: return 28
+        case .large: return 34
+        }
+    }
+}
+
 /// 外观偏好读口（单套令牌后仅留模式／头像档／气泡形状／文字大小档）。
 public enum AppearancePreferences {
     /// 写外观模式；传 nil＝删键回跟随系统。
