@@ -95,7 +95,9 @@ final class ServerDoubleTapProbeTests: XCTestCase {
             app.navigationBars["帮助"].waitForExistence(timeout: 10),
             "反馈入口：点「帮助」后未见导航栏"
         )
-        tapSettingsRow("提交反馈", app: app)
+        // 帮助页的「提交反馈」在首节偏上，tapSettingsRow 的 y 界
+        // （minY+174）会把它永久拒掉——改直点：等出现、可点就点。
+        tapRowDirect("提交反馈", app: app)
         for i in 0..<10 {
             Thread.sleep(forTimeInterval: 0.5)
             print("DIAG_FEEDBACK \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
@@ -106,6 +108,19 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         )
         XCTAssertEqual(app.state, .runningForeground, "反馈进页后应用不在前台")
         print("DIAG_FEEDBACK pushed 意见反馈")
+    }
+
+    /// 直点一行：等出现后直接点，可点性不足时只上滑一次再点。
+    /// 不用 tapSettingsRow 的 y 界（帮助页首节行会被它永久拒掉）。
+    private func tapRowDirect(_ name: String, app: XCUIApplication) {
+        let row = app.buttons[name].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "未见「\(name)」行")
+        if !row.isHittable {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(row.isHittable, "「\(name)」行出现但点不到")
+        row.tap()
     }
 
     private func openSettings(_ app: XCUIApplication) {
