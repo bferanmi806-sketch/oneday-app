@@ -580,8 +580,8 @@ final class SpringSwipePanHost: UIView {
 /// 横滑放行（左右都算），竖向当场判死，交还列表滚动
 final class HorizontalSwipePanGestureRecognizer: UIPanGestureRecognizer {
     private var startPoint: CGPoint?
-    /// 锁距（与参考 DragGesture(minimumDistance: 12) 一致）
-    static let lockDistance: CGFloat = 12
+    /// 锁距（与参考 DragGesture(minimumDistance: 6) 一致）
+    static let lockDistance: CGFloat = 6
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         startPoint = touches.first?.location(in: view)

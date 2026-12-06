@@ -816,8 +816,27 @@ struct FeedView: View {
         ))
         .listRowBackground(Color.clear)
         .listRowSeparatorTint(Palette.separator)
+        // 2026-12-06 左滑操作（E18 参考）：行左滑出删除
+        // （与动作行删除钮同口径——只挂二次确认，种子帖
+        // 直接删）；动态无置顶接口，不给置顶动作
+        .springSwipeActions(trailing: [feedDeleteSwipeAction(for: post)])
         .onAppear {
             markRead(post)
+        }
+    }
+
+    /// 动态行左滑删除：与动作行删除钮同口径——实帖挂
+    /// 二次确认（deletePostCandidate → confirmAlert →
+    /// store.deletePost 乐观删＋失败回滚），种子帖直接
+    /// 走既有 deleteSeed；无 doneTitle，行先回弹关闭
+    /// 再执行（SpringSwipeRow 约定）
+    private func feedDeleteSwipeAction(for post: BridgeFeedPost) -> SpringSwipeAction {
+        .destructive {
+            if FeedSeedPosts.isSeed(post.id) {
+                store.deleteSeed(post)
+            } else {
+                deletePostCandidate = post
+            }
         }
     }
 
