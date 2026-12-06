@@ -60,6 +60,11 @@ struct FeedView: View {
         appState.sharedMonitorsStore()
     }
     @State private var path = NavigationPath()
+    /// 318 横扫：动态栈防重入队。NavigationPath 塞重复值同样是未定义
+    /// 行为（连续点同一帖/同一引用时第二下会再塞一个）；NavigationPath
+    /// 不可按元素比对，改用 0.6s 窗口防抖：同一路由 0.6s 内第二下直接
+    /// 拦，合法往返（返回再点至少 1s 后）不受影响。
+    @State private var lastFeedAppend: (route: Route, at: Date)?
     @State private var imageViewerSession: ImageViewerSession?
     /// 单图快看（Stringers B32 变形查看器）：单张照片走它，多张仍走图库会话
     @State private var imageZoomItem: ImageZoomItem?
@@ -624,7 +629,7 @@ struct FeedView: View {
                     imageViewerSession = $0
                 }
             ) { ref in
-                path.append(Route.ref(ref))
+                appendFeedRoute(.ref(ref))
             }
         case .ref(let ref):
             refDestination(ref)
@@ -1151,9 +1156,18 @@ struct FeedView: View {
         // 变化交给 List 单线负责，内容随高度即时就位
     }
 
+    /// 318：动态栈唯一入队口（除整段重置外），见 lastFeedAppend。
+    private func appendFeedRoute(_ route: Route) {
+        let now = Date()
+        if let last = lastFeedAppend, last.route == route,
+           now.timeIntervalSince(last.at) < 0.6 { return }
+        lastFeedAppend = (route, now)
+        path.append(route)
+    }
+
     private func openPost(_ post: BridgeFeedPost) {
         markRead(post)
-        path.append(Route.post(post.id))
+        appendFeedRoute(.post(post.id))
     }
 
     /// §208 回跳落点判定：挂起帖在已载名单里→直达
@@ -1164,7 +1178,7 @@ struct FeedView: View {
         guard let id = pendingFeedOpenPostID else { return }
         if store.post(id: id) != nil {
             pendingFeedOpenPostID = nil
-            path.append(Route.post(id))
+            appendFeedRoute(.post(id))
         } else if case .ready = store.loadState {
             pendingFeedOpenPostID = nil
             feedPostGoneNotice = true
@@ -1298,7 +1312,7 @@ struct FeedView: View {
                         )
                     } else {
                         Button {
-                            path.append(Route.ref(ref))
+                            appendFeedRoute(.ref(ref))
                         } label: {
                             refChip(
                                 type: type,
