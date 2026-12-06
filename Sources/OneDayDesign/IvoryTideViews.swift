@@ -10,14 +10,12 @@ import SwiftUI
 
 /// 底部潮汐：自底缘升起的柔和垂直渐变（潮顶透明→底部全饱和），
 /// 下方一枚模糊深色椭圆 swell（blur 20），颜色即状态。
-/// 会话面高 ~45%，浏览面 12–20%；暗态整体 70% 不透明度。
+/// 会话面高 ~45%，浏览面 12–20%；暗态 α0.7 由令牌层承担（IvoryTideColors 潮汐色），本视图不再叠加 opacity。
 /// 换色 0.6s ease-in-out，永不硬切。
 public struct TideBackgroundView: View {
     public let state: IvoryTideState
     /// 潮高占屏高比例（0–0.5，原文禁令：不许爬过一半）。
     public let heightFraction: CGFloat
-
-    @Environment(\.colorScheme) private var colorScheme
 
     public init(state: IvoryTideState, heightFraction: CGFloat) {
         self.state = state
@@ -48,7 +46,6 @@ public struct TideBackgroundView: View {
             }
             .frame(height: height, alignment: .bottom)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .opacity(colorScheme == .dark ? 0.7 : 1)
             .animation(IvoryTideMotion.tideHue, value: state)
         }
     }

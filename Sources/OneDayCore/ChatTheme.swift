@@ -74,14 +74,29 @@ public struct ChatTheme: Equatable, Identifiable, Sendable {
     }
 }
 
-/// 主题注册表：默认「系统蓝」居首（defaultTheme 取首元，
+/// 主题注册表：默认「象牙」居首（defaultTheme 取首元，
 /// 顺序即外观页主题列的呈现顺序）
 public enum ChatThemes {
-    public static let defaultID = "tencentBlue"
+    public static let defaultID = "ivoryTide"
 
-    /// 7 套整包。用户泡是实色加高对比字，AI 卡只比页面底
+    /// 8 套整包。用户泡是实色加高对比字，AI 卡只比页面底
     /// 移开一档。浅暗两档泡字对比均 ≥4.5。
     public static let all: [ChatTheme] = [
+        /// 象牙：Ivory Tide（2026-12-06 配色统一，默认款）。
+        /// 强调＝墨 #1F1E1B／暗档反转为象牙 #F2EEE6（DESIGN.md
+        /// primary）；用户泡＝发丝线 #E9E5DC／暗 #2C2A27、墨字
+        /// （泡字对比浅 13.26／暗 12.37）；AI 卡与背景＝纸
+        /// #FAF8F3／暗 #17161A，助手的话直接落在纸上、无卡面；
+        /// 弱面同用户泡。
+        ChatTheme(
+            id: "ivoryTide", displayName: "象牙",
+            bubbleLight: 0xE9E5DC, bubbleDark: 0x2C2A27,
+            bubbleTextLight: 0x1F1E1B, bubbleTextDark: 0xF2EEE6,
+            accentLight: 0x1F1E1B, accentDark: 0xF2EEE6,
+            tintLight: 0xE9E5DC, tintDark: 0x2C2A27,
+            aiCardLight: 0xFAF8F3, aiCardDark: 0x17161A,
+            backgroundLight: 0xFAF8F3, backgroundDark: 0x17161A
+        ),
         /// 系统蓝：iMessage / Apple 蓝。泡 #0052D9 白字（6.54:1），
         /// 浅底白、暗底纯黑，浅卡系统分组灰、暗卡 #212121（泡/页对比闸抬档，2026-12-05）。
         ChatTheme(

@@ -382,39 +382,18 @@ private final class PalettePerfCache: @unchecked Sendable {
 }
 
 public enum Palette {
-    /// 页面底（纯净纸白 #FFFFFF，对齐 ChatGPT /
-    /// Apple 原生层次；暗档 2026-12-05 深色分层修
-    /// 复：不再挂 systemBackground——其暗值即纯黑
-    /// #000000，页面与卡面、气泡全压成一团；改落
-    /// 咱们既有深灰 0x141416（雾灰背景暗档同值），
-    /// 与卡面 #1C1C1E、三级面 #2C2C2E 成阶梯（层
-    /// 级关系照参照深色令牌：页面底最深、面逐档
-    /// 提亮；纯黑档是 chatBackground 的独立维度、
-    /// 不经本令牌）
-    public static let pageBG = appleColor(
-        light: 0xF6F8FB, dark: UIColor(
-            red: 20.0 / 255.0, green: 20.0 / 255.0,
-            blue: 22.0 / 255.0, alpha: 1
-        )
-    )
-    /// 卡面（纯白 #FFFFFF / 暗档 secondarySystemBackground #1C1C1E）
-    public static let surface = appleColor(
-        light: 0xFFFFFF, dark: .secondarySystemBackground
-    )
-    /// 图片查看器卡态页面底（2026-12-04 真机点题）：
-    /// 卡面 surface 与 pageBG 浅色同为 #FFFFFF——白底
-    /// 文档图放进白卡、白卡再铺在白页上，三层白叠成
-    /// 一片，图没有轮廓、整屏只剩「中间一段字」，真机
-    /// 读作「左右和下面大面积留白」（量测：图本身页边
-    /// 距约 58pt、卡边 16pt、底部 5% 位，全部融进同色
-    /// 底）。大厂查看器底恒与图拉开对比（Photos／微信
-    /// ／Telegram 黑底；X 白底但图满宽出血无卡边），
-    /// 故卡态底单立一档：浅色 systemGroupedBackground
-    /// 灰、暗档纯黑（与沉浸态同底，切态不跳色）
-    public static let viewerBackdrop = appleColor(
-        light: 0xF2F2F7, dark: .black
-    )
-    /// AI 底衬卡面解析后的浅/暗十六进制对（自动随浅/深外观适配，杜绝深色模式刺眼白块或浅色模式死黑块）
+    // Ivory Tide 配色统一（2026-12-06）：中性令牌（页面底／卡面／
+    // 墨／发丝线／选中填充等）单源改挂 IvoryTideColors，旧值见各
+    // 条旧值注；功能语义色（danger／success／warning／tint 家族／
+    // 代码色／查找黄）与主题强调链（primary 随当前主题包，默认
+    // 象牙）不在本次收敛内。
+
+    /// 页面底（Ivory Tide 2026-12-06 配色统一）：纸 #FAF8F3／暗 #17161A。旧值 #FFFFFF／深灰 #141416。
+    public static let pageBG = IvoryTideColors.paper
+    /// 卡面（Ivory Tide 2026-12-06）：与页面底同纸——Ivory 无容器色，卡只留发丝线描边。旧值 #FFFFFF／#1C1C1E。
+    public static let surface = IvoryTideColors.paper
+    /// 图片查看器卡态页面底（Ivory Tide 2026-12-06）：与纸同值。旧值 #F2F2F7／纯黑（2026-12-04 为白底文档图单立一档；Ivory 全仓扁平纸面，此档收回，白底图在纸上轮廓弱化为扁平设计既有取舍）。
+    public static let viewerBackdrop = IvoryTideColors.paper    /// AI 底衬卡面解析后的浅/暗十六进制对（自动随浅/深外观适配，杜绝深色模式刺眼白块或浅色模式死黑块）
     public static var resolvedAIBubbleHexPair: (light: UInt32, dark: UInt32) {
         PalettePerfCache.shared.hexPair(
             slot: 0, input: PaletteInputKey.current()
@@ -493,19 +472,10 @@ public enum Palette {
         }
         return inkSecondaryOnFill
     }
-    /// 字段面
-    public static let fieldFill = appleColor(
-        light: 0xFFFFFF, dark: .tertiarySystemBackground
-    )
-    /// 聊天表面（纯净纸白 #FFFFFF / 暗档深灰
-    /// 0x141416——2026-12-05 深色分层修复，与
-    /// pageBG 同口径；抽屉底同源本令牌，一并生效）
-    public static let chatSurface = appleColor(
-        light: 0xFFFFFF, dark: UIColor(
-            red: 20.0 / 255.0, green: 20.0 / 255.0,
-            blue: 22.0 / 255.0, alpha: 1
-        )
-    )
+    /// 字段面（Ivory Tide 2026-12-06）：胶囊钮白 #FFFFFF／暗 #2A2928——纸上可辨的白 inset。旧值 #FFFFFF／#2C2C2E。
+    public static let fieldFill = IvoryTideColors.capsuleButton
+    /// 聊天表面（Ivory Tide 2026-12-06）：纸。旧值 #FFFFFF／#141416。
+    public static let chatSurface = IvoryTideColors.paper
     /// 聊天页背景（自定义背景色严格随浅/深外观自动映射，切深色必暗、切浅色必明）
     public static var chatBackground: Color {
         PalettePerfCache.shared.color(
@@ -595,94 +565,18 @@ public enum Palette {
         }
         return (channel(16) << 16) | (channel(8) << 8) | channel(0)
     }
-    /// 抽屉接缝中间层底（§351）：深色开态卡面横向
-    /// 内缩露出的中间带读本色——深 #191919 出处＝
-    /// 2026-11-22 用户 Muse 真机视频定格量测
-    /// （接缝三段台阶：抽屉面 #000000 → 中间带
-    /// lum≈24 ≈ #191919、宽约 14–16pt → 卡面
-    /// #2C2C2E，见 DrawerCardGeometry.darkCard-
-    /// LeadingInset）；浅档与 pageBG 同值 #FCFCFC
-    /// ——浅色该带即旧容器底色、视觉零变化（浅色
-    /// 接缝层次走 §345 柔影、不走本层）
-    public static let drawerBackdrop = appleColor(
-        light: 0xF6F6F7, dark: UIColor(white: 25.0 / 255.0, alpha: 1)
-    )
-    /// 选中填充（OpenMuse 底栏激活项 #F0F1F2，App.tsx:
-    /// 464；暗档 0.36.1 改挂 systemFill (120,120,128，
-    /// α 为系统常量、暗档实测 0.36)——压卡面合成实算
-    /// ≈1.6:1，旧派生 #232B30 仅 1.12:1 暗档几乎不可
-    /// 辨，审计 D5；本色即 fill 四级阶梯的一级，见下
-    /// 方 fillPrimary）
-    public static let selectionFill = appleColor(
-        light: 0xF0F1F2, dark: .systemFill
-    )
-    /// 抽屉专用选中填充（§225，Muse 对齐三项包）：
-    /// 本令牌只供抽屉三行（导航/频道/旁聊当前行）
-    /// 选中垫。浅档沿革：§225 取 #E4E5E7（当时面板
-    /// 为 thinMaterial 合成面、需加深才立得住）；
-    /// 2026-11-21 抽屉样板对齐包改 #EEEFF1——§318
-    /// 后面板已是 chatSurface 实色 #FCFCFC，用户亲
-    /// 递 Muse 现行版截图三点采样选中胶囊正是
-    /// #EEEFF1 压 #FCFCFC（逐通道 Δ14/13/11），直
-    /// 接落样板原值、不再加深。暗档挂 tertiary-
-    /// SystemBackground #2C2C2E 不变——压纯黑面板
-    /// Δ44、与浅档「面上一档灰」语义等值（样板无
-    /// 深色图、按角色等值口径，见交卷报告）。selec-
-    /// tionFill 本体与其余消费面不动
-    public static let drawerSelectionFill = appleColor(
-        light: 0xEEEFF1, dark: .tertiarySystemBackground
-    )
-    /// 抽屉分区头墨（2026-11-21 样板对齐包）：只供
-    /// 抽屉分区头与折叠态「显示」字样。浅档 #9D9DA2
-    /// ——样板分组头核心色三点采样 #9FA0A2/#9D9DA2、
-    /// 「显示」#9B9C9E，同值落点。明示代价：本色压
-    /// 面板 #FCFCFC 对比约 2.6:1、不达 4.5 文字线
-    /// ——0.22.0 审计 G1/D2 正是因此把分区头自弱墨
-    /// 换到 inkSecondary（5.27:1）；本包按用户
-    /// 2026-11-21「颜色也要学」亲令只在**抽屉分区
-    /// 头**这一处回退到样板原值（装饰性导航标签、
-    /// 非正文），其余一切要读的字仍守 inkSecondary
-    /// 纪律、本令牌不许外溢。暗档挂 secondaryLabel
-    /// （压纯黑合成约 #8E8E96、对比约 6.9:1 自达
-    /// 标）——样板无深色图、按角色等值口径
-    public static let drawerSectionInk = appleColor(
-        light: 0x9D9DA2, dark: .secondaryLabel
-    )
-    /// 抽屉组间发丝线色（2026-11-21 样板对齐包）：
-    /// 只供抽屉 drawerDivider。浅档 #E3E3E3——样板
-    /// 分隔线核心色采样 #E2E2E2/#E3E3E3，压实色面
-    /// 板 #FCFCFC 逐通道 Δ25/25/25、淡但可辨
-    /// （样板本体即此观感）。沿革：抽屉线旧挂
-    /// Palette.separator（α 语义、压本面合成约
-    /// #C4C4C8、Δ约 56）——那是 0.36.x 材质面板时
-    /// 代「发丝线不可见」（用户 05:34 点题）后的加
-    /// 强档；§318 面板改实色后前提已变、本包按样
-    /// 板原值回落本令牌，全 App 其余分隔仍走
-    /// separator 单源不动。暗档挂 opaqueSeparator
-    /// #38383A（与 hairline 暗档同值、压纯黑 Δ56
-    /// 同级可辨）
-    public static let drawerHairline = appleColor(
-        light: 0xE3E3E3, dark: .opaqueSeparator
-    )
-    /// 设置页底（对标大厂/iOS 26 柔和珍珠浅灰
-    /// #F6F6F7 托纯白 #FFFFFF 大圆角卡，去冷蓝紫
-    /// 偏色；暗档 2026-12-05 深色分层修复：system-
-    /// GroupedBackground 暗值同为纯黑 #000000，改
-    /// 落深灰 0x141416 与 pageBG 同阶，托卡面
-    /// #1C1C1E）
-    public static let settingsBG = appleColor(
-        light: 0xF6F8FB, dark: UIColor(
-            red: 20.0 / 255.0, green: 20.0 / 255.0,
-            blue: 22.0 / 255.0, alpha: 1
-        )
-    )
-    /// 浮层面（OpenMuse 浮件＝白卡，ui.tsx card #FFFFFF；
-    /// 暗档 0.36.1 取三级面 #2C2C2E——旧派生与卡面同
-    /// 值 #1B2226、浮层零提级层级塌陷，审计 D2）
-    public static let floatFill = appleColor(
-        light: 0xFFFFFF, dark: .tertiarySystemBackground
-    )
-
+    /// 选中填充（Ivory Tide 2026-12-06）：发丝线 #E9E5DC／暗 #2C2A27。旧值 #F0F1F2／systemFill。
+    public static let selectionFill = IvoryTideColors.hairline
+    /// 抽屉专用选中填充（Ivory Tide 2026-12-06）：与选中填充同值。旧值 #EEEFF1／#2C2C2E。
+    public static let drawerSelectionFill = IvoryTideColors.hairline
+    /// 抽屉分区头墨（Ivory Tide 2026-12-06）：次级灰 #8A867E／暗 #8F8A81。旧值 #9D9DA2／secondaryLabel。
+    public static let drawerSectionInk = IvoryTideColors.secondary
+    /// 抽屉组间发丝线（Ivory Tide 2026-12-06）：发丝线。旧值 #E3E3E3／opaqueSeparator。
+    public static let drawerHairline = IvoryTideColors.hairline
+    /// 设置页底（Ivory Tide 2026-12-06）：纸。旧值 #F6F6F7／#141416。
+    public static let settingsBG = IvoryTideColors.paper
+    /// 浮层面（Ivory Tide 2026-12-06）：胶囊壳白 42%／暗 8%。旧值 #FFFFFF／#2C2C2E。
+    public static let floatFill = IvoryTideColors.capsuleShell
     /// fill 四级阶梯（0.36.1，审计 D5）：苹果 systemFill
     /// 四级 α 阶梯双档直挂语义色——选中态/胶囊/输入
     /// 底/弱填充按强度取级（基色同为 (120,120,128)；
@@ -1022,80 +916,44 @@ public enum Palette {
         return (ri << 16) | (gi << 8) | bi
     }
 
-    // 抽屉纱（0.4.1 第 10 修量测对齐，例外 E5 自有形态）：
-    // OpenMuse 无对应物（它的 modalShade 是模态遮罩、非
-    // 抽屉纱），本值保留不动——0.4.0 的白 0.55 在采样里
-    // 近乎无纱，改均匀浅灰白纱 #F4F4F6 @ 0.66，模糊由视
-    // 图侧 ultraThinMaterial 承担；暗色维持黑纱 0.50
-    public static var scrim: Color {
-        #if os(iOS)
-        return Color(
-            UIColor { traits in
-                traits.userInterfaceStyle == .dark
-                    ? UIColor.black.withAlphaComponent(0.50)
-                    : UIColor(
-                        red: 0xF4 / 255.0, green: 0xF4 / 255.0,
-                        blue: 0xF6 / 255.0, alpha: 0.66
-                    )
-            }
-        )
-        #else
-        return Color(
-            NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.darkAqua, .aqua])
-                    == .darkAqua
-                    ? NSColor.black.withAlphaComponent(0.50)
-                    : NSColor(
-                        red: 0xF4 / 255.0, green: 0xF4 / 255.0,
-                        blue: 0xF6 / 255.0, alpha: 0.66
-                    )
-            }
-        )
-        #endif
-    }
 
-    /// 主墨（纯中性深炭黑 #141416，去除冷蓝绿偏色；暗档挂 label）
-    public static let ink = appleColor(
-        light: 0x141416, dark: .label
-    )
-    /// 消息正文墨（纯中性深炭黑 #141416，暗档挂 label）
-    public static let bodyInk = appleColor(
-        light: 0x141416, dark: .label
-    )
-    /// 次墨（Apple 中性次级灰 #6E6E73，在 #F6F6F7 与 #FFFFFF 上对比度均过 WCAG AA；暗档挂 secondaryLabel）
+    /// 主墨（Ivory Tide 2026-12-06）：墨 #1F1E1B／暗 #F2EEE6。旧值 #141416／label。
+    public static let ink = IvoryTideColors.ink
+    /// 消息正文墨（Ivory Tide 2026-12-06）：同主墨。旧值 #141416／label。
+    public static let bodyInk = IvoryTideColors.ink
+    /// 次墨（Ivory Tide 2026-12-06）：回复灰 #6B675F／暗 #B4AEA3；高对比浅档变体 #434347 保留。旧值 #6E6E73／secondaryLabel。
     public static let inkSecondary = appleColor(
-        light: 0x6E6E73, dark: .secondaryLabel,
+        light: 0x6B675F,
+        dark: UIColor(
+            red: 0xB4 / 255.0, green: 0xAE / 255.0,
+            blue: 0xA3 / 255.0, alpha: 1
+        ),
         lightHighContrast: 0x434347
     )
-    /// 弱墨（纯中性浅灰 #9A9AA0，仅用于占位符/图标/禁用态；暗档挂 tertiaryLabel）
+    /// 弱墨（Ivory Tide 2026-12-06）：三级灰 #B3AEA5／暗 #5F5B55。旧值 #9A9AA0／tertiaryLabel。
     public static let inkMuted = appleColor(
-        light: 0x9A9AA0, dark: .tertiaryLabel
+        light: 0xB3AEA5,
+        dark: UIColor(
+            red: 0x5F / 255.0, green: 0x5B / 255.0,
+            blue: 0x55 / 255.0, alpha: 1
+        )
     )
     /// 四级墨（quaternaryLabel 双档直挂语义色）
     public static let inkQuaternary = Color(
         UIColor.quaternaryLabel
     )
-    /// 填充面次墨（纯中性深灰 #5E5E63，暗档挂 secondaryLabel）
+    /// 填充面次墨（Ivory Tide 2026-12-06）：次级灰 #8A867E／暗 #8F8A81。旧值 #5E5E63／secondaryLabel。
     public static let inkSecondaryOnFill = appleColor(
-        light: 0x5E5E63, dark: .secondaryLabel
-    )
-    /// 发丝线（极轻中性灰 #EBEBED，暗档挂 opaqueSeparator）
-    public static let hairline = appleColor(
-        light: 0xDFE5EE, dark: .opaqueSeparator
-    )
+        light: 0x8A867E,
+        dark: UIColor(
+            red: 0x8F / 255.0, green: 0x8A / 255.0,
+            blue: 0x81 / 255.0, alpha: 1
+        )    )
+    /// 发丝线（Ivory Tide 2026-12-06）：#E9E5DC／暗 #2C2A27。旧值 #EBEBED／opaqueSeparator。
+    public static let hairline = IvoryTideColors.hairline
 
-    /// 分隔线色（0.36.0，宪法 §3／审计 C2）：改挂系
-    /// 统 separator 语义色——浅 (60,60,67,α0.29)／
-    /// 暗 (84,84,88,α0.60)，α 定义使其压在任何层
-    /// 级的面上都保持可辨（旧 hairline 实色平移在暗
-    /// 档对卡面仅 1.17:1 近乎消失，审计 D4）。本色
-    /// 是 0.6.1「字面直给」旧口径的宪法级例外：α 体
-    /// 系即其定义本身、字面 hex 无法表达跨面自适
-    /// 应，故按 §3 口径改挂语义色（S19：宪法为单一
-    /// 真源）。GroupDivider 专用；odGroup 描边走
-    /// hairline（其暗档已于 0.36.1 随批一B 改挂
-    /// opaqueSeparator 收口，D4）
-    public static let separator = Color(UIColor.separator)
+    /// 分隔线色（Ivory Tide 2026-12-06）：与发丝线同值——卡面已扁平为纸，α 语义跨面自适应前提消失。旧值 UIColor.separator。
+    public static let separator = IvoryTideColors.hairline
 
     /// 强调（OpenMuse blueDark #1473C8，ui.tsx:25——链
     /// 接/图标/角标/光标的实色；暗色派生亮化 #5EB1EF）
@@ -1217,16 +1075,6 @@ public enum Palette {
     )
     public static let tintOrangeInk = appleColor(
         light: 0x9C5700, dark: .systemOrange
-    )
-    /// 查找命中词底（§503）：对话内查找激活时正文
-    /// 命中词的着色面——成熟会话内查找的通行黄标
-    /// （WhatsApp/TG 同族）；浅档实色 #FBE38A、暗
-    /// 档随 pastel 家族同构造走系统黄 α0.40（压暗
-    /// 泡面仍可辨）
-    /// 2026-11-27：退役为 findMatchOther（其他命中弱强调）
-    public static let findMatchFill = appleColor(
-        light: 0xFBE38A,
-        dark: UIColor.systemYellow.withAlphaComponent(0.40)
     )
 
     /// 查找命中两档（2026-11-27 搜索流程重做）：对齐
@@ -1352,11 +1200,6 @@ public enum Palette {
     /// 阴影基色：纯中性黑，避免白卡边缘发蓝发脏
     public static let shadowBase = Color.black
 
-    /// 语义分层别名（0.3.2 与礼记对齐的叫法）：底＝页面
-    /// 底色、卡＝分组卡面、浮＝浮层/弹层级表面
-    public static var layerPage: Color { pageBG }
-    public static var layerCard: Color { surface }
-    public static var layerOverlay: Color { bubbleFill }
 
     public static func stateColor(_ state: String?) -> Color {
         switch state?.lowercased() {

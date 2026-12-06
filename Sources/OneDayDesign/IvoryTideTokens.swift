@@ -52,6 +52,21 @@ private func ivoryColor(light: UInt32, dark: UInt32) -> Color {
     #endif
 }
 
+/// 潮汐三态色（DESIGN.md §2）：浅/暗同一 hex，暗态 α0.7（令牌层承担，视图层不再叠加 opacity）。
+private func ivoryTideColor(hex: UInt32) -> Color {
+    #if os(macOS)
+    return Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? UIColor(ivoryRGB: hex, alpha: 0.7) : UIColor(ivoryRGB: hex)
+    })
+    #else
+    return Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(ivoryRGB: hex, alpha: 0.7) : UIColor(ivoryRGB: hex)
+    })
+    #endif
+}
+
 public enum IvoryTideColors {
     /// 象牙纸（浅 #FAF8F3 / 暗 #17161A）：唯一底色。
     public static let paper = ivoryColor(light: 0xFAF8F3, dark: 0x17161A)
@@ -89,35 +104,23 @@ public enum IvoryTideColors {
 
     // MARK: 潮汐三态（只用于潮汐本体与其数据回声，不染文字/字形/按钮）
     /// 聆听 crest 粉蓝 #BFD3EA。
-    public static let tideListeningCrest = Color(ivoryRGBStatic: 0xBFD3EA)
+    public static let tideListeningCrest = ivoryTideColor(hex: 0xBFD3EA)
     /// 聆听 deep #9DB9DC。
-    public static let tideListeningDeep = Color(ivoryRGBStatic: 0x9DB9DC)
+    public static let tideListeningDeep = ivoryTideColor(hex: 0x9DB9DC)
     /// 说话 crest 陶土 #E9A48E。
-    public static let tideSpeakingCrest = Color(ivoryRGBStatic: 0xE9A48E)
+    public static let tideSpeakingCrest = ivoryTideColor(hex: 0xE9A48E)
     /// 说话 deep #DE8C73。
-    public static let tideSpeakingDeep = Color(ivoryRGBStatic: 0xDE8C73)
+    public static let tideSpeakingDeep = ivoryTideColor(hex: 0xDE8C73)
     /// 静止 crest 沙色 #E6D7B8。
-    public static let tideIdleCrest = Color(ivoryRGBStatic: 0xE6D7B8)
+    public static let tideIdleCrest = ivoryTideColor(hex: 0xE6D7B8)
     /// 静止 deep #D9C59C。
-    public static let tideIdleDeep = Color(ivoryRGBStatic: 0xD9C59C)
+    public static let tideIdleDeep = ivoryTideColor(hex: 0xD9C59C)
 
     // MARK: UIKit 直出（原生文本管线用，与上面 SwiftUI 色同值）
     public static let uiInk: UIColor = ivoryDynamicPlatformColor(light: 0x1F1E1B, dark: 0xF2EEE6)
     public static let uiReply: UIColor = ivoryDynamicPlatformColor(light: 0x6B675F, dark: 0xB4AEA3)
     public static let uiSecondary: UIColor = ivoryDynamicPlatformColor(light: 0x8A867E, dark: 0x8F8A81)
     public static let uiTertiary: UIColor = ivoryDynamicPlatformColor(light: 0xB3AEA5, dark: 0x5F5B55)
-}
-
-private extension Color {
-    /// 不随外观变的静态 hex 色（潮汐三态原文不分深浅，只暗态降 70% 不透明度）。
-    init(ivoryRGBStatic hex: UInt32, alpha: CGFloat = 1) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: Double(alpha)
-        )
-    }
 }
 
 // MARK: - 潮汐态
