@@ -850,13 +850,18 @@ struct FeedView: View {
                         .multilineTextAlignment(.leading)
                         .a11yLineLimit(3, ax: 5)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    // 正文＋图集只在此处渲染一次（卡外旧的一套已删，见下）
                     ArticleBody(
                         post: post, compact: true,
                         onOpen: { session in
                             markRead(post)
                             imageViewerSession = session
                         },
-                        onOpenArticle: nil
+                        onOpenArticle: nil,
+                        onOpenSingleImage: { item in
+                            markRead(post)
+                            openSingleImage(item)
+                        }
                     )
                     if !post.refs.isEmpty { refsRow(post) }
                 }
@@ -889,19 +894,6 @@ struct FeedView: View {
             }
             .buttonStyle(.odPressable)
 
-            ArticleBody(
-                post: post, compact: true,
-                onOpen: { session in
-                    markRead(post)
-                    imageViewerSession = session
-                },
-                onOpenArticle: { openPost(post) },
-                onOpenSingleImage: { item in
-                    markRead(post)
-                    openSingleImage(item)
-                }
-            )
-            if !post.refs.isEmpty { refsRow(post) }
             if expandedAboutID == post.id { aboutSection(post) }
             actionRow(post)
         }
