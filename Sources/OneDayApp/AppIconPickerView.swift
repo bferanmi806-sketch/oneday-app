@@ -303,8 +303,16 @@ struct AppIconPickerView: View {
                 return
             }
             Task { @MainActor in
-                // 回读系统真值，不拿点选意图冒充结果
-                currentIconName = UIApplication.shared.alternateIconName
+                // 回调无错即系统已确认切换：先以刚成功应用的值定
+                // 标记——立刻回读 alternateIconName 会撞上系统值
+                // 更新滞后、读回旧值（标记停在旧图标，实机已换）
+                currentIconName = option.iconName
+                // 延迟回读对账：系统值若与本地不一致，以系统为准
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                let systemIconName = UIApplication.shared.alternateIconName
+                if systemIconName != currentIconName {
+                    currentIconName = systemIconName
+                }
             }
         }
     }
