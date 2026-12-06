@@ -305,6 +305,9 @@ final class IdeasStore: TenantResettable {
         }
         let initialIDs = Set(ideas.map(\.id))
         let owner = appState.accountGeneration
+        // 与动态同口径：本轮之前账面上最近一轮生成的
+        // 时刻，收口时只认本轮新落账的那一轮状态
+        let previousRunAt = generationInfo?.history.map(\.at).max()
         var issue: String?
         do {
             // 店侧 30 秒上限：超时不等服务端生成跑完，按失败收口；服务端任务
@@ -328,11 +331,28 @@ final class IdeasStore: TenantResettable {
         guard appState.accountGeneration == owner, appState.config == config else { return }
         if let issue {
             refreshFeedback.update(.failed(issue), token: token)
+        } else if latestGenerationFailed(previousRunAt: previousRunAt) {
+            // 服务端本轮生成失败：如实报失败，不许拿
+            // 「新增 0 条」冒充「已检查，暂无新增内容」
+            refreshFeedback.update(.failed(L10n.string("生成失败，请稍后再试。")), token: token)
         } else if contentUpdatedAt == readAt {
             refreshFeedback.update(.finished(Set(ideas.map(\.id)).subtracting(initialIDs).count), token: token)
         } else {
             refreshFeedback.update(.failed("更新请求已结束，最新列表尚未确认，请刷新核对。"), token: token)
         }
+    }
+
+    /// 本轮新落账的最近一轮生成是否失败（账面回读口径，
+    /// 与动态同式）：与刷新前记录的最近一轮时刻不同
+    /// （本轮新落账）且 status 为 failed/error 才算。
+    /// 账面 run 没有 error 明细字段，失败文案用通用
+    /// 人话，明细看通知中心。
+    private func latestGenerationFailed(previousRunAt: Double?) -> Bool {
+        guard let run = generationInfo?.history.max(by: { $0.at < $1.at })
+        else { return false }
+        guard run.at != previousRunAt else { return false }
+        let status = run.status.lowercased()
+        return status == "failed" || status == "error"
     }
 
     func load(appState: AppState, now: Date = Date()) async {
