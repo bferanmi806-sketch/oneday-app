@@ -35,8 +35,13 @@ final class ServerPageCrashProbeTests: XCTestCase {
         tapSettingsRow("服务器", app: app)
         // 崩溃点：若 App 在此闪退，下一行 waitForExistence 会因进程消失而超时失败，
         // 测试日志里会带 crash 报告路径。
+        Thread.sleep(forTimeInterval: 2)
+        print("DIAG_AFTER_TAP bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
         let serverBar = app.navigationBars["服务器"]
         let appeared = serverBar.waitForExistence(timeout: 10)
+        if !appeared {
+            print("DIAG_NO_NAV bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier })")
+        }
         XCTAssertTrue(appeared, "点「服务器」后 10 秒未见「服务器」导航栏（可能已闪退）")
         XCTAssertGreaterThan(app.cells.count, 0, "服务器页打开但无任何行")
         print("DIAG_SERVER_PAGE cells=\(app.cells.count)")
@@ -49,9 +54,10 @@ final class ServerPageCrashProbeTests: XCTestCase {
             let y = row.frame.midY
             guard y > app.frame.minY + 174,
                   y < app.frame.maxY - 72 else { return false }
-            row.coordinate(
-                withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)
-            ).tap()
+            // 等列表停稳：两次读帧 midY 一致才点，否则坐标点会打到滑走的行上。
+            Thread.sleep(forTimeInterval: 0.8)
+            guard row.exists, row.isHittable, abs(row.frame.midY - y) < 1 else { return false }
+            row.tap()
             return true
         }
         for _ in 0..<9 {
