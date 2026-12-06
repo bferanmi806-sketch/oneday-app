@@ -1313,6 +1313,21 @@ struct ChatView: View {
     /// 独立属性：整链单表达式令类型检查器超时
     /// （CI 三轮实证 2026-11-20），拆段各自求解；
     /// 修饰顺序与语义逐字不变
+    /// 聊天主面底（纸底＋潮汐背景）：自 chatScaffold 抽出——
+    /// 整段单表达式令类型检查器超时（315 构建实证），拆段各自求解；
+    /// 修饰顺序与语义逐字不变
+    private var chatSurfaceBackground: some View {
+        ZStack(alignment: .bottom) {
+            IvoryTideColors.paper
+                .ignoresSafeArea()
+            TideBackgroundView(
+                state: ivoryTideState,
+                heightFraction: 0.45
+            )
+        }
+        .ignoresSafeArea()
+    }
+
     var chatScaffold: some View {
         // 0.4.5（§30）：抽屉覆盖层退役——抽屉承载已提
         // 到壳层（ContentView 根的推式结构），本页只剩
@@ -1323,15 +1338,7 @@ struct ChatView: View {
         // 也不应该再隐藏（口径变化见 §30）
         chatSurface
         .background {
-            ZStack(alignment: .bottom) {
-                IvoryTideColors.paper
-                    .ignoresSafeArea()
-                TideBackgroundView(
-                    state: ivoryTideState,
-                    heightFraction: 0.45
-                )
-            }
-            .ignoresSafeArea()
+            chatSurfaceBackground
         }
         // 基础止血包（P6）：服务端会话导入的等待呈现
         // ——旧口径 importingSessionID 只作防重入闸、

@@ -176,36 +176,7 @@ struct FeedView: View {
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
                 }
-                switch store.loadState {
-                case .loading:
-                    ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, OneDayMetrics.pageGutter)
-                case .notConnected(let message):
-                    ContentUnavailableView {
-                        Label("还没连上你的服务", systemImage: "link.badge.plus")
-                    } description: {
-                        Text(message)
-                    } actions: {
-                        Button("重新检查") {
-                            Task { await reload() }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                case .failed(let message):
-                    ContentUnavailableView {
-                        Label("动态没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(message)
-                    } actions: {
-                        Button("重试") {
-                            Task { await reload() }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                case .ready:
-                    readyContent(snapshot)
-                }
+                loadStateContent(snapshot)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .top, spacing: 0) {
@@ -600,6 +571,42 @@ struct FeedView: View {
     // MARK: - 就绪内容
 
     @ViewBuilder
+    /// 加载态分发：自 body 抽出——整段单表达式令类型检查器超时
+    /// （315 构建实证），拆段各自求解；分支与语义逐字不变
+    @ViewBuilder
+    private func loadStateContent(_ snapshot: FeedListSnapshot) -> some View {
+        switch store.loadState {
+        case .loading:
+            ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+        case .notConnected(let message):
+            ContentUnavailableView {
+                Label("还没连上你的服务", systemImage: "link.badge.plus")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("重新检查") {
+                    Task { await reload() }
+                }
+                .buttonStyle(.bordered)
+            }
+        case .failed(let message):
+            ContentUnavailableView {
+                Label("动态没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("重试") {
+                    Task { await reload() }
+                }
+                .buttonStyle(.bordered)
+            }
+        case .ready:
+            readyContent(snapshot)
+        }
+    }
+
     private func readyContent(
         _ snapshot: FeedListSnapshot
     ) -> some View {
