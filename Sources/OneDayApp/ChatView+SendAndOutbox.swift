@@ -91,6 +91,12 @@ extension ChatView {
         submitJobs[entryID] = nil
         appState.outboxRetry.clear(entryID: entryID)
         entry.sendFailed = false
+        // 手点重发与 resendFailedEntry 同口径：清掉旧的全局横幅、重开
+        // 发送帧——否则 5xx 旧横幅会盖在新一轮上，用户分不清新旧；
+        // 帧计时不清零会把上一轮的耗时带进新一轮。
+        errorMessage = nil
+        sendFrameStartedAt = Date()
+        sendFrameRestickLogged = false
         entry.markPendingSend(in: modelContext)
         try? modelContext.save()
 

@@ -37,6 +37,27 @@ struct ChatView: View {
     @State var showSessionExportSheet = false
     @State var showSkillBundlesSheet = false
     @State var showInteractivePreviewSheet = false
+    /// 快开 sheet 单弹（2026-12-06 真机实证：顶栏两套工具条叠成一行
+    /// 「完成 取消 完成 关闭」）。blurScaleSheet 是 overlay 实现，多个
+    /// 布尔同时为 true 会叠卡、两套 NavigationStack 工具栏同行重叠；
+    /// 系统 .sheet 单弹但 overlay 不单弹。开一个快开面即关其余——
+    /// 快开面与审批面同属一族，一并收口。
+    enum QuickSheetKind {
+        case profiles, connectors, context, reasoning, checkpoint,
+             export, bundles, preview, spawn, approval
+    }
+    func presentQuickSheet(_ kind: QuickSheetKind) {
+        showQuickProfilesSheet = kind == .profiles
+        showQuickConnectorsSheet = kind == .connectors
+        showContextMeterSheet = kind == .context
+        showReasoningEffortSheet = kind == .reasoning
+        showCheckpointHistorySheet = kind == .checkpoint
+        showSessionExportSheet = kind == .export
+        showSkillBundlesSheet = kind == .bundles
+        showInteractivePreviewSheet = kind == .preview
+        showSpawnResidentSheet = kind == .spawn
+        showPendingApprovalSheet = kind == .approval
+    }
     @State var mentionRosterProfiles: [ProfileItem] = []
     @State var isLoadingMentionRoster = false
     @State var queuedFollowUpMessages: [String] = []
@@ -2478,7 +2499,7 @@ struct ChatView: View {
                         currentServerSessionID: currentThread?.serverSessionID,
                         ledger: rowStateLedger,
                         onOpenOtherThreadSheet: {
-                            SheetCoordinator.shared.request(.pendingApproval) { showPendingApprovalSheet = true }
+                            presentQuickSheet(.approval)
                         }
                     )
                 )
@@ -2495,7 +2516,7 @@ struct ChatView: View {
                         switch item.id {
                         case "spawn":
                             input = ""
-                            SheetCoordinator.shared.request(.spawnResident) { showSpawnResidentSheet = true }
+                            presentQuickSheet(.spawn)
                         case "close":
                             input = "/close "
                             composerFocusHandle.focusAtEnd()
@@ -2504,28 +2525,28 @@ struct ChatView: View {
                             forkCurrentSession()
                         case "profiles":
                             input = ""
-                            SheetCoordinator.shared.request(.quickProfiles) { showQuickProfilesSheet = true }
+                            presentQuickSheet(.profiles)
                         case "connectors":
                             input = ""
-                            SheetCoordinator.shared.request(.quickConnectors) { showQuickConnectorsSheet = true }
+                            presentQuickSheet(.connectors)
                         case "context":
                             input = ""
-                            SheetCoordinator.shared.request(.contextMeter) { showContextMeterSheet = true }
+                            presentQuickSheet(.context)
                         case "reasoning":
                             input = ""
-                            SheetCoordinator.shared.request(.reasoningEffort) { showReasoningEffortSheet = true }
+                            presentQuickSheet(.reasoning)
                         case "rollback":
                             input = ""
-                            SheetCoordinator.shared.request(.checkpointHistory) { showCheckpointHistorySheet = true }
+                            presentQuickSheet(.checkpoint)
                         case "export", "handoff":
                             input = ""
-                            SheetCoordinator.shared.request(.sessionExport) { showSessionExportSheet = true }
+                            presentQuickSheet(.export)
                         case "bundle":
                             input = ""
-                            SheetCoordinator.shared.request(.skillBundles) { showSkillBundlesSheet = true }
+                            presentQuickSheet(.bundles)
                         case "preview":
                             input = ""
-                            SheetCoordinator.shared.request(.interactivePreview) { showInteractivePreviewSheet = true }
+                            presentQuickSheet(.preview)
                         case "retry":
                             input = ""
                             retryLastAnswer()
@@ -2538,14 +2559,14 @@ struct ChatView: View {
                         composerFocusHandle.focusAtEnd()
                     },
                     onManageProfiles: {
-                        SheetCoordinator.shared.request(.spawnResident) { showSpawnResidentSheet = true }
+                        presentQuickSheet(.spawn)
                     },
                     onDismissResident: { agent in
                         residentSubagents.dismiss(id: agent.id)
                         showNotice("已关闭常驻分身 @\(agent.name)")
                     },
                     onAddNewResident: {
-                        SheetCoordinator.shared.request(.spawnResident) { showSpawnResidentSheet = true }
+                        presentQuickSheet(.spawn)
                     }
                 )
             ),
@@ -9940,7 +9961,8 @@ struct ComposerBarLayout: Layout {
         // symbolEffect（0.3.0 口径不变）
         let isStopDisc = trailingState == .stop
         return Button {
-            trailingState.activateDisc(onSend: { send() }, onStop: requestRunStop)
+            trailingState.activateDisc(onSend: { send()
+ }, onStop: requestRunStop)
         } label: {
             Image(systemName: isStopDisc ? "stop.fill" : "arrow.up")
                 .font(.system(size: isStopDisc ? FrameworkIcon.miniGlyphSize : FrameworkIcon.smallGlyphSize, weight: .bold))
