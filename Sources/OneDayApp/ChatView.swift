@@ -3879,13 +3879,16 @@ struct ChatView: View {
             isUser: false,
             attributedText: applyFind(IvoryTideTranscript.restyled(rawAttributed, isUser: false)),
             dividerText: dividerText,
-            bubbleFillColor: .clear,
+            // 323（第 3 件，最终口径）：正文全程独立成泡、泡色走主题——AI 泡底
+            // 用主题 aiCard（DesignTokens.UI.aiMessageBackground），不再 .clear
+            // 裸字；圆角与内边距走气泡单源。
+            bubbleFillColor: DesignTokens.UI.aiMessageBackground,
             linkColor: linkColor,
             dividerTextColor: dividerTextColor,
             dividerFont: dividerFont,
-            bubbleCornerRadius: 0,
-            bubblePaddingH: 0,
-            bubblePaddingV: 0,
+            bubbleCornerRadius: OneDayMetrics.assistantBubbleCorner,
+            bubblePaddingH: OneDayMetrics.bubblePaddingH,
+            bubblePaddingV: OneDayMetrics.bubblePaddingV,
             bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
             bubbleOpacity: 1.0,
             highlightBackgroundColor: highlightBg,
@@ -5101,6 +5104,15 @@ struct ChatView: View {
                 $0.kind.isText
             }) {
                 parts[lastText].kind = .final
+            }
+            // 323（第 3 件，最终口径）：落定后旁白无独立位置——旁白条目
+            // 不单独成行、不单独成泡、也不进折叠充数（折叠只放摘要＋
+            // 工具步）；终条（.final）不受影响，仍各成一泡。
+            for part in parts where part.kind == .narration {
+                if let sourceID = part.sourceID,
+                   let uuid = UUID(uuidString: sourceID) {
+                    suppressed.insert(uuid)
+                }
             }
             let turn = OrderedTurnParts(
                 parts: parts, isSettled: true
