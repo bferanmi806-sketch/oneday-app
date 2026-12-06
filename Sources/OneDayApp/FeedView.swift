@@ -925,11 +925,6 @@ struct FeedView: View {
             bottom: OneDayMetrics.spacingS,
             trailing: OneDayMetrics.pageGutter
         ))
-        // 行底显式铺页面底色：与点子页同口径——列表底
-        // 不再靠透传，避免容器默认底色（浅档白）从行
-        // 下漏出来（2026-12-06 先生截图实证：帖区
-        // 呈 #FFFFFF，与页底象牙纸 #FAF8F3 两色）
-        .listRowBackground(Palette.pageBG)
         .listRowSeparatorTint(Palette.separator)
         // 2026-12-06 左滑操作（E18 参考）：行左滑出删除
         // （与动作行删除钮同口径——只挂二次确认，种子帖
@@ -938,6 +933,15 @@ struct FeedView: View {
         .onAppear {
             markRead(post)
         }
+        // 行底显式铺页面底色：与点子页同口径——列表底
+        // 不再靠透传，避免容器默认底色（浅档白）从行
+        // 下漏出来（2026-12-06 先生截图实证：帖区
+        // 呈 #FFFFFF，与页底象牙纸 #FAF8F3 两色）。
+        // 位置铁律：必须挂在链尾、最外层——.springSwipeActions
+        // 会把行内容包进侧滑容器，写在它之前的行底修饰
+        // List 读不到（2026-12-06 三遍复发的病根：本体
+        // 早有 pageBG，仍呈白，只因被包在容器里）。
+        .listRowBackground(Palette.pageBG)
     }
 
     /// 动态行左滑删除：与动作行删除钮同口径——实帖挂
