@@ -1258,6 +1258,19 @@ final class ContentRefreshFeedback {
         }
         if !finished { throw GenerationTimeoutError.timedOut }
     }
+
+    /// 等本轮刷新落到 finished/failed 再返回，供胶囊
+    /// 水滴 onRefresh 等真实完成（指示随本轮落点消失）。
+    /// 生成上限 30 秒＋重拉读数，硬上限 32 秒必返回——
+    /// 账号切换等早退路径（相位停在 requesting 不再更
+    /// 新）也不许指示常转；90 秒视图兜底是第二道网。
+    func waitUntilSettled() async {
+        let deadline = Date().addingTimeInterval(32)
+        while phase == .requesting || phase == .reading {
+            if Date() >= deadline { return }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
 }
 
 struct ContentRefreshNotice: View {

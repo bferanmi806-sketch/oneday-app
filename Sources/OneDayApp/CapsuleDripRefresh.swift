@@ -379,7 +379,9 @@ struct CapsuleDripOverlay: View {
                         )
                     }
                     if let key = snap.captionKey, snap.visible {
-                        Text(key)
+                        // 文案走 LocalizedStringKey：String 变量直传
+                        // Text 不查目录，四语文案（目录已备）才生效。
+                        Text(LocalizedStringKey(key))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Palette.inkSecondary)
                             .position(

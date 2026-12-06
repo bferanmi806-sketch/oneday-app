@@ -46,6 +46,27 @@ final class ChatListScrollAnchorView: UIView {
 }
 
 
+/// 0 帧登记锚的 SwiftUI 挂载件：挂进列表内容里
+/// （background），入层级即沿祖先链把首个
+/// UIScrollView 登记进句柄，供胶囊水滴控制器读
+/// 越界量。纯登记：透明、不接命中、不占布局。
+struct ScrollViewAnchorRegistration: UIViewRepresentable {
+    var handle: ChatListScrollViewHandle
+
+    func makeUIView(context: Context) -> ChatListScrollAnchorView {
+        let view = ChatListScrollAnchorView()
+        view.handle = handle
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: ChatListScrollAnchorView, context: Context) {
+        uiView.handle = handle
+        uiView.resolve()
+    }
+}
+
+
 /// 顶栏的透明注册容器。宿主用主栏高度限定作用范围，系统根据
 /// 列表滚动内容绘制边缘效果；透明子视图提供注册范围。
 final class EdgeBandContainerView: UIView {
