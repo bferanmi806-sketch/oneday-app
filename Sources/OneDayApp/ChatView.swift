@@ -1355,6 +1355,8 @@ struct ChatView: View {
         // 不许跨线程带过去；0.7.0 两处增补——草稿轻保活
         // （M1）与分流种子转入（M4），见下
         .onChange(of: currentThreadID) { oldID, newID in
+            // 回复完成通知：在看哪轮以此为准（对账路共用）
+            ReplyCompletedNotifier.viewingThreadID = newID
             handleCurrentThreadChange(oldID: oldID, newID: newID)
         }
         // 链接预览 300ms 防抖已下沉至孤立叶子视图 ChatStandardComposerRowView，
@@ -2157,6 +2159,7 @@ struct ChatView: View {
                 appState.sideChats.setDraft(input, for: id)
             }
             if phase == .active {
+                ReplyCompletedNotifier.viewingThreadID = currentThreadID
                 // 双面联合探活：回前台先轻验对话网关（401 自动用密码静默换票）
                 Task { await appState.verifyGatewayReadinessIfNeeded() }
                 // 身份面同拍刷新（2026-12-02）：回前台人
@@ -2179,6 +2182,7 @@ struct ChatView: View {
                         .refreshApprovalForChat()
                 }
             } else if phase == .background {
+                ReplyCompletedNotifier.viewingThreadID = nil
                 // 0.36.15：退后台弃置已备分析器——不在
                 // 后台占着系统语音资源；录音中的分析器
                 // 不在此列（走中断/收尾原有路径）

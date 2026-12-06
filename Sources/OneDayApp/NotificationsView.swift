@@ -80,6 +80,9 @@ struct NotificationsView: View {
     /// 筛选档（全部/未读）：纯本页呈现态，不落盘
     @State private var filter: NotificationDetail.Filter = .all
     @State private var categoryFilter: CategoryFilter = .all
+    /// 回复完成通知档（notify.reply.mode，缺省仅后台）
+    @State private var replyMode: ReplyNotificationMode =
+        ReplyNotificationPreferences.mode()
     /// 相对时间的新鲜度时钟：开页期间每 60 秒重算
     /// 一次，不许停留半小时还显旧「刚刚」（S7，沿旧版）
     @State private var now = Date()
@@ -114,6 +117,7 @@ struct NotificationsView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
+                replyModeRow
                 if filter == .all, categoryFilter == .all || categoryFilter == .task,
                    let first = appState.sharedGoalsStore().awaitingReview.first {
                     NavigationLink {
@@ -235,6 +239,30 @@ struct NotificationsView: View {
     }
 
     // MARK: - 顶部筛选与状态条（原生导航栏承接标题与关闭）
+
+    /// 回复完成通知三档（ChatGPT 同款口径）：run 落定
+    /// 且没在看这轮时推一条「天天」本地通知；真后台
+    /// 推送要等 APNs（见 ReplyCompletedNotifier 头注）。
+    private var replyModeRow: some View {
+        HStack {
+            Text("回复完成通知")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.ink)
+            Spacer()
+            Picker("回复完成通知", selection: $replyMode) {
+                ForEach(ReplyNotificationMode.allCases, id: \.self) { mode in
+                    Text(mode.label()).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 210)
+        }
+        .padding(.horizontal, OneDayMetrics.pageGutter)
+        .padding(.vertical, OneDayMetrics.spacingS)
+        .onChange(of: replyMode) { _, newValue in
+            ReplyNotificationPreferences.setMode(newValue)
+        }
+    }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {

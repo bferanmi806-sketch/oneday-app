@@ -3164,6 +3164,16 @@ extension ChatView {
         applySettledTurn(
             thread: thread, entry: entry, settled: settled
         )
+        // 回复完成通知：落定即判——失败轮不推；在看这轮
+        // 不推（viewingThreadID 由 ChatView 维护）。
+        Task {
+            await ReplyCompletedNotifier.notifyIfNeeded(
+                sessionID: entry.sessionID, threadID: thread.id,
+                runID: entry.runID,
+                finalText: settled.failed ? nil : settled.finalText,
+                appIsActive: scenePhase == .active
+            )
+        }
         return true
     }
 
@@ -3239,6 +3249,17 @@ extension ChatView {
             thread: thread, entry: entry, settled: settled,
             unverified: true
         )
+        // 回复完成通知：落定即判——失败轮不推；在看这轮
+        // 不推（viewingThreadID 由 ChatView 维护）。
+        Task {
+            await ReplyCompletedNotifier.notifyIfNeeded(
+                sessionID: entry.sessionID, threadID: thread.id,
+                runID: entry.runID,
+                finalText: settled.failed ? nil : settled.finalText,
+                appIsActive: scenePhase == .active
+            )
+        }
+
     }
 
     /// §426（缺陷一）：提交受理同点把本轮用户条

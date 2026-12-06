@@ -334,6 +334,16 @@ extension AppState {
                 settled: settled, statusHint: status,
                 context: context
             )
+            // 回复完成通知（回前台对账路）：在看这轮与否
+            // 以 ChatView 维护的 viewingThreadID 为准。
+            Task { @MainActor in
+                await ReplyCompletedNotifier.notifyIfNeeded(
+                    sessionID: entry.sessionID, threadID: thread.id,
+                    runID: entry.runID,
+                    finalText: settled.failed ? nil : settled.finalText,
+                    appIsActive: true
+                )
+            }
             return true
         }
         return false
