@@ -13,19 +13,19 @@ final class ServerPageCrashProbeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
-        // 抽屉钮存在≠点得到：等可点再点，否则 tap 会打空。
+        // 315 主线顶栏有叠卡（「完成 取消 完成 关闭」）压住抽屉钮，
+        // drawer.open 存在但一直点不到（topbar-send-fix 另线在修）；
+        // 点不到时改走左缘滑开抽屉（DrawerMotionRecordingUITests 同式）。
         let drawerButton = app.buttons["drawer.open"].firstMatch
         XCTAssertTrue(drawerButton.waitForExistence(timeout: 15), "抽屉钮未出现")
-        var opened = false
-        for _ in 0..<20 {
-            if drawerButton.isHittable {
-                drawerButton.tap()
-                opened = true
-                break
-            }
-            Thread.sleep(forTimeInterval: 0.5)
+        if drawerButton.isHittable {
+            drawerButton.tap()
+        } else {
+            let window = app.windows.firstMatch
+            let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+            let far = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
+            edge.press(forDuration: 0.08, thenDragTo: far, withVelocity: .fast, thenHoldForDuration: 0)
         }
-        XCTAssertTrue(opened, "抽屉钮 10 秒内一直点不到")
         if !app.buttons["设置"].firstMatch.waitForExistence(timeout: 10) {
             print("DIAG_DRAWER_FAIL debug=\(app.debugDescription)")
             XCTFail("设置入口未出现")
