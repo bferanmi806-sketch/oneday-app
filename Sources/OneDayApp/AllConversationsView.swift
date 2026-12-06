@@ -82,6 +82,32 @@ struct AllConversationsView: View {
     @State private var searchText = ""
     @State private var searchResults: [SessionSearchHit] = []
     @State private var searching = false
+    /// 我的对话段网格/列表模式（网格↔列表重排）：页级状态 @AppStorage 持久化，默认列表
+    @AppStorage("history.displayMode")
+    private var historyDisplayModeRaw = LibraryDisplayMode.list.rawValue
+    private var historyDisplayMode: LibraryDisplayMode {
+        LibraryDisplayMode.resolved(rawValue: historyDisplayModeRaw)
+    }
+
+    /// 胶囊开关的列表绑定（读 AppStorage、写走 setHistoryDisplayMode）
+    private var historyIsListBinding: Binding<Bool> {
+        Binding(
+            get: { historyDisplayMode == .list },
+            set: { setHistoryDisplayMode($0 ? .list : .grid) }
+        )
+    }
+
+    /// 模式切换：控制弹簧切模式，减动效直接切
+    private func setHistoryDisplayMode(_ mode: LibraryDisplayMode) {
+        guard mode != historyDisplayMode else { return }
+        if reduceMotion {
+            historyDisplayModeRaw = mode.rawValue
+        } else {
+            withAnimation(GridListMorphMotion.flight) {
+                historyDisplayModeRaw = mode.rawValue
+            }
+        }
+    }
 
     enum Segment: String {
         case main = "主线"
@@ -220,6 +246,14 @@ struct AllConversationsView: View {
                     .accessibilityLabel("全局搜索")
                     .disabled(isSearching)
                 }
+                if segment == .mine {
+                    ToolbarItem(placement: .primaryAction) {
+                        GridListModeSwitch(isList: historyIsListBinding) { target in
+                            setHistoryDisplayMode(target ? .list : .grid)
+                        }
+                        .disabled(isSearching)
+                    }
+                }
             }
             .searchable(
                 text: $searchText,
@@ -302,7 +336,12 @@ struct AllConversationsView: View {
             } else {
                 switch segment {
                 case .main: mainContent
-                case .mine: mineContent
+                case .mine:
+                    if historyDisplayMode == .grid {
+                        mineGridContent
+                    } else {
+                        mineContent
+                    }
                 case .channels: channelsContent
                 case .archived: archivedContent
                 }
@@ -647,6 +686,89 @@ struct AllConversationsView: View {
     /// 四件）；多选批量形态已随维护层下沉到
     /// ConversationMaintenanceView，本页行不再有
     /// 编辑态分支
+    /// 我的对话网格态：≤40 行走通用重排舞台（双骨架 MGE 飞位＋55ms 错峰＋点按选；
+    /// 胶囊开关在工具栏，舞台内不重复放开关、不滑动切模式）；超量回落普通双列网格
+    /// （同飞行弹簧入场）。点格打开会话；删除/改名等行动作仍在列表态。
+    private var mineGridContent: some View {
+        Group {
+            if mineRows.isEmpty {
+                ContentUnavailableView(
+                    "我的对话里还没有服务端会话。",
+                    systemImage: "bubble.left.and.bubble.right"
+                )
+            } else if mineRows.count <= 40 {
+                GridListMorphView(
+                    items: mineRows,
+                    isList: .constant(false),
+                    title: "我的对话",
+                    gridOverline: "网格",
+                    listOverline: "索引",
+                    showsHeader: false,
+                    showsModeSwitch: false,
+                    allowsSwipeToMorph: false,
+                    onSelect: { onOpenSession($0.id) },
+                    cover: { _, isList in
+                        ZStack {
+                            Palette.surface
+                            Image(systemName: "bubble.left.and.bubble.right")
+                                .font(.system(size: isList ? 20 : 28, weight: .medium))
+                                .foregroundStyle(Palette.primary)
+                        }
+                    },
+                    titleView: { session, _ in
+                        Text(rowTitle(session))
+                    },
+                    detail: { session, _ in
+                        Text(session.humanSubtitle(now: Date()))
+                    },
+                    tag: { session, _ in
+                        Group {
+                            if session.isPinned == true {
+                                Image(systemName: "pin.fill")
+                            } else {
+                                Text("")
+                            }
+                        }
+                    }
+                )
+            } else {
+                ScrollView {
+                    LazyVGrid(
+                        columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                        spacing: 12
+                    ) {
+                        ForEach(Array(mineRows.enumerated()), id: \.element.id) { index, session in
+                            Button { onOpenSession(session.id) } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ZStack {
+                                        Palette.surface
+                                        Image(systemName: "bubble.left.and.bubble.right")
+                                            .font(.system(size: 28, weight: .medium))
+                                            .foregroundStyle(Palette.primary)
+                                    }
+                                    .aspectRatio(1.5, contentMode: .fit)
+                                    .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                                    Text(rowTitle(session))
+                                        .font(.rowTitle)
+                                        .foregroundStyle(Palette.ink)
+                                        .lineLimit(1)
+                                    Text(session.humanSubtitle(now: Date()))
+                                        .font(.meta)
+                                        .foregroundStyle(Palette.inkSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.odPressable)
+                            .gridListMorphEntrance(index: index, isList: false)
+                        }
+                    }
+                    .padding(.horizontal, OneDayMetrics.pageGutter)
+                    .padding(.vertical, OneDayMetrics.spacingM)
+                }
+            }
+        }
+    }
+
     private func sessionRow(_ session: ServerSession) -> some View {
         ServerSessionRow(
             session: session,
