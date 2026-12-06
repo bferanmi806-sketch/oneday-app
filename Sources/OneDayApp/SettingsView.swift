@@ -1687,6 +1687,7 @@ extension View {
             .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
+            .listRowBackground(Palette.surface)
             .background(IvoryTideColors.paper)
     }
 

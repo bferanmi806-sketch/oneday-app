@@ -92,6 +92,7 @@ struct GlobalSearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .listRowBackground(Palette.surface)
         .background(Palette.settingsBG)
         .navigationTitle("全局搜索")
         .navigationBarTitleDisplayMode(.inline)
