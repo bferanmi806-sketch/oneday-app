@@ -1,5 +1,6 @@
 import Foundation
 import OneDayCore
+import OneDayDesign
 import SwiftUI
 import UIKit
 
@@ -533,7 +534,7 @@ struct SkillHubRemoteIcon: View {
                     .interpolation(.high)
                     .scaledToFill()
                     .frame(width: size, height: size)
-                    .background(Color.white)
+                    .background(Palette.surface)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

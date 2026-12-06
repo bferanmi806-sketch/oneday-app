@@ -64,6 +64,7 @@ struct ProfilesView: View {
                     .padding(.vertical, 6)
                 }
             }
+            .listRowBackground(Palette.surface)
 
             if !profiles.isEmpty {
                 DisclosureGroup("统计") {
