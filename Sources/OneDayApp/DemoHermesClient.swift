@@ -1,5 +1,6 @@
 import Foundation
 import OneDayCore
+import OneDayDesign
 #if canImport(UIKit)
 import UIKit
 #endif

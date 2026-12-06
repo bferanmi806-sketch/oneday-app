@@ -559,7 +559,7 @@ struct ChatBubbleBackground: View {
 
     var body: some View {
         // 读一次即建依赖（值不参与绘制，颜色仍走 Palette 单源）
-        _ = (chatThemeID, userBubbleOverrideRaw, aiBubbleOverrideRaw, appearanceModeRaw)
+        let _ = (chatThemeID, userBubbleOverrideRaw, aiBubbleOverrideRaw, appearanceModeRaw)
         let radius = user ? OneDayMetrics.bubbleCorner : OneDayMetrics.assistantBubbleCorner
         UnevenRoundedRectangle(cornerRadii: joins.radii(user: user, outer: radius))
             .fill(user ? Palette.userBubbleFill : Palette.bubbleFill)

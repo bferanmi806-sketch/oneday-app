@@ -15,6 +15,7 @@
 // 点按旋转 1.1s、缓动 (1-(1-k)^3.2)；MTKView 60fps。
 
 import MetalKit
+import OneDayDesign
 import QuartzCore
 import SwiftUI
 
