@@ -446,14 +446,20 @@ public enum DesignTokens {
         })
     }
 
-    /// 固定 hex 色（仅文件类型分类色用）。
-    private static func hex(_ value: UInt32) -> Color {
-        Color(
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
+    /// 浅 hex／暗系统色双值色（暗档为 UIKit 系统色时用，如 secondarySystemFill）。
+    static func dynamicColor(light: UInt32, dark: UIColor, darkAlpha: CGFloat = 1) -> Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? dark.withAlphaComponent(darkAlpha)
+                : UIColor(
+                    red: CGFloat((light >> 16) & 0xFF) / 255,
+                    green: CGFloat((light >> 8) & 0xFF) / 255,
+                    blue: CGFloat(light & 0xFF) / 255,
+                    alpha: 1
+                )
+        })
     }
+
 }
 
 extension DesignTokens {
@@ -497,17 +503,17 @@ extension DesignTokens {
     /// 代码面：浅 #E2E4E7／暗 secondarySystemFill。
     public static var codeFill: Color { dynamicColor(light: 0xE2E4E7, dark: .secondarySystemFill) }
     /// 代码关键词：浅 #A626A4／暗 #D0A6F0。
-    public static var codeKeyword: Color { dynamicColor(light: 0xA626A4, dark: hex(0xD0A6F0)) }
+    public static var codeKeyword: Color { dynamicColor(light: 0xA626A4, dark: 0xD0A6F0) }
     /// 代码字符串：浅 #116329／暗 #98C379。
-    public static var codeString: Color { dynamicColor(light: 0x116329, dark: hex(0x98C379)) }
+    public static var codeString: Color { dynamicColor(light: 0x116329, dark: 0x98C379) }
     /// 代码数字：浅 #0550AE／暗 #79B8FF。
-    public static var codeNumber: Color { dynamicColor(light: 0x0550AE, dark: hex(0x79B8FF)) }
+    public static var codeNumber: Color { dynamicColor(light: 0x0550AE, dark: 0x79B8FF) }
     /// 危险填充（角标底，白字可读）：浅 #AA4A45／暗 #D92B1F。
-    public static var dangerFill: Color { dynamicColor(light: 0xAA4A45, dark: hex(0xD92B1F)) }
+    public static var dangerFill: Color { dynamicColor(light: 0xAA4A45, dark: 0xD92B1F) }
     /// 查找当前命中：浅 #F9D84A／暗系统黄 55%。
-    public static var findMatchCurrent: Color { dynamicColor(light: 0xF9D84A, dark: UIColor.systemYellow.withAlphaComponent(0.55)) }
+    public static var findMatchCurrent: Color { dynamicColor(light: 0xF9D84A, dark: 0xFFCC00, darkAlpha: 0.55) }
     /// 查找其他命中：浅 #FBE38A／暗系统黄 20%。
-    public static var findMatchOther: Color { dynamicColor(light: 0xFBE38A, dark: UIColor.systemYellow.withAlphaComponent(0.20)) }
+    public static var findMatchOther: Color { dynamicColor(light: 0xFBE38A, dark: 0xFFCC00, darkAlpha: 0.20) }
     /// 状态点色（网关状态→语义色）。
     public static func stateColor(_ state: String?) -> Color {
         switch state?.lowercased() {
@@ -542,9 +548,9 @@ public extension Color {
 
 extension DesignTokens {
     /// 数据层十六进制常量（模型字段为 UInt32 hex，非 SwiftUI 色值）。
-    public static let tileCalendarHex: UInt32 = 0xD64541
-    public static let tileListHex: UInt32 = 0xE8892B
-    public static let tileLocationHex: UInt32 = 0x0A84FF
+    public static let tileCalendarHex: UInt32 = DeviceTileHex.calendar
+    public static let tileListHex: UInt32 = DeviceTileHex.reminders
+    public static let tileLocationHex: UInt32 = DeviceTileHex.location
     /// 事件默认色（系统灰 #8E8E93，CGColor 无分量时的回落）。
     public static let systemGrayHex: UInt32 = 0x8E8E93
     /// CSS 回落 hex（非 UIKit 分支用；值与系统底近似）。
@@ -553,16 +559,16 @@ extension DesignTokens {
 
 extension DesignTokens {
     /// 高光白（装饰性白光／渐变／辉光，非文字）。
-    public static var highlightWhite: Color { DesignTokens.highlightWhite }
+    public static var highlightWhite: Color { Color.white }
     /// 遮罩黑（全屏遮罩／图片查看器底／暗角）。
-    public static var scrimBlack: Color { DesignTokens.scrimBlack }
+    public static var scrimBlack: Color { Color.black }
 }
 
 extension DesignTokens.UI {
     /// 强调色上的文字（UIKit 镜像）：白。
-    public static var onAccent: UIColor { DesignTokens.highlightWhite }
+    public static var onAccent: UIColor { UIColor(DesignTokens.highlightWhite) }
     /// 阴影底色（UIKit 镜像）：黑。
-    public static var shadowBase: UIColor { DesignTokens.scrimBlack }
+    public static var shadowBase: UIColor { UIColor(DesignTokens.scrimBlack) }
 }
 
 extension DesignTokens {

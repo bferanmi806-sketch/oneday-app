@@ -373,3 +373,33 @@ public struct IvoryTideBars: View {
         }
     }
 }
+
+// MARK: - 潮汐态
+
+/// 潮汐三态：聆听／说话／静止（原 IvoryTideTokens.swift:114，随令牌统一删除、323 接回；值走 DesignTokens 潮汐色）。
+public enum IvoryTideState: Equatable {
+    case listening
+    case speaking
+    case idle
+
+    /// 潮顶色（crest，透明渐变起点）。
+    public var crest: Color {
+        switch self {
+        case .listening: return DesignTokens.tideListeningCrest
+        case .speaking: return DesignTokens.tideSpeakingCrest
+        case .idle: return DesignTokens.tideIdleCrest
+        }
+    }
+
+    /// 潮底色（旧档 base 即 crest，原样保留）。
+    public var base: Color { crest }
+
+    /// 深色 swell（blurred elliptical swell）。
+    public var deep: Color {
+        switch self {
+        case .listening: return DesignTokens.tideListeningDeep
+        case .speaking: return DesignTokens.tideSpeakingDeep
+        case .idle: return DesignTokens.tideIdleDeep
+        }
+    }
+}
