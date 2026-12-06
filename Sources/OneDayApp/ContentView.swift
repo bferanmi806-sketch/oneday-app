@@ -369,7 +369,8 @@ struct ContentView: View {
                 appState.router.drawerPresented = false
             }
         }
-        .blurScaleSheet(
+        // 设置页禁用 .blurScaleSheet：它是居中浮卡（宽 92%／圆角 36），不是页式 sheet，314 因此变形。
+        .sheet(
             isPresented: $showSettings,
             onDismiss: {
                 // 台账 199：设置行深链的 AfterSettings
