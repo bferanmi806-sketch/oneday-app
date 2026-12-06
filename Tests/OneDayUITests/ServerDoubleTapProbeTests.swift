@@ -138,6 +138,48 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         print("DIAG_DEPTH2 pushed 形象与名称")
     }
 
+    /// 判别二（带参值）：设置 → 部署包（深 1）→「查看已装技能」（NavigationLink .agent(.skills)，深 2，带参）。
+    /// 若也崩，触发口径指向「带参路由值」；若不崩，带参值无罪，病在反馈目的页／帮助源页。
+    func testAgentPayloadDepthTwo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odDiagNavPath", "-appLanguage", "zh-Hans"]
+        app.launch()
+        openSettings(app)
+        tapSettingsRow("部署包", app: app)
+        let skillsLink = app.buttons["查看已装技能"].firstMatch
+        XCTAssertTrue(skillsLink.waitForExistence(timeout: 10), "部署包页未见「查看已装技能」")
+        if !skillsLink.isHittable {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        skillsLink.tap()
+        for i in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.5)
+            print("DIAG_AGENT \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
+        }
+        XCTAssertEqual(app.state, .runningForeground, "深 2 带参推页后应用不在前台")
+        print("DIAG_AGENT survived 部署包→技能")
+    }
+
+    /// 判别三（换源页）：设置 → 关于（深 1）→「意见反馈」（NavigationLink .feedback(.other)，深 2）。
+    /// 若也崩，病在反馈目的页（或 .feedback 值本身），与帮助源页无关；若不崩，病在帮助源页。
+    func testAboutFeedbackDepthTwo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odDiagNavPath", "-appLanguage", "zh-Hans"]
+        app.launch()
+        openSettings(app)
+        tapSettingsRow("关于", app: app)
+        XCTAssertTrue(app.navigationBars["关于"].waitForExistence(timeout: 10), "深 1：点「关于」后未见导航栏")
+        tapRowDirect("意见反馈", app: app)
+        for i in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.5)
+            print("DIAG_ABOUT_FEEDBACK \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
+        }
+        XCTAssertTrue(app.navigationBars["意见反馈"].waitForExistence(timeout: 5), "深 2：点「意见反馈」后未见导航栏")
+        XCTAssertEqual(app.state, .runningForeground, "深 2 进页后应用不在前台")
+        print("DIAG_ABOUT_FEEDBACK pushed 意见反馈")
+    }
+
     /// 直点一行：等出现后直接点，可点性不足时只上滑一次再点。
     /// 不用 tapSettingsRow 的 y 界（帮助页首节行会被它永久拒掉）。
     private func tapRowDirect(_ name: String, app: XCUIApplication) {

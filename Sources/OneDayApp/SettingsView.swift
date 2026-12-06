@@ -137,7 +137,7 @@ struct SettingsView: View {
             }
             .onChange(of: path) { _, new in
                 if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                    Logger(subsystem: "probe", category: "diag").info("DIAG_PATH count=\(new.count) values=\(new)")
+                    diagLog("DIAG_PATH count=\(new.count) values=\(new)")
                 }
             }
             .navigationDestination(for: SettingsRoute.self) { route in
@@ -185,7 +185,7 @@ struct SettingsView: View {
             ServerDetailView()
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                        Logger(subsystem: "probe", category: "diag").info("DIAG_DEST serverDetail appeared")
+                        diagLog("DIAG_DEST serverDetail appeared")
                     }
                 }
         case .profiles:
@@ -281,7 +281,7 @@ struct SettingsView: View {
             FeedbackView(initialCategory: initialCategory)
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                        Logger(subsystem: "probe", category: "diag").info("DIAG_DEST feedback appeared")
+                        diagLog("DIAG_DEST feedback appeared")
                     }
                 }
         }
@@ -906,7 +906,7 @@ struct SettingsView: View {
         Button {
             Haptics.impact(.soft)
             if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                Logger(subsystem: "probe", category: "diag").info("DIAG_TAP append route=\(String(describing: route)) pathBefore=\(path.count)")
+                diagLog("DIAG_TAP append route=\(route) pathBefore=\(path.count)")
             }
             path.append(route)
         } label: {
@@ -1001,6 +1001,17 @@ struct SettingsView: View {
     /// 深链消费：设置内路由直接落位（会话详情旧垫层
     /// ——设置内名单页——已随台账 199 删除，详情路由
     /// 直达本体）
+    /// 探针日志双通道：OSLog（统一日志）＋ tmp/navprobe.log（文件，崩后可读）。
+    /// OSLog info 级在模拟器里不落盘，上一棒因此拿不到 DIAG_PATH；文件通道是兜底。
+    private func diagLog(_ line: String) {
+        guard ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") else { return }
+        Logger(subsystem: "probe", category: "diag").info("\(line)")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("navprobe.log")
+        var existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        existing += line + "\n"
+        try? existing.write(to: url, atomically: true, encoding: .utf8)
+    }
+
     private func consumePendingRoutes() {
         Logger(subsystem: "probe", category: "diag").info("DIAG_CONSUME pending=\(String(describing: appState.router.pendingSettingsRoute)) agent=\(String(describing: appState.router.pendingAgentRoute)) pathBefore=\(path)")
         if let route = appState.router.pendingSettingsRoute {
