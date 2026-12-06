@@ -141,7 +141,7 @@ public struct AppSymbolTile: View {
             RoundedRectangle(
                 cornerRadius: size * 0.26, style: .continuous
             )
-            .fill(Color.white)
+            .fill(Palette.surface)
             RoundedRectangle(
                 cornerRadius: size * 0.26, style: .continuous
             )

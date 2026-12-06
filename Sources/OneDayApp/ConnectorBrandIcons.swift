@@ -148,7 +148,7 @@ struct ConnectorBrandBadge: View {
                     .interpolation(.high)
                     .scaledToFill()
             } else {
-                Color.white
+                Palette.surface
                 if let image = loadedImage {
                     Image(uiImage: image)
                         .resizable()

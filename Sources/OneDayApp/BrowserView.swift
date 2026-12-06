@@ -191,7 +191,7 @@ struct BrowserFaceView: View {
         let aspect = store.screenshot?.aspect ?? 1.6
         ZStack {
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .fill(Color.white)
+                .fill(Palette.surface)
             if let data = store.screenshot?.imageData,
                let image = UIImage(data: data) {
                 GeometryReader { proxy in

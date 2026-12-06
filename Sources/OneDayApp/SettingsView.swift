@@ -1676,6 +1676,7 @@ extension View {
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 54)
             .scrollContentBackground(.hidden)
+            .listRowBackground(Palette.surface)
             .background(IvoryTideColors.paper)
             .scrollDismissesKeyboard(.interactively)
     }
