@@ -915,7 +915,11 @@ struct FeedView: View {
             bottom: OneDayMetrics.spacingS,
             trailing: OneDayMetrics.pageGutter
         ))
-        .listRowBackground(Color.clear)
+        // 行底显式铺页面底色：与点子页同口径——列表底
+        // 不再靠透传，避免容器默认底色（浅档白）从行
+        // 下漏出来（2026-12-06 先生截图实证：帖区
+        // 呈 #FFFFFF，与页底象牙纸 #FAF8F3 两色）
+        .listRowBackground(Palette.pageBG)
         .listRowSeparatorTint(Palette.separator)
         // 2026-12-06 左滑操作（E18 参考）：行左滑出删除
         // （与动作行删除钮同口径——只挂二次确认，种子帖
@@ -942,9 +946,10 @@ struct FeedView: View {
     }
 
     /// 帖头元信息行：类别 chip 收左、相对时间收右。
-    /// chip 走 kind 既有色族（§462 kicker 映射表，不
-    /// 新造色值）——分类是一眼扫读的主轴，比裸图标
-    /// ＋灰字更易定位；种子帖无产出时刻，不摆时间。
+    /// 2026-12-06 先生亲令去色：chip 无底色——墨色
+    /// 字＋发丝线描边，分类靠图标＋文案辨识，不靠
+    /// 色块；§462 kicker 色族映射表随之退役删除。
+    /// 种子帖无产出时刻，不摆时间。
     private func postMetaLine(_ post: BridgeFeedPost) -> some View {
         let category = post.category?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -959,10 +964,13 @@ struct FeedView: View {
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(post.kind.kickerTint)
+            .foregroundStyle(Palette.ink)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(post.kind.kickerColor, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            }
             .accessibilityElement(children: .combine)
 
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -1307,8 +1315,10 @@ struct FeedView: View {
     }
 
     /// 引用芯片（行面与详情共用视觉）：小字形＋单行题，
-    /// 胶囊淡底；命中域随字形外扩（mín 44 高由外层
-    /// 补，见 chip 内边距）
+    /// 无底色＋发丝线描边（2026-12-06 去色令：淡底
+    /// primaryPale／fieldFill 退役）；启用态与禁用态
+    /// 只靠字色区分（蓝／灰）；命中域随字形外扩
+    /// （mín 44 高由外层补，见 chip 内边距）
     private func refChip(
         type: FeedRefType, title: String, enabled: Bool
     ) -> some View {
@@ -1324,10 +1334,10 @@ struct FeedView: View {
         )
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, 6)
-        .background(
-            enabled ? Palette.primaryPale : Palette.fieldFill,
-            in: Capsule()
-        )
+        .overlay {
+            Capsule()
+                .strokeBorder(Palette.hairline, lineWidth: 1)
+        }
     }
 
     /// ref 源名单就绪判据（§459）：对应 store 已成
@@ -1756,7 +1766,7 @@ private struct FeedPostImagePreview: View {
 
     var body: some View {
         Button(action: onOpen) {
-            Rectangle().fill(Palette.fieldFill)
+            Rectangle().fill(Palette.pageBG)
                 .aspectRatio(aspect, contentMode: .fit)
                 .overlay {
                     LazyImage(request: RemoteImageRequestFactory.publicRequest(url: url, longEdgeCap: longEdgeCap)) { state in
@@ -2306,39 +2316,6 @@ struct FeedBriefPanelHeader: View {
                         TopPanelMetrics.errorText
                     )
             }
-        }
-    }
-}
-
-// MARK: - Kicker 字形块映射（§462）
-
-extension FeedPostKind {
-    /// kicker 字形块底色（§462）：按类别映射到 Palette
-    /// 既有令牌——扁平色块，去卡通化
-    var kickerColor: Color {
-        switch self {
-        case .digest: return Palette.tintSky
-        // §459 合并补 case（0.50.111 组版）：.event 为
-        // §459 复活的本地事件成帖新 kind，§462 映射表
-        // 成表时该 kind 不存在；事件帖同属系统装配面，
-        // 与 .digest 同族取 tintSky，不新造令牌
-        case .event: return Palette.tintSky
-        case .morning: return Palette.tintOrange
-        case .research: return Palette.tintLavender
-        case .seed: return Palette.tintGreen
-        case .unknown: return Palette.primaryPale
-        }
-    }
-
-    /// kicker 图标语义前景色（Batch 5 #51）：与 kickerColor 成对，
-    /// 对齐通知页与点子页分层渲染风格
-    var kickerTint: Color {
-        switch self {
-        case .digest, .event: return Palette.tintSkyInk
-        case .morning: return Palette.tintOrangeInk
-        case .research: return Palette.tintLavenderInk
-        case .seed: return Palette.tintGreenInk
-        case .unknown: return Palette.primary
         }
     }
 }
