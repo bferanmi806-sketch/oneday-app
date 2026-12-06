@@ -206,23 +206,15 @@ struct DrawerView: View {
             drawerBackdrop
                 .ignoresSafeArea(edges: [.top, .bottom])
         }
-        .blurScaleTextFieldAlert(
-            isPresented: Binding(
+        .alert(L10n.string("重命名会话"), isPresented: Binding(
                 get: { renamingThread != nil },
                 set: { if !$0 { renamingThread = nil } }
-            ),
-            title: L10n.string("重命名会话"),
-            placeholder: L10n.string("会话标题"),
-            text: $renameText,
-            cancelTitle: L10n.string("取消"),
-            confirmTitle: "保存",
-            onConfirm: {
-                commitRenameThread()
-            },
-            onCancel: {
-                renamingThread = nil
-            }
-        )
+            )
+        ) {
+            TextField(L10n.string("会话标题"), text: $renameText)
+            Button(L10n.string("取消"), role: .cancel) { renamingThread = nil }
+            Button("保存") { commitRenameThread() }
+        }
         // 删除二次确认（287 件六归一）：全 App 统一
         // 系统 .alert 与统一文案；确认后走真删流（服
         // 务端先行、回查落定才删本地），失败走下方
@@ -241,27 +233,23 @@ struct DrawerView: View {
                 performDeleteThread(thread)
             }
         }
-        .blurScaleNotice(
-            isPresented: Binding(
+        .alert(L10n.string("没改成"), isPresented: Binding(
                 get: { archiveFailureReason != nil },
                 set: { if !$0 { archiveFailureReason = nil } }
-            ),
-            title: L10n.string("没改成"),
-            message: archiveFailureReason ?? "",
-            buttonTitle: L10n.string("好")
+            )
         ) {
-            archiveFailureReason = nil
+            Button(L10n.string("好"), role: .cancel) { archiveFailureReason = nil }
+        } message: {
+            Text(archiveFailureReason ?? "")
         }
-        .blurScaleNotice(
-            isPresented: Binding(
+        .alert(L10n.string("没改成"), isPresented: Binding(
                 get: { pinFailureReason != nil },
                 set: { if !$0 { pinFailureReason = nil } }
-            ),
-            title: L10n.string("没改成"),
-            message: pinFailureReason ?? "",
-            buttonTitle: L10n.string("好")
+            )
         ) {
-            pinFailureReason = nil
+            Button(L10n.string("好"), role: .cancel) { pinFailureReason = nil }
+        } message: {
+            Text(pinFailureReason ?? "")
         }
         // 身份编辑页呈现已随页头改版撤出本面（2026-
         // 11-22 抽屉量测对齐包 B 项）：编辑入口归中

@@ -249,18 +249,14 @@ struct ServerSessionRow<Content: View>: View {
             leading: managementSwipeActions,
             trailing: [deleteSwipeAction]
         )
-        .blurScaleTextFieldAlert(
-            isPresented: $showRename,
-            title: "重命名会话",
-            placeholder: "会话标题",
-            text: $renameText,
-            cancelTitle: "取消",
-            confirmTitle: "保存",
-            onConfirm: {
-                commitRename()
-            },
-            onCancel: {}
-        )
+        .alert(
+            "重命名会话",
+            isPresented: $showRename
+        ) {
+            TextField("会话标题", text: $renameText)
+            Button("取消", role: .cancel) {}
+            Button("保存") { commitRename() }
+        }
         // 287 件六归一：普通旁聊走全 App 统一文案；
         // 合并桶是另一种对象（牵连主线历史、本体不
         // 在 App 侧处置范围），保留其专属警告正文、
@@ -292,16 +288,16 @@ struct ServerSessionRow<Content: View>: View {
                 )
             }
         }
-        .blurScaleNotice(
+        .alert(
+            "没改成",
             isPresented: Binding(
                 get: { errorText != nil },
                 set: { if !$0 { errorText = nil } }
-            ),
-            title: "没改成",
-            message: errorText ?? "",
-            buttonTitle: "好"
+            )
         ) {
-            errorText = nil
+            Button("好", role: .cancel) { errorText = nil }
+        } message: {
+            Text(errorText ?? "")
         }
     }
 

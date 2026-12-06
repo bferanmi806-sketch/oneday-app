@@ -1048,33 +1048,26 @@ struct ChatView: View {
         chatScaffold
         // D3 编辑非末轮的破坏性确认（DESIGN §352）：N 轮实
         // 算、文案明示不可恢复；取消回编辑态、发送舱一字
-        // 不动。2026-12-06 起走居中缩放模糊弹窗（整页退后），
-        // 原系统 alert 挂在输入舱子树里
-        .blurScaleDialog(
+        // 不动。2026-12-06 曾走居中缩放模糊弹窗，314 实测
+        // 巨卡误用后回系统 alert；挂在 body 层，不在输入舱子树里
+        .confirmAlert(
             isPresented: Binding(
                 get: { pendingEditSend != nil },
                 set: { if !$0 { pendingEditSend = nil } }
             ),
             title: "编辑这条消息？",
             message: editSendConfirmMessage,
-            systemImage: "pencil",
-            confirm: BlurScaleDialogAction("发送并删除之后", role: .destructive) {
-                if let draft = pendingEditSend,
-                   let target = editSentTarget {
-                    withChatBudget { performEditSend(draft: draft, target: target) }
-                }
-                pendingEditSend = nil
-            },
-            cancel: BlurScaleDialogAction("取消", role: .cancel) {
-                pendingEditSend = nil
+            actionTitle: "发送并删除之后"
+        ) {
+            if let draft = pendingEditSend,
+               let target = editSentTarget {
+                withChatBudget { performEditSend(draft: draft, target: target) }
             }
-        )
-        .blurScaleNotice(
-            isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } }),
-            title: "发送已暂停",
-            message: budgetNotice ?? "",
-            buttonTitle: "返回对话"
-        )
+            pendingEditSend = nil
+        }
+        .alert("发送已暂停", isPresented: Binding(get: { budgetNotice != nil }, set: { if !$0 { budgetNotice = nil } })) {
+            Button("返回对话", role: .cancel) {}
+        } message: { Text(budgetNotice ?? "") }
         .onAppear { handleChatAppear() }
         // 0.7.0（D2 回告）：总览快照随前台 30 秒轮询换新
         // 时顺带拉新通知——回告卡与铃铛/通知 sheet 读
