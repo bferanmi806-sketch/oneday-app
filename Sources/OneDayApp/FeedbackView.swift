@@ -127,36 +127,10 @@ struct FeedbackView: View {
     // MARK: - 表单主界面
 
     private var composerView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                descriptionSection
-                categorySection
-                screenshotsSection
-                contactSection
-                diagnosticsSection
-
-                if let unconfirmedNotice {
-                    SettingsInlineBanner(
-                        symbol: "paperplane.circle.fill",
-                        message: unconfirmedNotice,
-                        tone: .neutral
-                    )
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-
-                if let fallbackReason {
-                    fallbackCard(reason: fallbackReason)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) {
-            submitBar
-        }
+        // PROBE-BISECT-3: 整个表单换成占位——判别崩溃在表单各节里，还是在 body 外壳
+        // （background／navigationTitle／SettingsDetailTitle／toolbar／blurScaleSheet／
+        // sheet／animation／环境）里。
+        Text("反馈表单占位")
     }
 
     private var categorySection: some View {
