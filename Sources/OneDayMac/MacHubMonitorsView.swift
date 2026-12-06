@@ -34,7 +34,7 @@ struct MacHubMonitorsView: View {
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(
-                                            Color.orange, in: Capsule()
+                                            Palette.warning, in: Capsule()
                                         )
                                 }
                             }
@@ -67,7 +67,7 @@ struct MacHubMonitorsView: View {
                         .buttonStyle(.borderless)
                         Button("删除") { confirmDelete = monitor }
                             .buttonStyle(.borderless)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.danger)
                     }
                     if expandedID == monitor.id,
                        let changes = store.monitorChanges[monitor.id] {

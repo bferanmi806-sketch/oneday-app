@@ -94,7 +94,7 @@ struct MacVaultDetailView: View {
             if let note = store.actionNote {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
             }
         }
         .formStyle(.grouped)
@@ -182,7 +182,7 @@ struct MacVaultDetailView: View {
             if let note = store.actionNote {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
             }
         }
         .formStyle(.grouped)

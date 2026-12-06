@@ -21,7 +21,7 @@ struct MacHubDelegationView: View {
                 if let reason = raw.hubFirstStr(["blocked_reason"]) {
                     Text("当前后端在本机跑不了：\(reason)")
                         .font(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warning)
                 }
                 let backends = raw.hubFirstList(["backends"])
                 HubSectionHeader(

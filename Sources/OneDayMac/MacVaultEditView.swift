@@ -94,7 +94,7 @@ struct MacVaultEditView: View {
                     if entry != nil {
                         Text("编辑是整条替换：每个字段都要重新填值，没填的字段会被清掉。")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Palette.warning)
                     }
                     Text("值只在保存时发送给服务端，不保存在本机。")
                         .font(.caption)
@@ -103,7 +103,7 @@ struct MacVaultEditView: View {
                 if let note = store.actionNote {
                     Text(note)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                 }
             }
             .formStyle(.grouped)

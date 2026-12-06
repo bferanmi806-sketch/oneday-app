@@ -206,7 +206,7 @@ struct MainShellView: View {
     private var connectionCard: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(Color.green)
+                .fill(Palette.success)
                 .frame(width: 9, height: 9)
             VStack(alignment: .leading, spacing: 1) {
                 Text(session.config?.host ?? "已连接")

@@ -28,9 +28,9 @@ final class MacStatusStore {
     /// 红、未连接灰
     var dotColor: Color {
         switch status.phase {
-        case .online: return .green
-        case .probing, .retrying: return .yellow
-        case .offline: return .red
+        case .online: return Palette.success
+        case .probing, .retrying: return Palette.warning
+        case .offline: return Palette.danger
         case .notConnected: return Palette.inkMuted
         }
     }
@@ -145,7 +145,7 @@ struct MacMenuBarView: View {
                 )
                 .font(.callout)
                 .foregroundStyle(
-                    pending > 0 ? .orange : .secondary
+                    pending > 0 ? Palette.warning : .secondary
                 )
             }
             if let name = session.agentDisplayName {

@@ -96,7 +96,7 @@ struct MacFeedView: View {
                     }
                     if post.isLiked {
                         Image(systemName: "heart.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.tintRed)
                     }
                 }
                 .font(.caption)

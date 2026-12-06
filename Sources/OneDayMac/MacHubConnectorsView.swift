@@ -24,7 +24,7 @@ struct MacHubConnectorsView: View {
             ForEach(store.mcpServers) { server in
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Palette.success)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ConnectedConnector(server: server)
                             .displayName)

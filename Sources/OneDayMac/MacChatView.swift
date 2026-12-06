@@ -28,7 +28,7 @@ struct MacChatView: View {
             if let error = conversation.sendError {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,7 +295,7 @@ struct MacChatView: View {
             ForEach(conversation.failedSends) { failed in
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                     Text("发送失败：\(failed.lastError)")
                         .font(.caption)
                         .lineLimit(1)
@@ -320,7 +320,7 @@ struct MacChatView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(Color.red.opacity(0.06))
+        .background(Palette.danger.opacity(0.06))
     }
 
     // MARK: - 输入区（#15/#16）

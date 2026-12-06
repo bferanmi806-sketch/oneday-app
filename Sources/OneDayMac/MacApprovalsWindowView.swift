@@ -53,7 +53,7 @@ struct MacApprovalsWindowView: View {
                 if let note = store.execNote {
                     Text(note)
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warning)
                 }
                 gateSection(records: gate)
                 if !exec.isEmpty {
@@ -106,7 +106,7 @@ struct MacApprovalsWindowView: View {
                 systemImage: "exclamationmark.triangle"
             )
             .font(.callout)
-            .foregroundStyle(.orange)
+            .foregroundStyle(Palette.warning)
         case .gateDisabled:
             Label(
                 "写入审批还没启用，现在没有待批。",
@@ -117,7 +117,7 @@ struct MacApprovalsWindowView: View {
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.callout)
-                .foregroundStyle(.red)
+                .foregroundStyle(Palette.danger)
         case .ready:
             if !records.isEmpty {
                 sectionTitle("写入审批（\(records.count)）")
@@ -198,7 +198,7 @@ struct MacApprovalsWindowView: View {
                     ? "checkmark.circle.fill" : "xmark.circle.fill"
             )
             .foregroundStyle(
-                record.decision == "approved" ? .green : .red
+                record.decision == "approved" ? Palette.success : Palette.danger
             )
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.headline)

@@ -39,7 +39,7 @@ struct MacGrantsView: View {
         if let note = store.rulesNote {
             Text(note)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(Palette.danger)
         }
         if store.rules.isEmpty {
             Text(
@@ -94,7 +94,7 @@ struct MacGrantsView: View {
         if let note = store.grantsNote {
             Text(note)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(Palette.danger)
         }
         if let grants = store.grants {
             if grants.partial {
@@ -103,7 +103,7 @@ struct MacGrantsView: View {
                     systemImage: "exclamationmark.triangle"
                 )
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(Palette.warning)
             }
             if grants.grants.isEmpty {
                 Text("暂无常设授权。")

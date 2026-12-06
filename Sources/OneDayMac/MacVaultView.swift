@@ -136,7 +136,7 @@ struct MacVaultView: View {
                         if request.isPending {
                             Text("待处理")
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Palette.warning)
                         } else {
                             Text(requestStatusLabel(request.status))
                                 .font(.caption2)

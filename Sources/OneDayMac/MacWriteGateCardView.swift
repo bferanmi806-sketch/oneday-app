@@ -35,12 +35,12 @@ struct MacWriteGateCardView: View {
             if let line = ApprovalCardCopy.reasonLine(for: record) {
                 Label(line, systemImage: "exclamationmark.triangle")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Palette.warning)
             }
             if let note {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
             }
             if detailShown { detailBlock }
             actionRow
@@ -92,13 +92,13 @@ struct MacWriteGateCardView: View {
                 ) { _, label in
                     Label(label, systemImage: "info.circle")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warning)
                 }
                 if let old = detail.review.requestedOldString,
                    !old.isEmpty {
                     Text("定位文本已不存在，批准前请仔细核对改动。")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warning)
                 }
                 ScrollView {
                     Text(detail.review.displayDiff)
@@ -118,7 +118,7 @@ struct MacWriteGateCardView: View {
         } else if let detailError {
             Text(detailError)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(Palette.danger)
         }
     }
 
