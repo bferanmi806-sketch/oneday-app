@@ -42,6 +42,9 @@ struct ToolCardView: View {
     var expansionKey: String? = nil
     var ledger: ChatRowStateLedger? = nil
     @State private var localExpanded = false
+    /// H3 B3：参数 JSON 默认折叠——详情区只显
+    /// 摘要行，点按才展全文。
+    @State private var showFullArguments = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var expanded: Bool {
@@ -298,9 +301,39 @@ struct ToolCardView: View {
     private var detailBody: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             if let arguments = card.arguments, !arguments.isEmpty {
-                detailField(
-                    "参数", text: Self.prettyArguments(arguments),
-                    monospaced: true
+                // H3 B3：参数全文默认不展——折叠态只显
+                // 摘要行（terminal/execute_code 同此，
+                // 只显摘要不显命令/代码原文）；点按才
+                // 展完整 JSON。
+                if showFullArguments {
+                    detailField(
+                        "参数", text: Self.prettyArguments(arguments),
+                        monospaced: true
+                    )
+                } else if !card.summary.isEmpty {
+                    detailField(
+                        "参数", text: card.summary, monospaced: false
+                    )
+                }
+                Button {
+                    showFullArguments.toggle()
+                } label: {
+                    Text(
+                        L10n.string(
+                            showFullArguments
+                                ? "收起参数" : "查看全部参数"
+                        )
+                    )
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.primary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(
+                    L10n.string(
+                        showFullArguments
+                            ? "点按收起完整参数"
+                            : "点按展开完整参数"
+                    )
                 )
             } else if !card.summary.isEmpty {
                 detailField("参数", text: card.summary, monospaced: false)
