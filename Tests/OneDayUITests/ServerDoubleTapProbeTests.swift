@@ -113,6 +113,31 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         print("DIAG_FEEDBACK pushed 意见反馈")
     }
 
+    /// 深度二判别：设置 → 档案（深 1，已证可推）→ 身份「形象与名称」（NavigationLink，深 2）。
+    /// 若深 2 也崩，则触发口径是「path 长度到 2」，与目的页无关；若不崩，则病在目的页本体。
+    func testDepthTwoProfileIdentity() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odDiagNavPath", "-appLanguage", "zh-Hans"]
+        app.launch()
+        openSettings(app)
+        tapSettingsRow("档案", app: app)
+        XCTAssertTrue(app.navigationBars["档案"].waitForExistence(timeout: 10), "深 1：点「档案」后未见导航栏")
+        let identityText = app.staticTexts["形象与名称"].firstMatch
+        XCTAssertTrue(identityText.waitForExistence(timeout: 10), "档案页未见「形象与名称」行")
+        if !identityText.isHittable {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        identityText.tap()
+        for i in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.5)
+            print("DIAG_DEPTH2 \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
+        }
+        XCTAssertTrue(app.navigationBars["形象与名称"].waitForExistence(timeout: 5), "深 2：点「形象与名称」后未见导航栏")
+        XCTAssertEqual(app.state, .runningForeground, "深 2 进页后应用不在前台")
+        print("DIAG_DEPTH2 pushed 形象与名称")
+    }
+
     /// 直点一行：等出现后直接点，可点性不足时只上滑一次再点。
     /// 不用 tapSettingsRow 的 y 界（帮助页首节行会被它永久拒掉）。
     private func tapRowDirect(_ name: String, app: XCUIApplication) {

@@ -137,7 +137,7 @@ struct SettingsView: View {
             }
             .onChange(of: path) { _, new in
                 if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                    print("DIAG_PATH count=\(new.count) values=\(new)")
+                    Logger(subsystem: "probe", category: "diag").info("DIAG_PATH count=\(new.count) values=\(new)")
                 }
             }
             .navigationDestination(for: SettingsRoute.self) { route in
@@ -185,7 +185,7 @@ struct SettingsView: View {
             ServerDetailView()
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                        print("DIAG_DEST serverDetail appeared")
+                        Logger(subsystem: "probe", category: "diag").info("DIAG_DEST serverDetail appeared")
                     }
                 }
         case .profiles:
@@ -281,7 +281,7 @@ struct SettingsView: View {
             FeedbackView(initialCategory: initialCategory)
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                        print("DIAG_DEST feedback appeared")
+                        Logger(subsystem: "probe", category: "diag").info("DIAG_DEST feedback appeared")
                     }
                 }
         }
@@ -906,7 +906,7 @@ struct SettingsView: View {
         Button {
             Haptics.impact(.soft)
             if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
-                print("DIAG_TAP append route=\(route) pathBefore=\(path.count)")
+                Logger(subsystem: "probe", category: "diag").info("DIAG_TAP append route=\(String(describing: route)) pathBefore=\(path.count)")
             }
             path.append(route)
         } label: {
