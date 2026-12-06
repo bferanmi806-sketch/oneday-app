@@ -85,6 +85,11 @@ private struct BlurScaleModalHost<Content: View>: View {
 
     @State private var shown = false
     @State private var drag: CGSize = .zero
+    /// 317：内容是否挂载。blurScaleSheet 是 overlay，内容常驻时其
+    /// NavigationStack 的 toolbar 会泄漏进外层 NavigationStack 的
+    /// 导航栏（启动即见「完成/取消/完成/关闭」四钮）；只在打开或退
+    /// 场动画期间挂载内容，关后卸载，工具栏随之消失。
+    @State private var contentMounted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var dragProgress: CGFloat {
@@ -119,6 +124,7 @@ private struct BlurScaleModalHost<Content: View>: View {
         .allowsHitTesting(isPresented)
         .onChange(of: isPresented) { _, newValue in
             if newValue {
+                contentMounted = true
                 present()
             } else {
                 // 外部把绑定置 false：直接收场，不再回调 onDismiss。
@@ -127,10 +133,21 @@ private struct BlurScaleModalHost<Content: View>: View {
                     depth = 0
                     drag = .zero
                 }
+                // 退场动画 0.42s 跑完再卸载内容，避免卡片先变空；
+                // 期间若又被重新打开，不碰挂载态。
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.45))
+                    if !isPresented {
+                        contentMounted = false
+                    }
+                }
             }
         }
         .onAppear {
-            if isPresented { present() }
+            if isPresented {
+                contentMounted = true
+                present()
+            }
         }
     }
 
@@ -164,7 +181,9 @@ private struct BlurScaleModalHost<Content: View>: View {
                     .padding(.top, 8)
                     .accessibilityHidden(true)
             }
-            content()
+            if contentMounted {
+                content()
+            }
         }
         .frame(width: width)
             .frame(maxHeight: maxHeight)
