@@ -42,7 +42,7 @@ struct FirstRunOnboardingView: View {
     @State private var preparingHintText = "正在为你整理今天的安排…"
 
     /// Ivory 强调蓝（IvoryTideColors.uiAccent）
-    private static let brandAccent = Color(IvoryTideColors.uiAccent)
+    private static let brandAccent = IvoryTideColors.accent
     private static let emeraldAccent = Color(hex: 0x10B981)
 
     private var agentName: String {
