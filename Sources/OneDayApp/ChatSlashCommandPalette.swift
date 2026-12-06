@@ -65,6 +65,15 @@ struct HermesSlashCommand: Identifiable, Equatable {
             category: .session
         ),
         HermesSlashCommand(
+            id: "retry",
+            command: "/retry",
+            insertText: "/retry",
+            title: "重新生成回答",
+            subtitle: "重新生成上一轮回答",
+            symbol: "arrow.clockwise",
+            category: .session
+        ),
+        HermesSlashCommand(
             id: "branch",
             command: "/branch",
             insertText: "/branch ",
@@ -238,9 +247,9 @@ struct ChatSlashCommandPaletteView: View {
                 Spacer()
                 Text("点击填入")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 6)
 
@@ -289,7 +298,7 @@ struct ChatSlashCommandPaletteView: View {
                                     .padding(.vertical, 3)
                                     .background(Palette.fillTertiary, in: Capsule())
                             }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 9)
                             .contentShape(Rectangle())
                         }

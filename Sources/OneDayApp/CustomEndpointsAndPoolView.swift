@@ -224,7 +224,7 @@ struct CustomEndpointsAndPoolView: View {
                                     .foregroundStyle(Palette.inkSecondary)
                                 Text("已调用 \(entry.requestCount) 次 · 来源 \(entry.source)")
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(Palette.inkSecondary)
                             }
                             Spacer()
                             if let status = entry.lastStatus, !status.isEmpty {

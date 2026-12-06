@@ -53,7 +53,7 @@ struct HubIdentitySection: View {
                     .padding(.top, OneDayMetrics.spacingS)
                     if let style = fields["vibe"] ?? presentation.styleParagraphs.first {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("风格").font(.caption).foregroundStyle(Palette.inkMuted)
+                            Text("风格").font(.caption).foregroundStyle(Palette.inkSecondary)
                             Text(MemoryEntryPresentation.cleanedPlainText(style))
                                 .font(.body).foregroundStyle(Palette.ink).lineLimit(4)
                         }.padding(.horizontal, OneDayMetrics.hubGutter).padding(.top, 10)
@@ -93,7 +93,7 @@ struct HubIdentitySection: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity)
-            .frame(height: OneDayMetrics.minTapTarget)
+            .frame(height: 36)
             .background(Palette.fillSecondary, in: Capsule())
         }
         .buttonStyle(.odPressable)
@@ -163,22 +163,35 @@ struct HubIdentitySection: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity)
         // §155（准入四问④）：最小高自适应——大字号时卡
         // 随内容长高不裁字（定高在大字号档装不下三行
         // 文本）；§222 常态高 128→150 对基准量测
-        .frame(minHeight: 163)
+        .frame(minHeight: 120)
         // §449 圆角规范核：补 .continuous——连续圆
         // 角（squircle）是 iOS 系统标准形态，Roun-
         // dedRectangle 默认 .circular 不合规范口径；
         // 半径值 23（containerCorner 梯队锚点）不动
         .background(
-            gradient,
-            in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.containerCorner,
-                style: .continuous
-            )
+            ZStack {
+                RoundedRectangle(
+                    cornerRadius: OneDayMetrics.containerCorner,
+                    style: .continuous
+                )
+                .fill(gradient)
+                // C3（2026-12-06 对比度线）：SOUL 卡标题白
+                // 字压最浅渐变端 #AB8D71 仅 3.10:1——整卡
+                // 盖 0.40 黑衬底，最浅端合成 #675544：标
+                // 题 7.10:1、副题 5.70:1、日期 4.82:1，
+                // 深浅两档同过 4.5 文字线（记忆卡同构
+                // 件，共用本函数一并收口）
+                RoundedRectangle(
+                    cornerRadius: OneDayMetrics.containerCorner,
+                    style: .continuous
+                )
+                .fill(Color.black.opacity(0.40))
+            }
         )
     }
 

@@ -288,12 +288,12 @@ struct ReactionActionCardView: View {
         .background(
             Palette.surface,
             in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.buttonCorner, style: .continuous
+                cornerRadius: OneDayMetrics.radiusCard, style: .continuous
             )
         )
         .overlay {
             RoundedRectangle(
-                cornerRadius: OneDayMetrics.buttonCorner, style: .continuous
+                cornerRadius: OneDayMetrics.radiusCard, style: .continuous
             )
             .strokeBorder(Palette.pageBG, lineWidth: 1.5)
         }

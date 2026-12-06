@@ -161,7 +161,7 @@ struct GoalCategoryRowsView: View {
                             .foregroundStyle(Palette.inkMuted)
                     }
                     .contentShape(Rectangle())
-                    .padding(.horizontal, OneDayMetrics.spacingM)
+                    .padding(.horizontal, OneDayMetrics.spacingSM)
                     .padding(.vertical, OneDayMetrics.spacingSM)
                 }
                 .buttonStyle(.odPressable)
@@ -608,18 +608,24 @@ struct GoalOrganizerView: View {
         .disabled(layout.busy)
         .task(id: board) { await layout.load(app: app, board: board) }
         .refreshable { await layout.load(app: app, board: board) }
-        .alert("新建文件夹", isPresented: $namingFolder) {
-            TextField("文件夹名称", text: $newFolder)
-            Button("取消", role: .cancel) {}
-            Button("创建") {
+        .blurScaleTextFieldAlert(
+            isPresented: $namingFolder,
+            title: "新建文件夹",
+            placeholder: "文件夹名称",
+            text: $newFolder,
+            cancelTitle: "取消",
+            confirmTitle: "创建",
+            confirmDisabled: newFolder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            onConfirm: {
                 let name = newFolder.trimmingCharacters(in: .whitespacesAndNewlines)
                 let row = GoalPlacement(id: "folder-" + UUID().uuidString, parent: parent,
                                         position: (rows.last?.position ?? 0) + 1024, folderName: name, category: nil)
                 Task { await layout.save(row, app: app, board: board) }
-            }
-            .disabled(newFolder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .sheet(item: $moving) { row in
+
+            },
+            onCancel: {}
+        )
+        .blurScaleSheet(item: $moving) { row in
             NavigationStack {
                 List {
                     Button("清单顶层") { move(row, into: nil) }

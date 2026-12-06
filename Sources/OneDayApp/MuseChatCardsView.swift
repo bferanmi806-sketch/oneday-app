@@ -8,7 +8,7 @@ import WebKit
 // MARK: - 共享卡壳（Muse：白底、细描边、连续圆角，无夸张阴影）
 
 private struct MuseCardChrome<Content: View>: View {
-    var corner: CGFloat = 18
+    var corner: CGFloat = 12
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -37,7 +37,7 @@ private struct MusePrimaryButton: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
+                .frame(height: 36)
                 .background(Palette.primary, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -52,13 +52,13 @@ struct ChatListCardView: View {
     let onOpenURL: (URL) -> Void
 
     var body: some View {
-        MuseCardChrome(corner: 16) {
+        MuseCardChrome(corner: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 if !card.title.isEmpty {
                     Text(card.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.top, 12)
                         .padding(.bottom, 8)
                     Rectangle().fill(Palette.hairline).frame(height: 0.5)
@@ -87,7 +87,7 @@ struct ChatListCardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(minHeight: 48, alignment: .leading)
 
         case .link:
@@ -107,7 +107,7 @@ struct ChatListCardView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Palette.inkMuted)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .frame(minHeight: 48)
             }
             .buttonStyle(.plain)
@@ -125,7 +125,7 @@ struct ChatListCardView: View {
                     Image(systemName: "arrow.up.circle.fill")
                         .foregroundStyle(Palette.primary)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .frame(minHeight: 48)
             }
             .buttonStyle(.plain)
@@ -142,7 +142,7 @@ struct ChatImagePickCardView: View {
     @State private var locked = false
 
     var body: some View {
-        MuseCardChrome(corner: 16) {
+        MuseCardChrome(corner: 12) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(card.imageURLs.enumerated()), id: \.offset) { index, urlString in
@@ -197,6 +197,7 @@ struct ChatImagePickCardView: View {
                                     )
                             }
                         }
+                        .accessibilityLabel(L10n.string("选择图片"))
                         .buttonStyle(.plain)
                         .disabled(locked && !card.allowMultiple)
                     }
@@ -242,7 +243,7 @@ struct ChatConnectCardView: View {
                     if let url = URL(string: card.authURL) { onConnect(url) }
                 }
             }
-            .padding(16)
+            .padding(12)
         }
     }
 }
@@ -267,13 +268,13 @@ struct ChatScheduleCardView: View {
                     if card.isSample {
                         Text("示例")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.primary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Palette.primaryTint, in: Capsule())
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.top, 12)
                 .padding(.bottom, 8)
 
@@ -281,7 +282,7 @@ struct ChatScheduleCardView: View {
                     Text("这一天暂无安排")
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.bottom, 14)
                 } else {
                     ForEach(Array(sortedEvents.enumerated()), id: \.offset) { index, event in
@@ -316,7 +317,7 @@ struct ChatScheduleCardView: View {
                             .padding(.bottom, 14)
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                     }
                 }
             }
@@ -341,7 +342,7 @@ struct ChatLetterCardView: View {
         MuseCardChrome(corner: 4) {
             VStack(alignment: .leading, spacing: 10) {
                 if !card.subject.isEmpty {
-                    Text(card.subject).font(.title3.weight(.semibold)).lineLimit(2)
+                    Text(card.subject).font(.headline.weight(.semibold)).lineLimit(2)
                 }
                 if let salutation = card.salutation, !salutation.isEmpty {
                     Text(salutation).foregroundStyle(Palette.inkSecondary).lineLimit(1)
@@ -354,7 +355,7 @@ struct ChatLetterCardView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("chat.letter.open")
             }
-            .padding(20)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(LinearGradient(colors: [Palette.surface, Palette.primaryTint.opacity(0.25)],
                                        startPoint: .top, endPoint: .bottom))
@@ -380,11 +381,11 @@ struct ChatLetterReader: View {
                         Text(signoff).foregroundStyle(Palette.inkSecondary)
                     }
                     if let date = card.date, !date.isEmpty {
-                        Text(date).font(.footnote).foregroundStyle(Palette.inkMuted)
+                        Text(date).font(.footnote).foregroundStyle(Palette.inkSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(12)
             }
             .accessibilityIdentifier("chat.letter.reader")
             .navigationTitle(card.subject.isEmpty ? L10n.string("简报") : card.subject)
@@ -416,6 +417,7 @@ struct ChatMapCardView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var snapshotImage: UIImage?
+    @State private var mapExpanded = false
 
     private var region: MKCoordinateRegion {
         let coords = card.places.map {
@@ -456,53 +458,77 @@ struct ChatMapCardView: View {
             ?? ChatMapSnapshotCache.shared.cache.object(forKey: snapshotCacheKey as NSString)
         MuseCardChrome {
             VStack(alignment: .leading, spacing: 0) {
-                // P1 流畅度根治：聊天流地图卡改用异步 MKMapSnapshotter 静态缓存图，
-                // 避免滚动时挂载完整 Metal MapKit 渲染引擎。
-                Group {
-                    if let displayed {
-                        Image(uiImage: displayed)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        ZStack {
-                            Palette.surface
-                            VStack(spacing: 6) {
-                                Image(systemName: "map")
-                                    .font(.title3)
-                                    .foregroundStyle(Palette.inkMuted)
-                                ProgressView()
-                                    .controlSize(.small)
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Palette.primary.opacity(0.12))
+                        Image(systemName: "map")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.primary)
+                    }
+                    .frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.places.first?.name ?? "地图")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        Text((card.places.first?.address).flatMap { $0.isEmpty ? nil : $0 } ?? "轻点展开查看地图")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if let place = card.places.first {
+                        Button { openMaps(place) } label: {
+                            Text("打开导航")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 36)
+                                .background(Palette.primary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.string("打开导航"))
+                    }
+                    Button { mapExpanded.toggle() } label: {
+                        Image(systemName: mapExpanded ? "chevron.up" : "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.inkSecondary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(mapExpanded ? L10n.string("收起地图") : L10n.string("展开地图"))
+                }
+                .padding(12)
+                if mapExpanded {
+                    // P1 流畅度根治：聊天流地图卡改用异步 MKMapSnapshotter 静态缓存图，
+                    // 避免滚动时挂载完整 Metal MapKit 渲染引擎。
+                    Group {
+                        if let displayed {
+                            Image(uiImage: displayed)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            ZStack {
+                                Palette.surface
+                                VStack(spacing: 6) {
+                                    Image(systemName: "map")
+                                        .font(.title3)
+                                        .foregroundStyle(Palette.inkMuted)
+                                    ProgressView()
+                                        .controlSize(.small)
+                                }
                             }
                         }
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
-                .clipped()
-                .task(id: snapshotCacheKey) {
-                    await loadSnapshot()
-                }
-
-                if let place = card.places.first {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(place.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
-                        if let address = place.address, !address.isEmpty {
-                            Text(address)
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 12)
-
-                    MusePrimaryButton(title: "打开导航") {
-                        openMaps(place)
-                    }
-                    .padding(14)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 160)
+                    .clipped()
                 }
             }
+        }
+        .task(id: snapshotCacheKey) {
+            await loadSnapshot()
         }
     }
 
@@ -584,7 +610,7 @@ struct ChatProductCardView: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(card.items) { item in
-                MuseCardChrome(corner: 16) {
+                MuseCardChrome(corner: 12) {
                     HStack(alignment: .top, spacing: 12) {
                         productThumb(item.imageURL)
                         VStack(alignment: .leading, spacing: 4) {
@@ -605,7 +631,7 @@ struct ChatProductCardView: View {
                                 if let merchant = item.merchant, !merchant.isEmpty {
                                     Text(merchant)
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(Palette.inkSecondary)
                                 }
                             }
                             .padding(.top, 2)
@@ -617,6 +643,8 @@ struct ChatProductCardView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.primary)
                                 .padding(.top, 2)
+                                .contentShape(Rectangle())
+                                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                             }
                         }
                         Spacer(minLength: 0)
@@ -663,7 +691,7 @@ struct ChatCartCardView: View {
                 Text("购物车")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.top, 12)
                     .padding(.bottom, 8)
 
@@ -683,7 +711,7 @@ struct ChatCartCardView: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Palette.ink)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     Rectangle().fill(Palette.hairline).frame(height: 0.5)
                 }
@@ -697,7 +725,7 @@ struct ChatCartCardView: View {
                         .font(.title3.weight(.bold))
                         .foregroundStyle(Palette.ink)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.top, 10)
 
                 MusePrimaryButton(title: "去结算") {
@@ -705,7 +733,7 @@ struct ChatCartCardView: View {
                         onOpenURL(url)
                     }
                 }
-                .padding(14)
+                .padding(12)
                 .disabled(card.checkoutURL == nil)
                 .opacity(card.checkoutURL == nil ? 0.45 : 1)
             }
@@ -778,7 +806,7 @@ struct ChatHotelCardView: View {
                     Text(stay)
                         .font(.caption)
                         .foregroundStyle(Palette.inkSecondary)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.top, 10)
                 }
 
@@ -811,10 +839,10 @@ struct ChatHotelCardView: View {
                                 .foregroundStyle(Palette.ink)
                             Text("整段总价")
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                 }
             }
@@ -835,7 +863,7 @@ struct ChatFlightCardView: View {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.top, 12)
                         .padding(.bottom, 6)
                 }
@@ -867,7 +895,7 @@ struct ChatFlightCardView: View {
                                 if let stops = leg.stops, !stops.isEmpty {
                                     Text(stops)
                                         .font(.caption2)
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(Palette.inkSecondary)
                                 }
                             }
                             HStack(alignment: .firstTextBaseline) {
@@ -891,7 +919,7 @@ struct ChatFlightCardView: View {
                                     .foregroundStyle(Palette.inkSecondary)
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 12)
                         .contentShape(Rectangle())
                     }
@@ -910,7 +938,7 @@ struct ChatHTMLCardView: View {
     @State private var showingSource = false
 
     var body: some View {
-        MuseCardChrome(corner: 16) {
+        MuseCardChrome(corner: 12) {
             Button {
                 showingDocument = true
             } label: {
@@ -939,7 +967,7 @@ struct ChatHTMLCardView: View {
                         .padding(.vertical, 6)
                         .background(Palette.primary, in: Capsule())
                 }
-                .padding(14)
+                .padding(12)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -954,6 +982,8 @@ struct ChatHTMLCardView: View {
                             Button("查看源码", systemImage: "chevron.left.forwardslash.chevron.right") {
                                 showingSource = true
                             }
+                            .contentShape(Rectangle())
+                            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                         }
                         ToolbarItem(placement: .topBarTrailing) {
                             Button(role: .close) { showingDocument = false }.accessibilityLabel("关闭")
@@ -995,13 +1025,13 @@ struct ChatHTMLCardView: View {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src data:;">
         <style>
           :root {
-            --od-bg: #FAF8F3; --od-ink: #1F1E1B;
-            --od-secondary: #6B675F; --od-accent: #4176E6;
+            --od-bg: \(PaletteCSS.hex(Palette.surface, dark: false)); --od-ink: \(PaletteCSS.hex(Palette.ink, dark: false));
+            --od-secondary: \(PaletteCSS.hex(Palette.inkSecondary, dark: false)); --od-accent: \(PaletteCSS.hex(Palette.primary, dark: false));
           }
           @media (prefers-color-scheme: dark) {
             :root {
-              --od-bg: #17161A; --od-ink: #F2EEE6;
-              --od-secondary: #B4AEA3; --od-accent: #7AAAFF;
+              --od-bg: \(PaletteCSS.hex(Palette.surface, dark: true)); --od-ink: \(PaletteCSS.hex(Palette.ink, dark: true));
+              --od-secondary: \(PaletteCSS.hex(Palette.inkSecondary, dark: true)); --od-accent: \(PaletteCSS.hex(Palette.primary, dark: true));
             }
           }
           html, body {
@@ -1121,7 +1151,7 @@ private struct ChatHTMLReferenceCardView: View {
             if let html {
                 ChatHTMLCardView(card: ChatHTMLCard(id: card.id, html: html))
             } else {
-                MuseCardChrome(corner: 16) {
+                MuseCardChrome(corner: 12) {
                     HStack(spacing: 10) {
                         if loading { ProgressView().controlSize(.small) }
                         Image(systemName: failure == nil ? "rectangle.on.rectangle" : "exclamationmark.arrow.circlepath")
@@ -1139,9 +1169,11 @@ private struct ChatHTMLReferenceCardView: View {
                         if failure != nil {
                             Button("重试") { Task { await load() } }
                                 .font(.subheadline.weight(.semibold))
+                            .contentShape(Rectangle())
+                            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                         }
                     }
-                    .padding(14)
+                    .padding(12)
                     .frame(minHeight: 72)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

@@ -692,6 +692,21 @@ private struct VaultCredentialSheet: View {
     let onCancel: () -> Void
     let onEnter: () -> Void
 
+    /// 主钮字色（C2 对比度线，2026-12-06）：白字压
+    /// 深色强调 accentDark 全款仅 2.46:1（默认蓝
+    /// #6BA6FF）——浅档白字（压 accentLight 全款
+    /// ≥6.39:1）、深档固定深墨 #111111（压 accentDark
+    /// 全款 ≥7.66:1，七款主题逐款实算）；不用
+    /// Palette.onPrimary（深档白字与强调底同病）。
+    /// 禁用态（inkMuted 底＋白字）属禁用控件，豁免。
+    private static var vaultPrimaryButtonText: Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0, alpha: 1)
+                : .white
+        })
+    }
+
     private var urlText: String {
         VaultRequestCardView.displayURL(for: request)
     }
@@ -767,7 +782,7 @@ private struct VaultCredentialSheet: View {
                             }
                             Text(isSubmitting ? "提交中…" : "Enter")
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Self.vaultPrimaryButtonText)
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
@@ -846,6 +861,7 @@ private struct VaultCredentialSheet: View {
                         .font(.caption)
                         .foregroundStyle(Palette.inkMuted)
                 }
+                .accessibilityLabel(L10n.string("显示或隐藏"))
                 .buttonStyle(.plain)
             }
         }

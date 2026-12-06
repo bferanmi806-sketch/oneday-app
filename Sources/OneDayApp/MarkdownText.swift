@@ -981,7 +981,7 @@ struct MarkdownInlineImageView: View {
                     }
                     .font(.caption)
                     .foregroundStyle(Palette.inkSecondaryOnFill)
-                    .padding(OneDayMetrics.spacingM)
+                    .padding(OneDayMetrics.spacingSM)
                     .background(
                         Palette.bubbleFill,
                         in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
@@ -1015,6 +1015,8 @@ struct MarkdownInlineImageView: View {
             }
             .accessibilityLabel(image.alt.isEmpty ? L10n.string("图片") : image.alt)
             .accessibilityHint(L10n.string("查看大图"))
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         } else {
             content()
         }
@@ -1259,8 +1261,11 @@ private struct InlineWebCodeBlockCard: View {
                 margin: 0; padding: 12px; width: 100%; height: 100%;
                 box-sizing: border-box;
                 display: flex; align-items: center; justify-content: center;
-                background: #FFFFFF;
+                background: \(PaletteCSS.hex(Palette.surface, dark: false));
                 overflow: hidden;
+              }
+              @media (prefers-color-scheme: dark) {
+                html, body { background: \(PaletteCSS.hex(Palette.surface, dark: true)); }
               }
               svg { max-width: 100%; max-height: 100%; height: auto; display: block; }
             </style>
@@ -1299,6 +1304,8 @@ private struct InlineWebCodeBlockCard: View {
                         .background(Palette.surface, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                 Button {
                     Haptics.selection()
@@ -1312,6 +1319,8 @@ private struct InlineWebCodeBlockCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("全屏预览")
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
 
                 CopyButton(text: code)
             }

@@ -65,12 +65,20 @@ public enum BlurScaleModalSize: Equatable {
     case sheet
 }
 
+/// sheet 高度档：large＝占屏 86%（默认，原值不动），medium＝占屏 50%
+/// （系统 `.medium` detent 对位；H5 补齐）。
+public enum BlurScaleDetent: Equatable {
+    case large
+    case medium
+}
+
 // MARK: - 弹窗宿主（overlay 实现）
 
 private struct BlurScaleModalHost<Content: View>: View {
     @Binding var isPresented: Bool
     @Binding var depth: CGFloat
     let size: BlurScaleModalSize
+    let detent: BlurScaleDetent
     let dismissDisabled: Bool
     let onDismiss: (() -> Void)?
     let content: () -> Content
@@ -102,7 +110,7 @@ private struct BlurScaleModalHost<Content: View>: View {
                     }
                     .allowsHitTesting(isPresented)
                 // 卡片：居中。
-                modalCard(width: cardWidth(geo.size.width), maxHeight: geo.size.height * BlurScaleMotion.maxHeightFraction)
+                modalCard(width: cardWidth(geo.size.width), maxHeight: sheetMaxHeight(geo.size.height))
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -126,6 +134,14 @@ private struct BlurScaleModalHost<Content: View>: View {
         }
     }
 
+    /// sheet 高度：medium 档占屏一半，其余沿用 86% 上限。
+    private func sheetMaxHeight(_ screenHeight: CGFloat) -> CGFloat {
+        if size == .sheet && detent == .medium {
+            return screenHeight * 0.5
+        }
+        return screenHeight * BlurScaleMotion.maxHeightFraction
+    }
+
     private func cardWidth(_ screenWidth: CGFloat) -> CGFloat {
         switch size {
         case .dialog:
@@ -138,8 +154,19 @@ private struct BlurScaleModalHost<Content: View>: View {
     private func modalCard(width: CGFloat, maxHeight: CGFloat) -> some View {
         let baseScale: CGFloat = shown ? 1.0 : BlurScaleMotion.restScale
         let dragScale: CGFloat = 1 - BlurScaleMotion.dragScale * dragProgress
-        return content()
-            .frame(width: width)
+        return VStack(spacing: 0) {
+            // H5：sheet 尺寸补系统式抓手（36x5），拖拽关闭的可见把手；
+            // 纯装饰，VoiceOver 忽略。
+            if size == .sheet {
+                Capsule()
+                    .fill(Color.primary.opacity(0.35))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 8)
+                    .accessibilityHidden(true)
+            }
+            content()
+        }
+        .frame(width: width)
             .frame(maxHeight: maxHeight)
             .background(cardBackground)
             .overlay(cardRim)
@@ -254,6 +281,7 @@ private struct BlurScaleBackdropModifier: ViewModifier {
 public struct BlurScaleModalModifier<ModalContent: View>: ViewModifier {
     @Binding var isPresented: Bool
     let size: BlurScaleModalSize
+    let detent: BlurScaleDetent
     let dismissDisabled: Bool
     let onDismiss: (() -> Void)?
     let modalContent: () -> ModalContent
@@ -268,6 +296,7 @@ public struct BlurScaleModalModifier<ModalContent: View>: ViewModifier {
                     isPresented: $isPresented,
                     depth: $depth,
                     size: size,
+                    detent: detent,
                     dismissDisabled: dismissDisabled,
                     onDismiss: onDismiss,
                     content: modalContent
@@ -285,7 +314,7 @@ public extension View {
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         modifier(BlurScaleModalModifier(
-            isPresented: isPresented, size: .dialog,
+            isPresented: isPresented, size: .dialog, detent: .large,
             dismissDisabled: dismissDisabled, onDismiss: onDismiss,
             modalContent: content
         ))
@@ -299,18 +328,19 @@ public extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
-        modifier(BlurScaleItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, size: .dialog, modalContent: content))
+        modifier(BlurScaleItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, size: .dialog, detent: .large, modalContent: content))
     }
 
     /// 居中缩放模糊弹窗（sheet 尺寸，等价 .sheet 的 overlay 形态）。
     func blurScaleSheet<Content: View>(
         isPresented: Binding<Bool>,
+        detent: BlurScaleDetent = .large,
         dismissDisabled: Bool = false,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         modifier(BlurScaleModalModifier(
-            isPresented: isPresented, size: .sheet,
+            isPresented: isPresented, size: .sheet, detent: detent,
             dismissDisabled: dismissDisabled, onDismiss: onDismiss,
             modalContent: content
         ))
@@ -319,11 +349,12 @@ public extension View {
     /// 居中缩放模糊弹窗（sheet 尺寸，item 形态；退场动画期间保留最后一次内容）。
     func blurScaleSheet<Item: Identifiable, Content: View>(
         item: Binding<Item?>,
+        detent: BlurScaleDetent = .large,
         dismissDisabled: Bool = false,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
-        modifier(BlurScaleItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, size: .sheet, modalContent: content))
+        modifier(BlurScaleItemModifier(item: item, dismissDisabled: dismissDisabled, onDismiss: onDismiss, size: .sheet, detent: detent, modalContent: content))
     }
 }
 
@@ -333,6 +364,7 @@ private struct BlurScaleItemModifier<Item: Identifiable, ModalContent: View>: Vi
     let dismissDisabled: Bool
     let onDismiss: (() -> Void)?
     let size: BlurScaleModalSize
+    let detent: BlurScaleDetent
     let modalContent: (Item) -> ModalContent
 
     @State private var lastValue: Item?
@@ -358,6 +390,7 @@ private struct BlurScaleItemModifier<Item: Identifiable, ModalContent: View>: Vi
                         get: { item != nil },
                         set: { if !$0 { item = nil } }
                     ),
+                    detent: detent,
                     dismissDisabled: dismissDisabled,
                     onDismiss: onDismiss
                 ) {

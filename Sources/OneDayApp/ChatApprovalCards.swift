@@ -157,8 +157,10 @@ struct ChatApprovalZone: View {
             .buttonStyle(.plain)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.primary)
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
+        .padding(.horizontal, OneDayMetrics.spacingSM)
         .frame(height: 44)
         .background(
             Palette.surface,
@@ -184,8 +186,10 @@ struct ChatApprovalZone: View {
             .buttonStyle(.plain)
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Palette.primary)
+            .contentShape(Rectangle())
+            .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
+        .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
         .background(
             Palette.surface,
@@ -210,7 +214,7 @@ struct ChatApprovalZone: View {
                     .lineLimit(1)
                 Text("·")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                 Text(only.outcome.label)
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
@@ -347,7 +351,7 @@ struct ChatApprovalCard: View {
                 detailArea
             }
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .background(
             Palette.surface,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)

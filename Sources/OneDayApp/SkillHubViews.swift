@@ -270,6 +270,8 @@ struct SkillHubView: View {
                 .padding(.vertical, 5)
                 .background(Palette.errorSurface, in: Capsule())
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             } else {
                 Button("安装") {
                     Task { await quickInstall(skill) }
@@ -280,6 +282,8 @@ struct SkillHubView: View {
                 .padding(.vertical, 5)
                 .background(Palette.primaryTint, in: Capsule())
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
     }

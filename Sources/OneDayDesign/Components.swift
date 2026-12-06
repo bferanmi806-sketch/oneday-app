@@ -428,7 +428,25 @@ public struct FieldRow<Content: View>: View {
 
 /// 主按钮：填充深档＋白字，每屏至多一个（定版 §3.5）。
 /// 禁用态＝填充降至 35%，不整钮降透明。
+/// 渐变源：Ivory 强调蓝（uiAccent）；原 Ghost Glyph CTA 渐变已退役。
 public struct PrimaryButtonStyle: ButtonStyle {
+    /// Ivory CTA 渐变：强调蓝 → 强调蓝 82%（自上而下）。
+    fileprivate static let ivoryCTAGradient = LinearGradient(
+        colors: [
+            IvoryTideColors.accent,
+            IvoryTideColors.accent.opacity(0.82),
+        ],
+        startPoint: .top, endPoint: .bottom
+    )
+    /// 禁用态 CTA：同一渐变降至 35% 不透明。
+    fileprivate static let ivoryCTAGradientDisabled = LinearGradient(
+        colors: [
+            IvoryTideColors.accent.opacity(0.35),
+            IvoryTideColors.accent.opacity(0.35 * 0.82),
+        ],
+        startPoint: .top, endPoint: .bottom
+    )
+
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {

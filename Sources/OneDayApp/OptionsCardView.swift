@@ -34,7 +34,7 @@ struct OptionsCardView: View {
                                 .foregroundStyle(Palette.primary.opacity(0.85))
                         }
                         .frame(minHeight: OneDayMetrics.minTapTarget)
-                        .padding(.horizontal, OneDayMetrics.spacingM)
+                        .padding(.horizontal, OneDayMetrics.spacingSM)
                         .background(
                             RoundedRectangle(
                                 cornerRadius: OneDayMetrics.radiusCard,

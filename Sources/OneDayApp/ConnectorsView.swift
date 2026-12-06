@@ -223,6 +223,7 @@ struct ConnectorsView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Palette.inkMuted)
                 }
+                .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
             }
         }
@@ -255,6 +256,8 @@ struct ConnectorsView: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .padding(4)
@@ -1496,11 +1499,12 @@ private struct MCPCatalogInstallSheet: View {
         .presentationDetents([.fraction(0.84), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
-        .alert("无法连接 \(displayName)", isPresented: $showErrorAlert) {
-            Button("知道了", role: .cancel) {}
-        } message: {
-            Text(alertMessage ?? "授权未完成，请稍后重试。")
-        }
+        .blurScaleNotice(
+            isPresented: $showErrorAlert,
+            title: "无法连接 \(displayName)",
+            message: alertMessage ?? "授权未完成，请稍后重试。",
+            buttonTitle: "知道了"
+        )
         .onDisappear {
             oauthPollTask?.cancel()
         }
@@ -2256,6 +2260,7 @@ private struct ConnectorCategoryDetailView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
                     }
                 }

@@ -47,10 +47,10 @@ struct InteractivePreviewAnnotationSheet: View {
             urlString: nil,
             htmlContent: """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:#1F1E1B;background:#FAF8F3}
-            @media (prefers-color-scheme: dark){body{color:#F2EEE6;background:#17161A}.card{background:#2C2A27}h2{color:#F2EEE6}p{color:#B4AEA3}}
-            .card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
-            h2{margin-top:0}p{color:#636366;line-height:1.6}</style></head>
+            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:\(PaletteCSS.hex(Palette.ink, dark: false));background:\(PaletteCSS.hex(Palette.pageBG, dark: false))}
+            .card{background:\(PaletteCSS.hex(Palette.surface, dark: false));border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+            h2{margin-top:0}p{color:\(PaletteCSS.hex(Palette.inkSecondary, dark: false));line-height:1.6}
+            @media (prefers-color-scheme: dark){body{color:\(PaletteCSS.hex(Palette.ink, dark: true));background:\(PaletteCSS.hex(Palette.pageBG, dark: true))}.card{background:\(PaletteCSS.hex(Palette.surface, dark: true))}p{color:\(PaletteCSS.hex(Palette.inkSecondary, dark: true))}}</style></head>
             <body><div class="card"><h2>OneDay 交互预览与批注</h2>
             <p>可在顶部输入预览地址，或直接预览对话中生成的 HTML/页面产物。切换到「落点批注」后点击画布任意位置添加修改批注，一键发回 Hermes 迭代。</p></div></body></html>
             """
@@ -201,12 +201,17 @@ struct InteractivePreviewAnnotationSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
-            .alert("添加画布批注 #\(pins.count + 1)", isPresented: Binding(
+            .blurScaleTextFieldAlert(
+                isPresented: Binding(
                 get: { pendingPinCoord != nil },
                 set: { if !$0 { pendingPinCoord = nil } }
-            )) {
-                TextField("描述这里要修改什么（如：按钮间距放大）", text: $pendingNote)
-                Button("添加") {
+            ),
+                title: "添加画布批注 #\(pins.count + 1)",
+                placeholder: "描述这里要修改什么（如：按钮间距放大）",
+                text: $pendingNote,
+                cancelTitle: "取消",
+                confirmTitle: "添加",
+                onConfirm: {
                     if let coord = pendingPinCoord {
                         let note = pendingNote.trimmingCharacters(in: .whitespacesAndNewlines)
                         pins.append(
@@ -219,9 +224,12 @@ struct InteractivePreviewAnnotationSheet: View {
                         )
                     }
                     pendingPinCoord = nil
+
+                },
+                onCancel: {
+                    pendingPinCoord = nil
                 }
-                Button("取消", role: .cancel) { pendingPinCoord = nil }
-            }
+            )
         }
     }
 

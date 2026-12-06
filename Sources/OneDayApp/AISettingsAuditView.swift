@@ -159,7 +159,7 @@ struct AISettingsAuditView: View {
                 Spacer()
                 Text(Date(timeIntervalSince1970: item.ts), style: .relative)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
 
             Text(item.key)
@@ -178,7 +178,7 @@ struct AISettingsAuditView: View {
             HStack(spacing: 8) {
                 Text(item.id)
                     .font(.caption2.monospaced())
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                 if let revokes = item.revokes {
                     Text("· 回滚了 \(revokes)")
                         .font(.caption2)
@@ -188,7 +188,7 @@ struct AISettingsAuditView: View {
                 if alreadyRevoked {
                     Text("已撤销")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                 } else if canRevoke {
                     Button {
                         Task { await revoke(eventID: item.id) }

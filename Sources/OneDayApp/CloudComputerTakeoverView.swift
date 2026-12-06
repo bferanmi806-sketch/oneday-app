@@ -18,9 +18,11 @@ struct CloudComputerChatPreviewCard: View {
 
     @Environment(AppState.self) private var appState
     @State private var store = BoxBridgeStore()
+    @State private var previewExpanded = false
 
-    /// 行高合成器同账：头 52 + 预览 180 + 钮 44 + 内距/段间
-    static let cardHeight: CGFloat = 16 + 52 + 12 + 180 + 12 + 44 + 16
+    /// 行高合成器同账（a11y H2 折叠默认高）：内距 12 + 头行 36 + 内距 12 ＝ 60；
+    /// 展开态（预览 180）由视图自布局，不计入本常量。
+    static let cardHeight: CGFloat = 12 + 36 + 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -44,8 +46,27 @@ struct CloudComputerChatPreviewCard: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                Button(action: onTakeover) {
+                    Text("接管")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(Palette.settingsBG, in: Capsule())
+                }
+                .buttonStyle(.odPressable)
+                .accessibilityLabel(L10n.string("接管云电脑"))
+                Button { previewExpanded.toggle() } label: {
+                    Image(systemName: previewExpanded ? "chevron.up" : "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(previewExpanded ? L10n.string("收起桌面预览") : L10n.string("展开桌面预览"))
             }
 
+            if previewExpanded {
             previewPane
                 .frame(height: 180)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -53,24 +74,15 @@ struct CloudComputerChatPreviewCard: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Palette.hairline, lineWidth: 0.5)
                 }
-
-            Button(action: onTakeover) {
-                Text("接管")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(Palette.settingsBG, in: Capsule())
             }
-            .buttonStyle(.odPressable)
         }
-        .padding(16)
+        .padding(12)
         .background(
             Palette.surface,
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.75)
         }
         .task(id: target.id) {

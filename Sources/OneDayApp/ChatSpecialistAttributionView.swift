@@ -161,7 +161,7 @@ struct ChatSpecialistEyebrowView: View {
             if let model, !model.isEmpty {
                 Text(model)
                     .font(.metaMonospaced)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                     .lineLimit(1)
             }
         }

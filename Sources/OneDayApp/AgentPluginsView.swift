@@ -189,6 +189,8 @@ struct AgentPluginsView: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .padding(4)
@@ -320,7 +322,7 @@ struct AgentPluginsView: View {
                     if !plugin.enabled {
                         Text("已停用")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.inkSecondary)
                     }
                 }
                 if let desc = plugin.description, !desc.isEmpty {

@@ -96,8 +96,8 @@ enum AppIconBitmap {
 }
 
 /// App 图标视图（§188）：真实位图＋连续圆角裁切。
-/// 消费点＝设置页脚签名行（19pt/角 5）、关于页 hero
-/// （76pt/角 19）、关于入口行（29pt/角 7）。图标本
+/// 消费点＝关于页 hero（68pt/角 17）。设置页脚签名行
+/// 的 logo 已按 Apple 设计审计 M5 去掉（品牌让位于内容）。
 /// 身自带底色，深浅色同图、不另加框；无障碍恒隐藏
 /// （相邻名称文字已达意）。位图通道全失败时仍用
 /// `BrandOneDay` 资产名兜底，避免只剩光晕空圈。
@@ -398,7 +398,7 @@ struct HelpView: View {
                             Spacer(minLength: 0)
                             Text(item.submittedAt, style: .relative)
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
                         Text(item.excerpt)
                             .font(.footnote)
@@ -422,7 +422,7 @@ struct HelpView: View {
                                 .disabled(resendingEntryIDs.contains(item.id))
                                 Text("用原提交编号重发，不会重复建单")
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(Palette.inkSecondary)
                             }
                             .padding(.top, 2)
                         }
@@ -691,7 +691,7 @@ struct AboutView: View {
         Section {
             Text("© 2026 OneDay")
                 .font(.caption2)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 6)
                 .listRowBackground(Color.clear)

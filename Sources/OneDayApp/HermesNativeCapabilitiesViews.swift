@@ -201,6 +201,7 @@ struct ProviderOAuthPortalView: View {
                             Image(systemName: "doc.on.doc")
                                 .foregroundStyle(Palette.primary)
                         }
+                        .accessibilityLabel(L10n.string("复制"))
                         .buttonStyle(.plain)
                         .frame(minWidth: 36, minHeight: 36)
                     }
@@ -826,7 +827,7 @@ struct WorkspaceFilesBrowserView: View {
                                 if let size = item.sizeBytes, !item.isDirectory {
                                     Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(Palette.inkSecondary)
                                 }
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
@@ -1055,7 +1056,7 @@ struct NativeDisplayAndEventsView: View {
                                 Spacer()
                                 Text(event.timestamp, format: .dateTime.hour().minute().second())
                                     .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(Palette.inkSecondary)
                             }
                             Text(event.summary)
                                 .font(.caption)

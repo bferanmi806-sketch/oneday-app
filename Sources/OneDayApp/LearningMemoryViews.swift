@@ -242,7 +242,7 @@ struct LearningMemorySection: View {
                 }
                 Text(memoryMetaLine(node, card: card))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)

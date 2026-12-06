@@ -197,6 +197,7 @@ struct SkillsView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Palette.inkMuted)
                 }
+                .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
             }
         }
@@ -400,7 +401,7 @@ struct SkillsView: View {
                 if let downloads = skill.formattedDownloads {
                     Text("\(skill.author) · \(downloads)")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
             }
@@ -472,6 +473,7 @@ struct SkillsView: View {
             } label: {
                 catalogRowContent(skill, isInstalled: false)
             }
+            .accessibilityLabel(L10n.string("查看"))
             .buttonStyle(.plain)
         }
     }
@@ -866,6 +868,7 @@ private struct SkillCategoryDetailView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(Palette.inkMuted)
                         }
+                        .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
                     }
                 }
@@ -992,7 +995,7 @@ private struct SkillInstallConsentSheet: View {
                         if let downloads = skill.formattedDownloads {
                             Text("\(skill.author) · \(downloads)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
                     }
 

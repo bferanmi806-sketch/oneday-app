@@ -89,7 +89,7 @@ struct HubAuditSection: View {
                     }
                     if let reason = record.statusCause { Text(reason) }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
             }.navigationTitle("审核详情").navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
             } else {
@@ -225,7 +225,7 @@ struct HubAuditSection: View {
                         if !pending {
                             let when = (record.decidedAt ?? record.createdAt).map { Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)) }
                             Text([ExecApprovalChoiceCopy.decidedLabel(for: record), when].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Palette.inkMuted)
+                                .font(.caption).foregroundStyle(Palette.inkSecondary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -267,6 +267,8 @@ struct HubAuditSection: View {
                 .font(.subheadline.weight(.medium))
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .contentShape(Rectangle())
+                .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
             }
         }
         .listRowSeparator(.hidden)

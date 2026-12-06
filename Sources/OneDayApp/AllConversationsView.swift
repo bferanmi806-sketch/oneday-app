@@ -683,6 +683,7 @@ struct AllConversationsView: View {
         } label: {
             rowLabel(session)
         }
+        .accessibilityLabel(L10n.string("固定"))
         .buttonStyle(.odPressable)
         // 0.43.0（A11Y-V7）：Rotor 行标记
         .accessibilityRotorEntry(id: session.id, in: rotorNamespace)

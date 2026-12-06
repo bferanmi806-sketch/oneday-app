@@ -333,7 +333,7 @@ struct AsyncDelegationResultCardView: View {
                     if let meta = compactMetaLine {
                         Text(meta)
                             .font(.caption2)
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(1)
                     }
                 }

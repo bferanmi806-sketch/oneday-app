@@ -2,6 +2,78 @@
   "sourceLanguage": "zh-Hans",
   "version": "1.0",
   "strings": {
+    "固定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Pin" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Épingler" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "固定" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "固定" } }
+      }
+    },
+    "显示或隐藏密钥": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show or hide password" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ou masquer le mot de passe" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示或隐藏密钥" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示或隱藏密鑰" } }
+      }
+    },
+    "显示或隐藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show or hide" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ou masquer" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示或隐藏" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示或隱藏" } }
+      }
+    },
+    "确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Confirm" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Confirmer" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "确认" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "確認" } }
+      }
+    },
+    "选择图片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Choose image" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Choisir une image" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选择图片" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "選擇圖片" } }
+      }
+    },
+    "上一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Previous" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Précédent" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "上一个" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "上一個" } }
+      }
+    },
+    "下一个": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Next" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Suivant" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "下一个" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "下一個" } }
+      }
+    },
+    "显示或隐藏已归档": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show or hide archived" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Afficher ou masquer les archives" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "显示或隐藏已归档" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "顯示或隱藏已歸檔" } }
+      }
+    },
     "已处理": {
       "extractionState": "manual",
       "localizations": {
@@ -27,6 +99,69 @@
         "fr": { "stringUnit": { "state": "translated", "value": "Tiantian" } },
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "天天" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "天天" } }
+      }
+    },
+    "接管云电脑": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Take over the cloud computer" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Prendre le contrôle de l'ordinateur cloud" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "接管云电脑" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "接管雲電腦" } }
+      }
+    },
+    "查看实时桌面": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "View the live desktop" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Voir le bureau en direct" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "查看实时桌面" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "查看即時桌面" } }
+      }
+    },
+    "展开桌面预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Expand the desktop preview" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Développer l'aperçu du bureau" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "展开桌面预览" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "展開桌面預覽" } }
+      }
+    },
+    "收起桌面预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Collapse the desktop preview" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réduire l'aperçu du bureau" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "收起桌面预览" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "收起桌面預覽" } }
+      }
+    },
+    "展开地图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Expand the map" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Développer la carte" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "展开地图" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "展開地圖" } }
+      }
+    },
+    "收起地图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Collapse the map" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réduire la carte" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "收起地图" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "收起地圖" } }
+      }
+    },
+    "打开导航": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Open navigation" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ouvrir la navigation" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "打开导航" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "打開導航" } }
       }
     },
     "有天": {
@@ -21224,6 +21359,15 @@
             "value": "%@profil%@"
           }
         }
+      }
+    },
+    "AI 生成内容可能有误，请注意甄别": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "AI-generated content may contain errors. Please verify." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le contenu généré par l'IA peut contenir des erreurs. Vérifiez-le." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "AI 生成内容可能有误，请注意甄别" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "AI 生成內容可能有誤，請注意甄別" } }
       }
     },
     "进行中": {
@@ -109268,6 +109412,15 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "收起程式碼" } }
       }
     },
+    "收起参数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Collapse parameters" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Réduire les paramètres" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "收起参数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "收起參數" } }
+      }
+    },
     "收起改动" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -111401,6 +111554,15 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "查看全部 %@ 條洞察" } }
       }
     },
+    "查看全部参数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "View all parameters" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Voir tous les paramètres" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "查看全部参数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "查看全部參數" } }
+      }
+    },
     "查看分身完整汇报" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -112895,6 +113057,15 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "沒有符合的問題，試試別的關鍵字，或直接提交意見回饋。" } }
       }
     },
+    "没有可以重新生成的回答。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "There's no answer to regenerate." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Aucune réponse à régénérer." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "没有可以重新生成的回答。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "沒有可以重新生成的回答。" } }
+      }
+    },
     "没有找到匹配的技能" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113543,6 +113714,15 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "點按前往建立專屬專家分身" } }
       }
     },
+    "点按展开完整参数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tap to expand the full parameters" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Toucher pour afficher les paramètres complets" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "点按展开完整参数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "點按展開完整參數" } }
+      }
+    },
     "点按展开思考过程" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113550,6 +113730,15 @@
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Touchez pour développer le raisonnement" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "点按展开思考过程" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "點按展開思考過程" } }
+      }
+    },
+    "点按收起完整参数": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Tap to collapse the full parameters" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Toucher pour réduire les paramètres complets" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "点按收起完整参数" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "點按收起完整參數" } }
       }
     },
     "点按收起思考过程" : {
@@ -117357,6 +117546,15 @@
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cette conversation est toujours en cours. Attendez qu'elle se termine avant d'agir." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这条会话还在运行中，等它跑完再操作。" } },
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "這條對話還在執行中，等它跑完再操作。" } }
+      }
+    },
+    "这条已无法撤销。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This can no longer be undone." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Impossible d'annuler ceci." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这条已无法撤销。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這條已無法撤銷。" } }
       }
     },
     "这条是旧版申请、没有编号，不能在这里批准。" : {

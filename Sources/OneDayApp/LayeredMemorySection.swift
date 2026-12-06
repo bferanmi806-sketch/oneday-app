@@ -55,6 +55,7 @@ struct LayeredMemorySection: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(Palette.inkMuted)
                     }
+                    .accessibilityLabel(L10n.string("清除"))
                     .buttonStyle(.plain)
                 }
                 if isSearching {
