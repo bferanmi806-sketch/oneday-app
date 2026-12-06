@@ -13,7 +13,9 @@ import Foundation
 /// 一呈现口径。
 public enum TurnPartKind: String, Equatable, Sendable {
     /// 旁白文本（工具前的中间文本；直播期未定性的文本
-    /// 先以此入列，落定时最后一个文本晋升 final）
+    /// 先以此入列，落定时最后一个文本晋升 final）。
+    /// 322：正文段永不进过程折叠——旁白与终条同为
+    /// 正文气泡，折叠只收思考／工具
     case narration
     case thinking
     case tool
@@ -26,8 +28,10 @@ public enum TurnPartKind: String, Equatable, Sendable {
     case file
 
     public var isText: Bool { self == .narration || self == .final }
+    /// 322：旁白不再是过程件——正文段永不进折叠，
+    /// 只思考／工具进过程折叠
     public var isProcess: Bool {
-        self == .narration || self == .thinking || self == .tool
+        self == .thinking || self == .tool
     }
 }
 
@@ -133,8 +137,9 @@ public enum TurnActivity: Equatable, Sendable {
 /// 渲染投影项：渲染器只走它，不再自行排序。
 public enum TurnRenderItem: Equatable, Sendable, Identifiable {
     case part(TurnPart)
-    /// 整轮过程折叠（settled）：连续 thinking/tool/
-    /// narration 收成一行表头，展开态由调用方账本决定
+    /// 整轮过程折叠（settled）：连续 thinking/tool
+    /// 收成一行表头，展开态由调用方账本决定
+    /// （322：旁白不再进折叠，正文段各成一泡）
     case processFold(parts: [TurnPart], expanded: Bool)
     case activity(TurnActivity)
 
@@ -433,7 +438,9 @@ public struct OrderedTurnParts: Equatable, Sendable {
     /// 在本步正文流完、工具开始前才到（turn_response_intake.py
     /// `_relay_thinking`）。语义：替换本步思考，并排在本步
     /// 正文之前——旧实现按增量追加到数组尾，思考跑到正
-    /// 文下面、落定再跳回上面。
+    /// 文下面、落定再跳回上面。322：快照只作直播预览，
+    /// 落定折叠不读部件原文、只放服务端摘要——快照永
+    /// 不进落定呈现。
     public mutating func applyStepReasoning(
         _ text: String, now: TimeInterval
     ) {
@@ -476,9 +483,12 @@ public struct OrderedTurnParts: Equatable, Sendable {
         replaceStepText(with: visible, now: now)
     }
 
-    /// 本步正文整体替换：保留本步首个文本部件的身份
-    /// （行键不变、气泡原位改字），多余文本部件删除；
-    /// 本步无文本则新起一段。
+    /// 本步正文整体替换（322：只换终条）：替换本步
+    /// 最后一个文本部件的文字（行键不变、气泡原位
+    /// 改字），早段文本一律不动、不删除——直播期
+    /// 用户已看到的早段正文落定后仍在原位成泡，
+    /// 不许被整段换掉或收进折叠；本步无文本则新
+    /// 起一段。
     private mutating func replaceStepText(
         with text: String, now: TimeInterval
     ) {
@@ -486,22 +496,15 @@ public struct OrderedTurnParts: Equatable, Sendable {
         let stepTextIndices = parts.indices.filter {
             $0 >= start && parts[$0].kind.isText
         }
-        guard let keep = stepTextIndices.first else {
+        guard let keep = stepTextIndices.last else {
             openTextSegment(
                 index: textParts.count, now: now, initialText: text
             )
             return
         }
         parts[keep].text = text
-        let wasRunning = stepTextIndices.contains {
-            parts[$0].status == .running
-        }
-        if wasRunning {
-            parts[keep].status = .running
+        if parts[keep].status == .running {
             parts[keep].endedAt = nil
-        }
-        for index in stepTextIndices.dropFirst().reversed() {
-            parts.remove(at: index)
         }
     }
 
@@ -832,19 +835,13 @@ public struct OrderedTurnParts: Equatable, Sendable {
         var items: [TurnRenderItem] = []
         var processBuffer: [TurnPart] = []
         func flushProcess() {
+            // 322：缓冲里只剩思考／工具（旁白不再是
+            // 过程件，见 isProcess），有缓冲即成折叠
             guard !processBuffer.isEmpty else { return }
-            let hasStep = processBuffer.contains {
-                $0.kind == .thinking || $0.kind == .tool
-            }
-            if hasStep {
-                items.append(.processFold(
-                    parts: processBuffer,
-                    expanded: userExpandedProcess
-                ))
-            } else {
-                // 只有旁白：不制造空过程头，旁白原气泡呈现
-                items.append(contentsOf: processBuffer.map { .part($0) })
-            }
+            items.append(.processFold(
+                parts: processBuffer,
+                expanded: userExpandedProcess
+            ))
             processBuffer = []
         }
         for part in parts {
@@ -859,15 +856,4 @@ public struct OrderedTurnParts: Equatable, Sendable {
         return items
     }
 
-    /// 过程折叠总时长：部件时刻包络跨度，<1 秒不可派生
-    public static func processDuration(
-        _ processParts: [TurnPart]
-    ) -> Double? {
-        guard let start = processParts.map(\.startedAt).min(),
-              let end = processParts
-                .map({ $0.endedAt ?? $0.startedAt }).max(),
-              end - start >= 1
-        else { return nil }
-        return end - start
-    }
 }
