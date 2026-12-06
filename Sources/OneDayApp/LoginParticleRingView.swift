@@ -538,7 +538,10 @@ struct LoginParticleRingView: View {
         }
         .onAppear { LoginRevealTL.reset() }
         .task {
-            guard !reduceMotion else { return }
+            // H4：减弱动效开启时不跑 4.3s 微粒动画——末帧已在 body
+            // 的 reduceMotion 分支静态显示，此处直接回调完成，
+            // 不许 guard return 卡住登录流程。
+            guard !reduceMotion else { finish(); return }
             do {
                 try await Task.sleep(for: .seconds(LoginRevealTL.completeAt))
             } catch {
