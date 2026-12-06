@@ -234,6 +234,8 @@ final class InkDropThemeFlipController {
 
     private var flipTask: Task<Void, Never>?
     private var clearTask: Task<Void, Never>?
+    /// 备罩期暂存的切换前外观档，供 cancelFlip() 在备罩期取消时恢复。
+    private var flipPreviousRaw: String?
 
     /// 当前生效外观（窗口 trait 解析后，system 档已落到实值）。
     var isDarkNow: Bool {
@@ -246,6 +248,11 @@ final class InkDropThemeFlipController {
     func requestFlip() {
         guard pour == nil, coveringImage == nil, flipTask == nil else { return }
         Haptics.selection()
+        // H4 减弱分支：减弱动效开启时不走 2.28s 墨滴脚本，直接切换。
+        if UIAccessibility.isReduceMotion {
+            commitDirect()
+            return
+        }
         guard let origin = toggleOrigin else {
             // 钮中心尚未量到：退化为直接切换，不假装有效果。
             commitDirect()
@@ -254,6 +261,42 @@ final class InkDropThemeFlipController {
         flipTask = Task { @MainActor [weak self] in
             await self?.runFlip(from: origin)
             self?.flipTask = nil
+        }
+    }
+
+    /// H4 取消入口：进行中的墨滴可随时取消等待，直接落到目标
+    /// 外观，不许用户干等 2.28s。重复点按切换钮仍直接忽略
+    /// （requestFlip 的 guard 不变）；遮罩点按即调本方法。
+    @MainActor
+    func cancelFlip() {
+        let hadPour = pour
+        flipTask?.cancel()
+        flipTask = nil
+        clearTask?.cancel()
+        clearTask = nil
+        if let pour = hadPour {
+            // 已在倾倒：直接提交目标外观，不等墨池铺满。
+            UserDefaults.standard.set(
+                pour.targetDark ? AppearanceMode.dark.rawValue : AppearanceMode.light.rawValue,
+                forKey: "appearanceMode"
+            )
+            coveringImage = pour.newImage
+            self.pour = nil
+            flipPreviousRaw = nil
+            // 新主题快照多留一拍再撤，等实时树追上。
+            clearTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(200))
+                self?.coveringImage = nil
+                self?.clearTask = nil
+            }
+        } else if coveringImage != nil {
+            // 还在备罩期：撤罩并恢复备罩前的外观档（未临时翻转
+            // 时 flipPreviousRaw 为 nil，只撤罩，不动窗口）。
+            if let previousRaw = flipPreviousRaw {
+                AppearanceWindowStyle.apply(previousRaw)
+            }
+            coveringImage = nil
+            flipPreviousRaw = nil
         }
     }
 
@@ -293,20 +336,28 @@ final class InkDropThemeFlipController {
         // 先盖旧快照，再在罩后做两次临时翻转：实时树闪两次，用户看不见。
         coveringImage = oldImage
         try? await Task.sleep(for: .milliseconds(100))
+        // H4：被 cancelFlip() 取消时直接返回，结算（恢复旧档／
+        // 落到目标）由 cancelFlip() 负责，不许已取消的任务继续
+        // 往下走、把状态再翻一次。
+        guard !Task.isCancelled else { return }
         let previousRaw = UserDefaults.standard.string(forKey: "appearanceMode")
             ?? AppearanceMode.system.rawValue
+        flipPreviousRaw = previousRaw
         AppearanceWindowStyle.apply(
             targetDark ? AppearanceMode.dark.rawValue : AppearanceMode.light.rawValue
         )
         try? await Task.sleep(for: .milliseconds(120))
+        guard !Task.isCancelled else { return }
         guard let newImage = Self.snapshot(window) else {
             AppearanceWindowStyle.apply(previousRaw)
             coveringImage = nil
+            flipPreviousRaw = nil
             commitDirect()
             return
         }
         AppearanceWindowStyle.apply(previousRaw)
         coveringImage = nil
+        flipPreviousRaw = nil
         pour = Pour(
             start: Date(), origin: origin, targetDark: targetDark,
             oldImage: oldImage, newImage: newImage
@@ -382,5 +433,7 @@ struct InkDropThemeFlipOverlay: View {
             }
         }
         .ignoresSafeArea()
+        // H4 取消入口：倾倒进行中点按遮罩即取消等待、直接落到目标外观。
+        .onTapGesture { controller.cancelFlip() }
     }
 }
