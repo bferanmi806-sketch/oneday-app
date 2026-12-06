@@ -1658,10 +1658,12 @@ struct ArticleBody: View {
         self.compact = compact
         self.onOpen = onOpen
         self.onOpenSingleImage = onOpenSingleImage
-        attachments = post.images.filter { image in
-            !compact || image.sourceUrl.isEmpty ||
-                (post.sourceCard?.url != image.sourceUrl && !post.links.contains { $0.url == image.sourceUrl })
-        }
+        // 2026-12-07 定版标准：列表卡＝标题＋摘要＋封面图，
+        // 封面走 images 字段、与详情同一套附件图渲染在卡面
+        // 呈现。旧 compact 过滤把来源页 og 图（sourceUrl 与
+        // 来源链接重合）一律滤掉、卡面永远无图，与标准相
+        // 反，已废除——compact 与详情同口径，全量带出。
+        attachments = post.images
     }
 
     var body: some View {
