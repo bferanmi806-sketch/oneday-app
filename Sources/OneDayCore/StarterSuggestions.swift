@@ -73,9 +73,7 @@ public struct StarterSuggestion: Equatable, Sendable, Identifiable {
         case .unfinished: return "继续推进"
         case .timeContext: return "当下节奏"
         case .fallback:
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.count <= 14 { return trimmed }
-            return String(trimmed.prefix(12)) + "…"
+            return starterTitlePhraseCut(text, limit: 12)
         }
     }
 }
@@ -340,9 +338,7 @@ public enum StarterSuggestionsEngine {
         for (idx, session) in usableSessions.enumerated() {
             let decay = exp(-0.025 * session.hoursAgo)
             let base = (74.0 - Double(idx) * 4.0) * decay
-            let shortTitle = session.title.count > 14
-                ? String(session.title.prefix(13)) + "…"
-                : session.title
+            let shortTitle = starterTitlePhraseCut(session.title, limit: 13)
             let timeLabel: String
             if session.hoursAgo < 3 {
                 timeLabel = "刚刚聊过"
@@ -771,4 +767,26 @@ public struct StarterSuggestionMarkBook: Codable, Equatable, Sendable {
             )
         }
     }
+}
+
+/// 标题短截：按短语边界切不断句（2026-12-06 空态重做，
+/// ChatGPT 单行标题口径）。限长内有闭标点就贴着闭标点切
+/// （含标点收尾、不用 …）；无闭标点、有开括号就贴着开括
+/// 号前切（不留悬空的「（」）；两者皆无才硬切＋…。
+/// 如「夜间对齐与记忆整理（静默轻…」→「夜间对齐与记忆整理」。
+private func starterTitlePhraseCut(_ text: String, limit: Int) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.count > limit else { return trimmed }
+    let head = String(trimmed.prefix(limit))
+    let close: Set<Character> = ["，", "。", "、", "；", "：", "！", "？", " ", "\n", "）", "」", "…"]
+    if let idx = head.lastIndex(where: { close.contains($0) }),
+       head.distance(from: head.startIndex, to: idx) >= 4 {
+        return String(head[...idx])
+    }
+    let open: Set<Character> = ["（", "「", "【", "("]
+    if let idx = head.lastIndex(where: { open.contains($0) }),
+       head.distance(from: head.startIndex, to: idx) >= 4 {
+        return String(head[..<idx])
+    }
+    return String(trimmed.prefix(max(1, limit - 2))) + "…"
 }

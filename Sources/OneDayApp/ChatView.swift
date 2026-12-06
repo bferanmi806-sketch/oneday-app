@@ -3817,8 +3817,15 @@ struct ChatView: View {
             )
         }
 
+        // 322（2026-12-06）：同一轮 AI 一种样式——
+        // 思考由落定折叠行（settledFoldRow，锚在本条目）
+        // 单独呈现，不在正文本行里；带 reasoning 的首段
+        // 旁白此前因此守门被 native 快路径拒收、跌回
+        // SwiftUI assistantBubble（Palette.bubbleFill 淡
+        // 紫底），与末段正文（native .clear 裸字）同轮
+        // 两种底色。删此守门后首段旁白与末段正文同走
+        // native 裸字路（ChatGPT：助手正文一律裸字）。
         guard entry.role == "assistant",
-              (entry.reasoning ?? "").isEmpty,
               entry.remoteImagePaths.isEmpty,
               !entry.content.contains("![")
         else { return nil }
@@ -6436,6 +6443,15 @@ struct ChatView: View {
     /// 送路），点过即记账、短期内不重复出
     @ViewBuilder
     var emptyStateSuggestions: some View {
+        // 322 空态重做（2026-12-06，对齐 ChatGPT／Claude
+        // 手机端空态，抄形态不抄色）：
+        // · 建议＝标题＋副标两行卡片，无三钮胶囊（＋／波
+        //   形／× 在空态下皆无存在理由，见交卷论证）、无
+        //   「换一批」（大厂建议无刷新控件，随新对话换）；
+        // · 字阶走系统字阶：标题 .headline（17）／副标
+        //   .subheadline（15）／引导 .footnote（13），
+        //   不手写 pt；标题单行、不断句中截断；
+        // · 全页只剩输入框发送钮一个墨色实心圆。
         let suggestions = StarterSuggestionsAssembly.currentSuggestions(
             appState: appState,
             explorationSeed: starterExplorationSeed
@@ -6464,10 +6480,10 @@ struct ChatView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.string(suggestion.title))
-                            .font(.contentListTitle)
+                            .font(.headline)
                             .foregroundStyle(IvoryTideColors.ink)
                             .multilineTextAlignment(.leading)
-                            .a11yLineLimit(2, ax: 4)
+                            .a11yLineLimit(1, ax: 2)
                         if !suggestion.subtitle.isEmpty {
                             Text(L10n.string(suggestion.subtitle))
                                 .font(.subheadline)
@@ -6497,31 +6513,9 @@ struct ChatView: View {
                 }
             }
             Text(L10n.string("Or just start talking. I'll keep the thread."))
-                .font(.ivoryAside)
+                .font(.footnote)
                 .foregroundStyle(IvoryTideColors.secondary)
                 .padding(.top, 8)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                Button {
-                    Haptics.selection()
-                    withAnimation(reduceMotion ? .none : .snappy(duration: 0.24)) {
-                        starterExplorationSeed += 1
-                    }
-                } label: {
-                    Text("换一批")
-                        .font(.ivoryLabel)
-                        .foregroundStyle(IvoryTideColors.secondary)
-                }
-                .buttonStyle(IvoryPressButtonStyle())
-                .accessibilityLabel(L10n.string("换一批快捷任务"))
-            }
-            IvoryCapsule(
-                centerKind: .waveform,
-                onPlus: { showAttachPanel = true },
-                onCenter: { composerFocusHandle.focusAtEnd() },
-                onClose: { input = "" }
-            )
-            .padding(.top, IvoryTideSpacing.captionToCapsule)
         }
         .padding(.horizontal, IvoryTideSpacing.pageMargin)
         .padding(.top, 34)
