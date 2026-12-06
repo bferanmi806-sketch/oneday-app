@@ -337,6 +337,10 @@ struct ConnectorsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // 2026-12-06 可连接行左滑：已连接的条目
+                    // 复用已连接 Tab 同口径（断开＋停用/启用）；
+                    // 未连接的条目无可断开/停用的操作，不挂
+                    .springSwipeActions(trailing: connected.map { connectedServerSwipeActions(for: $0) } ?? [])
 
                     if index < featuredEntries.count - 1 {
                         Divider().padding(.leading, 16)
@@ -410,6 +414,10 @@ struct ConnectorsView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isBusy)
+                    // 2026-12-06 可连接行左滑：已连接的条目
+                    // 复用已连接 Tab 同口径（断开＋停用/启用）；
+                    // 未连接的条目无可断开/停用的操作，不挂
+                    .springSwipeActions(trailing: connected.map { connectedServerSwipeActions(for: $0) } ?? [])
 
                     if index < visibleItems.count - 1 {
                         Divider().padding(.leading, 60)
