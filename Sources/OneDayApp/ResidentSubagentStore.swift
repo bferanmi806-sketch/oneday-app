@@ -326,7 +326,7 @@ struct ResidentSubagentBarView: View {
             .padding(.vertical, 6)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color(uiColor: .systemBackground))
+        .background(DesignTokens.pageBackground)
     }
 }
 

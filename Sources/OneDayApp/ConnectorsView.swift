@@ -1992,7 +1992,7 @@ private final class ConnectorOAuthWebViewController: UIViewController,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = DesignTokens.UI.pageBackground
         navigationItem.title = titleText
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             title: "关闭", style: .plain, target: self, action: #selector(handleClose)
@@ -2073,7 +2073,7 @@ private final class ConnectorOAuthWebViewController: UIViewController,
 
     private func setupCompletingOverlay() {
         completingOverlay.translatesAutoresizingMaskIntoConstraints = false
-        completingOverlay.backgroundColor = .systemBackground
+        completingOverlay.backgroundColor = DesignTokens.UI.pageBackground
         completingOverlay.isHidden = true
 
         let stack = UIStackView()
