@@ -65,6 +65,13 @@ struct IdeasView: View {
     /// §219：回跳的点子已不在名单（删除/过期）时的
     /// 诚实提示——引用块快照仍可读，不假定位
     @State private var ideaGoneNotice = false
+    /// 胶囊底部液态水滴下拉刷新控制器（work/pull-refresh-fix；
+    /// 与聊天页已摘的挂载同口径）
+    @StateObject private var capsuleDripController = CapsuleDripController()
+    /// 点子列表滚动视图句柄（标题块里的登记锚喂入，供水滴控制器读越界量）
+    @State private var listScrollHandle = ChatListScrollViewHandle()
+    /// 顶簇（ContentPageHeader 身份胶囊）底缘 Y（页坐标系，实测回写）
+    @State private var topHeaderBottomY: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -113,6 +120,18 @@ struct IdeasView: View {
                     ideasTopHeader
                     ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
                 }
+            }
+            .coordinateSpace(name: "ideasPage")
+            .overlay(alignment: .topLeading) {
+                // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
+                // 只留点子/动态页）：挂在页根，顶簇画在其上，水滴颈部
+                // 藏进胶囊底缘之后；不接命中。
+                CapsuleDripOverlay(
+                    controller: capsuleDripController,
+                    capsuleBottomY: topHeaderBottomY,
+                    scrollHandle: listScrollHandle,
+                    onRefresh: { await capsuleRefresh() }
+                )
             }
             .background {
                 Palette.pageBG
@@ -224,10 +243,35 @@ struct IdeasView: View {
         }
     }
 
+    /// 胶囊水滴刷新（与三处原生 .refreshable 同口径）：
+    /// 生成中空态只重拉（不另起一轮生成）；其余态走
+    /// startPullRefresh，并等本轮落点再收指示（店侧
+    /// 生成上限 30 秒＋重拉，指示最长约 30 秒必消失）。
+    private func capsuleRefresh() async {
+        let proactive = ProactiveAutomationStore.shared
+        if !store.hasVisibleIdeas, proactive.isGenerating(.ideas),
+           store.refreshFeedback.phase == nil {
+            await store.load(appState: appState)
+        } else {
+            store.startPullRefresh(appState: appState)
+            await store.refreshFeedback.waitUntilSettled()
+        }
+    }
+
     /// 顶部固定身份簇：只固定圆钮、头像与身份胶囊
     private var ideasTopHeader: some View {
         ContentPageHeader(showHub: $showHub) {
             EmptyView()
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .named("ideasPage")).maxY
+        } action: { _, newValue in
+            // 布局拍内同步写状态会撞警告，下一拍写、变化 >0.5 才写（顶栏宿主同纪律）
+            DispatchQueue.main.async {
+                if abs(topHeaderBottomY - newValue) > 0.5 {
+                    topHeaderBottomY = newValue
+                }
+            }
         }
     }
 
@@ -240,6 +284,13 @@ struct IdeasView: View {
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.top, OneDayMetrics.spacingS)
             .padding(.bottom, OneDayMetrics.spacingM)
+            // 滚动视图登记锚：三分支（生成中空态／空态／列表）
+            // 都以本块为首行／首子，锚坐内容里沿祖先链把列表
+            // 本体登记进句柄，供水滴控制器读越界量。
+            .background(
+                ScrollViewAnchorRegistration(handle: listScrollHandle)
+                    .frame(width: 0, height: 0)
+            )
             .id("ideas-top")
     }
 
@@ -297,9 +348,6 @@ struct IdeasView: View {
                     )
                     .padding(.top, OneDayMetrics.spacingM)
                 }
-            }
-            .refreshable {
-                await store.load(appState: appState)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !store.hasVisibleIdeas {
@@ -368,9 +416,6 @@ struct IdeasView: View {
                     .padding(.top, OneDayMetrics.spacingL)
                 }
             }
-            .refreshable {
-                store.startPullRefresh(appState: appState)
-            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
@@ -422,10 +467,6 @@ struct IdeasView: View {
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .refreshable {
-                store.startPullRefresh(appState: appState)
-
-            }
             .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
     }

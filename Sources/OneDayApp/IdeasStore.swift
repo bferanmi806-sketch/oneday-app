@@ -307,7 +307,15 @@ final class IdeasStore: TenantResettable {
         let owner = appState.accountGeneration
         var issue: String?
         do {
-            try await client.generateIdeas(config: config)
+            // 店侧 30 秒上限：超时不等服务端生成跑完，按失败收口；服务端任务
+            // 继续跑，文件落盘后下次下拉即读到新内容。文案复用 90 秒兜底同一
+            // 条，四语已在目录，不新增键。
+            let client = self.client
+            try await ContentRefreshFeedback.awaitGeneration {
+                try await client.generateIdeas(config: config)
+            }
+        } catch is ContentRefreshFeedback.GenerationTimeoutError {
+            issue = L10n.string("更新等待时间较长，当前进度无法确认。可以重试。")
         } catch let error as OneDayBridgeError {
             issue = GoalsStore.message(for: error)
         } catch {

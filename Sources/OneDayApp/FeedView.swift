@@ -93,6 +93,13 @@ struct FeedView: View {
     /// §208 回跳查无此帖的诚实提示（帖已过期/删除；
     /// 引用块里的快照仍可读，提示只管原帖不在）
     @State private var feedPostGoneNotice = false
+    /// 胶囊底部液态水滴下拉刷新控制器（work/pull-refresh-fix；
+    /// 与聊天页已摘的挂载同口径）
+    @StateObject private var capsuleDripController = CapsuleDripController()
+    /// 动态列表滚动视图句柄（标题块里的登记锚喂入，供水滴控制器读越界量）
+    @State private var listScrollHandle = ChatListScrollViewHandle()
+    /// 顶簇（ContentPageHeader 身份胶囊）底缘 Y（页坐标系，实测回写）
+    @State private var topHeaderBottomY: CGFloat = 0
     /// 2026-12-06 动态删除：非种子帖动作行删除钮的
     /// 二次确认待决帖（种子帖走既有 deleteSeed）
     @State private var deletePostCandidate: BridgeFeedPost?
@@ -184,6 +191,18 @@ struct FeedView: View {
                     feedTopHeader
                     ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
                 }
+            }
+            .coordinateSpace(name: "feedPage")
+            .overlay(alignment: .topLeading) {
+                // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
+                // 只留点子/动态页）：挂在页根，顶簇画在其上，水滴颈部
+                // 藏进胶囊底缘之后；不接命中。
+                CapsuleDripOverlay(
+                    controller: capsuleDripController,
+                    capsuleBottomY: topHeaderBottomY,
+                    scrollHandle: listScrollHandle,
+                    onRefresh: { await capsuleRefresh() }
+                )
             }
             .background {
                 ZStack(alignment: .bottom) {
@@ -333,6 +352,21 @@ struct FeedView: View {
         store.startPullRefresh(appState: appState)
     }
 
+    /// 胶囊水滴刷新（与四处原生 .refreshable 同口径）：
+    /// 生成中空态只重拉（不另起一轮生成）；其余态走
+    /// startPullRefresh，并等本轮落点再收指示（店侧
+    /// 生成上限 30 秒＋重拉，指示最长约 30 秒必消失）。
+    private func capsuleRefresh() async {
+        if store.posts.isEmpty,
+           ProactiveAutomationStore.shared.isGenerating(.feed),
+           store.refreshFeedback.phase == nil {
+            await reload()
+        } else {
+            await pullRefresh()
+            await store.refreshFeedback.waitUntilSettled()
+        }
+    }
+
     /// 读触发入口（.task）：过新鲜度门，TTL 内零请求
     private func loadIfNeeded() async {
         await store.loadIfNeeded(appState: appState)
@@ -351,6 +385,16 @@ struct FeedView: View {
                 briefEditorShown = true
             }
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .named("feedPage")).maxY
+        } action: { _, newValue in
+            // 布局拍内同步写状态会撞警告，下一拍写、变化 >0.5 才写（顶栏宿主同纪律）
+            DispatchQueue.main.async {
+                if abs(topHeaderBottomY - newValue) > 0.5 {
+                    topHeaderBottomY = newValue
+                }
+            }
+        }
     }
 
     /// 随列表滑动的大标题与字段槽
@@ -366,6 +410,13 @@ struct FeedView: View {
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingM)
         }
+        // 滚动视图登记锚：四分支（生成中空态／种子态／
+        // 空态／列表）都以本块为首行／首子，锚坐内容里
+        // 沿祖先链把列表本体登记进句柄，供水滴控制器读越界量。
+        .background(
+            ScrollViewAnchorRegistration(handle: listScrollHandle)
+                .frame(width: 0, height: 0)
+        )
         .id("feed-top")
     }
 
@@ -554,9 +605,6 @@ struct FeedView: View {
                     .padding(.top, OneDayMetrics.spacingM)
                 }
             }
-            .refreshable {
-                await reload()
-            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if store.posts.isEmpty, !store.seedPosts.isEmpty {
             List {
@@ -581,9 +629,6 @@ struct FeedView: View {
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, newValue in
                 updateFieldSlot(newValue)
-            }
-            .refreshable {
-                await pullRefresh()
             }
         } else if store.posts.isEmpty {
             ScrollView {
@@ -662,9 +707,6 @@ struct FeedView: View {
                     .padding(.top, OneDayMetrics.spacingL)
                 }
             }
-            .refreshable {
-                await pullRefresh()
-            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             List {
@@ -721,9 +763,6 @@ struct FeedView: View {
                 geometry.contentOffset.y + geometry.contentInsets.top
             } action: { _, newValue in
                 updateFieldSlot(newValue)
-            }
-            .refreshable {
-                await pullRefresh()
             }
             // §170（用户 2026-11-11 23:28 亲定「底部导航
             // 栏上边、下边都加上同款朦胧收边，与输入框下
