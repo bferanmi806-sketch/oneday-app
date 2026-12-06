@@ -147,10 +147,20 @@ struct ProcessInlineContentView: View {
     let steps: [ProcessInlineStep]
     let summarySections: [ThinkingSummarySection]?
     let emptyText: String
+    /// H3：流式期隐藏思考原文。true 时思考步不
+    /// 渲染原文，只留占位（emptyText）；工具步与
+    /// 旁白段照常。落定行默认 false——用户主动点
+    /// 开且摘要缺失时才显原文。
+    var hideThoughtText: Bool = false
 
     /// 摘要替思考原文后，工具步与旁白段仍同列原序
     private var progressSteps: [ProcessInlineStep] {
         steps.filter { $0.kind != .thought }
+    }
+
+    /// 流式期可见步：思考步整段隐去（不露原文）。
+    private var visibleSteps: [ProcessInlineStep] {
+        hideThoughtText ? progressSteps : steps
     }
 
     var body: some View {
@@ -170,7 +180,7 @@ struct ProcessInlineContentView: View {
                         ProcessInlineStepBlock(step: step)
                     }
                 }
-            } else if steps.isEmpty {
+            } else if visibleSteps.isEmpty {
                 Text(emptyText)
                     .font(.footnote)
                     .foregroundStyle(Palette.inkMuted)
@@ -179,7 +189,7 @@ struct ProcessInlineContentView: View {
                     alignment: .leading,
                     spacing: OneDayMetrics.spacingM
                 ) {
-                    ForEach(steps) { step in
+                    ForEach(visibleSteps) { step in
                         ProcessInlineStepBlock(step: step)
                     }
                 }
@@ -485,9 +495,10 @@ struct LiveActivityRowView: View {
     }
 
     /// 2026-12-06 DeepSeek 同式：思考中过程区展开在
-    /// 表头下、实时出原文与工具步；不再有「点开才
-    /// 看得到」的折叠门槛。正文一开流由行构建把默认
-    /// 翻成收起，表头同步换成落定同款「已思考」。
+    /// 表头下、实时出工具步骤，思考原文流式期只显
+    /// 占位（H3）；不再有「点开才看得到」的折叠门
+    /// 槛。正文一开流由行构建把默认翻成收起，表头
+    /// 同步换成落定同款「已思考」。
     var body: some View {
         let showsContent = expanded && hasProcess
         VStack(
@@ -632,10 +643,13 @@ private struct LiveProcessScrollView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
+                    // H3：直播区思考原文流式期不显，只
+                    // 留「思考中」占位＋工具步。
                     ProcessInlineContentView(
                         steps: steps,
                         summarySections: nil,
-                        emptyText: L10n.string("思考中")
+                        emptyText: L10n.string("思考中"),
+                        hideThoughtText: true
                     )
                     Color.clear
                         .frame(height: 1)
