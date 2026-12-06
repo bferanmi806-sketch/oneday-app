@@ -23,11 +23,21 @@ final class ServerDoubleTapProbeTests: XCTestCase {
             "对照：点「账号授权」后未见导航栏"
         )
         print("DIAG_CONTROL pushed 账号授权")
-        // 返回设置根页（返回钮文案为上一级标题「设置」）。
-        let backButton = app.buttons["设置"].firstMatch
+        // 返回设置根页：取导航栏内第一个钮（即返回钮）。
+        // 注意：app.buttons["设置"] 会先命中抽屉里被 sheet 盖住的齿轮钮
+        // （hit point {-1,-1}，点不到），上一轮即因此误判。
+        let backButton = app.navigationBars["账号授权"].buttons.firstMatch
         if backButton.exists {
             backButton.tap()
         } else {
+            let window = app.windows.firstMatch
+            let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+            let far = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
+            edge.press(forDuration: 0.08, thenDragTo: far, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        // 返回 5 秒未果再补一次左缘右滑（pop 的第二种手势）。
+        if !app.navigationBars["设置"].waitForExistence(timeout: 5) {
+            print("DIAG_CONTROL back-tap did not pop, retrying edge swipe")
             let window = app.windows.firstMatch
             let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
             let far = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
