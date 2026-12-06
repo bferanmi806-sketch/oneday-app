@@ -9,7 +9,7 @@ let project = Project(
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1",
         "MARKETING_VERSION": "1.0.5",
-        "CURRENT_PROJECT_VERSION": "325",
+        "CURRENT_PROJECT_VERSION": "326",
     ]),
     targets: [
         .target(
@@ -48,7 +48,7 @@ let project = Project(
                 // 模板不把工程设置的 MARKETING_VERSION 展开进 plist，
                 // 只写字面量才进包。
                 "CFBundleShortVersionString": "1.0.5",
-                "CFBundleVersion": "325",
+                "CFBundleVersion": "326",
                 "ITSAppUsesNonExemptEncryption": false,
                 // 2026-12-02：反馈端点改走自有域名（inkroot.cn 在 Cloudflare，
                 // 自定义域直绑同一 Worker），改善国内可达性；提交与状态查询同源。
@@ -157,7 +157,7 @@ let project = Project(
             deploymentTargets: iOS26,
             infoPlist: .extendingDefault(with: [
                 "CFBundleShortVersionString": "1.0.5",
-                "CFBundleVersion": "325",
+                "CFBundleVersion": "326",
                 "NSExtension": [
                     "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
                 ],
