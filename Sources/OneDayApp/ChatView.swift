@@ -288,6 +288,10 @@ struct ChatView: View {
     /// 现与恢复全在条目行内（叹号）＋小提示，见
     /// presentSendFailure
     @State var noticePresentation = NoticePresentation()
+    /// H3 系统 Undo：撤回类本地删除的撤销栈（只
+    /// 在 ChatView 持有；挂到共享 ModelContext 上，
+    /// 封顶 20 步）。
+    @State private var chatUndoManager = UndoManager()
     @State var noticeDismissTask: Task<Void, Never>?
     /// §119 未配模型引导卡：「先等等」点过后本次不再
     /// 显示（判定本体在 Core ModelSetupGuidance，有
@@ -1755,6 +1759,10 @@ struct ChatView: View {
                 FloatingToastView(
                     message: notice.text,
                     tone: .info,
+                    actionTitle: notice.action == .undo
+                        ? L10n.string("撤销") : nil,
+                    onAction: notice.action == .undo
+                        ? { undoLastChatChange() } : nil,
                     onDismiss: { dismissNotice() }
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -2452,6 +2460,9 @@ struct ChatView: View {
                         case "preview":
                             input = ""
                             SheetCoordinator.shared.request(.interactivePreview) { showInteractivePreviewSheet = true }
+                        case "retry":
+                            input = ""
+                            retryLastAnswer()
                         default:
                             input = item.insertText
                             composerFocusHandle.focusAtEnd()
@@ -4267,6 +4278,22 @@ struct ChatView: View {
                 seedSnapshot: seedSnapshot, context: context
             )
         }
+    }
+
+    /// H3 Retry 入口（/retry，与 /rewind 同在斜杠
+    /// 面板）：对本线程最后一条可重新生成的助手
+    /// 条目走既有 regenerateLastTurn；无可生成条
+    /// 目时提示一句，不静默。
+    func retryLastAnswer() {
+        guard let thread = currentThread,
+              let assistant = RewindTurnSlicing.lastSettledAssistant(
+                  in: thread.sortedEntries
+              )
+        else {
+            showNotice(L10n.string("没有可以重新生成的回答。"))
+            return
+        }
+        regenerateLastTurn(from: assistant)
     }
 
     /// 重新生成（D2，DESIGN §352）：一键、不确
@@ -9175,9 +9202,10 @@ struct ChatView: View {
     /// 定），手关后旧计时到期不复活。计时模式沿听写
     /// 提示行先例（DictationController.showNotice）
     func showNotice(
-        _ text: String, tier: ChatNoticeTier = .brief
+        _ text: String, tier: ChatNoticeTier = .brief,
+        action: ChatNoticeAction? = nil
     ) {
-        let item = ChatNotice(text: text, tier: tier)
+        let item = ChatNotice(text: text, tier: tier, action: action)
         noticePresentation.present(item)
         noticeDismissTask?.cancel()
         noticeDismissTask = nil
@@ -9196,6 +9224,37 @@ struct ChatView: View {
         noticeDismissTask?.cancel()
         noticeDismissTask = nil
         noticePresentation.dismiss()
+    }
+
+    /// H3 系统 Undo 栈顶组名：删条组以此命名，
+    /// 撤销时按名核对——栈顶不是本组就不撤，防
+    /// 中间插入的其它写操作被错撤。
+    static let withdrawUndoActionName = "撤回发送"
+
+    /// H3：给共享 ModelContext 挂 UndoManager
+    /// （只挂一次），此后经该 context 的本地删
+    /// 改可撤销；不碰服务端已落定数据。
+    func ensureChatUndoManager() {
+        guard modelContext.undoManager == nil else { return }
+        chatUndoManager.levelsOfUndo = 20
+        modelContext.undoManager = chatUndoManager
+    }
+
+    /// H3：提示条「撤销」钮的唯一出口。只撤栈顶
+    /// 是「撤回发送」组的情形；否则报无法撤销、
+    /// 不动栈。
+    func undoLastChatChange() {
+        guard let undoManager = modelContext.undoManager,
+              undoManager.canUndo,
+              undoManager.undoActionName
+                == Self.withdrawUndoActionName
+        else {
+            showNotice(L10n.string("这条已无法撤销。"))
+            return
+        }
+        undoManager.undo()
+        try? modelContext.save()
+        dismissNotice()
     }
 
     func noticeBar(_ message: String) -> some View {

@@ -36,19 +36,28 @@ public enum ChatNoticeTier: String, CaseIterable, Equatable, Sendable {
 /// 一条在场提示（值语义）。`id` 是代号：自清计时只
 /// 准清自己那一代——新条换代后旧计时到期不得误清
 /// 新条，已手关的条也不得被旧计时复活。
+/// 提示条附带动作（H3 Undo）：目前只有撤销——
+/// 点按由 ChatView 侧执行 modelContext.undo()。
+public enum ChatNoticeAction: Equatable, Sendable {
+    case undo
+}
+
 public struct ChatNotice: Equatable, Sendable {
     public let id: UUID
     public let text: String
     public let tier: ChatNoticeTier
+    public let action: ChatNoticeAction?
 
     public init(
         id: UUID = UUID(),
         text: String,
-        tier: ChatNoticeTier
+        tier: ChatNoticeTier,
+        action: ChatNoticeAction? = nil
     ) {
         self.id = id
         self.text = text
         self.tier = tier
+        self.action = action
     }
 }
 

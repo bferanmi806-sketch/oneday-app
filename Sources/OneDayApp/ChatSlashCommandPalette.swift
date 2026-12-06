@@ -65,6 +65,15 @@ struct HermesSlashCommand: Identifiable, Equatable {
             category: .session
         ),
         HermesSlashCommand(
+            id: "retry",
+            command: "/retry",
+            insertText: "/retry",
+            title: "重新生成回答",
+            subtitle: "重新生成上一轮回答",
+            symbol: "arrow.clockwise",
+            category: .session
+        ),
+        HermesSlashCommand(
             id: "branch",
             command: "/branch",
             insertText: "/branch ",
