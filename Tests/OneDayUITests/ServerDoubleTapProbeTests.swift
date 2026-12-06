@@ -145,14 +145,9 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         app.launchArguments = ["-odDemoMode", "-odDiagNavPath", "-appLanguage", "zh-Hans"]
         app.launch()
         openSettings(app)
-        tapSettingsRow("部署包", app: app)
-        let skillsLink = app.buttons["查看已装技能"].firstMatch
-        XCTAssertTrue(skillsLink.waitForExistence(timeout: 10), "部署包页未见「查看已装技能」")
-        if !skillsLink.isHittable {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        skillsLink.tap()
+        tapSettingsRow("开发者", app: app)
+        tapRowDirect("部署包", app: app)
+        tapRowDirect("查看已装技能", app: app)
         for i in 0..<10 {
             Thread.sleep(forTimeInterval: 0.5)
             print("DIAG_AGENT \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
@@ -180,10 +175,16 @@ final class ServerDoubleTapProbeTests: XCTestCase {
         print("DIAG_ABOUT_FEEDBACK pushed 意见反馈")
     }
 
-    /// 直点一行：等出现后直接点，可点性不足时只上滑一次再点。
-    /// 不用 tapSettingsRow 的 y 界（帮助页首节行会被它永久拒掉）。
+    /// 直点一行：先上滑找行（List 虚拟化会让折叠下方的行不在无障碍树里），
+    /// 找到后再点；可点性不足时再上滑一次。不用 tapSettingsRow 的 y 界
+    /// （帮助页首节行会被它永久拒掉）。
     private func tapRowDirect(_ name: String, app: XCUIApplication) {
         let row = app.buttons[name].firstMatch
+        for _ in 0..<12 {
+            if row.exists { break }
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
         XCTAssertTrue(row.waitForExistence(timeout: 10), "未见「\(name)」行")
         if !row.isHittable {
             app.swipeUp()
