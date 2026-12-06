@@ -42,7 +42,7 @@ struct LoginView: View {
             Image(systemName: "bubble.left.and.bubble.right.fill")
                 .font(.system(size: 40))
                 .foregroundStyle(Palette.inkSecondary)
-            Text("OneDay")
+            Text("Hodie")
                 .font(.largeTitle.bold())
             Text("连接你的 Hermes 服务器，开始在 Mac 上用 OneDay。")
                 .font(.callout)

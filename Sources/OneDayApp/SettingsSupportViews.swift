@@ -800,7 +800,7 @@ struct AboutView: View {
 
     private var creditsFooter: some View {
         Section {
-            Text("© 2026 OneDay")
+            Text("© 2026 Hodie")
                 .font(.caption2)
                 .foregroundStyle(Palette.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)

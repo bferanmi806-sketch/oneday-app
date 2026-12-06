@@ -256,13 +256,13 @@ struct DeviceStatusHeader: View {
 
     private var channelNote: String {
         guard permission.isUsable else {
-            return "系统权限未开：首次在聊天中问到相关内容时，OneDay 会按需自动向你申请，或在此直接开启。"
+            return "系统权限未开：首次在聊天中问到相关内容时，有天会按需自动向你申请，或在此直接开启。"
         }
         guard controller.agentCallEnabled[source] ?? false else {
             return "「允许智能体调用」开关已关：聊天发送时不会读取或附带本项数据。"
         }
         if supportsNativeContextInjection {
-            return "单一权限真源已就绪：聊天中问到附近、天气、路线、日程或提醒时，OneDay 会自动附带本机实时上下文，无需额外设备桥。"
+            return "单一权限真源已就绪：聊天中问到附近、天气、路线、日程或提醒时，有天会自动附带本机实时上下文，无需额外设备桥。"
         }
         if controller.sessionOnline {
             return "设备会话在线：智能体发来调用时，这台手机现读现回。"

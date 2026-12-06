@@ -2043,7 +2043,7 @@ struct QuickDeployView: View {
     /// 地址形串）
     private func deployLogText() -> String {
         var lines = [
-            "OneDay 部署日志",
+            "Hodie 部署日志",
             "共 \(store.logs.count) 条 · 成功 \(store.succeededCount)"
                 + " · 跳过 \(store.skippedCount) · 失败 \(store.failedCount)",
             "",

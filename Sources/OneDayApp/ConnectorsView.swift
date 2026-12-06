@@ -1342,17 +1342,17 @@ private struct MCPCatalogInstallSheet: View {
                         consentFeatureRow(
                             symbol: "sparkles",
                             title: "随时获取最新内容",
-                            detail: "OneDay 会按你的指令读取 \(displayName) 中的最新信息，帮助你高效处理日常工作。"
+                            detail: "有天会按你的指令读取 \(displayName) 中的最新信息，帮助你高效处理日常工作。"
                         )
                         consentFeatureRow(
                             symbol: "slider.horizontal.3",
-                            title: "你可以选择 OneDay 能执行的操作",
-                            detail: "默认情况下，OneDay 会先询问确认，再执行涉及写入或修改的操作。你随时可以在设置中管理权限或断开连接。"
+                            title: "你可以选择有天能执行的操作",
+                            detail: "默认情况下，有天会先询问确认，再执行涉及写入或修改的操作。你随时可以在设置中管理权限或断开连接。"
                         )
                         consentFeatureRow(
                             symbol: "eye",
                             title: "时刻保持关注",
-                            detail: "OneDay 可能会按流程自动执行操作，请留意审批提示。所有数据仅在你的 Hermes 服务器与 \(displayName) 之间流转。"
+                            detail: "有天可能会按流程自动执行操作，请留意审批提示。所有数据仅在你的 Hermes 服务器与 \(displayName) 之间流转。"
                         )
                     }
                     .padding(.top, 4)

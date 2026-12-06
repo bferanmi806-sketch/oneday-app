@@ -70,7 +70,7 @@ enum DemoSeeder {
                 "",
                 "第一条返回 `{\"status\": \"ok\"}` 就是活着；第二条看 STATUS 列，是 Up 就行。",
             ].joined(separator: "\n")),
-            ("user", "OneDay 的智能体页，接下来先做哪个模块最值？"),
+            ("user", "有天的智能体页，接下来先做哪个模块最值？"),
             ("assistant", [
                 "先做定时任务，我的排序理由有三条：",
                 "",
@@ -109,7 +109,7 @@ enum DemoSeeder {
                 "\"version\": 1,",
                 "\"content_blocks\": [",
                 "{\"type\": \"text\", \"text\": \"313 的包在这里，点卡片下载；下载完点开 IPA 进分享表存到 Files 安装，说明可以直接预览。\"},",
-                "{\"type\": \"file\", \"file_id\": \"demo-ipa-313\", \"file_name\": \"OneDay-1.0.5-313.ipa\", \"file_size\": 44196627, \"mime_type\": \"application/octet-stream\", \"sha256\": \"0fffef3fb38057ec81762bfff4afa20ad4980c476c4557103379c3a0773dbfbc\", \"download_url\": \"http://127.0.0.1:18081/api/files/stream?ticket=demo-ipa-313\"},",
+                "{\"type\": \"file\", \"file_id\": \"demo-ipa-313\", \"file_name\": \"Hodie-1.0.5-313.ipa\", \"file_size\": 44196627, \"mime_type\": \"application/octet-stream\", \"sha256\": \"0fffef3fb38057ec81762bfff4afa20ad4980c476c4557103379c3a0773dbfbc\", \"download_url\": \"http://127.0.0.1:18081/api/files/stream?ticket=demo-ipa-313\"},",
                 "{\"type\": \"file\", \"file_id\": \"demo-pdf-note\", \"file_name\": \"313-更新说明.pdf\", \"file_size\": 844, \"mime_type\": \"application/pdf\", \"sha256\": \"8a67c9c9cda2c92bb52d620dd135c5bea5d7cecd61d0188ebf64fb7bec557c2a\", \"download_url\": \"http://127.0.0.1:18081/api/files/stream?ticket=demo-pdf-note\"},",
                 "]",
                 "}",

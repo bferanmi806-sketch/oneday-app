@@ -267,7 +267,7 @@ struct BotCharacterAvatarView: View {
             .offset(y: -diameter * 0.18)
             .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
         }
-        .accessibilityLabel("一日伴")
+        .accessibilityLabel("天天")
     }
 
 
