@@ -1329,7 +1329,6 @@ struct ChatView: View {
     }
 
     var chatScaffold: some View {
-        chatScaffoldBase
         chatScaffoldMid
         // 0.4.1：引用是发送舱的临时态，切换线程即作废，
         // 不许跨线程带过去；0.7.0 两处增补——草稿轻保活
