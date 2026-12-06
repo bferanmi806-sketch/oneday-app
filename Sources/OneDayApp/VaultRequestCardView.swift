@@ -703,7 +703,7 @@ private struct VaultCredentialSheet: View {
         Color(UIColor { traits in
             traits.userInterfaceStyle == .dark
                 ? UIColor(red: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0, alpha: 1)
-                : DesignTokens.highlightWhite
+                : UIColor(DesignTokens.highlightWhite)
         })
     }
 
