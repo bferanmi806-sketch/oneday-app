@@ -3789,13 +3789,13 @@ struct ChatView: View {
                 isUser: true,
                 attributedText: applyFind(IvoryTideTranscript.restyled(rawAttributed, isUser: true)),
                 dividerText: dividerText,
-                bubbleFillColor: .clear,
+                bubbleFillColor: DesignTokens.UI.userBubbleFill,
                 linkColor: linkColor,
                 dividerTextColor: dividerTextColor,
                 dividerFont: dividerFont,
-                bubbleCornerRadius: 0,
-                bubblePaddingH: 0,
-                bubblePaddingV: 0,
+                bubbleCornerRadius: OneDayMetrics.bubbleCorner,
+                bubblePaddingH: OneDayMetrics.bubblePaddingH,
+                bubblePaddingV: OneDayMetrics.bubblePaddingV,
                 bubbleSpacingBelowDivider: OneDayMetrics.spacingS,
                 bubbleOpacity: CGFloat(Self.userBubbleOpacity(
                     isWaitingOutbox: Self.isOutboxWaitingState(entry.sendState)

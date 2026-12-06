@@ -266,13 +266,13 @@ public enum DesignTokens {
 
     // MARK: - 背景（HIG 语义色）
 
-    /// 页面底：HIG systemBackground（浅白／深黑）。
-    public static let pageBackground = Color(.systemBackground)
+    /// 页面底：与聊天页底单源（主题纸底＋背景覆盖），全 App 同一纸底。
+    public static var pageBackground: Color { chatBackground }
     /// 列表行底：与页面底同值（单源）。
-    public static let rowBackground = pageBackground
+    public static var rowBackground: Color { pageBackground }
     /// 卡面：HIG secondarySystemBackground（浅 #F2F2F7／深 #1C1C1E）。
     public static let cardSurface = Color(.secondarySystemBackground)
-    /// 聊天页底：主题背景（覆盖在位即固定色，否则跟随当前主题；与页面底脱钩）。
+    /// 聊天页底：主题背景（覆盖在位否则跟随当前主题）；页面底与此单源同值。
     public static var chatBackground: Color {
         themeColor(
             dim: { (light: $0.backgroundLight, dark: $0.backgroundDark) },
@@ -442,7 +442,7 @@ public enum DesignTokens {
         public static let warning = UIColor.systemOrange
         public static let danger = UIColor.systemRed
         public static let separator = UIColor.separator
-        public static let pageBackground = UIColor.systemBackground
+        public static var pageBackground: UIColor { chatBackground }
         public static let cardSurface = UIColor.secondarySystemBackground
         /// 用户泡底（UIKit 镜像）。
         public static var userBubbleFill: UIColor {
