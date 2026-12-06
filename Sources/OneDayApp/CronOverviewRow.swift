@@ -102,7 +102,7 @@ struct CronOverviewRow: View {
                 // 8→10 放大一档（图形角标非文字，放大
                 // 后仍属装饰级尺寸，已在台账注明）
                 ZStack {
-                    Circle().fill(Self.amber)
+                    Circle().fill(Palette.warning)
                     Image(systemName: "clock.fill")
                         .font(.system(size: FrameworkIcon.badgeGlyphSize, weight: .bold))
                         .foregroundStyle(.white)
@@ -114,9 +114,4 @@ struct CronOverviewRow: View {
         .frame(width: 48, height: 48)
     }
 
-    private static let amber = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0xC9 / 255.0, green: 0x96 / 255.0, blue: 0x2E / 255.0, alpha: 1)
-            : UIColor(red: 0xE6 / 255.0, green: 0xB0 / 255.0, blue: 0x36 / 255.0, alpha: 1)
-    })
 }

@@ -25,7 +25,7 @@ struct MacHubAuditView: View {
                         : "xmark.circle.fill")
                         .foregroundStyle(record.decision == "approved"
                             || record.decision == "approve"
-                            ? .green : .red)
+                            ? Palette.success : Palette.danger)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(record.summary)
                             .font(.callout.weight(.medium))
@@ -51,7 +51,7 @@ struct MacHubAuditView: View {
                 title: "总是允许规则", count: approvals.rules.count
             )
             if let note = approvals.rulesNote {
-                Text(note).font(.callout).foregroundStyle(.orange)
+                Text(note).font(.callout).foregroundStyle(Palette.warning)
             }
             if approvals.rules.isEmpty {
                 HubEmptyText(text: "暂无规则。在批准卡上点「总是允许」即立一条。")
@@ -74,7 +74,7 @@ struct MacHubAuditView: View {
                         }
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
                 }
                 Divider()
             }
@@ -84,13 +84,13 @@ struct MacHubAuditView: View {
                 count: approvals.grants?.grants.count
             )
             if let note = approvals.grantsNote {
-                Text(note).font(.callout).foregroundStyle(.orange)
+                Text(note).font(.callout).foregroundStyle(Palette.warning)
             }
             if let grants = approvals.grants {
                 if grants.partial {
                     Text("清单不完整（部分来源读取失败），如实呈现已读到的部分。")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warning)
                 }
                 ForEach(grants.grants) { entry in
                     HStack(spacing: 8) {
@@ -116,7 +116,7 @@ struct MacHubAuditView: View {
                                 }
                             }
                             .buttonStyle(.borderless)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.danger)
                         }
                     }
                     Divider()

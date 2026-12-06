@@ -672,7 +672,7 @@ struct SkillsView: View {
                                     SpringSwipeAction(
                                         skill.isEnabled ? "停用" : "启用",
                                         systemImage: skill.isEnabled ? "pause.circle.fill" : "play.circle.fill",
-                                        tint: skill.isEnabled ? .orange : Palette.primary,
+                                        tint: skill.isEnabled ? Palette.warning : Palette.primary,
                                         doneTitle: skill.isEnabled ? "已停用" : "已启用"
                                     ) {
                                         Haptics.selection()

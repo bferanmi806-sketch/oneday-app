@@ -75,7 +75,7 @@ struct MacHubCronView: View {
                     .buttonStyle(.borderless)
                     Button("删除") { confirmDelete = job }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                 }
                 Divider()
             }

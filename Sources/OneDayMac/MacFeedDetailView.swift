@@ -94,7 +94,7 @@ struct MacFeedDetailView: View {
                             ? "heart.fill" : "heart"
                     )
                 }
-                .foregroundStyle(post.isLiked ? .red : .primary)
+                .foregroundStyle(post.isLiked ? Palette.tintRed : .primary)
                 Button {
                     onQuoteToChat(post)
                 } label: {

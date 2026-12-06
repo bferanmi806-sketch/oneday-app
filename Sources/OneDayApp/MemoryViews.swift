@@ -273,14 +273,14 @@ struct MemoryAdvancedView: View {
         Section {
             SettingsValueRow(
                 symbol: "doc.text",
-                tint: .indigo,
+                tint: Palette.tintIndigo,
                 title: "MEMORY（长期记忆）",
                 value: status.builtinFiles["memory"].map { AdminFormat.count($0) } ?? "—",
                 monospaced: true
             )
             SettingsValueRow(
                 symbol: "person.text.rectangle",
-                tint: .teal,
+                tint: Palette.tintTeal,
                 title: "USER（用户档案）",
                 value: status.builtinFiles["user"].map { AdminFormat.count($0) } ?? "—",
                 monospaced: true

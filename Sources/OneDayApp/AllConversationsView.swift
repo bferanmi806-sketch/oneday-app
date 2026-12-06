@@ -444,6 +444,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .listRowBackground(Palette.surface)
         // OpenBot 样式采纳包：本页全面去分隔线、靠
         // 留白分行（各段 List 同口径，逐个落）
         .listRowSeparator(.hidden)
@@ -470,6 +471,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .listRowBackground(Palette.surface)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -500,6 +502,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .listRowBackground(Palette.surface)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -617,6 +620,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .listRowBackground(Palette.surface)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -641,6 +645,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .listRowBackground(Palette.surface)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }

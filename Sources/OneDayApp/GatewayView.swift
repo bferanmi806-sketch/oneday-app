@@ -59,7 +59,7 @@ struct GatewayView: View {
                     .frame(minHeight: 54)
                     SettingsValueRow(
                         symbol: "tag",
-                        tint: .blue,
+                        tint: Palette.tintBlue,
                         title: "服务端版本",
                         value: status.version.map { "v\($0)" } ?? "—",
                         monospaced: true
@@ -67,7 +67,7 @@ struct GatewayView: View {
                     if let date = status.releaseDate {
                         SettingsValueRow(
                             symbol: "calendar",
-                            tint: .indigo,
+                            tint: Palette.tintIndigo,
                             title: "发布日期",
                             value: date
                         )
@@ -262,7 +262,7 @@ struct GatewayView: View {
                 percentRow("磁盘", percent: systemStats.disk?.percent, detail: diskDetail(systemStats))
                 SettingsValueRow(
                     symbol: "cpu",
-                    tint: .teal,
+                    tint: Palette.tintTeal,
                     title: "CPU",
                     value: systemStats.cpuPercent.map {
                         "\(AdminFormat.count($0))% · \(systemStats.cpuCount ?? 0) 核"
@@ -270,7 +270,7 @@ struct GatewayView: View {
                 )
                 SettingsValueRow(
                     symbol: "gauge.medium",
-                    tint: .orange,
+                    tint: Palette.tintOrange,
                     title: "负载",
                     value: systemStats.loadAvg.map {
                         $0.map { AdminFormat.count($0) }.joined(separator: " / ")
@@ -279,19 +279,19 @@ struct GatewayView: View {
                 )
                 SettingsValueRow(
                     symbol: "clock",
-                    tint: .blue,
+                    tint: Palette.tintBlue,
                     title: "运行时间",
                     value: systemStats.uptimeSeconds.map(uptimeText) ?? "—"
                 )
                 SettingsValueRow(
                     symbol: "memorychip",
-                    tint: .purple,
+                    tint: Palette.tintPurple,
                     title: "进程内存",
                     value: systemStats.process?.rss.map(byteText) ?? "—"
                 )
                 SettingsValueRow(
                     symbol: "desktopcomputer",
-                    tint: .gray,
+                    tint: Palette.inkMuted,
                     title: "主机",
                     value: systemStats.hostname ?? "—"
                 )

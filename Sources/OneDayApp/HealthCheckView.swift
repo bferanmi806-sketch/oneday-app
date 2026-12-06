@@ -61,7 +61,7 @@ struct HealthCheckView: View {
         List {
             SettingsHeroCard(
                 symbol: "stethoscope",
-                tint: .mint,
+                tint: Palette.tintMint,
                 title: "体检",
                 subtitle: "配置、安全和备份。",
                 statusText: heroStatusText,

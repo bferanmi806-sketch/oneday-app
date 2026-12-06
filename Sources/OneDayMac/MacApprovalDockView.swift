@@ -73,7 +73,7 @@ struct MacApprovalDockView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color.orange.opacity(0.05))
+            .background(Palette.warning.opacity(0.05))
         }
     }
 
@@ -83,7 +83,7 @@ struct MacApprovalDockView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.shield")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Palette.warning)
             Text("待批 \(total) 件")
                 .font(.callout.weight(.semibold))
             if gateCount > 0 {
@@ -113,7 +113,7 @@ struct MacApprovalDockView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Palette.success)
             Text("已批准 · 已记住这一类（\(toast.scopeLabel)）")
                 .font(.caption)
                 .lineLimit(1)

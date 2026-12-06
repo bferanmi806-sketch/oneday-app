@@ -33,7 +33,7 @@ struct MacHubPairingView: View {
                 if !pending.isEmpty {
                     Button("清空待批") { confirmClear = true }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                 }
             }
             if pending.isEmpty {
@@ -96,7 +96,7 @@ struct MacHubPairingView: View {
                         confirmRevoke = (platform, userID)
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
                 }
                 Divider()
             }

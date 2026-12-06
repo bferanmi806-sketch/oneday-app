@@ -207,7 +207,7 @@ struct GitWorktreeWorkbenchView: View {
                         SpringSwipeAction(
                             file.staged ? "取消暂存" : "暂存",
                             systemImage: file.staged ? "minus.circle.fill" : "plus.circle.fill",
-                            tint: file.staged ? .orange : .green,
+                            tint: file.staged ? Palette.warning : Palette.success,
                             doneTitle: file.staged ? "已取消" : "已暂存"
                         ) {
                             Task { await toggleStage(file) }

@@ -43,7 +43,7 @@ struct SkillHubView: View {
         List {
             SettingsHeroCard(
                 symbol: "bag.fill",
-                tint: .indigo,
+                tint: Palette.tintIndigo,
                 title: "技能商店",
                 subtitle: "搜索并安装技能。",
                 statusText: heroStatusText,
@@ -417,7 +417,7 @@ struct HubSkillDetailView: View {
         List {
             SettingsHeroCard(
                 symbol: "puzzlepiece.extension.fill",
-                tint: .indigo,
+                tint: Palette.tintIndigo,
                 title: skill.displayName,
                 subtitle: skill.description?.isEmpty == false
                     ? (skill.description ?? "")
@@ -427,12 +427,12 @@ struct HubSkillDetailView: View {
             )
 
             Section {
-                SettingsValueRow(symbol: "link", tint: .blue, title: "来源", value: skill.sourceLabel)
+                SettingsValueRow(symbol: "link", tint: Palette.tintBlue, title: "来源", value: skill.sourceLabel)
                 if let author = skill.author, !author.isEmpty {
-                    SettingsValueRow(symbol: "person.crop.circle", tint: .purple, title: "作者", value: author)
+                    SettingsValueRow(symbol: "person.crop.circle", tint: Palette.tintPurple, title: "作者", value: author)
                 }
                 if let version = skill.version, !version.isEmpty {
-                    SettingsValueRow(symbol: "tag", tint: .blue, title: "版本", value: version)
+                    SettingsValueRow(symbol: "tag", tint: Palette.tintBlue, title: "版本", value: version)
                 }
             } header: {
                 SettingsSectionHeader("基本信息")
@@ -728,9 +728,9 @@ struct SkillASTAuditResult: Equatable {
 
     var iconColor: Color {
         switch level {
-        case .safe: return .green
-        case .review: return .orange
-        case .blocked: return .red
+        case .safe: return Palette.success
+        case .review: return Palette.warning
+        case .blocked: return Palette.danger
         }
     }
 }

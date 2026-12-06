@@ -564,7 +564,7 @@ struct CronJobDetailView: View {
                 toast = .info("已复制 Webhook 触发 curl 命令到剪贴板。")
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "link.badge.plus", color: .blue)
+                    SettingsRowIcon(symbol: "link.badge.plus", color: Palette.tintBlue)
                     Text("复制 Webhook 触发命令（curl）")
                         .font(.rowTitleL)
                         .foregroundStyle(Palette.primary)

@@ -20,7 +20,7 @@ struct MacHubWebhooksView: View {
                     Text(page.platformEnabled ? "平台已开启" : "平台未开启")
                         .font(.callout.weight(.medium))
                         .foregroundStyle(
-                            page.platformEnabled ? .green : .orange
+                            page.platformEnabled ? Palette.success : Palette.warning
                         )
                     if !page.platformEnabled {
                         Button("开启平台") {
@@ -73,7 +73,7 @@ struct MacHubWebhooksView: View {
                         .labelsHidden()
                         Button("删除") { confirmDelete = route.name }
                             .buttonStyle(.borderless)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.danger)
                     }
                     Divider()
                 }
@@ -90,7 +90,7 @@ struct MacHubWebhooksView: View {
             if let secret = oneTimeSecret {
                 Text("一次性密钥（只显示这一次，请立即保存）：\(secret)")
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Palette.warning)
                     .textSelection(.enabled)
             }
             HStack {

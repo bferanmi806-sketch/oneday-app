@@ -100,7 +100,7 @@ struct MacHubKanbanView: View {
                         .fixedSize()
                         Button("删除") { confirmDelete = task }
                             .buttonStyle(.borderless)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.danger)
                     }
                     Divider()
                 }

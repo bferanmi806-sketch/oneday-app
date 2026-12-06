@@ -36,7 +36,7 @@ struct MCPCatalogView: View {
         List {
             SettingsHeroCard(
                 symbol: "shippingbox.fill",
-                tint: .teal,
+                tint: Palette.tintTeal,
                 title: "MCP 目录",
                 subtitle: "已批准的工具，可直接安装。",
                 statusText: heroStatusText,
@@ -206,7 +206,7 @@ struct MCPCatalogDetailView: View {
             List {
                 SettingsHeroCard(
                     symbol: "shippingbox.fill",
-                    tint: .teal,
+                    tint: Palette.tintTeal,
                     title: liveEntry.name,
                     subtitle: liveEntry.description.isEmpty
                         ? "服务器批准的 MCP 工具服务"
@@ -216,12 +216,12 @@ struct MCPCatalogDetailView: View {
                 )
 
                 Section {
-                    SettingsValueRow(symbol: "checkmark.seal", tint: .green, title: "安装状态", value: liveEntry.stateLabel)
+                    SettingsValueRow(symbol: "checkmark.seal", tint: Palette.tintGreen, title: "安装状态", value: liveEntry.stateLabel)
                     if let transport = liveEntry.transport, !transport.isEmpty {
-                        SettingsValueRow(symbol: "arrow.left.arrow.right", tint: .teal, title: "传输", value: transport)
+                        SettingsValueRow(symbol: "arrow.left.arrow.right", tint: Palette.tintTeal, title: "传输", value: transport)
                     }
                     if let authType = liveEntry.authType, !authType.isEmpty {
-                        SettingsValueRow(symbol: "key", tint: .orange, title: "鉴权", value: authType)
+                        SettingsValueRow(symbol: "key", tint: Palette.tintOrange, title: "鉴权", value: authType)
                     }
                 } header: {
                     SettingsSectionHeader("服务概览")

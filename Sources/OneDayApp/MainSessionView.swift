@@ -19,7 +19,7 @@ struct MainSessionView: View {
         List {
             SettingsHeroCard(
                 symbol: "link.circle.fill",
-                tint: .teal,
+                tint: Palette.tintTeal,
                 title: appState.agentDisplayName,
                 subtitle: "主线对话，跨设备延续。",
                 statusText: isLinked ? "已链接" : "未链接",
@@ -63,14 +63,14 @@ struct MainSessionView: View {
             Section {
                 SettingsValueRow(
                     symbol: "person.crop.circle",
-                    tint: .blue,
+                    tint: Palette.tintBlue,
                     title: "智能体",
                     value: appState.agentDisplayName
                 )
                 if let sessionID = appState.sessionLedger.mainServerSessionID {
                     SettingsValueRow(
                         symbol: "number",
-                        tint: .indigo,
+                        tint: Palette.tintIndigo,
                         title: "会话 ID",
                         value: sessionID,
                         monospaced: true,
@@ -80,7 +80,7 @@ struct MainSessionView: View {
                 if let sync = appState.sessionLedger.mainSyncStatus {
                     SettingsValueRow(
                         symbol: "arrow.triangle.2.circlepath",
-                        tint: .teal,
+                        tint: Palette.tintTeal,
                         title: "历史同步",
                         value: syncStatusText(sync)
                     )
@@ -88,7 +88,7 @@ struct MainSessionView: View {
                 if let note = appState.sessionLedger.localStateReadFailureNote {
                     SettingsValueRow(
                         symbol: "exclamationmark.triangle",
-                        tint: .orange,
+                        tint: Palette.warning,
                         title: "本地状态",
                         value: note
                     )
@@ -109,7 +109,7 @@ struct MainSessionView: View {
                 Section {
                     SettingsValueRow(
                         symbol: "doc.text",
-                        tint: .gray,
+                        tint: Palette.inkMuted,
                         title: "认领会话",
                         value: record.sessionID,
                         monospaced: true,
@@ -117,14 +117,14 @@ struct MainSessionView: View {
                     )
                     SettingsValueRow(
                         symbol: "bubble.left.and.bubble.right",
-                        tint: .blue,
+                        tint: Palette.tintBlue,
                         title: "消息数",
                         value: record.messageCount.map { "\($0) 条" } ?? "未知"
                     )
                     if let activity = record.lastActivityAt {
                         SettingsValueRow(
                             symbol: "clock",
-                            tint: .indigo,
+                            tint: Palette.tintIndigo,
                             title: "最近活动",
                             value: Self.activityText(activity)
                         )
@@ -132,7 +132,7 @@ struct MainSessionView: View {
                     if record.candidateCount > 1 {
                         SettingsValueRow(
                             symbol: "list.number",
-                            tint: .orange,
+                            tint: Palette.tintOrange,
                             title: "同名候选",
                             value: "\(record.candidateCount) 条（已自动选定）"
                         )
@@ -147,7 +147,7 @@ struct MainSessionView: View {
                     }
                     SettingsValueRow(
                         symbol: "checkmark.seal",
-                        tint: .green,
+                        tint: Palette.tintGreen,
                         title: "认领时间",
                         value: Self.activityText(record.claimedAt)
                     )

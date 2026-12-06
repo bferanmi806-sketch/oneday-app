@@ -1821,7 +1821,7 @@ struct QuickDeployView: View {
                 .frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.blue)
+            .tint(Palette.primary)
             .disabled(!store.canDeploy)
             .padding(.vertical, 8)
 

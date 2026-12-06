@@ -40,7 +40,7 @@ struct MacBriefView: View {
             if let note = store.actionNote {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
             }
             HStack {
                 Spacer()

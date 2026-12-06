@@ -223,13 +223,13 @@ struct MacCodeBlockView: View {
             case .plain:
                 break
             case .keyword:
-                part.foregroundColor = .purple
+                part.foregroundColor = Palette.tintPurple
             case .string:
-                part.foregroundColor = .green
+                part.foregroundColor = Palette.tintGreen
             case .comment:
-                part.foregroundColor = .gray
+                part.foregroundColor = Palette.inkMuted
             case .number:
-                part.foregroundColor = .blue
+                part.foregroundColor = Palette.tintBlue
             }
             result += part
         }

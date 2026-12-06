@@ -114,7 +114,7 @@ struct ACPEditorApprovalView: View {
                 DisclosureGroup("支持的桌面编辑器") {
                     ForEach(supportedEditors, id: \.name) { editor in
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: editor.symbol, color: .blue)
+                            SettingsRowIcon(symbol: editor.symbol, color: Palette.tintBlue)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(editor.name)
                                     .font(.rowTitleL)

@@ -193,7 +193,7 @@ struct ExternalSessionImportView: View {
                     showFileImporter = true
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "doc.badge.plus", color: .blue)
+                        SettingsRowIcon(symbol: "doc.badge.plus", color: Palette.tintBlue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("从「文件」选择导出包")
                                 .font(.rowTitleL)

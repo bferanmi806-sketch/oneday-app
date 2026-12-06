@@ -43,7 +43,7 @@ struct ConnectionSelfCheckView: View {
         List {
             SettingsHeroCard(
                 symbol: "antenna.radiowaves.left.and.right",
-                tint: .green,
+                tint: Palette.success,
                 title: "连接自检",
                 subtitle: store.report.map {
                     "上次自检 \($0.checkedAt.formatted(date: .abbreviated, time: .shortened))"

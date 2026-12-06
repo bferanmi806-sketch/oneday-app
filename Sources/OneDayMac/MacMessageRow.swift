@@ -25,10 +25,10 @@ struct MacMessageRow: View {
         .background {
             if isFindCurrent {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.orange.opacity(0.25))
+                    .fill(Palette.warning.opacity(0.25))
             } else if isFindMatch {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.yellow.opacity(0.15))
+                    .fill(Palette.tintYellow.opacity(0.15))
             }
         }
     }
@@ -146,13 +146,13 @@ struct MacUnreadDividerView: View {
     var body: some View {
         HStack(spacing: 8) {
             Rectangle()
-                .fill(Color.red.opacity(0.6))
+                .fill(Palette.tintRed.opacity(0.6))
                 .frame(height: 1)
             Text("以下为未读")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.red)
+                .foregroundStyle(Palette.tintRed)
             Rectangle()
-                .fill(Color.red.opacity(0.6))
+                .fill(Palette.tintRed.opacity(0.6))
                 .frame(height: 1)
         }
         .padding(.vertical, 2)

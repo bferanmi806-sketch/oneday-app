@@ -36,7 +36,7 @@ struct MacHubPresetsView: View {
                         Task { await deleteCombo(combo) }
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
                 }
                 Divider()
             }

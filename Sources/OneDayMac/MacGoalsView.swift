@@ -84,7 +84,7 @@ struct MacGoalsView: View {
                     .lineLimit(2)
                 if goal.status == .completed {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Palette.success)
                 }
             }
             if let label = goal.activity?.label, !label.isEmpty {

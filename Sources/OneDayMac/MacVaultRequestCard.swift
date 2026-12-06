@@ -43,18 +43,18 @@ struct MacVaultRequestCard: View {
                     .textSelection(.enabled)
             case .fulfilled(let ref):
                 statusRow(
-                    icon: "checkmark.circle.fill", color: .green,
+                    icon: "checkmark.circle.fill", color: Palette.success,
                     text: ref.isEmpty
                         ? "凭据已提供" : "凭据已提供（\(ref)）"
                 )
             case .rejected:
                 statusRow(
-                    icon: "xmark.circle.fill", color: .red,
+                    icon: "xmark.circle.fill", color: Palette.danger,
                     text: "已拒绝提供凭据"
                 )
             case .expired:
                 statusRow(
-                    icon: "clock.fill", color: .orange,
+                    icon: "clock.fill", color: Palette.warning,
                     text: "请求已过期"
                 )
             case .pending:
@@ -86,7 +86,7 @@ struct MacVaultRequestCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "key.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Palette.tintOrange)
                 Text("智能体请求凭据")
                     .font(.headline)
             }
@@ -138,7 +138,7 @@ struct MacVaultRequestCard: View {
             if let note = vaultStore.actionNote {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.danger)
             }
         }
         .padding(12)

@@ -43,7 +43,7 @@ struct VoiceSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "speaker.wave.2.fill",
-                tint: Color(hex: 0x5856D6),
+                tint: Palette.primary,
                 title: L10n.string("语音播报"),
                 subtitle: L10n.string("选择朗读音色与语速。"),
                 statusText: speechPlayer.availability == .unknown ? L10n.string("待检测") : speechPlayer.availability.word,

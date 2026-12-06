@@ -76,7 +76,7 @@ struct MacHubMemoryView: View {
                     .buttonStyle(.borderless)
                     Button("删除") { confirmDeleteNode = id }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                 }
                 Divider()
             }

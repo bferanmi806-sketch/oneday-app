@@ -112,7 +112,7 @@ struct MacQuickEntryView: View {
                     .foregroundStyle(.secondary)
             } else if let sentSessionID {
                 Label("已发送，任务在服务端继续跑。", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Palette.success)
                 HStack(spacing: 10) {
                     Button("在主窗打开") {
                         NotificationCenter.default.post(
@@ -151,7 +151,7 @@ struct MacQuickEntryView: View {
                     if let note {
                         Text(note)
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.danger)
                     }
                     Button("发送") { send() }
                         .keyboardShortcut(.return, modifiers: .command)

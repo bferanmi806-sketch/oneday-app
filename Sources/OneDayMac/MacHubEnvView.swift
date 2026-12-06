@@ -46,7 +46,7 @@ struct MacHubEnvView: View {
                     }
                     Button("删除") { confirmDelete = row.key }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                 }
                 Divider()
             }

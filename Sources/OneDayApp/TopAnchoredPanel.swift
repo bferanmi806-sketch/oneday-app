@@ -47,8 +47,8 @@ enum TopPanelMetrics {
     /// 保存钮未改字灰置标签：参照字芯亮度 ≈69／255
     /// ≈ 白 0.27（仅视觉档位，钮恒可用——§473 定版）
     static let saveIdleLabel = Color(white: 0.27)
-    /// 错误回执文字（深底上的浅红，本面局部色）
-    static let errorText = Color(red: 1.0, green: 0.45, blue: 0.42)
+    /// 错误回执文字（Palette.danger 语义红）
+    static let errorText = Palette.danger
 
     /// 入场弹簧（DESIGN §487）：参照入场
     /// 0.20–0.23s、ease-out 无过冲。初值按对位

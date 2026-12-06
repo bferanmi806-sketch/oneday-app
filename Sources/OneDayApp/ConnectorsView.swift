@@ -585,7 +585,7 @@ struct ConnectorsView: View {
         actions.append(SpringSwipeAction(
             current.enabled ? "停用" : "启用",
             systemImage: current.enabled ? "pause.circle.fill" : "play.circle.fill",
-            tint: current.enabled ? .orange : Palette.primary,
+            tint: current.enabled ? Palette.warning : Palette.primary,
             doneTitle: current.enabled ? "已停用" : "已启用",
             isEnabled: !facade.toggling.contains(current.name)
         ) {
@@ -1467,8 +1467,8 @@ private struct MCPCatalogInstallSheet: View {
                     .background(
                         LinearGradient(
                             colors: canConnect
-                                ? [Color(hex: 0x1677FF), Color(hex: 0x0052D9)]
-                                : [Color(hex: 0x8E8E93), Color(hex: 0x8E8E93)],
+                                ? [Palette.primary, Palette.primary]
+                                : [Palette.inkMuted, Palette.inkMuted],
                             startPoint: .leading,
                             endPoint: .trailing
                         ),
