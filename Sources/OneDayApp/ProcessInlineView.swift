@@ -189,6 +189,8 @@ struct ProcessInlineContentView: View {
     /// 2026-12-06 补点；行托管换 rootView 不换根，
     /// @State 随行键留存，行复用不串）
     @State private var followEnabled = true
+    /// H4：减弱动效开启时跟随滚动无动画直达底部。
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isAtBottom = true
     @State private var isScrollable = false
     @State private var scrollPhase: ScrollPhase = .idle
@@ -372,7 +374,8 @@ struct ProcessInlineContentView: View {
         using proxy: ScrollViewProxy, animated: Bool = true
     ) {
         guard followLive, followEnabled else { return }
-        if animated {
+        // H4：减弱动效开启时无动画直达底部，不走 0.25s easeOut。
+        if animated, !reduceMotion {
             withAnimation(Self.followAnimation) {
                 proxy.scrollTo(Self.bottomID, anchor: .bottom)
             }
