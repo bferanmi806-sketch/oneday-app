@@ -258,7 +258,7 @@ struct FeedView: View {
     /// 拆段（315 chatScaffold 拆分同式），各段独自求解。
     private func feedRootStack(_ snapshot: FeedListSnapshot) -> some View {
         let dripActive = capsuleDripController.isActive
-        feedRootStackBase(snapshot, dripActive: dripActive)
+        return feedRootStackBase(snapshot, dripActive: dripActive)
         .onChange(of: isSearching) { _, searching in
             if !searching {
                 searchText = ""

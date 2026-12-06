@@ -120,7 +120,7 @@ struct IdeasView: View {
         // 水滴活动态先取局部量：直接写进 safeAreaBar 链会令
         // 类型检查器超时（FeedView 同式），拆段各自求解。
         let dripActive = capsuleDripController.isActive
-        NavigationStack {
+        return NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
                 if store.loadState != .ready {
                     Text("点子")
