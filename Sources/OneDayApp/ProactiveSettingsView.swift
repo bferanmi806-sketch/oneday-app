@@ -1280,56 +1280,63 @@ struct ContentRefreshNotice: View {
     let feedback: ContentRefreshFeedback
     var onRetry: () -> Void = {}
     /// 水滴指示期间压住进行中行：下拉刷新由胶囊水滴自带
-    /// 「正在刷新…」指示，提示条的「正在请求更新…／正在读取
+    /// 「正在刷新…」指示，toast 的「正在请求更新…／正在读取
     /// 最新内容…」再同时出现即两套提示重叠。只压进行中行；
-    /// 落定行（已更新／失败）仍由提示条报。
+    /// 落定行（已更新／失败）仍由 toast 报。
     var suppressInProgress: Bool = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @ViewBuilder var body: some View {
         if let phase = feedback.phase,
            !(suppressInProgress && (phase == .requesting || phase == .reading)) {
-            HStack(spacing: 10) {
-                switch phase {
-                case .requesting, .reading:
-                    ProgressView().controlSize(.small)
-                    Text(phase == .reading ? L10n.string("正在读取最新内容…") : L10n.string("正在请求更新…"))
-                case .finished(let count):
-                    Image(systemName: "checkmark.circle")
-                    Text(count > 0 ? L10n.format("已更新，新增 %@ 条", String(count)) : L10n.string("已检查，暂无新增内容"))
-                case .failed(let message):
-                    Image(systemName: "exclamationmark.circle")
-                    Text(message)
-                    Button(L10n.string("重试"), action: onRetry)
-                        .font(.subheadline.weight(.semibold))
+            // 2026-12-07 改版：整宽横幅改顶部浮层 toast。锚点
+            // 零高不占版面、内容不被推挤；胶囊带阴影浮在内容
+            // 之上。落定（完成／失败）都自动消失（约 4 秒，
+            // VoiceOver 例外与旧口径同），不再留手动 ✕ 与
+            // 常驻失败行。
+            Color.clear
+                .frame(height: 0)
+                .overlay(alignment: .top) {
+                    toastCapsule(phase)
+                        .padding(.top, 8)
                 }
-                Spacer(minLength: 0)
-                if phase != .requesting && phase != .reading {
-                    Button { feedback.clear() } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                .task(id: phase) {
+                    let token = feedback.token
+                    switch phase {
+                    case .requesting, .reading:
+                        try? await Task.sleep(for: .seconds(90))
+                        if !Task.isCancelled { feedback.failIfHung(token: token) }
+                    case .finished, .failed:
+                        guard !voiceOver else { return }
+                        try? await Task.sleep(for: .seconds(4))
+                        if !Task.isCancelled && feedback.token == token { feedback.clear() }
                     }
-                    .accessibilityLabel("关闭提示")
                 }
-            }
-            .font(.subheadline)
-            .foregroundStyle(DesignTokens.primaryText)
-            .frame(minHeight: 44)
-            .padding(.horizontal, OneDayMetrics.pageGutter)
-            .background(.bar)
-            .task(id: phase) {
-                let token = feedback.token
-                switch phase {
-                case .requesting, .reading:
-                    try? await Task.sleep(for: .seconds(90))
-                    if !Task.isCancelled { feedback.failIfHung(token: token) }
-                case .finished:
-                    guard !voiceOver else { return }
-                    try? await Task.sleep(for: .seconds(4))
-                    if !Task.isCancelled && feedback.token == token { feedback.clear() }
-                case .failed:
-                    break
-                }
+        }
+    }
+
+    private func toastCapsule(_ phase: ContentRefreshFeedback.Phase) -> some View {
+        HStack(spacing: 8) {
+            switch phase {
+            case .requesting, .reading:
+                ProgressView().controlSize(.small)
+                Text(phase == .reading ? L10n.string("正在读取最新内容…") : L10n.string("正在请求更新…"))
+            case .finished(let count):
+                Image(systemName: "checkmark.circle")
+                Text(count > 0 ? L10n.format("已更新，新增 %@ 条", String(count)) : L10n.string("已检查，暂无新增内容"))
+            case .failed(let message):
+                Image(systemName: "exclamationmark.circle")
+                Text(message)
+                Button(L10n.string("重试"), action: onRetry)
+                    .font(.subheadline.weight(.semibold))
             }
         }
+        .font(.subheadline)
+        .foregroundStyle(DesignTokens.primaryText)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(DesignTokens.cardSurface, in: Capsule())
+        .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
