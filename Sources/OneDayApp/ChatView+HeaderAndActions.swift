@@ -231,7 +231,7 @@ extension ChatView {
     /// 右钮：铃铛＋角标（角标＝未读通知＋待审批，总览桥聚合；2026-11-27 改版）
     var bellButton: some View {
         Button {
-            showNotifications = true
+            SheetCoordinator.shared.request(.notifications) { showNotifications = true }
         } label: {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: "bell")

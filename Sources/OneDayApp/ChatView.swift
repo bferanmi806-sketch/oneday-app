@@ -1162,6 +1162,7 @@ struct ChatView: View {
         // 页消费请求切线程定位（onChange/onAppear 双触
         // 发，此处补第三路防 sheet 关闭吞掉变更）
         .sheet(isPresented: $showNotifications, onDismiss: {
+            SheetCoordinator.shared.dismiss(.notifications)
             if appState.router.approvalAnchorRequest != nil {
                 consumeApprovalAnchorRequest()
             } else if appState.router.hubDestinationRequest != nil {
@@ -1184,7 +1185,7 @@ struct ChatView: View {
         // ScreenCover（用户学 Muse 智能体页：整页进、
         // 左边缘右滑回、✕ 关闭）——内容与回调原样；呈
         // 现机制取舍（cover 而非导航推入）见 §89
-        .sheet(isPresented: $showPendingApprovalSheet) {
+        .sheet(isPresented: $showPendingApprovalSheet, onDismiss: { SheetCoordinator.shared.dismiss(.pendingApproval) }) {
             PendingApprovalSheetView(store: appState.sharedHubStore())
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -1200,18 +1201,19 @@ struct ChatView: View {
         }
 
         .blurScaleSheet(isPresented: $showQuickProfilesSheet, onDismiss: {
+            SheetCoordinator.shared.dismiss(.quickProfiles)
             Task { await refreshMentionRosterIfNeeded(force: true) }
         }) {
             NavigationStack {
                 ProfilesView()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("完成") { showQuickProfilesSheet = false }
+                            Button("完成") { SheetCoordinator.shared.close(.quickProfiles) { showQuickProfilesSheet = false } }
                         }
                     }
             }
         }
-        .blurScaleSheet(isPresented: $showSpawnResidentSheet) {
+        .blurScaleSheet(isPresented: $showSpawnResidentSheet, onDismiss: { SheetCoordinator.shared.dismiss(.spawnResident) }) {
             SpawnResidentSubagentSheet { name, role in
                 if let thread = currentThread ?? ensureThread() {
                     let agent = residentSubagents.enlist(
@@ -1224,17 +1226,17 @@ struct ChatView: View {
                 }
             }
         }
-        .blurScaleSheet(isPresented: $showQuickConnectorsSheet) {
+        .blurScaleSheet(isPresented: $showQuickConnectorsSheet, onDismiss: { SheetCoordinator.shared.dismiss(.quickConnectors) }) {
             NavigationStack {
                 ConnectorsView()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("完成") { showQuickConnectorsSheet = false }
+                            Button("完成") { SheetCoordinator.shared.close(.quickConnectors) { showQuickConnectorsSheet = false } }
                         }
                     }
             }
         }
-        .sheet(isPresented: $showContextMeterSheet) {
+        .sheet(isPresented: $showContextMeterSheet, onDismiss: { SheetCoordinator.shared.dismiss(.contextMeter) }) {
             ContextMeterSheet(
                 modelName: displayModelName,
                 entries: currentThread?.sortedEntries ?? []
@@ -1247,7 +1249,7 @@ struct ChatView: View {
                 send()
             }
         }
-        .sheet(isPresented: $showReasoningEffortSheet) {
+        .sheet(isPresented: $showReasoningEffortSheet, onDismiss: { SheetCoordinator.shared.dismiss(.reasoningEffort) }) {
             NavigationStack {
                 ReasoningEffortSheet(
                     modelName: displayModelName,
@@ -1263,13 +1265,13 @@ struct ChatView: View {
                 }
             }
         }
-        .sheet(isPresented: $showCheckpointHistorySheet) {
+        .sheet(isPresented: $showCheckpointHistorySheet, onDismiss: { SheetCoordinator.shared.dismiss(.checkpointHistory) }) {
             CheckpointHistorySheet(entries: currentThread?.sortedEntries ?? []) { cmd in
                 input = cmd
                 send()
             }
         }
-        .sheet(isPresented: $showSessionExportSheet) {
+        .sheet(isPresented: $showSessionExportSheet, onDismiss: { SheetCoordinator.shared.dismiss(.sessionExport) }) {
             SessionExportHandoffSheet(
                 threadTitle: currentThread?.title ?? "当前对话",
                 entries: currentThread?.sortedEntries ?? []
@@ -1278,13 +1280,13 @@ struct ChatView: View {
                 send()
             }
         }
-        .blurScaleSheet(isPresented: $showSkillBundlesSheet) {
+        .blurScaleSheet(isPresented: $showSkillBundlesSheet, onDismiss: { SheetCoordinator.shared.dismiss(.skillBundles) }) {
             SkillBundlesSheet { cmd in
                 input = cmd
                 send()
             }
         }
-        .sheet(isPresented: $showInteractivePreviewSheet) {
+        .sheet(isPresented: $showInteractivePreviewSheet, onDismiss: { SheetCoordinator.shared.dismiss(.interactivePreview) }) {
             InteractivePreviewAnnotationSheet(targets: []) { feedback in
                 input = feedback
                 send()
@@ -2398,7 +2400,7 @@ struct ChatView: View {
                         currentServerSessionID: currentThread?.serverSessionID,
                         ledger: rowStateLedger,
                         onOpenOtherThreadSheet: {
-                            showPendingApprovalSheet = true
+                            SheetCoordinator.shared.request(.pendingApproval) { showPendingApprovalSheet = true }
                         }
                     )
                 )
@@ -2415,7 +2417,7 @@ struct ChatView: View {
                         switch item.id {
                         case "spawn":
                             input = ""
-                            showSpawnResidentSheet = true
+                            SheetCoordinator.shared.request(.spawnResident) { showSpawnResidentSheet = true }
                         case "close":
                             input = "/close "
                             composerFocusHandle.focusAtEnd()
@@ -2424,28 +2426,28 @@ struct ChatView: View {
                             forkCurrentSession()
                         case "profiles":
                             input = ""
-                            showQuickProfilesSheet = true
+                            SheetCoordinator.shared.request(.quickProfiles) { showQuickProfilesSheet = true }
                         case "connectors":
                             input = ""
-                            showQuickConnectorsSheet = true
+                            SheetCoordinator.shared.request(.quickConnectors) { showQuickConnectorsSheet = true }
                         case "context":
                             input = ""
-                            showContextMeterSheet = true
+                            SheetCoordinator.shared.request(.contextMeter) { showContextMeterSheet = true }
                         case "reasoning":
                             input = ""
-                            showReasoningEffortSheet = true
+                            SheetCoordinator.shared.request(.reasoningEffort) { showReasoningEffortSheet = true }
                         case "rollback":
                             input = ""
-                            showCheckpointHistorySheet = true
+                            SheetCoordinator.shared.request(.checkpointHistory) { showCheckpointHistorySheet = true }
                         case "export", "handoff":
                             input = ""
-                            showSessionExportSheet = true
+                            SheetCoordinator.shared.request(.sessionExport) { showSessionExportSheet = true }
                         case "bundle":
                             input = ""
-                            showSkillBundlesSheet = true
+                            SheetCoordinator.shared.request(.skillBundles) { showSkillBundlesSheet = true }
                         case "preview":
                             input = ""
-                            showInteractivePreviewSheet = true
+                            SheetCoordinator.shared.request(.interactivePreview) { showInteractivePreviewSheet = true }
                         default:
                             input = item.insertText
                             composerFocusHandle.focusAtEnd()
@@ -2455,14 +2457,14 @@ struct ChatView: View {
                         composerFocusHandle.focusAtEnd()
                     },
                     onManageProfiles: {
-                        showSpawnResidentSheet = true
+                        SheetCoordinator.shared.request(.spawnResident) { showSpawnResidentSheet = true }
                     },
                     onDismissResident: { agent in
                         residentSubagents.dismiss(id: agent.id)
                         showNotice("已关闭常驻分身 @\(agent.name)")
                     },
                     onAddNewResident: {
-                        showSpawnResidentSheet = true
+                        SheetCoordinator.shared.request(.spawnResident) { showSpawnResidentSheet = true }
                     }
                 )
             ),
