@@ -416,6 +416,7 @@ struct ChatMapCardView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var snapshotImage: UIImage?
+    @State private var mapExpanded = false
 
     private var region: MKCoordinateRegion {
         let coords = card.places.map {
@@ -456,53 +457,77 @@ struct ChatMapCardView: View {
             ?? ChatMapSnapshotCache.shared.cache.object(forKey: snapshotCacheKey as NSString)
         MuseCardChrome {
             VStack(alignment: .leading, spacing: 0) {
-                // P1 流畅度根治：聊天流地图卡改用异步 MKMapSnapshotter 静态缓存图，
-                // 避免滚动时挂载完整 Metal MapKit 渲染引擎。
-                Group {
-                    if let displayed {
-                        Image(uiImage: displayed)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        ZStack {
-                            Palette.surface
-                            VStack(spacing: 6) {
-                                Image(systemName: "map")
-                                    .font(.title3)
-                                    .foregroundStyle(Palette.inkMuted)
-                                ProgressView()
-                                    .controlSize(.small)
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Palette.primary.opacity(0.12))
+                        Image(systemName: "map")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.primary)
+                    }
+                    .frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.places.first?.name ?? "地图")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                        Text((card.places.first?.address).flatMap { $0.isEmpty ? nil : $0 } ?? "轻点展开查看地图")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if let place = card.places.first {
+                        Button { openMaps(place) } label: {
+                            Text("打开导航")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .frame(height: 36)
+                                .background(Palette.primary, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("打开导航")
+                    }
+                    Button { mapExpanded.toggle() } label: {
+                        Image(systemName: mapExpanded ? "chevron.up" : "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.inkSecondary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(mapExpanded ? "收起地图" : "展开地图")
+                }
+                .padding(12)
+                if mapExpanded {
+                    // P1 流畅度根治：聊天流地图卡改用异步 MKMapSnapshotter 静态缓存图，
+                    // 避免滚动时挂载完整 Metal MapKit 渲染引擎。
+                    Group {
+                        if let displayed {
+                            Image(uiImage: displayed)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            ZStack {
+                                Palette.surface
+                                VStack(spacing: 6) {
+                                    Image(systemName: "map")
+                                        .font(.title3)
+                                        .foregroundStyle(Palette.inkMuted)
+                                    ProgressView()
+                                        .controlSize(.small)
+                                }
                             }
                         }
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
-                .clipped()
-                .task(id: snapshotCacheKey) {
-                    await loadSnapshot()
-                }
-
-                if let place = card.places.first {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(place.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
-                        if let address = place.address, !address.isEmpty {
-                            Text(address)
-                                .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 12)
-
-                    MusePrimaryButton(title: "打开导航") {
-                        openMaps(place)
-                    }
-                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 160)
+                    .clipped()
                 }
             }
+        }
+        .task(id: snapshotCacheKey) {
+            await loadSnapshot()
         }
     }
 
