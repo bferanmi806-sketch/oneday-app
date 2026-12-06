@@ -174,11 +174,11 @@ struct FeedView: View {
         .blur(radius: 14 * imageZoomProgress)
         .scaleEffect(1 - 0.07 * imageZoomProgress)
         .overlay {
-            if let imageZoomItem {
+            if let item = imageZoomItem {
                 ImageZoomViewer(
-                    image: imageZoomItem.image,
-                    sourceRect: imageZoomItem.sourceRect,
-                    imageLabel: imageZoomItem.accessibilityLabel,
+                    image: item.image,
+                    sourceRect: item.sourceRect,
+                    imageLabel: item.accessibilityLabel,
                     closeLabel: L10n.string("关闭"),
                     zoomHint: L10n.string("双击放大，再次双击还原"),
                     progressBinding: $imageZoomProgress,
