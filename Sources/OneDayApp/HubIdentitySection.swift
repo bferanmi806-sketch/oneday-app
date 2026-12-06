@@ -174,11 +174,24 @@ struct HubIdentitySection: View {
         // dedRectangle 默认 .circular 不合规范口径；
         // 半径值 23（containerCorner 梯队锚点）不动
         .background(
-            gradient,
-            in: RoundedRectangle(
-                cornerRadius: OneDayMetrics.containerCorner,
-                style: .continuous
-            )
+            ZStack {
+                RoundedRectangle(
+                    cornerRadius: OneDayMetrics.containerCorner,
+                    style: .continuous
+                )
+                .fill(gradient)
+                // C3（2026-12-06 对比度线）：SOUL 卡标题白
+                // 字压最浅渐变端 #AB8D71 仅 3.10:1——整卡
+                // 盖 0.40 黑衬底，最浅端合成 #675544：标
+                // 题 7.10:1、副题 5.70:1、日期 4.82:1，
+                // 深浅两档同过 4.5 文字线（记忆卡同构
+                // 件，共用本函数一并收口）
+                RoundedRectangle(
+                    cornerRadius: OneDayMetrics.containerCorner,
+                    style: .continuous
+                )
+                .fill(Color.black.opacity(0.40))
+            }
         )
     }
 

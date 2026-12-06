@@ -633,20 +633,15 @@ public enum Palette {
         light: 0xEEEFF1, dark: .tertiarySystemBackground
     )
     /// 抽屉分区头墨（2026-11-21 样板对齐包）：只供
-    /// 抽屉分区头与折叠态「显示」字样。浅档 #9D9DA2
-    /// ——样板分组头核心色三点采样 #9FA0A2/#9D9DA2、
-    /// 「显示」#9B9C9E，同值落点。明示代价：本色压
-    /// 面板 #FCFCFC 对比约 2.6:1、不达 4.5 文字线
-    /// ——0.22.0 审计 G1/D2 正是因此把分区头自弱墨
-    /// 换到 inkSecondary（5.27:1）；本包按用户
-    /// 2026-11-21「颜色也要学」亲令只在**抽屉分区
-    /// 头**这一处回退到样板原值（装饰性导航标签、
-    /// 非正文），其余一切要读的字仍守 inkSecondary
-    /// 纪律、本令牌不许外溢。暗档挂 secondaryLabel
-    /// （压纯黑合成约 #8E8E96、对比约 6.9:1 自达
-    /// 标）——样板无深色图、按角色等值口径
+    /// 抽屉分区头与折叠态「显示」字样。浅档原样板
+    /// 值 #9D9DA2（2026-12-06 C3 对比度线：压面板
+    /// #FCFCFC 仅约 2.6:1、不达 4.5 文字线，提至
+    /// inkSecondary 同值 #6E6E73、压白 5.07:1；样
+    /// 板原值退役）。暗档挂 secondaryLabel（压纯
+    /// 黑合成约 #8E8E96、对比约 6.9:1 自达标）——
+    /// 样板无深色图、按角色等值口径
     public static let drawerSectionInk = appleColor(
-        light: 0x9D9DA2, dark: .secondaryLabel
+        light: 0x6E6E73, dark: .secondaryLabel
     )
     /// 抽屉组间发丝线色（2026-11-21 样板对齐包）：
     /// 只供抽屉 drawerDivider。浅档 #E3E3E3——样板
