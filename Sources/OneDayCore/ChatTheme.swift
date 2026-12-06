@@ -168,6 +168,17 @@ public enum ChatThemes {
             aiCardLight: 0xF0F0F2, aiCardDark: 0x212121,
             backgroundLight: 0xFFFFFF, backgroundDark: 0x000000
         ),
+        /// 蔷薇：粉色整包（2026-12-06 主题简化：截图 8 色补齐粉色）。
+        /// 浅泡 #C2255C 白字（对比约 5.6:1），暗泡淡粉加深字。
+        ChatTheme(
+            id: "rose", displayName: "蔷薇",
+            bubbleLight: 0xC2255C, bubbleDark: 0xF783AC,
+            bubbleTextLight: 0xFFFFFF, bubbleTextDark: 0x3B0A1E,
+            accentLight: 0xC2255C, accentDark: 0xF783AC,
+            tintLight: 0xFDEEF4, tintDark: 0x33101F,
+            aiCardLight: 0xFBEFF3, aiCardDark: 0x241118,
+            backgroundLight: 0xFDFAFB, backgroundDark: 0x120A0D
+        ),
     ]
 
     public static var defaultTheme: ChatTheme {
@@ -356,6 +367,18 @@ public enum AppearancePreferences {
         id: String, in defaults: UserDefaults = .standard
     ) {
         defaults.set(id, forKey: AppearanceStorageKeys.chatTheme)
+    }
+
+    /// 写外观模式；传 nil＝删键回跟随系统（2026-12-06 主题简化：
+    /// AI 换色工具 `set_appearance` 的写口，与 UI 的 @AppStorage 直写同键）
+    public static func setAppearanceMode(
+        _ raw: String?, in defaults: UserDefaults = .standard
+    ) {
+        if let raw {
+            defaults.set(raw, forKey: AppearanceStorageKeys.appearanceMode)
+        } else {
+            defaults.removeObject(forKey: AppearanceStorageKeys.appearanceMode)
+        }
     }
 
     public static func avatarTier(

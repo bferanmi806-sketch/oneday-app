@@ -20,9 +20,9 @@ final class ChatThemeTests: XCTestCase {
         super.tearDown()
     }
 
-    /// 注册表：7 款、id 唯一非空、默认款居首、名非空
+    /// 注册表：8 款、id 唯一非空、默认款居首、名非空
     func testRegistryShape() {
-        XCTAssertEqual(ChatThemes.all.count, 7)
+        XCTAssertEqual(ChatThemes.all.count, 8)
         XCTAssertEqual(ChatThemes.all.first?.id, ChatThemes.defaultID)
         XCTAssertEqual(ChatThemes.defaultID, "tencentBlue")
         XCTAssertEqual(
@@ -35,9 +35,19 @@ final class ChatThemeTests: XCTestCase {
         XCTAssertEqual(
             Set(ChatThemes.all.map(\.id)),
             Set([
-                "tencentBlue", "yiriban", "sangou", "greige", "iceBlue", "sage", "obsidian",
+                "tencentBlue", "yiriban", "sangou", "greige", "iceBlue", "sage", "obsidian", "rose",
             ])
         )
+    }
+
+    /// 蔷薇整包定值钉（2026-12-06 主题简化：截图 8 色补齐粉色）
+    func testRoseThemePack() {
+        let theme = ChatThemes.theme(forID: "rose")
+        XCTAssertEqual(theme.displayName, "蔷薇")
+        XCTAssertEqual(theme.bubbleLight, 0xC2255C)
+        XCTAssertEqual(theme.bubbleDark, 0xF783AC)
+        XCTAssertEqual(theme.accentLight, 0xC2255C)
+        XCTAssertEqual(theme.accentDark, 0xF783AC)
     }
 
     /// 查表回落：nil/空/未注册 id 一律回默认款
