@@ -24,16 +24,16 @@ struct ConnectView: View {
         case waiting, active, done, failed
     }
 
-    /// 腾讯蓝主强调色（浅色 #0052D9，深色 #367BF6）
+    /// 主强调色（浅色 IvoryTideColors.accent，深色 Palette.primary）
     private var indigoAccent: Color {
         colorScheme == .dark
-            ? Color(red: 0.212, green: 0.482, blue: 0.965) // #367BF6
+            ? Palette.primary
             : IvoryTideColors.accent
     }
 
     private var indigoTextAccent: Color {
         colorScheme == .dark
-            ? Color(red: 0.337, green: 0.584, blue: 1.000) // #5695FF
+            ? Palette.primary
             : IvoryTideColors.accent
     }
 
