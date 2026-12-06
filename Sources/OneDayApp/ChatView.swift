@@ -705,7 +705,6 @@ struct ChatView: View {
     /// P2：对话内查找独立控制器（取代原 6 个零散 @State 查找字段）
     @State var findController = ChatFindController()
     /// §503：查找栏自己的焦点句柄（打开即聚焦、键盘升起）
-    @FocusState var findFieldFocused: Bool
     /// 锚点点亮的条目 id（§165）：点达锚定行时置位，
     /// 行底色以 Palette.primaryTint 点亮、2.5 秒后清
     /// （沿 §123 枢纽聚焦同手法）；消费锚点请求的
