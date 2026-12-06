@@ -418,6 +418,7 @@ struct CloudComputerActionCardView: View {
     @Environment(AppState.self) private var appState
     @State private var store = BoxBridgeStore()
     @State private var showNativeDisplaySheet = false
+    @State private var previewExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -446,8 +447,33 @@ struct CloudComputerActionCardView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                Button {
+                    if store.status?.isRunning == true {
+                        onTakeover()
+                    } else {
+                        showNativeDisplaySheet = true
+                    }
+                } label: {
+                    Text(card.needsTakeover ? "接管" : "查看实时桌面")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(Palette.settingsBG, in: Capsule())
+                }
+                .buttonStyle(.odPressable)
+                .accessibilityLabel(card.needsTakeover ? "接管云电脑" : "查看实时桌面")
+                Button { previewExpanded.toggle() } label: {
+                    Image(systemName: previewExpanded ? "chevron.up" : "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(previewExpanded ? "收起桌面预览" : "展开桌面预览")
             }
 
+            if previewExpanded {
             ZStack {
                 Color(white: 0.09)
                 if let data = store.screenshot?.imageData {
@@ -480,30 +506,15 @@ struct CloudComputerActionCardView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 0.5)
             }
-
-            Button {
-                if store.status?.isRunning == true {
-                    onTakeover()
-                } else {
-                    showNativeDisplaySheet = true
-                }
-            } label: {
-                Text(card.needsTakeover ? "接管" : "查看实时桌面")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(Palette.settingsBG, in: Capsule())
             }
-            .buttonStyle(.odPressable)
         }
         .padding(12)
         .background(
             Palette.surface,
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 0.75)
         }
         .sheet(isPresented: $showNativeDisplaySheet) {

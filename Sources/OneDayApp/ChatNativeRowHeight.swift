@@ -2506,9 +2506,9 @@ struct ChatNativeRowHeightComposer {
         _ card: CloudComputerActionCard, width: CGFloat
     ) -> CGFloat {
         _ = width
-        let base = CloudComputerChatPreviewCard.cardHeight
-        // 无「接管」时去掉段间 12 + 按钮 44
-        return card.needsTakeover ? base : base - 56
+        _ = card
+        // a11y H2 折叠：卡面默认收起为 60pt 单行，接管钮行内，展开态由视图自布局
+        return CloudComputerChatPreviewCard.cardHeight
     }
 
     /// CodeExecutionCardView 高（277 逐值复刻，
