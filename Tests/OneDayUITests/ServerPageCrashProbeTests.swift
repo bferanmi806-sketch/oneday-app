@@ -1,0 +1,56 @@
+import XCTest
+
+/// 探针：设置 → 服务与安全 →「当前服务器」行，点开是否闪退。
+/// 先生 2026-12-06 15:29 报真机 315/314 包点开此页即卡退。
+/// 判定：点行后 10 秒内导航栏「服务器」出现＝页活着；App 进程消失＝崩。
+final class ServerPageCrashProbeTests: XCTestCase {
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testOpenCurrentServerPage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
+        app.launch()
+        XCTAssertTrue(app.buttons["drawer.open"].firstMatch.waitForExistence(timeout: 15), "抽屉钮未出现")
+        app.buttons["drawer.open"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["设置"].firstMatch.waitForExistence(timeout: 10), "设置入口未出现")
+        app.buttons["设置"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10), "设置页未打开")
+        tapSettingsRow("当前服务器", app: app)
+        // 崩溃点：若 App 在此闪退，下一行 waitForExistence 会因进程消失而超时失败，
+        // 测试日志里会带 crash 报告路径。
+        let serverBar = app.navigationBars["服务器"]
+        let appeared = serverBar.waitForExistence(timeout: 10)
+        print("DIAG_SERVER_BAR appeared=\(appeared) state=\(app.state.rawValue) bars=\(app.navigationBars.allElementsBoundByIndex.map(\\.identifier))")
+        XCTAssertTrue(appeared, "点「当前服务器」后 10 秒未见「服务器」导航栏（可能已闪退）")
+        XCTAssertGreaterThan(app.cells.count, 0, "服务器页打开但无任何行")
+        print("DIAG_SERVER_PAGE cells=\(app.cells.count)")
+    }
+
+    private func tapSettingsRow(_ name: String, app: XCUIApplication) {
+        let row = app.buttons[name].firstMatch
+        func attempt() -> Bool {
+            guard row.exists, row.isHittable else { return false }
+            let y = row.frame.midY
+            guard y > app.frame.minY + 174,
+                  y < app.frame.maxY - 72 else { return false }
+            row.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)
+            ).tap()
+            return true
+        }
+        for _ in 0..<9 {
+            if attempt() { return }
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        for _ in 0..<18 {
+            if attempt() { return }
+            app.swipeDown()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        XCTFail("设置根页里 27 次滑动都没找到可点的「\(name)」行")
+    }
+}
