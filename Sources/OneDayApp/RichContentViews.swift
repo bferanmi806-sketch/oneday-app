@@ -105,7 +105,7 @@ struct ToolCardView: View {
             .accessibilityHint(expanded ? "收起详情" : "展开详情")
             if expanded {
                 Rectangle()
-                    .fill(Palette.hairline)
+                    .fill(DesignTokens.separator)
                     .frame(height: 1)
                     .padding(.top, OneDayMetrics.spacingS)
                 detailBody
@@ -122,16 +122,16 @@ struct ToolCardView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Image(systemName: card.category.symbol)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityHidden(true)
             Text(card.title)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -149,11 +149,11 @@ struct ToolCardView: View {
         case .failed:
             Text("失败")
                 .font(.badgeOnly.weight(.medium))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .padding(.horizontal, 7)
                 .padding(.vertical, OneDayMetrics.stackGap)
                 .background(
-                    Palette.errorSurface,
+                    DesignTokens.dangerSurface,
                     in: Capsule()
                 )
         case .succeeded, .running:
@@ -161,7 +161,7 @@ struct ToolCardView: View {
                 systemName: expanded ? "chevron.up" : "chevron.down"
             )
             .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .accessibilityHidden(true)
         }
     }
@@ -185,7 +185,7 @@ struct ToolCardView: View {
             )
             if expanded {
                 Rectangle()
-                    .fill(Palette.hairline)
+                    .fill(DesignTokens.separator)
                     .frame(height: 1)
                     .padding(.top, OneDayMetrics.spacingS)
                 detailBody
@@ -199,7 +199,7 @@ struct ToolCardView: View {
                 RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
-                .fill(Palette.surface)
+                .fill(DesignTokens.pageBackground)
             }
         }
         .overlay {
@@ -207,7 +207,7 @@ struct ToolCardView: View {
                 RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
-                .stroke(Palette.hairline, lineWidth: 1)
+                .stroke(DesignTokens.separator, lineWidth: 1)
             }
         }
     }
@@ -221,17 +221,17 @@ struct ToolCardView: View {
                 .overlay {
                     Image(systemName: card.category.symbol)
                         .font(.system(size: FrameworkIcon.cardGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(card.title)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -272,16 +272,16 @@ struct ToolCardView: View {
                     .controlSize(.mini)
                 Text("进行中")
                     .font(.badgeOnly)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         case .failed:
             Text("失败")
                 .font(.badgeOnly.weight(.medium))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .padding(.horizontal, 7)
                 .padding(.vertical, OneDayMetrics.stackGap)
                 .background(
-                    Palette.errorSurface,
+                    DesignTokens.dangerSurface,
                     in: Capsule()
                 )
         case .succeeded:
@@ -289,7 +289,7 @@ struct ToolCardView: View {
                 systemName: expanded ? "chevron.up" : "chevron.down"
             )
             .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .accessibilityHidden(true)
         }
     }
@@ -325,7 +325,7 @@ struct ToolCardView: View {
                         )
                     )
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(
@@ -351,14 +351,14 @@ struct ToolCardView: View {
             HStack(spacing: OneDayMetrics.iconTextGap) {
                 Text("工具名")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(
                     ToolCardClassifier.shortName(
                         forToolName: card.toolName
                     )
                 )
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(Palette.inkSecondary)
+                .font(DesignTokens.codeCaption)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .textSelection(.enabled)
             }
         }
@@ -370,14 +370,14 @@ struct ToolCardView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
             Text(label)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Text(text)
                 .font(
                     monospaced
                         ? .system(.caption, design: .monospaced)
                         : .caption
                 )
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
         }
     }
@@ -459,7 +459,7 @@ struct ToolCardGroupView: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     RoundedRectangle(cornerRadius: OneDayMetrics.radiusTile)
-                        .fill(Palette.fieldFill)
+                        .fill(DesignTokens.fieldFill)
                         .frame(width: 36, height: 36)
                         .overlay {
                             Image(
@@ -468,11 +468,11 @@ struct ToolCardGroupView: View {
                             .font(
                                 .system(size: FrameworkIcon.cardGlyphSize, weight: .regular)
                             )
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         }
                     Text(ToolCardPresentation.groupHeader(cards: cards))
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     if cards.contains(where: { $0.result == nil }) {
@@ -484,7 +484,7 @@ struct ToolCardGroupView: View {
                             ? "chevron.up" : "chevron.down"
                     )
                     .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
@@ -496,7 +496,7 @@ struct ToolCardGroupView: View {
                         index, card in
                         if index > 0 {
                             Rectangle()
-                                .fill(Palette.hairline)
+                                .fill(DesignTokens.separator)
                                 .frame(height: 1)
                                 .padding(
                                     .vertical, OneDayMetrics.spacingS
@@ -520,7 +520,7 @@ struct ToolCardGroupView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard
             )
@@ -529,7 +529,7 @@ struct ToolCardGroupView: View {
             RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard
             )
-            .stroke(Palette.hairline, lineWidth: 1)
+            .stroke(DesignTokens.separator, lineWidth: 1)
         }
     }
 }
@@ -554,18 +554,18 @@ extension ToolCardCategory {
 
     var tint: Color {
         switch self {
-        case .browser: return Palette.tintSky
-        case .desktop: return Palette.bubbleFill
-        case .search: return Palette.tintLavender
-        case .file: return Palette.tintSky
-        case .terminal: return Palette.tintOrange
-        case .memory: return Palette.tintGreen
-        case .skill: return Palette.tintLavender
-        case .vision: return Palette.tintSky
-        case .task: return Palette.tintGreen
-        case .connection: return Palette.tintLavender
-        case .device: return Palette.tintGreen
-        case .other: return Palette.fieldFill
+        case .browser: return DesignTokens.cardSurface
+        case .desktop: return DesignTokens.cardSurface
+        case .search: return DesignTokens.cardSurface
+        case .file: return DesignTokens.cardSurface
+        case .terminal: return DesignTokens.cardSurface
+        case .memory: return DesignTokens.cardSurface
+        case .skill: return DesignTokens.cardSurface
+        case .vision: return DesignTokens.cardSurface
+        case .task: return DesignTokens.cardSurface
+        case .connection: return DesignTokens.cardSurface
+        case .device: return DesignTokens.cardSurface
+        case .other: return DesignTokens.fieldFill
         }
     }
 }
@@ -615,7 +615,7 @@ struct ServerRemoteImage: View {
                     height: cardSize.height
                 )
                 .background(
-                    Palette.bubbleFill,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusCard
                     )
@@ -659,14 +659,14 @@ struct ServerRemoteImage: View {
                     // inkSecondary 在其上实算 4.29:1
                     // 压线下，换填充面专用加深档
                     // inkSecondaryOnFill（≈5.2:1）
-                    .foregroundStyle(Palette.inkSecondaryOnFill)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .frame(
                     width: ChatImageSizing.placeholderCardSize.width,
                     height: ChatImageSizing.placeholderCardSize.height
                 )
                 .background(
-                    Palette.bubbleFill,
+                    DesignTokens.cardSurface,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusCard
                     )
@@ -691,7 +691,7 @@ struct ServerRemoteImage: View {
                 RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
-                .fill(Palette.bubbleFill)
+                .fill(DesignTokens.cardSurface)
                 .frame(
                     width: ChatImageSizing.placeholderCardSize.width,
                     height: ChatImageSizing.placeholderCardSize.height
@@ -1171,7 +1171,7 @@ struct FileChip: View {
             if let notice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .task(id: path) {
@@ -1200,27 +1200,27 @@ struct FileChip: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                 Text(name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, FileCardMetrics.horizontalPadding)
         .padding(.vertical, FileCardMetrics.verticalPadding)
         .frame(width: FileCardMetrics.cardWidth)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard
             )
@@ -1253,8 +1253,8 @@ struct FileChip: View {
                             .fill(.ultraThinMaterial)
                             .frame(width: 18, height: 18)
                         Image(systemName: "play.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
+                            .font(DesignTokens.captionSmall.weight(.bold))
+                            .foregroundStyle(DesignTokens.onAccent)
                             .offset(x: 0.5)
                     }
                 }
@@ -1267,7 +1267,7 @@ struct FileChip: View {
             .overlay {
                 if thumbnail != nil {
                     RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                        .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                 }
             }
             statusBadge
@@ -1279,22 +1279,22 @@ struct FileChip: View {
         switch fileState {
         case .ready:
             badgeSymbol("checkmark") {
-                Circle().fill(Palette.successText)
+                Circle().fill(DesignTokens.successText)
             }
         case .idle:
             badgeSymbol("arrow.down") {
-                Circle().fill(Palette.primary)
+                Circle().fill(DesignTokens.accent)
             }
         case .failed:
             badgeSymbol("arrow.clockwise") {
-                Circle().fill(Palette.danger)
+                Circle().fill(DesignTokens.danger)
             }
         case .downloading(let received, let expected):
             ZStack {
-                Circle().fill(Palette.surface)
+                Circle().fill(DesignTokens.pageBackground)
                 Circle()
                     .stroke(
-                        Palette.inkMuted.opacity(0.35),
+                        DesignTokens.tertiaryText.opacity(0.35),
                         lineWidth: 2
                     )
                 if expected > 0 {
@@ -1307,7 +1307,7 @@ struct FileChip: View {
                             )
                         )
                         .stroke(
-                            Palette.primary,
+                            DesignTokens.accent,
                             style: StrokeStyle(
                                 lineWidth: 2, lineCap: .round
                             )
@@ -1315,11 +1315,11 @@ struct FileChip: View {
                         .rotationEffect(.degrees(-90))
                 }
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Palette.ink)
+                    .fill(DesignTokens.primaryText)
                     .frame(width: 6, height: 6)
             }
             .frame(width: 20, height: 20)
-            .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+            .shadow(color: DesignTokens.shadowBase.opacity(0.12), radius: 2, y: 1)
             .offset(x: -4, y: 4)
         }
     }
@@ -1332,10 +1332,10 @@ struct FileChip: View {
             background()
             Image(systemName: symbol)
                 .font(.system(size: FrameworkIcon.badgeGlyphSize, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignTokens.onAccent)
         }
         .frame(width: 20, height: 20)
-        .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.12), radius: 2, y: 1)
         .offset(x: -4, y: 4)
     }
 
@@ -1553,7 +1553,7 @@ struct AssistantFileChip: View {
             } else {
                 Text(path)
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1596,12 +1596,12 @@ struct BarePathFileCard: View {
                     ) {
                         Text(name)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         Text(L10n.string("文件已不存在"))
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -1609,7 +1609,7 @@ struct BarePathFileCard: View {
                 .padding(.leading, OneDayMetrics.spacingSM)
                 .padding(.vertical, 10)
                 .background(
-                    Palette.surface,
+                    DesignTokens.pageBackground,
                     in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusPreview
                     )

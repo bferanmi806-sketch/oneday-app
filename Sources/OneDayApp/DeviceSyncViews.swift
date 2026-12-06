@@ -15,7 +15,7 @@ import UIKit
 private func syncSectionHeader(_ title: String) -> some View {
     Text(title)
         .font(.sectionLabel)
-        .foregroundStyle(Palette.inkSecondary)
+        .foregroundStyle(DesignTokens.secondaryText)
         .textCase(nil)
 }
 
@@ -176,14 +176,14 @@ struct DeviceSyncSection: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         Text("访问权限")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(
                             DeviceSyncControl.switchIsOn(permission)
                                 ? "开着：自动同步到你的服务器，智能体可以查"
                                 : "关着：智能体用不了这一件"
                         )
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -215,10 +215,10 @@ struct DeviceSyncSection: View {
                 if let actionNote {
                     Text(actionNote)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(syncRowInsets)
 
             diagnosisSection
@@ -260,24 +260,24 @@ struct DeviceSyncSection: View {
                 ProgressView()
                 Text(sync.progress[dataset] ?? "同步中…")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } else if let revokedLine {
             Text(revokedLine)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         } else if let error = sync.lastErrors[dataset] {
             Text(error)
                 .font(.footnote)
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
         } else if let copyStatusLine {
             Text(copyStatusLine)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             if let expiredLine {
                 Text(expiredLine)
                     .font(.footnote)
-                    .foregroundStyle(Palette.warningText)
+                    .foregroundStyle(DesignTokens.warningText)
             }
         }
     }
@@ -324,10 +324,10 @@ struct DeviceSyncSection: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                     Text("导出诊断与同步记录")
                         .font(.footnote)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                     Spacer(minLength: OneDayMetrics.spacingS)
                 }
             }
@@ -335,7 +335,7 @@ struct DeviceSyncSection: View {
         } header: {
             syncSectionHeader("诊断")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(syncRowInsets)
         .sheet(item: $shareItem) { item in
             FileShareSheet(url: item.url)
@@ -400,11 +400,11 @@ struct DeviceSyncSection: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text(title)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(value)
                 .font(.footnote)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .multilineTextAlignment(.trailing)
         }
     }
@@ -419,7 +419,7 @@ struct DeviceSyncSection: View {
             if logEntries.isEmpty {
                 Text("还没有记录。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(
                     Array(logEntries.enumerated()), id: \.offset
@@ -430,7 +430,7 @@ struct DeviceSyncSection: View {
         } header: {
             syncSectionHeader("同步记录")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(syncRowInsets)
     }
 
@@ -445,10 +445,10 @@ struct DeviceSyncSection: View {
                     for: entry, now: Date()
                 ), font: .caption
             )
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             if failed {
                 Circle()
-                    .fill(Palette.danger)
+                    .fill(DesignTokens.danger)
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
             }
@@ -458,7 +458,7 @@ struct DeviceSyncSection: View {
                 )
             )
             .font(.footnote)
-            .foregroundStyle(failed ? Palette.danger : Palette.ink)
+            .foregroundStyle(failed ? DesignTokens.danger : DesignTokens.primaryText)
         }
         .padding(.vertical, OneDayMetrics.spacingMicro)
     }

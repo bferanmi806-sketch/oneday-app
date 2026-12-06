@@ -72,7 +72,7 @@ struct AISettingsAuditView: View {
         List {
             SettingsHeroCard(
                 symbol: "checkmark.shield.fill",
-                tint: Palette.tintGreenInk,
+                tint: DesignTokens.success,
                 title: L10n.string("审计"),
                 subtitle: L10n.string("每次改动都留底，可回滚。"),
                 statusText: isLoading || errorMessage != nil ? nil : events.isEmpty ? L10n.string("暂无变更") : L10n.format("AI 变更 %@ 次", agentMutationCount),
@@ -100,9 +100,9 @@ struct AISettingsAuditView: View {
                 Section {
                     Text(noticeMessage)
                         .font(.footnote)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             Section {
@@ -111,17 +111,17 @@ struct AISettingsAuditView: View {
                         ProgressView()
                         Text("正在读取服务端设置审计日志…")
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } else if filteredEvents.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("暂无匹配的审计记录")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("当 AI 经白名单通道（settings_admin）调整可逆配置时，每条变更都会实时保存在此处。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, 6)
                 } else {
@@ -132,7 +132,7 @@ struct AISettingsAuditView: View {
             } header: {
                 SettingsSectionHeader(L10n.string("变更记录"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -155,40 +155,40 @@ struct AISettingsAuditView: View {
                 )
                 Text(item.actionLabel)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Spacer()
                 Text(Date(timeIntervalSince1970: item.ts), style: .relative)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
 
             Text(item.key)
                 .font(.metaMonospaced)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
 
             HStack(spacing: 6) {
                 Text("\(item.beforeSummary) → \(item.afterSummary)")
                     .font(.caption.monospaced())
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(2)
             }
 
             HStack(spacing: 8) {
                 Text(item.id)
                     .font(.caption2.monospaced())
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 if let revokes = item.revokes {
                     Text("· 回滚了 \(revokes)")
                         .font(.caption2)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                 }
                 Spacer()
                 if alreadyRevoked {
                     Text("已撤销")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else if canRevoke {
                     Button {
                         Task { await revoke(eventID: item.id) }
@@ -201,7 +201,7 @@ struct AISettingsAuditView: View {
                         }
                     }
                     .buttonStyle(.bordered)
-                    .tint(Palette.danger)
+                    .tint(DesignTokens.danger)
                     .controlSize(.mini)
                     .disabled(revokingID != nil)
                 }

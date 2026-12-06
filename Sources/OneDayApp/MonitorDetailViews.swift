@@ -105,10 +105,10 @@ struct MonitorDetailView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         Text("失败原因")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Text(reason)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }
@@ -178,7 +178,7 @@ struct MonitorDetailView: View {
             if let note = store.notes[monitorID], !note.isEmpty {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
     }
@@ -195,7 +195,7 @@ struct MonitorDetailView: View {
         } else if let error = store.changesErrors[monitorID] {
             Text(error)
                 .font(.footnote)
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
         } else if let changes = store.changes[monitorID] {
             if changes.isEmpty {
                 ContentUnavailableView {
@@ -242,11 +242,11 @@ struct MonitorDetailView: View {
                 IconTile(symbol: "eye")
                 if !change.read {
                     Circle()
-                        .fill(Palette.primary)
+                        .fill(DesignTokens.accent)
                         .frame(width: 10, height: 10)
                         .overlay {
                             Circle().stroke(
-                                Palette.surface, lineWidth: 1.5
+                                DesignTokens.pageBackground, lineWidth: 1.5
                             )
                         }
                         .offset(x: 3, y: -3)
@@ -256,7 +256,7 @@ struct MonitorDetailView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(change.summary)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                 Text(
                     AdminFormat.day(
@@ -264,7 +264,7 @@ struct MonitorDetailView: View {
                     )
                 )
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(
@@ -274,7 +274,7 @@ struct MonitorDetailView: View {
             )
             .font(.metaMonospaced)
             .monospacedDigit()
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .lineLimit(1)
         }
     }
@@ -283,10 +283,10 @@ struct MonitorDetailView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
             Text(label)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Text(value)
                 .font(.subheadline)
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
         }
     }
@@ -320,7 +320,7 @@ struct MonitorChangeDetailView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
                             Text(rows.summary)
                                 .font(.body)
-                                .foregroundStyle(Palette.bodyInk)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(
                                 Date(timeIntervalSince1970: change.detectedAt)
                                     .formatted(
@@ -329,7 +329,7 @@ struct MonitorChangeDetailView: View {
                                     )
                             )
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     if let before = rows.before {
@@ -356,7 +356,7 @@ struct MonitorChangeDetailView: View {
                         Section {
                             Text("这次变化没有保存变化前后的原文，只有上面的摘要。")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
@@ -392,7 +392,7 @@ struct MonitorChangeDetailView: View {
         if truncated {
             Text(expanded.wrappedValue ? full : preview)
                 .font(.subheadline)
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
@@ -408,7 +408,7 @@ struct MonitorChangeDetailView: View {
         } else {
             Text(full)
                 .font(.subheadline)
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

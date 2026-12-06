@@ -143,20 +143,20 @@ public struct ListSkeletonPlaceholder: View {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     if showsAvatar {
                         Circle()
-                            .fill(Palette.fillSecondary)
+                            .fill(DesignTokens.cardSurface)
                             .frame(width: 40, height: 40)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         RoundedRectangle(
                             cornerRadius: 4, style: .continuous
                         )
-                        .fill(Palette.fillSecondary)
+                        .fill(DesignTokens.cardSurface)
                         .frame(height: 12)
                         .frame(maxWidth: .infinity)
                         RoundedRectangle(
                             cornerRadius: 4, style: .continuous
                         )
-                        .fill(Palette.fillSecondary.opacity(0.7))
+                        .fill(DesignTokens.cardSurface.opacity(0.7))
                         .frame(width: 140, height: 10)
                     }
                 }

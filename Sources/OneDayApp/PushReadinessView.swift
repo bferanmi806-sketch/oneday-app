@@ -29,10 +29,10 @@ struct PushReadinessView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         Text(row.title)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(row.statusText)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             }
@@ -58,9 +58,9 @@ struct PushReadinessView: View {
         for tone: PushReadinessRow.Tone
     ) -> Color {
         switch tone {
-        case .ok: return Palette.primary
-        case .pending, .info: return Palette.inkSecondary
-        case .blocked: return Palette.danger
+        case .ok: return DesignTokens.accent
+        case .pending, .info: return DesignTokens.secondaryText
+        case .blocked: return DesignTokens.danger
         }
     }
 }

@@ -462,7 +462,7 @@ final class AgentProfileStore {
     /// Fill）；盘色不按预置分色，全目录同盘。编辑器
     /// 预览与离屏渲染共用此口。
     static func presetTint(id: String) -> Color {
-        Palette.fillSecondary
+        DesignTokens.cardSurface
     }
 
     // MARK: - 迁移（§253 一次性）
@@ -742,7 +742,7 @@ struct AgentAvatarPresetDisc: View {
                     size: diameter * effectiveGlyphRatio,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
         }
         .frame(width: diameter, height: diameter)
         .clipShape(Circle())

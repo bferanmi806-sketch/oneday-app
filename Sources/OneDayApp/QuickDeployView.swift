@@ -83,11 +83,11 @@ enum QuickDeployStepState: Equatable, Sendable {
 
     var tint: Color {
         switch self {
-        case .idle, .skipped: return Palette.inkMuted
-        case .running: return Palette.primary
-        case .succeeded: return Palette.success
-        case .warning: return Palette.warning
-        case .failed: return Palette.danger
+        case .idle, .skipped: return DesignTokens.tertiaryText
+        case .running: return DesignTokens.accent
+        case .succeeded: return DesignTokens.success
+        case .warning: return DesignTokens.warning
+        case .failed: return DesignTokens.danger
         }
     }
 }
@@ -1455,7 +1455,7 @@ struct QuickDeployView: View {
                     showScope = true
                 } label: {
                     LabeledContent("安装范围", value: store.installMode.title)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .disabled(store.isDeploying)
                 NavigationLink("查看安装清单") {
@@ -1520,8 +1520,8 @@ struct QuickDeployView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Palette.ink)
+                        .font(DesignTokens.calloutText)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .accessibilityLabel("更多操作")
             }
@@ -1642,7 +1642,7 @@ struct QuickDeployView: View {
                 }
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -1731,7 +1731,7 @@ struct QuickDeployView: View {
                     SettingsRowIcon(symbol: "globe")
                     Text("公网域名")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: 4)
                     TextField("选填，如 hermes.example.com", text: $store.publicDomain)
                         .font(.footnote)
@@ -1743,13 +1743,13 @@ struct QuickDeployView: View {
                 }
                 Text("用 Notion 等 OAuth 连接器才需要；不填将无法完成这类连接器的授权。")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
         } header: {
             SettingsSectionHeader("安装范围")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -1764,15 +1764,15 @@ struct QuickDeployView: View {
                 SettingsRowIcon(symbol: symbol)
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: 4)
                 Text(badge)
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .contentTransition(.numericText())
             }
         }
-        .tint(Palette.primary)
+        .tint(DesignTokens.accent)
         .disabled(store.isDeploying)
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
@@ -1786,15 +1786,15 @@ struct QuickDeployView: View {
                     HStack {
                         Text(store.currentProgressLabel)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         Spacer()
                         Text("\(Int(store.progressFraction * 100))%")
                             .font(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                     }
                     ProgressView(value: store.progressFraction)
-                        .tint(Palette.primary)
+                        .tint(DesignTokens.accent)
                         .animation(.snappy(duration: 0.2), value: store.progressFraction)
                 }
                 .padding(.vertical, 6)
@@ -1810,10 +1810,10 @@ struct QuickDeployView: View {
                     if store.isDeploying {
                         ProgressView()
                             .controlSize(.small)
-                            .tint(.white)
+                            .tint(DesignTokens.onAccent)
                     } else {
                         Image(systemName: store.runOutcome == .allFailed || store.runOutcome == .partialFailure ? "arrow.clockwise" : "arrow.down.circle.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(DesignTokens.calloutText.weight(.semibold))
                     }
                     Text(primaryButtonTitle)
                         .font(.body.weight(.semibold))
@@ -1821,7 +1821,7 @@ struct QuickDeployView: View {
                 .frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
-            .tint(Palette.primary)
+            .tint(DesignTokens.accent)
             .disabled(!store.canDeploy)
             .padding(.vertical, 8)
 
@@ -1834,11 +1834,11 @@ struct QuickDeployView: View {
                         SettingsRowIcon(symbol: "questionmark.circle")
                         Text("待确认变更")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         Text("\(store.pendingChanges.count) 项")
                             .font(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(Palette.warning)
+                            .foregroundStyle(DesignTokens.warning)
                         DisclosureChevron(font: .caption2.weight(.semibold))
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -1856,16 +1856,16 @@ struct QuickDeployView: View {
                         SettingsRowIcon(symbol: "list.bullet.rectangle")
                         Text("查看日志")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         HStack(spacing: 8) {
                             Text("成功 \(store.succeededCount)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(Palette.successText)
+                                .foregroundStyle(DesignTokens.successText)
                             if store.failedCount > 0 {
                                 Text("失败 \(store.failedCount)")
                                     .font(.caption.monospacedDigit().weight(.semibold))
-                                    .foregroundStyle(Palette.danger)
+                                    .foregroundStyle(DesignTokens.danger)
                             }
                         }
                         DisclosureChevron(font: .caption2.weight(.semibold))
@@ -1876,7 +1876,7 @@ struct QuickDeployView: View {
                 .buttonStyle(.plain)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -1938,17 +1938,17 @@ struct QuickDeployView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("你的版本")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 Text(change.currentPreview)
                                     .font(.caption.monospaced())
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .textSelection(.enabled)
                                 Text("配置包新版")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 Text(change.newPreview)
                                     .font(.caption.monospaced())
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .textSelection(.enabled)
                             }
                             .padding(.vertical, 4)
@@ -1998,11 +1998,11 @@ struct QuickDeployView: View {
                         Text("共 \(store.logs.count) 条")
                         Spacer()
                         Text("成功 \(store.succeededCount)")
-                            .foregroundStyle(Palette.successText)
+                            .foregroundStyle(DesignTokens.successText)
                         Text("跳过 \(store.skippedCount)")
                         if store.failedCount > 0 {
                             Text("失败 \(store.failedCount)")
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                         }
                     }
                     .font(.caption.monospacedDigit())
@@ -2068,40 +2068,40 @@ struct QuickDeployView: View {
                 switch entry.status {
                 case .succeeded:
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Palette.success)
+                        .foregroundStyle(DesignTokens.success)
                 case .skipped:
                     Image(systemName: "minus.circle.fill")
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 case .failed:
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
             }
-            .font(.system(size: 13))
+            .font(DesignTokens.meta)
             .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(entry.category)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
-                        .background(Palette.primaryTint, in: RoundedRectangle(cornerRadius: 4))
+                        .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 4))
                     Text(entry.name)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(entry.isFailure ? Palette.danger : Palette.ink)
+                        .foregroundStyle(entry.isFailure ? DesignTokens.danger : DesignTokens.primaryText)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(logStatusTail(entry.status))
                         .font(.caption2)
-                        .foregroundStyle(entry.isFailure ? Palette.danger : Palette.inkSecondary)
+                        .foregroundStyle(entry.isFailure ? DesignTokens.danger : DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 if case .failed(let reason) = entry.status, !reason.isEmpty {
                     Text(reason)
                         .font(.caption2)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -2127,7 +2127,7 @@ struct QuickDeployView: View {
                     SettingsRowIcon(symbol: "bubble.left.and.sparkles")
                     Text("在对话中解压技能")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     DisclosureChevron(font: .caption2.weight(.semibold))
                 }
@@ -2141,7 +2141,7 @@ struct QuickDeployView: View {
                     SettingsRowIcon(symbol: "terminal")
                     Text("打开 Hermes 终端会话")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -2149,7 +2149,7 @@ struct QuickDeployView: View {
         } header: {
             SettingsSectionHeader("技能收尾")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -2164,7 +2164,7 @@ struct QuickDeployView: View {
                     SettingsRowIcon(symbol: "sparkles")
                     Text("初始化个人偏好")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     DisclosureChevron(font: .caption2.weight(.semibold))
                 }
@@ -2178,7 +2178,7 @@ struct QuickDeployView: View {
                     SettingsRowIcon(symbol: "puzzlepiece.extension")
                     Text("查看已装技能")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -2186,7 +2186,7 @@ struct QuickDeployView: View {
         } header: {
             SettingsSectionHeader("下一步")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 

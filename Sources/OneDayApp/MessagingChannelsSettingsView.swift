@@ -48,7 +48,7 @@ struct MessagingChannelsSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "bubble.left.and.bubble.right.fill",
-                tint: Palette.success,
+                tint: DesignTokens.success,
                 title: L10n.string("消息渠道"),
                 subtitle: L10n.string("把消息平台接到同一套记忆。"),
                 statusText: L10n.format("已连 %@ 个", String(connectedCount)),
@@ -88,21 +88,21 @@ struct MessagingChannelsSettingsView: View {
                 if let err = statusStore.loadError, !err.isEmpty {
                     Text(err)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 } else {
                     Text("渠道清单与配置项直接读取自 Hermes 官方接口；保存后会自动触发网关生效。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
             Section {
                 hermesBuiltInRow
             } header: {
                 SettingsSectionHeader(L10n.string("内置通道"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         }
@@ -131,11 +131,11 @@ struct MessagingChannelsSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(descriptor?.name ?? "Hermes")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     Text(L10n.string("网页与接口来的对话"))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
@@ -160,11 +160,11 @@ struct MessagingChannelsSettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -188,11 +188,11 @@ struct MessagingChannelsSettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(channel.name)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     Text(L10n.string("查看配对与状态"))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
@@ -216,7 +216,7 @@ struct MessagingChannelsSettingsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.5)
+                        .strokeBorder(DesignTokens.shadowBase.opacity(0.06), lineWidth: 0.5)
                 }
                 .accessibilityHidden(true)
         } else {
@@ -366,19 +366,19 @@ struct DynamicMessagingChannelConfigView: View {
                 Section {
                     Label(err, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
             Section {
                 Toggle(L10n.string("启用此渠道"), isOn: $enabled)
-                    .tint(Palette.primary)
+                    .tint(DesignTokens.accent)
             } header: {
                 SettingsSectionHeader(L10n.string("状态开关"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if !livePlatform.envVars.isEmpty {
@@ -391,9 +391,9 @@ struct DynamicMessagingChannelConfigView: View {
                 } footer: {
                     Text("已配置的参数留空表示保持原值不变；如需清空请点右侧「清除」。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -415,7 +415,7 @@ struct DynamicMessagingChannelConfigView: View {
                 }
                 .disabled(isSaving)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if descriptor != nil || livePlatform.docsURL?.nilIfBlank != nil {
@@ -427,7 +427,7 @@ struct DynamicMessagingChannelConfigView: View {
                         } label: {
                             HStack {
                                 Label(L10n.string("打开专属向导与渠道会话"), systemImage: "bubble.left.and.text.bubble.right")
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 DisclosureChevron(font: .caption2.weight(.semibold))
                             }
@@ -439,18 +439,18 @@ struct DynamicMessagingChannelConfigView: View {
                         Link(destination: url) {
                             HStack {
                                 Label(L10n.string("查看官方配置文档"), systemImage: "book")
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(DesignTokens.tertiaryText)
                             }
                         }
                     }
                 } header: {
                     SettingsSectionHeader(L10n.string("更多"))
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -458,9 +458,9 @@ struct DynamicMessagingChannelConfigView: View {
                 Section {
                     Label(noticeMessage, systemImage: "checkmark.circle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.success)
+                        .foregroundStyle(DesignTokens.success)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -468,9 +468,9 @@ struct DynamicMessagingChannelConfigView: View {
                 Section {
                     Label(errorMessage, systemImage: "xmark.octagon.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
@@ -501,33 +501,33 @@ struct DynamicMessagingChannelConfigView: View {
             HStack(spacing: 6) {
                 Text(envVar.label?.nilIfBlank ?? Self.humanizeEnvKey(envVar.key))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if envVar.required {
                     Text("必填")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Palette.primaryTint, in: Capsule())
+                        .background(DesignTokens.cardSurface, in: Capsule())
                 }
                 Spacer(minLength: 4)
                 if envVar.isSet && !isCleared {
                     Text("已配置")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(Palette.success)
+                        .foregroundStyle(DesignTokens.success)
                     Button("清除") {
                         clearedKeys.insert(envVar.key)
                         fieldValues[envVar.key] = ""
                     }
                     .font(.caption2)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .buttonStyle(.plain)
                 } else if isCleared {
                     Button("撤销清除") {
                         clearedKeys.remove(envVar.key)
                     }
                     .font(.caption2)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .buttonStyle(.plain)
                 }
             }
@@ -542,11 +542,11 @@ struct DynamicMessagingChannelConfigView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .font(.callout)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
 
             Text(envVar.description?.nilIfBlank ?? envVar.key)
                 .font(.caption2)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .lineLimit(2)
         }
         .padding(.vertical, 4)

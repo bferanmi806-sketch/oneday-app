@@ -82,27 +82,27 @@ struct AgentShareCardView: View {
                 .frame(width: 132, height: 132)
                 .clipShape(Circle())
                 .overlay {
-                    Circle().stroke(Palette.hairline, lineWidth: 1)
+                    Circle().stroke(DesignTokens.separator, lineWidth: 1)
                 }
             VStack(alignment: .leading, spacing: OneDayMetrics.cardInnerGap) {
                 Text(name)
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.pageTitle.weight(.bold))
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let host {
                     Text(host)
-                        .font(.system(size: 26))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .font(DesignTokens.titleText)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Text("有天 智能体")
-                    .font(.system(size: 22))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.sectionTitle)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             Spacer(minLength: 0)
         }
         .padding(36)
         .frame(width: 600, height: 360, alignment: .leading)
-        .background(Palette.surface)
+        .background(DesignTokens.pageBackground)
     }
 }

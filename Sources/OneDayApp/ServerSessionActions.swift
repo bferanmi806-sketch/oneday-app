@@ -358,7 +358,7 @@ struct ServerSessionRow<Content: View>: View {
             SpringSwipeAction(
                 isPinned ? "取消置顶" : "置顶",
                 systemImage: isPinned ? "pin.slash.fill" : "pin.fill",
-                tint: Palette.primary,
+                tint: DesignTokens.accent,
                 doneTitle: isPinned ? "已取消置顶" : "已置顶",
                 isEnabled: !busy
             ) {
@@ -374,7 +374,7 @@ struct ServerSessionRow<Content: View>: View {
             SpringSwipeAction(
                 isArchived ? "恢复" : "归档",
                 systemImage: isArchived ? "arrow.uturn.backward" : "archivebox.fill",
-                tint: Palette.inkSecondary,
+                tint: DesignTokens.secondaryText,
                 doneTitle: isArchived ? "已恢复" : "已归档",
                 isEnabled: !busy
             ) {

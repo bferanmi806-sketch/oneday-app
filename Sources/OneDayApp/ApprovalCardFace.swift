@@ -10,7 +10,7 @@ import SwiftUI
 /// 换「查看详情/收起详情」、展开区由 detailArea 注入）、
 /// 枢纽＝打开改动 sheet（链接恒「查看改动」、展开区
 /// 恒空）。卡体外框（内距/面色/圆角）由宿主持有，两
-/// 面同值（spacingM／Palette.surface／
+/// 面同值（spacingM／DesignTokens.pageBackground／
 /// containerCorner）。
 ///
 /// 旧形态退役记账：.bordered 家族按钮在 buttonStyle
@@ -56,26 +56,26 @@ struct ApprovalCardFace<DetailArea: View>: View {
                     )
                 )
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 if let queueProgress {
                     Text(queueProgress)
                         .font(.caption.weight(.medium))
                         .monospacedDigit()
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .lineLimit(1)
                 }
                 Spacer()
                 if let createdAt = record.createdAt {
                     Text(ApprovalTimeText.relative(createdAt))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
 
             Text(ApprovalCardCopy.question(for: record))
                 .font(.headline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(2)
 
             summaryRow
@@ -83,11 +83,11 @@ struct ApprovalCardFace<DetailArea: View>: View {
             if let reasonLine = ApprovalCardCopy.reasonLine(for: record) {
                 Label {
                     Text(reasonLine)
-                        .foregroundStyle(Palette.warningText)
+                        .foregroundStyle(DesignTokens.warningText)
                         .lineLimit(2)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(Palette.warning)
+                        .foregroundStyle(DesignTokens.warning)
                 }
                 .font(.footnote)
             }
@@ -95,7 +95,7 @@ struct ApprovalCardFace<DetailArea: View>: View {
             if let note {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                     .lineLimit(2)
             }
 
@@ -115,12 +115,12 @@ struct ApprovalCardFace<DetailArea: View>: View {
         ) {
             Text(ApprovalCardCopy.summaryLine(for: record))
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
             Button(detailLinkTitle) { onDetail() }
                 .buttonStyle(.plain)
                 .font(.subheadline)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .fixedSize(horizontal: true, vertical: false)
         }
     }
@@ -134,7 +134,7 @@ struct ApprovalCardFace<DetailArea: View>: View {
                 ProgressView()
                 Text("正在提交裁决…")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         } else if record.canDecide {
@@ -162,7 +162,7 @@ struct ApprovalCardFace<DetailArea: View>: View {
         } else {
             Text("这类写入暂不支持在 App 内审批，请在 Hermes 中处理")
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(2)
         }
     }
@@ -180,7 +180,7 @@ private struct ApprovalCardButton: View {
             Button(action: onTap) {
                 Text(action.title())
                     .font(.headline)
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
                     .frame(
@@ -189,7 +189,7 @@ private struct ApprovalCardButton: View {
                         )
                     )
                     .background(
-                        Palette.primarySaturated, in: Capsule()
+                        DesignTokens.accent, in: Capsule()
                     )
                     .contentShape(Capsule())
             }
@@ -199,12 +199,12 @@ private struct ApprovalCardButton: View {
                 VStack(spacing: 1) {
                     Text(action.title())
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     if let scopeText, !scopeText.isEmpty {
                         Text(L10n.format("仅限 %@", scopeText))
                             .font(.caption2)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -217,7 +217,7 @@ private struct ApprovalCardButton: View {
                 )
                 .background(
                     Capsule().strokeBorder(
-                        Palette.hairline, lineWidth: 1
+                        DesignTokens.separator, lineWidth: 1
                     )
                 )
                 .contentShape(Capsule())
@@ -227,7 +227,7 @@ private struct ApprovalCardButton: View {
             Button(action: onTap) {
                 Text(action.title())
                     .font(.headline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
                     .frame(

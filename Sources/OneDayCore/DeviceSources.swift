@@ -196,7 +196,7 @@ public enum DeviceSourceDirectory {
             sourceID: .calendar,
             name: "日历",
             blurb: "日程安排 · 现读现回，也可按确认新建/修改；开启同步后可整窗查询",
-            tileSymbol: "calendar", tileColorHex: 0xD64541, batch: 1,
+            tileSymbol: "calendar", tileColorHex: DesignTokens.tileCalendarHex, batch: 1,
             agentNote: "智能体可调用：查询最长 14 天窗口内的日程，或按你在对话里的确认新建/修改日程（删除不做）；开启数据同步后可查过去 30 天到未来 90 天的副本",
             capabilityLine: "查 14 天内日程 · 按确认新建/修改",
             footnote: "被调用时现读现回；你开启「数据同步」后，过去 30 天到未来 90 天的日程清单（不含备注）会存一份在你自己的服务器上供智能体查询，可随时关掉并删除。"
@@ -205,7 +205,7 @@ public enum DeviceSourceDirectory {
             sourceID: .reminders,
             name: "提醒事项",
             blurb: "待办提醒 · 现读未完成项，可按确认新建与勾完成",
-            tileSymbol: "list.bullet", tileColorHex: 0xE8892B, batch: 1,
+            tileSymbol: "list.bullet", tileColorHex: DesignTokens.tileListHex, batch: 1,
             agentNote: "智能体可调用：读取未完成提醒，或按你在对话里的确认新建提醒、勾完成（删除不做）",
             capabilityLine: "读未完成项 · 按确认新建/勾完成",
             footnote: "只回未完成项，不回已完成历史；你开启「数据同步」后，未完成清单会存一份在你自己的服务器上供智能体查询，可随时关掉并删除。"
@@ -214,7 +214,7 @@ public enum DeviceSourceDirectory {
             sourceID: .location,
             name: "定位",
             blurb: "你现在在哪 · 现读当前位置，也可查附近地点与地址坐标",
-            tileSymbol: "location.fill", tileColorHex: 0x0A84FF,
+            tileSymbol: "location.fill", tileColorHex: DesignTokens.tileLocationHex,
             batch: 1,
             agentNote: "智能体可调用：现读你现在的位置（带精度读数），按关键词查附近的地点，或把地址与坐标互相换算。位置现读现回、不存副本，也没有后台定位——只有「使用时」这一档授权，App 不在前台时读不到",
             capabilityLine: "现读位置 · 查附近地点",

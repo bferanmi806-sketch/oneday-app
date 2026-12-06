@@ -61,12 +61,12 @@ enum ReasoningEffortLevel: String, CaseIterable, Identifiable, Codable, Sendable
 
     var tint: Color {
         switch self {
-        case .none: return Palette.inkSecondary
-        case .minimal: return Palette.tintGreenInk
-        case .low: return Palette.tintSkyInk
-        case .medium: return Palette.primary
-        case .high: return Palette.tintOrangeInk
-        case .max: return Palette.tintLavenderInk
+        case .none: return DesignTokens.secondaryText
+        case .minimal: return DesignTokens.success
+        case .low: return DesignTokens.accent
+        case .medium: return DesignTokens.accent
+        case .high: return DesignTokens.warning
+        case .max: return DesignTokens.systemPurple
         }
     }
 }
@@ -198,23 +198,23 @@ struct ReasoningEffortSheet: View {
                     }
                 )) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "bolt.fill", color: Palette.tintOrangeInk)
+                        SettingsRowIcon(symbol: "bolt.fill", color: DesignTokens.warning)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Fast 快速通道")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("优先使用低延迟推理路由，适合高频交互")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .tint(Palette.tintOrangeInk)
+                .tint(DesignTokens.warning)
             } header: {
                 SettingsSectionHeader("响应速度")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -230,7 +230,7 @@ struct ReasoningEffortSheet: View {
                                 HStack(spacing: 6) {
                                     Text(level.title)
                                         .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Text(level.shortBadge)
                                         .font(.caption2.monospaced().weight(.semibold))
                                         .foregroundStyle(level.tint)
@@ -240,12 +240,12 @@ struct ReasoningEffortSheet: View {
                                 }
                                 Text(level.subtitle)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             Spacer()
                             if currentEffort == level {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -259,14 +259,14 @@ struct ReasoningEffortSheet: View {
                 if let msg = store.lastSyncMessage {
                     Text(msg)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     Text("不同模型可分别记住自己的推理档位，切换模型时自动生效。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let onApplySlashCommand {
@@ -277,16 +277,16 @@ struct ReasoningEffortSheet: View {
                         dismiss()
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "paperplane.fill", color: Palette.primary)
+                            SettingsRowIcon(symbol: "paperplane.fill", color: DesignTokens.accent)
                             Text("立即发送 /reasoning \(currentEffort.rawValue) 生效")
                                 .font(.rowTitleL.weight(.medium))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }

@@ -24,7 +24,7 @@ struct CustomEndpointsAndPoolView: View {
         List {
             SettingsHeroCard(
                 symbol: "point.3.connected.trianglepath.dotted",
-                tint: Palette.tintSkyInk,
+                tint: DesignTokens.accent,
                 title: "地址",
                 subtitle: "自建接口和多把密钥。",
                 statusText: selectedSegment == 0 ? "\(endpoints.count) 个端点" : "\(totalPoolKeys) 把密钥",
@@ -50,9 +50,9 @@ struct CustomEndpointsAndPoolView: View {
                 Section {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .pageSelectionMotion(selectedSegment)
@@ -104,16 +104,16 @@ struct CustomEndpointsAndPoolView: View {
                     ProgressView()
                     Text("正在加载自定义地址…")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if loadedEndpoints?.isEmpty == true {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("暂未配置自定义模型地址")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("点击右上角 + 添加 OpenAI 兼容接口地址，并一键测试 /models 连通性。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.vertical, 6)
             } else {
@@ -124,7 +124,7 @@ struct CustomEndpointsAndPoolView: View {
         } header: {
             SettingsSectionHeader("已配置端点")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func endpointRow(_ endpoint: CustomModelEndpoint) -> some View {
@@ -132,20 +132,20 @@ struct CustomEndpointsAndPoolView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 SettingsRowIcon(
                     symbol: endpoint.isCurrent ? "checkmark.seal.fill" : "server.rack",
-                    color: endpoint.isCurrent ? Palette.tintGreenInk : Palette.tintSkyInk
+                    color: endpoint.isCurrent ? DesignTokens.success : DesignTokens.accent
                 )
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(endpoint.name)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if endpoint.isCurrent {
                             SettingsStatusPill(text: "当前默认", tone: .healthy)
                         }
                     }
                     Text(endpoint.baseURL)
                         .font(.caption.monospaced())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -156,11 +156,11 @@ struct CustomEndpointsAndPoolView: View {
                 if !endpoint.model.isEmpty {
                     Label(endpoint.model, systemImage: "cpu")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Label(endpoint.hasAPIKey ? "已设密钥" : "无密钥", systemImage: endpoint.hasAPIKey ? "key.fill" : "key")
                     .font(.caption)
-                    .foregroundStyle(endpoint.hasAPIKey ? Palette.successText : Palette.inkMuted)
+                    .foregroundStyle(endpoint.hasAPIKey ? DesignTokens.successText : DesignTokens.tertiaryText)
                 Spacer()
                 if !endpoint.isCurrent {
                     Button("设为默认") {
@@ -187,44 +187,44 @@ struct CustomEndpointsAndPoolView: View {
                     ProgressView()
                     Text("正在加载凭据池…")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } else if loadedPool?.isEmpty == true {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("凭据池为空")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("为同一模型供应商添加多把 API Key，Hermes 将自动切换与故障转移，降低限流风险。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.vertical, 6)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } else {
             ForEach(poolGroups) { group in
                 Section {
                     ForEach(group.entries) { entry in
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "key.radiowaves.forward.fill", color: Palette.tintLavenderInk)
+                            SettingsRowIcon(symbol: "key.radiowaves.forward.fill", color: DesignTokens.systemPurple)
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
                                     Text(entry.label)
                                         .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Text("#\(entry.index)")
                                         .font(.caption2.monospaced())
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                                 Text(entry.tokenPreview.isEmpty ? entry.authType : entry.tokenPreview)
                                     .font(.caption.monospaced())
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 Text("已调用 \(entry.requestCount) 次 · 来源 \(entry.source)")
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             Spacer()
                             if let status = entry.lastStatus, !status.isEmpty {
@@ -243,7 +243,7 @@ struct CustomEndpointsAndPoolView: View {
                 } header: {
                     SettingsSectionHeader(group.provider.uppercased())
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
     }
@@ -374,13 +374,13 @@ private struct AddCustomEndpointSheet: View {
                                 if !result.models.isEmpty {
                                     Text("发现 \(result.models.count) 个模型")
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             if !result.message.isEmpty {
                                 Text(result.message)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             if !result.models.isEmpty {
                                 DisclosureGroup("可选模型（\(result.models.count)）") {
@@ -402,7 +402,7 @@ private struct AddCustomEndpointSheet: View {
                     Section {
                         Text(errorText)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }
@@ -526,7 +526,7 @@ private struct AddCredentialPoolKeySheet: View {
                     Section {
                         Text(errorText)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

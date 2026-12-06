@@ -31,8 +31,8 @@ struct EnterpriseEcosystemPreset: Identifiable, Equatable {
             title: "飞书 / Lark 协同套件",
             subtitle: "文档、表格、群消息和审批。",
             symbol: "paperplane.circle.fill",
-            tint: Palette.tintSky,
-            ink: Palette.tintSkyInk,
+            tint: DesignTokens.cardSurface,
+            ink: DesignTokens.accent,
             command: "npx",
             args: ["-y", "@larksuiteoapi/lark-mcp"],
             fields: [
@@ -46,8 +46,8 @@ struct EnterpriseEcosystemPreset: Identifiable, Equatable {
             title: "Microsoft 365 / Graph",
             subtitle: "邮件、Teams、网盘和日程。",
             symbol: "building.2.crop.circle.fill",
-            tint: Palette.tintLavender,
-            ink: Palette.tintLavenderInk,
+            tint: DesignTokens.cardSurface,
+            ink: DesignTokens.systemPurple,
             command: "npx",
             args: ["-y", "@softeria/ms-365-mcp-server"],
             fields: [
@@ -62,8 +62,8 @@ struct EnterpriseEcosystemPreset: Identifiable, Equatable {
             title: "Discord 社区与 Bot",
             subtitle: "频道消息和讨论。",
             symbol: "bubble.left.and.bubble.right.fill",
-            tint: Palette.tintGreen,
-            ink: Palette.tintGreenInk,
+            tint: DesignTokens.cardSurface,
+            ink: DesignTokens.success,
             command: "npx",
             args: ["-y", "mcp-discord"],
             fields: [
@@ -99,7 +99,7 @@ struct EnterpriseConnectorWizardSheet: View {
                 Section {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: preset.symbol)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(DesignTokens.cardTitle.weight(.semibold))
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(preset.ink)
                             .frame(width: 40, height: 40)
@@ -107,10 +107,10 @@ struct EnterpriseConnectorWizardSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(preset.title)
                                 .font(.headline)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(preset.subtitle)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .padding(.vertical, 4)
@@ -118,7 +118,7 @@ struct EnterpriseConnectorWizardSheet: View {
                     LabeledContent("启动命令") {
                         Text("\(preset.command) \(preset.args.joined(separator: " "))")
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 } header: {
                     Text("生态连接器说明")
@@ -129,7 +129,7 @@ struct EnterpriseConnectorWizardSheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(field.label)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             let binding = Binding<String>(
                                 get: { values[field.key] ?? "" },
                                 set: { values[field.key] = $0 }
@@ -156,7 +156,7 @@ struct EnterpriseConnectorWizardSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

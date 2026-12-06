@@ -25,7 +25,7 @@ struct EnvVarDetailView: View {
                 if let description = entry.description, !description.isEmpty {
                     Text(description)
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.vertical, OneDayMetrics.spacingSM)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -36,7 +36,7 @@ struct EnvVarDetailView: View {
             } header: {
                 SettingsSectionHeader("变量")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -55,7 +55,7 @@ struct EnvVarDetailView: View {
             } header: {
                 SettingsSectionHeader("操作")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if entry.isSet {
@@ -68,9 +68,9 @@ struct EnvVarDetailView: View {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .settingsListLayout()
@@ -96,18 +96,18 @@ struct EnvVarDetailView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text("当前值")
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Spacer(minLength: OneDayMetrics.spacingS)
             if let revealed {
                 Text(revealed)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .textSelection(.enabled)
                     .lineLimit(2)
             } else {
                 Text(entry.isSet ? (entry.redactedValue ?? "已设置") : "未设置")
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -123,13 +123,13 @@ struct EnvVarDetailView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text(label)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(value)
                 .font(.metaMonospaced)
                 .tabularDigits()
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -144,12 +144,12 @@ struct EnvVarDetailView: View {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: icon)
                     .font(.body)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: OneDayMetrics.iconSlot, alignment: .leading)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)

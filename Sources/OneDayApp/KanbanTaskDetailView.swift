@@ -54,7 +54,7 @@ struct KanbanTaskDetailView: View {
                 )
             }
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .fullScreenCover(item: Binding(
             get: { viewer.map { ImageViewerSession(items: [$0], initialIndex: 0) } },
             set: { viewer = $0?.items.first }
@@ -92,11 +92,11 @@ struct KanbanTaskDetailView: View {
                             activeRun.pendingApprovals.isEmpty ? "AI 正在处理这项待办" : "AI 正在等待你的审批",
                             systemImage: activeRun.pendingApprovals.isEmpty ? "ellipsis" : "checkmark.shield"
                         )
-                        .foregroundStyle(activeRun.pendingApprovals.isEmpty ? Palette.inkSecondary : Palette.warning)
+                        .foregroundStyle(activeRun.pendingApprovals.isEmpty ? DesignTokens.secondaryText : DesignTokens.warning)
                     } else {
                         Text("这项子任务的执行记录和交付结果会保留在专属对话中。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Button("打开这项任务的 AI 对话") {
                         appState.router.drawerThreadSelection = threadID
@@ -118,7 +118,7 @@ struct KanbanTaskDetailView: View {
                 Section("说明") {
                     MarkdownText(task.body)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .accessibilityIdentifier("kanban.task.body")
                 }
             }
@@ -129,7 +129,7 @@ struct KanbanTaskDetailView: View {
                 Section("结果") {
                     MarkdownText(result)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
             }
             if let summary = task.latestSummary,
@@ -137,7 +137,7 @@ struct KanbanTaskDetailView: View {
                 Section("最近摘要") {
                     Text(summary)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
             }
             deliveryPaths(task)
@@ -148,7 +148,7 @@ struct KanbanTaskDetailView: View {
                     ForEach(detail.attachmentNames, id: \.self) { name in
                         Label(name, systemImage: "paperclip")
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
             }
@@ -157,7 +157,7 @@ struct KanbanTaskDetailView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .refreshable {
             await store.loadDetail(appState: appState, id: taskID)
             await store.load(appState: appState)
@@ -220,18 +220,18 @@ struct KanbanTaskDetailView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.rowInnerGap) {
                 Text(task.displayTitle)
                     .font(.headline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 HStack(spacing: OneDayMetrics.rowInnerGap) {
                     Text(task.presentation.label)
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, OneDayMetrics.spacingS)
                         .padding(.vertical, OneDayMetrics.stackGap)
-                        .background(Palette.fieldFill, in: Capsule())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .background(DesignTokens.fieldFill, in: Capsule())
+                        .foregroundStyle(DesignTokens.secondaryText)
                     if let assignee = task.displayAssignee {
                         Text("执行：\(assignee)")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
@@ -253,7 +253,7 @@ struct KanbanTaskDetailView: View {
                 if let error = task.lastFailureError, !error.isEmpty {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 // 0.18.0（问题原文定案，P3 验收实查）：
                 // task 对象没有 block_reason 字段，问题
@@ -266,7 +266,7 @@ struct KanbanTaskDetailView: View {
                 if task.presentation == .blocked, let detail {
                     Text(detail.blockDetailText ?? "问题原文未取到")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.vertical, OneDayMetrics.spacingMicro)
@@ -276,9 +276,9 @@ struct KanbanTaskDetailView: View {
     private func metaLine(_ label: String, _ value: String) -> some View {
         HStack(spacing: OneDayMetrics.rowInnerGap) {
             Text(label)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Text(value)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .font(.caption)
     }
@@ -299,11 +299,11 @@ struct KanbanTaskDetailView: View {
                 if let detail {
                     Text(detail.pendingQuestion ?? "问题原文未取到")
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 } else {
                     Text("执行方在等你的回答。")
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 TextField(
                     "写下你的回答",
@@ -336,7 +336,7 @@ struct KanbanTaskDetailView: View {
                 if !gate.enabled, let reason = gate.reason {
                     Text(reason)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
             }
             .padding(.vertical, OneDayMetrics.spacingMicro)
@@ -354,18 +354,18 @@ struct KanbanTaskDetailView: View {
                         HStack(spacing: OneDayMetrics.rowInnerGap) {
                             Text(item.title)
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                             if let at = item.at {
                                 Text(AdminFormat.short(at))
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         if let text = item.detail, !text.isEmpty {
                             Text(text)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .padding(.vertical, 1)
@@ -383,17 +383,17 @@ struct KanbanTaskDetailView: View {
                         HStack(spacing: OneDayMetrics.rowInnerGap) {
                             Text(authorLabel(comment.author))
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             Spacer()
                             if let at = comment.createdAt {
                                 Text(AdminFormat.short(at))
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         MarkdownText(comment.body)
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     .padding(.vertical, 1)
                 }
@@ -418,14 +418,14 @@ struct KanbanTaskDetailView: View {
         let currentAssignee = task.displayAssignee ?? "默认主分身"
         return Section {
             HStack(spacing: OneDayMetrics.spacingSM) {
-                SettingsRowIcon(symbol: "person.crop.circle.badge.checkmark", color: Palette.tintLavenderInk)
+                SettingsRowIcon(symbol: "person.crop.circle.badge.checkmark", color: DesignTokens.systemPurple)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("执行分身")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(currentAssignee)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer()
                 if isAssigningProfile {
@@ -447,12 +447,12 @@ struct KanbanTaskDetailView: View {
             if let assignNotice {
                 Text(assignNotice)
                     .font(.footnote)
-                    .foregroundStyle(assignFailed ? Palette.danger : Palette.successText)
+                    .foregroundStyle(assignFailed ? DesignTokens.danger : DesignTokens.successText)
             }
         } header: {
             SettingsSectionHeader("分身协同与指派")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func assignProfile(_ profile: ProfileItem, to task: KanbanTask) async {
@@ -495,13 +495,13 @@ struct KanbanTaskDetailView: View {
                     ProgressView().controlSize(.small)
                     Text("正在执行…")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             if actions.isEmpty {
                 Text("当前状态没有可执行的操作。")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             ForEach(actions, id: \.self) { action in
                 actionButton(task: task, action: action)
@@ -509,7 +509,7 @@ struct KanbanTaskDetailView: View {
             if let note = store.notes[taskID] {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
     }
@@ -540,7 +540,7 @@ struct KanbanTaskDetailView: View {
             if !gate.enabled, let reason = gate.reason {
                 Text(reason)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .confirmAlert(

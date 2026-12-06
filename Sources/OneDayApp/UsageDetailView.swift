@@ -111,7 +111,7 @@ struct UsageDetailView: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("用量")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(force: true); await loadServerStatus() }
@@ -131,14 +131,14 @@ struct UsageDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let serverCaption {
                 Text(serverCaption)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.meta)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                     .frame(height: captionLineHeight)
             }
             Text("用量")
                 .font(.largeTitle.weight(.bold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 4)
@@ -154,7 +154,7 @@ struct UsageDetailView: View {
                 .padding(.leading, 16)
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -192,10 +192,10 @@ struct UsageDetailView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 48)
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Text("按服务端每日记录汇总，起止日期均计入。")
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.leading, 16)
         }
     }
@@ -204,13 +204,13 @@ struct UsageDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             InlineError(message)
             Button("重试") { Task { await load(force: true) } }
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
             .contentShape(Rectangle())
             .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var loadingCard: some View {
@@ -218,11 +218,11 @@ struct UsageDetailView: View {
             ProgressView()
             Text("正在读取用量…")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - 服务器状态（参照 MachineUsageSummary：36pt 环＋14pt 图标＋百分比＋名称）
@@ -233,7 +233,7 @@ struct UsageDetailView: View {
                 if appState.config == nil {
                     Text("还没连上服务器，连上后这里会显示服务器状态。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 12)
                 } else if let status = serverStatus {
@@ -261,7 +261,7 @@ struct UsageDetailView: View {
                     } else {
                         Text("服务器没返回内存 / 磁盘读数。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 12)
                     }
@@ -269,10 +269,10 @@ struct UsageDetailView: View {
                     HStack {
                         Text("服务器状态没读出来")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer()
                         Button("重试") { Task { await loadServerStatus() } }
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         .contentShape(Rectangle())
                         .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
@@ -283,7 +283,7 @@ struct UsageDetailView: View {
                         ProgressView()
                         Text("正在读取服务器状态…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -298,9 +298,9 @@ struct UsageDetailView: View {
     /// percent >= max(95, level + 10) 危险（level=90 代入即 ≥100），其余警告
     private func metricTone(_ percent: Double) -> (ring: Color, text: Color) {
         let level = 90.0
-        if percent >= max(95, level + 10) { return (Palette.danger, Palette.danger) }
-        if percent >= level { return (Palette.warning, Palette.warningText) }
-        return (Palette.inkSecondary, Palette.ink)
+        if percent >= max(95, level + 10) { return (DesignTokens.danger, DesignTokens.danger) }
+        if percent >= level { return (DesignTokens.warning, DesignTokens.warningText) }
+        return (DesignTokens.secondaryText, DesignTokens.primaryText)
     }
 
     private func metricItem(percent: Double, label: String, icon: String, detail: String?) -> some View {
@@ -309,13 +309,13 @@ struct UsageDetailView: View {
         return HStack(spacing: 8) {
             ZStack {
                 Circle()
-                    .stroke(Palette.ink.opacity(0.15), lineWidth: 2.5)
+                    .stroke(DesignTokens.primaryText.opacity(0.15), lineWidth: 2.5)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(max(percent, 0), 100)) / 100)
                     .stroke(tone.ring, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: icon)
-                    .font(.system(size: 14))
+                    .font(DesignTokens.listRowDetail)
                     .foregroundStyle(tone.ring)
             }
             .frame(width: 36, height: 36)
@@ -330,7 +330,7 @@ struct UsageDetailView: View {
                     .frame(height: machinePercentLineHeight)
                 Text(label)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                     .frame(height: machineLabelLineHeight)
             }
@@ -380,7 +380,7 @@ struct UsageDetailView: View {
         VStack(alignment: .leading, spacing: 20) {
             Text(rangeCaption)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .center)
             totalsRow(usage)
             dailySection(usage)
@@ -428,10 +428,10 @@ struct UsageDetailView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(height: totalLabelLineHeight)
             Text(value)
-                .font(.system(size: 24, weight: .semibold).monospacedDigit())
+                .font(DesignTokens.sectionTitle.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
@@ -439,7 +439,7 @@ struct UsageDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.22), value: value)
     }
 
@@ -515,7 +515,7 @@ struct UsageDetailView: View {
                 if series.isEmpty {
                     Text(metric == .cost ? L10n.string("当前周期暂无每日费用记录") : L10n.string("当前周期暂无每日记录"))
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     // 折线照参照 usage-chart：单调平滑曲线＋面积填充、
                     // 右轴 4 档紧凑刻度、选中日竖线＋圆点
@@ -524,19 +524,19 @@ struct UsageDetailView: View {
                         let value = amount(day) ?? 0
                         AreaMark(x: .value(L10n.string("日期"), day.day), y: .value(L10n.string(metric.rawValue), value))
                             .interpolationMethod(.monotone)
-                            .foregroundStyle(Palette.primary.opacity(0.10))
+                            .foregroundStyle(DesignTokens.accent.opacity(0.10))
                         LineMark(x: .value(L10n.string("日期"), day.day), y: .value(L10n.string(metric.rawValue), value))
                             .interpolationMethod(.monotone)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             .lineStyle(StrokeStyle(lineWidth: 2))
                             .accessibilityLabel(AdminFormat.usageDay(day.day))
                             .accessibilityValue(formatted(amount(day)))
                         if selectedDay == day.day {
                             RuleMark(x: .value(L10n.string("日期"), day.day))
-                                .foregroundStyle(Palette.inkSecondary.opacity(0.35))
+                                .foregroundStyle(DesignTokens.secondaryText.opacity(0.35))
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                             PointMark(x: .value(L10n.string("日期"), day.day), y: .value(L10n.string(metric.rawValue), value))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                                 .symbolSize(36)
                         }
                     }
@@ -550,7 +550,7 @@ struct UsageDetailView: View {
                     }
                     .chartYAxis {
                         AxisMarks(position: .trailing, values: ticks) { tick in
-                            AxisGridLine().foregroundStyle(Palette.hairline)
+                            AxisGridLine().foregroundStyle(DesignTokens.separator)
                             AxisValueLabel {
                                 if let value = tick.as(Double.self) { Text(axisFormatted(value)) }
                             }
@@ -563,7 +563,7 @@ struct UsageDetailView: View {
                 // 汇总行照参照：选中日出合计，未选给提示行，无数据提示换周期
                 Text(selected.map(daySummary) ?? (series.isEmpty ? L10n.string("换个周期试试。") : L10n.string("选择某一天即可查看其合计。")))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(12)
         }
@@ -633,16 +633,16 @@ struct UsageDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(model.model)
                             .font(.callout)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         Text(modelSubline(model))
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                         shareBar(ratio)
                         Text("占比 \(ratio.formatted(.percent.precision(.fractionLength(1))))")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -663,9 +663,9 @@ struct UsageDetailView: View {
     private func shareBar(_ ratio: Double) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Palette.hairline)
+                Capsule().fill(DesignTokens.separator)
                 Capsule()
-                    .fill(Palette.primary)
+                    .fill(DesignTokens.accent)
                     .frame(width: geo.size.width * CGFloat(ratio))
                     .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.24), value: ratio)
             }
@@ -684,7 +684,7 @@ struct UsageDetailView: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(Palette.inkSecondary)
+        .foregroundStyle(DesignTokens.secondaryText)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

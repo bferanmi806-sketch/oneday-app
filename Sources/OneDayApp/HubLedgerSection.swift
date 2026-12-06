@@ -217,7 +217,7 @@ struct HubLedgerSection: View {
                ) {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, OneDayMetrics.hubGutter)
                     .padding(.vertical, OneDayMetrics.spacingXS)
@@ -266,7 +266,7 @@ struct HubLedgerSection: View {
                                 Text(ServerSession.contentSummaryTitle(entry.content) ?? L10n.string("当前请求"))
                                     .font(.rowTitleL).lineLimit(1)
                                 Text(entry.sendState == .uploading ? "上传中" : "等待发送")
-                                    .font(.rowSubtitle).foregroundStyle(Palette.inkSecondary)
+                                    .font(.rowSubtitle).foregroundStyle(DesignTokens.secondaryText)
                             }
                             .listRowInsets(rowInsets)
                         }
@@ -275,7 +275,7 @@ struct HubLedgerSection: View {
                                 Text(ServerSession.contentSummaryTitle(entry.userText ?? "") ?? L10n.string("当前请求"))
                                     .font(.rowTitleL).lineLimit(1)
                                 Text(entry.runID == nil ? "正在确认提交" : "已受理，等待执行进度")
-                                    .font(.rowSubtitle).foregroundStyle(Palette.inkSecondary)
+                                    .font(.rowSubtitle).foregroundStyle(DesignTokens.secondaryText)
                             }
                             .listRowInsets(rowInsets)
                         }
@@ -315,7 +315,7 @@ struct HubLedgerSection: View {
                 } else if cronStore.hasLoaded {
                     Text("暂无预定任务")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .listRowSeparator(.hidden)
                         .listRowInsets(rowInsets)
                 } else {
@@ -336,7 +336,7 @@ struct HubLedgerSection: View {
                     case .ready:
                         Text("暂无近期活动。使用工具、请求确认或交付文件时，会在这里留下记录。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .listRowSeparator(.hidden)
                             .listRowInsets(rowInsets)
                     case .loading:
@@ -346,13 +346,13 @@ struct HubLedgerSection: View {
                     case .failed(let message):
                         Text(message)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .listRowSeparator(.hidden)
                             .listRowInsets(rowInsets)
                     case .unavailable(let message):
                         Text(message ?? "台账尚未上线")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .listRowSeparator(.hidden)
                             .listRowInsets(rowInsets)
                     }
@@ -378,7 +378,7 @@ struct HubLedgerSection: View {
                                     sessionGroup.members.contains {
                                         $0.id == focusItemID
                                     }
-                                        ? Palette.primaryTint
+                                        ? DesignTokens.cardSurface
                                         : Color.clear
                                 )
                             }
@@ -482,7 +482,7 @@ struct HubLedgerSection: View {
                 size: OneDayMetrics.hubTitleSize,
                 weight: .semibold
             ))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .lineLimit(1)
             .padding(.vertical, OneDayMetrics.spacingXS)
     }
@@ -547,14 +547,14 @@ struct HubLedgerSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayTitle)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 bodyLine(group)
                 Text(rowTime(item))
                     .font(.meta)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -581,7 +581,7 @@ struct HubLedgerSection: View {
                     )
                 )
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -591,7 +591,7 @@ struct HubLedgerSection: View {
                 .font(.rowSubtitle)
                 .foregroundStyle(
                     item.status == .stale
-                        ? Palette.danger : Palette.inkSecondary
+                        ? DesignTokens.danger : DesignTokens.secondaryText
                 )
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -664,59 +664,59 @@ struct HubLedgerSection: View {
             Image(systemName: item.origin == "activity_search" ? "magnifyingglass" :
                     (item.origin == "activity_files" ? "doc.on.doc" : "person.2"))
                 .modifier(ActivityIconMotion(running: item.status == .running))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         } else if item.kind == .monitor {
             Image(systemName: "eye.fill")
                 .modifier(ActivityIconMotion(running: item.status == .running))
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Palette.ink.opacity(0.78))
+                .font(DesignTokens.listRowTitle.weight(.semibold))
+                .foregroundStyle(DesignTokens.primaryText.opacity(0.78))
         } else {
             switch item.status {
             case .running:
                 if let step = store.receipts[item.id]?.currentStep {
                     Image(systemName: ToolCardClassifier.category(forToolName: step.toolName).symbol)
                         .modifier(ActivityIconMotion(running: true))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 } else {
                     runningGlyph(item)
                 }
             case .completed:
                 // Muse / 审核段同款：完成＝绿勾；进行中仍走 runningGlyph
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Palette.successText)
+                    .font(DesignTokens.sectionTitle.weight(.semibold))
+                    .foregroundStyle(DesignTokens.successText)
                     .symbolRenderingMode(.hierarchical)
             case .failed:
                 Image(systemName: glyph(item.kind))
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.danger)
+                    .font(DesignTokens.bodyText.weight(.semibold))
+                    .foregroundStyle(DesignTokens.danger)
             case .blockedApproval:
                 Image(systemName: "exclamationmark.shield.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Palette.warning)
+                    .font(DesignTokens.cardTitle.weight(.semibold))
+                    .foregroundStyle(DesignTokens.warning)
             case .stale:
                 Image(systemName: "wifi.slash")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .font(DesignTokens.bodyText.weight(.semibold))
+                    .foregroundStyle(DesignTokens.secondaryText)
             case .queued:
                 ZStack(alignment: .bottomTrailing) {
                     Image(systemName: glyph(item.kind))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Palette.ink.opacity(0.72))
+                        .font(DesignTokens.bodyText.weight(.semibold))
+                        .foregroundStyle(DesignTokens.primaryText.opacity(0.72))
                     Circle()
-                        .fill(Palette.inkMuted)
+                        .fill(DesignTokens.tertiaryText)
                         .frame(width: 8, height: 8)
                         .offset(x: 2, y: 2)
                 }
             case .cancelled:
                 Image(systemName: "minus.circle.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    .font(DesignTokens.sectionTitle.weight(.semibold))
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .symbolRenderingMode(.hierarchical)
             case .other:
                 Image(systemName: glyph(item.kind))
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.ink.opacity(0.72))
+                    .font(DesignTokens.bodyText.weight(.semibold))
+                    .foregroundStyle(DesignTokens.primaryText.opacity(0.72))
             }
         }
     }
@@ -725,8 +725,8 @@ struct HubLedgerSection: View {
     private func runningGlyph(_ item: LedgerItem) -> some View {
         ZStack {
             Image(systemName: glyph(item.kind))
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Palette.primary.opacity(0.55))
+                .font(DesignTokens.calloutText.weight(.semibold))
+                .foregroundStyle(DesignTokens.accent.opacity(0.55))
             RunningArcSpinnerView(reduceMotion: reduceMotion || scenePhase != .active)
         }
     }
@@ -746,15 +746,15 @@ struct HubLedgerSection: View {
     private func diskTint(_ item: LedgerItem) -> Color {
         switch item.status {
         case .running:
-            return Palette.primaryTint
+            return DesignTokens.cardSurface
         case .completed:
-            return Palette.successText.opacity(0.12)
+            return DesignTokens.successText.opacity(0.12)
         case .failed:
-            return Palette.danger.opacity(0.12)
+            return DesignTokens.danger.opacity(0.12)
         case .blockedApproval:
-            return Palette.tintOrange
+            return DesignTokens.cardSurface
         case .stale, .cancelled:
-            return Palette.fieldFill
+            return DesignTokens.fieldFill
         case .queued:
             return tint(item.kind).opacity(0.85)
         case .other:
@@ -764,13 +764,13 @@ struct HubLedgerSection: View {
 
     private func tint(_ kind: LedgerKind) -> Color {
         switch kind {
-        case .run: return Palette.tintSky
-        case .kanban: return Palette.tintGreen
-        case .job: return Palette.tintLavender
-        case .approval: return Palette.tintOrange
-        case .device: return Palette.tintSky
-        case .monitor: return Palette.tintLavender
-        case .other: return Palette.tintSky
+        case .run: return DesignTokens.cardSurface
+        case .kanban: return DesignTokens.cardSurface
+        case .job: return DesignTokens.cardSurface
+        case .approval: return DesignTokens.cardSurface
+        case .device: return DesignTokens.cardSurface
+        case .monitor: return DesignTokens.cardSurface
+        case .other: return DesignTokens.cardSurface
         }
     }
 
@@ -801,15 +801,15 @@ struct HubLedgerSection: View {
                 if let detail {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer()
         }
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(DesignTokens.primaryText)
         .padding(.horizontal, OneDayMetrics.hubGutter)
         .padding(.vertical, OneDayMetrics.spacingS)
-        .background(Palette.fieldFill)
+        .background(DesignTokens.fieldFill)
     }
 }
 
@@ -822,7 +822,7 @@ private struct RunningArcSpinnerView: View {
         Circle()
             .trim(from: 0.08, to: 0.78)
             .stroke(
-                Palette.primary,
+                DesignTokens.accent,
                 style: StrokeStyle(lineWidth: 2.4, lineCap: .round)
             )
             .frame(width: 28, height: 28)

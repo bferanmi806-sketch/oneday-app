@@ -191,12 +191,12 @@ struct ChannelPairingView: View {
                     + "钥匙——那是这个机器人的钥匙，不是你的"
                     + "账号密码。"))
                     .font(.bodyText)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Link("打开 @BotFather",
                      destination: URL(string: "https://t.me/BotFather")!)
                     .font(.bodyText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第一步 · 拿连接钥匙")
         }
@@ -211,8 +211,8 @@ struct ChannelPairingView: View {
             Text(L10n.string("钥匙会直接发到你自己的服务器保存，这个 "
                 + "App 不留存。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.secondaryText)
+                .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第二步 · 贴钥匙")
         }
@@ -228,8 +228,8 @@ struct ChannelPairingView: View {
                 + "在 Telegram 里给 @userinfobot 发任意一句话，"
                 + "它就会回你的 ID。不填也能先连上，之后再补。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.secondaryText)
+                .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第三步 · 只认你一个人（可跳过）")
         }
@@ -247,13 +247,13 @@ struct ChannelPairingView: View {
                     + "复制 App ID 和 App Secret——那是这个应用"
                     + "的凭证，不是你的账号密码。"))
                     .font(.bodyText)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Link("打开飞书开放平台",
                      destination: URL(
                         string: "https://open.feishu.cn/app")!)
                     .font(.bodyText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第一步 · 建应用拿凭证")
         }
@@ -272,8 +272,8 @@ struct ChannelPairingView: View {
             Text(L10n.string("凭证会直接发到你自己的服务器保存，这个 "
                 + "App 不留存。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.secondaryText)
+                .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第二步 · 贴凭证")
         }
@@ -291,8 +291,8 @@ struct ChannelPairingView: View {
                 + "经过你的批准才会放行。open_id 在你给机器人"
                 + "发过消息之后，能从服务器的会话里查到。"))
                 .font(.captionText)
-                .foregroundStyle(Palette.inkSecondary)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.secondaryText)
+                .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第三步 · 只认你一个人（可跳过）")
         }
@@ -313,13 +313,13 @@ struct ChannelPairingView: View {
                     + "版本，配置才会生效。顺序别反——先在这里"
                     + "连上，那边才存得上。"))
                     .font(.bodyText)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Link("打开飞书开放平台",
                      destination: URL(
                         string: "https://open.feishu.cn/app")!)
                     .font(.bodyText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } header: {
             Text("第四步 · 打开消息通道（连上之后做）")
         }
@@ -337,8 +337,8 @@ struct ChannelPairingView: View {
             if let submitError {
                 Text(submitError)
                     .font(.captionText)
-                    .foregroundStyle(Palette.danger)
-                    .listRowBackground(Palette.surface)
+                    .foregroundStyle(DesignTokens.danger)
+                    .listRowBackground(DesignTokens.rowBackground)
             }
         }
     }

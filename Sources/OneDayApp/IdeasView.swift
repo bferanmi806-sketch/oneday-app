@@ -125,7 +125,7 @@ struct IdeasView: View {
                 if store.loadState != .ready {
                     Text("点子")
                         .font(.pageTitle)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
                 }
@@ -146,7 +146,7 @@ struct IdeasView: View {
                 )
             }
             .background {
-                Palette.pageBG
+                DesignTokens.pageBackground
                     .ignoresSafeArea()
             }
             // §486.5：页头整簇改页内自持（ContentPage-
@@ -289,7 +289,7 @@ struct IdeasView: View {
     private var ideasTitleBlock: some View {
         Text("点子")
             .font(.pageTitle)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.top, OneDayMetrics.spacingS)
@@ -328,11 +328,11 @@ struct IdeasView: View {
             if let notice = store.deleteNotice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, OneDayMetrics.pageGutter)
                     .padding(.vertical, OneDayMetrics.spacingS)
-                    .background(Palette.pageBG)
+                    .background(DesignTokens.pageBackground)
             }
         }
     }
@@ -404,7 +404,7 @@ struct IdeasView: View {
                                 } label: {
                                     Text("管理定时计划")
                                         .font(.callout.weight(.medium))
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                         .frame(maxWidth: .infinity)
                                         .frame(minHeight: OneDayMetrics.minTapTarget)
                                 }
@@ -431,29 +431,29 @@ struct IdeasView: View {
             List {
                 ideasTitleBlock
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(Palette.pageBG)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowSeparator(.hidden)
                 if isIdeasGenerating {
                     ProactiveGeneratingBanner(kind: .ideas) {
                         Task { await store.load(appState: appState) }
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Palette.pageBG)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowSeparator(.hidden)
                 }
                 ForEach(store.categorySections) { section in
                     groupHeader(section)
-                        .listRowBackground(Palette.pageBG)
+                        .listRowBackground(DesignTokens.rowBackground)
                         .listRowSeparator(.hidden)
                     ForEach(section.ideas) { idea in
                         ideaRow(idea)
                             // 行底显式铺页面底色：列表底不再靠透传，
                             // 避免容器默认底色（黑）从行缝漏出来
-                            .listRowBackground(Palette.pageBG)
+                            .listRowBackground(DesignTokens.rowBackground)
                             // 细分割线分隔、不收大留白（图二口径）；
                             // 行内边距与动态页同一条 20 边线与 8 节距
                             .listRowSeparator(.visible)
-                            .listRowSeparatorTint(Palette.separator)
+                            .listRowSeparatorTint(DesignTokens.separator)
                             .listRowInsets(EdgeInsets(
                                 top: OneDayMetrics.spacingS,
                                 leading: OneDayMetrics.pageGutter,
@@ -465,15 +465,15 @@ struct IdeasView: View {
                 if let notice = store.staleNoticeText {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
-                        .listRowBackground(Palette.pageBG)
+                        .listRowBackground(DesignTokens.rowBackground)
                         .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
@@ -491,17 +491,17 @@ struct IdeasView: View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Text(section.category.title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityAddTraits(.isHeader)
             Text("\(section.ideas.count)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .monospacedDigit()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
                 .overlay {
                     Capsule()
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                        .strokeBorder(DesignTokens.separator, lineWidth: 1)
                 }
                 .accessibilityLabel("\(section.ideas.count) 条")
             Spacer(minLength: 0)
@@ -535,7 +535,7 @@ struct IdeasView: View {
                         Text(L10n.string("为什么推这条"))
                     }
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .buttonStyle(.plain)
                 // 与正文列对齐（emoji 44 ＋行间距）
@@ -577,14 +577,14 @@ struct IdeasView: View {
         if idea.status == .pending {
             actions.append(SpringSwipeAction(
                 "忽略", systemImage: "eye.slash.fill",
-                tint: Palette.inkSecondary, doneTitle: "已忽略"
+                tint: DesignTokens.secondaryText, doneTitle: "已忽略"
             ) {
                 Task { await store.dismiss(appState: appState, idea: idea) }
             })
             if idea.source == .generated {
                 actions.append(SpringSwipeAction(
                     "太泛了", systemImage: "hand.thumbsdown.fill",
-                    tint: Palette.inkSecondary, doneTitle: "已忽略"
+                    tint: DesignTokens.secondaryText, doneTitle: "已忽略"
                 ) {
                     Task {
                         await store.dismiss(
@@ -608,7 +608,7 @@ struct IdeasView: View {
                     )
                 }
             }
-            .tint(Palette.inkSecondary)
+            .tint(DesignTokens.secondaryText)
             if idea.source == .generated {
                 Button("太泛了，忽略") {
                     Task {
@@ -618,7 +618,7 @@ struct IdeasView: View {
                         )
                     }
                 }
-                .tint(Palette.inkSecondary)
+                .tint(DesignTokens.secondaryText)
             }
         }
         Button("删除", role: .destructive) {
@@ -656,7 +656,7 @@ struct IdeaRowView: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.rowInnerGap) {
                 Text(idea.title)
                     .font(.contentListTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .multilineTextAlignment(.leading)
                     .a11yLineLimit(2, ax: 4)
                 if !idea.detail.isEmpty {
@@ -668,20 +668,20 @@ struct IdeaRowView: View {
                 if idea.createdAt > 0 {
                     Text(IdeasView.dayTimeText(idea.createdAt))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .monospacedDigit()
                 }
                 if let note {
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkQuaternary)
+                .foregroundStyle(DesignTokens.quaternaryText)
                 .padding(.top, 6)
                 .accessibilityHidden(true)
         }
@@ -773,7 +773,7 @@ struct IdeaDetailView: View {
 
                                 Text(idea.title)
                                     .font(.detailTitle)
-                                    .foregroundStyle(Palette.bodyInk)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .frame(
                                         maxWidth: .infinity,
                                         alignment: .leading
@@ -808,7 +808,7 @@ struct IdeaDetailView: View {
                             ) {
                                 Text("依据")
                                     .font(.headline)
-                                    .foregroundStyle(Palette.bodyInk)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 ArticleBody(idea.evidence) { gallery = $0 }
                             }
                             .frame(
@@ -830,20 +830,20 @@ struct IdeaDetailView: View {
                             ) {
                                 Text(L10n.string("为什么推这条"))
                                     .font(.headline)
-                                    .foregroundStyle(Palette.bodyInk)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Text("\(L10n.string("来源"))：\(idea.sourceRaw ?? idea.source.rawValue)")
                                     .font(.subheadline)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                 if !idea.evidence.isEmpty {
                                     Text(L10n.string("选题理由"))
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                     ArticleBody(idea.evidence) { gallery = $0 }
                                 }
                                 if idea.createdAt > 0 {
                                     Text("\(L10n.string("生成时间"))：\(IdeasView.dayTimeText(idea.createdAt))")
                                         .font(.subheadline)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .monospacedDigit()
                                 }
                             }
@@ -896,7 +896,7 @@ struct IdeaDetailView: View {
         .task {
             await store.loadIfNeeded(appState: appState)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .fullScreenCover(item: $gallery) { session in
             ImageViewerView(items: session.items, initialIndex: session.initialIndex)
         }
@@ -982,11 +982,11 @@ struct IdeaDetailView: View {
             HStack {
                 Text("包含哪些内容")
                     .font(.headline)
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 Image(systemName: "list.clipboard")
                     .font(.system(size: FrameworkIcon.fileGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             ForEach(
                 Array(idea.deliverables.enumerated()), id: \.offset
@@ -1000,17 +1000,17 @@ struct IdeaDetailView: View {
                     ) {
                         Text(item.name)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if !item.summary.isEmpty {
                             Text(item.summary)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Spacer()
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: FrameworkIcon.tabGlyphSize))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
             }
         }
@@ -1050,9 +1050,9 @@ struct IdeaDetailView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: FrameworkIcon.moreGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(width: 48, height: 48)
-                    .background(Palette.surface, in: Circle())
+                    .background(DesignTokens.pageBackground, in: Circle())
                     // §459 对位 Muse 参照：白底轻描边——
                     // 参照像素实测钮面纯白 (255,255,255)、
                     // 靠细边与浅灰页底分界；OneDay 截图
@@ -1062,7 +1062,7 @@ struct IdeaDetailView: View {
                     .overlay {
                         Circle()
                             .stroke(
-                                Palette.separator, lineWidth: 1
+                                DesignTokens.separator, lineWidth: 1
                             )
                     }
             }
@@ -1084,10 +1084,10 @@ struct IdeaDetailView: View {
                         // 同栏同槽同为主钮——饱和蓝底＋白
                         // 字（primarySaturated），不再走第
                         // 85 条 BC-1 的 primaryPale 配对
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
-                        .background(Palette.primarySaturated, in: Capsule())
+                        .background(DesignTokens.accent, in: Capsule())
                 }
                 // 手感 A 档：与「开始吧」同式补按下态
                 .buttonStyle(.odPressable)
@@ -1110,18 +1110,18 @@ struct IdeaDetailView: View {
                 // 主钮位如实标已落地形态，不给假动作
                 Text(adoptedKindText(idea))
                     .font(.headline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
             }
         }
         .padding(.horizontal, OneDayMetrics.pageGutter)
         .padding(.vertical, OneDayMetrics.spacingSM)
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     /// 待阅主钮（§459 kind 分形）：三钮同几何同配色
-    /// （饱和蓝底白字，Palette.primarySaturated，对
+    /// （饱和蓝底白字，DesignTokens.accent，对
     /// 位 Muse 样张 #0064D4——2026-11-24 用户亲裁，
     /// §453 改判追记；「打开对话」未跟改、待主线裁）
     @ViewBuilder
@@ -1220,10 +1220,10 @@ struct IdeaDetailView: View {
             Text(title)
         }
         .font(.headline)
-        .foregroundStyle(Color.white)
+        .foregroundStyle(DesignTokens.onAccent)
         .frame(maxWidth: .infinity)
         .frame(height: 48)
-        .background(Palette.primarySaturated, in: Capsule())
+        .background(DesignTokens.accent, in: Capsule())
     }
 
     /// 已落地（无任务关联）的主钮位文案：按 kind 如

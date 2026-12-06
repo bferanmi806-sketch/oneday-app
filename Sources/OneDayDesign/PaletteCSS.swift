@@ -18,7 +18,7 @@ public enum PaletteCSS {
             Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded())
         )
         #else
-        return dark ? "#1C1C1E" : "#FFFFFF"
+        return DesignTokens.cssFallbackHex(dark: dark)
         #endif
     }
 }

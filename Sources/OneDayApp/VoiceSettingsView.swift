@@ -43,7 +43,7 @@ struct VoiceSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "speaker.wave.2.fill",
-                tint: Palette.primary,
+                tint: DesignTokens.accent,
                 title: L10n.string("语音播报"),
                 subtitle: L10n.string("选择朗读音色与语速。"),
                 statusText: speechPlayer.availability == .unknown ? L10n.string("待检测") : speechPlayer.availability.word,
@@ -57,10 +57,10 @@ struct VoiceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("自动朗读新回复")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("回复生成完成后自动语音播报")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
@@ -72,9 +72,9 @@ struct VoiceSettingsView: View {
             } footer: {
                 Text(availabilityFooter)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -87,7 +87,7 @@ struct VoiceSettingsView: View {
                         SettingsRowIcon(symbol: "person.wave.2")
                         Text("TTS 合成引擎")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
                 .frame(minHeight: 52)
@@ -111,17 +111,17 @@ struct VoiceSettingsView: View {
                     HStack {
                         Text("语速倍率")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         Text(String(format: "%.2fx", speechRate))
                             .font(.subheadline.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
-                            .background(Palette.primary.opacity(0.10), in: Capsule())
+                            .background(DesignTokens.accent.opacity(0.10), in: Capsule())
                     }
                     Slider(value: $speechRate, in: 0.75...1.5, step: 0.05)
-                        .tint(Palette.primary)
+                        .tint(DesignTokens.accent)
                 }
                 .padding(.vertical, 6)
 
@@ -138,11 +138,11 @@ struct VoiceSettingsView: View {
                         SettingsRowIcon(symbol: "play")
                         Text("试听当前音色")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         Text(selectedEngineName)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     .frame(minHeight: 52)
@@ -153,14 +153,14 @@ struct VoiceSettingsView: View {
                 if let saveNotice {
                     Text(saveNotice)
                         .font(.footnote)
-                        .foregroundStyle(isError ? Palette.danger : Palette.successText)
+                        .foregroundStyle(isError ? DesignTokens.danger : DesignTokens.successText)
                 } else {
                     Text("当前服务商：\(providerText)。保存后更新 Hermes 的朗读设置。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         }

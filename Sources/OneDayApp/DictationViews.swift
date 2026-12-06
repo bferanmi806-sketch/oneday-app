@@ -37,7 +37,7 @@ struct DictationBar: View {
                controller.phase == .recording {
                 Text("还没听到声音，把手机拿近一点试试")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
         }
@@ -52,12 +52,12 @@ struct DictationBar: View {
         } label: {
             Image(systemName: "trash")
                 .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
                 )
-                .background(Palette.fieldFill, in: Circle())
+                .background(DesignTokens.fieldFill, in: Circle())
                 // 第 83 条（命中域收口）：视觉盘 30 不变、
                 // 命中域外扩 44（外层矩形取代旧 30 圆命中
                 // 形）；负内边距抵消外扩、录音条布局仍按
@@ -84,12 +84,12 @@ struct DictationBar: View {
         } label: {
             Image(systemName: "stop.fill")
                 .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
                 )
-                .background(Palette.fieldFill, in: Circle())
+                .background(DesignTokens.fieldFill, in: Circle())
                 // 第 83 条（命中域收口）：视觉盘 30 不变、
                 // 命中域外扩 44（外层矩形取代旧 30 圆命中
                 // 形）；负内边距抵消外扩、录音条布局仍按
@@ -116,12 +116,12 @@ struct DictationBar: View {
         } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: FrameworkIcon.smallGlyphSize, weight: .bold))
-                .foregroundStyle(Palette.onPrimary)
+                .foregroundStyle(DesignTokens.onAccent)
                 .frame(
                     width: ComposerLayout.buttonHeight,
                     height: ComposerLayout.buttonHeight
                 )
-                .background(Palette.primaryPale, in: Circle())
+                .background(DesignTokens.cardSurface, in: Circle())
                 // 第 83 条（命中域收口）：视觉盘 30 不变、
                 // 命中域外扩 44（外层矩形取代旧 30 圆命中
                 // 形）；负内边距抵消外扩、录音条布局仍按
@@ -152,7 +152,7 @@ struct DictationBar: View {
                         + "\(Int(controller.assetProgress * 100))%"
                     : "正在准备语音模型…")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } else if controller.phase == .finishing {
             // 整理中（0.36.17）：停/发送已按下、终稿
@@ -162,7 +162,7 @@ struct DictationBar: View {
                 ProgressView()
                 Text("正在整理…")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } else {
             HStack(spacing: OneDayMetrics.spacingSM) {
@@ -174,7 +174,7 @@ struct DictationBar: View {
                 NumberText(DictationTiming.format(
                     elapsedSeconds: controller.elapsedSeconds), font: .subheadline)
                     .foregroundStyle(controller.isTimingWarning
-                        ? Palette.warningText : Palette.inkSecondary)
+                        ? DesignTokens.warningText : DesignTokens.secondaryText)
             }
         }
     }
@@ -188,7 +188,7 @@ struct DictationBar: View {
                 id: \.offset
             ) { _, value in
                 Capsule()
-                    .fill(Palette.ink)
+                    .fill(DesignTokens.primaryText)
                     .frame(width: 3, height: 4 + value * 14)
             }
         }
@@ -201,10 +201,10 @@ struct DictationBar: View {
     private var levelBar: some View {
         ZStack(alignment: .leading) {
             Capsule()
-                .fill(Palette.fieldFill)
+                .fill(DesignTokens.fieldFill)
                 .frame(width: 72, height: 4)
             Capsule()
-                .fill(Palette.ink)
+                .fill(DesignTokens.primaryText)
                 .frame(width: 72 * controller.level, height: 4)
         }
         .accessibilityHidden(true)
@@ -226,19 +226,19 @@ struct DictationPrepSheet: View {
                 VStack(spacing: OneDayMetrics.spacingSM) {
                     Image(systemName: "mic.fill")
                         .font(.system(size: FrameworkIcon.largeGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.onPrimary)
+                        .foregroundStyle(DesignTokens.onAccent)
                         .frame(width: 64, height: 64)
-                        .background(Palette.primaryPale, in: Circle())
+                        .background(DesignTokens.cardSurface, in: Circle())
                     Text("用说话来输入")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
 
                 Text("点一下麦克风，说完点「停」，文字会填进输入框，"
                     + "改完再发；点「发送」则停录后直接发出去。")
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
 
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                     Label {
@@ -253,12 +253,12 @@ struct DictationPrepSheet: View {
                     }
                 }
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
 
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                     Text("识别语言")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     ForEach(DictationLanguage.allCases, id: \.rawValue) {
                         language in
                         Button {
@@ -266,11 +266,11 @@ struct DictationPrepSheet: View {
                         } label: {
                             HStack {
                                 Text(language.displayName)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 if controller.language == language {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -290,11 +290,11 @@ struct DictationPrepSheet: View {
                 }
                 .buttonStyle(.odPressable)
                 .frame(maxWidth: .infinity, alignment: .center)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
 
                 Text("键盘听写：点输入框后，用键盘上的麦克风按钮也能说话输入，不需要这里的权限。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.horizontal, OneDayMetrics.spacingM)
             .padding(.vertical, OneDayMetrics.spacingM)

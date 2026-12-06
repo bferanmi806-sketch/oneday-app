@@ -170,35 +170,35 @@ struct MCPElicitationCardView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "puzzlepiece.extension.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.tintSkyInk)
+                    .font(DesignTokens.meta.weight(.semibold))
+                    .foregroundStyle(DesignTokens.accent)
                     .frame(width: 26, height: 26)
-                    .background(Palette.tintSky, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(prompt.title)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("MCP Elicitation")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.tintSkyInk)
+                            .foregroundStyle(DesignTokens.accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Palette.tintSky, in: Capsule())
+                            .background(DesignTokens.cardSurface, in: Capsule())
                     }
                     Text(prompt.message)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
 
             if submitted {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Palette.success)
+                        .foregroundStyle(DesignTokens.success)
                     Text("已向 \(prompt.serverName) 提交表单响应")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                 }
                 .padding(.vertical, 4)
             } else {
@@ -216,10 +216,10 @@ struct MCPElicitationCardView: View {
                     } label: {
                         Text("取消")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(Palette.fillTertiary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.odPressable)
                     .contentShape(Rectangle())
@@ -232,10 +232,10 @@ struct MCPElicitationCardView: View {
                     } label: {
                         Text("提交给 MCP")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(Palette.primary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(DesignTokens.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.odPressable)
                     .contentShape(Rectangle())
@@ -245,12 +245,12 @@ struct MCPElicitationCardView: View {
         }
         .padding(12)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
         )
     }
 
@@ -260,11 +260,11 @@ struct MCPElicitationCardView: View {
             HStack(spacing: 4) {
                 Text(field.label)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if field.required {
                     Text("*")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
             }
 
@@ -280,7 +280,7 @@ struct MCPElicitationCardView: View {
                 .font(.subheadline)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             case .secret:
                 SecureField(
@@ -293,7 +293,7 @@ struct MCPElicitationCardView: View {
                 .font(.subheadline)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             case .boolean:
                 Toggle(

@@ -82,7 +82,7 @@ struct ChatModelPickerView: View {
                 Section {
                     Text("只对这条对话生效")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }

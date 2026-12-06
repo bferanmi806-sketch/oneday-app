@@ -26,7 +26,7 @@ struct ProcessDisclosureChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(DesignTokens.tertiaryText)
             .rotationEffect(.degrees(expanded ? 90 : 0))
             .animation(MotionTokens.disclosure, value: expanded)
             .accessibilityHidden(true)
@@ -302,7 +302,7 @@ struct ProcessInlineContentView: View {
         .padding(.leading, OneDayMetrics.spacingSM + 1)
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(Palette.separator)
+                .fill(DesignTokens.separator)
                 .frame(width: 1)
         }
         .padding(.leading, OneDayMetrics.bubblePaddingH)
@@ -332,7 +332,7 @@ struct ProcessInlineContentView: View {
             } else if visibleSteps.isEmpty {
                 Text(emptyText)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 VStack(
                     alignment: .leading,
@@ -356,8 +356,8 @@ struct ProcessInlineContentView: View {
                 )
                 LinearGradient(
                     stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: start),
+                        .init(color: DesignTokens.scrimBlack, location: 0),
+                        .init(color: DesignTokens.scrimBlack, location: start),
                         .init(color: .clear, location: 1),
                     ],
                     startPoint: .top, endPoint: .bottom
@@ -411,7 +411,7 @@ private struct ProcessSummarySectionBlock: View {
         ) {
             Text(section.title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             ForEach(
                 Array(
                     ProcessInlineStepBlock.paragraphs(section.body)
@@ -421,7 +421,7 @@ private struct ProcessSummarySectionBlock: View {
             ) { _, paragraph in
                 Text(paragraph)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -454,7 +454,7 @@ struct ProcessInlineStepBlock: View {
             ) {
                 Text(verbatim: "•")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: Self.bulletWidth)
                     .accessibilityHidden(true)
                 paragraphsView
@@ -468,18 +468,18 @@ struct ProcessInlineStepBlock: View {
             ) {
                 Image(systemName: step.symbol ?? "puzzlepiece.extension")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .frame(width: 12)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(step.text)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail = step.detail, !detail.isEmpty {
                         Text(detail)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineSpacing(2)
                             .fixedSize(
                                 horizontal: false, vertical: true
@@ -510,8 +510,8 @@ struct ProcessInlineStepBlock: View {
                         // 同列灰字区内以墨色深浅分开
                         .foregroundStyle(
                             step.kind == .narration
-                                ? Palette.ink
-                                : Palette.inkSecondary
+                                ? DesignTokens.primaryText
+                                : DesignTokens.secondaryText
                         )
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -582,11 +582,11 @@ struct ProcessInlineRowView: View {
                 HStack(spacing: OneDayMetrics.spacingXS) {
                     Text(label)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     if !expanded, let preview, !preview.isEmpty {
                         Text(preview)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -625,7 +625,7 @@ struct ProcessInlineRowView: View {
                             showRawText ? "收起原文" : "查看思考原文"
                         ))
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .buttonStyle(.plain)
                     .padding(
@@ -831,13 +831,13 @@ struct LiveActivityRowView: View {
                     Text(settledLabel)
                 case .tool(let phrase):
                     LiveShimmerText(
-                        text: phrase, bandColor: Palette.inkMuted
+                        text: phrase, bandColor: DesignTokens.tertiaryText
                     )
                 case .title(let title):
                     // 动态标题微光表进行中（开源通行口径），
                     // 换题淡入淡出不跳字（swap 档）
                     LiveShimmerText(
-                        text: title, bandColor: Palette.inkMuted
+                        text: title, bandColor: DesignTokens.tertiaryText
                     )
                     .id(title)
                     .transition(.opacity)
@@ -845,12 +845,12 @@ struct LiveActivityRowView: View {
                 case .thinking:
                     LiveShimmerText(
                         text: L10n.string("思考中"),
-                        bandColor: Palette.inkMuted
+                        bandColor: DesignTokens.tertiaryText
                     )
                 case .phase:
                     if phaseShimmers {
                         LiveShimmerText(
-                            text: phaseLabel, bandColor: Palette.inkMuted
+                            text: phaseLabel, bandColor: DesignTokens.tertiaryText
                         )
                     } else {
                         Text(phaseLabel)
@@ -858,7 +858,7 @@ struct LiveActivityRowView: View {
                 }
             }
             .font(.subheadline)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             if showsChevron {
                 ProcessDisclosureChevron(expanded: expanded)
             }
@@ -918,16 +918,16 @@ private struct LiveProcessScrollView: View {
                         ? [
                             .init(color: .clear, location: 0),
                             .init(
-                                color: .black,
+                                color: DesignTokens.scrimBlack,
                                 location: min(
                                     0.4, Self.topFade / max(height, 1)
                                 )
                             ),
-                            .init(color: .black, location: 1)
+                            .init(color: DesignTokens.scrimBlack, location: 1)
                         ]
                         : [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 1)
+                            .init(color: DesignTokens.scrimBlack, location: 0),
+                            .init(color: DesignTokens.scrimBlack, location: 1)
                         ],
                     startPoint: .top,
                     endPoint: .bottom

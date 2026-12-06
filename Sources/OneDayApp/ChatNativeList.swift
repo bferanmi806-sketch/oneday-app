@@ -551,18 +551,15 @@ struct ChatBubbleBackground: View {
     /// 求值、读它不产生依赖——托管行因此只在控制器重配
     /// 时才换色。本视图直接观察主题键，主题一变 SwiftUI
     /// 一次重渲全部可见托管泡，不走 diffable 重配/滚动触发。
-    @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
-    @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
     let user: Bool
 
     var body: some View {
         // 读一次即建依赖（值不参与绘制，颜色仍走 Palette 单源）
-        let _ = (chatThemeID, userBubbleOverrideRaw, aiBubbleOverrideRaw, appearanceModeRaw)
+        let _ = (appearanceModeRaw)
         let radius = user ? OneDayMetrics.bubbleCorner : OneDayMetrics.assistantBubbleCorner
         UnevenRoundedRectangle(cornerRadii: joins.radii(user: user, outer: radius))
-            .fill(user ? Palette.userBubbleFill : Palette.bubbleFill)
+            .fill(user ? DesignTokens.userBubbleFill : DesignTokens.aiMessageBackground)
     }
 }
 

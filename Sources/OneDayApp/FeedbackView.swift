@@ -82,7 +82,7 @@ struct FeedbackView: View {
                 composerView
             }
         }
-        .background(Palette.settingsBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .navigationTitle("意见反馈")
         .modifier(SettingsDetailTitle())
         .toolbar {
@@ -180,7 +180,7 @@ struct FeedbackView: View {
             .pickerStyle(.menu)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 14))
             .odSensoryFeedback(.selection, trigger: category)
         }
     }
@@ -193,7 +193,7 @@ struct FeedbackView: View {
                 Text("\(message.count)/\(maxMessageLength)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(
-                        message.count >= maxMessageLength ? Palette.danger : Palette.inkMuted
+                        message.count >= maxMessageLength ? DesignTokens.danger : DesignTokens.tertiaryText
                     )
             }
 
@@ -201,14 +201,14 @@ struct FeedbackView: View {
                 if message.isEmpty {
                     Text(category.placeholder)
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 14)
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: $message)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 132, maxHeight: 220)
                     .padding(.horizontal, 10)
@@ -226,11 +226,11 @@ struct FeedbackView: View {
                         }
                     }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(
-                        focusedField == .message ? Palette.primary.opacity(0.45) : Palette.hairline,
+                        focusedField == .message ? DesignTokens.accent.opacity(0.45) : DesignTokens.separator,
                         lineWidth: focusedField == .message ? 1.25 : 0.75
                     )
             }
@@ -244,7 +244,7 @@ struct FeedbackView: View {
                 Spacer()
                 Text("\(attachedImages.count)/\(maxScreenshots)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
 
             HStack(spacing: 12) {
@@ -257,7 +257,7 @@ struct FeedbackView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                                    .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
                             }
 
                         Button {
@@ -269,9 +269,9 @@ struct FeedbackView: View {
                             }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 20))
+                                .font(DesignTokens.cardTitle)
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Color.black.opacity(0.68))
+                                .foregroundStyle(DesignTokens.highlightWhite, DesignTokens.scrimBlack.opacity(0.68))
                                 .frame(width: 32, height: 32)
                                 .contentShape(Rectangle())
                         }
@@ -288,21 +288,21 @@ struct FeedbackView: View {
                     ) {
                         VStack(spacing: 5) {
                             Image(systemName: "photo.badge.plus")
-                                .font(.system(size: 20, weight: .regular))
-                                .foregroundStyle(Palette.primary)
+                                .font(DesignTokens.cardTitle)
+                                .foregroundStyle(DesignTokens.accent)
                             Text("添加截图")
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         .frame(width: 78, height: 78)
                         .background(
-                            Palette.surface,
+                            DesignTokens.pageBackground,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                         .overlay {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(
-                                    Palette.inkMuted.opacity(0.35),
+                                    DesignTokens.tertiaryText.opacity(0.35),
                                     style: StrokeStyle(lineWidth: 1, dash: [4, 3])
                                 )
                         }
@@ -320,13 +320,13 @@ struct FeedbackView: View {
             sectionTitle("联系方式（选填）")
             HStack(spacing: 10) {
                 Image(systemName: "envelope")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Palette.inkMuted)
+                    .font(DesignTokens.calloutText)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .frame(width: 22)
                     .accessibilityHidden(true)
                 TextField("邮箱或微信号，方便修复后回访你", text: $contact)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .contact)
@@ -335,7 +335,7 @@ struct FeedbackView: View {
                         contact = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                             .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.plain)
@@ -344,11 +344,11 @@ struct FeedbackView: View {
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 50)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(
-                        focusedField == .contact ? Palette.primary.opacity(0.45) : Palette.hairline,
+                        focusedField == .contact ? DesignTokens.accent.opacity(0.45) : DesignTokens.separator,
                         lineWidth: focusedField == .contact ? 1.25 : 0.75
                     )
             }
@@ -363,14 +363,14 @@ struct FeedbackView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("附带脱敏诊断摘要")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("仅包含版本号、机型、iOS 版本、脱敏诊断留痕与崩溃报告全文，绝不包含服务器地址、密钥或聊天内容。")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .tint(Palette.primary)
+                .tint(DesignTokens.accent)
                 .onChange(of: includeDiagnostics) { _, _ in
                     Haptics.selection()
                 }
@@ -390,7 +390,7 @@ struct FeedbackView: View {
                             Spacer()
                             DisclosureChevron(font: .caption2.weight(.semibold))
                         }
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(minHeight: 32)
                         .contentShape(Rectangle())
                     }
@@ -398,10 +398,10 @@ struct FeedbackView: View {
                 }
             }
             .padding(14)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
             }
         }
     }
@@ -422,10 +422,10 @@ struct FeedbackView: View {
                     } label: {
                         Label("系统邮件发送", systemImage: "envelope.fill")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: 42)
-                            .background(Palette.primary, in: Capsule())
+                            .background(DesignTokens.accent, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -450,11 +450,11 @@ struct FeedbackView: View {
                         systemImage: reportCopied ? "checkmark" : "doc.on.doc"
                     )
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(reportCopied ? Palette.successText : Palette.ink)
+                    .foregroundStyle(reportCopied ? DesignTokens.successText : DesignTokens.primaryText)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 42)
                     .background(
-                        Palette.fillTertiary,
+                        DesignTokens.cardSurface,
                         in: Capsule()
                     )
                 }
@@ -468,16 +468,16 @@ struct FeedbackView: View {
                     Image(systemName: "arrow.up.right")
                         .font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 36)
             }
         }
         .padding(14)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Palette.warning.opacity(0.3), lineWidth: 1)
+                .strokeBorder(DesignTokens.warning.opacity(0.3), lineWidth: 1)
         }
     }
 
@@ -497,7 +497,7 @@ struct FeedbackView: View {
                 if trimmedMessage.count > 0 && trimmedMessage.count < 4 {
                     Text("请至少输入 4 个字以描述你的问题或建议")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.horizontal, 16)
@@ -515,21 +515,21 @@ struct FeedbackView: View {
 
             ZStack {
                 Circle()
-                    .fill(Palette.success.opacity(0.14))
+                    .fill(DesignTokens.success.opacity(0.14))
                     .frame(width: 96, height: 96)
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(Palette.success)
+                    .font(DesignTokens.pageTitle)
+                    .foregroundStyle(DesignTokens.success)
             }
             .accessibilityHidden(true)
 
             VStack(spacing: 8) {
                 Text("已收到你的反馈")
                     .font(.title2.weight(.bold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text("感谢你花时间帮助 有天 变得更好。每一条反馈我们都会认真阅读并跟进处理。")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
@@ -547,20 +547,20 @@ struct FeedbackView: View {
                 HStack(spacing: 8) {
                     Text("反馈编号")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Text(ticketID)
                         .font(.subheadline.weight(.semibold).monospaced())
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Image(systemName: ticketCopied ? "checkmark" : "doc.on.doc")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(ticketCopied ? Palette.successText : Palette.primary)
+                        .foregroundStyle(ticketCopied ? DesignTokens.successText : DesignTokens.accent)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 40)
-                .background(Palette.surface, in: Capsule())
+                .background(DesignTokens.pageBackground, in: Capsule())
                 .overlay {
-                    Capsule().strokeBorder(Palette.hairline, lineWidth: 0.75)
+                    Capsule().strokeBorder(DesignTokens.separator, lineWidth: 0.75)
                 }
             }
             .buttonStyle(.plain)
@@ -591,22 +591,22 @@ struct FeedbackView: View {
 
                     Text(diagnosticsSnapshot?.formattedPlainText ?? "正在整理诊断信息…")
                         .font(.footnote.monospaced())
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .textSelection(.enabled)
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
-                            Palette.surface,
+                            DesignTokens.pageBackground,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                         .overlay {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                                .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
                         }
                 }
                 .padding(16)
             }
-            .background(Palette.settingsBG.ignoresSafeArea())
+            .background(DesignTokens.pageBackground.ignoresSafeArea())
             .navigationTitle("脱敏诊断预览")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -662,7 +662,7 @@ struct FeedbackView: View {
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .padding(.leading, 4)
     }
 

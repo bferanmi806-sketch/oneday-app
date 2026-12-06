@@ -225,7 +225,7 @@ struct ModelSettingsView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("默认模型").font(.subheadline).foregroundStyle(.secondary)
-                    Text(defaultRowValue).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+                    Text(defaultRowValue).font(.title3.weight(.semibold)).foregroundStyle(DesignTokens.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }.padding(.vertical, 12)
 
@@ -239,14 +239,14 @@ struct ModelSettingsView: View {
                     SettingsRowIcon(symbol: "brain.head.profile")
                     Text("推理强度与 Fast 档位")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     Text(ReasoningEffortStore.shared.summaryBadge(for: activeModelName))
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Palette.primary.opacity(0.10), in: Capsule())
+                        .background(DesignTokens.accent.opacity(0.10), in: Capsule())
                         .lineLimit(1)
                 }
                 .frame(minHeight: 54)
@@ -256,7 +256,7 @@ struct ModelSettingsView: View {
         } footer: {
             Text(Self.defaultScopeText)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
@@ -336,10 +336,10 @@ struct ModelSettingsView: View {
                 showProviderEditor = true
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: "plus.circle", color: Palette.primary)
+                    SettingsRowIcon(symbol: "plus.circle", color: DesignTokens.accent)
                     Text("添加服务商")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
@@ -349,7 +349,7 @@ struct ModelSettingsView: View {
         } footer: {
             Text("填接口和密钥，获取模型，再选用。密钥只保存在你的服务端，App 不留存。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
@@ -374,24 +374,24 @@ struct ModelSettingsView: View {
         if !entries.isEmpty {
             Text("已隐藏的服务商")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             ForEach(entries, id: \.key) { entry in
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     Text(entry.title)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     Button("恢复") {
                         appState.restoreProviderGroup(key: entry.key)
                     }
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 }
             }
             Text("隐藏后，这个服务商和它的模型不会再出现在模型列表里。之后可以在设置页的「已隐藏的服务商」中恢复。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 
@@ -404,7 +404,7 @@ struct ModelSettingsView: View {
             SettingsRowIcon(symbol: "server.rack")
             Text(name)
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
             if isDefaultOwner {
                 SettingsStatusPill(text: L10n.string("默认"), tone: .healthy)
@@ -412,7 +412,7 @@ struct ModelSettingsView: View {
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(L10n.format(L10n.string("%lld 个"), modelCount))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .frame(minHeight: 54)
     }
@@ -429,10 +429,10 @@ struct ModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("给各用途分配模型")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(auxSummaryLine)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -445,7 +445,7 @@ struct ModelSettingsView: View {
                     SettingsRowIcon(symbol: "wand.and.stars")
                     Text("预设")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .frame(minHeight: 54)
             }
@@ -456,7 +456,7 @@ struct ModelSettingsView: View {
                     SettingsRowIcon(symbol: "person.3")
                     Text("多模型会商")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                 }
                 .frame(minHeight: 54)
             }
@@ -536,7 +536,7 @@ struct ModelSettingsView: View {
                 if entry.models.isEmpty {
                     Text("还没有模型清单。获取一次，或在编辑里手动填。")
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     GovernedModelRows(
                         models: entry.models,
@@ -598,11 +598,11 @@ struct ModelSettingsView: View {
         HStack(spacing: OneDayMetrics.spacingSM) {
             Text(label)
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Spacer(minLength: OneDayMetrics.spacingS)
             Text(value)
                 .font(.callout)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
         }
     }
@@ -620,7 +620,7 @@ struct ModelSettingsView: View {
                 }
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
             }
         }
         .disabled(busy)
@@ -630,11 +630,11 @@ struct ModelSettingsView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
             Text(outcome.headline())
                 .font(.footnote)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             if let advice = outcome.advice() {
                 Text(advice)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -736,7 +736,7 @@ struct GovernedModelRows: View {
         if presentation.isFiltering && presentation.matchCount == 0 {
             Text("没有找到匹配的模型")
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
 
     }
@@ -836,11 +836,11 @@ struct DefaultModelPickerView: View {
         .safeAreaInset(edge: .bottom) {
             Text(ModelSettingsView.defaultScopeText)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.vertical, OneDayMetrics.spacingS)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.pageBG)
+                .background(DesignTokens.pageBackground)
         }
     }
 

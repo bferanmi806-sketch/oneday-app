@@ -53,13 +53,13 @@ struct MemoryEntriesSection: View {
                         Task { await store.load(appState: appState) }
                     }
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 }
                 .padding(.vertical, OneDayMetrics.spacingS)
             } header: {
                 SettingsSectionHeader("记忆条目")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         case .ready:
@@ -93,22 +93,22 @@ struct MemoryEntriesSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .padding(.vertical, OneDayMetrics.spacingS)
             Button("重新检查") {
                 Task { await store.load(appState: appState) }
             }
             .font(.rowTitleL)
-            .foregroundStyle(Palette.primary)
+            .foregroundStyle(DesignTokens.accent)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
         } header: {
             SettingsSectionHeader("记忆条目")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -123,14 +123,14 @@ struct MemoryEntriesSection: View {
             Section {
                 VStack(spacing: 6) {
                     Image(systemName: "brain")
-                        .font(.system(size: 28, weight: .light))
-                        .foregroundStyle(Palette.inkMuted)
+                        .font(DesignTokens.titleText.weight(.light))
+                        .foregroundStyle(DesignTokens.tertiaryText)
                     Text("暂无记忆条目")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("智能体会在对话中自动积累长期记忆，也可点右上角 + 手动添加。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
@@ -141,10 +141,10 @@ struct MemoryEntriesSection: View {
                 if store.memoryGateEnabled == false {
                     Text("写入审批未启用，暂不能新增或修改记忆。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
             let groups = store.groupedEntries(query: searchText)
@@ -156,12 +156,12 @@ struct MemoryEntriesSection: View {
                             : "没有找到匹配的记忆。"
                     )
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } header: {
                     SettingsSectionHeader("记忆条目")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 ForEach(
@@ -191,7 +191,7 @@ struct MemoryEntriesSection: View {
                                 : group.target.label
                         )
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
             }
@@ -211,9 +211,9 @@ struct MemoryEntriesSection: View {
         } footer: {
             Text("批准或驳回在枢纽的审批区进行（聊天页点顶部胶囊打开）；批准后这里会刷新确认结果。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -222,12 +222,12 @@ struct MemoryEntriesSection: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text("\(proposal.operation.label) · \(proposal.target.label)")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let note = proposal.note {
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
             }
@@ -243,11 +243,11 @@ struct MemoryEntriesSection: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(record.headline)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text("上次打开时提交的，还在等审批。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(2)
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -260,11 +260,11 @@ struct MemoryEntriesSection: View {
     private func statusChip(_ text: String) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Palette.primary)
+            .foregroundStyle(DesignTokens.accent)
             .padding(.horizontal, OneDayMetrics.spacingS)
             .padding(.vertical, OneDayMetrics.stackGap)
             .background(
-                Palette.primaryTint,
+                DesignTokens.cardSurface,
                 in: Capsule()
             )
     }
@@ -282,16 +282,16 @@ struct MemoryEntriesSection: View {
                 if let label = parts.label {
                     Text(label)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Text(parts.value)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                 } else {
                     Text(parts.value)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                 }
                 if entry.updatedAt > 0 {
@@ -299,7 +299,7 @@ struct MemoryEntriesSection: View {
                     Date(timeIntervalSince1970: entry.updatedAt)
                 ))
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -385,7 +385,7 @@ struct MemoryEntryDetailView: View {
                 Section {
                     Text("这条记忆有一条修改正在待审批，批准前内容保持原样。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -411,7 +411,7 @@ struct MemoryEntryDetailView: View {
                 KeyValueRow("更新时间", value: AdminFormat.short(Date(timeIntervalSince1970: entry.updatedAt)))
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -439,14 +439,14 @@ struct MemoryEntryDetailView: View {
                     ProgressView()
                     Text("正在读取全文…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(OneDayMetrics.spacingM)
             }
         } header: {
             SettingsSectionHeader("全文")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -476,7 +476,7 @@ struct MemoryEntryDetailView: View {
                 if store.memoryGateEnabled == false {
                     Text("记忆写入审批未启用，暂时不能提交修改或遗忘。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
@@ -531,7 +531,7 @@ struct MemoryEntryEditorView: View {
                     if isEdit {
                         LabeledContent("记到哪里") {
                             Text(target.label)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     } else {
                         Picker("记到哪里", selection: $target) {
@@ -546,10 +546,10 @@ struct MemoryEntryEditorView: View {
                     if isEdit {
                         Text("目标文件不能改")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section {
                     TextEditor(text: $content)
@@ -560,18 +560,18 @@ struct MemoryEntryEditorView: View {
                     if let problem = validationProblem {
                         Text(problem)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     } else if let error = store.proposeError {
                         Text(error)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     } else {
                         Text("提交后先进入待审批，在枢纽批准了才会真正生效；驳回则保持原样。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section {
                     Button(store.proposing ? "提交中…" : "提交待审批") {
@@ -583,16 +583,16 @@ struct MemoryEntryEditorView: View {
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(
                         store.proposing || validationProblem != nil
-                            ? Palette.inkMuted
-                            : Palette.primary
+                            ? DesignTokens.tertiaryText
+                            : DesignTokens.accent
                     )
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             .settingsFormLayout()
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle(isEdit ? "编辑记忆" : "新建记忆")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

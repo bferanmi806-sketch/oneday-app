@@ -197,14 +197,13 @@ struct MarkdownText: View {
         _ paragraphs: [MarkdownProseParagraph],
         product: NSAttributedString? = nil
     ) -> some View {
-        let hasCustomAI = AppearancePreferences.aiBubbleOverride() != nil
         return SelectableInlineText(
             paragraphs: Self.proseParagraphs(paragraphs),
             textStyle: .body,
-            foreground: Palette.aiBubbleText,
+            foreground: DesignTokens.aiMessageText,
             onSelectionChange: onSelectionChange,
             allowsDirectSelection: allowsDirectSelection,
-            prebuiltAttributed: hasCustomAI ? nil : product,
+            prebuiltAttributed: product,
             searchHighlightQuery: searchHighlightQuery,
             searchIsCurrentMatch: searchIsCurrentMatch
         )
@@ -309,7 +308,7 @@ struct MarkdownText: View {
                     if let language {
                         Text(language)
                             .font(.meta)
-                            .foregroundStyle(Palette.inkSecondaryOnFill)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer(minLength: 0)
                     CopyButton(text: code)
@@ -337,7 +336,7 @@ struct MarkdownText: View {
             // 暗 secondarySystemFill 压泡面合成 ≈(68,68,
             // 72)），且高亮三色对比账正以它为基面实算
             .background(
-                Palette.codeFill,
+                DesignTokens.codeFill,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.codeCorner
                 )
@@ -394,7 +393,7 @@ struct MarkdownText: View {
     ) -> some View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             RoundedRectangle(cornerRadius: 1.5)
-                .fill(Palette.inkMuted)
+                .fill(DesignTokens.tertiaryText)
                 .frame(width: 3)
             // §149：整块合一走单个可选文本（逐行一
             // 段：depth 缩进走段级 headIndent、行间
@@ -403,7 +402,7 @@ struct MarkdownText: View {
             SelectableInlineText(
                 paragraphs: Self.quoteParagraphs(lines),
                 textStyle: .body,
-                foreground: Palette.inkSecondaryOnFill,
+                foreground: DesignTokens.secondaryText,
                 onSelectionChange: onSelectionChange,
                 allowsDirectSelection: allowsDirectSelection,
                 prebuiltAttributed: product,
@@ -443,7 +442,7 @@ struct MarkdownText: View {
                     SelectableInlineText(
                         paragraphs: [.markdown(item.text)],
                         textStyle: .body,
-                        foreground: Palette.bodyInk,
+                        foreground: DesignTokens.primaryText,
                         onSelectionChange: onSelectionChange,
                         allowsDirectSelection: allowsDirectSelection,
                         searchHighlightQuery: searchHighlightQuery,
@@ -476,16 +475,16 @@ struct MarkdownText: View {
             )
             .font(.footnote)
             .foregroundStyle(
-                checked ? Palette.success : Palette.inkSecondary
+                checked ? DesignTokens.success : DesignTokens.secondaryText
             )
         case .ordered(let number):
             Text("\(number).")
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondaryOnFill)
+                .foregroundStyle(DesignTokens.secondaryText)
         case .bullet:
             Text(item.level == 0 ? "•" : (item.level == 1 ? "◦" : "▪"))
                 .font(.callout)
-                .foregroundStyle(Palette.inkSecondaryOnFill)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 
@@ -562,7 +561,7 @@ struct MarkdownText: View {
                             strongFont: .callout.weight(.bold)
                         )
                         .font(.callout)
-                        .foregroundStyle(Palette.bodyInk)
+                        .foregroundStyle(DesignTokens.primaryText)
                         // §149 次档（DESIGN §149.3 第
                         // 3 条）：单元格留 SwiftUI
                         // Text＋可选——整格菜单（iOS
@@ -598,7 +597,7 @@ struct MarkdownText: View {
                                 strongFont: .callout.weight(.bold)
                             )
                             .font(.callout)
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                             .frame(
                                 width: columnWidths[column],
@@ -656,14 +655,14 @@ struct MarkdownText: View {
                             Text(entry.label)
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(
-                                    Palette.inkSecondaryOnFill
+                                    DesignTokens.secondaryText
                                 )
                             inline(
                                 entry.value,
                                 strongFont: .callout.weight(.bold)
                             )
                             .font(.callout)
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                         }
                     }
@@ -935,14 +934,14 @@ struct MarkdownInlineImageView: View {
                             .scaledToFit()
                             .frame(width: cardSize.width, height: cardSize.height)
                             .background(
-                                Palette.bubbleFill,
+                                DesignTokens.cardSurface,
                                 in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
                             )
                             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
                     }
                 } else {
                     RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
-                        .fill(Palette.bubbleFill)
+                        .fill(DesignTokens.cardSurface)
                         .frame(
                             width: ChatImageSizing.placeholderCardSize.width,
                             height: ChatImageSizing.placeholderCardSize.height
@@ -980,15 +979,15 @@ struct MarkdownInlineImageView: View {
                         Text(image.alt.isEmpty ? "图片加载失败" : image.alt)
                     }
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondaryOnFill)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(OneDayMetrics.spacingSM)
                     .background(
-                        Palette.bubbleFill,
+                        DesignTokens.cardSurface,
                         in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
                     )
                 } else {
                     RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard)
-                        .fill(Palette.bubbleFill)
+                        .fill(DesignTokens.cardSurface)
                         .frame(
                             width: ChatImageSizing.placeholderCardSize.width,
                             height: ChatImageSizing.placeholderCardSize.height
@@ -1198,11 +1197,11 @@ private struct AsyncHighlightedCodeView: View {
 
     private static func color(for kind: CodeTokenKind) -> Color {
         switch kind {
-        case .plain: return Palette.bodyInk
-        case .keyword: return Palette.codeKeyword
-        case .string: return Palette.codeString
-        case .comment: return Palette.inkSecondaryOnFill
-        case .number: return Palette.codeNumber
+        case .plain: return DesignTokens.primaryText
+        case .keyword: return DesignTokens.codeKeyword
+        case .string: return DesignTokens.codeString
+        case .comment: return DesignTokens.secondaryText
+        case .number: return DesignTokens.codeNumber
         }
     }
 
@@ -1229,7 +1228,7 @@ private struct AsyncHighlightedCodeView: View {
                 offsetByCharacters: code.distance(from: code.startIndex, to: stringRange.upperBound)
             )
             result[lower..<upper].backgroundColor =
-                isCurrentMatch ? Palette.findMatchCurrent : Palette.findMatchOther
+                isCurrentMatch ? DesignTokens.findMatchCurrent : DesignTokens.findMatchOther
         }
         return result
     }
@@ -1261,11 +1260,11 @@ private struct InlineWebCodeBlockCard: View {
                 margin: 0; padding: 12px; width: 100%; height: 100%;
                 box-sizing: border-box;
                 display: flex; align-items: center; justify-content: center;
-                background: \(PaletteCSS.hex(Palette.surface, dark: false));
+                background: \(PaletteCSS.hex(DesignTokens.pageBackground, dark: false));
                 overflow: hidden;
               }
               @media (prefers-color-scheme: dark) {
-                html, body { background: \(PaletteCSS.hex(Palette.surface, dark: true)); }
+                html, body { background: \(PaletteCSS.hex(DesignTokens.pageBackground, dark: true)); }
               }
               svg { max-width: 100%; max-height: 100%; height: auto; display: block; }
             </style>
@@ -1286,7 +1285,7 @@ private struct InlineWebCodeBlockCard: View {
                     systemImage: kind == .svg ? "sparkles.rectangle.stack" : "globe"
                 )
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkSecondaryOnFill)
+                .foregroundStyle(DesignTokens.secondaryText)
 
                 Spacer(minLength: 4)
 
@@ -1298,10 +1297,10 @@ private struct InlineWebCodeBlockCard: View {
                 } label: {
                     Text(showPreview ? "源码" : "预览")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Palette.surface, in: Capsule())
+                        .background(DesignTokens.pageBackground, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .contentShape(Rectangle())
@@ -1313,9 +1312,9 @@ private struct InlineWebCodeBlockCard: View {
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkSecondaryOnFill)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(width: 26, height: 26)
-                        .background(Palette.surface, in: Circle())
+                        .background(DesignTokens.pageBackground, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("全屏预览")
@@ -1329,11 +1328,11 @@ private struct InlineWebCodeBlockCard: View {
                 ArtifactWKWebView(html: preparedHTML)
                     .frame(maxWidth: .infinity)
                     .frame(height: kind == .svg ? 220 : 280)
-                    .background(Color.white)
+                    .background(DesignTokens.highlightWhite)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                            .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                     }
                     .swipeReplyExcluded()
             } else {
@@ -1352,7 +1351,7 @@ private struct InlineWebCodeBlockCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.codeFill,
+            DesignTokens.codeFill,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.codeCorner)
         )
         .blurScaleSheet(isPresented: $showFullscreen) {

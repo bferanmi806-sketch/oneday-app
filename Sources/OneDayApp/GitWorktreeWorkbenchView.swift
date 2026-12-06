@@ -30,7 +30,7 @@ struct GitWorktreeWorkbenchView: View {
         List {
             SettingsHeroCard(
                 symbol: "arrow.triangle.pull",
-                tint: Palette.tintSkyInk,
+                tint: DesignTokens.accent,
                 title: "Git",
                 subtitle: "变更、提交和工作树。",
                 statusText: status.map { $0.branch.isEmpty ? "已加载" : $0.branch } ?? "待加载",
@@ -55,7 +55,7 @@ struct GitWorktreeWorkbenchView: View {
                     HStack {
                         Text("GitHub CLI")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer()
                         SettingsStatusPill(
                             text: ghAuth.authenticated ? (ghAuth.username ?? "已登录") : "未登录",
@@ -66,7 +66,7 @@ struct GitWorktreeWorkbenchView: View {
             } header: {
                 SettingsSectionHeader("宿主机仓库路径")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             Section {
                 Picker("视图", selection: $selectedTab) {
@@ -83,18 +83,18 @@ struct GitWorktreeWorkbenchView: View {
                 Section {
                     Label(errorText, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if let feedbackText {
                 Section {
                     Label(feedbackText, systemImage: "checkmark.circle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if selectedTab == 0 {
@@ -161,12 +161,12 @@ struct GitWorktreeWorkbenchView: View {
                     ProgressView()
                     Text("正在读取仓库变更…")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if files.isEmpty {
                 Text("当前工作区干净，没有未提交变更。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(files) { file in
                     Button {
@@ -175,31 +175,31 @@ struct GitWorktreeWorkbenchView: View {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             SettingsRowIcon(
                                 symbol: file.staged ? "checkmark.circle.fill" : "doc.badge.ellipsis",
-                                color: file.staged ? Palette.tintGreenInk : Palette.tintOrangeInk
+                                color: file.staged ? DesignTokens.success : DesignTokens.warning
                             )
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.path)
                                     .font(.callout.monospaced())
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(2)
                                 HStack(spacing: 8) {
                                     Text(file.staged ? "已暂存" : "未暂存")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(file.staged ? Palette.successText : Palette.warningText)
+                                        .foregroundStyle(file.staged ? DesignTokens.successText : DesignTokens.warningText)
                                     Text(file.status)
                                         .font(.caption2.monospaced())
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                     if file.additions > 0 || file.deletions > 0 {
                                         Text("+\(file.additions) -\(file.deletions)")
                                             .font(.caption2.monospaced())
-                                            .foregroundStyle(Palette.inkSecondary)
+                                            .foregroundStyle(DesignTokens.secondaryText)
                                     }
                                 }
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                         .contentShape(Rectangle())
                     }
@@ -207,7 +207,7 @@ struct GitWorktreeWorkbenchView: View {
                         SpringSwipeAction(
                             file.staged ? "取消暂存" : "暂存",
                             systemImage: file.staged ? "minus.circle.fill" : "plus.circle.fill",
-                            tint: file.staged ? Palette.warning : Palette.success,
+                            tint: file.staged ? DesignTokens.warning : DesignTokens.success,
                             doneTitle: file.staged ? "已取消" : "已暂存"
                         ) {
                             Task { await toggleStage(file) }
@@ -221,7 +221,7 @@ struct GitWorktreeWorkbenchView: View {
         } header: {
             SettingsSectionHeader("未提交变更（点按查看 Diff，左滑暂存/还原）")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
 
         if let status, status.ahead > 0 {
             Section {
@@ -233,7 +233,7 @@ struct GitWorktreeWorkbenchView: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
     }
 
@@ -243,17 +243,17 @@ struct GitWorktreeWorkbenchView: View {
             if branches.isEmpty {
                 Text("暂无分支信息。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(branches) { branch in
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(
                             symbol: branch.isCurrent ? "checkmark.seal.fill" : "arrow.triangle.branch",
-                            color: branch.isCurrent ? Palette.tintGreenInk : Palette.tintSkyInk
+                            color: branch.isCurrent ? DesignTokens.success : DesignTokens.accent
                         )
                         Text(branch.name)
                             .font(.callout.monospaced())
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         if branch.isCurrent {
                             SettingsStatusPill(text: "当前", tone: .healthy)
@@ -274,7 +274,7 @@ struct GitWorktreeWorkbenchView: View {
         } header: {
             SettingsSectionHeader("本地与追踪分支")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     @ViewBuilder
@@ -283,14 +283,14 @@ struct GitWorktreeWorkbenchView: View {
             if worktrees.isEmpty {
                 Text("暂无 Worktree 记录。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else {
                 ForEach(worktrees) { wt in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(wt.branch.isEmpty ? "detached" : wt.branch)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if wt.isMain {
                                 SettingsStatusPill(text: "主工作树", tone: .healthy)
                             }
@@ -298,12 +298,12 @@ struct GitWorktreeWorkbenchView: View {
                             if !wt.head.isEmpty {
                                 Text(String(wt.head.prefix(7)))
                                     .font(.caption.monospaced())
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         Text(wt.path)
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, 2)
                     .springSwipeActions(trailing: [
@@ -316,7 +316,7 @@ struct GitWorktreeWorkbenchView: View {
         } header: {
             SettingsSectionHeader("Worktree 列表（支持左滑清理）")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func refreshAll() async {
@@ -449,13 +449,13 @@ private struct GitDiffSheet: View {
         NavigationStack {
             ScrollView([.vertical, .horizontal]) {
                 Text(diffText.isEmpty ? "（无文本 Diff 内容）" : diffText)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.codeCaption)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .textSelection(.enabled)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle(file.path)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -489,7 +489,7 @@ private struct GitCommitSheet: View {
                 }
                 if let errorText {
                     Section {
-                        Text(errorText).font(.footnote).foregroundStyle(Palette.danger)
+                        Text(errorText).font(.footnote).foregroundStyle(DesignTokens.danger)
                     }
                 }
             }
@@ -558,7 +558,7 @@ private struct GitAddWorktreeSheet: View {
                 }
                 if let errorText {
                     Section {
-                        Text(errorText).font(.footnote).foregroundStyle(Palette.danger)
+                        Text(errorText).font(.footnote).foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

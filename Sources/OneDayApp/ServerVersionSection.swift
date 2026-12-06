@@ -127,7 +127,7 @@ struct ServerVersionSection: View {
         } footer: {
             footerContent
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
         .task(id: appState.config?.baseString ?? "") {
             await store.load(appState: appState)
@@ -139,13 +139,13 @@ struct ServerVersionSection: View {
         if let message = store.unavailableMessage {
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         } else if !store.hasLoaded {
             HStack(spacing: OneDayMetrics.spacingS) {
                 ProgressView()
                 Text("正在读取…")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
         } else {
@@ -167,7 +167,7 @@ struct ServerVersionSection: View {
                     HStack {
                         Text("检查更新")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                         if store.isLoading {
                             ProgressView()
@@ -175,7 +175,7 @@ struct ServerVersionSection: View {
                         } else if case .absent = store.receiptState {
                             Text("暂无更新记录")
                                 .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -189,12 +189,12 @@ struct ServerVersionSection: View {
         LabeledContent {
             Text(value)
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(1)
         } label: {
             Text(title)
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
         }
         .frame(minHeight: OneDayMetrics.settingsRowHeight)
     }
@@ -210,7 +210,7 @@ struct ServerVersionSection: View {
         if !notes.isEmpty {
             Text(notes.joined(separator: "\n"))
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 

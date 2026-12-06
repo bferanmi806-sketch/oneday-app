@@ -63,13 +63,13 @@ struct MemoryMarkdownEditorSheet: View {
                                 .font(.rowTitleL)
                             Text("开启后，Hermes 修改 MEMORY/USER 前将生成 Diff 供你确认")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 } header: {
                     SettingsSectionHeader("写入审批策略")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if !pendingDiffs.isEmpty {
@@ -79,25 +79,25 @@ struct MemoryMarkdownEditorSheet: View {
                                 HStack {
                                     Text("\(item.targetFile) · \(item.summary)")
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Spacer()
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     ForEach(item.removedLines, id: \.self) { line in
                                         Text("- \(line)")
-                                            .font(.system(.caption2, design: .monospaced))
-                                            .foregroundStyle(Palette.danger)
+                                            .font(DesignTokens.codeCaption2)
+                                            .foregroundStyle(DesignTokens.danger)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .padding(.horizontal, 6)
-                                            .background(Palette.danger.opacity(0.10))
+                                            .background(DesignTokens.danger.opacity(0.10))
                                     }
                                     ForEach(item.addedLines, id: \.self) { line in
                                         Text("+ \(line)")
-                                            .font(.system(.caption2, design: .monospaced))
-                                            .foregroundStyle(Palette.successText)
+                                            .font(DesignTokens.codeCaption2)
+                                            .foregroundStyle(DesignTokens.successText)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .padding(.horizontal, 6)
-                                            .background(Palette.success.opacity(0.10))
+                                            .background(DesignTokens.success.opacity(0.10))
                                     }
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -108,10 +108,10 @@ struct MemoryMarkdownEditorSheet: View {
                                         pendingDiffs.removeAll { $0.id == item.id }
                                     }
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(Palette.danger)
+                                    .foregroundStyle(DesignTokens.danger)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .background(Palette.danger.opacity(0.12), in: Capsule())
+                                    .background(DesignTokens.danger.opacity(0.12), in: Capsule())
                                     .buttonStyle(.odPressable)
 
                                     Button("批准写入") {
@@ -119,10 +119,10 @@ struct MemoryMarkdownEditorSheet: View {
                                         approveDiff(item)
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(DesignTokens.onAccent)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .background(Palette.primary, in: Capsule())
+                                    .background(DesignTokens.accent, in: Capsule())
                                     .buttonStyle(.odPressable)
                                 }
                             }
@@ -131,7 +131,7 @@ struct MemoryMarkdownEditorSheet: View {
                     } header: {
                         SettingsSectionHeader("待审批写入 Diff（\(pendingDiffs.count)）")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -141,7 +141,7 @@ struct MemoryMarkdownEditorSheet: View {
                             ProgressView().controlSize(.small)
                             Text("正在读取服务端记忆文档…")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     } else if !hasLoadedDocuments {
                         Button("重新读取") { Task { await loadFromServer() } }
@@ -152,7 +152,7 @@ struct MemoryMarkdownEditorSheet: View {
                             get: { drafts[activeTab] ?? "" },
                             set: { drafts[activeTab] = $0 }
                         ))
-                        .font(.system(.footnote, design: .monospaced))
+                        .font(DesignTokens.codeFootnote)
                         .frame(minHeight: 240)
                         .scrollContentBackground(.hidden)
                         }
@@ -163,16 +163,16 @@ struct MemoryMarkdownEditorSheet: View {
                     if let feedback {
                         Text(feedback)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             .pageSelectionMotion(activeTab)
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("长期记忆与画像编辑")
             .navigationBarTitleDisplayMode(.inline)
             .task { await loadFromServer() }
@@ -300,7 +300,7 @@ struct MemoryRewindSheet: View {
             List {
                 SettingsHeroCard(
                     symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
-                    tint: Palette.tintPurple,
+                    tint: DesignTokens.systemPurple,
                     title: "记忆版本回滚与后端",
                     subtitle: "回到某个记忆版本。",
                     statusText: selectedBackend,
@@ -310,24 +310,24 @@ struct MemoryRewindSheet: View {
                 Section {
                     ForEach(snapshots) { snap in
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "clock.badge.checkmark", color: Palette.tintPurple)
+                            SettingsRowIcon(symbol: "clock.badge.checkmark", color: DesignTokens.systemPurple)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(snap.label)
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Text("\(snap.timestamp) · \(snap.summary)")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             Spacer(minLength: 6)
                             Button("回滚") {
                                 Task { await triggerRewind(snap.id) }
                             }
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.tintLavenderInk)
+                            .foregroundStyle(DesignTokens.systemPurple)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(Palette.tintLavender, in: Capsule())
+                            .background(DesignTokens.cardSurface, in: Capsule())
                             .buttonStyle(.odPressable)
                         }
                         .padding(.vertical, 4)
@@ -335,7 +335,7 @@ struct MemoryRewindSheet: View {
                 } header: {
                     SettingsSectionHeader("memory-rewind 历史版本时间轴")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -349,15 +349,15 @@ struct MemoryRewindSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(backend.title)
                                         .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Text(backend.subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                                 Spacer()
                                 if selectedBackend == backend.id {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                 }
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -372,15 +372,15 @@ struct MemoryRewindSheet: View {
                     if let statusMessage {
                         Text(statusMessage)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("版本回滚与后端")
             .navigationBarTitleDisplayMode(.inline)
             .task { await loadCurrentBackend() }

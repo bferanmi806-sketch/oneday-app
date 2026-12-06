@@ -68,7 +68,7 @@ final class EventKitEngine: @unchecked Sendable {
 
     static func colorHex(_ cgColor: CGColor?) -> UInt32 {
         guard let components = cgColor?.components,
-              components.count >= 3 else { return 0x8E8E93 }
+              components.count >= 3 else { return DesignTokens.systemGrayHex }
         let r = UInt32(min(max(components[0], 0), 1) * 255)
         let g = UInt32(min(max(components[1], 0), 1) * 255)
         let b = UInt32(min(max(components[2], 0), 1) * 255)

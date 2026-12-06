@@ -71,8 +71,8 @@ struct LiveShimmerText: View {
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0.3),
-                    .init(color: .black, location: 0.45),
-                    .init(color: .black, location: 0.55),
+                    .init(color: DesignTokens.scrimBlack, location: 0.45),
+                    .init(color: DesignTokens.scrimBlack, location: 0.55),
                     .init(color: .clear, location: 0.7),
                 ],
                 startPoint: .leading, endPoint: .trailing

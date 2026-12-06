@@ -471,25 +471,25 @@ struct LoginRevealJarShape: View {
         if front {
             ZStack {
                 shape.fill(LinearGradient(stops: [
-                    .init(color: .white.opacity(0.55), location: 0),
-                    .init(color: .white.opacity(0.0), location: 0.55),
-                    .init(color: .white.opacity(0.0), location: 0.86),
-                    .init(color: .white.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom))
-                shape.strokeBorder(LinearGradient(colors: [.white, .white.opacity(0.5)],
+                    .init(color: DesignTokens.highlightWhite.opacity(0.55), location: 0),
+                    .init(color: DesignTokens.highlightWhite.opacity(0.0), location: 0.55),
+                    .init(color: DesignTokens.highlightWhite.opacity(0.0), location: 0.86),
+                    .init(color: DesignTokens.highlightWhite.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom))
+                shape.strokeBorder(LinearGradient(colors: [DesignTokens.highlightWhite, DesignTokens.highlightWhite.opacity(0.5)],
                                                   startPoint: .top, endPoint: .bottom), lineWidth: 2.5)
                     .blur(radius: 1.2)
             }
             .frame(width: w, height: h)
         } else {
             ZStack {
-                shape.fill(Color.white)
-                    .shadow(color: .black.opacity(0.10), radius: 22, x: 0, y: 14)
-                    .shadow(color: .black.opacity(0.05), radius: 3, x: 0, y: 1)
+                shape.fill(DesignTokens.highlightWhite)
+                    .shadow(color: DesignTokens.shadowBase.opacity(0.10), radius: 22, x: 0, y: 14)
+                    .shadow(color: DesignTokens.shadowBase.opacity(0.05), radius: 3, x: 0, y: 1)
                 shape.fill(LinearGradient(stops: [
                     .init(color: Color(white: 0.985), location: 0),
                     .init(color: Color(white: 0.965), location: 0.5),
                     .init(color: Color(white: 0.925), location: 1)], startPoint: .top, endPoint: .bottom))
-                shape.fill(RadialGradient(colors: [.white.opacity(0.9), .white.opacity(0)],
+                shape.fill(RadialGradient(colors: [DesignTokens.highlightWhite.opacity(0.9), DesignTokens.highlightWhite.opacity(0)],
                                           center: UnitPoint(x: 0.5, y: 0.2), startRadius: 0, endRadius: w * 0.55))
             }
             .frame(width: w, height: h)
@@ -529,7 +529,7 @@ struct LoginParticleRingView: View {
             if !reduceMotion {
                 Button(L10n.string("跳过")) { finish() }
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(.ultraThinMaterial, in: Capsule())

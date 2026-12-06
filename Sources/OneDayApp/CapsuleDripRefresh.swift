@@ -383,8 +383,8 @@ struct CapsuleDripOverlay: View {
                             &ctx, snap: snap,
                             anchorX: Double(anchorX),
                             capsuleBottomY: Double(capsuleBottomY),
-                            ink: Palette.ink,
-                            spinnerColor: colorScheme == .dark ? .black : .white
+                            ink: DesignTokens.primaryText,
+                            spinnerColor: colorScheme == .dark ? DesignTokens.scrimBlack : DesignTokens.highlightWhite
                         )
                     }
                     if let key = snap.captionKey, snap.visible {
@@ -392,7 +392,7 @@ struct CapsuleDripOverlay: View {
                         // Text 不查目录，四语文案（目录已备）才生效。
                         Text(LocalizedStringKey(key))
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .position(
                                 x: anchorX,
                                 y: snap.dropR > 0 ? snap.dropY + snap.dropR + 18 : capsuleBottomY + 30
@@ -435,7 +435,7 @@ enum CapsuleDripRenderer {
             g.addFilter(.blur(radius: DripK.gooBlur))
             g.drawLayer { l in
                 l.fill(Path(ellipseIn: CGRect(x: cx - rx, y: dy - ry, width: 2 * rx, height: 2 * ry)),
-                       with: .color(.black))
+                       with: .color(DesignTokens.scrimBlack))
                 if neckK > 0, dy > capsuleBottomY + 1 {
                     let wb = max(1.5, 2 * rx * 0.86 * pow(neckK, 1.25))
                     let wt = wb + 16 * neckK + 4
@@ -447,7 +447,7 @@ enum CapsuleDripRenderer {
                     neck.addLine(to: CGPoint(x: cx - wb / 2, y: dy))
                     neck.addQuadCurve(to: CGPoint(x: cx - wt / 2, y: iBottom - 6),
                                       control: CGPoint(x: cx - wb / 2, y: iBottom + 2))
-                    l.fill(neck, with: .color(.black))
+                    l.fill(neck, with: .color(DesignTokens.scrimBlack))
                 }
                 if snap.nub > 0.2 {
                     var n = Path()
@@ -457,7 +457,7 @@ enum CapsuleDripRenderer {
                                    control: CGPoint(x: cx + 2, y: iBottom + 1))
                     n.addQuadCurve(to: CGPoint(x: cx - 11, y: iBottom - 5),
                                    control: CGPoint(x: cx - 2, y: iBottom + 1))
-                    l.fill(n, with: .color(.black))
+                    l.fill(n, with: .color(DesignTokens.scrimBlack))
                 }
             }
         }

@@ -25,7 +25,7 @@ struct EnvVarsView: View {
         List {
             SettingsHeroCard(
                 symbol: "key.fill",
-                tint: Palette.warning,
+                tint: DesignTokens.warning,
                 title: "凭证库",
                 subtitle: "密钥只放在你的服务器上。",
                 statusText: entries.isEmpty ? nil : "已配置 \(setCount) 项",
@@ -36,12 +36,12 @@ struct EnvVarsView: View {
                 DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
                         .init(title: "全部凭证", value: "\(entries.count)"),
-                        .init(title: "已配置", value: "\(setCount)", valueColor: Palette.successText),
-                        .init(title: "待补充", value: "\(unsetCount)", valueColor: unsetCount > 0 ? Palette.inkSecondary : Palette.inkMuted),
+                        .init(title: "已配置", value: "\(setCount)", valueColor: DesignTokens.successText),
+                        .init(title: "待补充", value: "\(unsetCount)", valueColor: unsetCount > 0 ? DesignTokens.secondaryText : DesignTokens.tertiaryText),
                     ])
                 }
-                .foregroundStyle(Palette.ink)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.primaryText)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 if entryGroups.isEmpty {
                     Section {
@@ -54,7 +54,7 @@ struct EnvVarsView: View {
                             searchText = ""
                         }
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 } else {
                     ForEach(
                         Array(entryGroups.enumerated()), id: \.element.label
@@ -72,7 +72,7 @@ struct EnvVarsView: View {
                         } header: {
                             SettingsSectionHeader("\(group.label)（\(group.items.count)）")
                         }
-                        .listRowBackground(Palette.surface)
+                        .listRowBackground(DesignTokens.rowBackground)
                         .listRowInsets(OneDayMetrics.settingsRowInsets)
                     }
                 }
@@ -81,15 +81,15 @@ struct EnvVarsView: View {
                     InlineError(errorMessage)
                     Button("重新加载") { Task { await load() } }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
                     SettingsInlineLoadingRow(message: "正在读取安全凭证…")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .settingsListLayout()
@@ -132,15 +132,15 @@ struct EnvVarsView: View {
             SettingsRowIcon(symbol: "key")
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.key)
-                    .font(.system(.callout, design: .monospaced).weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.codeCallout.weight(.medium))
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let description = entry.description,
                    !description.isEmpty,
                    ServerLabels.isChineseText(description) {
                     Text(description)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -150,7 +150,7 @@ struct EnvVarsView: View {
             } else {
                 Text("未设置")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         }

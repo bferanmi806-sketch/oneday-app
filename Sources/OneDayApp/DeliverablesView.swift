@@ -215,7 +215,7 @@ struct DeliverablesView: View {
                 }
             }
             .background {
-                Palette.pageBG
+                DesignTokens.pageBackground
                     .ignoresSafeArea()
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -357,7 +357,7 @@ struct DeliverablesView: View {
                 }
             }
             .font(.body.weight(.medium))
-            .foregroundStyle(Palette.primary)
+            .foregroundStyle(DesignTokens.accent)
             .buttonStyle(.odPressable)
             .disabled(deliverables?.isEmpty ?? true)
         }
@@ -371,7 +371,7 @@ struct DeliverablesView: View {
         HStack(spacing: OneDayMetrics.spacingM) {
             Text("已选 \(selectedPaths.count) 项")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Spacer()
             Button("删除", role: .destructive) {
                 showBatchDeleteConfirm = true
@@ -476,7 +476,7 @@ struct DeliverablesView: View {
                 .onSubmit { recordRecentSearch() }
             Button("取消") { cancelSearch() }
                 .font(.body)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .buttonStyle(.odPressable)
         }
         .padding(.horizontal, OneDayMetrics.pageGutter)
@@ -571,17 +571,17 @@ struct DeliverablesView: View {
             .font(.subheadline.weight(
                 selected ? .semibold : .regular
             ))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .padding(.horizontal, OneDayMetrics.spacingSM)
             .padding(.vertical, 6)
             .background(
-                selected ? Palette.selectionFill : Palette.surface,
+                selected ? DesignTokens.cardSurface : DesignTokens.pageBackground,
                 in: Capsule()
             )
             .overlay {
                 if !selected {
                     Capsule().strokeBorder(
-                        Palette.separator, lineWidth: 1
+                        DesignTokens.separator, lineWidth: 1
                     )
                 }
             }
@@ -604,13 +604,13 @@ struct DeliverablesView: View {
                         HStack {
                             Text("最近搜索")
                                 .font(.sectionLabel)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                             Spacer()
                             Button("清除") {
                                 recentSearchesRaw = ""
                             }
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .buttonStyle(.odPressable)
                         }
                         ForEach(recentSearches, id: \.self) { term in
@@ -623,9 +623,9 @@ struct DeliverablesView: View {
                                     Image(
                                         systemName: "clock.arrow.circlepath"
                                     )
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(DesignTokens.tertiaryText)
                                     Text(term)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Spacer()
                                 }
                                 .contentShape(Rectangle())
@@ -640,7 +640,7 @@ struct DeliverablesView: View {
                 ) {
                     Text("热门类型")
                         .font(.sectionLabel)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     HStack(spacing: OneDayMetrics.spacingS) {
                         suggestionType(
                             "文档", symbol: "doc.text",
@@ -676,13 +676,13 @@ struct DeliverablesView: View {
                 Text(title)
             }
             .font(.subheadline)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .padding(.horizontal, OneDayMetrics.spacingSM)
             .padding(.vertical, OneDayMetrics.spacingS)
-            .background(Palette.surface, in: Capsule())
+            .background(DesignTokens.pageBackground, in: Capsule())
             .overlay {
                 Capsule().strokeBorder(
-                    Palette.separator, lineWidth: 1
+                    DesignTokens.separator, lineWidth: 1
                 )
             }
         }
@@ -857,7 +857,7 @@ struct DeliverablesView: View {
             .refreshable {
                 await collect()
             }
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             // §170（用户 2026-11-11 23:28 亲定）：底部导
             // 航栏同档收边（与输入框下方收边同档）——本格四个滚动面
             // （文件列表/网格、影音列表/网格）底缘一律
@@ -929,7 +929,7 @@ struct DeliverablesView: View {
                 .font(.title3)
                 .foregroundStyle(
                     selectedPaths.contains(entry.path)
-                        ? Palette.primary : Palette.inkMuted
+                        ? DesignTokens.accent : DesignTokens.tertiaryText
                 )
                 .frame(width: 28)
             }
@@ -951,7 +951,7 @@ struct DeliverablesView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay {
                             RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                         }
                     } else {
                         FileIconBox(entry: entry, size: 42)
@@ -963,14 +963,14 @@ struct DeliverablesView: View {
                             )
                         )
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         // 0.43.0（A11Y-D3）：AX 档放宽
                         .a11yLineLimit(1, ax: 2)
                         Text(rowMetaLine(
                             for: entry, snapshot: snapshot
                         ))
                             .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .a11yLineLimit(1, ax: 2)
                     }
                 }
@@ -993,7 +993,7 @@ struct DeliverablesView: View {
                     Image(systemName: "ellipsis")
                         .rotationEffect(.degrees(90))
                         .font(.system(size: FrameworkIcon.moreGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         // 命中域 44（0.22.0 审计 F4，字形不变）
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -1006,9 +1006,9 @@ struct DeliverablesView: View {
         // §131：定位高亮（reveal 消费置位、数秒自清）
         .background(
             revealedPath == entry.path
-                ? Palette.selectionFill
+                ? DesignTokens.cardSurface
                 : (isSelecting && selectedPaths.contains(entry.path)
-                    ? Palette.selectionFill.opacity(0.5) : Color.clear)
+                    ? DesignTokens.cardSurface.opacity(0.5) : Color.clear)
         )
         .contentShape(Rectangle())
         .id(entry.path)
@@ -1070,7 +1070,7 @@ struct DeliverablesView: View {
             .refreshable {
                 await collect()
             }
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             // §185：底缘 .soft（口径见 fileListView 同注）
             .scrollEdgeEffectStyle(.soft, for: .bottom)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -1120,7 +1120,7 @@ struct DeliverablesView: View {
                         )
                     )
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1130,7 +1130,7 @@ struct DeliverablesView: View {
                             for: entry, snapshot: snapshot
                         ))
                         .font(.meta)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                         Spacer(minLength: 0)
                         Color.clear
@@ -1143,28 +1143,28 @@ struct DeliverablesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
             }
             .overlay {
                 if isSelecting && selectedPaths.contains(entry.path) {
                     RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusPreview
                     )
-                    .strokeBorder(Palette.primary, lineWidth: 2)
+                    .strokeBorder(DesignTokens.accent, lineWidth: 2)
                 } else if revealedPath == entry.path {
                     RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusPreview
                     )
-                    .strokeBorder(Palette.primary, lineWidth: 2)
+                    .strokeBorder(DesignTokens.accent, lineWidth: 2)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview))
-            .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+            .shadow(color: DesignTokens.shadowBase.opacity(0.04), radius: 6, y: 2)
             .contentShape(
                 RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview)
             )
@@ -1181,8 +1181,8 @@ struct DeliverablesView: View {
                     )
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .font(DesignTokens.meta.weight(.medium))
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(width: 24, height: 20)
                         .frame(
                             width: OneDayMetrics.minTapTarget,

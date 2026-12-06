@@ -196,7 +196,7 @@ struct CommandGrantsSection: View {
                 .font(.caption)
                 .foregroundStyle(
                     store.noteIsProblem
-                        ? Palette.danger : Palette.inkSecondary
+                        ? DesignTokens.danger : DesignTokens.secondaryText
                 )
         }
         switch store.state {
@@ -205,12 +205,12 @@ struct CommandGrantsSection: View {
                 ProgressView()
                 Text("正在读取授权清单…")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         case .unavailable(let message), .failed(let message):
             Text(message)
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Button("重试") {
                 Task { await store.load(appState: appState) }
             }
@@ -226,14 +226,14 @@ struct CommandGrantsSection: View {
         if response.partial {
             Text("有一类授权暂时没读全，下面是读到的部分；下拉刷新可再试。")
                 .font(.caption)
-                .foregroundStyle(Palette.warningText)
+                .foregroundStyle(DesignTokens.warningText)
         }
         if response.grants.isEmpty {
             Text(response.partial
                 ? L10n.string("读到的这一类里暂时没有授权，另一类没读到，下拉刷新再看。")
                 : L10n.string("暂无命令授权。"))
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         if !response.execEntries.isEmpty {
             groupHeader(L10n.string("命令"))
@@ -252,7 +252,7 @@ struct CommandGrantsSection: View {
     private func groupHeader(_ title: String) -> some View {
         Text(title)
             .font(.caption)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
     }
 
     private func execRow(_ entry: GrantEntry) -> some View {
@@ -260,10 +260,10 @@ struct CommandGrantsSection: View {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                 Text(entry.scopeLabel)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(execMeta(entry))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             Spacer()
             if store.revokingKeys.contains(entry.grantKey) {
@@ -283,10 +283,10 @@ struct CommandGrantsSection: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
             Text(entry.scopeLabel)
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text(writegateMeta(entry))
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(.vertical, OneDayMetrics.spacingMicro)
     }

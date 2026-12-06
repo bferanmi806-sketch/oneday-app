@@ -101,11 +101,11 @@ struct ProviderEditorView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                             Text(probeOutcome.headline())
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if let advice = probeOutcome.advice() {
                                 Text(advice)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                     }
@@ -118,12 +118,12 @@ struct ProviderEditorView: View {
                                 } label: {
                                     HStack {
                                         Text(model)
-                                            .font(.system(.callout, design: .monospaced))
-                                            .foregroundStyle(Palette.ink)
+                                            .font(DesignTokens.codeCallout)
+                                            .foregroundStyle(DesignTokens.primaryText)
                                         Spacer()
                                         if selectedModels.contains(model) {
                                             Image(systemName: "checkmark")
-                                                .foregroundStyle(Palette.primary)
+                                                .foregroundStyle(DesignTokens.accent)
                                         }
                                     }
                                     .contentShape(Rectangle())
@@ -159,7 +159,7 @@ struct ProviderEditorView: View {
                     Section {
                         Text(formProblem)
                             .font(.callout)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

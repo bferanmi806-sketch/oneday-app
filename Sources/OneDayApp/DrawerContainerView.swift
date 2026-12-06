@@ -382,7 +382,7 @@ final class DrawerContainerController: UIViewController,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(Palette.chatSurface)
+        view.backgroundColor = UIColor(DesignTokens.chatBackground)
         foreground.backgroundColor = .clear
 
         // §318（A-21 分界订正）：两宿主安全区派生**不
@@ -431,9 +431,9 @@ final class DrawerContainerController: UIViewController,
         // DrawerCardGeometry 单源（经 DrawerMotion
         // 转发），opacity 只在 applyOffset 随
         // progress 与外观派生
-        shadowView.backgroundColor = UIColor(Palette.chatSurface)
+        shadowView.backgroundColor = UIColor(DesignTokens.chatBackground)
         shadowView.layer.cornerCurve = .continuous
-        shadowView.layer.shadowColor = UIColor.black.cgColor
+        shadowView.layer.shadowColor = DesignTokens.UI.shadowBase.cgColor
         shadowView.layer.shadowRadius = 32
         shadowView.layer.shadowOffset = CGSize(
             width: -12, height: 0
@@ -451,7 +451,7 @@ final class DrawerContainerController: UIViewController,
         // 蒙层走白色口径（DrawerMotion.contentWashOpacity 单源）：
         // 只弱化前景页正文、不压暗页面底色——旧黑罩 0.5 把
         // 露出条带压到约 48% 亮度（真机对比定因，2026-12-05）
-        contentWash.backgroundColor = .white
+        contentWash.backgroundColor = DesignTokens.highlightWhite
         contentWash.isUserInteractionEnabled = false
         contentWash.accessibilityElementsHidden = true
         // 2026-12-06 拖动中段卡顿定因之二：蒙层原先

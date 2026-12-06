@@ -39,7 +39,7 @@ struct ChatUnreadDividerView: View {
             Text(L10n.string("新消息"))
                 .font(.meta)
                 .fontWeight(.semibold)
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .opacity(shown ? 1 : 0)
                 .scaleEffect(shown ? 1 : 0.9)
                 .animation(
@@ -68,7 +68,7 @@ struct ChatUnreadDividerView: View {
     /// 一端生长）
     private func line(anchor: UnitPoint) -> some View {
         Rectangle()
-            .fill(Palette.primary.opacity(0.45))
+            .fill(DesignTokens.accent.opacity(0.45))
             .frame(height: 1)
             .frame(maxWidth: .infinity)
             .opacity(shown ? 1 : 0)

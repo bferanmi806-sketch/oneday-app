@@ -148,7 +148,7 @@ struct ChatApprovalZone: View {
                     : "\(count) 项任务需要审核"
             )
             .font(.subheadline)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .lineLimit(1)
             Spacer(minLength: OneDayMetrics.spacingS)
             Button("审核") {
@@ -156,14 +156,14 @@ struct ChatApprovalZone: View {
             }
             .buttonStyle(.plain)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.primary)
+            .foregroundStyle(DesignTokens.accent)
             .contentShape(Rectangle())
             .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .frame(height: 44)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
         )
     }
@@ -174,10 +174,10 @@ struct ChatApprovalZone: View {
     ) -> some View {
         HStack(spacing: OneDayMetrics.spacingS) {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Palette.success)
+                .foregroundStyle(DesignTokens.success)
             Text(L10n.format("已允许并记住（%@）", toast.scopeLabel))
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
             Spacer()
             Button("撤销") {
@@ -185,14 +185,14 @@ struct ChatApprovalZone: View {
             }
             .buttonStyle(.plain)
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Palette.primary)
+            .foregroundStyle(DesignTokens.accent)
             .contentShape(Rectangle())
             .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
         .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
         )
     }
@@ -207,25 +207,25 @@ struct ChatApprovalZone: View {
                     ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(.footnote)
                     .foregroundStyle(only.outcome.isPositive
-                        ? Palette.success : Palette.danger)
+                        ? DesignTokens.success : DesignTokens.danger)
                 Text(only.summary)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                 Text("·")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Text(only.outcome.label)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             } else {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.footnote)
-                    .foregroundStyle(Palette.success)
+                    .foregroundStyle(DesignTokens.success)
                 Text(L10n.format("已处理 %lld 项", Int64(lines.count)))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         }
@@ -239,7 +239,7 @@ struct ChatApprovalZone: View {
 /// 批卡同一实现、同一几何与句式）；本宿主只持有卡
 /// 体外框与详情的就地展开（SmoothExpand）。卡面零原
 /// 始 JSON、零英文运维串（宪法 §8）；材质与枢纽卡
-/// 同为实色面内容卡（Palette.surface），与玻璃消息
+/// 同为实色面内容卡（DesignTokens.pageBackground），与玻璃消息
 /// 面分工一致。
 /// §165 起两个宿主共用：流末尾区（ChatApprovalZone）
 /// 与锚定行（ChatView.approvalAnchorRow）——同一张
@@ -353,7 +353,7 @@ struct ChatApprovalCard: View {
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
         )
     }
@@ -372,7 +372,7 @@ struct ChatApprovalCard: View {
                 ProgressView()
                 Text("正在读取改动…")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } else if let detail {
             ScrollView {
@@ -386,7 +386,7 @@ struct ChatApprovalCard: View {
         } else if let detailError {
             Text(detailError)
                 .font(.caption)
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
             collapseButtonRow
         }
     }
@@ -402,7 +402,7 @@ struct ChatApprovalCard: View {
             }
             .buttonStyle(.plain)
             .font(.subheadline)
-            .foregroundStyle(Palette.primary)
+            .foregroundStyle(DesignTokens.accent)
         }
         .padding(.top, OneDayMetrics.spacingS)
     }
@@ -471,7 +471,7 @@ struct PendingApprovalSheetView: View {
                 }
                 .padding(OneDayMetrics.pageGutter)
             }
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("待审核任务")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

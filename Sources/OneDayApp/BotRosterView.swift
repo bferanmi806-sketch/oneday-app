@@ -34,7 +34,7 @@ struct BotRosterView: View {
         List {
             SettingsHeroCard(
                 symbol: "person.2.badge.gearshape.fill",
-                tint: Palette.tintLavenderInk,
+                tint: DesignTokens.systemPurple,
                 title: "多智能体",
                 subtitle: "常驻分身，各自独立。",
                 statusText: isLoading && profiles.isEmpty ? "加载中" : "\(profiles.count) 位常驻分身",
@@ -51,9 +51,9 @@ struct BotRosterView: View {
                 Section {
                     Text(noticeMessage)
                         .font(.footnote)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             Section {
@@ -62,17 +62,17 @@ struct BotRosterView: View {
                         ProgressView()
                         Text("正在同步分身花名册…")
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } else if filteredProfiles.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(profiles.isEmpty ? "暂无具名分身" : "没有匹配的分身")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("可在「配置档案与分身」中创建专属专家分身（如代码架构师、深度研究员、日程助理）。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.vertical, 6)
                 } else {
@@ -83,7 +83,7 @@ struct BotRosterView: View {
             } header: {
                 SettingsSectionHeader("常驻专家分身")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -91,40 +91,40 @@ struct BotRosterView: View {
                     showCreateBotSheet = true
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "plus.circle.fill", color: Palette.primary)
+                        SettingsRowIcon(symbol: "plus.circle.fill", color: DesignTokens.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("新建专家分身")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Text("可同时绑定定时巡检，实现后台常驻干活")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
                 NavigationLink(value: SettingsRoute.profiles) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "slider.horizontal.3", color: Palette.tintSkyInk)
+                        SettingsRowIcon(symbol: "slider.horizontal.3", color: DesignTokens.accent)
                         Text("全部档案与导入导出")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
                 NavigationLink(value: SettingsRoute.agent(.botMode)) {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "person.3.sequence.fill", color: Palette.tintLavenderInk)
+                        SettingsRowIcon(symbol: "person.3.sequence.fill", color: DesignTokens.systemPurple)
                         Text("多体房间协作与授权")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
             } header: {
                 SettingsSectionHeader("分身治理与协作")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -160,7 +160,7 @@ struct BotRosterView: View {
         let visual = botVisual(for: profile.name)
         return HStack(spacing: OneDayMetrics.spacingSM) {
             Image(systemName: visual.symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(DesignTokens.calloutText.weight(.semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(visual.tint)
                 .frame(width: 36, height: 36)
@@ -173,7 +173,7 @@ struct BotRosterView: View {
                 HStack(spacing: 6) {
                     Text(profile.name)
                         .font(.rowTitleL.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     if isActive {
                         SettingsStatusPill(text: "在线", tone: .healthy)
@@ -183,17 +183,17 @@ struct BotRosterView: View {
                     if let model = profile.model, !model.isEmpty {
                         Text(model)
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     } else {
                         Text("跟随默认模型")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     if let provider = profile.provider, !provider.isEmpty {
                         Text("· \(provider)")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -209,7 +209,7 @@ struct BotRosterView: View {
                     Task { await wakeAndChat(profile) }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(isActive ? Palette.tintGreenInk : Palette.primary)
+                .tint(isActive ? DesignTokens.success : DesignTokens.accent)
                 .controlSize(.small)
             }
         }
@@ -219,18 +219,18 @@ struct BotRosterView: View {
     private func botVisual(for name: String) -> (symbol: String, tint: Color) {
         let lower = name.lowercased()
         if lower.contains("code") || lower.contains("dev") || lower.contains("代码") || lower.contains("架构") {
-            return ("chevron.left.forwardslash.chevron.right", Palette.tintSkyInk)
+            return ("chevron.left.forwardslash.chevron.right", DesignTokens.accent)
         }
         if lower.contains("research") || lower.contains("研究") || lower.contains("分析") {
-            return ("magnifyingglass.circle.fill", Palette.tintLavenderInk)
+            return ("magnifyingglass.circle.fill", DesignTokens.systemPurple)
         }
         if lower.contains("ops") || lower.contains("运维") || lower.contains("安全") {
-            return ("shield.lefthalf.filled", Palette.tintOrangeInk)
+            return ("shield.lefthalf.filled", DesignTokens.warning)
         }
         if lower.contains("write") || lower.contains("写作") || lower.contains("内容") {
-            return ("pencil.and.outline", Palette.tintGreenInk)
+            return ("pencil.and.outline", DesignTokens.success)
         }
-        return ("sparkles", Palette.primary)
+        return ("sparkles", DesignTokens.accent)
     }
 
     private func loadRoster() async {
@@ -319,7 +319,7 @@ private struct CreateSpecialistBotSheet: View {
                                 .font(.rowTitleL)
                             Text("按设定频率自动唤醒分身执行巡检并推送结果，实现长期在线体验")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     if enableAlwaysOnCron {
@@ -339,7 +339,7 @@ private struct CreateSpecialistBotSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

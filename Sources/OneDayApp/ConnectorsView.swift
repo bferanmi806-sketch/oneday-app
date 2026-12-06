@@ -165,7 +165,7 @@ struct ConnectorsView: View {
                 }
             }
         }
-        .background(Palette.settingsBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .appToast($toast)
         .onChange(of: facade.notice) { _, newValue in
             presentFacadeNotice(newValue)
@@ -209,11 +209,11 @@ struct ConnectorsView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.calloutText)
+                .foregroundStyle(DesignTokens.tertiaryText)
             TextField("搜索连接器", text: $query)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
             if !query.isEmpty {
@@ -221,7 +221,7 @@ struct ConnectorsView: View {
                     query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .accessibilityLabel(L10n.string("清除"))
                 .buttonStyle(.plain)
@@ -229,7 +229,7 @@ struct ConnectorsView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(Palette.surface, in: Capsule())
+        .background(DesignTokens.pageBackground, in: Capsule())
     }
 
     private var tabSwitcher: some View {
@@ -244,13 +244,13 @@ struct ConnectorsView: View {
                 } label: {
                     Text(tab.rawValue)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
                         .background {
                             if selected {
                                 Capsule()
-                                    .fill(Palette.fillTertiary)
+                                    .fill(DesignTokens.cardSurface)
                                     .matchedGeometryEffect(id: "connectorsTabPill", in: tabNamespace)
                             }
                         }
@@ -261,7 +261,7 @@ struct ConnectorsView: View {
             }
         }
         .padding(4)
-        .background(Palette.surface, in: Capsule())
+        .background(DesignTokens.pageBackground, in: Capsule())
     }
 
     private func presentFacadeNotice(_ text: String?) {
@@ -304,7 +304,7 @@ struct ConnectorsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("精选")
                 .font(.headline.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
@@ -322,13 +322,13 @@ struct ConnectorsView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(ConnectorBrandStyle.displayName(for: entry.name))
                                     .font(.body.weight(.semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 let desc = entry.description.isEmpty
                                     ? ConnectorBrandStyle.defaultDescription(for: entry.name)
                                     : entry.description
                                 Text(desc)
                                     .font(.subheadline)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
                             }
@@ -350,7 +350,7 @@ struct ConnectorsView: View {
                     }
                 }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -361,7 +361,7 @@ struct ConnectorsView: View {
             HStack {
                 Text(group.rawValue)
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 if trimmedQuery.isEmpty {
                     NavigationLink {
@@ -377,7 +377,7 @@ struct ConnectorsView: View {
                                 .font(.caption2.weight(.semibold))
                         }
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .buttonStyle(.plain)
                 }
@@ -400,7 +400,7 @@ struct ConnectorsView: View {
                             ConnectorBrandBadge(name: entry.name, size: 32)
                             Text(ConnectorBrandStyle.displayName(for: entry.name))
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Spacer(minLength: 8)
                             if isBusy {
@@ -408,7 +408,7 @@ struct ConnectorsView: View {
                             } else {
                                 Text(connected != nil ? "查看" : "连接")
                                     .font(.body)
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                             }
                         }
                         .padding(.horizontal, 16)
@@ -427,7 +427,7 @@ struct ConnectorsView: View {
                     }
                 }
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -435,7 +435,7 @@ struct ConnectorsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("自定义")
                 .font(.headline.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .padding(.horizontal, 4)
 
             Button {
@@ -444,21 +444,21 @@ struct ConnectorsView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(Palette.ink)
+                        .font(DesignTokens.bodyText)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(width: 32, height: 32)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("自定义连接器")
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(customServerCount > 0 ? "\(customServerCount) 个连接器" : "添加远程 HTTP / 本地 stdio MCP")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -466,7 +466,7 @@ struct ConnectorsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -491,34 +491,34 @@ struct ConnectorsView: View {
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 12))
-                .listRowBackground(Palette.surface)
-                .listRowSeparatorTint(Palette.separator.opacity(0.6))
+                .listRowBackground(DesignTokens.rowBackground)
+                .listRowSeparatorTint(DesignTokens.separator.opacity(0.6))
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var connectedEmptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "cable.connector")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.titleText.weight(.light))
+                .foregroundStyle(DesignTokens.tertiaryText)
             Text("暂无已连接的连接器")
                 .font(.body.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text("切到「可连接」即可接入 Notion、GitHub 或 Figma。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 36)
         .padding(.horizontal, 20)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -531,8 +531,8 @@ struct ConnectorsView: View {
             HStack(spacing: 12) {
                 if isCustom {
                     Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Palette.ink)
+                        .font(DesignTokens.calloutText)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(width: 32, height: 32)
                 } else {
                     ConnectorBrandBadge(name: current.name, size: 32)
@@ -540,22 +540,22 @@ struct ConnectorsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ConnectorBrandStyle.displayName(for: current.name))
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     if isCustom {
                         Text("自定义")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     } else if !current.enabled {
                         Text("已停用")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
             }
             .frame(minHeight: 54)
             .contentShape(Rectangle())
@@ -585,7 +585,7 @@ struct ConnectorsView: View {
         actions.append(SpringSwipeAction(
             current.enabled ? "停用" : "启用",
             systemImage: current.enabled ? "pause.circle.fill" : "play.circle.fill",
-            tint: current.enabled ? Palette.warning : Palette.primary,
+            tint: current.enabled ? DesignTokens.warning : DesignTokens.accent,
             doneTitle: current.enabled ? "已停用" : "已启用",
             isEnabled: !facade.toggling.contains(current.name)
         ) {
@@ -756,7 +756,7 @@ private struct MCPServerDetailView: View {
                         LabeledContent("端点 / 命令") {
                             Text(endpoint)
                                 .font(.footnote.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .multilineTextAlignment(.trailing)
                                 .textSelection(.enabled)
                         }
@@ -793,7 +793,7 @@ private struct MCPServerDetailView: View {
                     }
                     Text(currentTier.subtitle)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } header: {
                     Text("读写审批策略档位")
                 }
@@ -823,7 +823,7 @@ private struct MCPServerDetailView: View {
                                 .font(.rowTitleL)
                             Text("接收该 MCP 服务的异步通知与状态变更事件")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
 
@@ -851,7 +851,7 @@ private struct MCPServerDetailView: View {
                                 .font(.rowTitleL)
                             Text("服务请求补充参数时，直接在对话流渲染原生表单卡")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 } header: {
@@ -871,7 +871,7 @@ private struct MCPServerDetailView: View {
                         if case .openInstall = connectPath {
                             Text("此服务无需网页授权，安装后即可测通。")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if !canOneTap {
                             Text(
@@ -882,7 +882,7 @@ private struct MCPServerDetailView: View {
                                 )
                             )
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                         } else {
                             if let caveat = MCPConnectorConnectPolicy.oneTapCaveat(
@@ -890,7 +890,7 @@ private struct MCPServerDetailView: View {
                             ) {
                                 Text(caveat)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Button {
@@ -917,21 +917,21 @@ private struct MCPServerDetailView: View {
                                 HStack(spacing: 6) {
                                     if flow.isSuccess {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(Palette.success)
+                                            .foregroundStyle(DesignTokens.success)
                                         Text("授权已完成")
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(Palette.successText)
+                                            .foregroundStyle(DesignTokens.successText)
                                     } else if flow.isTerminal {
                                         Image(systemName: "exclamationmark.triangle.fill")
-                                            .foregroundStyle(Palette.danger)
+                                            .foregroundStyle(DesignTokens.danger)
                                         Text("授权未完成")
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(Palette.danger)
+                                            .foregroundStyle(DesignTokens.danger)
                                     } else {
                                         ProgressView().controlSize(.small)
                                         Text("正在等待授权确认，完成后会自动返回…")
                                             .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(Palette.ink)
+                                            .foregroundStyle(DesignTokens.primaryText)
                                     }
                                     Spacer()
                                     if !flow.isTerminal {
@@ -957,13 +957,13 @@ private struct MCPServerDetailView: View {
                                         )
                                     )
                                     .font(.caption)
-                                    .foregroundStyle(Palette.danger)
+                                    .foregroundStyle(DesignTokens.danger)
                                     .fixedSize(horizontal: false, vertical: true)
                                 }
                                 if let tools = flow.tools, !tools.isEmpty {
                                     Text("已发现 \(tools.count) 个工具：\(tools.prefix(5).joined(separator: "、"))")
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             .padding(.vertical, 4)
@@ -996,20 +996,20 @@ private struct MCPServerDetailView: View {
                                 Image(systemName: result.succeeded
                                       ? "checkmark.circle.fill"
                                       : "xmark.circle.fill")
-                                    .foregroundStyle(result.succeeded ? Palette.success : Palette.danger)
+                                    .foregroundStyle(result.succeeded ? DesignTokens.success : DesignTokens.danger)
                                 Text(result.succeeded ? "连接正常" : "测试未通过")
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(result.succeeded ? Palette.successText : Palette.danger)
+                                    .foregroundStyle(result.succeeded ? DesignTokens.successText : DesignTokens.danger)
                                 if let count = result.toolCount {
                                     Text("· 发现 \(count) 个工具")
                                         .font(.footnote)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             if let msg = result.displayMessage, !msg.isEmpty {
                                 Text(msg)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         .padding(.vertical, 4)
@@ -1169,7 +1169,7 @@ private struct AddCustomMCPServerSheet: View {
                     if nameConflict {
                         Text("已有同名 MCP 服务，请换一个名称。")
                             .font(.caption)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                     Picker("接入方式", selection: $mode) {
                         ForEach(Mode.allCases) { m in
@@ -1325,13 +1325,13 @@ private struct MCPCatalogInstallSheet: View {
 
                         Text(displayName)
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.center)
 
                         if !subtitleText.isEmpty {
                             Text(subtitleText)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal, 12)
                         }
@@ -1362,21 +1362,21 @@ private struct MCPCatalogInstallSheet: View {
                     ) {
                         Text(caveat)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
                     }
                     if case .personalAccessToken = connectPolicy {
                         Text("此连接器使用个人访问令牌接入，不会打开网页授权。令牌只发给你的 Hermes 服务器。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
                     }
                     if case .openInstall = connectPolicy {
                         Text("此连接器无需网页授权，点连接后会直接在 Hermes 安装并测通。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 4)
                     }
@@ -1389,11 +1389,11 @@ private struct MCPCatalogInstallSheet: View {
                                     HStack(spacing: 6) {
                                         Text(spec.prompt.isEmpty ? spec.name : spec.prompt)
                                             .font(.footnote.weight(.medium))
-                                            .foregroundStyle(Palette.ink)
+                                            .foregroundStyle(DesignTokens.primaryText)
                                         if spec.required {
                                             Text("必填")
                                                 .font(.caption2)
-                                                .foregroundStyle(Palette.danger)
+                                                .foregroundStyle(DesignTokens.danger)
                                         }
                                     }
                                     let binding = Binding<String>(
@@ -1412,7 +1412,7 @@ private struct MCPCatalogInstallSheet: View {
                                     .textInputAutocapitalization(.never)
                                     .padding(.horizontal, 14)
                                     .frame(height: 44)
-                                    .background(Palette.settingsBG, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                             }
                         }
@@ -1424,12 +1424,12 @@ private struct MCPCatalogInstallSheet: View {
                             ProgressView().controlSize(.small)
                             Text(statusMessage)
                                 .font(.footnote.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer()
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(Palette.settingsBG, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     // 底部细分隔线 + 隐私说明
@@ -1437,7 +1437,7 @@ private struct MCPCatalogInstallSheet: View {
                         Divider()
                         Text("连接后，有天 会通过你的 Hermes 服务器与 \(displayName) 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 2)
@@ -1455,20 +1455,20 @@ private struct MCPCatalogInstallSheet: View {
                     HStack(spacing: 8) {
                         if isConnecting {
                             ProgressView()
-                                .tint(.white)
+                                .tint(DesignTokens.onAccent)
                                 .controlSize(.small)
                         }
                         Text(connectButtonTitle)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .background(
                         LinearGradient(
                             colors: canConnect
-                                ? [Palette.primary, Palette.primary]
-                                : [Palette.inkMuted, Palette.inkMuted],
+                                ? [DesignTokens.accent, DesignTokens.accent]
+                                : [DesignTokens.tertiaryText, DesignTokens.tertiaryText],
                             startPoint: .leading,
                             endPoint: .trailing
                         ),
@@ -1485,7 +1485,7 @@ private struct MCPCatalogInstallSheet: View {
                 } label: {
                     Text("取消")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
                 }
@@ -1495,7 +1495,7 @@ private struct MCPCatalogInstallSheet: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .background(Palette.surface.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .presentationDetents([.fraction(0.84), .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(32)
@@ -1512,17 +1512,17 @@ private struct MCPCatalogInstallSheet: View {
     private func consentFeatureRow(symbol: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Palette.ink)
+                .font(DesignTokens.listRowTitle.weight(.medium))
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: 24, height: 24)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -2247,17 +2247,17 @@ private struct ConnectorCategoryDetailView: View {
                 // 顶部白色胶囊搜索栏
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Palette.inkMuted)
+                        .font(DesignTokens.calloutText)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                     TextField("搜索连接器", text: $query)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(DesignTokens.tertiaryText)
                         }
                         .accessibilityLabel(L10n.string("清除"))
                         .buttonStyle(.plain)
@@ -2265,14 +2265,14 @@ private struct ConnectorCategoryDetailView: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 44)
-                .background(Palette.surface, in: Capsule())
+                .background(DesignTokens.pageBackground, in: Capsule())
 
                 // 分类精选大卡
                 if trimmedQuery.isEmpty && !featured.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("精选")
                             .font(.headline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .padding(.horizontal, 4)
 
                         VStack(spacing: 0) {
@@ -2286,13 +2286,13 @@ private struct ConnectorCategoryDetailView: View {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(ConnectorBrandStyle.displayName(for: entry.name))
                                                 .font(.body.weight(.semibold))
-                                                .foregroundStyle(Palette.ink)
+                                                .foregroundStyle(DesignTokens.primaryText)
                                             let desc = entry.description.isEmpty
                                                 ? ConnectorBrandStyle.defaultDescription(for: entry.name)
                                                 : entry.description
                                             Text(desc)
                                                 .font(.subheadline)
-                                                .foregroundStyle(Palette.inkSecondary)
+                                                .foregroundStyle(DesignTokens.secondaryText)
                                                 .lineLimit(2)
                                                 .multilineTextAlignment(.leading)
                                         }
@@ -2310,7 +2310,7 @@ private struct ConnectorCategoryDetailView: View {
                                 }
                             }
                         }
-                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
                 }
 
@@ -2327,7 +2327,7 @@ private struct ConnectorCategoryDetailView: View {
                                 ConnectorBrandBadge(name: entry.name, size: 32)
                                 Text(ConnectorBrandStyle.displayName(for: entry.name))
                                     .font(.body)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
                                 if isBusy {
@@ -2335,7 +2335,7 @@ private struct ConnectorCategoryDetailView: View {
                                 } else {
                                     Text(connected != nil ? "查看" : "连接")
                                         .font(.body)
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                 }
                             }
                             .padding(.horizontal, 16)
@@ -2350,13 +2350,13 @@ private struct ConnectorCategoryDetailView: View {
                         }
                     }
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 32)
         }
-        .background(Palette.settingsBG.ignoresSafeArea())
+        .background(DesignTokens.pageBackground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $detailTarget) { target in

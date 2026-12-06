@@ -35,7 +35,7 @@ struct CrashReportsView: View {
         List {
             SettingsHeroCard(
                 symbol: "exclamationmark.triangle.fill",
-                tint: records.isEmpty ? Palette.success : Palette.warning,
+                tint: records.isEmpty ? DesignTokens.success : DesignTokens.warning,
                 title: "崩溃报告",
                 subtitle: "本机崩溃记录。",
                 statusText: records.isEmpty ? "运行稳定" : "本机 \(records.count) 条",
@@ -62,7 +62,7 @@ struct CrashReportsView: View {
                             message: "当前应用运行稳定，尚未捕获到异常崩溃记录。"
                         )
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 } else {
                     ForEach(records) { record in
                         Section {
@@ -72,7 +72,7 @@ struct CrashReportsView: View {
                             .font(.footnote.monospaced())
                             .textSelection(.enabled)
                         }
-                        .listRowBackground(Palette.surface)
+                        .listRowBackground(DesignTokens.rowBackground)
                         .listRowInsets(OneDayMetrics.settingsRowInsets)
                     }
                 }
@@ -90,7 +90,7 @@ struct CrashReportsView: View {
                             message: "若本机有捕获到崩溃报告，可点击右上角云上传按钮同步至服务器。"
                         )
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 } else {
                     ForEach(serverItems) { item in
                         Section {
@@ -98,7 +98,7 @@ struct CrashReportsView: View {
                                 .font(.footnote.monospaced())
                                 .textSelection(.enabled)
                         }
-                        .listRowBackground(Palette.surface)
+                        .listRowBackground(DesignTokens.rowBackground)
                         .listRowInsets(OneDayMetrics.settingsRowInsets)
                     }
                 }

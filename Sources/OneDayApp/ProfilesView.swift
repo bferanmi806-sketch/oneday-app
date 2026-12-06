@@ -64,18 +64,18 @@ struct ProfilesView: View {
                     .padding(.vertical, 6)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             if !profiles.isEmpty {
                 DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
                         .init(title: "配置档案", value: "\(profiles.count)"),
-                        .init(title: "当前使用", value: activeName ?? "default", valueColor: Palette.primary),
+                        .init(title: "当前使用", value: activeName ?? "default", valueColor: DesignTokens.accent),
                         .init(title: "运行中网关", value: "\(profiles.filter { $0.gatewayRunning == true }.count)"),
                     ])
                 }
-                .foregroundStyle(Palette.ink)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.primaryText)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section {
                     ForEach(profiles) { profile in
@@ -86,9 +86,9 @@ struct ProfilesView: View {
                 } footer: {
                     Text("每个档案拥有独立的人设、模型、技能与记忆库；左滑可删除或导出档案包（当前使用中与默认档案不可删除）。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Section {
@@ -96,7 +96,7 @@ struct ProfilesView: View {
                 } header: {
                     SettingsSectionHeader("当前档案人设")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else if let errorMessage {
                 Section {
@@ -104,24 +104,24 @@ struct ProfilesView: View {
                         InlineError(errorMessage)
                         Button("重试") { Task { await load() } }
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                     }
                     .padding(.vertical, OneDayMetrics.spacingS)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             } else {
                 Section {
                     SettingsInlineLoadingRow(message: "正在读取档案…")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             if let notice {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .listRowBackground(Color.clear)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
@@ -214,23 +214,23 @@ struct ProfilesView: View {
                         HStack(spacing: 6) {
                             Text(profile.name)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if profile.isDefault == true {
                                 Text("默认")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                         Text(subtitle(profile))
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     Spacer(minLength: OneDayMetrics.spacingS)
                     if isActive {
                         Image(systemName: "checkmark")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                     }
                 }
                 .padding(.vertical, 8)
@@ -244,7 +244,7 @@ struct ProfilesView: View {
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
@@ -254,7 +254,7 @@ struct ProfilesView: View {
         .springSwipeActions(trailing: [
             SpringSwipeAction(
                 "导出", systemImage: "square.and.arrow.up",
-                tint: Palette.inkSecondary
+                tint: DesignTokens.secondaryText
             ) {
                 Haptics.selection()
                 exportingProfile = profile
@@ -561,7 +561,7 @@ struct CreateProfileSheet: View {
                     if nameTaken {
                         Text("已有同名档案")
                             .font(.footnote)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
                 Section("复制来源") {
@@ -573,7 +573,7 @@ struct CreateProfileSheet: View {
                     }
                     Text("复制带上来源档案的模型与技能配置；对话与记忆不迁移。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 if failed {
                     Section {
@@ -756,7 +756,7 @@ struct ImportProfileSheet: View {
                 .textInputAutocapitalization(.never)
             Text("填导出时服务端回的那串路径，导回同一台服务器用。包在手机里（从别的服务器下载的）切到「手机里的包」。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         Section("导入为（可选）") {
             TextField("新档案名，留空用包内原名", text: $pathName)
@@ -772,7 +772,7 @@ struct ImportProfileSheet: View {
             if localPackages.isEmpty {
                 Text("手机里还没有档案包。在任意一台服务器的档案行选「导出档案→下载到手机」，包就会出现在这里；也可以从文件里选一个包。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             ForEach(localPackages) { item in
                 Button {
@@ -786,18 +786,18 @@ struct ImportProfileSheet: View {
                         ) {
                             Text(item.fileName)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text(byteText(item.byteCount))
                                 .font(.footnote)
                                 .foregroundStyle(
-                                    Palette.inkSecondary
+                                    DesignTokens.secondaryText
                                 )
                         }
                         Spacer()
                         if selectedFileName == item.fileName {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                         }
                     }
                     .contentShape(Rectangle())
@@ -849,7 +849,7 @@ struct ImportProfileSheet: View {
                 } else {
                     Text("这个包的清单读不出来（可能不是档案导出包，或包已损坏）。仍可试装——服务端导入时会校验，坏包会被拒绝。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 if !localSizeAllowed {
                     InlineError("包超过 25MB，手机上传通道装不了（与文件上传同一上限）。")
@@ -864,19 +864,19 @@ struct ImportProfileSheet: View {
                 case .empty:
                     Text("给装好的档案起个名字（默认用包内原名）。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 case .reservedDefault:
                     Text("「default」是内置档案，不能作为导入名，换一个。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 case .alreadyExists:
                     Text("这台服务器上已有同名档案，换一个名字再装。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 Text("装到当前连着的这台服务器；换一台装，先在服务器列表切换，再回这里选同一个包。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }
@@ -995,14 +995,14 @@ struct ProfileExportSheet: View {
                     if let reference = result.archiveReference {
                         Text("档案包已生成在服务器上：")
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(reference)
                             .font(.metaMonospaced)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                         Text("需要恢复时，在「导入档案」里填这个路径即可导回。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         // §393 成包：包离机——下载到
                         // 手机后可分享、也可装到别的
                         // 服务器（导入面「手机里的包」）
@@ -1018,7 +1018,7 @@ struct ProfileExportSheet: View {
                             }
                             Text("已存到手机的档案包库：在另一台服务器上打开「导入档案→手机里的包」就能装上。")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         } else {
                             Button {
                                 Task {
@@ -1050,7 +1050,7 @@ struct ProfileExportSheet: View {
                     } else {
                         Text("导出已完成，但服务端没有回档案包路径。")
                             .font(.body)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 } else if failed {
                     InlineError("导出失败，请稍后再试。")
@@ -1059,7 +1059,7 @@ struct ProfileExportSheet: View {
                         ProgressView()
                         Text("正在导出…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 Spacer()
@@ -1141,7 +1141,7 @@ private struct PersonaEntryRow: View {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     Text("人设没读出来，检查连接后再试。")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     Button("重试") {
@@ -1156,7 +1156,7 @@ private struct PersonaEntryRow: View {
                     ProgressView()
                     Text("正在读取人设…")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 .task { await store.loadIdentityIfNeeded() }
@@ -1167,7 +1167,7 @@ private struct PersonaEntryRow: View {
     private var rowLabel: some View {
         Text("编辑人设")
             .font(.rowTitleL)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .frame(maxWidth: .infinity, minHeight: OneDayMetrics.settingsRowHeight, alignment: .leading)
     }
 }

@@ -29,7 +29,7 @@ struct SettingsRegistryRowView: View {
                     titleText
                     Text(model.stringValue)
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
             } else {
@@ -47,7 +47,7 @@ struct SettingsRegistryRowView: View {
     private var titleText: some View {
         Text(L10n.string(record.title))
             .font(.rowTitleL)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
     }
 
     @ViewBuilder

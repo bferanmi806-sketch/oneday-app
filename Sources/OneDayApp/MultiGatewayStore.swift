@@ -145,11 +145,11 @@ struct MultiGatewaySection: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.name)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text(item.username.map { "\($0) · \(item.serverAddress)" } ?? item.serverAddress)
                                 .font(.caption.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
@@ -160,7 +160,7 @@ struct MultiGatewaySection: View {
                         } else if isActive {
                             Image(systemName: "checkmark")
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                         }
                     }
                     .padding(.vertical, 8)
@@ -186,11 +186,11 @@ struct MultiGatewaySection: View {
             } label: {
                 HStack(spacing: OneDayMetrics.spacingSM) {
                     Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Palette.primary)
+                        .font(DesignTokens.calloutText.weight(.medium))
+                        .foregroundStyle(DesignTokens.accent)
                     Text("添加网关实例")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
@@ -200,14 +200,14 @@ struct MultiGatewaySection: View {
             if let switchError {
                 Text(switchError)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             } else {
                 Text("支持在自宅 Mac、云端 VPS、团队测试服等多台 Hermes 网关之间一键切换。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
         .onAppear {
             guard !appState.isDemo else { return }

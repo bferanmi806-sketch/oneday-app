@@ -79,18 +79,18 @@ struct ProviderOAuthPortalView: View {
             } else if let portal {
                 SettingsValueRow(
                     symbol: "sparkles",
-                    tint: Palette.primary,
+                    tint: DesignTokens.accent,
                     title: "登录状态",
                     value: portal.loggedIn ? "已登录" : "未登录"
                 )
                 if let email = portal.email, !email.isEmpty {
-                    SettingsValueRow(symbol: "envelope", tint: Palette.primary, title: "账号", value: email)
+                    SettingsValueRow(symbol: "envelope", tint: DesignTokens.accent, title: "账号", value: email)
                 }
                 if let plan = portal.plan, !plan.isEmpty {
-                    SettingsValueRow(symbol: "crown", tint: Palette.primary, title: "套餐", value: plan)
+                    SettingsValueRow(symbol: "crown", tint: DesignTokens.accent, title: "套餐", value: plan)
                 }
                 if let provider = portal.provider, !provider.isEmpty {
-                    SettingsValueRow(symbol: "cpu", tint: Palette.primary, title: "当前推理源", value: provider)
+                    SettingsValueRow(symbol: "cpu", tint: DesignTokens.accent, title: "当前推理源", value: provider)
                 }
                 if !portal.toolRoutes.isEmpty {
                     DisclosureGroup("工具网关路由（\(portal.toolRoutes.count)）") {
@@ -104,7 +104,7 @@ struct ProviderOAuthPortalView: View {
             } else {
                 Text("暂未读取到 Nous Portal 信息，下拉可刷新。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } header: {
             SettingsSectionHeader("Nous Portal")
@@ -130,7 +130,7 @@ struct ProviderOAuthPortalView: View {
                             HStack(spacing: 6) {
                                 Text(item.name)
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 SettingsStatusPill(
                                     text: item.connected ? "已授权" : "未连接",
                                     tone: item.connected ? .healthy : .neutral
@@ -139,12 +139,12 @@ struct ProviderOAuthPortalView: View {
                             if let account = item.account, !account.isEmpty {
                                 Text(account)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(1)
                             } else if let desc = item.description, !desc.isEmpty {
                                 Text(desc)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(1)
                             }
                         }
@@ -180,7 +180,7 @@ struct ProviderOAuthPortalView: View {
                 HStack {
                     Text("正在授权：\(providerID)")
                         .font(.headline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     SettingsStatusPill(text: session.status, tone: session.connected ? .healthy : .warning)
                 }
@@ -188,18 +188,18 @@ struct ProviderOAuthPortalView: View {
                     HStack {
                         Text("设备验证码")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Spacer()
                         Text(code)
                             .font(.title3.monospaced().bold())
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Button {
                             UIPasteboard.general.string = code
                             Haptics.success()
                             feedbackMessage = "已复制验证码 \(code)"
                         } label: {
                             Image(systemName: "doc.on.doc")
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                         }
                         .accessibilityLabel(L10n.string("复制"))
                         .buttonStyle(.plain)
@@ -499,7 +499,7 @@ struct MessagingOnboardingRelayView: View {
         } header: {
             SettingsSectionHeader("快速配对")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -529,13 +529,13 @@ struct MessagingOnboardingRelayView: View {
                 } else if let qrText = state.qrText, !qrText.isEmpty {
                     Text(qrText)
                         .font(.caption.monospaced())
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .textSelection(.enabled)
                 }
                 if let msg = state.message, !msg.isEmpty {
                     Text(msg)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 HStack(spacing: 10) {
                     Button("应用并启用") {
@@ -553,7 +553,7 @@ struct MessagingOnboardingRelayView: View {
         } header: {
             SettingsSectionHeader("配对进度")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -582,7 +582,7 @@ struct MessagingOnboardingRelayView: View {
                     HStack {
                         Text("绑定码：\(link.code)")
                             .font(.headline.monospaced())
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                         Button("复制") {
                             UIPasteboard.general.string = link.code
@@ -594,7 +594,7 @@ struct MessagingOnboardingRelayView: View {
                     if let inst = link.instructions, !inst.isEmpty {
                         Text(inst)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .padding(.vertical, 4)
@@ -607,10 +607,10 @@ struct MessagingOnboardingRelayView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(account.displayName ?? account.platformUserID)
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("\(account.platform.capitalized) · \(account.platformUserID)")
                                 .font(.caption.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                     }
@@ -623,12 +623,12 @@ struct MessagingOnboardingRelayView: View {
             } else {
                 Text("暂无已绑定的中继账号。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } header: {
             SettingsSectionHeader("消息中继")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -759,17 +759,17 @@ struct WorkspaceFilesBrowserView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(ws.name)
                                         .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                     Text(ws.path)
                                         .font(.caption.monospaced())
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                 }
                                 Spacer()
                                 if currentPath == ws.path {
                                     Image(systemName: "checkmark")
-                                        .foregroundStyle(Palette.primary)
+                                        .foregroundStyle(DesignTokens.accent)
                                 }
                             }
                             .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -780,7 +780,7 @@ struct WorkspaceFilesBrowserView: View {
                 } header: {
                     SettingsSectionHeader("已发现工作区")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -789,7 +789,7 @@ struct WorkspaceFilesBrowserView: View {
                     HStack {
                         Text(currentPath)
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.head)
                         Spacer()
@@ -807,7 +807,7 @@ struct WorkspaceFilesBrowserView: View {
                 } else if !currentPath.isEmpty && entries.isEmpty {
                     Text("当前目录为空。")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     ForEach(entries) { item in
                         Button {
@@ -821,17 +821,17 @@ struct WorkspaceFilesBrowserView: View {
                                 SettingsRowIcon(symbol: item.isDirectory ? "folder" : "doc.text")
                                 Text(item.name)
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Spacer()
                                 if let size = item.sizeBytes, !item.isDirectory {
                                     Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
                                         .font(.caption.monospacedDigit())
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(DesignTokens.tertiaryText)
                             }
                             .frame(minHeight: 46)
                             .contentShape(Rectangle())
@@ -842,7 +842,7 @@ struct WorkspaceFilesBrowserView: View {
             } header: {
                 SettingsSectionHeader("目录内容")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
             if let errorText {
                 Section {
@@ -868,7 +868,7 @@ struct WorkspaceFilesBrowserView: View {
                             .padding(.top, 8)
                     }
                     TextEditor(text: $editingContent)
-                        .font(.system(.footnote, design: .monospaced))
+                        .font(DesignTokens.codeFootnote)
                         .padding(12)
                 }
                 .navigationTitle(file.name)
@@ -974,7 +974,7 @@ struct NativeDisplayAndEventsView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                                .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                         }
                         .padding(.vertical, 4)
 
@@ -998,7 +998,7 @@ struct NativeDisplayAndEventsView: View {
 
                     SettingsValueRow(
                         symbol: "antenna.radiowaves.left.and.right",
-                        tint: Palette.primary,
+                        tint: DesignTokens.accent,
                         title: "控制权归属",
                         value: ticket.leaseHolder ?? "观察模式"
                     )
@@ -1015,7 +1015,7 @@ struct NativeDisplayAndEventsView: View {
             } header: {
                 SettingsSectionHeader("实时桌面")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -1039,28 +1039,28 @@ struct NativeDisplayAndEventsView: View {
                 if let err = eventBus.lastError, !eventBus.isConnected {
                     Text(err)
                         .font(.caption)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
 
                 if eventBus.recentEvents.isEmpty {
                     Text("连接后将实时推送服务端任务、工具与状态事件。")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     ForEach(eventBus.recentEvents.prefix(30)) { event in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(event.topic)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                 Spacer()
                                 Text(event.timestamp, format: .dateTime.hour().minute().second())
                                     .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             Text(event.summary)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(2)
                         }
                         .padding(.vertical, 2)
@@ -1069,7 +1069,7 @@ struct NativeDisplayAndEventsView: View {
             } header: {
                 SettingsSectionHeader("事件记录")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -1083,7 +1083,7 @@ struct NativeDisplayAndEventsView: View {
                             .ignoresSafeArea(edges: .bottom)
                     }
                 }
-                .background(Color.black)
+                .background(DesignTokens.scrimBlack)
                 .navigationTitle("实时桌面")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

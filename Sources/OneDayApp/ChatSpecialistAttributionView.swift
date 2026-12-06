@@ -155,13 +155,13 @@ struct ChatSpecialistEyebrowView: View {
 
             Text("@\(name)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
 
             if let model, !model.isEmpty {
                 Text(model)
                     .font(.metaMonospaced)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         }
@@ -171,18 +171,18 @@ struct ChatSpecialistEyebrowView: View {
     static func visual(for name: String) -> (symbol: String, tint: Color) {
         let lower = name.lowercased()
         if lower.contains("code") || lower.contains("dev") || lower.contains("代码") || lower.contains("架构") {
-            return ("chevron.left.forwardslash.chevron.right", Palette.tintSkyInk)
+            return ("chevron.left.forwardslash.chevron.right", DesignTokens.accent)
         }
         if lower.contains("research") || lower.contains("研究") || lower.contains("分析") {
-            return ("magnifyingglass.circle.fill", Palette.tintLavenderInk)
+            return ("magnifyingglass.circle.fill", DesignTokens.systemPurple)
         }
         if lower.contains("ops") || lower.contains("运维") || lower.contains("安全") {
-            return ("shield.lefthalf.filled", Palette.tintOrangeInk)
+            return ("shield.lefthalf.filled", DesignTokens.warning)
         }
         if lower.contains("write") || lower.contains("写作") || lower.contains("内容") || lower.contains("设计") {
-            return ("pencil.and.outline", Palette.tintGreenInk)
+            return ("pencil.and.outline", DesignTokens.success)
         }
-        return ("sparkles", Palette.tintLavenderInk)
+        return ("sparkles", DesignTokens.systemPurple)
     }
 }
 
@@ -215,7 +215,7 @@ struct ChatSpecialistPerspectivesDeckView: View {
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(visual.tint)
                                 .frame(width: 22, height: 22)
-                                .background(Palette.surface, in: Circle())
+                                .background(DesignTokens.pageBackground, in: Circle())
                                 .overlay(
                                     Circle()
                                         .strokeBorder(visual.tint.opacity(0.35), lineWidth: 1)
@@ -226,10 +226,10 @@ struct ChatSpecialistPerspectivesDeckView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(specialists.count) 位专家分身已协作")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(summaryNames)
                             .font(.caption2)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
 
@@ -238,10 +238,10 @@ struct ChatSpecialistPerspectivesDeckView: View {
                     HStack(spacing: 3) {
                         Text(isExpanded ? "收起观点" : "展开观点")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                     }
                 }
                 .padding(.horizontal, OneDayMetrics.spacingM)
@@ -251,7 +251,7 @@ struct ChatSpecialistPerspectivesDeckView: View {
             .buttonStyle(.plain)
 
             if isExpanded {
-                Divider().foregroundStyle(Palette.hairline)
+                Divider().foregroundStyle(DesignTokens.separator)
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                     ForEach(specialists) { specialist in
                         specialistCard(specialist)
@@ -262,12 +262,12 @@ struct ChatSpecialistPerspectivesDeckView: View {
             }
         }
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
         )
     }
 
@@ -282,17 +282,17 @@ struct ChatSpecialistPerspectivesDeckView: View {
                     .background(visual.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 Text("@\(specialist.name)")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: 0)
             }
             MarkdownText(specialist.body.isEmpty ? "本段没有正文" : specialist.body)
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.pageBG,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
     }

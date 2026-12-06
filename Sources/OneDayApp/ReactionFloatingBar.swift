@@ -99,14 +99,14 @@ struct ReactionFloatingBarView: View {
                 } label: {
                     Text(emoji)
                         // P2-01 登记保留：反应 emoji 为内容层字形定点（非界面文字、不随 Dynamic Type 缩放）
-                        .font(.system(size: 20))
+                        .font(DesignTokens.cardTitle)
                         .frame(
                             width: Self.pillSide,
                             height: Self.pillSide
                         )
                         .background(
                             emoji == ownEmoji
-                                ? Palette.primaryTint
+                                ? DesignTokens.cardSurface
                                 : Color.clear,
                             in: Circle()
                         )
@@ -142,10 +142,10 @@ struct ReactionFloatingBarView: View {
             }
         } label: {
             ZStack {
-                Circle().fill(Palette.pageBG)
+                Circle().fill(DesignTokens.pageBackground)
                 Image(systemName: "plus")
                     .font(.system(size: FrameworkIcon.actionGlyphSize, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             .frame(width: 34, height: 34)
             .frame(
@@ -190,7 +190,7 @@ struct ReactionEmojiPickerView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(L10n.string("全部反应"))
                 .font(.headline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .padding(.horizontal, OneDayMetrics.spacingM)
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingXS)
@@ -205,11 +205,11 @@ struct ReactionEmojiPickerView: View {
                         } label: {
                             Text(emoji)
                                 // P2-01 登记保留：反应 emoji 为内容层字形定点（非界面文字、不随 Dynamic Type 缩放）
-                                .font(.system(size: 26))
+                                .font(DesignTokens.titleText)
                                 .frame(width: 44, height: 44)
                                 .background(
                                     emoji == ownEmoji
-                                        ? Palette.primaryTint
+                                        ? DesignTokens.cardSurface
                                         : Color.clear,
                                     in: Circle()
                                 )
@@ -235,7 +235,7 @@ struct ReactionEmojiPickerView: View {
 /// 作面——条目/顺序/图标/危险色逐项走 ChatRow-
 /// ActionSheetData.actionItems() 单源（图标随项
 /// 自带 systemImage、危险项 isDestructive 走
-/// Palette.danger）；卡面与药丸同族（Palette.
+/// DesignTokens.danger）；卡面与药丸同族（Palette.
 /// surface＋pageBG 描边＋同款影）。行高 44（HIG
 /// 点按面）、宽＝视口宽 ×0.625（Muse 量测约六成
 /// 屏宽）
@@ -273,8 +273,8 @@ struct ReactionActionCardView: View {
                     }
                     .foregroundStyle(
                         item.isDestructive
-                            ? Palette.danger
-                            : Palette.ink
+                            ? DesignTokens.danger
+                            : DesignTokens.primaryText
                     )
                     .padding(.horizontal, OneDayMetrics.spacingM)
                     .frame(height: Self.rowHeight)
@@ -285,7 +285,7 @@ struct ReactionActionCardView: View {
         }
         .padding(.vertical, Self.verticalPadding)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard, style: .continuous
             )
@@ -294,9 +294,9 @@ struct ReactionActionCardView: View {
             RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard, style: .continuous
             )
-            .strokeBorder(Palette.pageBG, lineWidth: 1.5)
+            .strokeBorder(DesignTokens.pageBackground, lineWidth: 1.5)
         }
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 3)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.16), radius: 10, y: 3)
     }
 }
 

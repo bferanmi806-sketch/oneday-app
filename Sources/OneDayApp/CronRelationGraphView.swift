@@ -39,7 +39,7 @@ struct CronRelationGraphView: View {
                     .padding(.vertical, OneDayMetrics.spacingM)
             }
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("关系图")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.loadIfNeeded() }
@@ -135,7 +135,7 @@ struct CronRelationGraphView: View {
                 context.stroke(
                     path,
                     with: .color(
-                        Palette.inkMuted.opacity(
+                        DesignTokens.tertiaryText.opacity(
                             isSelected ? 0.55 : 0.15
                         )
                     ),
@@ -159,7 +159,7 @@ struct CronRelationGraphView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 StatusDot(
                     color: job.enabled
-                        ? Palette.success : Palette.inkMuted
+                        ? DesignTokens.success : DesignTokens.tertiaryText
                 )
                 VStack(
                     alignment: .leading,
@@ -167,11 +167,11 @@ struct CronRelationGraphView: View {
                 ) {
                     Text(job.title)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     Text(job.scheduleText)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -179,7 +179,7 @@ struct CronRelationGraphView: View {
             .padding(.horizontal, OneDayMetrics.spacingSM)
             .frame(height: Self.nodeHeight)
             .background(
-                Palette.surface,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
@@ -188,7 +188,7 @@ struct CronRelationGraphView: View {
                 RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
-                .stroke(Palette.hairline, lineWidth: 0.5)
+                .stroke(DesignTokens.separator, lineWidth: 0.5)
             }
             .opacity(dimmed ? 0.4 : 1)
             .contentShape(Rectangle())
@@ -209,11 +209,11 @@ struct CronRelationGraphView: View {
             ) {
                 Text(target.label)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text("\(target.jobIDs.count) 个任务")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .frame(
                 maxWidth: .infinity, alignment: .leading
@@ -221,7 +221,7 @@ struct CronRelationGraphView: View {
             .padding(.horizontal, OneDayMetrics.spacingSM)
             .frame(height: Self.nodeHeight)
             .background(
-                isSelected ? Palette.selectionFill : Palette.surface,
+                isSelected ? DesignTokens.cardSurface : DesignTokens.pageBackground,
                 in: RoundedRectangle(
                     cornerRadius: OneDayMetrics.radiusCard
                 )
@@ -231,7 +231,7 @@ struct CronRelationGraphView: View {
                     cornerRadius: OneDayMetrics.radiusCard
                 )
                 .stroke(
-                    isSelected ? Palette.inkMuted : Palette.hairline,
+                    isSelected ? DesignTokens.tertiaryText : DesignTokens.separator,
                     lineWidth: isSelected ? 1 : 0.5
                 )
             }

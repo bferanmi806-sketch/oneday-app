@@ -38,32 +38,32 @@ public struct IvoryCapsule: View {
     }
 
     public var body: some View {
-        HStack(spacing: IvoryTideSpacing.capsuleGap) {
+        HStack(spacing: DesignTokens.capsuleGap) {
                 capsuleSideButton(systemName: "plus", label: "添加", action: onPlus)
                 Button(action: onCenter) {
                     ZStack {
                         Circle()
-                            .fill(IvoryTideColors.ink)
+                            .fill(DesignTokens.primaryText)
                             .frame(
-                                width: IvoryTideSpacing.capsuleButton,
-                                height: IvoryTideSpacing.capsuleButton
+                                width: DesignTokens.capsuleButtonDiameter,
+                                height: DesignTokens.capsuleButtonDiameter
                             )
                         Image(systemName: centerGlyph)
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(IvoryTideColors.paper)
+                            .font(DesignTokens.bodyText.weight(.medium))
+                            .foregroundStyle(DesignTokens.pageBackground)
                     }
                 }
                 .buttonStyle(IvoryPressButtonStyle())
                 .accessibilityLabel(centerLabel)
                 capsuleSideButton(systemName: "xmark", label: "关闭", action: onClose)
             }
-            .padding(IvoryTideSpacing.capsuleInset)
+            .padding(DesignTokens.capsuleInset)
             .background(
                 Capsule()
-                    .fill(IvoryTideColors.capsuleShell)
+                    .fill(DesignTokens.cardSurface)
                     .overlay(
                         Capsule()
-                            .stroke(Color.white.opacity(0.7), lineWidth: 1)
+                            .stroke(DesignTokens.highlightWhite.opacity(0.7), lineWidth: 1)
                     )
                     .shadow(
                         color: Color(
@@ -99,15 +99,15 @@ public struct IvoryCapsule: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(IvoryTideColors.capsuleButton)
+                    .fill(DesignTokens.fieldFill)
                     .frame(
-                        width: IvoryTideSpacing.capsuleButton,
-                        height: IvoryTideSpacing.capsuleButton
+                        width: DesignTokens.capsuleButtonDiameter,
+                        height: DesignTokens.capsuleButtonDiameter
                     )
-                    .shadow(color: .black.opacity(0.05), radius: 3, x: 0, y: 1)
+                    .shadow(color: DesignTokens.shadowBase.opacity(0.05), radius: 3, x: 0, y: 1)
                 Image(systemName: systemName)
-                    .font(.system(size: 21, weight: .light))
-                    .foregroundStyle(IvoryTideColors.ink)
+                    .font(DesignTokens.sectionTitle.weight(.light))
+                    .foregroundStyle(DesignTokens.primaryText)
             }
         }
         .buttonStyle(IvoryPressButtonStyle())
@@ -120,7 +120,7 @@ public struct IvoryPressButtonStyle: ButtonStyle {
     public init() {}
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? IvoryTideMotion.pressedOpacity : 1)
+            .opacity(configuration.isPressed ? DesignTokens.pressedOpacity : 1)
     }
 }
 
@@ -165,21 +165,21 @@ public struct IvoryTopBar: View {
             if let centerTitle {
                 VStack(spacing: 2) {
                     Text(centerTitle)
-                        .font(.ivoryBarTitle)
-                        .foregroundStyle(IvoryTideColors.ink)
+                        .font(DesignTokens.barTitle)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if let centerTimer {
                         Text(centerTimer)
-                            .font(.ivoryChartLabel)
+                            .font(DesignTokens.captionText)
                             .monospacedDigit()
-                            .foregroundStyle(IvoryTideColors.secondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             }
             Spacer()
             topBarButton(systemName: rightSystemName, label: rightLabel, action: onRight)
         }
-        .frame(height: IvoryTideSpacing.topBarHeight)
-        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .frame(height: DesignTokens.topBarHeight)
+        .padding(.horizontal, DesignTokens.pageMargin)
     }
 
     private func topBarButton(
@@ -187,11 +187,11 @@ public struct IvoryTopBar: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: IvoryTideSpacing.topBarGlyphSize, weight: .regular))
-                .foregroundStyle(IvoryTideColors.glyph)
+                .font(.system(size: DesignTokens.iconTopBar, weight: .regular))
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .frame(
-                    width: IvoryTideSpacing.topBarHitArea,
-                    height: IvoryTideSpacing.topBarHitArea
+                    width: DesignTokens.topBarHitArea,
+                    height: DesignTokens.topBarHitArea
                 )
         }
         .buttonStyle(IvoryPressButtonStyle())
@@ -214,16 +214,16 @@ public struct IvoryPageHeader: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.ivoryPageTitle)
-                .foregroundStyle(IvoryTideColors.ink)
+                .font(DesignTokens.pageTitle)
+                .foregroundStyle(DesignTokens.primaryText)
             if let meta {
                 Text(meta)
-                    .font(.ivoryLabel)
-                    .foregroundStyle(IvoryTideColors.secondary)
+                    .font(DesignTokens.listRowDetail)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .padding(.horizontal, DesignTokens.pageMargin)
     }
 }
 
@@ -250,14 +250,14 @@ public struct IvoryFilterRow<Selection: Hashable>: View {
                     selection = option.value
                 } label: {
                     Text(option.title)
-                        .font(.ivoryLabel)
+                        .font(DesignTokens.listRowDetail)
                         .fontWeight(active ? .semibold : .regular)
                         .foregroundStyle(
-                            active ? IvoryTideColors.ink : IvoryTideColors.secondary
+                            active ? DesignTokens.primaryText : DesignTokens.secondaryText
                         )
                         .overlay(alignment: .bottom) {
                             if active {
-                                IvoryTideColors.ink
+                                DesignTokens.primaryText
                                     .frame(height: 1.5)
                                     .offset(y: 4)
                             }
@@ -267,7 +267,7 @@ public struct IvoryFilterRow<Selection: Hashable>: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .padding(.horizontal, DesignTokens.pageMargin)
     }
 }
 
@@ -296,25 +296,25 @@ public struct IvoryConversationRow: View {
             .clipShape(Capsule())
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.ivoryListLine)
-                    .foregroundStyle(IvoryTideColors.ink)
+                    .font(DesignTokens.listRowTitle)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(2)
                 if let meta {
                     Text(meta)
-                        .font(.ivoryMeta)
+                        .font(DesignTokens.meta)
                         .monospacedDigit()
-                        .foregroundStyle(IvoryTideColors.secondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, IvoryTideSpacing.rowPad)
-        .padding(.horizontal, IvoryTideSpacing.pageMargin)
+        .padding(.vertical, DesignTokens.rowPad)
+        .padding(.horizontal, DesignTokens.pageMargin)
         .overlay(alignment: .bottom) {
-            IvoryTideColors.hairline
+            DesignTokens.separator
                 .frame(height: 1)
-                .padding(.horizontal, IvoryTideSpacing.pageMargin)
+                .padding(.horizontal, DesignTokens.pageMargin)
         }
     }
 }
@@ -343,11 +343,11 @@ public struct IvoryTideBars: View {
                 let state: IvoryTideState = current ? .speaking : .listening
                 VStack(spacing: 6) {
                     Text("\(values[index])")
-                        .font(.ivoryChartLabel)
+                        .font(DesignTokens.captionText)
                         .fontWeight(current ? .semibold : .regular)
                         .monospacedDigit()
                         .foregroundStyle(
-                            current ? IvoryTideColors.ink : IvoryTideColors.tertiary
+                            current ? DesignTokens.primaryText : DesignTokens.tertiaryText
                         )
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(
@@ -362,10 +362,10 @@ public struct IvoryTideBars: View {
                         )
                         .frame(height: max(24, 120 * CGFloat(values[index]) / CGFloat(maxValue)))
                     Text(dayLetters[index])
-                        .font(.ivoryChartLabel)
+                        .font(DesignTokens.captionText)
                         .fontWeight(current ? .semibold : .regular)
                         .foregroundStyle(
-                            current ? IvoryTideColors.ink : IvoryTideColors.tertiary
+                            current ? DesignTokens.primaryText : DesignTokens.tertiaryText
                         )
                 }
                 .frame(maxWidth: .infinity)

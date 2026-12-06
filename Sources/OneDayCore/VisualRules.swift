@@ -15,7 +15,7 @@ public enum TransparencyFallback {
     public enum Surface: Equatable {
         /// 系统材质原形态（可叠渐变 mask 等自制加工）
         case material
-        /// 实色面（Palette.surface 同档），零透出
+        /// 实色面（DesignTokens.pageBackground 同档），零透出
         case solid
     }
 

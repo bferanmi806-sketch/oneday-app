@@ -34,7 +34,7 @@ struct ToolsetsSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "wrench.and.screwdriver.fill",
-                tint: Palette.accent,
+                tint: DesignTokens.accent,
                 title: L10n.string("工具集"),
                 subtitle: L10n.string("工具开关和执行环境。"),
                 statusText: store.list.map { L10n.format("已开 %@/%@", String(enabledToolsetCount), String($0.data.count)) },
@@ -45,12 +45,12 @@ struct ToolsetsSettingsView: View {
                 DisclosureGroup("统计") {
                     SettingsKPIRow(items: [
                         .init(title: L10n.string("工具集"), value: "\(list.data.count)"),
-                        .init(title: L10n.string("已启用"), value: "\(enabledToolsetCount)", valueColor: Palette.successText),
+                        .init(title: L10n.string("已启用"), value: "\(enabledToolsetCount)", valueColor: DesignTokens.successText),
                         .init(title: L10n.string("终端后端"), value: "\(store.backends?.backends.count ?? 0)"),
                     ])
                 }
-                .foregroundStyle(Palette.ink)
-                .listRowBackground(Palette.surface)
+                .foregroundStyle(DesignTokens.primaryText)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             content
@@ -84,10 +84,10 @@ struct ToolsetsSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(
                         store.noteIsProblem
-                            ? Palette.danger : Palette.inkSecondary
+                            ? DesignTokens.danger : DesignTokens.secondaryText
                     )
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         switch store.state {
@@ -95,7 +95,7 @@ struct ToolsetsSettingsView: View {
             Section {
                 SettingsInlineLoadingRow(message: L10n.string("正在读取工具集…"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         case .unavailable(let message), .failed(let message):
             Section {
@@ -108,7 +108,7 @@ struct ToolsetsSettingsView: View {
                     Task { await store.load(appState: appState) }
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         case .ready:
             readyContent
@@ -122,7 +122,7 @@ struct ToolsetsSettingsView: View {
                 if list.data.isEmpty {
                     Text("暂未获取到工具集，请下拉刷新重试。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 ForEach(list.data) { row in
                     toolsetRow(row)
@@ -140,7 +140,7 @@ struct ToolsetsSettingsView: View {
                     }
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         toolSearchSection
@@ -179,9 +179,9 @@ struct ToolsetsSettingsView: View {
         } footer: {
             Text("工具数量超过阈值时按需检索加载，减少上下文占用；核心文件、终端与记忆工具始终常驻。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -217,12 +217,12 @@ struct ToolsetsSettingsView: View {
                 ) {
                     Text(row.displayLabel)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if !row.description.isEmpty,
                        ServerLabels.isChineseText(row.description) {
                         Text(row.description)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     HStack(
@@ -231,16 +231,16 @@ struct ToolsetsSettingsView: View {
                         if !row.configured {
                             Text("未配置")
                                 .font(.caption)
-                                .foregroundStyle(Palette.warningText)
+                                .foregroundStyle(DesignTokens.warningText)
                         }
                         if configBacked {
                             Text("开关以服务器配置为准")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Text("\(row.tools.count) 个工具")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .contentShape(Rectangle())
@@ -278,7 +278,7 @@ struct ToolsetsSettingsView: View {
                 if backends.backends.isEmpty {
                     Text("暂无可用终端后端。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 ForEach(backends.backends) { backend in
                     backendRow(backend)
@@ -286,12 +286,12 @@ struct ToolsetsSettingsView: View {
             } else if store.backendsUnread {
                 Text("终端后端读取失败，请下拉刷新重试。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         } header: {
             SettingsSectionHeader(L10n.string("终端后端"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -314,18 +314,18 @@ struct ToolsetsSettingsView: View {
                 ) {
                     Text(backend.displayLabel)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text(backendStatusText(backend))
                         .font(.caption)
                         .foregroundStyle(
                             backend.status == .ready
-                                ? Palette.inkSecondary
-                                : Palette.warningText
+                                ? DesignTokens.secondaryText
+                                : DesignTokens.warningText
                         )
                     if !backend.detail.isEmpty {
                         Text(backend.detail)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                     }
                 }
@@ -337,7 +337,7 @@ struct ToolsetsSettingsView: View {
                         if isActive {
                             Image(systemName: "checkmark")
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                                 .accessibilityHidden(true)
                         }
                         Button {
@@ -346,9 +346,9 @@ struct ToolsetsSettingsView: View {
                         } label: {
                             Image(systemName: "slider.horizontal.3")
                                 .font(.footnote.weight(.medium))
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .frame(width: 30, height: 30)
-                                .background(Palette.fillTertiary, in: Circle())
+                                .background(DesignTokens.cardSurface, in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("配置 \(backend.displayLabel) 参数")
@@ -408,11 +408,11 @@ struct ToolsetDetailView: View {
                         .font(.caption)
                         .foregroundStyle(
                             store.detailNoteIsProblem
-                                ? Palette.danger
-                                : Palette.inkSecondary
+                                ? DesignTokens.danger
+                                : DesignTokens.secondaryText
                         )
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             detailSections
@@ -436,7 +436,7 @@ struct ToolsetDetailView: View {
             if !row.description.isEmpty {
                 Text(row.description)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             Toggle(L10n.string("启用"), isOn: Binding(
                     get: { effective },
@@ -458,7 +458,7 @@ struct ToolsetDetailView: View {
                     ForEach(row.tools, id: \.self) { tool in
                         Text(tool)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             }
@@ -478,7 +478,7 @@ struct ToolsetDetailView: View {
                 }
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -490,10 +490,10 @@ struct ToolsetDetailView: View {
                     ProgressView()
                     Text("正在读取配置…")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
             providerSection
@@ -513,17 +513,17 @@ struct ToolsetDetailView: View {
             } header: {
                 SettingsSectionHeader(L10n.string("服务商"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else if store.detail.panelFailed {
             Section {
                 Text("服务商清单读取失败，请返回重试。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } header: {
                 SettingsSectionHeader(L10n.string("服务商"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -552,23 +552,23 @@ struct ToolsetDetailView: View {
                     ) {
                         Text(provider.name)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if !provider.badge.isEmpty {
                             Text(provider.badge)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     if !provider.tag.isEmpty {
                         Text(provider.tag)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                     if provider.requiresNousAuth {
                         Text("需要 Nous 账号授权")
                             .font(.caption)
-                            .foregroundStyle(Palette.warningText)
+                            .foregroundStyle(DesignTokens.warningText)
                     }
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
@@ -582,7 +582,7 @@ struct ToolsetDetailView: View {
                                 weight: .semibold
                             )
                         )
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .accessibilityHidden(true)
                 }
             }
@@ -606,17 +606,17 @@ struct ToolsetDetailView: View {
             } header: {
                 SettingsSectionHeader(L10n.string("后端模型"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else if store.detail.catalogFailed {
             Section {
                 Text("模型目录读取失败，请返回重试。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } header: {
                 SettingsSectionHeader(L10n.string("后端模型"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -642,30 +642,30 @@ struct ToolsetDetailView: View {
                 ) {
                     Text(model.displayName)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     HStack(
                         spacing: OneDayMetrics.spacingXS
                     ) {
                         if catalog.defaultModel == model.id {
                             Text("默认")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         if !model.speed.isEmpty {
                             Text(model.speed)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         if !model.price.isEmpty {
                             Text(model.price)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     if !model.strengths.isEmpty {
                         Text(model.strengths)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -680,7 +680,7 @@ struct ToolsetDetailView: View {
                                 weight: .semibold
                             )
                         )
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .accessibilityHidden(true)
                 }
             }
@@ -708,7 +708,7 @@ struct ToolsetDetailView: View {
                             HStack(spacing: OneDayMetrics.spacingSM) {
                                 Text(envVar.key)
                                     .font(.footnote.monospaced().weight(.medium))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 SettingsStatusPill(
                                     text: envVar.isSet ? L10n.string("已配置") : L10n.string("未配置"),
@@ -718,7 +718,7 @@ struct ToolsetDetailView: View {
                             if !envVar.prompt.isEmpty {
                                 Text(envVar.prompt)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(2)
                             }
                             SecureField(
@@ -742,11 +742,11 @@ struct ToolsetDetailView: View {
                             if savingEnv {
                                 ProgressView().controlSize(.small)
                             } else {
-                                SettingsRowIcon(symbol: "key", color: Palette.primary)
+                                SettingsRowIcon(symbol: "key", color: DesignTokens.accent)
                             }
                             Text(savingEnv ? L10n.string("正在写入密钥…") : L10n.string("保存已填写的密钥"))
                                 .font(.rowTitleL.weight(.medium))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -757,7 +757,7 @@ struct ToolsetDetailView: View {
                 } footer: {
                     Text("提交后直接写入服务端工具集环境，仅更新本次填写的项。")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
@@ -774,7 +774,7 @@ struct ToolsetDetailView: View {
                     }
                     Text(runningPostSetup ? L10n.string("正在执行初始化…") : L10n.string("执行工具集初始化 (Post-Setup)"))
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -789,11 +789,11 @@ struct ToolsetDetailView: View {
                         if grantingComputerUse {
                             ProgressView().controlSize(.small)
                         } else {
-                            SettingsRowIcon(symbol: "hand.raised", color: Palette.primary)
+                            SettingsRowIcon(symbol: "hand.raised", color: DesignTokens.accent)
                         }
                         Text(grantingComputerUse ? L10n.string("正在请求授权…") : L10n.string("授予电脑操控权限 (Computer Use)"))
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -812,7 +812,7 @@ struct ToolsetDetailView: View {
         } header: {
             SettingsSectionHeader(L10n.string("初始化与权限"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 

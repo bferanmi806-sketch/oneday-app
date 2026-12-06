@@ -39,7 +39,7 @@ struct SoulEditorView: View {
                 if let name = store.frozenProfileName {
                     Text("当前档案：\(name)")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
 
@@ -52,7 +52,7 @@ struct SoulEditorView: View {
             } else {
             TextEditor(text: $draft)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .disabled(isSaving)
                 .accessibilityLabel("人设全文")
             }
@@ -61,7 +61,7 @@ struct SoulEditorView: View {
         }
         .onChange(of: draft) { if phase == .saved { phase = .editing } }
         .padding(OneDayMetrics.pageGutter)
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .pageSelectionMotion(preview)
         .navigationTitle("编辑人设")
         .navigationBarTitleDisplayMode(.inline)
@@ -85,33 +85,33 @@ struct SoulEditorView: View {
                 ProgressView()
                 Text("正在保存…")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         case .saved:
             Label("已保存", systemImage: "checkmark.circle.fill")
                 .font(.footnote)
-                .foregroundStyle(Palette.successText)
+                .foregroundStyle(DesignTokens.successText)
         case .unconfirmed:
             Label(
                 "没能确认保存成功，你写的内容还在这里，请再试一次。",
                 systemImage: "exclamationmark.triangle"
             )
             .font(.footnote)
-            .foregroundStyle(Palette.danger)
+            .foregroundStyle(DesignTokens.danger)
         case .profileChanged:
             Label(
                 "档案已经切换了，这次没有保存。回到身份段确认是哪一份档案后再改。",
                 systemImage: "exclamationmark.triangle"
             )
             .font(.footnote)
-            .foregroundStyle(Palette.danger)
+            .foregroundStyle(DesignTokens.danger)
         case .notReady:
             Label(
                 "人设内容还没读到，请返回身份段重新打开。",
                 systemImage: "exclamationmark.triangle"
             )
             .font(.footnote)
-            .foregroundStyle(Palette.danger)
+            .foregroundStyle(DesignTokens.danger)
         }
     }
 

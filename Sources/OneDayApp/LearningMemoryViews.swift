@@ -132,13 +132,13 @@ struct LearningMemorySection: View {
                         ProgressView()
                         Text("正在读取它记住的事…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 } header: {
                     SettingsSectionHeader("它记住的事")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             case .failed(let message):
@@ -149,13 +149,13 @@ struct LearningMemorySection: View {
                             Task { await store.load(appState: appState) }
                         }
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                     }
                     .padding(.vertical, OneDayMetrics.spacingS)
                 } header: {
                     SettingsSectionHeader("它记住的事")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             case .ready:
@@ -175,14 +175,14 @@ struct LearningMemorySection: View {
             Section {
                 VStack(spacing: 6) {
                     Image(systemName: "sparkles")
-                        .font(.system(size: 24, weight: .light))
-                        .foregroundStyle(Palette.inkMuted)
+                        .font(DesignTokens.sectionTitle.weight(.light))
+                        .foregroundStyle(DesignTokens.tertiaryText)
                     Text("还没有积累经验")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Text("聊得多了，它记住的要点和学会的技能会自动整理在这里。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
@@ -190,7 +190,7 @@ struct LearningMemorySection: View {
             } header: {
                 SettingsSectionHeader("它记住的事")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         } else {
             if !memoryNodes.isEmpty {
@@ -201,7 +201,7 @@ struct LearningMemorySection: View {
                 } header: {
                     SettingsSectionHeader("记住的事")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             if !skillNodes.isEmpty {
@@ -215,10 +215,10 @@ struct LearningMemorySection: View {
                     if let notice = store.notice {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
@@ -232,17 +232,17 @@ struct LearningMemorySection: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(memoryRowTitle(node, card: card))
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 if let body = card?.body, !body.isEmpty {
                     MarkdownText(body)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
                 Text(memoryMetaLine(node, card: card))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
@@ -258,11 +258,11 @@ struct LearningMemorySection: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(node.label)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(skillMetaLine(node))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
@@ -354,7 +354,7 @@ struct LearningNodeDetailView: View {
                             ProgressView()
                             Text("正在读取全文…")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     } else if contentUnavailable {
                         InlineError("全文没读出来（可能是网络或服务暂时没响应），先不开放编辑，以免把不完整的内容存回去。")
@@ -378,7 +378,7 @@ struct LearningNodeDetailView: View {
                 .padding(.top, OneDayMetrics.spacingM)
                 .padding(.bottom, OneDayMetrics.spacingXL)
             }
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
             .pageSelectionMotion(editingSource)
             .navigationTitle(isMemory ? "这条记忆" : "这个技能")
             .navigationBarTitleDisplayMode(.inline)
@@ -415,10 +415,10 @@ struct LearningNodeDetailView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
             Text(node.label)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text(metaLine)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 
@@ -462,7 +462,7 @@ struct LearningNodeDetailView: View {
                     : "归档立即生效，之后还能恢复。"
             )
             .font(.footnote)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 

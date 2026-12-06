@@ -91,26 +91,26 @@ struct CodeExecutionCardView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.tintLavenderInk)
+                    .font(DesignTokens.meta.weight(.semibold))
+                    .foregroundStyle(DesignTokens.systemPurple)
                     .frame(width: 26, height: 26)
-                    .background(Palette.tintLavender, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text("\(card.language) 内核执行")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("持久 RPC")
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(Palette.tintLavenderInk)
+                            .foregroundStyle(DesignTokens.systemPurple)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Palette.tintLavender, in: Capsule())
+                            .background(DesignTokens.cardSurface, in: Capsule())
                     }
                     Text(statusSubtitle)
                         .font(.caption)
-                        .foregroundStyle(card.isFailed ? Palette.danger : Palette.inkSecondary)
+                        .foregroundStyle(card.isFailed ? DesignTokens.danger : DesignTokens.secondaryText)
                 }
 
                 Spacer(minLength: 4)
@@ -119,8 +119,8 @@ struct CodeExecutionCardView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: card.isFailed ? "xmark.circle.fill" : "checkmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(card.isFailed ? Palette.danger : Palette.success)
+                        .font(DesignTokens.listRowDetail)
+                        .foregroundStyle(card.isFailed ? DesignTokens.danger : DesignTokens.success)
                 }
             }
 
@@ -149,19 +149,19 @@ struct CodeExecutionCardView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .buttonStyle(.plain)
 
                     if showCode {
                         ScrollView(.horizontal, showsIndicators: false) {
                             Text(card.code)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(Palette.ink)
+                                .font(DesignTokens.codeCaption)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .textSelection(.enabled)
                                 .padding(10)
                         }
-                        .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
             }
@@ -178,7 +178,7 @@ struct CodeExecutionCardView: View {
                                 .font(.caption.weight(.medium))
                             Spacer()
                         }
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .buttonStyle(.plain)
 
@@ -186,20 +186,20 @@ struct CodeExecutionCardView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             if !card.stdout.isEmpty {
                                 Text(String(card.stdout.prefix(1200)))
-                                    .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(Palette.ink)
+                                    .font(DesignTokens.codeCaption)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .textSelection(.enabled)
                             }
                             if !card.stderr.isEmpty {
                                 Text(String(card.stderr.prefix(800)))
-                                    .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(Palette.danger)
+                                    .font(DesignTokens.codeCaption)
+                                    .foregroundStyle(DesignTokens.danger)
                                     .textSelection(.enabled)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(Palette.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(DesignTokens.fieldFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
             }
@@ -219,10 +219,10 @@ struct CodeExecutionCardView: View {
                                         .font(.caption.weight(.medium))
                                         .lineLimit(1)
                                 }
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(Palette.primaryTint, in: Capsule())
+                                .background(DesignTokens.cardSurface, in: Capsule())
                             }
                             .buttonStyle(.odPressable)
                         }
@@ -232,12 +232,12 @@ struct CodeExecutionCardView: View {
         }
         .padding(12)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
+                .strokeBorder(DesignTokens.separator, lineWidth: 1)
         )
     }
 
@@ -294,7 +294,7 @@ struct CheckpointHistorySheet: View {
             List {
                 SettingsHeroCard(
                     symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
-                    tint: Palette.tintOrangeIcon,
+                    tint: DesignTokens.warning,
                     title: "文件检查点与回滚",
                     subtitle: "看改过的文件，可一键恢复。",
                     statusText: snapshots.isEmpty ? "随时可回滚" : "\(snapshots.count) 个检查点",
@@ -308,14 +308,14 @@ struct CheckpointHistorySheet: View {
                         onRollback("/rollback")
                     } label: {
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "arrow.uturn.backward.circle.fill", color: Palette.tintOrangeIcon)
+                            SettingsRowIcon(symbol: "arrow.uturn.backward.circle.fill", color: DesignTokens.warning)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("回滚至最近一次文件检查点")
                                     .font(.rowTitleL)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Text("发送 /rollback 指令撤销最近一轮文件改动")
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                             Spacer()
                         }
@@ -325,7 +325,7 @@ struct CheckpointHistorySheet: View {
                 } header: {
                     SettingsSectionHeader("快捷回滚")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if !snapshots.isEmpty {
@@ -334,14 +334,14 @@ struct CheckpointHistorySheet: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 8) {
                                     Image(systemName: "doc.badge.gearshape")
-                                        .foregroundStyle(Palette.tintOrangeInk)
+                                        .foregroundStyle(DesignTokens.warning)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text((snap.filePath as NSString).lastPathComponent)
                                             .font(.rowTitleL)
-                                            .foregroundStyle(Palette.ink)
+                                            .foregroundStyle(DesignTokens.primaryText)
                                         Text("\(snap.toolName) · \(snap.timestamp.formatted(date: .omitted, time: .shortened))")
                                             .font(.caption)
-                                            .foregroundStyle(Palette.inkSecondary)
+                                            .foregroundStyle(DesignTokens.secondaryText)
                                     }
                                     Spacer()
                                     Button("回滚") {
@@ -350,10 +350,10 @@ struct CheckpointHistorySheet: View {
                                         onRollback("/rollback \(snap.id)")
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Palette.tintOrangeInk)
+                                    .foregroundStyle(DesignTokens.warning)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
-                                    .background(Palette.tintOrange, in: Capsule())
+                                    .background(DesignTokens.cardSurface, in: Capsule())
                                     .buttonStyle(.odPressable)
                                 }
 
@@ -361,7 +361,7 @@ struct CheckpointHistorySheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         ForEach(Array(snap.diffLines.prefix(12).enumerated()), id: \.offset) { _, line in
                                             Text(line)
-                                                .font(.system(.caption2, design: .monospaced))
+                                                .font(DesignTokens.codeCaption2)
                                                 .foregroundStyle(diffColor(for: line))
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .padding(.horizontal, 6)
@@ -377,7 +377,7 @@ struct CheckpointHistorySheet: View {
                     } header: {
                         SettingsSectionHeader("本会话文件变更时间轴")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 } else {
                     Section {
@@ -392,7 +392,7 @@ struct CheckpointHistorySheet: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("检查点历史")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -404,14 +404,14 @@ struct CheckpointHistorySheet: View {
     }
 
     private func diffColor(for line: String) -> Color {
-        if line.hasPrefix("+") { return Palette.successText }
-        if line.hasPrefix("-") { return Palette.danger }
-        return Palette.inkSecondary
+        if line.hasPrefix("+") { return DesignTokens.successText }
+        if line.hasPrefix("-") { return DesignTokens.danger }
+        return DesignTokens.secondaryText
     }
 
     private func diffBackground(for line: String) -> Color {
-        if line.hasPrefix("+") { return Palette.success.opacity(0.10) }
-        if line.hasPrefix("-") { return Palette.danger.opacity(0.10) }
+        if line.hasPrefix("+") { return DesignTokens.success.opacity(0.10) }
+        if line.hasPrefix("-") { return DesignTokens.danger.opacity(0.10) }
         return Color.clear
     }
 
@@ -569,7 +569,7 @@ struct SessionExportHandoffSheet: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .pageSelectionMotion(activeTab)
             .navigationTitle("导出与跨端转交")
             .navigationBarTitleDisplayMode(.inline)
@@ -596,25 +596,25 @@ struct SessionExportHandoffSheet: View {
                         .font(.rowTitleL)
                     Text(res.redactedCount > 0 ? "已拦截并替换 \(res.redactedCount) 处敏感凭据" : "自动识别 API Key、Bearer Token 与邮箱")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         } header: {
             SettingsSectionHeader("导出设置")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         Section {
             Text(String(res.payload.prefix(600)))
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(Palette.inkSecondary)
+                .font(DesignTokens.codeCaption)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(10)
                 .padding(.vertical, 4)
         } header: {
             SettingsSectionHeader("预览（共 \(res.payload.count) 字符）")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         Section {
@@ -636,13 +636,13 @@ struct SessionExportHandoffSheet: View {
                     Spacer()
                     Label(copiedFeedback ? "已复制到剪贴板" : "复制完整内容", systemImage: copiedFeedback ? "checkmark.circle.fill" : "doc.on.doc")
                         .font(.rowTitleL)
-                        .foregroundStyle(copiedFeedback ? Palette.successText : Palette.primary)
+                        .foregroundStyle(copiedFeedback ? DesignTokens.successText : DesignTokens.accent)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -655,15 +655,15 @@ struct SessionExportHandoffSheet: View {
                     handoffChannel = ch.id
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: ch.symbol, color: handoffChannel == ch.id ? Palette.tintBlue : nil)
+                        SettingsRowIcon(symbol: ch.symbol, color: handoffChannel == ch.id ? DesignTokens.accent : nil)
                         Text(ch.name)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Spacer()
                         if handoffChannel == ch.id {
                             Image(systemName: "checkmark")
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                         }
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
@@ -674,7 +674,7 @@ struct SessionExportHandoffSheet: View {
         } header: {
             SettingsSectionHeader("选择目标渠道（/handoff）")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
 
         Section {
@@ -691,16 +691,16 @@ struct SessionExportHandoffSheet: View {
                     Spacer()
                     Text("立即转交到目标渠道")
                         .font(.rowTitleL.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                     Spacer()
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
-            .listRowBackground(Palette.primary)
+            .listRowBackground(DesignTokens.cardSurface)
         } header: {
             SettingsSectionHeader("交接说明")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 }

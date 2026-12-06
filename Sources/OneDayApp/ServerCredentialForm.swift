@@ -27,8 +27,8 @@ struct ServerAddressFieldRow: View {
                         text = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Palette.inkMuted)
+                            .font(DesignTokens.calloutText)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清空服务器地址")
@@ -60,8 +60,8 @@ struct ServerUsernameFieldRow: View {
                         text = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Palette.inkMuted)
+                            .font(DesignTokens.calloutText)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清空账号")
@@ -114,7 +114,7 @@ struct ServerSecretFieldRow: View {
                     } label: {
                         Image(systemName: isRevealed ? "eye.slash" : "eye")
                             .font(.system(size: FrameworkIcon.actionGlyphSize))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(
                                 width: OneDayMetrics.minTapTarget,
                                 height: OneDayMetrics.minTapTarget

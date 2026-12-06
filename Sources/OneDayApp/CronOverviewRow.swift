@@ -15,23 +15,23 @@ struct CronOverviewRow: View {
                     Text(item.job.title)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(
-                            item.job.enabled ? Palette.ink : Palette.inkSecondary
+                            item.job.enabled ? DesignTokens.primaryText : DesignTokens.secondaryText
                         )
                         .lineLimit(1)
                     if !item.job.enabled {
                         Text("已暂停")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 ForEach(planLines, id: \.self) { line in
                     Text(line)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 ForEach(timeLines, id: \.self) { line in
-                    Text(line).font(.subheadline).monospacedDigit().foregroundStyle(Palette.inkSecondary)
+                    Text(line).font(.subheadline).monospacedDigit().foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)
@@ -87,12 +87,12 @@ struct CronOverviewRow: View {
         ZStack(alignment: .bottomTrailing) {
             ZStack {
                 RoundedRectangle(cornerRadius: OneDayMetrics.radiusThumb)
-                    .fill(Palette.surface)
+                    .fill(DesignTokens.pageBackground)
                 RoundedRectangle(cornerRadius: OneDayMetrics.radiusThumb)
-                    .stroke(Palette.hairline, lineWidth: 0.5)
+                    .stroke(DesignTokens.separator, lineWidth: 0.5)
                 Image(systemName: "calendar")
                     .font(.system(size: FrameworkIcon.tabGlyphSize))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             .frame(width: 44, height: 44)
 
@@ -102,10 +102,10 @@ struct CronOverviewRow: View {
                 // 8→10 放大一档（图形角标非文字，放大
                 // 后仍属装饰级尺寸，已在台账注明）
                 ZStack {
-                    Circle().fill(Palette.warning)
+                    Circle().fill(DesignTokens.warning)
                     Image(systemName: "clock.fill")
                         .font(.system(size: FrameworkIcon.badgeGlyphSize, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                 }
                 .frame(width: 18, height: 18)
                 .offset(x: 4, y: 4)

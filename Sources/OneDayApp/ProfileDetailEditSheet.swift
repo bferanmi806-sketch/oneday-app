@@ -92,21 +92,21 @@ struct ProfileDetailEditSheet: View {
                 Section {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: isActive ? "person.crop.circle.badge.checkmark" : "person.crop.circle.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(DesignTokens.listRowTitle.weight(.semibold))
                             .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(isActive ? Palette.tintSkyInk : Palette.tintLavenderInk)
+                            .foregroundStyle(isActive ? DesignTokens.accent : DesignTokens.systemPurple)
                             .frame(width: 36, height: 36)
                             .background(
-                                isActive ? Palette.tintSky : Palette.tintLavender,
+                                isActive ? DesignTokens.cardSurface : DesignTokens.cardSurface,
                                 in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusTile, style: .continuous)
                             )
                         VStack(alignment: .leading, spacing: 2) {
                             Text(profile.name)
                                 .font(.headline)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(isActive ? "当前活跃分身 · 独立记忆与技能隔离" : "独立分身 · 可按任务委派或切换")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .padding(.vertical, 2)
@@ -119,11 +119,11 @@ struct ProfileDetailEditSheet: View {
                     if nameConflict {
                         Text("已有同名分身，请换一个名称。")
                             .font(.caption)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     } else if profile.isDefault == true {
                         Text("默认分身的底层标识保持为 default，修改此处仅更新展示名称。")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
 
@@ -148,7 +148,7 @@ struct ProfileDetailEditSheet: View {
                 } footer: {
                     Text("职责简介会作为多智能体委派与任务看板的路由信号，帮助主 Agent 决定何时把任务分派给该分身。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
 
                 Section {
@@ -175,7 +175,7 @@ struct ProfileDetailEditSheet: View {
                 } footer: {
                     Text("绑定后该分身将使用独立的主模型配置，不影响全局或其他分身。")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
 
                 if let inlineError {

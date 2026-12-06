@@ -45,11 +45,11 @@ struct TerminalBackendConfigSheet: View {
                                 .autocorrectionDisabled()
                         }
                         Toggle("挂载当前工作区目录", isOn: $dockerMountCwd)
-                            .tint(Palette.primary)
+                            .tint(DesignTokens.accent)
                     } header: {
                         SettingsSectionHeader("Docker 容器参数")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -85,7 +85,7 @@ struct TerminalBackendConfigSheet: View {
                     } header: {
                         SettingsSectionHeader("SSH 远程主机参数")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -103,7 +103,7 @@ struct TerminalBackendConfigSheet: View {
                     } header: {
                         SettingsSectionHeader("云沙箱参数")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                     .listRowInsets(OneDayMetrics.settingsRowInsets)
                 }
 
@@ -119,13 +119,13 @@ struct TerminalBackendConfigSheet: View {
                         LabeledContent("命令超时") {
                             Text("\(timeoutSeconds) 秒")
                                 .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("环境变量透传（逗号分隔键名）")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         TextField("例如：HTTP_PROXY,NO_PROXY,NODE_ENV", text: $envPassthrough)
                             .font(.metaMonospaced)
                             .textInputAutocapitalization(.never)
@@ -138,10 +138,10 @@ struct TerminalBackendConfigSheet: View {
                     if let statusMessage {
                         Text(statusMessage)
                             .font(.footnote)
-                            .foregroundStyle(isError ? Palette.danger : Palette.successText)
+                            .foregroundStyle(isError ? DesignTokens.danger : DesignTokens.successText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             .settingsListLayout()

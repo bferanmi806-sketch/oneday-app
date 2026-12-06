@@ -141,7 +141,7 @@ struct NotificationsView: View {
                             Spacer()
                             Image(systemName: "chevron.right")
                         }
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .padding(.horizontal).frame(minHeight: 56)
                     }
                 }
@@ -150,7 +150,7 @@ struct NotificationsView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                         Text("AI 已交付")
                             .font(.headline)
-                            .foregroundStyle(Palette.bodyInk)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         ForEach(completedTasks) { goal in
                             NavigationLink {
@@ -160,7 +160,7 @@ struct NotificationsView: View {
                                     Text(goal.title).font(.body.weight(.semibold))
                                     Text(goal.latestEntry?.body ?? goal.note)
                                         .font(.footnote)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .lineLimit(2)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,7 +173,7 @@ struct NotificationsView: View {
                 }
                 content
             }
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("通知")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -198,7 +198,7 @@ struct NotificationsView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(DesignTokens.listRowDetail.weight(.semibold))
                     }
                     .accessibilityLabel("关闭")
                 }
@@ -247,7 +247,7 @@ struct NotificationsView: View {
         HStack {
             Text("回复完成通知")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Spacer()
             Picker("回复完成通知", selection: $replyMode) {
                 ForEach(ReplyNotificationMode.allCases, id: \.self) { mode in
@@ -319,7 +319,7 @@ struct NotificationsView: View {
             Label(categoryFilter == .all ? L10n.string("类别") : L10n.string(categoryFilter.rawValue),
                   systemImage: "line.3.horizontal.decrease")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .fixedSize()
                 .frame(minHeight: OneDayMetrics.minTapTarget)
         }
@@ -398,15 +398,15 @@ struct NotificationsView: View {
                         cornerRadius: OneDayMetrics.radiusTile,
                         style: .continuous
                     )
-                    .fill(Palette.selectionFill)
+                    .fill(DesignTokens.cardSurface)
                     .frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
-                        Capsule().fill(Palette.selectionFill)
+                        Capsule().fill(DesignTokens.cardSurface)
                             .frame(height: 12)
-                        Capsule().fill(Palette.selectionFill)
+                        Capsule().fill(DesignTokens.cardSurface)
                             .frame(height: 12)
                             .padding(.trailing, OneDayMetrics.spacingXL)
-                        Capsule().fill(Palette.selectionFill)
+                        Capsule().fill(DesignTokens.cardSurface)
                             .frame(width: 90, height: 9)
                     }
                 }
@@ -429,7 +429,7 @@ struct NotificationsView: View {
                         )
                     ) { row in
                         notificationRow(row)
-                            .listRowBackground(Palette.surface)
+                            .listRowBackground(DesignTokens.rowBackground)
                     }
                 } header: {
                     SettingsSectionHeader(group.title)
@@ -440,7 +440,7 @@ struct NotificationsView: View {
                 Section {
                     Text("仅保留近期通知记录")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .listRowSeparator(.hidden)
                 }
@@ -468,7 +468,7 @@ struct NotificationsView: View {
     ) -> some View {
         Text(group.title)
             .font(.footnote)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .padding(.horizontal, ListRowSpec.horizontalPadding)
             .padding(.top, isFirst ? OneDayMetrics.spacingS : OneDayMetrics.spacingL)
             .padding(.bottom, OneDayMetrics.spacingS)
@@ -512,12 +512,12 @@ struct NotificationsView: View {
                         .font(row.hasUnread
                             ? .rowTitleL.weight(.semibold)
                             : .rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(2)
                     if !presentation.summary.isEmpty {
                         Text(presentation.summary)
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                     }
                     metaLine(row)
@@ -572,13 +572,13 @@ struct NotificationsView: View {
         HStack(spacing: OneDayMetrics.spacingXS) {
             if row.hasUnread {
                 Circle()
-                    .fill(Palette.primary)
+                    .fill(DesignTokens.accent)
                     .frame(width: 5, height: 5)
                     .accessibilityHidden(true)
             }
             Text(metaText(row))
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .monospacedDigit()
         }
     }
@@ -715,10 +715,10 @@ private struct NotificationDetailView: View {
                     .padding(.bottom, OneDayMetrics.spacingSM)
                 Text(current.title)
                     .font(.detailTitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(timeLine(current))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(.top, OneDayMetrics.spacingXS)
                 if let outcome = NotificationDetail.outcome(for: current) {
                     outcomeChip(outcome)
@@ -727,7 +727,7 @@ private struct NotificationDetailView: View {
                 if !presentation.summary.isEmpty {
                     Text(presentation.summary)
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.top, OneDayMetrics.spacingM)
                 }
                 if !lines.isEmpty {
@@ -755,7 +755,7 @@ private struct NotificationDetailView: View {
             .padding(.top, OneDayMetrics.spacingM)
             .padding(.bottom, OneDayMetrics.spacingXL)
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { Text("通知详情").font(.headline) }
@@ -808,16 +808,16 @@ private struct NotificationDetailView: View {
             Text(outcome.label())
                 .font(.footnote.weight(.medium))
         }
-        .foregroundStyle(Palette.primary)
+        .foregroundStyle(DesignTokens.accent)
         .padding(.horizontal, OneDayMetrics.spacingS)
         .padding(.vertical, OneDayMetrics.spacingXS)
-        .background(Palette.primaryTint, in: Capsule())
+        .background(DesignTokens.cardSurface, in: Capsule())
     }
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
             .font(.sectionLabel)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .padding(.top, OneDayMetrics.spacingL)
             .padding(.bottom, OneDayMetrics.spacingS)
     }
@@ -840,31 +840,31 @@ private struct NotificationDetailView: View {
                 ) {
                     Image(systemName: "doc.text")
                         .font(.system(size: FrameworkIcon.composerGlyphSize))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .accessibilityHidden(true)
                         .padding(.top, OneDayMetrics.spacingMicro)
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         Text(line.name)
                             .font(.rowSubtitle.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if let identifier = line.identifier {
                             Text(identifier)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Spacer(minLength: OneDayMetrics.spacingS)
                     if !line.changeDescription.isEmpty {
                         Text(line.changeDescription)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.trailing)
                     }
                 }
                 .padding(OneDayMetrics.spacingSM)
             }
         }
-        .background(Palette.fieldFill, in: RoundedRectangle(
+        .background(DesignTokens.fieldFill, in: RoundedRectangle(
             cornerRadius: OneDayMetrics.radiusCard,
             style: .continuous
         ))
@@ -876,12 +876,12 @@ private struct NotificationDetailView: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Image(systemName: "info.circle")
                 .font(.system(size: FrameworkIcon.composerGlyphSize))
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
                 .padding(.top, 1)
             Text(note)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .padding(.top, OneDayMetrics.spacingM)
     }
@@ -901,17 +901,17 @@ private struct NotificationDetailView: View {
             HStack(spacing: OneDayMetrics.spacingS) {
                 Image(systemName: destinationSymbol)
                     .font(.system(size: FrameworkIcon.composerGlyphSize))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .accessibilityHidden(true)
                 Text(label)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 DisclosureChevron(font: .system(size: FrameworkIcon.miniGlyphSize, weight: .regular))
             }
             .padding(OneDayMetrics.spacingSM)
             .frame(minHeight: OneDayMetrics.minTapTarget)
-            .background(Palette.fieldFill, in: RoundedRectangle(
+            .background(DesignTokens.fieldFill, in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard,
                 style: .continuous
             ))
@@ -948,12 +948,12 @@ private struct NotificationDetailView: View {
                 HStack {
                     Text("技术记录")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Spacer()
                     Image(systemName: technicalExpanded
                         ? "chevron.up" : "chevron.down")
                         .font(.system(size: FrameworkIcon.tinyGlyphSize, weight: .regular))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: OneDayMetrics.minTapTarget)
@@ -964,10 +964,10 @@ private struct NotificationDetailView: View {
                 Text(raw)
                     .font(.footnote)
                     .monospaced()
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(OneDayMetrics.spacingSM)
-                    .background(Palette.fieldFill, in: RoundedRectangle(
+                    .background(DesignTokens.fieldFill, in: RoundedRectangle(
                         cornerRadius: OneDayMetrics.radiusCard,
                         style: .continuous
                     ))
@@ -1010,8 +1010,8 @@ private struct NotificationGlyph: View {
         Image(systemName: symbol)
             .symbolRenderingMode(.monochrome)
             .font(.body.weight(.medium))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .frame(width: size, height: size)
-            .background(Palette.fillQuaternary, in: RoundedRectangle(cornerRadius: size / 3))
+            .background(DesignTokens.tertiaryBackground, in: RoundedRectangle(cornerRadius: size / 3))
     }
 }

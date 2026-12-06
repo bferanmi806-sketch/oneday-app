@@ -35,7 +35,7 @@ struct HubAuditSection: View {
                 Section {
                     Label(notice, systemImage: "checkmark.circle.fill")
                         .font(.footnote)
-                        .foregroundStyle(Palette.successText)
+                        .foregroundStyle(DesignTokens.successText)
                         .listRowSeparator(.hidden)
                         .listRowInsets(rowInsets)
                 }
@@ -57,9 +57,9 @@ struct HubAuditSection: View {
             if let record {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    let tint = record.isPending ? Palette.tintSkyInk :
-                        (record.status == "denied" || record.choice == "deny" ? Palette.danger :
-                            (record.status == "approved" || record.status == "resolved" ? Palette.successText : Palette.inkSecondary))
+                    let tint = record.isPending ? DesignTokens.accent :
+                        (record.status == "denied" || record.choice == "deny" ? DesignTokens.danger :
+                            (record.status == "approved" || record.status == "resolved" ? DesignTokens.successText : DesignTokens.secondaryText))
                     Label(record.isPending ? "需要批准" : ExecApprovalChoiceCopy.decidedLabel(for: record),
                           systemImage: "circle.fill")
                         .font(.caption.bold()).foregroundStyle(tint)
@@ -71,12 +71,12 @@ struct HubAuditSection: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(actionCopy(record).detail)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let date = record.decidedAt ?? record.createdAt {
                         Text(Date(timeIntervalSince1970: date), format: .dateTime.month().day().hour().minute())
-                            .font(.caption).foregroundStyle(Palette.inkSecondary)
+                            .font(.caption).foregroundStyle(DesignTokens.secondaryText)
                     }
                     Divider()
                     DisclosureGroup("查看原始请求") {
@@ -153,7 +153,7 @@ struct HubAuditSection: View {
         } header: {
             Text("需要审核")
                 .font(.system(size: OneDayMetrics.hubTitleSize, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textCase(nil)
         }
     }
@@ -188,7 +188,7 @@ struct HubAuditSection: View {
         } header: {
             Text("批准记录")
                 .font(.system(size: OneDayMetrics.hubTitleSize, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textCase(nil)
         }
     }
@@ -206,26 +206,26 @@ struct HubAuditSection: View {
                     Image(systemName: pending
                           ? "exclamationmark.shield"
                           : "checkmark.shield")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(pending ? Palette.warning : Palette.success)
+                        .font(DesignTokens.listRowTitle.weight(.medium))
+                        .foregroundStyle(pending ? DesignTokens.warning : DesignTokens.success)
                         .frame(width: 26)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(actionCopy(record).title)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Text(actionCopy(record).detail)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .lineLimit(2)
                         if !pending {
                             let when = (record.decidedAt ?? record.createdAt).map { Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)) }
                             Text([ExecApprovalChoiceCopy.decidedLabel(for: record), when].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Palette.inkSecondary)
+                                .font(.caption).foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Spacer(minLength: 0)
@@ -248,9 +248,9 @@ struct HubAuditSection: View {
                             } label: {
                                 Text(busy ? "处理中" : title)
                                     .font(.body.weight(.semibold))
-                                    .foregroundStyle(choice == "deny" ? Palette.ink : .white)
+                                    .foregroundStyle(choice == "deny" ? DesignTokens.primaryText : DesignTokens.highlightWhite)
                                     .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(choice == "deny" ? Palette.bubbleFill : Palette.primary, in: Capsule())
+                                    .background(choice == "deny" ? DesignTokens.cardSurface : DesignTokens.accent, in: Capsule())
                             }
                             .buttonStyle(.odPressable)
                             .disabled(busy)
@@ -302,16 +302,16 @@ struct HubAuditSection: View {
                     let busy = actingIDs.contains(req.requestID)
                     HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: "person.badge.clock")
-                            .font(.system(size: 20))
-                            .foregroundStyle(Palette.primary)
+                            .font(DesignTokens.cardTitle)
+                            .foregroundStyle(DesignTokens.accent)
                             .frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(req.userName)
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("\(req.platform) · 申请码 \(req.requestID)")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: OneDayMetrics.spacingS)
@@ -332,7 +332,7 @@ struct HubAuditSection: View {
             HStack {
                 Text("待审批配对")
                     .font(.system(size: OneDayMetrics.hubTitleSize, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .textCase(nil)
                 Spacer()
                 if !pending.isEmpty {
@@ -340,7 +340,7 @@ struct HubAuditSection: View {
                         confirmClearPending = true
                     }
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                 }
             }
         }
@@ -359,16 +359,16 @@ struct HubAuditSection: View {
                     let busy = actingIDs.contains(user.id)
                     HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundStyle(Palette.success)
+                            .font(DesignTokens.listRowTitle)
+                            .foregroundStyle(DesignTokens.success)
                             .frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(user.userName)
                                 .font(.body.weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("\(user.platform) · \(user.userID)")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: OneDayMetrics.spacingS)
@@ -388,7 +388,7 @@ struct HubAuditSection: View {
         } header: {
             Text("已批准用户")
                 .font(.system(size: OneDayMetrics.hubTitleSize, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textCase(nil)
         }
     }
@@ -526,7 +526,7 @@ struct HubAuditSection: View {
             .font(.body)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .listRowSeparator(.hidden)
             .listRowInsets(rowInsets)
             .padding(.vertical, OneDayMetrics.spacingXS)

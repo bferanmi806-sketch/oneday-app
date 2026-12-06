@@ -28,7 +28,7 @@ struct AddDeviceView: View {
         List {
             SettingsHeroCard(
                 symbol: "qrcode",
-                tint: Palette.accent,
+                tint: DesignTokens.accent,
                 title: "添加设备",
                 subtitle: "新设备扫码即可连接。",
                 statusText: phaseStatusText,
@@ -40,7 +40,7 @@ struct AddDeviceView: View {
             } header: {
                 sectionHeader("认领二维码")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(settingsRowInsets)
         }
         .settingsListLayout()
@@ -109,13 +109,13 @@ struct AddDeviceView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
             Text(message)
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
             Button {
                 issue()
             } label: {
                 Text("再试一次")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     .contentShape(Rectangle())
             }
@@ -184,19 +184,19 @@ private struct IssuedCodeView: View {
                     .accessibilityLabel("认领二维码")
             }
             Text(groupedCode)
-                .font(.system(.callout, design: .monospaced))
-                .foregroundStyle(Palette.inkSecondary)
+                .font(DesignTokens.codeCallout)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .accessibilityLabel("认领码 \(issue.code)")
             if expired {
                 Text("这个码已经过期了，扫了也连不上。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
                 Button {
                     onRegenerate()
                 } label: {
                     Text("重新生成")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .frame(minHeight: OneDayMetrics.minTapTarget)
                         .contentShape(Rectangle())
                 }
@@ -204,7 +204,7 @@ private struct IssuedCodeView: View {
             } else {
                 Text("还剩 \(remaining / 60) 分 \(remaining % 60) 秒可用，只能用一次；用完或过期后要重新生成。")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
             }
         }
@@ -269,7 +269,7 @@ struct AuthSessionsView: View {
         List {
             SettingsHeroCard(
                 symbol: "key.radiowaves.forward",
-                tint: Palette.tintIndigo,
+                tint: DesignTokens.systemIndigo,
                 title: "登录会话",
                 subtitle: "短时票据，可单独撤销。",
                 statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "使用登录会话",
@@ -280,7 +280,7 @@ struct AuthSessionsView: View {
                 if let pair = appState.shortLivedTokenPair {
                     SettingsValueRow(
                         symbol: "person.badge.shield.checkmark",
-                        tint: Palette.tintGreenIcon,
+                        tint: DesignTokens.success,
                         title: "当前会话",
                         value: pair.sessionID,
                         monospaced: true,
@@ -288,13 +288,13 @@ struct AuthSessionsView: View {
                     )
                     SettingsValueRow(
                         symbol: "clock",
-                        tint: Palette.tintBlue,
+                        tint: DesignTokens.accent,
                         title: "访问票据有效期至",
                         value: Self.formatTimestamp(pair.accessExpiresAt)
                     )
                     SettingsValueRow(
                         symbol: "arrow.triangle.2.circlepath",
-                        tint: Palette.tintTeal,
+                        tint: DesignTokens.systemTeal,
                         title: "换票凭据有效期至",
                         value: Self.formatTimestamp(pair.refreshExpiresAt)
                     )
@@ -306,11 +306,11 @@ struct AuthSessionsView: View {
                     HStack(spacing: OneDayMetrics.spacingSM) {
                         SettingsRowIcon(
                             symbol: appState.shortLivedTokenActive ? "arrow.clockwise" : "bolt.shield",
-                            color: Palette.primary
+                            color: DesignTokens.accent
                         )
                         Text(appState.shortLivedTokenActive ? "重新签发短时票据" : "启用短时票据")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                         if isExchanging {
                             ProgressView()
@@ -322,16 +322,16 @@ struct AuthSessionsView: View {
             } header: {
                 SettingsSectionHeader("本机票据状态")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let errorMessage {
                 Section {
                     Text(errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             Section {
@@ -341,7 +341,7 @@ struct AuthSessionsView: View {
                 } else if sessions.isEmpty {
                     Text("服务端暂无短时票据会话记录（若服务端尚未升级到短时票据版本，此列表为空）。")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .padding(.vertical, OneDayMetrics.spacingS)
                 } else {
                     ForEach(sessions) { item in
@@ -351,7 +351,7 @@ struct AuthSessionsView: View {
             } header: {
                 SettingsSectionHeader("已签发设备会话")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -371,13 +371,13 @@ struct AuthSessionsView: View {
         return HStack(spacing: OneDayMetrics.spacingSM) {
             SettingsRowIcon(
                 symbol: item.revoked ? "xmark.shield" : "iphone",
-                color: item.revoked ? Palette.inkMuted : (isCurrent ? Palette.successText : nil)
+                color: item.revoked ? DesignTokens.tertiaryText : (isCurrent ? DesignTokens.successText : nil)
             )
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(item.deviceName)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     if isCurrent {
                         SettingsStatusPill(text: "本机", tone: .healthy)
@@ -387,7 +387,7 @@ struct AuthSessionsView: View {
                 }
                 Text("最近活跃：\(Self.formatTimestamp(item.lastUsedAt))")
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)

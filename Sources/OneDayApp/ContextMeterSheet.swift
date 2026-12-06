@@ -40,11 +40,11 @@ struct ContextMeterSheet: View {
 
     private var slices: [Slice] {
         [
-            Slice(id: "system", title: "System Prompt 与人设", tokens: 2_200, color: Palette.tintSkyInk),
-            Slice(id: "tools", title: "内置工具与 MCP Schema", tokens: 3_600 + toolCallTokens, color: Palette.tintLavenderInk),
-            Slice(id: "skills", title: "Skills 元数据索引", tokens: 950, color: Palette.tintGreenInk),
-            Slice(id: "memory", title: "长期记忆与画像", tokens: 1_200, color: Palette.tintOrangeInk),
-            Slice(id: "history", title: "当前对话历史（\(entries.count) 条）", tokens: conversationTokens, color: Palette.primary),
+            Slice(id: "system", title: "System Prompt 与人设", tokens: 2_200, color: DesignTokens.accent),
+            Slice(id: "tools", title: "内置工具与 MCP Schema", tokens: 3_600 + toolCallTokens, color: DesignTokens.systemPurple),
+            Slice(id: "skills", title: "Skills 元数据索引", tokens: 950, color: DesignTokens.success),
+            Slice(id: "memory", title: "长期记忆与画像", tokens: 1_200, color: DesignTokens.warning),
+            Slice(id: "history", title: "当前对话历史（\(entries.count) 条）", tokens: conversationTokens, color: DesignTokens.accent),
         ]
     }
 
@@ -77,7 +77,7 @@ struct ContextMeterSheet: View {
             List {
                 SettingsHeroCard(
                     symbol: "gauge.with.dots.needle.67percent",
-                    tint: usageRatio >= 0.8 ? Palette.danger : Palette.tintSkyInk,
+                    tint: usageRatio >= 0.8 ? DesignTokens.danger : DesignTokens.accent,
                     title: "上下文占用 · \(usagePercentText)",
                     subtitle: "当前模型 \(modelName) · 估算已用 \(formatTokens(totalUsed)) / \(formatTokens(contextWindow)) tokens。",
                     statusText: healthLabel,
@@ -97,7 +97,7 @@ struct ContextMeterSheet: View {
                                 Spacer(minLength: 0)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Palette.fillTertiary, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .background(DesignTokens.cardSurface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                         }
                         .frame(height: 12)
 
@@ -108,11 +108,11 @@ struct ContextMeterSheet: View {
                                     .frame(width: 8, height: 8)
                                 Text(slice.title)
                                     .font(.subheadline)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                 Spacer()
                                 Text(formatTokens(slice.tokens))
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                     }
@@ -120,7 +120,7 @@ struct ContextMeterSheet: View {
                 } header: {
                     SettingsSectionHeader("上下文构成透视（实时估算）")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 Section {
                     Button {
@@ -153,11 +153,11 @@ struct ContextMeterSheet: View {
                     Text("将向当前会话发送 /compress 指令，由 Hermes 服务端保留关键决策与记忆并释放冗长历史 Token。")
                         .font(.caption)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle("上下文仪表盘")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -36,7 +36,7 @@ struct MCPCatalogView: View {
         List {
             SettingsHeroCard(
                 symbol: "shippingbox.fill",
-                tint: Palette.tintTeal,
+                tint: DesignTokens.systemTeal,
                 title: "MCP 目录",
                 subtitle: "已批准的工具，可直接安装。",
                 statusText: heroStatusText,
@@ -47,9 +47,9 @@ struct MCPCatalogView: View {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if facade.isLoadingCatalog, facade.catalogEntries.isEmpty {
@@ -58,11 +58,11 @@ struct MCPCatalogView: View {
                         ProgressView()
                         Text("正在读取目录…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if let catalogError = facade.catalogError,
                       facade.catalogEntries.isEmpty {
                 Section {
@@ -100,7 +100,7 @@ struct MCPCatalogView: View {
                     } header: {
                         SettingsSectionHeader("可安装（\(installable.count)）")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
                 if !installed.isEmpty {
                     Section {
@@ -110,7 +110,7 @@ struct MCPCatalogView: View {
                     } header: {
                         SettingsSectionHeader("已安装（\(installed.count)）")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
                 if !facade.catalogDiagnostics.isEmpty {
                     Section {
@@ -121,19 +121,19 @@ struct MCPCatalogView: View {
                             Text(diagnostic.message.isEmpty
                                 ? diagnostic.kind : diagnostic.message)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     } header: {
                         SettingsSectionHeader("目录诊断")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
             }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle("MCP 目录")
         .navigationBarTitleDisplayMode(.inline)
         .task { await facade.loadCatalog(appState: appState) }
@@ -151,11 +151,11 @@ struct MCPCatalogView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.name)
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if !entry.description.isEmpty {
                         Text(entry.description)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                     }
                 }
@@ -206,7 +206,7 @@ struct MCPCatalogDetailView: View {
             List {
                 SettingsHeroCard(
                     symbol: "shippingbox.fill",
-                    tint: Palette.tintTeal,
+                    tint: DesignTokens.systemTeal,
                     title: liveEntry.name,
                     subtitle: liveEntry.description.isEmpty
                         ? "服务器批准的 MCP 工具服务"
@@ -216,17 +216,17 @@ struct MCPCatalogDetailView: View {
                 )
 
                 Section {
-                    SettingsValueRow(symbol: "checkmark.seal", tint: Palette.tintGreenIcon, title: "安装状态", value: liveEntry.stateLabel)
+                    SettingsValueRow(symbol: "checkmark.seal", tint: DesignTokens.success, title: "安装状态", value: liveEntry.stateLabel)
                     if let transport = liveEntry.transport, !transport.isEmpty {
-                        SettingsValueRow(symbol: "arrow.left.arrow.right", tint: Palette.tintTeal, title: "传输", value: transport)
+                        SettingsValueRow(symbol: "arrow.left.arrow.right", tint: DesignTokens.systemTeal, title: "传输", value: transport)
                     }
                     if let authType = liveEntry.authType, !authType.isEmpty {
-                        SettingsValueRow(symbol: "key", tint: Palette.tintOrangeIcon, title: "鉴权", value: authType)
+                        SettingsValueRow(symbol: "key", tint: DesignTokens.warning, title: "鉴权", value: authType)
                     }
                 } header: {
                     SettingsSectionHeader("服务概览")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
                 trustSection
 
@@ -234,20 +234,20 @@ struct MCPCatalogDetailView: View {
                     Section {
                         Text(liveEntry.postInstall)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     } header: {
                         SettingsSectionHeader("安装后说明")
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
 
                 if liveEntry.installed {
                     Section {
                         Text("已安装。在连接器「已连接」里可以启停和测试它。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 } else {
                     installSection
                 }
@@ -256,15 +256,15 @@ struct MCPCatalogDetailView: View {
                     Section {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle(liveEntry.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -289,10 +289,10 @@ struct MCPCatalogDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("命令")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Text(commandLine)
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(Palette.ink)
+                            .font(DesignTokens.codeFootnote)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                     }
                     .padding(.vertical, 2)
@@ -301,10 +301,10 @@ struct MCPCatalogDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("地址")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Text(url)
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(Palette.ink)
+                            .font(DesignTokens.codeFootnote)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                     }
                     .padding(.vertical, 2)
@@ -313,10 +313,10 @@ struct MCPCatalogDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("自举来源")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         Text(installLine(installUrl))
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(Palette.ink)
+                            .font(DesignTokens.codeFootnote)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .textSelection(.enabled)
                     }
                     .padding(.vertical, 2)
@@ -325,14 +325,14 @@ struct MCPCatalogDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("自举步骤")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                         ForEach(
                             Array(liveEntry.bootstrap.enumerated()),
                             id: \.offset
                         ) { _, step in
                             Text(step)
-                                .font(.system(.footnote, design: .monospaced))
-                                .foregroundStyle(Palette.ink)
+                                .font(DesignTokens.codeFootnote)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .textSelection(.enabled)
                         }
                     }
@@ -341,7 +341,7 @@ struct MCPCatalogDetailView: View {
             } header: {
                 SettingsSectionHeader("将要运行")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
     }
 
@@ -360,7 +360,7 @@ struct MCPCatalogDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(envLabel(spec))
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if spec.looksSecret {
                             SecureField(spec.name, text: envBinding(spec))
                                 .textInputAutocapitalization(.never)
@@ -373,7 +373,7 @@ struct MCPCatalogDetailView: View {
                         if !spec.prompt.isEmpty {
                             Text(spec.prompt)
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .padding(.vertical, 2)
@@ -381,12 +381,12 @@ struct MCPCatalogDetailView: View {
             } header: {
                 SettingsSectionHeader("安装参数")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
 
         Section {
             Toggle("安装后启用", isOn: $enableOnInstall)
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
 
             Button {
                 Task { await install() }
@@ -395,15 +395,15 @@ struct MCPCatalogDetailView: View {
                     Spacer()
                     if isInstalling {
                         ProgressView()
-                            .tint(.white)
+                            .tint(DesignTokens.onAccent)
                             .padding(.trailing, 6)
                         Text("安装中…")
                             .font(.rowTitleL.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                     } else {
                         Text(liveEntry.needsInstall ? "安装（后台自举）" : "安装")
                             .font(.rowTitleL.weight(.semibold))
-                            .foregroundStyle(requiredEnvMissing ? Palette.inkSecondary : .white)
+                            .foregroundStyle(requiredEnvMissing ? DesignTokens.secondaryText : DesignTokens.highlightWhite)
                     }
                     Spacer()
                 }
@@ -411,13 +411,13 @@ struct MCPCatalogDetailView: View {
             }
             .disabled(isInstalling || requiredEnvMissing)
             .listRowBackground(
-                isInstalling || requiredEnvMissing ? Palette.surface : Palette.primary
+                isInstalling || requiredEnvMissing ? DesignTokens.pageBackground : DesignTokens.accent
             )
         } footer: {
             if requiredEnvMissing {
                 Text("标了「必填」的参数还没填。")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             }
         }
     }

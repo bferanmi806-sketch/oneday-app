@@ -30,7 +30,7 @@ struct ChatDiagnosticsView: View {
         List {
             SettingsHeroCard(
                 symbol: "doc.text.magnifyingglass",
-                tint: Palette.tintIndigo,
+                tint: DesignTokens.systemIndigo,
                 title: "诊断",
                 subtitle: "列表流畅度和本机诊断。"
             )
@@ -48,14 +48,14 @@ struct ChatDiagnosticsView: View {
                     Text(bubbleLine()).font(.metaMonospaced).textSelection(.enabled)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             Section {
                 let traces = ChatDiagTrace.snapshots
                 if traces.isEmpty {
                     Text("暂无留痕")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     ForEach(
                         Array(traces.reversed().enumerated()),
@@ -69,7 +69,7 @@ struct ChatDiagnosticsView: View {
             } header: {
                 SettingsSectionHeader("诊断留痕")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
         }
         .settingsListLayout()
@@ -169,11 +169,11 @@ struct ChatDiagnosticsView: View {
                 )
             }
             .font(.rowTitleL)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
         } header: {
             SettingsSectionHeader("采集与排障")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func labToggle(
@@ -190,22 +190,18 @@ struct ChatDiagnosticsView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
             Text(L10n.string(title))
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
             Text(L10n.string(subtitle))
                 .font(.rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
     }
 
     private func bubbleLine() -> String {
-        let theme = Palette.currentChatTheme
-        func hex(_ value: UInt32) -> String {
-            String(format: "#%06X", value)
-        }
-        return "主题 \(theme.displayName)"
-            + "\n浅 填充 \(hex(theme.bubbleFill(dark: false)))"
-            + " 字 \(hex(theme.bubbleText(dark: false)))"
-            + "\n暗 填充 \(hex(theme.bubbleFill(dark: true)))"
-            + " 字 \(hex(theme.bubbleText(dark: true)))"
+        // 单套令牌（主题已退役）：AI 无泡、用户单泡、强调系统蓝。
+        return "令牌 DesignTokens（单套）"
+            + "\nAI 气泡：无（.clear），字 label"
+            + "\n用户气泡：secondarySystemBackground，字 label"
+            + "\n强调：系统蓝"
     }
 }

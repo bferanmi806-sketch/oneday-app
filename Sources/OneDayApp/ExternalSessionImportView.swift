@@ -176,7 +176,7 @@ struct ExternalSessionImportView: View {
         List {
             SettingsHeroCard(
                 symbol: "square.and.arrow.down.on.square.fill",
-                tint: Palette.tintLavenderInk,
+                tint: DesignTokens.systemPurple,
                 title: "导入",
                 subtitle: "导入其他产品的历史对话。",
                 statusText: parsedThreads.isEmpty ? "支持 JSON / JSONL / MD" : "已解析 \(parsedThreads.count) 条",
@@ -193,14 +193,14 @@ struct ExternalSessionImportView: View {
                     showFileImporter = true
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "doc.badge.plus", color: Palette.tintBlue)
+                        SettingsRowIcon(symbol: "doc.badge.plus", color: DesignTokens.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("从「文件」选择导出包")
                                 .font(.rowTitleL)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text("选择 conversations.json、.jsonl 或 .md 文件")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                         Spacer()
                     }
@@ -210,13 +210,13 @@ struct ExternalSessionImportView: View {
             } header: {
                 SettingsSectionHeader("文件导入")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
                 DisclosureGroup("粘贴 JSON / Markdown") {
                     TextEditor(text: $pastedText).accessibilityLabel("JSON / Markdown")
-                        .font(.system(.caption, design: .monospaced))
+                        .font(DesignTokens.codeCaption)
                         .frame(minHeight: 96)
                         .scrollContentBackground(.hidden)
                     Button("解析粘贴的内容") {
@@ -225,7 +225,7 @@ struct ExternalSessionImportView: View {
                     .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if !parsedThreads.isEmpty {
@@ -242,15 +242,15 @@ struct ExternalSessionImportView: View {
                         } label: {
                             HStack(spacing: OneDayMetrics.spacingSM) {
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(isSelected ? Palette.primary : Palette.inkMuted)
+                                    .foregroundStyle(isSelected ? DesignTokens.accent : DesignTokens.tertiaryText)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(thread.title)
                                         .font(.rowTitleL)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                         .lineLimit(1)
                                     Text("\(thread.sourceLabel) · \(thread.messages.count) 条消息")
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                                 Spacer()
                             }
@@ -266,17 +266,17 @@ struct ExternalSessionImportView: View {
                             Spacer()
                             Text("导入选中的 \(selectedIDs.count) 条会话到 有天")
                                 .font(.rowTitleL.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DesignTokens.onAccent)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
                     .disabled(selectedIDs.isEmpty)
-                    .listRowBackground(Palette.primary)
+                    .listRowBackground(DesignTokens.cardSurface)
                 } header: {
                     SettingsSectionHeader("待导入会话预览（\(parsedThreads.count)）")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 
@@ -284,20 +284,20 @@ struct ExternalSessionImportView: View {
                 Section {
                     InlineError(errorMessage)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
 
             if let statusMessage {
                 Section {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Palette.success)
+                            .foregroundStyle(DesignTokens.success)
                         Text(statusMessage)
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         }
         .settingsListLayout()

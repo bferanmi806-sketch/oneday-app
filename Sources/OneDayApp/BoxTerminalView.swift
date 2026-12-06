@@ -58,18 +58,18 @@ struct BoxTerminalView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     private var readyContent: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
             Text("命令在智能体的云电脑里执行（工作目录 /workspace），逐条手输、点执行才发出；离开本页后记录不保留。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             HStack(spacing: OneDayMetrics.spacingS) {
                 TextField("输入命令，如 uname -a", text: $commandText)
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(.body, design: .monospaced))
+                    .font(DesignTokens.codeBody)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .onSubmit { submit() }
@@ -89,12 +89,12 @@ struct BoxTerminalView: View {
                         } label: {
                             Text(cmd)
                                 .font(.caption.monospaced().weight(.medium))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(Palette.surface, in: Capsule())
+                                .background(DesignTokens.pageBackground, in: Capsule())
                                 .overlay(
-                                    Capsule().strokeBorder(Palette.hairline, lineWidth: 1)
+                                    Capsule().strokeBorder(DesignTokens.separator, lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.odPressable)
@@ -107,7 +107,7 @@ struct BoxTerminalView: View {
                     ProgressView().controlSize(.small)
                     Text("执行中…电脑休眠时要先唤醒，会慢一些。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             ScrollView {
@@ -126,38 +126,38 @@ struct BoxTerminalView: View {
     private func exchangeBlock(_ exchange: Exchange) -> some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
             Text("$ \(exchange.command)")
-                .font(.system(.callout, design: .monospaced).weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .font(DesignTokens.codeCallout.weight(.semibold))
+                .foregroundStyle(DesignTokens.primaryText)
                 .textSelection(.enabled)
             if let response = exchange.response {
                 Text(response.outputText)
-                    .font(.system(.callout, design: .monospaced))
+                    .font(DesignTokens.codeCallout)
                     .foregroundStyle(
                         response.succeeded
-                            ? Palette.ink : Palette.danger
+                            ? DesignTokens.primaryText : DesignTokens.danger
                     )
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let exitCode = response.exitCode, exitCode != 0 {
                     Text("退出码 \(exitCode)")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                 }
                 if response.wasTruncated {
                     Text("输出较长，已被截断。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if let note = exchange.failureNote {
                 Text(note)
                     .font(.footnote)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         }
         .padding(OneDayMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Palette.codeFill,
+            DesignTokens.codeFill,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusPreview, style: .continuous)
         )
     }

@@ -143,15 +143,15 @@ struct AgentAvatarEditorView: View {
                 VStack(spacing: 3) {
                     Text(currentPresetTitle)
                         .font(.headline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .contentTransition(.opacity)
                         .animation(.easeInOut(duration: 0.2), value: currentPresetTitle)
                     Text(appState.agentDisplayName)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Text(previewIsCustom ? "已使用自定义照片" : currentPalette.motionCaption)
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -173,7 +173,7 @@ struct AgentAvatarEditorView: View {
             }
             .pickerStyle(.segmented)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } header: {
             SettingsSectionHeader("状态动效预览")
         }
@@ -192,7 +192,7 @@ struct AgentAvatarEditorView: View {
         } header: {
             SettingsSectionHeader("选择动态头像")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -209,7 +209,7 @@ struct AgentAvatarEditorView: View {
                     SettingsRowIcon(symbol: "photo.on.rectangle")
                     Text("从相册选择自定义头像")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer()
                     if store.currentAvatarSelection == .custom {
                         SettingsStatusPill(text: "使用中", tone: .healthy)
@@ -233,20 +233,20 @@ struct AgentAvatarEditorView: View {
                     ProgressView()
                     Text("正在保存…")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             if let errorText {
                 Text(errorText)
                     .font(.caption)
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
         } footer: {
             Text("头像设置会同步到你的服务器，所有端实时保持一致。")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -272,16 +272,16 @@ struct AgentAvatarEditorView: View {
                 .overlay {
                     if selected {
                         Circle()
-                            .stroke(Palette.primary, lineWidth: 2.4)
+                            .stroke(DesignTokens.accent, lineWidth: 2.4)
                     }
                 }
                 Text(preset.displayName)
                     .font(.subheadline.weight(selected ? .semibold : .medium))
-                    .foregroundStyle(selected ? Palette.primary : Palette.ink)
+                    .foregroundStyle(selected ? DesignTokens.accent : DesignTokens.primaryText)
                     .lineLimit(1)
                 Text(palette.motionCaption)
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -289,7 +289,7 @@ struct AgentAvatarEditorView: View {
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
             .background(
-                selected ? Palette.primaryTint : Palette.fillQuaternary,
+                selected ? DesignTokens.cardSurface : DesignTokens.tertiaryBackground,
                 in: RoundedRectangle(cornerRadius: 16, style: .continuous)
             )
             .contentShape(Rectangle())
@@ -401,7 +401,7 @@ struct AgentNameEditorView: View {
                 } footer: {
                     if sanitizedName == nil {
                         Text("名字不能为空，最多 20 个字，且不能带标点。")
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     } else {
                         Text("改名会直接改服务器上的身份名，所有地方看到的都会跟着变。")
                     }
@@ -411,7 +411,7 @@ struct AgentNameEditorView: View {
                         HStack(spacing: OneDayMetrics.spacingSM) {
                             ProgressView()
                             Text("正在保存…")
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                 }
@@ -419,7 +419,7 @@ struct AgentNameEditorView: View {
                     Section {
                         Text(errorText)
                             .font(.caption)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }

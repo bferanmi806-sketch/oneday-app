@@ -5,7 +5,7 @@ import SwiftUI
 // 参考实现：stringers.io E16《Blur-Scale Modal — Aurora Frosted Glass Modal》
 // （真机 60fps 实录验证，2026-12-06 拉取，见 workspace/blur-scale-modal-20261206/
 // ref-blur-scale-modal-dialog.swift）。动效参数逐值照抄参考实现，不自调；
-// 颜色与文案走项目既有令牌（Palette.primary / Palette.danger / .primary /
+// 颜色与文案走项目既有令牌（DesignTokens.accent / DesignTokens.danger / .primary /
 // .secondary），不抄参考的极光配色（抄形不抄色）。
 // 三件齐全：背景模糊（backdrop blur 16＋后退缩放 0.94）＋居中缩放（0.92→1.0）
 // ＋弹簧收尾（settle spring 0.42/0.78）；点穿拦截（底衬禁点＋遮罩拦点）、
@@ -105,7 +105,7 @@ private struct BlurScaleModalHost<Content: View>: View {
         GeometryReader { geo in
             ZStack {
                 // 遮罩：点按关闭（禁关时不响应），拦住到底衬的点按。
-                Color.black
+                DesignTokens.scrimBlack
                     .opacity(BlurScaleMotion.dimOpacity * Double(effectiveDepth))
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
@@ -195,7 +195,7 @@ private struct BlurScaleModalHost<Content: View>: View {
             .offset(drag)
             .gesture(modalDrag)
             .allowsHitTesting(isPresented)
-            .shadow(color: .black.opacity(0.28), radius: 34, x: 0, y: 22)
+            .shadow(color: DesignTokens.shadowBase.opacity(0.28), radius: 34, x: 0, y: 22)
     }
 
     /// 磨砂玻璃：材质在 blur/opacity 组之外，保证实时底衬持续采样

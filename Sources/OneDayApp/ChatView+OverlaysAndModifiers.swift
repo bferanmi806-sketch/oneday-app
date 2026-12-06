@@ -371,8 +371,8 @@ struct SwipeReplyModifier: ViewModifier {
 
     private var replyArrow: some View {
         Image(systemName: MessageActionSymbols.reply)
-            .font(.system(size: 22))
-            .foregroundStyle(Palette.inkSecondary)
+            .font(DesignTokens.sectionTitle)
+            .foregroundStyle(DesignTokens.secondaryText)
             .opacity(min(1, dragOffset / 64))
             .accessibilityHidden(true)
     }
@@ -429,10 +429,10 @@ struct EditSentBannerSlot: View {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "pencil")
                         .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     Text("正在编辑较早的一条消息")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                     Spacer()
                     Button {
@@ -440,7 +440,7 @@ struct EditSentBannerSlot: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: FrameworkIcon.miniGlyphSize, weight: .semibold))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(width: 28, height: 28)
                             .frame(
                                 width: OneDayMetrics.minTapTarget,
@@ -454,7 +454,7 @@ struct EditSentBannerSlot: View {
                 .padding(.horizontal, OneDayMetrics.spacingSM)
                 .padding(.vertical, OneDayMetrics.spacingS)
                 Rectangle()
-                    .fill(Palette.hairline)
+                    .fill(DesignTokens.separator)
                     .frame(height: 1)
                     .padding(.horizontal, OneDayMetrics.spacingSM)
             }
@@ -519,7 +519,7 @@ struct SelectableTextSheet: View {
                 SelectableInlineText(
                     paragraphs: [.plain(text)],
                     textStyle: .body,
-                    foreground: Palette.bodyInk
+                    foreground: DesignTokens.primaryText
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(OneDayMetrics.pageGutter)
@@ -657,7 +657,7 @@ struct TypingDots: View {
         HStack(spacing: Self.dotSpacing) {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
-                    .fill(Palette.inkMuted)
+                    .fill(DesignTokens.tertiaryText)
                     .frame(
                         width: Self.dotDiameter,
                         height: Self.dotDiameter

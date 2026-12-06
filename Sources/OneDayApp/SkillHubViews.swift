@@ -43,7 +43,7 @@ struct SkillHubView: View {
         List {
             SettingsHeroCard(
                 symbol: "bag.fill",
-                tint: Palette.tintIndigo,
+                tint: DesignTokens.systemIndigo,
                 title: "技能商店",
                 subtitle: "搜索并安装技能。",
                 statusText: heroStatusText,
@@ -56,14 +56,14 @@ struct SkillHubView: View {
             } header: {
                 SettingsSectionHeader("Skills Hub 8 大来源筛选")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             content
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .searchable(
             text: $queryText,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -136,12 +136,12 @@ struct SkillHubView: View {
             Text(title)
                 .font(.footnote.weight(selected ? .semibold : .regular))
                 .foregroundStyle(
-                    selected ? Palette.primary : Palette.inkSecondary
+                    selected ? DesignTokens.accent : DesignTokens.secondaryText
                 )
                 .padding(.horizontal, OneDayMetrics.spacingSM)
                 .padding(.vertical, OneDayMetrics.rowInnerGap)
                 .background(
-                    selected ? Palette.primaryTint : Palette.pageBG,
+                    selected ? DesignTokens.cardSurface : DesignTokens.pageBackground,
                     in: Capsule()
                 )
                 .frame(minHeight: OneDayMetrics.minTapTarget)
@@ -176,11 +176,11 @@ struct SkillHubView: View {
                     ProgressView()
                     Text("正在连接技能库…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .results(let skills) where skills.isEmpty:
             Section {
                 ContentUnavailableView(
@@ -197,7 +197,7 @@ struct SkillHubView: View {
                 Section {
                     Text(hubNotice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -208,7 +208,7 @@ struct SkillHubView: View {
             } header: {
                 SettingsSectionHeader(queryText.trimmingCharacters(in: .whitespaces).isEmpty ? "技能索引（\(skills.count)）" : "搜索结果（\(skills.count)）")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         case .failed(let message):
             Section {
                 ContentUnavailableView {
@@ -237,7 +237,7 @@ struct SkillHubView: View {
                     HStack(spacing: OneDayMetrics.spacingXS) {
                         Text(skill.displayName)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if isInstalled {
                             SettingsStatusPill(text: "已安装", tone: .healthy)
                         }
@@ -246,12 +246,12 @@ struct SkillHubView: View {
                        !description.isEmpty {
                         Text(description)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .lineLimit(2)
                     }
                     Text(skill.sourceLabel)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.vertical, 4)
             }
@@ -265,10 +265,10 @@ struct SkillHubView: View {
                     Task { await quickUninstall(skill) }
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.danger)
+                .foregroundStyle(DesignTokens.danger)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Palette.errorSurface, in: Capsule())
+                .background(DesignTokens.dangerSurface, in: Capsule())
                 .buttonStyle(.plain)
                 .contentShape(Rectangle())
                 .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
@@ -277,10 +277,10 @@ struct SkillHubView: View {
                     Task { await quickInstall(skill) }
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(Palette.primaryTint, in: Capsule())
+                .background(DesignTokens.cardSurface, in: Capsule())
                 .buttonStyle(.plain)
                 .contentShape(Rectangle())
                 .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
@@ -417,7 +417,7 @@ struct HubSkillDetailView: View {
         List {
             SettingsHeroCard(
                 symbol: "puzzlepiece.extension.fill",
-                tint: Palette.tintIndigo,
+                tint: DesignTokens.systemIndigo,
                 title: skill.displayName,
                 subtitle: skill.description?.isEmpty == false
                     ? (skill.description ?? "")
@@ -427,17 +427,17 @@ struct HubSkillDetailView: View {
             )
 
             Section {
-                SettingsValueRow(symbol: "link", tint: Palette.tintBlue, title: "来源", value: skill.sourceLabel)
+                SettingsValueRow(symbol: "link", tint: DesignTokens.accent, title: "来源", value: skill.sourceLabel)
                 if let author = skill.author, !author.isEmpty {
-                    SettingsValueRow(symbol: "person.crop.circle", tint: Palette.tintPurple, title: "作者", value: author)
+                    SettingsValueRow(symbol: "person.crop.circle", tint: DesignTokens.systemPurple, title: "作者", value: author)
                 }
                 if let version = skill.version, !version.isEmpty {
-                    SettingsValueRow(symbol: "tag", tint: Palette.tintBlue, title: "版本", value: version)
+                    SettingsValueRow(symbol: "tag", tint: DesignTokens.accent, title: "版本", value: version)
                 }
             } header: {
                 SettingsSectionHeader("基本信息")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
 
             astAuditSection
 
@@ -454,13 +454,13 @@ struct HubSkillDetailView: View {
                             }
                             Text(isActing ? "正在卸载…" : "卸载技能")
                                 .font(.rowTitleL.weight(.semibold))
-                                .foregroundStyle(Palette.danger)
+                                .foregroundStyle(DesignTokens.danger)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
                     .disabled(isActing)
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 } else {
                     Button {
                         Task { await install() }
@@ -469,24 +469,24 @@ struct HubSkillDetailView: View {
                             Spacer()
                             if isActing {
                                 ProgressView()
-                                    .tint(.white)
+                                    .tint(DesignTokens.onAccent)
                                     .padding(.trailing, 6)
                             }
                             Text(isActing ? "正在安装…" : "安装技能")
                                 .font(.rowTitleL.weight(.semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DesignTokens.onAccent)
                             Spacer()
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)
                     }
                     .disabled(isActing)
-                    .listRowBackground(Palette.primary)
+                    .listRowBackground(DesignTokens.cardSurface)
                 }
             } footer: {
                 if let actionNote {
                     Text(actionNote)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
 
@@ -495,7 +495,7 @@ struct HubSkillDetailView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
         .scrollContentBackground(.hidden)
-        .background(Palette.settingsBG)
+        .background(DesignTokens.pageBackground)
         .navigationTitle(skill.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadPreview() }
@@ -520,36 +520,36 @@ struct HubSkillDetailView: View {
                 } header: {
                     SettingsSectionHeader("技能说明")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             if !preview.files.isEmpty {
                 Section {
                     ForEach(preview.files, id: \.self) { file in
                         Label(file, systemImage: "doc")
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                     }
                 } header: {
                     SettingsSectionHeader("包含文件（\(preview.files.count)）")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
             if (preview.content ?? "").isEmpty && preview.files.isEmpty {
                 Section {
                     Text("预览没有返回内容。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } header: {
                     SettingsSectionHeader("技能说明")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             }
         } else if previewFailed {
             Section {
                 VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
                     Text(previewFailureMessage ?? "预览读取失败：服务端连接外部技能库超时或出错。")
                         .font(.footnote)
-                        .foregroundStyle(Palette.danger)
+                        .foregroundStyle(DesignTokens.danger)
                     Button("重试读取预览") { Task { await loadPreview() } }
                         .font(.footnote.weight(.medium))
                 }
@@ -557,20 +557,20 @@ struct HubSkillDetailView: View {
             } header: {
                 SettingsSectionHeader("技能说明")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         } else {
             Section {
                 HStack(spacing: OneDayMetrics.spacingS) {
                     ProgressView()
                     Text("正在读取预览…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             } header: {
                 SettingsSectionHeader("技能说明")
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
         }
     }
 
@@ -587,12 +587,12 @@ struct HubSkillDetailView: View {
                     HStack(spacing: 6) {
                         Text("安装前 AST 安全审计")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         SettingsStatusPill(text: astAudit.badgeText, tone: astAudit.tone)
                     }
                     Text(astAudit.summary)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Spacer(minLength: 0)
             }
@@ -605,13 +605,13 @@ struct HubSkillDetailView: View {
                         .foregroundStyle(astAudit.iconColor)
                     Text(finding)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         } header: {
             SettingsSectionHeader("安全审计评级")
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
     }
 
     private func loadPreview() async {
@@ -728,9 +728,9 @@ struct SkillASTAuditResult: Equatable {
 
     var iconColor: Color {
         switch level {
-        case .safe: return Palette.success
-        case .review: return Palette.warning
-        case .blocked: return Palette.danger
+        case .safe: return DesignTokens.success
+        case .review: return DesignTokens.warning
+        case .blocked: return DesignTokens.danger
         }
     }
 }

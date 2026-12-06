@@ -36,13 +36,13 @@ public struct FloatingToastView: View {
             Image(systemName: tone == .error
                   ? "exclamationmark.circle.fill"
                   : "info.circle.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(tone == .error ? Palette.danger : Palette.primary)
+                .font(DesignTokens.listRowDetail.weight(.semibold))
+                .foregroundStyle(tone == .error ? DesignTokens.danger : DesignTokens.accent)
                 .accessibilityHidden(true)
 
             Text(message)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
 
@@ -51,7 +51,7 @@ public struct FloatingToastView: View {
                     onAction()
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.primary)
+                .foregroundStyle(DesignTokens.accent)
                 .buttonStyle(.plain)
                 .contentShape(Rectangle())
                 .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
@@ -61,8 +61,8 @@ public struct FloatingToastView: View {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Palette.inkMuted)
+                    .font(DesignTokens.captionText.weight(.semibold))
+                    .foregroundStyle(DesignTokens.tertiaryText)
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
             }
@@ -75,7 +75,7 @@ public struct FloatingToastView: View {
         .padding(.trailing, OneDayMetrics.spacingS)
         .padding(.vertical, 10)
         .glassEffect(.regular, in: Capsule())
-        .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+        .shadow(color: DesignTokens.shadowBase.opacity(0.08), radius: 12, y: 4)
         .padding(.horizontal, OneDayMetrics.pageGutter)
         .offset(y: min(0, dragOffsetY))
         .gesture(

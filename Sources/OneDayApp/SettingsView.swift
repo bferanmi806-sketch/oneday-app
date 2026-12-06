@@ -112,7 +112,7 @@ struct SettingsView: View {
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 56)
             .scrollContentBackground(.hidden)
-            .background(IvoryTideColors.paper)
+            .background(DesignTokens.pageBackground)
             // 0.24.0（用户真机图：身份卡上沿被导航栏区
             // 横切成半截）：顶边改系统 soft 滚动边效——
             // 内容滑入栏下时渐隐而非被硬边切断（iOS 26
@@ -127,7 +127,7 @@ struct SettingsView: View {
                 if let onClose {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: onClose) {
-                            Image(systemName: "xmark").foregroundStyle(Palette.ink)
+                            Image(systemName: "xmark").foregroundStyle(DesignTokens.primaryText)
                         }
                         // A6 根因修：关闭钮是结构钩子（冒烟门／回归
                         // 测试按「关闭设置」寻址），无障碍名必须逐字
@@ -394,7 +394,7 @@ struct SettingsView: View {
         } header: {
             sectionHeader(L10n.string("智能体"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -410,7 +410,7 @@ struct SettingsView: View {
             navRow(icon: "qrcode.viewfinder", title: L10n.string("频道配对"), route: .agent(.messagingOnboardingRelay))
             navRow(icon: "puzzlepiece.extension", title: L10n.string("技能"), route: .agent(.skills))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -428,22 +428,22 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("触感反馈")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         // 副行说明影响面：开关语义不再只靠
                         // 标题猜
                         Text("操作确认和重要状态变化时轻震")
                             .font(.rowSubtitle)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
             }
-            .tint(Palette.primary)
+            .tint(DesignTokens.accent)
             .frame(minHeight: OneDayMetrics.settingsRowHeight)
             .settingsSeparatorToIconEdge()
         } header: {
             sectionHeader(L10n.string("应用偏好"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -458,7 +458,7 @@ struct SettingsView: View {
             } header: {
                 sectionHeader(L10n.string("服务与安全"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             Section {
@@ -467,7 +467,7 @@ struct SettingsView: View {
             } header: {
                 sectionHeader(L10n.string("支持"))
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -548,7 +548,7 @@ struct SettingsView: View {
                 } header: {
                     sectionHeader(group.rawValue)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
         }
@@ -574,7 +574,7 @@ struct SettingsView: View {
                     )
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
         .settingsListLayout()
@@ -629,19 +629,19 @@ struct SettingsView: View {
                 VStack(spacing: OneDayMetrics.spacingS) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: FrameworkIcon.tabGlyphSize))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .accessibilityHidden(true)
                     Text("没有找到「\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))」")
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .multilineTextAlignment(.center)
                     Text("试试「服务器」「记忆」或「外观」。")
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .multilineTextAlignment(.center)
                     Button("清除搜索") { searchText = "" }
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, OneDayMetrics.spacingM)
@@ -658,7 +658,7 @@ struct SettingsView: View {
         } header: {
             sectionHeader(L10n.string("搜索结果"))
         }
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowInsets(OneDayMetrics.settingsRowInsets)
     }
 
@@ -672,13 +672,13 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(highlightedTitle(entry))
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         .lineLimit(1)
                     // 所属分组面包屑：结果不再是一串无上
                     // 下文的孤行，用户先知道它藏在哪组
                     Text(groupBreadcrumb(entry.group))
                         .font(.rowSubtitle)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: OneDayMetrics.spacingS)
@@ -705,7 +705,7 @@ struct SettingsView: View {
               let range = text.range(
                   of: query, options: .caseInsensitive
               ) else { return text }
-        text[range].foregroundColor = Palette.primary
+        text[range].foregroundColor = DesignTokens.accent
         text[range].font = .rowTitleL.weight(.semibold)
         return text
     }
@@ -824,7 +824,7 @@ struct SettingsView: View {
                     rowIcon(iconName(for: entry))
                     Text(L10n.string(entry.title))
                         .font(.rowTitleL)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
                 }
@@ -872,7 +872,7 @@ struct SettingsView: View {
                     if footerVersionCopied {
                         Label(L10n.string("已复制版本信息"), systemImage: "checkmark")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.successText)
+                            .foregroundStyle(DesignTokens.successText)
                     } else {
                         (
                             Text("\(OneDayVersionLabel.productName) ")
@@ -880,7 +880,7 @@ struct SettingsView: View {
                             + Text(OneDayVersionLabel.hero)
                                 .font(.badgeOnly)
                         )
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .center)
@@ -904,7 +904,7 @@ struct SettingsView: View {
     private func rowIcon(_ name: String, color: Color? = nil) -> some View {
         // 大厂顶端 UI 标准（X / ChatGPT / Claude 设置风格）：
         // 列表行统一无色线性符号，仅危险语义保留红，不做彩色方块堆砌。
-        SettingsRowIcon(symbol: name, color: color == Palette.danger ? Palette.danger : nil)
+        SettingsRowIcon(symbol: name, color: color == DesignTokens.danger ? DesignTokens.danger : nil)
     }
 
     /// 设置栈唯一安全入队口：防重——栈顶已是同一路由时不再入队。
@@ -945,7 +945,7 @@ struct SettingsView: View {
                         if let value {
                             Text(value)
                                 .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                                 .layoutPriority(1)
                         }
@@ -955,13 +955,13 @@ struct SettingsView: View {
                         if let value {
                             Text(value)
                                 .font(.rowSubtitle)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: OneDayMetrics.spacingS)
                 DisclosureChevron(font: .system(size: FrameworkIcon.composerGlyphSize))
             }
@@ -984,16 +984,16 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(subtitle)
                     .font(.rowSubtitle)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         } else {
             Text(title)
                 .font(.rowTitleL)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
         }
     }
@@ -1198,12 +1198,12 @@ struct MonthlyTokenBudgetSection: View {
                         Haptics.impact(.soft)
                         onOpenUsage()
                     } label: {
-                        panelContent.foregroundStyle(Palette.ink)
+                        panelContent.foregroundStyle(DesignTokens.primaryText)
                     }
                     .buttonStyle(.settingsRow)
                 } else {
                     NavigationLink(value: SettingsRoute.usage) {
-                        panelContent.foregroundStyle(Palette.ink)
+                        panelContent.foregroundStyle(DesignTokens.primaryText)
                     }
                 }
             }
@@ -1266,7 +1266,7 @@ struct MonthlyTokenBudgetSection: View {
         } label: {
             HStack {
                 Text(monthly > 0 || daily > 0 || weekly > 0 ? L10n.string("调整预算") : L10n.string("设置预算"))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer()
                 DisclosureChevron(font: .footnote.weight(.semibold))
             }
@@ -1340,7 +1340,7 @@ private struct PlanLimitWindows: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("本月 Token 用量")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .lineLimit(1)
                 .padding(.leading, 46) // 环 34＋间距 12，照参照名行缩进口径
                 .frame(height: planNameLineHeight)
@@ -1370,11 +1370,11 @@ private struct PlanLimitWindows: View {
 
     private func tone(_ window: Window) -> (ring: Color, text: Color) {
         guard let remaining = remainingPercent(window) else {
-            return (Palette.inkSecondary, Palette.ink)
+            return (DesignTokens.secondaryText, DesignTokens.primaryText)
         }
-        if remaining <= 0 { return (Palette.danger, Palette.danger) }
-        if remaining < 20 { return (Palette.warning, Palette.warningText) }
-        return (Palette.success, Palette.ink)
+        if remaining <= 0 { return (DesignTokens.danger, DesignTokens.danger) }
+        if remaining < 20 { return (DesignTokens.warning, DesignTokens.warningText) }
+        return (DesignTokens.success, DesignTokens.primaryText)
     }
 
     private func windowLine(_ window: Window) -> some View {
@@ -1388,7 +1388,7 @@ private struct PlanLimitWindows: View {
             if window.limit > 0 {
                 Text(L10n.string("重置 ") + Self.resetFormatter.string(from: resetDate(window.period)))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .lineLimit(1)
             }
         }
@@ -1432,7 +1432,7 @@ private struct PlanLimitRings: View {
             ForEach(windows.indices, id: \.self) { index in
                 let inset = CGFloat(index) * 4.5
                 Circle()
-                    .stroke(Palette.ink.opacity(0.15), lineWidth: 2.25)
+                    .stroke(DesignTokens.primaryText.opacity(0.15), lineWidth: 2.25)
                     .padding(inset)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(max(windows[index].ratio, 0), 1)))
@@ -1478,7 +1478,7 @@ private struct BudgetMeter: View {
                     if limit > 0, used >= 0 {
                         let ratio = used / Double(limit)
                         Text(ratio > 0 && ratio < 0.001 ? L10n.string("已使用 <0.1%") : L10n.string("已使用 ") + ratio.formatted(.percent.precision(.fractionLength(0...1))))
-                            .foregroundStyle(ratio > 1 ? Palette.warningText : .secondary)
+                            .foregroundStyle(ratio > 1 ? DesignTokens.warningText : .secondary)
                     } else { Text(limit > 0 ? L10n.string("待统计") : L10n.string("未设预算")).foregroundStyle(.secondary) }
                 }.font(.subheadline.monospacedDigit())
                 if limit > 0 {
@@ -1508,7 +1508,7 @@ private struct BudgetMeter: View {
         return GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.secondary.opacity(0.25))
-                Capsule().fill(Palette.primary)
+                Capsule().fill(DesignTokens.accent)
                     .frame(width: proxy.size.width * fraction)
             }
         }
@@ -1603,7 +1603,7 @@ struct TokenBudgetEditor: View {
                 }
                 if limits == nil {
                     Text("请输入有效预算。换算需要同时填写大于零的金额和整数 Token 数。")
-                        .font(.footnote).foregroundStyle(Palette.warningText)
+                        .font(.footnote).foregroundStyle(DesignTokens.warningText)
                 }
                 Section {
                     Toggle(L10n.string("达到预算后暂停发送"), isOn: $stop)
@@ -1653,28 +1653,28 @@ enum SettingsStatusTone {
 
     var dotColor: Color {
         switch self {
-        case .healthy: return Palette.success
-        case .warning: return Palette.warning
-        case .error: return Palette.danger
-        case .neutral: return Palette.inkMuted
+        case .healthy: return DesignTokens.success
+        case .warning: return DesignTokens.warning
+        case .error: return DesignTokens.danger
+        case .neutral: return DesignTokens.tertiaryText
         }
     }
 
     var textColor: Color {
         switch self {
-        case .healthy: return Palette.successText
-        case .warning: return Palette.warningText
-        case .error: return Palette.danger
-        case .neutral: return Palette.inkSecondary
+        case .healthy: return DesignTokens.successText
+        case .warning: return DesignTokens.warningText
+        case .error: return DesignTokens.danger
+        case .neutral: return DesignTokens.secondaryText
         }
     }
 
     var pillBackground: Color {
         switch self {
-        case .healthy: return Palette.success.opacity(0.12)
-        case .warning: return Palette.warning.opacity(0.14)
-        case .error: return Palette.danger.opacity(0.12)
-        case .neutral: return Palette.inkMuted.opacity(0.12)
+        case .healthy: return DesignTokens.success.opacity(0.12)
+        case .warning: return DesignTokens.warning.opacity(0.14)
+        case .error: return DesignTokens.danger.opacity(0.12)
+        case .neutral: return DesignTokens.tertiaryText.opacity(0.12)
         }
     }
 }
@@ -1695,7 +1695,7 @@ extension View {
     /// 输入后仍显示字段名；示例、格式提示继续由系统输入框显示。
     func settingsFieldLabel(_ title: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.footnote).foregroundStyle(Palette.inkSecondary).accessibilityHidden(true)
+            Text(title).font(.footnote).foregroundStyle(DesignTokens.secondaryText).accessibilityHidden(true)
             self.accessibilityLabel(Text(title))
         }
         .padding(.vertical, 6)
@@ -1710,8 +1710,8 @@ extension View {
             .environment(\.defaultMinListRowHeight, OneDayMetrics.settingsRowHeight)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .listRowBackground(Palette.surface)
-            .background(IvoryTideColors.paper)
+            .listRowBackground(DesignTokens.rowBackground)
+            .background(DesignTokens.pageBackground)
     }
 
     /// 列表负责分组和安全区；内容的最小行高随系统辅助字号继续增长。
@@ -1722,8 +1722,8 @@ extension View {
             .contentMargins(.top, OneDayMetrics.settingsPageTopMargin, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 54)
             .scrollContentBackground(.hidden)
-            .listRowBackground(Palette.surface)
-            .background(IvoryTideColors.paper)
+            .listRowBackground(DesignTokens.rowBackground)
+            .background(DesignTokens.pageBackground)
             .scrollDismissesKeyboard(.interactively)
     }
 }
@@ -1745,7 +1745,7 @@ struct SettingsHeroCard: View {
                 Section {
                     LabeledContent {
                         Text(LocalizedStringKey(statusText))
-                            .foregroundStyle(statusTone == .error ? Palette.danger : Palette.inkSecondary)
+                            .foregroundStyle(statusTone == .error ? DesignTokens.danger : DesignTokens.secondaryText)
                             .multilineTextAlignment(.trailing)
                     } label: {
                         Label {
@@ -1758,19 +1758,19 @@ struct SettingsHeroCard: View {
                 } footer: {
                     Text(LocalizedStringKey(subtitle))
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
             } else if !subtitle.isEmpty {
                 Text(LocalizedStringKey(subtitle))
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
         } else {
             Section {
                 HStack(alignment: .center, spacing: OneDayMetrics.spacingSM) {
-                    SettingsRowIcon(symbol: symbol, color: tint == Palette.danger ? Palette.danger : nil)
-                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
+                    SettingsRowIcon(symbol: symbol, color: tint == DesignTokens.danger ? DesignTokens.danger : nil)
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(DesignTokens.primaryText).lineLimit(1)
                     Spacer(minLength: OneDayMetrics.spacingS)
                     if let statusText, !statusText.isEmpty { SettingsStatusPill(text: statusText, tone: statusTone) }
                 }
@@ -1778,7 +1778,7 @@ struct SettingsHeroCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .listRowSeparator(.hidden)
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
         }
     }
@@ -1807,7 +1807,7 @@ struct SettingsStatusPill: View {
     }
 }
 
-/// 设置行图标（大厂极简无色线性标准：默认统一 Palette.ink，自动收口为线性描边符号，仅破坏性操作保留危险红）
+/// 设置行图标（大厂极简无色线性标准：默认统一 DesignTokens.primaryText，自动收口为线性描边符号，仅破坏性操作保留危险红）
 struct SettingsRowIcon: View {
     @Environment(\.settingsDetailLayout) private var detailLayout
     @ScaledMetric(relativeTo: .body) private var scaledSize = CGFloat(20)
@@ -1815,10 +1815,10 @@ struct SettingsRowIcon: View {
     var color: Color? = nil
 
     private var resolvedColor: Color {
-        if let color, color == .red || color == Palette.danger {
-            return Palette.danger
+        if let color, color == .red || color == DesignTokens.danger {
+            return DesignTokens.danger
         }
-        return Palette.ink
+        return DesignTokens.primaryText
     }
 
     static func outlineSymbol(for raw: String) -> String {
@@ -1862,7 +1862,7 @@ struct SettingsValueRow: View {
             layout {
                 Text(title)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                 valueContent
             }
@@ -1885,12 +1885,12 @@ struct SettingsValueRow: View {
                 HStack(spacing: 4) {
                     Text(copied ? L10n.string("已复制") : value)
                         .font(monospaced ? .metaMonospaced : .rowSubtitle)
-                        .foregroundStyle(copied ? Palette.successText : Palette.inkSecondary)
+                        .foregroundStyle(copied ? DesignTokens.successText : DesignTokens.secondaryText)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         .truncationMode(.middle)
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(copied ? Palette.successText : Palette.primary)
+                        .foregroundStyle(copied ? DesignTokens.successText : DesignTokens.accent)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .animation(.snappy(duration: 0.22), value: copied)
@@ -1899,7 +1899,7 @@ struct SettingsValueRow: View {
         } else {
             Text(value)
                 .font(monospaced ? .metaMonospaced : .rowSubtitle)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .truncationMode(.middle)
         }
@@ -1948,12 +1948,12 @@ struct SettingsKPIRow: View {
                 VStack(spacing: OneDayMetrics.spacingMicro) {
                     Text(item.value)
                         .font(.headline.monospacedDigit())
-                        .foregroundStyle(item.valueColor ?? Palette.ink)
+                        .foregroundStyle(item.valueColor ?? DesignTokens.primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                     Text(item.title)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)
@@ -1977,12 +1977,12 @@ struct SettingsCapsuleSearchBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.calloutText)
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
             TextField(placeholder, text: $text)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
             if isLoading {
@@ -1992,7 +1992,7 @@ struct SettingsCapsuleSearchBar: View {
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .buttonStyle(.plain)
                 .frame(minWidth: 32, minHeight: 32)
@@ -2001,7 +2001,7 @@ struct SettingsCapsuleSearchBar: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(Palette.surface, in: Capsule())
+        .background(DesignTokens.pageBackground, in: Capsule())
     }
 }
 
@@ -2017,16 +2017,16 @@ struct SettingsEmptyStateCard: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.titleText.weight(.light))
+                .foregroundStyle(DesignTokens.tertiaryText)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.body.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .multilineTextAlignment(.center)
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let actionTitle, let action {
@@ -2036,10 +2036,10 @@ struct SettingsEmptyStateCard: View {
                 } label: {
                     Text(actionTitle)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 36)
-                        .background(Palette.primary.opacity(0.10), in: Capsule())
+                        .background(DesignTokens.accent.opacity(0.10), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 4)
@@ -2072,20 +2072,20 @@ struct SettingsPrimaryCapsuleButton: View {
             HStack(spacing: 8) {
                 if isLoading {
                     ProgressView()
-                        .tint(.white)
+                        .tint(DesignTokens.onAccent)
                         .controlSize(.small)
                 } else if let symbol {
                     Image(systemName: SettingsRowIcon.outlineSymbol(for: symbol))
-                        .font(.system(size: 16, weight: .medium))
+                        .font(DesignTokens.calloutText.weight(.medium))
                 }
                 Text(title)
                     .font(.body.weight(.semibold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DesignTokens.onAccent)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
             .background(
-                effectiveDisabled ? Palette.inkMuted.opacity(0.55) : Palette.primary,
+                effectiveDisabled ? DesignTokens.tertiaryText.opacity(0.55) : DesignTokens.accent,
                 in: Capsule()
             )
             .animation(.snappy(duration: 0.2), value: effectiveDisabled)
@@ -2105,7 +2105,7 @@ struct SettingsInlineLoadingRow: View {
             ProgressView()
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.vertical, OneDayMetrics.spacingM)
@@ -2122,13 +2122,13 @@ struct SettingsInlineBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .font(DesignTokens.listRowDetail.weight(.semibold))
                 .foregroundStyle(tone.dotColor)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

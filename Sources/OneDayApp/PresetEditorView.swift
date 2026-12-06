@@ -79,7 +79,7 @@ struct PresetEditorView: View {
                     Section {
                         Text("这份预设还带着旧版的委派/备用链设置，本页不改它，启用时照旧生效。")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
 
@@ -87,7 +87,7 @@ struct PresetEditorView: View {
                     Section {
                         Text(formProblem)
                             .font(.callout)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
             }
@@ -128,10 +128,10 @@ struct PresetEditorView: View {
                     VStack(alignment: .leading, spacing: OneDayMetrics.spacingMicro) {
                         Text(slot.title())
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text(slot.detail())
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer(minLength: OneDayMetrics.spacingS)
                     assignmentMenu(for: slot)
@@ -183,7 +183,7 @@ struct PresetEditorView: View {
             HStack(spacing: OneDayMetrics.spacingMicro) {
                 Text(current.valueLabel())
                     .font(.callout)
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                     .lineLimit(1)
                 DisclosureChevron(.upDown, font: .caption2)
             }

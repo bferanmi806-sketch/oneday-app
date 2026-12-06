@@ -50,13 +50,9 @@ public struct ProgressRingReveal: View {
 
     // MARK: 颜色（简报指定值；动态色写法同 Palette.omColor）
     /// Ivory 强调蓝：浅 #4176E6 / 深 #7AAAFF。
-    private static let ringBlue = progressRingDynamicColor(
-        light: 0x4176E6, dark: 0x7AAAFF
-    )
+    private static let ringBlue = DesignTokens.accent
     /// 完成态 success：#22C55E。
-    private static let ringGreen = progressRingDynamicColor(
-        light: 0x22C55E, dark: 0x22C55E
-    )
+    private static let ringGreen = DesignTokens.success
 
     public init(progress: Double, size: CGFloat, lineWidth: CGFloat? = nil) {
         self.progress = progress
@@ -116,7 +112,7 @@ public struct ProgressRingReveal: View {
         )
         return ZStack {
             Circle()
-                .stroke(Palette.fillQuaternary, lineWidth: resolvedLineWidth)
+                .stroke(DesignTokens.tertiaryBackground, lineWidth: resolvedLineWidth)
             Circle()
                 .trim(from: 0, to: clampedProgress * ringPhase)
                 .stroke(
@@ -132,7 +128,7 @@ public struct ProgressRingReveal: View {
                         size: fontSize, weight: .semibold, design: .default
                     ).monospacedDigit()
                 )
-                .foregroundStyle(Palette.bodyInk)
+                .foregroundStyle(DesignTokens.primaryText)
                 .blur(radius: (1 - sharp) * 11)
                 .scaleEffect(scale)
         }
@@ -178,14 +174,3 @@ private func progressRingHex(_ hex: UInt32) -> (CGFloat, CGFloat, CGFloat) {
     )
 }
 
-private func progressRingDynamicColor(
-    light: UInt32, dark: UInt32
-) -> Color {
-    let l = progressRingHex(light), d = progressRingHex(dark)
-    return Color(
-        UIColor { traits in
-            let v = traits.userInterfaceStyle == .dark ? d : l
-            return UIColor(red: v.0, green: v.1, blue: v.2, alpha: 1)
-        }
-    )
-}

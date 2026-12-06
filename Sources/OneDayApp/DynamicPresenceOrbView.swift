@@ -52,16 +52,16 @@ enum PresenceOrbPalette: String, CaseIterable, Sendable, Hashable {
     /// 环境光晕基色（白天暖金、夜间深蓝光晕由视图按 colorScheme 分流）
     var primaryGlow: Color {
         switch self {
-        case .auto, .sun: return IvoryTideColors.gold // 天象金（浅暖阳／暗亮金）
-        case .moon: return IvoryTideColors.gold // 天象金（浅暖阳／暗亮金）
-        case .star: return IvoryTideColors.gold // 天象金（浅暖阳／暗亮金）
+        case .auto, .sun: return DesignTokens.celestialGold // 天象金（浅暖阳／暗亮金）
+        case .moon: return DesignTokens.celestialGold // 天象金（浅暖阳／暗亮金）
+        case .star: return DesignTokens.celestialGold // 天象金（浅暖阳／暗亮金）
         }
     }
 
     var nightGlow: Color {
         switch self {
         case .auto, .moon: return Color(red: 0.149, green: 0.435, blue: 0.910)
-        case .sun: return IvoryTideColors.accent // Ivory Tide 强调蓝
+        case .sun: return DesignTokens.accent // Ivory Tide 强调蓝
         case .star: return Color(red: 0.094, green: 0.451, blue: 0.961)
         }
     }
@@ -86,10 +86,6 @@ struct DynamicPresenceOrbView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.avatarStaticFrame) private var avatarStaticFrame
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage(AppearanceStorageKeys.chatTheme)
-    private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.chatAccentOverride)
-    private var accentOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.appearanceMode)
     private var appearanceModeRaw = AppearanceMode.system.rawValue
 
@@ -97,10 +93,6 @@ struct DynamicPresenceOrbView: View {
     @State private var orbitPhase = false
     @State private var twinklePhase = false
     @State private var ripplePhase = false
-
-    private var chatTheme: ChatTheme {
-        ChatThemes.theme(forID: chatThemeID)
-    }
 
     /// 用户选了浅色或深色时立刻按选择走，不等窗口 trait 追上。
     private var isNight: Bool {
@@ -119,21 +111,16 @@ struct DynamicPresenceOrbView: View {
         return palette
     }
 
+    /// 光晕色：单套强调色（系统蓝）向白掺合；day 参数保留调用点兼容，
+    /// 强调色本身随外观自动适配，不再按昼夜取两档。
     private func tone(day: Bool, white: Double) -> Color {
-        let hex: UInt32
-        if accentOverrideRaw >= 0, accentOverrideRaw <= 0xFFFFFF {
-            hex = UInt32(accentOverrideRaw)
-        } else {
-            hex = day ? chatTheme.accentLight : chatTheme.accentDark
-        }
-        let r = Double((hex >> 16) & 0xFF) / 255
-        let g = Double((hex >> 8) & 0xFF) / 255
-        let b = Double(hex & 0xFF) / 255
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(DesignTokens.accent).getRed(&r, green: &g, blue: &b, alpha: &a)
         let t = min(1, max(0, white))
         return Color(
-            red: r + (1 - r) * t,
-            green: g + (1 - g) * t,
-            blue: b + (1 - b) * t
+            red: Double(r) + (1 - Double(r)) * t,
+            green: Double(g) + (1 - Double(g)) * t,
+            blue: Double(b) + (1 - Double(b)) * t
         )
     }
 
@@ -147,16 +134,16 @@ struct DynamicPresenceOrbView: View {
     private var sunCoreColors: [Color] {
         [
             Color(red: 1.00, green: 0.84, blue: 0.38),
-            IvoryTideColors.gold,
+            DesignTokens.celestialGold,
             Color(red: 0.96, green: 0.62, blue: 0.00),
         ]
     }
 
     private var sunRayColors: [Color] {
-        [IvoryTideColors.gold, Color(red: 0.98, green: 0.72, blue: 0.10)]
+        [DesignTokens.celestialGold, Color(red: 0.98, green: 0.72, blue: 0.10)]
     }
 
-    private var sunGlow: Color { IvoryTideColors.gold }
+    private var sunGlow: Color { DesignTokens.celestialGold }
 
     private var moonCoreColors: [Color] {
         [
@@ -171,22 +158,22 @@ struct DynamicPresenceOrbView: View {
     private var starCoreColors: [Color] {
         [
             Color(red: 1.00, green: 0.87, blue: 0.50),
-            IvoryTideColors.gold,
+            DesignTokens.celestialGold,
             Color(red: 0.98, green: 0.70, blue: 0.08),
         ]
     }
 
-    private var starGlow: Color { IvoryTideColors.gold }
+    private var starGlow: Color { DesignTokens.celestialGold }
 
     /// 伴星微光：固定暖白，不跟昼夜走。
-    private var companionStarWhite: Color { .white }
+    private var companionStarWhite: Color { DesignTokens.highlightWhite }
 
     private var activeTint: Color {
         switch motion {
         case .waiting:
-            return Palette.warning // 琥珀提醒
+            return DesignTokens.warning // 琥珀提醒
         case .milestone:
-            return Palette.success // 达成绿
+            return DesignTokens.success // 达成绿
         default:
             return glowColor(day: !isNight)
         }
@@ -400,7 +387,7 @@ struct DynamicPresenceOrbView: View {
                         .trim(from: 0.06, to: motion == .working ? 0.34 : 0.24)
                         .stroke(
                             AngularGradient(
-                                colors: [activeRim.opacity(0), Color.white.opacity(0.94)],
+                                colors: [activeRim.opacity(0), DesignTokens.highlightWhite.opacity(0.94)],
                                 center: .center
                             ),
                             style: StrokeStyle(

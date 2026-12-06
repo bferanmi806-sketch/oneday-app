@@ -66,21 +66,21 @@ struct VaultRequestCardView: View {
                     ProgressView().controlSize(.small)
                     Text("正在读取安全凭证请求…")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                        .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                 }
 
             case .gone:
                 statusCard(
                     symbol: "lock.slash",
-                    color: Palette.inkSecondary,
+                    color: DesignTokens.secondaryText,
                     title: goneStatusTitle
                 )
 
@@ -89,7 +89,7 @@ struct VaultRequestCardView: View {
                 // 重开填写框覆盖写入（同键覆写，不产生副本）
                 statusCard(
                     symbol: "checkmark.shield.fill",
-                    color: Palette.success,
+                    color: DesignTokens.success,
                     title: "安全存储",
                     subtitle: resolvedBlock.map(Self.receiptSubtitle(for:)),
                     actionTitle: resolvedBlock == nil ? nil : "修改",
@@ -102,14 +102,14 @@ struct VaultRequestCardView: View {
             case .rejected:
                 statusCard(
                     symbol: "xmark.circle.fill",
-                    color: Palette.inkSecondary,
+                    color: DesignTokens.secondaryText,
                     title: "已拒绝提供凭据"
                 )
 
             case .expired:
                 statusCard(
                     symbol: "clock.fill",
-                    color: Palette.warning,
+                    color: DesignTokens.warning,
                     title: "凭据请求已过期"
                 )
 
@@ -122,15 +122,15 @@ struct VaultRequestCardView: View {
                         ProgressView().controlSize(.small)
                         Text("正在读取安全凭证请求…")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                            .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
                     }
                 }
             }
@@ -204,23 +204,23 @@ struct VaultRequestCardView: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(color.opacity(0.12))
                 Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(DesignTokens.cardTitle.weight(.semibold))
                     .foregroundStyle(color)
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 } else if let block = resolvedBlock {
                     Text(Self.loginSubtitle(for: block))
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(1)
                 }
             }
@@ -229,10 +229,10 @@ struct VaultRequestCardView: View {
                 Button(action: action) {
                     Text(actionTitle)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                         .padding(.horizontal, 12)
                         .frame(height: 36)
-                        .background(Palette.primaryTint, in: Capsule())
+                        .background(DesignTokens.cardSurface, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -242,10 +242,10 @@ struct VaultRequestCardView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(DesignTokens.pageBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                .strokeBorder(DesignTokens.separator, lineWidth: 0.5)
         }
     }
 
@@ -254,20 +254,20 @@ struct VaultRequestCardView: View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.white.opacity(0.18))
+                    .fill(DesignTokens.highlightWhite.opacity(0.18))
                 Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(DesignTokens.cardTitle.weight(.semibold))
+                    .foregroundStyle(DesignTokens.onAccent)
             }
             .frame(width: 44, height: 44)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("安全存储")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DesignTokens.onAccent)
                 Text(Self.loginSubtitle(for: request))
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.78))
+                    .foregroundStyle(DesignTokens.onAccent.opacity(0.78))
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -278,10 +278,10 @@ struct VaultRequestCardView: View {
             } label: {
                 Text("添加")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .padding(.horizontal, 14)
                     .frame(height: 36)
-                    .background(.white, in: Capsule())
+                    .background(DesignTokens.highlightWhite, in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -697,13 +697,13 @@ private struct VaultCredentialSheet: View {
     /// #6BA6FF）——浅档白字（压 accentLight 全款
     /// ≥6.39:1）、深档固定深墨 #111111（压 accentDark
     /// 全款 ≥7.66:1，七款主题逐款实算）；不用
-    /// Palette.onPrimary（深档白字与强调底同病）。
+    /// DesignTokens.onAccent（深档白字与强调底同病）。
     /// 禁用态（inkMuted 底＋白字）属禁用控件，豁免。
     private static var vaultPrimaryButtonText: Color {
         Color(UIColor { traits in
             traits.userInterfaceStyle == .dark
                 ? UIColor(red: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0, alpha: 1)
-                : .white
+                : DesignTokens.highlightWhite
         })
     }
 
@@ -723,14 +723,14 @@ private struct VaultCredentialSheet: View {
                 VStack(spacing: 18) {
                     VStack(spacing: 8) {
                         Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 36, weight: .semibold))
-                            .foregroundStyle(Palette.primary)
+                            .font(DesignTokens.pageTitle.weight(.semibold))
+                            .foregroundStyle(DesignTokens.accent)
                         Text("安全凭证存储库")
                             .font(.title3.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         Text("请输入密码")
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     .padding(.top, 8)
 
@@ -751,13 +751,13 @@ private struct VaultCredentialSheet: View {
                         HStack(spacing: 10) {
                             Image(systemName: saveToVault
                                   ? "checkmark.square.fill" : "square")
-                                .font(.system(size: 20, weight: .medium))
+                                .font(DesignTokens.cardTitle.weight(.medium))
                                 .foregroundStyle(
-                                    saveToVault ? Palette.primary : Palette.inkMuted
+                                    saveToVault ? DesignTokens.accent : DesignTokens.tertiaryText
                                 )
                             Text("保存到安全凭证存储库")
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Spacer(minLength: 0)
                         }
                     }
@@ -766,7 +766,7 @@ private struct VaultCredentialSheet: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.caption)
-                            .foregroundStyle(Palette.danger)
+                            .foregroundStyle(DesignTokens.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
@@ -777,7 +777,7 @@ private struct VaultCredentialSheet: View {
                         HStack(spacing: 8) {
                             if isSubmitting {
                                 ProgressView()
-                                    .tint(.white)
+                                    .tint(DesignTokens.onAccent)
                                     .controlSize(.small)
                             }
                             Text(isSubmitting ? "提交中…" : "Enter")
@@ -788,7 +788,7 @@ private struct VaultCredentialSheet: View {
                         .frame(height: 50)
                         .background(
                             (canEnter && !isSubmitting)
-                                ? Palette.primary : Palette.inkMuted,
+                                ? DesignTokens.accent : DesignTokens.tertiaryText,
                             in: RoundedRectangle(
                                 cornerRadius: 14, style: .continuous
                             )
@@ -799,14 +799,14 @@ private struct VaultCredentialSheet: View {
 
                     Button("取消", action: onCancel)
                         .font(.body)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .disabled(isSubmitting)
                         .padding(.bottom, 8)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
             }
-            .background(Palette.surface)
+            .background(DesignTokens.pageBackground)
             .toolbar(.hidden, for: .navigationBar)
         }
         .interactiveDismissDisabled(isSubmitting)
@@ -815,13 +815,13 @@ private struct VaultCredentialSheet: View {
     private func readOnlyField(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .frame(height: 48)
             .background(
-                Palette.settingsBG,
+                DesignTokens.pageBackground,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
     }
@@ -844,7 +844,7 @@ private struct VaultCredentialSheet: View {
                 }
             }
             .font(.subheadline)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .textContentType(isSecret ? .password : .username)
@@ -859,7 +859,7 @@ private struct VaultCredentialSheet: View {
                 } label: {
                     Image(systemName: isRevealed ? "eye.slash" : "eye")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 .accessibilityLabel(L10n.string("显示或隐藏"))
                 .buttonStyle(.plain)
@@ -868,7 +868,7 @@ private struct VaultCredentialSheet: View {
         .padding(.horizontal, 14)
         .frame(height: 48)
         .background(
-            Palette.settingsBG,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
     }

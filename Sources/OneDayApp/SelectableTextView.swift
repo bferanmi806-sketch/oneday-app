@@ -86,13 +86,13 @@ struct SelectableInlineText: View {
     /// 聊天正文字阶（§263 升 .body；旧 .callout 是次
     /// 级字阶、且实测行距连其规格行高都没到）
     var textStyle: UIFont.TextStyle = .body
-    var foreground: Color = Palette.bodyInk
+    var foreground: Color = DesignTokens.primaryText
     /// 气泡内链接色：nil＝强调色 primary（助手泡/其余面
-    /// 旧口径）；用户泡调用点传 Palette.userBubbleLinkColor。
+    /// 旧口径）；用户泡调用点传 DesignTokens.userBubbleText。
     var linkColor: Color? = nil
     /// §168：次级墨色解析源（dimmed 段与列表标记
     /// 用）；默认与引用块前景同档
-    var dimmedForeground: Color = Palette.inkSecondaryOnFill
+    var dimmedForeground: Color = DesignTokens.secondaryText
     var onSelectionChange: ((Bool) -> Void)?
     /// §471：列表呈现态传 false——正文禁长按直接
     /// 选字（仲裁归消息菜单、选字只从菜单「选择」
@@ -130,7 +130,7 @@ struct SelectableInlineText: View {
         SelectableTextRepresentable(
             attributed: presentedAttributed,
             linkColor: UIColor(
-                cgColor: (linkColor ?? Palette.primary).resolve(in: environment).cgColor
+                cgColor: (linkColor ?? DesignTokens.accent).resolve(in: environment).cgColor
             ),
             onSelectionChange: onSelectionChange,
             openURL: openURL,
@@ -148,8 +148,8 @@ struct SelectableInlineText: View {
         guard let query = searchHighlightQuery
         else { return base }
         let highlightColor = searchIsCurrentMatch
-            ? Palette.findMatchCurrent
-            : Palette.findMatchOther
+            ? DesignTokens.findMatchCurrent
+            : DesignTokens.findMatchOther
         return Self.applyingFindHighlight(
             to: base, query: query,
             color: UIColor(

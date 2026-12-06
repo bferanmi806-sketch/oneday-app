@@ -205,7 +205,7 @@ struct AllConversationsView: View {
                 content
             }
             .background {
-                IvoryTideColors.paper
+                DesignTokens.pageBackground
                     .ignoresSafeArea()
             }
             .pageSelectionMotion(segment)
@@ -398,7 +398,7 @@ struct AllConversationsView: View {
                     ProgressView()
                     Text("搜索中…")
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             } else if searchResults.isEmpty {
                 ContentUnavailableView(
@@ -420,14 +420,14 @@ struct AllConversationsView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
                             Text(hit.displayTitle)
                                 .font(.rowTitle)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 // 0.43.0（A11Y-D3）：AX 档放宽
                                 .a11yLineLimit(1, ax: 2)
                             if let snippet = hit.snippet,
                                !snippet.isEmpty {
                                 Text(snippet)
                                     .font(.captionText)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .a11yLineLimit(2, ax: 4)
                             }
                         }
@@ -444,7 +444,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         // OpenBot 样式采纳包：本页全面去分隔线、靠
         // 留白分行（各段 List 同口径，逐个落）
         .listRowSeparator(.hidden)
@@ -458,7 +458,7 @@ struct AllConversationsView: View {
                 } else if store.isLoading {
                     Text("正在读取…")
                         .font(.captionText)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else {
                     ContentUnavailableView(
                         "主线还没有绑定服务端会话（在聊天页发一条消息后会出现）。",
@@ -471,7 +471,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -484,11 +484,11 @@ struct AllConversationsView: View {
             if store.isLoading, ledgerVisibleSessions.isEmpty {
                 Text("正在读取…")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else if let error = store.loadError {
                 Text(error)
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else if mineRows.isEmpty {
                 ContentUnavailableView(
                     "我的对话里还没有服务端会话。",
@@ -502,7 +502,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -557,11 +557,11 @@ struct AllConversationsView: View {
                         VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
                             Text(ChannelRegistry.hermes.name)
                                 .font(.rowTitle)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                                 .lineLimit(1)
                             Text("\(partition.hermesChannelCount) 条会话")
                                 .font(.captionText)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)
@@ -596,11 +596,11 @@ struct AllConversationsView: View {
                             VStack(alignment: .leading, spacing: OneDayMetrics.stackGap) {
                                 Text(descriptor.name)
                                     .font(.rowTitle)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Text("\(partition.channels[descriptor.id]?.count ?? 0) 条会话")
                                     .font(.captionText)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 0)
@@ -620,7 +620,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -631,7 +631,7 @@ struct AllConversationsView: View {
             if store.isLoading, ledgerArchivedSessions.isEmpty {
                 Text("正在读取…")
                     .font(.captionText)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
             } else if archivedRows.isEmpty {
                 ContentUnavailableView(
                     "没有已归档的会话。",
@@ -645,7 +645,7 @@ struct AllConversationsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .listRowBackground(Palette.surface)
+        .listRowBackground(DesignTokens.rowBackground)
         .listRowSeparator(.hidden)
         .refreshable { await reload() }
     }
@@ -671,7 +671,7 @@ struct AllConversationsView: View {
                     size: FrameworkIcon.barButtonGlyphSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: OneDayMetrics.barRoundButtonDiameter,
                     height: OneDayMetrics.barRoundButtonDiameter
@@ -710,10 +710,10 @@ struct AllConversationsView: View {
                     onSelect: { onOpenSession($0.id) },
                     cover: { _, isList in
                         ZStack {
-                            Palette.surface
+                            DesignTokens.pageBackground
                             Image(systemName: "bubble.left.and.bubble.right")
                                 .font(.system(size: isList ? 20 : 28, weight: .medium))
-                                .foregroundStyle(Palette.primary)
+                                .foregroundStyle(DesignTokens.accent)
                         }
                     },
                     titleView: { session, _ in
@@ -742,20 +742,20 @@ struct AllConversationsView: View {
                             Button { onOpenSession(session.id) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     ZStack {
-                                        Palette.surface
+                                        DesignTokens.pageBackground
                                         Image(systemName: "bubble.left.and.bubble.right")
-                                            .font(.system(size: 28, weight: .medium))
-                                            .foregroundStyle(Palette.primary)
+                                            .font(DesignTokens.titleText.weight(.medium))
+                                            .foregroundStyle(DesignTokens.accent)
                                     }
                                     .aspectRatio(1.5, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                                     Text(rowTitle(session))
                                         .font(.rowTitle)
-                                        .foregroundStyle(Palette.ink)
+                                        .foregroundStyle(DesignTokens.primaryText)
                                         .lineLimit(1)
                                     Text(session.humanSubtitle(now: Date()))
                                         .font(.meta)
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                         .lineLimit(1)
                                 }
                             }
@@ -819,8 +819,8 @@ struct AllConversationsView: View {
         HStack(spacing: 14) {
             LinearGradient(
                 colors: [
-                    IvoryTideColors.tideListeningCrest,
-                    IvoryTideColors.tideListeningDeep,
+                    DesignTokens.tideListeningCrest,
+                    DesignTokens.tideListeningDeep,
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -831,26 +831,26 @@ struct AllConversationsView: View {
             HStack(spacing: OneDayMetrics.rowInnerGap) {
                 Text(rowTitle(session))
                     // Ivory Tide：行题 19pt 无衬线 medium，行数放宽至 2 行。
-                    .font(.ivoryListLine)
-                    .foregroundStyle(IvoryTideColors.ink)
+                    .font(DesignTokens.listRowTitle)
+                    .foregroundStyle(DesignTokens.primaryText)
                     // 0.43.0（A11Y-D3）：AX 档放宽行数
                     .a11yLineLimit(2, ax: 2)
                 if session.isPinned == true {
                     Image(systemName: "pin.fill")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(DesignTokens.tertiaryText)
                 }
             }
             Text(session.humanSubtitle(now: Date()))
-                .font(.ivoryMeta)
-                .foregroundStyle(IvoryTideColors.secondary)
+                .font(DesignTokens.meta)
+                .foregroundStyle(DesignTokens.secondaryText)
                 // 0.43.0（A11Y-D3）：AX 档放宽行数
                 .a11yLineLimit(1, ax: 2)
             }
         }
         .padding(.vertical, 6)
         .overlay(alignment: .bottom) {
-            IvoryTideColors.hairline
+            DesignTokens.separator
                 .frame(height: 1)
         }
         // OpenBot 样式采纳包：去线后靠留白分行——行

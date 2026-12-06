@@ -22,7 +22,7 @@ struct PresetsView: View {
                 if presets.isEmpty {
                     Text("还没有预设。可以新建一份，或先把当前设置存为第一份再改。")
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     starterButton
                     newPresetButton
                 } else {
@@ -41,7 +41,7 @@ struct PresetsView: View {
                 Section {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
@@ -80,10 +80,10 @@ struct PresetsView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: "tray.and.arrow.down")
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 Text("把当前设置存为预设")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
         }
     }
@@ -94,10 +94,10 @@ struct PresetsView: View {
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 Image(systemName: "plus.circle.fill")
-                    .foregroundStyle(Palette.primary)
+                    .foregroundStyle(DesignTokens.accent)
                 Text("新建预设")
                     .font(.rowTitleL)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
             }
         }
     }
@@ -112,16 +112,16 @@ struct PresetsView: View {
                     HStack(spacing: OneDayMetrics.spacingS) {
                         Text(preset.name)
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                         if isActive {
                             Text("使用中")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.successText)
+                                .foregroundStyle(DesignTokens.successText)
                         }
                     }
                     Text(preset.summaryLine)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,7 +142,7 @@ struct PresetsView: View {
                 pendingDeletePreset = preset
             } label: {
                 Image(systemName: "trash")
-                    .foregroundStyle(Palette.danger)
+                    .foregroundStyle(DesignTokens.danger)
             }
             .buttonStyle(.odPressable)
             .accessibilityLabel(

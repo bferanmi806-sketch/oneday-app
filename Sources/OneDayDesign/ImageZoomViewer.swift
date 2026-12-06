@@ -86,7 +86,7 @@ public struct ImageZoomViewer: View {
             ZStack {
                 // 黑纱：参考 dim 0.22·pc 是盖在浅色页上的；图片查看器按
                 // 既有沉浸态口径走黑底，纱浓 0.85·contentT。
-                Color.black.opacity(0.85 * contentT)
+                DesignTokens.scrimBlack.opacity(0.85 * contentT)
                 imageLayer(rect: rect, full: full, container: container, corner: corner)
                 chrome(safeInsets: proxy.safeAreaInsets)
             }
@@ -182,8 +182,8 @@ public struct ImageZoomViewer: View {
                 Spacer()
                 Button(action: { close() }) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(DesignTokens.meta.weight(.semibold))
+                        .foregroundStyle(DesignTokens.onAccent)
                         .frame(width: 44, height: 44)
                         .background(.ultraThinMaterial, in: Circle())
                 }
@@ -196,7 +196,7 @@ public struct ImageZoomViewer: View {
             if zoomScale <= 1.01 {
                 Text(zoomHint)
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(DesignTokens.onAccent.opacity(0.75))
                     .padding(.bottom, safeInsets.bottom + 20)
             }
         }

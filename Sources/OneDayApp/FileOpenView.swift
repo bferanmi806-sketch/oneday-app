@@ -181,7 +181,7 @@ struct FileOpenContent: View {
                 mainBody
             }
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .fullScreenCover(item: $inlineImageGallery) { session in
             ZoomTransitionCover(
                 sourceID: session.items.indices.contains(session.initialIndex)
@@ -291,7 +291,7 @@ struct FileOpenContent: View {
                 ProgressView()
                 Text("正在打开「\(target.name)」…")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 if let resolvedSize {
                     Text(
                         ByteCountFormatter.string(
@@ -300,7 +300,7 @@ struct FileOpenContent: View {
                         )
                     )
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(DesignTokens.tertiaryText)
                 }
                 Button("取消") {
                     downloadTask?.cancel()
@@ -320,7 +320,7 @@ struct FileOpenContent: View {
                     if let notice {
                         Text(notice)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -356,7 +356,7 @@ struct FileOpenContent: View {
             ScrollView {
                 Text(text)
                     .font(.body)
-                    .foregroundStyle(Palette.bodyInk)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(OneDayMetrics.pageGutter)
@@ -374,11 +374,11 @@ struct FileOpenContent: View {
         if let notice {
             Text(notice)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, OneDayMetrics.pageGutter)
                 .padding(.vertical, OneDayMetrics.spacingS)
-                .background(Palette.pageBG)
+                .background(DesignTokens.pageBackground)
         }
     }
 
@@ -392,7 +392,7 @@ struct FileOpenContent: View {
             ) {
                 Text(target.name)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(3)
                 if metaPending {
                     HStack(spacing: OneDayMetrics.spacingXS) {
@@ -400,16 +400,16 @@ struct FileOpenContent: View {
                             .controlSize(.mini)
                         Text(subtitle)
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                 } else {
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
                 Text(origin.line)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 if let resolvedModified {
                     Text(
                         L10n.format(
@@ -417,7 +417,7 @@ struct FileOpenContent: View {
                         )
                     )
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
         }
@@ -440,7 +440,7 @@ struct FileOpenContent: View {
                 if route == .infoOnly {
                     Text("这类文件不能在 App 内预览，可以下载到本地或分享到其他 App 打开。")
                         .font(.callout)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 } else if let landingPrimary {
                     Button {
                         runPrimary(landingPrimary)
@@ -475,7 +475,7 @@ struct FileOpenContent: View {
                             systemImage: action.systemImage
                         )
                         .font(.callout)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                         Spacer(minLength: 0)
                     }
                     .frame(
@@ -498,7 +498,7 @@ struct FileOpenContent: View {
                 ) {
                     Text("正在下载…")
                         .font(.callout)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
                     if let resolvedSize {
                         Text(
                             L10n.format(
@@ -510,7 +510,7 @@ struct FileOpenContent: View {
                             )
                         )
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                     }
                 }
                 Spacer(minLength: 0)
@@ -529,10 +529,10 @@ struct FileOpenContent: View {
                 alignment: .top, spacing: OneDayMetrics.spacingSM
             ) {
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(Palette.warning)
+                    .foregroundStyle(DesignTokens.warning)
                 Text(failure.message())
                     .font(.callout)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Spacer(minLength: 0)
             }
             HStack(spacing: OneDayMetrics.spacingSM) {
@@ -566,7 +566,7 @@ struct FileOpenContent: View {
         }
         .padding(OneDayMetrics.spacingSM)
         .background(
-            Palette.surface,
+            DesignTokens.pageBackground,
             in: RoundedRectangle(
                 cornerRadius: OneDayMetrics.radiusCard
             )
@@ -1084,11 +1084,11 @@ struct QuickLookHostView: View {
                 if let notice {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
-                        .background(Palette.pageBG)
+                        .background(DesignTokens.pageBackground)
                 }
             }
             .sheet(item: $shareItem) { item in
@@ -1195,10 +1195,10 @@ struct FileOpenDetailsView: View {
     private func row(_ title: String, _ value: String) -> some View {
         HStack(alignment: .top) {
             Text(title)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
             Spacer(minLength: OneDayMetrics.spacingM)
             Text(value)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -1232,7 +1232,7 @@ struct SandboxedWebArtifactPreview: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, OneDayMetrics.spacingS)
-            .background(Palette.pageBG)
+            .background(DesignTokens.pageBackground)
 
             Divider()
 
@@ -1313,7 +1313,7 @@ private struct NativeCodePreviewView: View {
                     if let language, !language.isEmpty {
                         Text(language.uppercased())
                             .font(.meta.weight(.semibold))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                     }
                     Spacer(minLength: 0)
                     Button {
@@ -1330,7 +1330,7 @@ private struct NativeCodePreviewView: View {
                             systemImage: copied ? "checkmark" : "doc.on.doc"
                         )
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.primary)
+                        .foregroundStyle(DesignTokens.accent)
                     }
                     .buttonStyle(.odPressable)
                 }
@@ -1352,15 +1352,15 @@ private struct NativeCodePreviewView: View {
             piece.font = .system(.footnote, design: .monospaced)
             switch token.kind {
             case .plain:
-                piece.foregroundColor = Palette.bodyInk
+                piece.foregroundColor = DesignTokens.primaryText
             case .keyword:
-                piece.foregroundColor = Palette.codeKeyword
+                piece.foregroundColor = DesignTokens.codeKeyword
             case .string:
-                piece.foregroundColor = Palette.codeString
+                piece.foregroundColor = DesignTokens.codeString
             case .comment:
-                piece.foregroundColor = Palette.inkSecondaryOnFill
+                piece.foregroundColor = DesignTokens.secondaryText
             case .number:
-                piece.foregroundColor = Palette.codeNumber
+                piece.foregroundColor = DesignTokens.codeNumber
             }
             result.append(piece)
         }

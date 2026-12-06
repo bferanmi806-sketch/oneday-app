@@ -80,9 +80,9 @@ struct HeartSprayBurstLayer: View {
     /// 实际心形字形半宽（pt），据此换算参考单位 u
     let heartHalfWidth: CGFloat
 
-    private var coral: Color { Palette.primaryTint }
-    private var red: Color { Palette.primary }
-    private var deep: Color { Palette.primarySaturated }
+    private var coral: Color { DesignTokens.cardSurface }
+    private var red: Color { DesignTokens.accent }
+    private var deep: Color { DesignTokens.accent }
 
     var body: some View {
         TimelineView(.animation(paused: !hasLiveBurst(at: Date()))) { tl in
@@ -188,7 +188,7 @@ struct HeartSprayBurstLayer: View {
                 ctx.fill(hp, with: .color(col.opacity(alpha)))
                 if r > 3 * u {
                     let hl = CGRect(x: pos.x - r * 0.6, y: pos.y - r * 0.55, width: r * 0.4, height: r * 0.4)
-                    ctx.fill(Path(ellipseIn: hl), with: .color(Color.white.opacity(0.2 * alpha)))
+                    ctx.fill(Path(ellipseIn: hl), with: .color(DesignTokens.highlightWhite.opacity(0.2 * alpha)))
                 }
             }
         }

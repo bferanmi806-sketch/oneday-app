@@ -335,23 +335,23 @@ public struct ExpandingSearchPill: View {
         let fieldOpacity = clamp((ec - 0.25) / 0.6)
         return ZStack(alignment: .leading) {
             Capsule(style: .continuous)
-                .fill(Palette.floatFill)
+                .fill(DesignTokens.cardSurface)
                 .shadow(
-                    color: Palette.shadowBase.opacity(ElevationTokens.floatingOpacity),
+                    color: DesignTokens.shadowBase.opacity(ElevationTokens.floatingOpacity),
                     radius: ElevationTokens.floatingRadius,
                     x: 0,
                     y: ElevationTokens.floatingY
                 )
 
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(Palette.ink)
+                .font(DesignTokens.cardTitle.weight(.medium))
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(width: Self.pillHeight, height: Self.pillHeight)
                 .accessibilityHidden(true)
 
             TextField(placeholder, text: $query)
                 .font(.callout)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -392,9 +392,9 @@ public struct ExpandingSearchPill: View {
         let crossOpacity = clamp((ec - 0.5) / 0.5)
         return ZStack {
             Capsule(style: .continuous)
-                .fill(Palette.floatFill)
+                .fill(DesignTokens.cardSurface)
                 .shadow(
-                    color: Palette.shadowBase.opacity(ElevationTokens.floatingOpacity),
+                    color: DesignTokens.shadowBase.opacity(ElevationTokens.floatingOpacity),
                     radius: ElevationTokens.floatingRadius,
                     x: 0,
                     y: ElevationTokens.floatingY
@@ -406,8 +406,8 @@ public struct ExpandingSearchPill: View {
 
             Button { collapse() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.listRowTitle.weight(.semibold))
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(width: rightW, height: Self.pillHeight)
                     .contentShape(Rectangle())
             }
@@ -441,7 +441,7 @@ public struct ExpandingSearchPill: View {
         let tabsOpacity = clamp(1 - ec * 1.9)
         return ZStack(alignment: .topLeading) {
             Capsule(style: .continuous)
-                .fill(Palette.primary.opacity(0.13))
+                .fill(DesignTokens.accent.opacity(0.13))
                 .frame(width: hw, height: Self.pillHeight - pad * 2)
                 .offset(x: hx, y: pad)
 
@@ -466,7 +466,7 @@ public struct ExpandingSearchPill: View {
         filter: ExpandingSearchFilter, active: Double, press: Double
     ) -> some View {
         // 参考把 ink 向 tab 专属 tint 连续混色；项目只一支强调色
-        // （Palette.primary），故以中点切换、滑块＋弹缩保留连续感。
+        // （DesignTokens.accent），故以中点切换、滑块＋弹缩保留连续感。
         let pop = 1 + 0.16 * sin(.pi * active) + 0.04 * active
         return Button {
             selectedFilterID?.wrappedValue = filter.id
@@ -474,7 +474,7 @@ public struct ExpandingSearchPill: View {
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: filter.systemImage)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(DesignTokens.bodyText.weight(.semibold))
                     .frame(width: 17, height: 17)
                     .scaleEffect(CGFloat(pop))
                 Text(filter.title)
@@ -482,7 +482,7 @@ public struct ExpandingSearchPill: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(active >= 0.5 ? Palette.primary : Palette.ink)
+            .foregroundStyle(active >= 0.5 ? DesignTokens.accent : DesignTokens.primaryText)
             .scaleEffect(1 + CGFloat(press))
         }
         .buttonStyle(.plain)

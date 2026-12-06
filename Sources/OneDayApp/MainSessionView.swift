@@ -19,7 +19,7 @@ struct MainSessionView: View {
         List {
             SettingsHeroCard(
                 symbol: "link.circle.fill",
-                tint: Palette.tintTeal,
+                tint: DesignTokens.systemTeal,
                 title: appState.agentDisplayName,
                 subtitle: "主线对话，跨设备延续。",
                 statusText: isLinked ? "已链接" : "未链接",
@@ -33,15 +33,15 @@ struct MainSessionView: View {
                     }
                 } label: {
                     HStack(spacing: OneDayMetrics.spacingSM) {
-                        SettingsRowIcon(symbol: "arrow.clockwise", color: Palette.primary)
+                        SettingsRowIcon(symbol: "arrow.clockwise", color: DesignTokens.accent)
                         Text("重新发现主线")
                             .font(.rowTitleL)
-                            .foregroundStyle(Palette.primary)
+                            .foregroundStyle(DesignTokens.accent)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 Button {
@@ -52,25 +52,25 @@ struct MainSessionView: View {
                         Spacer()
                         Label("继续主线对话", systemImage: "bubble.left.and.text.bubble.right.fill")
                             .font(.rowTitleL.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignTokens.onAccent)
                         Spacer()
                     }
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
-                .listRowBackground(Palette.primary)
+                .listRowBackground(DesignTokens.cardSurface)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
             Section {
                 SettingsValueRow(
                     symbol: "person.crop.circle",
-                    tint: Palette.tintBlue,
+                    tint: DesignTokens.accent,
                     title: "智能体",
                     value: appState.agentDisplayName
                 )
                 if let sessionID = appState.sessionLedger.mainServerSessionID {
                     SettingsValueRow(
                         symbol: "number",
-                        tint: Palette.tintIndigo,
+                        tint: DesignTokens.systemIndigo,
                         title: "会话 ID",
                         value: sessionID,
                         monospaced: true,
@@ -80,7 +80,7 @@ struct MainSessionView: View {
                 if let sync = appState.sessionLedger.mainSyncStatus {
                     SettingsValueRow(
                         symbol: "arrow.triangle.2.circlepath",
-                        tint: Palette.tintTeal,
+                        tint: DesignTokens.systemTeal,
                         title: "历史同步",
                         value: syncStatusText(sync)
                     )
@@ -88,7 +88,7 @@ struct MainSessionView: View {
                 if let note = appState.sessionLedger.localStateReadFailureNote {
                     SettingsValueRow(
                         symbol: "exclamationmark.triangle",
-                        tint: Palette.warning,
+                        tint: DesignTokens.warning,
                         title: "本地状态",
                         value: note
                     )
@@ -99,17 +99,17 @@ struct MainSessionView: View {
                 if !isLinked, let error = appState.sessionLedger.mainLinkLastError {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
-            .listRowBackground(Palette.surface)
+            .listRowBackground(DesignTokens.rowBackground)
             .listRowInsets(OneDayMetrics.settingsRowInsets)
 
             if let record = appState.sessionLedger.mainClaimRecord {
                 Section {
                     SettingsValueRow(
                         symbol: "doc.text",
-                        tint: Palette.inkMuted,
+                        tint: DesignTokens.tertiaryText,
                         title: "认领会话",
                         value: record.sessionID,
                         monospaced: true,
@@ -117,14 +117,14 @@ struct MainSessionView: View {
                     )
                     SettingsValueRow(
                         symbol: "bubble.left.and.bubble.right",
-                        tint: Palette.tintBlue,
+                        tint: DesignTokens.accent,
                         title: "消息数",
                         value: record.messageCount.map { "\($0) 条" } ?? "未知"
                     )
                     if let activity = record.lastActivityAt {
                         SettingsValueRow(
                             symbol: "clock",
-                            tint: Palette.tintIndigo,
+                            tint: DesignTokens.systemIndigo,
                             title: "最近活动",
                             value: Self.activityText(activity)
                         )
@@ -132,7 +132,7 @@ struct MainSessionView: View {
                     if record.candidateCount > 1 {
                         SettingsValueRow(
                             symbol: "list.number",
-                            tint: Palette.tintOrangeIcon,
+                            tint: DesignTokens.warning,
                             title: "同名候选",
                             value: "\(record.candidateCount) 条（已自动选定）"
                         )
@@ -147,14 +147,14 @@ struct MainSessionView: View {
                     }
                     SettingsValueRow(
                         symbol: "checkmark.seal",
-                        tint: Palette.tintGreenIcon,
+                        tint: DesignTokens.success,
                         title: "认领时间",
                         value: Self.activityText(record.claimedAt)
                     )
                 } header: {
                     SettingsSectionHeader("认领记录")
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
             }
 

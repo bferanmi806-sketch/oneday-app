@@ -87,7 +87,7 @@ struct BotCharacterAvatarView: View {
             .clipShape(Circle())
             .overlay {
                 Circle()
-                    .strokeBorder(.white.opacity(0.35), lineWidth: max(1, diameter * 0.018))
+                    .strokeBorder(DesignTokens.highlightWhite.opacity(0.35), lineWidth: max(1, diameter * 0.018))
             }
             .shadow(color: spec.glowColor.opacity(0.24), radius: diameter * 0.06, y: diameter * 0.03)
             .scaleEffect(motionActive ? pulseScale : 1.0)
@@ -142,7 +142,7 @@ struct BotCharacterAvatarView: View {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [.white.opacity(0.38), .clear],
+                        colors: [DesignTokens.highlightWhite.opacity(0.38), .clear],
                         center: UnitPoint(x: 0.30, y: 0.22),
                         startRadius: 0,
                         endRadius: diameter * 0.58
@@ -151,7 +151,7 @@ struct BotCharacterAvatarView: View {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [.clear, .black.opacity(0.10)],
+                        colors: [.clear, DesignTokens.scrimBlack.opacity(0.10)],
                         center: UnitPoint(x: 0.5, y: 0.78),
                         startRadius: diameter * 0.12,
                         endRadius: diameter * 0.55
@@ -210,7 +210,7 @@ struct BotCharacterAvatarView: View {
                     RoundedRectangle(cornerRadius: torsoW * 0.42, style: .continuous)
                         .fill(
                             RadialGradient(
-                                colors: [.white.opacity(0.28), .clear],
+                                colors: [DesignTokens.highlightWhite.opacity(0.28), .clear],
                                 center: UnitPoint(x: 0.35, y: 0.25),
                                 startRadius: 0,
                                 endRadius: torsoW * 0.7
@@ -224,7 +224,7 @@ struct BotCharacterAvatarView: View {
                         .frame(width: diameter * 0.11, height: diameter * 0.11)
                         .overlay {
                             Circle()
-                                .strokeBorder(.white.opacity(0.65), lineWidth: max(1, diameter * 0.015))
+                                .strokeBorder(DesignTokens.highlightWhite.opacity(0.65), lineWidth: max(1, diameter * 0.015))
                         }
                         .overlay {
                             Circle()
@@ -252,7 +252,7 @@ struct BotCharacterAvatarView: View {
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [.white.opacity(0.42), .clear],
+                            colors: [DesignTokens.highlightWhite.opacity(0.42), .clear],
                             center: UnitPoint(x: 0.32, y: 0.28),
                             startRadius: 0,
                             endRadius: headSize * 0.55
@@ -265,7 +265,7 @@ struct BotCharacterAvatarView: View {
             }
             .frame(width: headSize, height: headSize)
             .offset(y: -diameter * 0.18)
-            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+            .shadow(color: DesignTokens.shadowBase.opacity(0.06), radius: 2, y: 1)
         }
         .accessibilityLabel("天天")
     }
@@ -294,7 +294,7 @@ struct BotCharacterAvatarView: View {
                     .frame(width: diameter * 0.23, height: diameter * 0.23)
                     .overlay {
                         Circle()
-                            .fill(.white.opacity(0.22))
+                            .fill(DesignTokens.highlightWhite.opacity(0.22))
                             .frame(width: diameter * 0.10, height: diameter * 0.10)
                             .offset(x: -diameter * 0.02, y: -diameter * 0.02)
                     }
@@ -303,7 +303,7 @@ struct BotCharacterAvatarView: View {
                     .frame(width: diameter * 0.23, height: diameter * 0.23)
                     .overlay {
                         Circle()
-                            .fill(.white.opacity(0.22))
+                            .fill(DesignTokens.highlightWhite.opacity(0.22))
                             .frame(width: diameter * 0.10, height: diameter * 0.10)
                             .offset(x: -diameter * 0.02, y: -diameter * 0.02)
                     }
@@ -312,22 +312,22 @@ struct BotCharacterAvatarView: View {
         case .bot:
             VStack(spacing: 0) {
                 Circle()
-                    .fill(.white.opacity(0.95))
+                    .fill(DesignTokens.highlightWhite.opacity(0.95))
                     .frame(width: diameter * 0.12, height: diameter * 0.12)
-                    .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                    .shadow(color: DesignTokens.shadowBase.opacity(0.12), radius: 1, y: 1)
                 RoundedRectangle(cornerRadius: diameter * 0.02, style: .continuous)
-                    .fill(.white.opacity(0.78))
+                    .fill(DesignTokens.highlightWhite.opacity(0.78))
                     .frame(width: diameter * 0.045, height: diameter * 0.11)
             }
             .offset(y: -diameter * 0.32)
         case .sprout:
             HStack(spacing: diameter * 0.01) {
                 Capsule()
-                    .fill(.white.opacity(0.92))
+                    .fill(DesignTokens.highlightWhite.opacity(0.92))
                     .frame(width: diameter * 0.17, height: diameter * 0.095)
                     .rotationEffect(.degrees(-30))
                 Capsule()
-                    .fill(.white.opacity(0.92))
+                    .fill(DesignTokens.highlightWhite.opacity(0.92))
                     .frame(width: diameter * 0.17, height: diameter * 0.095)
                     .rotationEffect(.degrees(30))
             }
@@ -335,19 +335,19 @@ struct BotCharacterAvatarView: View {
         case .star:
             Image(systemName: "sparkle")
                 .font(.system(size: diameter * 0.17, weight: .bold))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(DesignTokens.onAccent.opacity(0.9))
                 .offset(x: diameter * 0.25, y: -diameter * 0.25)
         case .ghost:
             // 头顶小光点
             Circle()
-                .fill(.white.opacity(0.85))
+                .fill(DesignTokens.highlightWhite.opacity(0.85))
                 .frame(width: diameter * 0.08, height: diameter * 0.08)
                 .offset(y: -diameter * 0.34)
         case .cloud:
             HStack(spacing: -diameter * 0.06) {
-                Circle().fill(.white.opacity(0.55)).frame(width: diameter * 0.18)
-                Circle().fill(.white.opacity(0.7)).frame(width: diameter * 0.24)
-                Circle().fill(.white.opacity(0.55)).frame(width: diameter * 0.18)
+                Circle().fill(DesignTokens.highlightWhite.opacity(0.55)).frame(width: diameter * 0.18)
+                Circle().fill(DesignTokens.highlightWhite.opacity(0.7)).frame(width: diameter * 0.24)
+                Circle().fill(DesignTokens.highlightWhite.opacity(0.55)).frame(width: diameter * 0.18)
             }
             .offset(y: -diameter * 0.30)
         }
@@ -359,7 +359,7 @@ struct BotCharacterAvatarView: View {
             .frame(width: diameter * 0.20, height: diameter * 0.22)
             .overlay {
                 RoundedRectangle(cornerRadius: diameter * 0.04, style: .continuous)
-                    .fill(.white.opacity(0.25))
+                    .fill(DesignTokens.highlightWhite.opacity(0.25))
                     .padding(diameter * 0.035)
             }
     }
@@ -377,7 +377,7 @@ struct BotCharacterAvatarView: View {
                     .frame(width: diameter * 0.14, height: diameter * 0.14)
                 Circle()
                     .strokeBorder(
-                        Color.white.opacity(0.55),
+                        DesignTokens.highlightWhite.opacity(0.55),
                         lineWidth: max(1.0, diameter * 0.018)
                     )
                     .frame(width: diameter * 0.14, height: diameter * 0.14)
@@ -449,12 +449,12 @@ struct BotCharacterAvatarView: View {
                 .scaleEffect(x: 1, y: scaleY, anchor: .center)
             if scaleY > 0.4 {
                 Circle()
-                    .fill(.white.opacity(0.96))
+                    .fill(DesignTokens.highlightWhite.opacity(0.96))
                     .frame(width: diameter * 0.055, height: diameter * 0.055)
                     .offset(x: -diameter * 0.028, y: diameter * 0.028)
                     .scaleEffect(x: 1, y: scaleY, anchor: .center)
                 Circle()
-                    .fill(.white.opacity(0.55))
+                    .fill(DesignTokens.highlightWhite.opacity(0.55))
                     .frame(width: diameter * 0.022, height: diameter * 0.022)
                     .offset(x: diameter * 0.012, y: diameter * 0.095)
                     .scaleEffect(x: 1, y: scaleY, anchor: .center)
@@ -468,7 +468,7 @@ struct BotCharacterAvatarView: View {
         case .smile:
             SmileArc()
                 .stroke(
-                    .white.opacity(0.95),
+                    DesignTokens.highlightWhite.opacity(0.95),
                     style: StrokeStyle(
                         lineWidth: max(1.6, diameter * 0.045),
                         lineCap: .round
@@ -477,11 +477,11 @@ struct BotCharacterAvatarView: View {
                 .frame(width: diameter * 0.19, height: diameter * 0.085)
         case .wink:
             Capsule()
-                .fill(.white.opacity(0.95))
+                .fill(DesignTokens.highlightWhite.opacity(0.95))
                 .frame(width: diameter * 0.15, height: diameter * 0.045)
         case .grin:
             Capsule()
-                .fill(.white.opacity(0.95))
+                .fill(DesignTokens.highlightWhite.opacity(0.95))
                 .frame(width: diameter * 0.22, height: diameter * 0.07)
                 .overlay(alignment: .top) {
                     Capsule()
@@ -491,7 +491,7 @@ struct BotCharacterAvatarView: View {
                 }
         case .curious:
             Circle()
-                .stroke(.white.opacity(0.95), lineWidth: max(1.5, diameter * 0.04))
+                .stroke(DesignTokens.highlightWhite.opacity(0.95), lineWidth: max(1.5, diameter * 0.04))
                 .frame(width: diameter * 0.09, height: diameter * 0.09)
         }
     }
@@ -640,7 +640,7 @@ struct BotCharacterSpec {
             bottomColor: Color(red: bottom.0, green: bottom.1, blue: bottom.2),
             accentColor: accent.map {
                 Color(red: $0.0, green: $0.1, blue: $0.2)
-            } ?? Color.white.opacity(0.34),
+            } ?? DesignTokens.highlightWhite.opacity(0.34),
             glowColor: Color(red: glow.0, green: glow.1, blue: glow.2),
             cheekColor: Color(red: cheek.0, green: cheek.1, blue: cheek.2),
             chestBadge: chestBadge,
@@ -744,10 +744,6 @@ extension EnvironmentValues {
 /// 设置 / 形象页 / 列表行勿再直连 `agentAvatarImage` 静图。
 struct AgentPresenceAvatar: View {
     @Environment(AppState.self) private var appState
-    @AppStorage(AppearanceStorageKeys.chatTheme)
-    private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.chatAccentOverride)
-    private var accentOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.appearanceMode)
     private var appearanceModeRaw = AppearanceMode.system.rawValue
     let diameter: CGFloat
@@ -768,7 +764,7 @@ struct AgentPresenceAvatar: View {
         .id(
             "\(appState.agentProfileStore.revision)-"
                 + (appState.agentCharacterPresetID ?? "custom")
-                + "-\(chatThemeID)-\(accentOverrideRaw)-\(appearanceModeRaw)"
+                + "-\(appearanceModeRaw)"
         )
     }
 }

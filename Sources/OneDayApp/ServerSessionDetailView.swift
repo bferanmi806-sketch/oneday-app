@@ -167,7 +167,7 @@ struct ServerSessionDetailView: View {
             // JSON 只许躺在 DisclosureGroup 里，不直出）
             DisclosureGroup {
                 Text(message.content)
-                    .font(.system(.caption, design: .monospaced))
+                    .font(DesignTokens.codeCaption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             } label: {

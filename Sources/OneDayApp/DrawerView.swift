@@ -327,7 +327,7 @@ struct DrawerView: View {
     }
 
     /// 抽屉底（§318，2026-11-17 用户拍板改实色）：
-    /// 恒 Palette.chatSurface 不透明实色（浅
+    /// 恒 DesignTokens.chatBackground 不透明实色（浅
     /// #FCFCFC／深灰 0x141416——2026-12-05 深色
     /// 分层修复后随 chatSurface 单源），全幅盖
     /// 严、零透出——
@@ -336,7 +336,7 @@ struct DrawerView: View {
     /// 本色即旧实板与回退分支一直用的同档，面板与
     /// 聊天表面同锚
     private var drawerBackdrop: some View {
-        Palette.chatSurface
+        DesignTokens.chatBackground
     }
 
     /// 抽屉数据刷新（第 67 条包一收编）：旧形态本面
@@ -410,7 +410,7 @@ struct DrawerView: View {
     private var drawerIdentityRow: some View {
         Text(appState.agentDisplayName)
             .font(.system(size: drawerNamePointSize, weight: .bold))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, OneDayMetrics.drawerInset)
@@ -619,7 +619,7 @@ struct DrawerView: View {
         if rows.isEmpty {
             Text("还没有旁聊")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, OneDayMetrics.drawerInset)
                 .padding(.bottom, OneDayMetrics.spacingS)
@@ -628,7 +628,7 @@ struct DrawerView: View {
             ForEach(grouped, id: \.bucket) { group in
                 Text(group.bucket.title)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, OneDayMetrics.drawerInset)
                     .padding(.top, OneDayMetrics.spacingS)
@@ -706,12 +706,12 @@ struct DrawerView: View {
                     toggleDrawerSection(DrawerSectionKey.sideChats)
                 }
             )
-            .foregroundStyle(Palette.drawerSectionInk)
+            .foregroundStyle(DesignTokens.secondaryText)
             .padding(.horizontal, OneDayMetrics.drawerInset)
             if rows.isEmpty {
                 Text("没有匹配的旁聊")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, OneDayMetrics.drawerInset)
                     .padding(.bottom, OneDayMetrics.spacingS)
@@ -736,14 +736,14 @@ struct DrawerView: View {
             HStack(spacing: 6) {
                 Text("FTS5 全文跨会话检索")
                     .font(.sectionLabel)
-                    .foregroundStyle(Palette.drawerSectionInk)
+                    .foregroundStyle(DesignTokens.secondaryText)
                 Spacer()
                 if isSearchingFTS {
                     ProgressView().controlSize(.mini)
                 } else if !ftsHits.isEmpty {
                     Text("\(ftsHits.count) 条命中")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                 }
             }
             .padding(.horizontal, OneDayMetrics.drawerInset)
@@ -753,7 +753,7 @@ struct DrawerView: View {
             if ftsHits.isEmpty && !isSearchingFTS {
                 Text("云端全文索引暂无更多匹配轮次")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .padding(.horizontal, OneDayMetrics.drawerInset)
                     .padding(.bottom, OneDayMetrics.spacingS)
             } else {
@@ -766,22 +766,22 @@ struct DrawerView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "text.magnifyingglass")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.primary)
+                                    .foregroundStyle(DesignTokens.accent)
                                 Text(hit.title?.isEmpty == false ? (hit.title ?? L10n.string("历史会话")) : L10n.string("历史会话"))
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(DesignTokens.primaryText)
                                     .lineLimit(1)
                                 Spacer()
                                 if let count = hit.messageCount {
                                     Text("\(count) 轮")
                                         .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(Palette.inkSecondary)
+                                        .foregroundStyle(DesignTokens.secondaryText)
                                 }
                             }
                             if let rawSnippet = hit.snippet ?? hit.preview, !rawSnippet.isEmpty {
                                 Text(highlightedFTSSnippet(rawSnippet, query: needle))
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                                     .lineLimit(2)
                             }
                         }
@@ -825,7 +825,7 @@ struct DrawerView: View {
         guard !query.isEmpty else { return attributed }
         var searchRange = attributed.startIndex..<attributed.endIndex
         while let range = attributed[searchRange].range(of: query, options: .caseInsensitive) {
-            attributed[range].foregroundColor = Palette.primary
+            attributed[range].foregroundColor = DesignTokens.accent
             attributed[range].font = .caption.weight(.semibold)
             searchRange = range.upperBound..<attributed.endIndex
         }
@@ -1004,7 +1004,7 @@ struct DrawerView: View {
                 session.resolvedTitle(firstUserMessage: nil)
             )
             .font(.drawerRowTitle)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .a11yLineLimit(1, ax: 2)
             .padding(.horizontal, OneDayMetrics.spacingSM)
             .frame(
@@ -1086,7 +1086,7 @@ struct DrawerView: View {
                         ? .drawerRowTitleCurrent
                         : .drawerRowTitle
                 )
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 // 0.43.0（A11Y-D3）：AX 档放宽行数
                 .a11yLineLimit(1, ax: 2)
             let trailing = HStack(
@@ -1102,17 +1102,17 @@ struct DrawerView: View {
                             size: FrameworkIcon.badgeGlyphSize,
                             weight: .semibold
                         ))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .accessibilityHidden(true)
                 }
                 if isRunning {
                     ProgressView()
                         .controlSize(.mini)
-                        .tint(Palette.primary)
+                        .tint(DesignTokens.accent)
                         .accessibilityHidden(true)
                 } else if hasUnread {
                     Circle()
-                        .fill(Palette.primary)
+                        .fill(DesignTokens.accent)
                         .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
                 }
@@ -1158,7 +1158,7 @@ struct DrawerView: View {
                 if isCurrent {
                     // 2026-11-21 样板对齐包：选中垫改全
                     // 圆角 Capsule（口径见频道行注）
-                    Palette.drawerSelectionFill
+                    DesignTokens.cardSurface
                         .clipShape(Capsule())
                 }
             }
@@ -1346,7 +1346,7 @@ struct DrawerView: View {
             // 0.24.0：角色改 Footnote 13 regular（苹果
             // 设置分区头同款形态，HIG 落档见 §51）
             .font(.sectionLabel)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, OneDayMetrics.drawerInset)
             .padding(.top, OneDayMetrics.spacingS)
@@ -1405,7 +1405,7 @@ struct DrawerView: View {
             minHeight: 36,
             onToggle: { toggleDrawerSection(key) }
         )
-        .foregroundStyle(Palette.drawerSectionInk)
+        .foregroundStyle(DesignTokens.secondaryText)
         .padding(.horizontal, OneDayMetrics.drawerInset)
         .padding(.top, OneDayMetrics.spacingS)
     }
@@ -1445,7 +1445,7 @@ struct DrawerView: View {
                         size: FrameworkIcon.drawerGlyphSize,
                         weight: .regular
                     ))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .frame(
                         width: OneDayMetrics.iconSlot,
                         alignment: .center
@@ -1457,17 +1457,17 @@ struct DrawerView: View {
                             ? .drawerRowTitleCurrent
                             : .drawerNavTitle
                     )
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if isRunning {
                     ProgressView()
                         .controlSize(.mini)
-                        .tint(Palette.primary)
+                        .tint(DesignTokens.accent)
                         .accessibilityHidden(true)
                 } else if hasUnread {
                     Circle()
-                        .fill(Palette.primary)
+                        .fill(DesignTokens.accent)
                         .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
                 }
@@ -1481,7 +1481,7 @@ struct DrawerView: View {
                 if selected {
                     // 2026-11-21 样板对齐包：选中垫改全
                     // 圆角 Capsule（口径见频道行注）
-                    Palette.drawerSelectionFill
+                    DesignTokens.cardSurface
                         .clipShape(Capsule())
                 }
             }
@@ -1512,7 +1512,7 @@ struct DrawerView: View {
         GroupDivider(
             inset: OneDayMetrics.drawerInset,
             trailingInset: OneDayMetrics.drawerInset,
-            color: Palette.drawerHairline
+            color: DesignTokens.separator
         )
     }
 
@@ -1565,13 +1565,13 @@ struct DrawerView: View {
                     // 0.20.0 字阶：底条搜索字约 18（图中占
                     // 位字量级介于分区头与行题之间）
                     .font(.bodyText)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 if !drawerQuery.isEmpty {
                     Button {
                         drawerQuery = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(DesignTokens.tertiaryText)
                             // 0.23.0（命中域审计）：字形不
                             // 变、命中域外扩 44（胶囊高 45
                             // 可容纳），与文件页 ⋮ 同口径
@@ -1625,7 +1625,7 @@ struct DrawerView: View {
                     size: FrameworkIcon.drawerBarGlyphSize,
                     weight: .regular
                 ))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .frame(
                     width: OneDayMetrics.drawerBarButton,
                     height: OneDayMetrics.drawerBarButton

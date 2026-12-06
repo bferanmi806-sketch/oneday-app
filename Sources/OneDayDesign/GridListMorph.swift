@@ -155,9 +155,9 @@ public struct GridListModeSwitch: View {
 
     private var thumb: some View {
         Capsule(style: .continuous)
-            .fill(Palette.surface)
-            .overlay(Capsule(style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
-            .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
+            .fill(DesignTokens.pageBackground)
+            .overlay(Capsule(style: .continuous).strokeBorder(DesignTokens.separator, lineWidth: 0.5))
+            .shadow(color: DesignTokens.shadowBase.opacity(0.25), radius: 4, x: 0, y: 2)
             .frame(width: segW, height: segH)
             .offset(x: isList ? segW : 0)
     }
@@ -165,9 +165,9 @@ public struct GridListModeSwitch: View {
     private var track: some View {
         Capsule(style: .continuous)
             .fill(.ultraThinMaterial)
-            .overlay(Capsule(style: .continuous).fill(Palette.hairline.opacity(0.5)))
-            .overlay(Capsule(style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
-            .shadow(color: Color.black.opacity(0.25), radius: 12, x: 0, y: 6)
+            .overlay(Capsule(style: .continuous).fill(DesignTokens.separator.opacity(0.5)))
+            .overlay(Capsule(style: .continuous).strokeBorder(DesignTokens.separator, lineWidth: 0.5))
+            .shadow(color: DesignTokens.shadowBase.opacity(0.25), radius: 12, x: 0, y: 6)
     }
 
     private func segment(list: Bool) -> some View {
@@ -179,7 +179,7 @@ public struct GridListModeSwitch: View {
                 GridListMorphGridGlyph()
             }
         }
-        .foregroundStyle(active ? Palette.ink : Palette.inkMuted)
+        .foregroundStyle(active ? DesignTokens.primaryText : DesignTokens.tertiaryText)
         .scaleEffect(active ? 1 : 0.9)
         .frame(width: segW, height: segH)
         .contentShape(Rectangle())
@@ -345,8 +345,8 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
             VStack(alignment: .leading, spacing: 3) {
                 overline
                 Text(title)
-                    .font(.system(size: 20, weight: .semibold, design: .serif))
-                    .foregroundStyle(Palette.ink)
+                    .font(DesignTokens.cardTitle.weight(.semibold))
+                    .foregroundStyle(DesignTokens.primaryText)
             }
             Spacer(minLength: 0)
             if showsModeSwitch {
@@ -372,9 +372,9 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
 
     private func overlineText(_ s: String) -> some View {
         Text(s)
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(DesignTokens.captionSmall.weight(.semibold))
             .tracking(1.5)
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(DesignTokens.tertiaryText)
     }
 
     private var floatingItems: some View {
@@ -488,7 +488,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
                     in: ns
                 )
             GridListMorphChevron()
-                .stroke(Palette.inkMuted, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                .stroke(DesignTokens.tertiaryText, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                 .frame(width: 5, height: 10)
                 .opacity((flags[item.id] ?? false) ? 1 : 0)
                 .offset(x: (flags[item.id] ?? false) ? 0 : -6)
@@ -503,7 +503,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
 
     private func rowDivider(_ index: Int) -> some View {
         Rectangle()
-            .fill(Palette.hairline)
+            .fill(DesignTokens.separator)
             .frame(height: 0.5)
             .padding(.leading, 65)
             .opacity((index < items.count - 1 && isList) ? 1 : 0)
@@ -613,9 +613,9 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
         let shape = RoundedRectangle(cornerRadius: isList ? 13 : 17, style: .continuous)
         return cover(item, isList)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 0.5))
-            .overlay(shape.strokeBorder(Palette.primary.opacity(isSelected ? 0.95 : 0), lineWidth: 1.5))
-            .shadow(color: Color.black.opacity(0.42), radius: isPressed ? 4 : 9, x: 0, y: isPressed ? 2 : 6)
+            .overlay(shape.strokeBorder(DesignTokens.separator, lineWidth: 0.5))
+            .overlay(shape.strokeBorder(DesignTokens.accent.opacity(isSelected ? 0.95 : 0), lineWidth: 1.5))
+            .shadow(color: DesignTokens.shadowBase.opacity(0.42), radius: isPressed ? 4 : 9, x: 0, y: isPressed ? 2 : 6)
             .scaleEffect(isPressed ? 0.94 : 1)
             .modifier(GridListMorphArcFlight(progress: p, side: dir * 15, lift: -7, tilt: dir * 3.2, swell: 0.05))
             .matchedGeometryEffect(id: slot(.cover), in: ns, isSource: false)
@@ -625,7 +625,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
         titleView(item, isList)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(DesignTokens.primaryText)
             .modifier(GridListMorphTypeMorph(progress: p, from: 13.5, to: 16, weight: .semibold, trackFrom: 0, trackTo: -0.2))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .opacity(isPressed ? 0.7 : 1)
@@ -637,7 +637,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
         detail(item, isList)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .foregroundStyle(Palette.inkSecondary)
+            .foregroundStyle(DesignTokens.secondaryText)
             .modifier(GridListMorphTypeMorph(progress: p, from: 11, to: 12.5, weight: .regular, trackFrom: 0.1, trackTo: 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .opacity(isPressed ? 0.7 : 1)
@@ -648,7 +648,7 @@ where Item: Identifiable, Item.ID: Hashable, Cover: View, Title: View, Detail: V
     private var tagPart: some View {
         tag(item, isList)
             .lineLimit(1)
-            .foregroundStyle(isSelected ? Palette.primary : Palette.inkMuted)
+            .foregroundStyle(isSelected ? DesignTokens.accent : DesignTokens.tertiaryText)
             .modifier(GridListMorphTypeMorph(progress: p, from: 10.5, to: 11.5, weight: .medium, trackFrom: 0.3, trackTo: 0.5))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             .modifier(GridListMorphArcFlight(progress: p, side: dir * 23, lift: -4, tilt: 0, swell: 0))
@@ -711,7 +711,7 @@ public struct GridListMorphDemoView: View {
     }
 
     private let items: [DemoItem] = [
-        DemoItem(id: 0, title: "晨光笔记", detail: "手写 · 2026", tag: "Nº 07", symbol: "sun.max.fill", tint: Palette.primary),
+        DemoItem(id: 0, title: "晨光笔记", detail: "手写 · 2026", tag: "Nº 07", symbol: "sun.max.fill", tint: DesignTokens.accent),
         DemoItem(id: 1, title: "潮汐研究", detail: "颜料 · 亚麻布", tag: "Nº 12", symbol: "moon.fill", tint: Color(.systemIndigo)),
         DemoItem(id: 2, title: "苔藓浮雕", detail: "雕刻 · 2026", tag: "Nº 19", symbol: "leaf.fill", tint: Color(.systemGreen)),
         DemoItem(id: 3, title: "鎏金碎片", detail: "铜箔 · 石膏", tag: "Nº 23", symbol: "sun.and.horizon.fill", tint: Color(.systemOrange)),
@@ -737,7 +737,7 @@ public struct GridListMorphDemoView: View {
                 )
                 Image(systemName: item.symbol)
                     .font(.system(size: isList ? 20 : 28, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.9))
+                    .foregroundStyle(DesignTokens.onAccent.opacity(0.9))
             }
         } titleView: { item, _ in
             Text(item.title)
@@ -747,7 +747,7 @@ public struct GridListMorphDemoView: View {
             Text(item.tag)
         }
         .padding(16)
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 }
 #endif

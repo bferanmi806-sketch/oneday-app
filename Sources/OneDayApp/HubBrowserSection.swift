@@ -129,7 +129,7 @@ struct HubBrowserSection: View {
                             Circle()
                                 .fill(
                                     computer.isActive
-                                        ? Palette.success : Palette.inkMuted
+                                        ? DesignTokens.success : DesignTokens.tertiaryText
                                 )
                                 .frame(width: 7, height: 7)
                             Text(computer.name.isEmpty
@@ -141,22 +141,22 @@ struct HubBrowserSection: View {
                                 Image(systemName: "macwindow")
                                     .font(.caption2)
                                     .foregroundStyle(
-                                        selected ? Palette.inkSecondary : Palette.inkMuted
+                                        selected ? DesignTokens.secondaryText : DesignTokens.tertiaryText
                                     )
                             }
                         }
-                        .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                        .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background {
                             if selected {
-                                Capsule().fill(Palette.selectionFill)
+                                Capsule().fill(DesignTokens.cardSurface)
                             }
                         }
                         .overlay {
                             Capsule()
                                 .strokeBorder(
-                                    selected ? Palette.hairline : Palette.hairline.opacity(0.5),
+                                    selected ? DesignTokens.separator : DesignTokens.separator.opacity(0.5),
                                     lineWidth: 0.75
                                 )
                         }
@@ -189,27 +189,27 @@ struct HubBrowserSection: View {
         } label: {
             HStack(spacing: 6) {
                 Circle()
-                    .fill(online ? Palette.success : Palette.inkMuted)
+                    .fill(online ? DesignTokens.success : DesignTokens.tertiaryText)
                     .frame(width: 7, height: 7)
                 Text("Hermes 宿主机")
                     .font(.caption.weight(selected ? .semibold : .medium))
                     .lineLimit(1)
                 Image(systemName: "display")
                     .font(.caption2)
-                    .foregroundStyle(selected ? Palette.inkSecondary : Palette.inkMuted)
+                    .foregroundStyle(selected ? DesignTokens.secondaryText : DesignTokens.tertiaryText)
             }
-            .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+            .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background {
                 if selected {
-                    Capsule().fill(Palette.selectionFill)
+                    Capsule().fill(DesignTokens.cardSurface)
                 }
             }
             .overlay {
                 Capsule()
                     .strokeBorder(
-                        selected ? Palette.hairline : Palette.hairline.opacity(0.5),
+                        selected ? DesignTokens.separator : DesignTokens.separator.opacity(0.5),
                         lineWidth: 0.75
                     )
             }
@@ -238,16 +238,16 @@ struct HubBrowserSection: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: item.systemImage)
-                            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                            .font(DesignTokens.meta.weight(selected ? .semibold : .regular))
                         Text(item.rawValue)
                             .font(.caption.weight(selected ? .semibold : .medium))
                     }
-                    .foregroundStyle(selected ? Palette.ink : Palette.inkSecondary)
+                    .foregroundStyle(selected ? DesignTokens.primaryText : DesignTokens.secondaryText)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                     .background {
                         if selected {
-                            Capsule().fill(Palette.selectionFill)
+                            Capsule().fill(DesignTokens.cardSurface)
                         }
                     }
                     .contentShape(Rectangle())
@@ -258,7 +258,7 @@ struct HubBrowserSection: View {
             }
         }
         .padding(3)
-        .background(Palette.fieldFill, in: Capsule())
+        .background(DesignTokens.fieldFill, in: Capsule())
         .padding(.horizontal, OneDayMetrics.hubGutter)
         .padding(.bottom, OneDayMetrics.spacingS)
     }
@@ -274,15 +274,15 @@ struct HubBrowserSection: View {
         VStack(spacing: OneDayMetrics.spacingM) {
             Spacer(minLength: 24)
             Image(systemName: "desktopcomputer.trianglebadge.exclamationmark")
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(Palette.inkMuted)
+                .font(DesignTokens.pageTitle.weight(.light))
+                .foregroundStyle(DesignTokens.tertiaryText)
             Text(title)
                 .font(.headline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(DesignTokens.primaryText)
                 .multilineTextAlignment(.center)
             Text(detail)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, OneDayMetrics.pageGutter)
             Button {
@@ -298,7 +298,7 @@ struct HubBrowserSection: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
     }
 
     private func refreshComputersAndCredentials() async {

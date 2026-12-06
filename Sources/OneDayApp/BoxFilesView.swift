@@ -66,7 +66,7 @@ struct BoxFilesView: View {
                 readyContent
             }
         }
-        .background(Palette.pageBG)
+        .background(DesignTokens.pageBackground)
         .task(id: currentPath) { await load() }
         .fullScreenCover(item: $previewEntry) { entry in
             DataFilePreviewView(name: entry.name) {
@@ -100,7 +100,7 @@ struct BoxFilesView: View {
                                 .font(.callout)
                                 .foregroundStyle(
                                     index == crumbs.count - 1
-                                        ? Palette.ink : Palette.primary
+                                        ? DesignTokens.primaryText : DesignTokens.accent
                                 )
                         }
                         .buttonStyle(.odPressable)
@@ -211,7 +211,7 @@ struct DataFilePreviewView: View {
                     HStack {
                         Text(name)
                             .font(.callout)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .lineLimit(1)
                         Spacer()
                         Button("关闭") { dismiss() }
@@ -220,7 +220,7 @@ struct DataFilePreviewView: View {
                     .padding(.vertical, OneDayMetrics.spacingS)
                     QuickLookPreview(url: quickLookItem.url)
                 }
-                .background(Palette.pageBG)
+                .background(DesignTokens.pageBackground)
             } else if let unsupportedData {
                 VStack(spacing: OneDayMetrics.spacingM) {
                     EmptyState(

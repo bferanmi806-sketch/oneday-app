@@ -31,7 +31,7 @@ struct EnvVarEditorView: View {
                             .textSelection(.enabled)
                     } else {
                         TextField("如 DEEPSEEK_API_KEY", text: $key)
-                            .font(.system(.body, design: .monospaced))
+                            .font(DesignTokens.codeBody)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .settingsFieldLabel("键")
@@ -42,20 +42,20 @@ struct EnvVarEditorView: View {
                             .autocorrectionDisabled()
                     }
                 }
-                .listRowBackground(Palette.surface)
+                .listRowBackground(DesignTokens.rowBackground)
                 .listRowInsets(OneDayMetrics.settingsRowInsets)
 
                 if let errorMessage {
                     Section {
                         InlineError(errorMessage)
                     }
-                    .listRowBackground(Palette.surface)
+                    .listRowBackground(DesignTokens.rowBackground)
                 }
             }
             .settingsFormLayout()
             .listSectionSpacing(OneDayMetrics.settingsSectionSpacing)
             .scrollContentBackground(.hidden)
-            .background(Palette.settingsBG)
+            .background(DesignTokens.pageBackground)
             .navigationTitle(existingKey == nil ? "新增环境变量" : "修改值")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

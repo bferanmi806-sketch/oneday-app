@@ -42,8 +42,8 @@ struct FirstRunOnboardingView: View {
     @State private var preparingHintText = "正在为你整理今天的安排…"
 
     /// 品牌强调色（Ivory Tide 2026-12-06 配色统一：强调蓝 #4176E6／暗 #7AAAFF）
-    private static let brandAccent = IvoryTideColors.accent
-    private static let emeraldAccent = Palette.success // Ivory Tide 2026-12-06：成功绿收进语义色（原 #10B981）
+    private static let brandAccent = DesignTokens.accent
+    private static let emeraldAccent = DesignTokens.success // Ivory Tide 2026-12-06：成功绿收进语义色（原 #10B981）
 
     private var agentName: String {
         let name = appState.agentDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -174,10 +174,10 @@ struct FirstRunOnboardingView: View {
                 Text("正在初始化工作台")
                     .font(.title2.weight(.bold))
                     .tracking(-0.3)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                 Text(preparingHintText)
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
                     .contentTransition(.numericText())
             }
@@ -202,8 +202,8 @@ struct FirstRunOnboardingView: View {
                         machine.goBack()
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .font(DesignTokens.listRowDetail.weight(.semibold))
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(
                                 width: OneDayMetrics.minTapTarget,
                                 height: OneDayMetrics.minTapTarget
@@ -228,7 +228,7 @@ struct FirstRunOnboardingView: View {
                     Int64(machine.steps.count)
                 ))
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
 
                 Spacer(minLength: 0)
 
@@ -239,7 +239,7 @@ struct FirstRunOnboardingView: View {
                     } label: {
                         Text("跳过权限")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(minHeight: OneDayMetrics.minTapTarget)
                     }
                     .buttonStyle(.odPressable)
@@ -261,7 +261,7 @@ struct FirstRunOnboardingView: View {
                         .fill(
                             isCompleted || isCurrent
                                 ? Self.brandAccent.opacity(isCurrent ? 1.0 : 0.55)
-                                : Palette.ink.opacity(colorScheme == .dark ? 0.14 : 0.08)
+                                : DesignTokens.primaryText.opacity(colorScheme == .dark ? 0.14 : 0.08)
                         )
                         .frame(height: isCurrent ? 5.5 : 4.5)
                         .animation(
@@ -290,7 +290,7 @@ struct FirstRunOnboardingView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                (showingGrantedCelebration ? Palette.success : Self.brandAccent)
+                                (showingGrantedCelebration ? DesignTokens.success : Self.brandAccent)
                                     .opacity(colorScheme == .dark ? 0.24 : 0.18),
                                 Color.clear,
                             ],
@@ -312,11 +312,11 @@ struct FirstRunOnboardingView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
                         .fill(
-                            Palette.surface.opacity(colorScheme == .dark ? 0.85 : 0.96)
+                            DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.85 : 0.96)
                         )
                         .frame(width: 78, height: 78)
                         .shadow(
-                            color: (showingGrantedCelebration ? Palette.success : Self.brandAccent)
+                            color: (showingGrantedCelebration ? DesignTokens.success : Self.brandAccent)
                                 .opacity(colorScheme == .dark ? 0.18 : 0.14),
                             radius: 16,
                             y: 6
@@ -324,14 +324,14 @@ struct FirstRunOnboardingView: View {
                         .overlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .strokeBorder(
-                                    (showingGrantedCelebration ? Palette.success : Self.brandAccent)
+                                    (showingGrantedCelebration ? DesignTokens.success : Self.brandAccent)
                                         .opacity(0.22),
                                     lineWidth: 1
                                 )
                         }
 
                     Image(systemName: showingGrantedCelebration ? "checkmark" : step.symbol)
-                        .font(.system(size: 30, weight: showingGrantedCelebration ? .semibold : .regular))
+                        .font(DesignTokens.pageTitle.weight(showingGrantedCelebration ? .semibold : .regular))
                         .foregroundStyle(showingGrantedCelebration ? Self.emeraldAccent : Self.brandAccent)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: heroBounceTick)
@@ -350,13 +350,13 @@ struct FirstRunOnboardingView: View {
                 Text(step.headline(agentName: agentName))
                     .font(.title2.weight(.bold))
                     .tracking(-0.4)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(step.detail())
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -371,7 +371,7 @@ struct FirstRunOnboardingView: View {
                     }
                     HStack(alignment: .top, spacing: OneDayMetrics.spacingM) {
                         Image(systemName: item.symbol)
-                            .font(.system(size: 16, weight: .regular))
+                            .font(DesignTokens.calloutText)
                             .foregroundStyle(Self.brandAccent)
                             .frame(width: 26, height: 26)
                             .background(
@@ -383,10 +383,10 @@ struct FirstRunOnboardingView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.title)
                                 .font(.callout.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             Text(item.detail)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -397,12 +397,12 @@ struct FirstRunOnboardingView: View {
                 }
             }
             .background(
-                Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
+                DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.72 : 0.94),
                 in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
             }
         }
         .frame(maxWidth: .infinity)
@@ -413,22 +413,22 @@ struct FirstRunOnboardingView: View {
         if celebrated || state.isUsable {
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 11))
+                    .font(DesignTokens.captionSmall)
                 Text(celebrated ? "已开启，记住了" : "已开启")
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(Self.emeraldAccent)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Palette.success.opacity(0.14), in: Capsule())
+            .background(DesignTokens.success.opacity(0.14), in: Capsule())
             .transition(.scale.combined(with: .opacity))
         } else if state == .denied || state == .restricted {
             Text("系统未开启")
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
+                .foregroundStyle(DesignTokens.secondaryText)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(Palette.ink.opacity(0.06), in: Capsule())
+                .background(DesignTokens.primaryText.opacity(0.06), in: Capsule())
         }
     }
 
@@ -441,7 +441,7 @@ struct FirstRunOnboardingView: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                (modelVerifiedOK ? Palette.success : Self.brandAccent)
+                                (modelVerifiedOK ? DesignTokens.success : Self.brandAccent)
                                     .opacity(colorScheme == .dark ? 0.24 : 0.18),
                                 Color.clear,
                             ],
@@ -462,10 +462,10 @@ struct FirstRunOnboardingView: View {
 
                 ZStack {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(Palette.surface.opacity(colorScheme == .dark ? 0.85 : 0.96))
+                        .fill(DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.85 : 0.96))
                         .frame(width: 78, height: 78)
                         .shadow(
-                            color: (modelVerifiedOK ? Palette.success : Self.brandAccent)
+                            color: (modelVerifiedOK ? DesignTokens.success : Self.brandAccent)
                                 .opacity(colorScheme == .dark ? 0.18 : 0.14),
                             radius: 16,
                             y: 6
@@ -473,14 +473,14 @@ struct FirstRunOnboardingView: View {
                         .overlay {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .strokeBorder(
-                                    (modelVerifiedOK ? Palette.success : Self.brandAccent)
+                                    (modelVerifiedOK ? DesignTokens.success : Self.brandAccent)
                                         .opacity(0.22),
                                     lineWidth: 1
                                 )
                         }
 
                     Image(systemName: modelVerifiedOK ? "checkmark.seal.fill" : "cpu")
-                        .font(.system(size: 30, weight: .regular))
+                        .font(DesignTokens.pageTitle)
                         .foregroundStyle(modelVerifiedOK ? Self.emeraldAccent : Self.brandAccent)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: heroBounceTick)
@@ -496,12 +496,12 @@ struct FirstRunOnboardingView: View {
                 Text(FirstRunStep.modelSetup.headline(agentName: agentName))
                     .font(.title2.weight(.bold))
                     .tracking(-0.4)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(DesignTokens.primaryText)
                     .multilineTextAlignment(.center)
 
                 Text("如果已在网页端配好模型会自动沿用；也可以现在添加自己的服务商，新配好会自动设为默认。")
                     .font(.callout)
-                    .foregroundStyle(Palette.inkSecondary)
+                    .foregroundStyle(DesignTokens.secondaryText)
                     .multilineTextAlignment(.center)
                     .lineSpacing(3)
                     .padding(.horizontal, OneDayMetrics.spacingS)
@@ -515,11 +515,11 @@ struct FirstRunOnboardingView: View {
                             ? "checkmark.circle.fill"
                             : (hasConfiguredModels ? "sparkles" : "exclamationmark.circle")
                     )
-                    .font(.system(size: 18, weight: .medium))
+                    .font(DesignTokens.listRowTitle.weight(.medium))
                     .foregroundStyle(
                         modelVerifiedOK
                             ? Self.emeraldAccent
-                            : (hasConfiguredModels ? Self.brandAccent : Palette.inkSecondary)
+                            : (hasConfiguredModels ? Self.brandAccent : DesignTokens.secondaryText)
                     )
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -529,18 +529,18 @@ struct FirstRunOnboardingView: View {
                                 : (hasConfiguredModels ? "已检测到服务端模型" : "尚未配置对话模型")
                         )
                         .font(.callout.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(DesignTokens.primaryText)
 
                         if let activeModelDisplayName {
                             let prefix = syncedProviderTitle.map { "\($0) · " } ?? ""
                             Text("\(prefix)\(activeModelDisplayName)")
                                 .font(.footnote.monospaced())
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                                 .lineLimit(1)
                         } else {
                             Text("添加一家 OpenAI 兼容服务商并填好 API Key 即可。")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSecondary)
+                                .foregroundStyle(DesignTokens.secondaryText)
                         }
                     }
                     Spacer(minLength: 0)
@@ -553,17 +553,17 @@ struct FirstRunOnboardingView: View {
                     GroupDivider()
                     HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                         Image(systemName: modelVerifiedOK ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .font(.system(size: 15))
-                            .foregroundStyle(modelVerifiedOK ? Self.emeraldAccent : Palette.danger)
+                            .font(DesignTokens.listRowDetail)
+                            .foregroundStyle(modelVerifiedOK ? Self.emeraldAccent : DesignTokens.danger)
                             .padding(.top, 1)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(outcome.headline())
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(DesignTokens.primaryText)
                             if let advice = outcome.advice(), !advice.isEmpty {
                                 Text(advice)
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSecondary)
+                                    .foregroundStyle(DesignTokens.secondaryText)
                             }
                         }
                     }
@@ -578,7 +578,7 @@ struct FirstRunOnboardingView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "plus.circle")
-                                .font(.system(size: 14, weight: .medium))
+                                .font(DesignTokens.listRowDetail.weight(.medium))
                             Text(hasConfiguredModels ? "更换 / 添加服务商" : "配置服务商与密钥")
                                 .font(.subheadline.weight(.semibold))
                         }
@@ -602,16 +602,16 @@ struct FirstRunOnboardingView: View {
                                     ProgressView().controlSize(.small)
                                 } else {
                                     Image(systemName: "bolt.horizontal")
-                                        .font(.system(size: 14, weight: .medium))
+                                        .font(DesignTokens.listRowDetail.weight(.medium))
                                 }
                                 Text(isTestingModel ? "测通中…" : "重新测试")
                                     .font(.subheadline.weight(.semibold))
                             }
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(DesignTokens.primaryText)
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: OneDayMetrics.minTapTarget)
                             .background(
-                                Palette.ink.opacity(0.06),
+                                DesignTokens.primaryText.opacity(0.06),
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                             )
                         }
@@ -622,12 +622,12 @@ struct FirstRunOnboardingView: View {
             }
             .padding(OneDayMetrics.spacingM)
             .background(
-                Palette.surface.opacity(colorScheme == .dark ? 0.72 : 0.94),
+                DesignTokens.pageBackground.opacity(colorScheme == .dark ? 0.72 : 0.94),
                 in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 0.75)
+                    .strokeBorder(DesignTokens.separator, lineWidth: 0.75)
             }
         }
         .frame(maxWidth: .infinity)
@@ -646,7 +646,7 @@ struct FirstRunOnboardingView: View {
                     HStack(spacing: 8) {
                         if isRequestingPermission {
                             ProgressView()
-                                .tint(.white)
+                                .tint(DesignTokens.onAccent)
                                 .controlSize(.small)
                         }
                         Text(
@@ -655,7 +655,7 @@ struct FirstRunOnboardingView: View {
                                 : step.primaryButtonTitle(permissionState: state)
                         )
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -669,7 +669,7 @@ struct FirstRunOnboardingView: View {
                     } label: {
                         Text(machine.isLastStep ? "跳过，直接见 \(agentName)" : "先跳过这一项")
                             .font(.callout.weight(.medium))
-                            .foregroundStyle(Palette.inkSecondary)
+                            .foregroundStyle(DesignTokens.secondaryText)
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: OneDayMetrics.minTapTarget)
                     }
@@ -684,7 +684,7 @@ struct FirstRunOnboardingView: View {
                     HStack(spacing: 8) {
                         if isTestingModel {
                             ProgressView()
-                                .tint(.white)
+                                .tint(DesignTokens.onAccent)
                                 .controlSize(.small)
                         }
                         Text(
@@ -693,7 +693,7 @@ struct FirstRunOnboardingView: View {
                                 : "去配置模型"
                         )
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(DesignTokens.onAccent)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -706,7 +706,7 @@ struct FirstRunOnboardingView: View {
                 } label: {
                     Text(hasConfiguredModels ? "暂不测试，先看权限" : "稍后再配，先看权限")
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(Palette.inkSecondary)
+                        .foregroundStyle(DesignTokens.secondaryText)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: OneDayMetrics.minTapTarget)
                 }
@@ -919,9 +919,9 @@ struct FirstRunOnboardingView: View {
 private struct IvoryMistCanvas: View {
     var body: some View {
         ZStack {
-            IvoryTideColors.paper
+            DesignTokens.pageBackground
             RadialGradient(
-                colors: [IvoryTideColors.tideListeningCrest, IvoryTideColors.tideListeningCrest.opacity(0)],
+                colors: [DesignTokens.tideListeningCrest, DesignTokens.tideListeningCrest.opacity(0)],
                 center: UnitPoint(x: 0.5, y: 0.38),
                 startRadius: 0,
                 endRadius: 330
