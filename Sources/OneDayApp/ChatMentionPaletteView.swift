@@ -236,7 +236,7 @@ struct ChatMentionPaletteView: View {
             if !profiles.isEmpty {
                 Text("\(profiles.count) 位常驻")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
 
             Spacer(minLength: 0)
@@ -353,7 +353,7 @@ struct ChatMentionPaletteView: View {
                         if let provider = profile.provider, !provider.isEmpty {
                             Text("· \(provider)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                                 .lineLimit(1)
                         }
                     }

@@ -104,7 +104,7 @@ struct LogsView: View {
                             }
                             Text(entry.meta)
                                 .font(.caption2.monospaced())
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                                 .padding(.leading, 15)
                         }
                         .padding(.vertical, 6)

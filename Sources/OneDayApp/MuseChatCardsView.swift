@@ -267,7 +267,7 @@ struct ChatScheduleCardView: View {
                     if card.isSample {
                         Text("示例")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.primary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Palette.primaryTint, in: Capsule())
@@ -380,7 +380,7 @@ struct ChatLetterReader: View {
                         Text(signoff).foregroundStyle(Palette.inkSecondary)
                     }
                     if let date = card.date, !date.isEmpty {
-                        Text(date).font(.footnote).foregroundStyle(Palette.inkMuted)
+                        Text(date).font(.footnote).foregroundStyle(Palette.inkSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -605,7 +605,7 @@ struct ChatProductCardView: View {
                                 if let merchant = item.merchant, !merchant.isEmpty {
                                     Text(merchant)
                                         .font(.caption)
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(Palette.inkSecondary)
                                 }
                             }
                             .padding(.top, 2)
@@ -811,7 +811,7 @@ struct ChatHotelCardView: View {
                                 .foregroundStyle(Palette.ink)
                             Text("整段总价")
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -867,7 +867,7 @@ struct ChatFlightCardView: View {
                                 if let stops = leg.stops, !stops.isEmpty {
                                     Text(stops)
                                         .font(.caption2)
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(Palette.inkSecondary)
                                 }
                             }
                             HStack(alignment: .firstTextBaseline) {

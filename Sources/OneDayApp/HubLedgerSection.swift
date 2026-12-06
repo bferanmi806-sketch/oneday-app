@@ -554,7 +554,7 @@ struct HubLedgerSection: View {
                 Text(rowTime(item))
                     .font(.meta)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

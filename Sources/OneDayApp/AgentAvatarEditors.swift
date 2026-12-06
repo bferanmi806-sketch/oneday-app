@@ -151,7 +151,7 @@ struct AgentAvatarEditorView: View {
                         .foregroundStyle(Palette.inkSecondary)
                     Text(previewIsCustom ? "已使用自定义照片" : currentPalette.motionCaption)
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
             }
             .frame(maxWidth: .infinity)

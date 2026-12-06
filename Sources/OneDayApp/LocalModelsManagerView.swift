@@ -293,7 +293,7 @@ struct LocalModelsManagerView: View {
                             if let size = entry.sizeLabel, !size.isEmpty {
                                 Text(size)
                                     .font(.caption2.monospaced())
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(Palette.inkSecondary)
                             }
                         }
                         Spacer()

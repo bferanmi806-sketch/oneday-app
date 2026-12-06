@@ -398,7 +398,7 @@ struct HelpView: View {
                             Spacer(minLength: 0)
                             Text(item.submittedAt, style: .relative)
                                 .font(.caption2)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
                         Text(item.excerpt)
                             .font(.footnote)
@@ -422,7 +422,7 @@ struct HelpView: View {
                                 .disabled(resendingEntryIDs.contains(item.id))
                                 Text("用原提交编号重发，不会重复建单")
                                     .font(.caption2)
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(Palette.inkSecondary)
                             }
                             .padding(.top, 2)
                         }
@@ -691,7 +691,7 @@ struct AboutView: View {
         Section {
             Text("© 2026 OneDay")
                 .font(.caption2)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 6)
                 .listRowBackground(Color.clear)

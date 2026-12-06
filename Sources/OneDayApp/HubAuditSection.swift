@@ -225,7 +225,7 @@ struct HubAuditSection: View {
                         if !pending {
                             let when = (record.decidedAt ?? record.createdAt).map { Date(timeIntervalSince1970: $0).formatted(.relative(presentation: .named)) }
                             Text([ExecApprovalChoiceCopy.decidedLabel(for: record), when].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Palette.inkMuted)
+                                .font(.caption).foregroundStyle(Palette.inkSecondary)
                         }
                     }
                     Spacer(minLength: 0)

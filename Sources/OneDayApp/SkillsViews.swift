@@ -400,7 +400,7 @@ struct SkillsView: View {
                 if let downloads = skill.formattedDownloads {
                     Text("\(skill.author) · \(downloads)")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
             }
@@ -992,7 +992,7 @@ private struct SkillInstallConsentSheet: View {
                         if let downloads = skill.formattedDownloads {
                             Text("\(skill.author) · \(downloads)")
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkMuted)
+                                .foregroundStyle(Palette.inkSecondary)
                         }
                     }
 

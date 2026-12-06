@@ -50,7 +50,7 @@ struct ActivityStepRowView: View {
                     Text(LedgerClock.time(startedAt))
                         .font(.caption2)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
             }
             .padding(.bottom, bottomSpacing)
@@ -178,7 +178,7 @@ struct ActivityStepDetailView: View {
         HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
                 .frame(width: 44, alignment: .leading)
             Text(value)
                 .font(mono ? .caption.monospaced() : .caption)
@@ -199,7 +199,7 @@ struct ActivityStepDetailView: View {
                     HStack(alignment: .top, spacing: OneDayMetrics.spacingS) {
                         Text("\(index + 1).")
                             .font(.caption.monospaced())
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.inkSecondary)
                         Text(segment)
                             .font(.caption.monospaced())
                             .foregroundStyle(Palette.ink)
@@ -227,7 +227,7 @@ struct ActivityStepDetailView: View {
             } else {
                 Text("这一步没有参数记录。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
         }
     }
@@ -240,12 +240,12 @@ struct ActivityStepDetailView: View {
             } else {
                 Text("这一步没有输出。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
             if record.outputTruncated {
                 Text("输出较长，已截断保存；完整原文在服务端会话记录里。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
         }
     }
@@ -269,7 +269,7 @@ struct ActivityStepDetailView: View {
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(Palette.inkSecondary)
     }
 
     private var statusWord: String {

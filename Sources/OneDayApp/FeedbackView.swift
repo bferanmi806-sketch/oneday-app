@@ -189,7 +189,7 @@ struct FeedbackView: View {
                 if message.isEmpty {
                     Text(category.placeholder)
                         .font(.body)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 14)
                         .allowsHitTesting(false)
@@ -232,7 +232,7 @@ struct FeedbackView: View {
                 Spacer()
                 Text("\(attachedImages.count)/\(maxScreenshots)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
 
             HStack(spacing: 12) {

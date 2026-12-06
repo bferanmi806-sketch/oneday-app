@@ -173,7 +173,7 @@ struct ProcessInlineContentView: View {
             } else if steps.isEmpty {
                 Text(emptyText)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             } else {
                 VStack(
                     alignment: .leading,
@@ -251,7 +251,7 @@ struct ProcessInlineStepBlock: View {
             ) {
                 Text(verbatim: "•")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                     .frame(width: Self.bulletWidth)
                     .accessibilityHidden(true)
                 paragraphsView
@@ -276,7 +276,7 @@ struct ProcessInlineStepBlock: View {
                     if let detail = step.detail, !detail.isEmpty {
                         Text(detail)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.inkSecondary)
                             .lineSpacing(2)
                             .fixedSize(
                                 horizontal: false, vertical: true

@@ -436,7 +436,7 @@ struct IdeasView: View {
                 .accessibilityAddTraits(.isHeader)
             Text("\(section.ideas.count)")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
                 .monospacedDigit()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
@@ -579,7 +579,7 @@ struct IdeaRowView: View {
                 if idea.createdAt > 0 {
                     Text(IdeasView.dayTimeText(idea.createdAt))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                         .monospacedDigit()
                 }
                 if let note {

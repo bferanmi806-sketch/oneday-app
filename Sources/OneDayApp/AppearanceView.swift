@@ -545,7 +545,7 @@ private struct AppearancePreviewCard: View {
                 .foregroundStyle(Palette.inkMuted)
             Text(text)
                 .font(.caption)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
         }
         .accessibilityHidden(true)
     }
