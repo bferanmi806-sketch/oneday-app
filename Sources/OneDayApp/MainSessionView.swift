@@ -109,7 +109,7 @@ struct MainSessionView: View {
                 Section {
                     SettingsValueRow(
                         symbol: "doc.text",
-                        tint: .gray,
+                        tint: Palette.inkMuted,
                         title: "认领会话",
                         value: record.sessionID,
                         monospaced: true,

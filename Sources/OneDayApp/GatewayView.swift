@@ -291,7 +291,7 @@ struct GatewayView: View {
                 )
                 SettingsValueRow(
                     symbol: "desktopcomputer",
-                    tint: .gray,
+                    tint: Palette.inkMuted,
                     title: "主机",
                     value: systemStats.hostname ?? "—"
                 )

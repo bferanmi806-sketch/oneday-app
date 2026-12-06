@@ -31,7 +31,7 @@ final class MacStatusStore {
         case .online: return .green
         case .probing, .retrying: return .yellow
         case .offline: return .red
-        case .notConnected: return .gray
+        case .notConnected: return Palette.inkMuted
         }
     }
 
