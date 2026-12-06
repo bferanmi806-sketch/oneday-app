@@ -29,13 +29,9 @@ struct ChatView: View {
     @State var showPendingApprovalSheet = false
     /// 云电脑全屏接管（实时流 / 免登直控）；对话卡与预览入口共用
     @State var activeCloudTakeover: CloudComputerTarget?
-    @State var showQuickProfilesSheet = false
-    @State var showQuickConnectorsSheet = false
     @State var showContextMeterSheet = false
-    @State var showReasoningEffortSheet = false
     @State var showCheckpointHistorySheet = false
     @State var showSessionExportSheet = false
-    @State var showSkillBundlesSheet = false
     @State var showInteractivePreviewSheet = false
     /// 快开 sheet 单弹（2026-12-06 真机实证：顶栏两套工具条叠成一行
     /// 「完成 取消 完成 关闭」）。blurScaleSheet 是 overlay 实现，多个
@@ -43,19 +39,13 @@ struct ChatView: View {
     /// 系统 .sheet 单弹但 overlay 不单弹。开一个快开面即关其余——
     /// 快开面与审批面同属一族，一并收口。
     enum QuickSheetKind {
-        case profiles, connectors, context, reasoning, checkpoint,
-             export, bundles, preview, spawn, approval
+        case context, checkpoint, export, preview, approval
     }
     func presentQuickSheet(_ kind: QuickSheetKind) {
-        showQuickProfilesSheet = kind == .profiles
-        showQuickConnectorsSheet = kind == .connectors
         showContextMeterSheet = kind == .context
-        showReasoningEffortSheet = kind == .reasoning
         showCheckpointHistorySheet = kind == .checkpoint
         showSessionExportSheet = kind == .export
-        showSkillBundlesSheet = kind == .bundles
         showInteractivePreviewSheet = kind == .preview
-        showSpawnResidentSheet = kind == .spawn
         showPendingApprovalSheet = kind == .approval
     }
     @State var mentionRosterProfiles: [ProfileItem] = []
@@ -69,7 +59,6 @@ struct ChatView: View {
     /// 次轮询重复回队）
     @State var replayedPendingSteerRunIDs: Set<String> = []
     @StateObject var residentSubagents = ResidentSubagentStore.shared
-    @State var showSpawnResidentSheet = false
     var visibleRunEntry: RunLedgerEntry? {
         guard let thread = currentThread, activeRunThreadID == nil || activeRunThreadID == thread.id else { return nil }
         return appState.runLedger.entry(forThreadID: thread.id)
@@ -133,14 +122,6 @@ struct ChatView: View {
     @Query(ChatThreadQueries.recent(limit: 200)) var threads: [ChatThread]
 
     @State var currentThreadID: UUID?
-    /// 留痕回响拉取缓冲（P2 会话包；§229 起只作
-    /// 物化输入）：进页/切线程与每轮生成落定时经
-    /// OneDayBridgeClient 拉桥侧留痕账（主线全量、
-    /// 旁聊按 targetId），拉成即经 TraceEchoMate-
-    /// rializationRunner 物化为真条目进消息流——
-    /// 呈现不再读本缓冲（回响行读条目自带快照）；
-    /// 拉取失败保留旧值（见 refreshEchoTraces）
-    @State var echoTraces: [BridgeTrace] = []
     /// 输入框草稿独立状态容器（P0 流畅度根治）：
     /// 隔离高频输入状态，避免每次按键触发 11,000 行 ChatView.body 重绘与消息流 diff。
     @State var checkingBudget = false
@@ -176,11 +157,6 @@ struct ChatView: View {
     @State var streamQueue = StreamingSmoothQueue()
     @State private var didRepairHistoricalImageRows = false
     @State var sendTask: Task<Void, Never>?
-    /// 发件箱自动重排在飞标记（台账 154，DESIGN
-    /// §336）：drain 重入闸——多触发点（回前台/网
-    /// 络恢复/切线程/进页）同拍到达只跑一趟，趟内
-    /// 串行逐条、await 发送任务收尾再看下一条
-    @State var outboxDraining = false
     /// §451 提交泵：在跑线程集与任务句柄（同线程串
     /// 行 POST；提交窗停止时按线程取消泵任务）
     @State var submitPumpThreads: Set<UUID> = []
@@ -632,14 +608,12 @@ struct ChatView: View {
     /// ceive 自行解析通知：屏幕坐标原值与快照窗口
     /// 坐标不重合、锚恒偏——解析自此不归本页
     @State var kbFrameUpdate: KeyboardFrameUpdate?
-    /// §195：窗口顶安全区实测（ComposerGuideHost 在
-    /// 布局拍回写；种子 62＝本机型不变量、首个布局
-    /// 拍即被实测覆盖，与 composerBottomSpace 的
-    /// 168 种子同纪律）——消息列表顶 contentMar-
-    /// gins 的唯一顶距来源（＋顶簇实高）。顶簇落位
-    /// 本身不读本值（由 TopBarGuideHost 在 UIKit
-    /// 侧直读窗口），本值只管列表留位记账
-    @State var windowTopSafeInset: CGFloat = 62
+    /// §195：窗口顶安全区回落值（62pt，本机型不变量）——只在首拍前
+    /// 顶簇底缘未量得时用（nativeFedTopInset 回落口径：本值＋顶簇实高）。
+    /// 本值全仓只读、从无回写：§195 旧注称 ComposerGuideHost 布局拍回写
+    /// 已失实（全仓无写点、无绑定透传；同页 topBarHeight 有 TopBarGuideHost
+    /// 活回写，本值没有）。将来要接实测时改回 @State＋接回写，勿改字面量。
+    static let windowTopSafeInset: CGFloat = 62
     /// §195：顶簇实高（TopBarGuideHost 回写；种子
     /// 60＝顶栏单行高、进展胶囊出现/消失随实测跟进）
     @State var topBarHeight: CGFloat = 60
@@ -661,7 +635,6 @@ struct ChatView: View {
     /// 把关——本状态只是 delegate 回调的观察回写（当前无
     /// 视图据它分支，留作事实通道）；程序化收起/聚焦经
     /// composerFocusHandle 直达文本视图本体
-    @State var composerFocused = false
     @State var composerFocusHandle = ComposerFocusHandle()
     /// §213：聊天列表 UIScrollView 本体的交接句柄
     /// （与 composerFocusHandle 同式被动登记匣）：
@@ -1231,42 +1204,6 @@ struct ChatView: View {
             )
         }
 
-        .blurScaleSheet(isPresented: $showQuickProfilesSheet, onDismiss: {
-            SheetCoordinator.shared.dismiss(.quickProfiles)
-            Task { await refreshMentionRosterIfNeeded(force: true) }
-        }) {
-            NavigationStack {
-                ProfilesView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("完成") { SheetCoordinator.shared.close(.quickProfiles) { showQuickProfilesSheet = false } }
-                        }
-                    }
-            }
-        }
-        .blurScaleSheet(isPresented: $showSpawnResidentSheet, onDismiss: { SheetCoordinator.shared.dismiss(.spawnResident) }) {
-            SpawnResidentSubagentSheet { name, role in
-                if let thread = currentThread ?? ensureThread() {
-                    let agent = residentSubagents.enlist(
-                        name: name,
-                        roleSummary: role,
-                        in: thread.id.uuidString
-                    )
-                    Haptics.success()
-                    showNotice("常驻分身 @\(agent.name) 已上线，随时可 @ 派活或点卡片 × 关闭")
-                }
-            }
-        }
-        .blurScaleSheet(isPresented: $showQuickConnectorsSheet, onDismiss: { SheetCoordinator.shared.dismiss(.quickConnectors) }) {
-            NavigationStack {
-                ConnectorsView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("完成") { SheetCoordinator.shared.close(.quickConnectors) { showQuickConnectorsSheet = false } }
-                        }
-                    }
-            }
-        }
         .sheet(isPresented: $showContextMeterSheet, onDismiss: { SheetCoordinator.shared.dismiss(.contextMeter) }) {
             ContextMeterSheet(
                 modelName: displayModelName,
@@ -1280,22 +1217,6 @@ struct ChatView: View {
                 send()
             }
         }
-        .sheet(isPresented: $showReasoningEffortSheet, onDismiss: { SheetCoordinator.shared.dismiss(.reasoningEffort) }) {
-            NavigationStack {
-                ReasoningEffortSheet(
-                    modelName: displayModelName,
-                    onApplySlashCommand: { cmd in
-                        input = cmd
-                        send()
-                    }
-                )
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("完成") { showReasoningEffortSheet = false }
-                    }
-                }
-            }
-        }
         .sheet(isPresented: $showCheckpointHistorySheet, onDismiss: { SheetCoordinator.shared.dismiss(.checkpointHistory) }) {
             CheckpointHistorySheet(entries: currentThread?.sortedEntries ?? []) { cmd in
                 input = cmd
@@ -1307,12 +1228,6 @@ struct ChatView: View {
                 threadTitle: currentThread?.title ?? "当前对话",
                 entries: currentThread?.sortedEntries ?? []
             ) { cmd in
-                input = cmd
-                send()
-            }
-        }
-        .blurScaleSheet(isPresented: $showSkillBundlesSheet, onDismiss: { SheetCoordinator.shared.dismiss(.skillBundles) }) {
-            SkillBundlesSheet { cmd in
                 input = cmd
                 send()
             }
@@ -1528,7 +1443,7 @@ struct ChatView: View {
     var nativeFedTopInset: CGFloat {
         topClusterBottomInWindow > 0
             ? topClusterBottomInWindow
-            : windowTopSafeInset + topBarHeight
+            : Self.windowTopSafeInset + topBarHeight
     }
 
     /// §251 预热条目组装（§257 起自 .task 链抽为
@@ -2518,36 +2433,21 @@ struct ChatView: View {
                     },
                     onSlashCommand: { item in
                         switch item.id {
-                        case "spawn":
-                            input = ""
-                            presentQuickSheet(.spawn)
                         case "close":
                             input = "/close "
                             composerFocusHandle.focusAtEnd()
                         case "branch":
                             input = ""
                             forkCurrentSession()
-                        case "profiles":
-                            input = ""
-                            presentQuickSheet(.profiles)
-                        case "connectors":
-                            input = ""
-                            presentQuickSheet(.connectors)
                         case "context":
                             input = ""
                             presentQuickSheet(.context)
-                        case "reasoning":
-                            input = ""
-                            presentQuickSheet(.reasoning)
                         case "rollback":
                             input = ""
                             presentQuickSheet(.checkpoint)
                         case "export", "handoff":
                             input = ""
                             presentQuickSheet(.export)
-                        case "bundle":
-                            input = ""
-                            presentQuickSheet(.bundles)
                         case "preview":
                             input = ""
                             presentQuickSheet(.preview)
@@ -2562,16 +2462,10 @@ struct ChatView: View {
                     onFocusAtEnd: {
                         composerFocusHandle.focusAtEnd()
                     },
-                    onManageProfiles: {
-                        presentQuickSheet(.spawn)
-                    },
                     onDismissResident: { agent in
                         residentSubagents.dismiss(id: agent.id)
                         showNotice("已关闭常驻分身 @\(agent.name)")
                     },
-                    onAddNewResident: {
-                        presentQuickSheet(.spawn)
-                    }
                 )
             ),
             // 直播舱：只在有「必须动手」的内容时出现——
@@ -8922,7 +8816,6 @@ struct ChatView: View {
             } else {
                 return
             }
-            echoTraces = fetched
             guard currentThread?.id == threadID else { return }
             TraceEchoMaterializationRunner.run(
                 traces: fetched,
@@ -9781,9 +9674,7 @@ struct ChatView: View {
             focusHandle: composerFocusHandle,
             linkPreviewProvider: linkPreviewProvider,
             attachButtonView: AnyView(attachButton),
-            onFocusChange: { focused in
-                composerFocused = focused
-            },
+            onFocusChange: { _ in },
             onSend: { send() },
             onSendWithMode: { mode in
                 BusyModeStore.oneShotOverride = mode

@@ -23,9 +23,7 @@ struct ChatSlashMentionPaletteSlot: View {
     let mentionProfilesProvider: () -> [ProfileItem]
     let onSlashCommand: (HermesSlashCommand) -> Void
     let onFocusAtEnd: () -> Void
-    let onManageProfiles: () -> Void
     let onDismissResident: (ResidentSubagent) -> Void
-    let onAddNewResident: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -48,7 +46,6 @@ struct ChatSlashMentionPaletteSlot: View {
                         composerStore.text = ChatMentionQuery.applyingMention(token, to: composerStore.text)
                         onFocusAtEnd()
                     },
-                    onManageProfiles: onManageProfiles
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if !activeResidents.isEmpty {
@@ -59,7 +56,6 @@ struct ChatSlashMentionPaletteSlot: View {
                         onFocusAtEnd()
                     },
                     onDismiss: onDismissResident,
-                    onAddNew: onAddNewResident
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

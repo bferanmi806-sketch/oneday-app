@@ -146,7 +146,6 @@ struct ChatMentionPaletteView: View {
     let profiles: [ProfileItem]
     let isLoading: Bool
     let onSelect: (String) -> Void
-    let onManageProfiles: () -> Void
 
     private var normalizedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -241,18 +240,6 @@ struct ChatMentionPaletteView: View {
 
             Spacer(minLength: 0)
 
-            Button {
-                Haptics.selection()
-                onManageProfiles()
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.caption2)
-                    Text("管理分身")
-                        .font(.caption.weight(.medium))
-                }
-                .foregroundStyle(Palette.primary)
-            }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, OneDayMetrics.spacingM)
@@ -369,66 +356,52 @@ struct ChatMentionPaletteView: View {
     }
 
     private var emptyMatchRow: some View {
-        Button {
-            Haptics.selection()
-            onManageProfiles()
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.callout)
-                    .foregroundStyle(Palette.primary)
-                    .frame(width: 32, height: 32)
-                    .background(
-                        Palette.primary.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("未找到「@\(query)」分身")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
-                    Text("点按前往创建专属专家分身")
-                        .font(.caption)
-                        .foregroundStyle(Palette.primary)
-                }
-                Spacer(minLength: 0)
+        HStack(spacing: OneDayMetrics.spacingSM) {
+            Image(systemName: "plus.circle.fill")
+                .font(.callout)
+                .foregroundStyle(Palette.inkSecondary)
+                .frame(width: 32, height: 32)
+                .background(
+                    Palette.fillPrimary,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text("未找到「@\(query)」分身")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                Text("输入 /spawn 名字 可创建常驻分身")
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSecondary)
             }
-            .padding(.horizontal, OneDayMetrics.spacingM)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, OneDayMetrics.spacingM)
+        .padding(.vertical, 10)
     }
 
     private var createFirstProfileHintRow: some View {
-        Button {
-            Haptics.selection()
-            onManageProfiles()
-        } label: {
-            HStack(spacing: OneDayMetrics.spacingSM) {
-                Image(systemName: "person.badge.plus")
-                    .font(.callout)
+        HStack(spacing: OneDayMetrics.spacingSM) {
+            Image(systemName: "person.badge.plus")
+                .font(.callout)
+                .foregroundStyle(Palette.inkSecondary)
+                .frame(width: 32, height: 32)
+                .background(
+                    Palette.fillPrimary,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text("创建你的第一位专家分身")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.ink)
+                Text("输入 /spawn 名字 创建，如代码架构师、深度研究员，创建后即可在此随时 @ 召唤")
+                    .font(.caption)
                     .foregroundStyle(Palette.inkSecondary)
-                    .frame(width: 32, height: 32)
-                    .background(
-                        Palette.fillPrimary,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("创建你的第一位专家分身")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
-                    Text("如代码架构师、深度研究员、日程助理，创建后即可在此随时 @ 召唤")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, OneDayMetrics.spacingM)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, OneDayMetrics.spacingM)
+        .padding(.vertical, 10)
     }
 
     private static func visual(for name: String) -> (symbol: String, tint: Color) {
