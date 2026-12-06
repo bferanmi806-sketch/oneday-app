@@ -514,11 +514,18 @@ private struct SpringSwipePanBridge: UIViewRepresentable {
     }
 }
 
-final class SpringSwipePanHost: UIView {
+/// 行侧滑识别器的 UIKit 宿主：与 SwipeReplyPanBridge 同构——
+/// 识别器装在宿主滚动视图（List 的 UITableView/UICollectionView）
+/// 上、而非 background 容器的直接父级；滚动视图的纵滚经
+/// require(toFail:) 等横滑先失败。根因（2026-12-06 实查）：
+/// 旧实现把识别器挂在 background 容器的直接父级上，List
+/// 纵滚的 pan 先认出并取消行内触摸，横滑识别器永远等不到
+/// began；且无失败依赖、无辖区圈定、无承载换人重装。
+final class SpringSwipePanHost: UIView, UIGestureRecognizerDelegate {
     var onChanged: ((CGFloat) -> Void)?
     var onEnded: (() -> Void)?
 
-    private weak var host: UIView?
+    private weak var installedScrollView: UIScrollView?
     private var pan: HorizontalSwipePanGestureRecognizer?
     private var retryScheduled = false
 
@@ -532,40 +539,66 @@ final class SpringSwipePanHost: UIView {
         installIfNeeded()
     }
 
-    /// 装在行内容的宿主视图上（本视图的父级）：识别器挂在父级后，
-    /// 行内任何控件的触摸都会先经它裁决
+    /// 定位宿主滚动视图并安装（幂等：已装在同一滚动视图上
+    /// 直接返回；承载换人时旧识别器随旧视图走、本视图在
+    /// 新视图上补装——与 SwipeReplyPanInstallerView 同口径）
     func installIfNeeded() {
-        guard pan == nil else { return }
-        guard let hostView = superview else {
-            guard window != nil, !retryScheduled else { return }
-            retryScheduled = true
-            DispatchQueue.main.async { [weak self] in
-                self?.retryScheduled = false
-                self?.installIfNeeded()
+        guard let scrollView = findHostingScrollView() else {
+            if window != nil, !retryScheduled {
+                retryScheduled = true
+                DispatchQueue.main.async { [weak self] in
+                    self?.retryScheduled = false
+                    self?.installIfNeeded()
+                }
             }
             return
         }
+        if installedScrollView === scrollView, pan != nil {
+            return
+        }
+        uninstall()
         let recognizer = HorizontalSwipePanGestureRecognizer(
             target: self, action: #selector(handlePan(_:))
         )
         // began 后取消行内控件触摸——这是修掉「侧滑变点击」的关键
         recognizer.cancelsTouchesInView = true
         recognizer.delaysTouchesEnded = false
-        hostView.addGestureRecognizer(recognizer)
-        host = hostView
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = self
+        scrollView.addGestureRecognizer(recognizer)
+        // 失败依赖（纵滚让行）：列表纵滚须等本行横滑先失败才开始
+        scrollView.panGestureRecognizer.require(toFail: recognizer)
+        installedScrollView = scrollView
         pan = recognizer
     }
 
     func uninstall() {
-        if let pan { pan.view?.removeGestureRecognizer(pan) }
+        if let pan, let installedScrollView {
+            installedScrollView.removeGestureRecognizer(pan)
+        }
         pan = nil
-        host = nil
+        installedScrollView = nil
+    }
+
+    /// 桥视图是行内容的 background、恒在宿主滚动视图子树内——
+    /// ascend 直达（与 SwipeReplyPanInstallerView 同口径）
+    private func findHostingScrollView() -> UIScrollView? {
+        var ancestor = superview
+        var hops = 0
+        while let current = ancestor, hops < 16 {
+            if let scroll = current as? UIScrollView {
+                return scroll
+            }
+            ancestor = current.superview
+            hops += 1
+        }
+        return nil
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .changed:
-            onChanged?(recognizer.translation(in: host).x)
+            onChanged?(recognizer.translation(in: recognizer.view).x)
         case .ended, .cancelled, .failed:
             if recognizer.state == .ended || recognizer.state == .cancelled {
                 onEnded?()
@@ -573,6 +606,37 @@ final class SpringSwipePanHost: UIView {
         default:
             break
         }
+    }
+
+    // MARK: - UIGestureRecognizerDelegate（仲裁）
+
+    /// 辖区圈定：触点起始位置落在本行帧内才接收
+    /// （桥视图＝行内容 background、其帧即行帧；
+    /// 坐标换算到滚动视图内容系，与触点同系比对）
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        guard let scrollView = installedScrollView else { return false }
+        let point = touch.location(in: scrollView)
+        let rowFrame = convert(bounds, to: scrollView)
+        return rowFrame.contains(point)
+    }
+
+    /// 与任何识别器都不同时识别：成败只走方向锁
+    /// 与失败依赖两条明路，不留并行含糊面
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        false
     }
 }
 
