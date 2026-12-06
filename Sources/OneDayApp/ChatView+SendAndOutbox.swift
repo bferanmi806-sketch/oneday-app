@@ -3482,9 +3482,23 @@ extension ChatView {
         // 落定后同一行继续在——秒数不丢、行不消失，气泡
         // 高度在接缝处零变化（此前落定丢思考行＝少一行、
         // 正文上跳，就是那次闪）
-        let thinkingSeconds = reasoningStartedAt.map {
-            Date().timeIntervalSince($0)
-        }
+        // 思考时长落盘夹紧（322）：reasoningStartedAt
+        // 未清零/时钟跳变会落出 978 分钟级异常值——
+        // <0 丢弃；超过用户发消息→落定（同一时钟、
+        // 无容差）即丢弃，表头回落「已思考」
+        let thinkingSeconds: Double? = {
+            guard let start = reasoningStartedAt else {
+                return nil
+            }
+            let raw = Date().timeIntervalSince(start)
+            guard raw >= 0 else { return nil }
+            if let userEntry = thread.entries.first(where: {
+                $0.id.uuidString == entry.userEntryID
+            }), raw > Date().timeIntervalSince(userEntry.createdAt) {
+                return nil
+            }
+            return raw
+        }()
         for (textIndex, text) in texts.enumerated() {
             let isFirst = textIndex == 0
             let isLast = textIndex == texts.count - 1

@@ -35,8 +35,8 @@ struct ProcessDisclosureChevron: View {
 
 /// 过程一步：思考段、工具步或旁白段。直播与落定
 /// 同从有序部件派生（2026-12-05 有序部件重构）——
-/// 直播展开区只出思考/工具（旁白气泡已在流内），
-/// 落定折叠三类同列、旁白不再另起气泡。
+/// 322：正文段永不进折叠，旁白段各成一泡；折叠
+/// 只放服务端摘要（思考原文移出）＋工具步。
 struct ProcessInlineStep: Identifiable {
     enum Kind {
         case thought
@@ -67,28 +67,39 @@ struct ProcessInlineStep: Identifiable {
         }
     }
 
-    /// 直播部件 → 过程步：思考／工具／旁白按到达序
-    /// （2026-12-06 先生亲令：旁白一律进思考折叠，
-    /// 直播展开区与落定折叠同列旁白）
+    /// 直播部件 → 过程步：思考／工具按到达序。
+    /// 322：旁白不进过程区（正文段是气泡，已在
+    /// 流内另行呈现，不在此重复）；思考步仍取，
+    /// 流式期由 hideThoughtText 隐去原文只留占位
     static func liveSteps(
         from parts: [TurnPart]
     ) -> [ProcessInlineStep] {
-        steps(from: parts, includeNarration: true)
+        steps(
+            from: parts, includeNarration: false,
+            includeThought: true
+        )
     }
 
-    /// 落定折叠部件 → 过程步：思考/旁白/工具同列原序
+    /// 落定折叠部件 → 过程步（322）：只取工具步。
+    /// 思考原文移出（折叠只放服务端摘要）、旁白
+    /// 不进折叠（正文段各成一泡）
     static func foldSteps(
         from parts: [TurnPart]
     ) -> [ProcessInlineStep] {
-        steps(from: parts, includeNarration: true)
+        steps(
+            from: parts, includeNarration: false,
+            includeThought: false
+        )
     }
 
     private static func steps(
-        from parts: [TurnPart], includeNarration: Bool
+        from parts: [TurnPart], includeNarration: Bool,
+        includeThought: Bool
     ) -> [ProcessInlineStep] {
         parts.compactMap { part in
             switch part.kind {
             case .thinking:
+                guard includeThought else { return nil }
                 let text = part.text.trimmingCharacters(
                     in: .whitespacesAndNewlines
                 )
@@ -144,7 +155,8 @@ struct ProcessInlineStep: Identifiable {
 
 /// 原地展开区：左竖引用线＋灰字分段（先生 2026-12-05
 /// 给图定版，DeepSeek 式）。摘要就绪时节数组替思考
-/// 原文，工具步仍同列在后；其余状态显原文分段。
+/// 原文，工具步仍同列在后；其余状态不显原文（占位
+/// 或空文案由调用方定，322）。
 struct ProcessInlineContentView: View {
     let steps: [ProcessInlineStep]
     let summarySections: [ThinkingSummarySection]?
@@ -509,23 +521,56 @@ struct ProcessInlineStepBlock: View {
 }
 
 /// 落定态过程行（2026-12-06 对齐 ChatGPT／Claude／
-/// DeepSeek）：灰字头「已思考（用时 X）」＋随展开
-/// 旋转的 chevron，点按原地展开/收起，不弹 sheet；
-/// 「· N 步」计数退役。
-/// 展开时经 onExpanded 取服务端摘要：返回 true 表示
-/// 仍在生成中、本视图隔一秒再问，整理稿就绪且仍
-/// 展开时换上；其余状态恒显原文。
+/// DeepSeek）：灰字头「已思考（用时 X）」＋摘要首行
+/// 预览＋随展开旋转的 chevron，点按原地展开/收起，
+/// 不弹 sheet；「· N 步」计数退役。
+/// 摘要获取改为落定时即取（行一出现就取一次，不依
+/// 赖用户点开展开；展开态轮询保留作补位）。摘要未
+/// 就绪显「正在整理…」占位，永不直接摊原文；摘要
+/// 失败给「查看原文」二级入口（默认不展）。
 struct ProcessInlineRowView: View {
     /// generating 轮询间隔：仅展开期间问，整理稿
     /// 就绪后最坏约一秒换稿（原两秒）
     static let summaryPollInterval: Duration = .seconds(1)
 
     let label: String
+    /// 收起态标题行摘要首行预览（Cherry 同式；
+    /// 无摘要不显示，展开态不显示）
+    let preview: String?
     let expanded: Bool
     let steps: [ProcessInlineStep]
     let summarySections: [ThinkingSummarySection]?
+    /// 摘要取数相位（nil＝尚未取过）
+    let summaryPhase: ThinkingSummaryState.Phase?
+    /// 思考原文（仅摘要失败时供「查看原文」用）
+    let rawThoughtText: String?
+    /// 是否已点开「查看原文」（账本态，行高同源）
+    let showRawText: Bool
+    /// 空内容占位文案（调用方定：摘要待取「正在
+    /// 整理…」，否则「暂无过程记录」）
+    let emptyText: String
     let onToggle: () -> Void
+    let onToggleRawText: (() -> Void)?
     let onExpanded: () async -> Bool
+
+    /// 摘要失败（无整理稿可取）：失败／取数失败／
+    /// 豁免／缺席四态皆无摘要，原文只走二级入口
+    private var summaryFailed: Bool {
+        guard let summaryPhase else { return false }
+        switch summaryPhase {
+        case .failed, .unavailable, .notApplicable, .absent:
+            return true
+        case .loading, .ready, .generating:
+            return false
+        }
+    }
+
+    private var canShowRawText: Bool {
+        summaryFailed
+            && !(rawThoughtText ?? "").trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty
+    }
 
     var body: some View {
         VStack(
@@ -537,6 +582,13 @@ struct ProcessInlineRowView: View {
                     Text(label)
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
+                    if !expanded, let preview, !preview.isEmpty {
+                        Text(preview)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkMuted)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                     ProcessDisclosureChevron(expanded: expanded)
                     Spacer(minLength: 0)
                 }
@@ -563,9 +615,34 @@ struct ProcessInlineRowView: View {
                 ProcessInlineContentView(
                     steps: steps,
                     summarySections: summarySections,
-                    emptyText: L10n.string("暂无过程记录")
+                    emptyText: emptyText
                 )
                 .transition(.opacity)
+                if canShowRawText {
+                    Button(action: { onToggleRawText?() }) {
+                        Text(L10n.string(
+                            showRawText ? "收起原文" : "查看思考原文"
+                        ))
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.inkSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(
+                        .leading, OneDayMetrics.bubblePaddingH
+                    )
+                    .frame(
+                        minHeight: OneDayMetrics.minTapTarget,
+                        alignment: .leading
+                    )
+                }
+            }
+        }
+        .task {
+            // 322：落定时即取——行一出现就取一次摘要，
+            // 不等用户点开展开；账本已有终态时 load 侧
+            // 直接返回，不重复取
+            if summaryPhase == nil {
+                _ = await onExpanded()
             }
         }
         .task(id: expanded) {
@@ -669,12 +746,10 @@ struct LiveActivityRowView: View {
         // 过程代次触碰：思考原文增长只抬它，展开区
         // 据此重绘（部件本体不进观察面）
         _ = store.processGeneration
-        // 2026-12-06 先生亲令：旁白同列折叠——纯旁
-        // 白轮次亦有折叠可点（表头一行状态、点开见
-        // 全文），不许因无思考／工具而无折叠
+        // 322：旁白不再是过程件——正文段是气泡，
+        // 不进折叠；纯正文轮次无过程区
         return store.structureParts.contains {
             $0.kind == .thinking || $0.kind == .tool
-                || $0.kind == .narration
         }
     }
 
@@ -734,19 +809,11 @@ struct LiveActivityRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 正文开流后的表头：与落定折叠同文案同口径
-    /// （过程部件时刻包络，不再走秒跳动）
+    /// 正文开流后的表头（322）：直播期不挂秒数——
+    /// 计时只用落盘链 B（reasoningSeconds），落定
+    /// 后冻结在折叠头行；直播行无秒数回落「已思考」
     private var settledLabel: String {
-        let process = store.structureParts.filter {
-            $0.kind == .thinking || $0.kind == .tool
-        }
-        if let seconds = OrderedTurnParts.processDuration(process) {
-            return L10n.format(
-                "已思考（用时 %@）",
-                ProcessDurationText.format(seconds)
-            )
-        }
-        return L10n.string("已思考")
+        L10n.string("已思考")
     }
 
     @ViewBuilder

@@ -3,9 +3,10 @@ import Foundation
 /// 服务端思考摘要契约（2026-12-05 先生定版：摘要过
 /// 的思考对标大厂；插件 thinking-summary 承载，本体
 /// 不改）。展开思考时按 (session_id, reply_message_id)
-/// 取一轮的整理稿：ready 显节数组，generating 先显
-/// 原文待就绪换稿，failed/absent/not_applicable 恒
-/// 显原文——摘要是呈现增强，缺席永不报错。
+/// 取一轮的整理稿：ready 显节数组，generating 显示
+/// 「正在整理…」占位，failed/absent/not_applicable
+/// 只给「查看原文」二级入口——折叠永不直接摊原文
+/// （322 改判，旧「先显原文／恒显原文」口径作废）。
 public struct ThinkingSummarySection: Codable, Equatable, Sendable {
     public let title: String
     public let body: String

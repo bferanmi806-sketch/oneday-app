@@ -4658,12 +4658,63 @@ struct ChatView: View {
         } else {
             summarySections = nil
         }
+        // 322：摘要相位与原文入口——收起态标题行挂
+        // 摘要首行预览；摘要待取显「正在整理…」、
+        // 失败显「摘要未能生成」；原文只走二级入口
+        let summaryPhase = summaryState?.phase
+        let summaryPending = fold.hasReasoning
+            && summarySections == nil
+            && summaryPhase != .ready
+            && summaryPhase != .failed
+            && summaryPhase != .unavailable
+            && summaryPhase != .notApplicable
+            && summaryPhase != .absent
+        let summaryFailed = {
+            guard let summaryPhase else { return false }
+            switch summaryPhase {
+            case .failed, .unavailable, .notApplicable, .absent:
+                return true
+            case .loading, .ready, .generating:
+                return false
+            }
+        }()
+        let preview = summarySections?.first.map {
+            Self.summaryPreview(from: $0)
+        }
+        let showRawText = rowStateLedger.showsRawThought(for: key)
+        let canShowRawText = summaryFailed
+            && !(fold.rawThoughtText ?? "").trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty
+        let displaySteps: [ProcessInlineStep] = {
+            guard showRawText, canShowRawText,
+                  let raw = fold.rawThoughtText else {
+                return steps
+            }
+            return steps + [ProcessInlineStep(
+                id: "raw-thought-\(key)",
+                kind: .thought,
+                text: raw,
+                detail: nil,
+                at: nil
+            )]
+        }()
+        let emptyText: String = {
+            if summaryPending {
+                return L10n.string("正在整理…")
+            }
+            if summaryFailed {
+                return L10n.string("摘要未能生成")
+            }
+            return L10n.string("暂无过程记录")
+        }()
         var revision = ChatNativeRowRevision()
         revision.addText("process-inline")
         revision.addText(label)
         revision.addText(dividerText)
         revision.addText(styleKey)
         revision.addFlag(expanded)
+        revision.addFlag(showRawText)
         revision.addText(summaryState?.phase.rawValue)
         if let summarySections {
             for section in summarySections {
@@ -4671,7 +4722,7 @@ struct ChatView: View {
                 revision.addText(section.body)
             }
         }
-        for step in steps {
+        for step in displaySteps {
             revision.addText(step.id)
             revision.addCount(step.text.count)
             revision.addCount(step.detail?.count ?? 0)
@@ -4681,9 +4732,11 @@ struct ChatView: View {
             + (expanded
                 ? OneDayMetrics.spacingXS
                     + composer.processInlineContentHeight(
-                        steps: steps,
+                        steps: displaySteps,
                         summarySections: summarySections
                     )
+                    + (canShowRawText
+                        ? OneDayMetrics.minTapTarget : 0)
                 : 0)
         return ChatNativeRow(
             key: key,
@@ -4701,13 +4754,24 @@ struct ChatView: View {
                         }
                         ProcessInlineRowView(
                             label: label,
+                            preview: preview,
                             expanded: expanded,
-                            steps: steps,
+                            steps: displaySteps,
                             summarySections: summarySections,
+                            summaryPhase: summaryPhase,
+                            rawThoughtText: fold.rawThoughtText,
+                            showRawText: showRawText,
+                            emptyText: emptyText,
                             onToggle: {
                                 toggleProcessExpansion(
                                     rowKey: key,
                                     currentlyExpanded: expanded
+                                )
+                            },
+                            onToggleRawText: {
+                                toggleRawThought(
+                                    rowKey: key,
+                                    currentlyShown: showRawText
                                 )
                             },
                             onExpanded: {
@@ -4741,11 +4805,26 @@ struct ChatView: View {
         }
     }
 
+    /// 思考原文查看切换（322）：与展开切换同式——
+    /// 先报行高动画拍再翻账本，行高过渡与内容淡入
+    /// 同曲线
+    func toggleRawThought(
+        rowKey: String, currentlyShown: Bool
+    ) {
+        Haptics.selection()
+        nativeHandle.animateNextRowHeightChange()
+        withAnimation(MotionTokens.disclosure) {
+            rowStateLedger.setRawThought(
+                !currentlyShown, for: rowKey
+            )
+        }
+    }
+
     /// 展开时取思考摘要：返回 true＝仍在生成中、调
     /// 用方隔一秒再问。无锚（会话未链接/终条行号未
-    /// 钉）或演示模式直接返回 false，展开区恒显原
-    /// 文；取数失败落 unavailable 显原文、下次展开
-    /// 重试，永不报错面
+    /// 钉）或演示模式直接返回 false，展开区恒显占
+    /// 位；取数失败落 unavailable，原文只走「查看
+    /// 原文」二级入口、下次展开重试，永不报错面
     func loadThinkingSummary(
         rowKey: String,
         sessionID: String?,
@@ -4819,8 +4898,9 @@ struct ChatView: View {
     /// 落定整轮过程折叠计划（2026-12-05 有序部件
     /// 重构）：历史条目先映射成与直播同口径的有序
     /// 部件（思考/旁白/工具/终条/交互卡），再走
-    /// Core 投影定折叠——思考/工具/旁白收一行表头，
-    /// 终条与交互卡在折叠外。计划只记锚点（折叠行
+    /// Core 投影定折叠——思考/工具收一行表头，
+    /// 正文段各成一泡（322：旁白永不进折叠），终
+    /// 条与交互卡在折叠外。计划只记锚点（折叠行
     /// 在哪条条目位置出）与被折叠收走的条目集，
     /// 行组装不再攒缓冲二次排序
     struct SettledFoldPlan {
@@ -4828,6 +4908,8 @@ struct ChatView: View {
         let key: String
         let steps: [ProcessInlineStep]
         let hasReasoning: Bool
+        /// 思考原文（322：仅摘要失败时供「查看原文」用）
+        let rawThoughtText: String?
         let totalSeconds: Double?
         let dividerText: String?
         let summaryReplyMessageID: Int?
@@ -4898,6 +4980,14 @@ struct ChatView: View {
             }) {
                 continue
             }
+            // 322：整轮起止（夹紧用）：用户发消息→末条落盘
+            let turnStart = chunk.userToken.flatMap { token in
+                thread.entries.first(where: { $0.id == token })?.createdAt
+            }
+            let turnEnd: Date? = chunk.elements.compactMap { item -> Date? in
+                guard case .entry(let entry) = item else { return nil }
+                return entry.createdAt
+            }.max()
             // 文本条目表（终条＝末条；非末条须为纯文
             // 本才许进折叠，带附件/来源/选项卡的旁白
             // 保留气泡、整段不折防内容丢失）
@@ -4911,25 +5001,15 @@ struct ChatView: View {
                     else { return nil }
                     return entry
                 }
-            let narrationCandidates = Array(textEntries.dropLast())
-            let allPlain = narrationCandidates.allSatisfy { entry in
-                entry.remoteImagePaths.isEmpty
-                    && entry.remoteFilePaths.isEmpty
-                    && (plan.sources[entry.id] ?? []).isEmpty
-                    && optionsCardHeightInput(
-                        for: entry, in: thread
-                    ) == nil
-                    && vaultCardHeightInputs(
-                        for: entry, in: thread
-                    ).isEmpty
-            }
-            guard allPlain else { continue }
+            // 322：正文段永不进折叠——dropLast 规则与
+            // 全纯文本守门一并废止，文本条目各成一泡
 
             // 条目 → 有序部件（输入序即呈现序）
             var parts: [TurnPart] = []
             var anchorByPartID: [String: UUID] = [:]
             var reasoningEntryID: UUID?
             var reasoningSeconds: Double?
+            var rawThoughtText: String?
             var textSerial = 0
             for item in chunk.elements {
                 switch item {
@@ -4980,6 +5060,7 @@ struct ChatView: View {
                            || entry.reasoningSeconds != nil {
                         reasoningEntryID = entry.id
                         reasoningSeconds = entry.reasoningSeconds
+                        rawThoughtText = entry.reasoning
                         if let reasoning = entry.reasoning,
                            !reasoning.isEmpty {
                             let partID =
@@ -5036,7 +5117,6 @@ struct ChatView: View {
                 let steps = ProcessInlineStep.foldSteps(
                     from: folded
                 )
-                guard !steps.isEmpty else { continue }
                 let hasReasoning = reasoningEntryID != nil
                     && folded.contains { $0.kind == .thinking }
                         || (reasoningEntryID != nil
@@ -5044,16 +5124,16 @@ struct ChatView: View {
                                 anchorByPartID[$0.id]
                                     == reasoningEntryID
                             })
-                // 时长包络：折叠部件＋紧随终条时刻
-                var envelope = folded
-                if index + 1 < items.count,
-                   case .part(let next) = items[index + 1],
-                   next.kind == .final {
-                    envelope.append(next)
-                }
-                let totalSeconds = OrderedTurnParts
-                    .processDuration(envelope)
-                    ?? reasoningSeconds
+                // 322：思考折叠须留行给摘要——有思考即
+                // 建计划（步为空也建）；纯工具折叠仍以
+                // 步为准
+                guard hasReasoning || !steps.isEmpty else { continue }
+                // 322：计时只用链 B（落盘 reasoningSeconds），
+                // 包络删除；异常值夹紧丢弃
+                let totalSeconds = Self.clampedReasoningSeconds(
+                    reasoningSeconds,
+                    turnStart: turnStart, turnEnd: turnEnd
+                )
                 let key = hasReasoning
                     ? Self.thinkingRowKey(
                         token: chunk.userToken?.uuidString
@@ -5065,6 +5145,7 @@ struct ChatView: View {
                     key: key,
                     steps: steps,
                     hasReasoning: hasReasoning,
+                    rawThoughtText: rawThoughtText,
                     totalSeconds: totalSeconds,
                     dividerText: plan.dividers[anchor],
                     summaryReplyMessageID: reasoningEntryID
@@ -5076,10 +5157,9 @@ struct ChatView: View {
                     guard let sourceID = part.sourceID,
                           let uuid = UUID(uuidString: sourceID)
                     else { continue }
-                    // 旁白与留痕条目被折叠收走；思考挂
-                    // 的正文条目若是终条则照常成行
-                    if part.kind == .narration
-                        || part.kind == .tool {
+                    // 322：只有留痕（tool）条目被折叠收走；
+                    // 旁白条目永不进折叠，各成一泡
+                    if part.kind == .tool {
                         suppressed.insert(uuid)
                     }
                 }
@@ -5099,7 +5179,11 @@ struct ChatView: View {
                     ),
                     steps: [],
                     hasReasoning: true,
-                    totalSeconds: reasoningSeconds,
+                    rawThoughtText: rawThoughtText,
+                    totalSeconds: Self.clampedReasoningSeconds(
+                        reasoningSeconds,
+                        turnStart: turnStart, turnEnd: turnEnd
+                    ),
                     dividerText: plan.dividers[reasoningEntryID],
                     summaryReplyMessageID:
                         summaryReplyIDByReasoningEntryID[
@@ -5114,6 +5198,46 @@ struct ChatView: View {
     /// 思考行键（直播与落定共用一个派生口）
     static func thinkingRowKey(token: String) -> String {
         "thinking-\(token)"
+    }
+
+    /// 思考时长夹紧（322）：<0 或超过整轮时长（用户
+    /// 发消息→末条落盘，＋300 秒时钟偏差容差）即
+    /// 丢弃，表头回落「已思考」不带秒数。只防已落
+    /// 盘异常值；新落盘值在落盘点已夹过（见
+    /// applySettledTurn）。
+    static func clampedReasoningSeconds(
+        _ value: Double?,
+        turnStart: Date?,
+        turnEnd: Date?
+    ) -> Double? {
+        guard let value, value >= 0 else { return nil }
+        if let turnStart, let turnEnd {
+            let span = turnEnd.timeIntervalSince(turnStart)
+            if value > span + 300 { return nil }
+        }
+        return value
+    }
+
+    /// 摘要首行预览（322，Cherry 同式）：取首节正文
+    /// 首句，无正文取节标题
+    static func summaryPreview(
+        from section: ThinkingSummarySection
+    ) -> String {
+        let body = section.body.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let source = body.isEmpty ? section.title : body
+        let terminators: Set<Character> =
+            ["。", "！", "？", "!", "?", "\n"]
+        if let idx = source.firstIndex(where: {
+            terminators.contains($0)
+        }) {
+            let first = String(source[...idx]).trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            return first.isEmpty ? section.title : first
+        }
+        return source
     }
 
     /// 直播气泡估算高（行高冲刷后以实测为准）：气泡
@@ -5348,12 +5472,10 @@ struct ChatView: View {
         // （ChatGPT／Claude：思考默认收起）——直播
         // 折叠默认收起，只显一行当前状态；全文只在
         // 用户点开后可见。用户点过的以账本为准，不
-        // 再自动收。旁白与思考／工具同列折叠展开区，
-        // 故 processAvailable 也含旁白（纯旁白轮次
-        // 亦有折叠可点）。
+        // 再自动收。322：旁白是气泡、不进过程区，
+        // 纯旁白轮次无过程区。
         let processAvailable = parts.contains {
             $0.kind == .thinking || $0.kind == .tool
-                || $0.kind == .narration
         }
         let defaultExpanded = false
         let expanded = expansionKey.flatMap {
