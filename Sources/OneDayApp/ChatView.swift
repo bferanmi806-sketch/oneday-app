@@ -6666,11 +6666,21 @@ struct ChatView: View {
 
     /// 与 OpenBot 同序：前有失败未清时，后续条目只
     /// 是排队、不该再报「等待发送」——文案改报排队
-    /// 成因
+    /// 成因；323 改：只有退避中的失败条才算“挡路”，
+    /// 钉死头已被泵跳过、不再报等待
     func outboxActivityLabel(for entry: ChatEntry) -> String {
-        let heldByFailed = currentThread?.entries.contains {
-            $0.role == "user" && $0.sendFailed
-                && $0.createdAt < entry.createdAt
+        let heldByFailed = currentThread?.entries.contains { other in
+            guard other.role == "user", other.sendFailed,
+                  other.createdAt < entry.createdAt else {
+                return false
+            }
+            let record = appState.outboxRetry.record(for: other.id)
+            if case .backoff = OutboxAutoRetryPolicy.decision(
+                state: other.sendState, record: record, now: Date()
+            ) {
+                return true
+            }
+            return false
         } ?? false
         return heldByFailed
             ? "等待上一条失败消息处理"
