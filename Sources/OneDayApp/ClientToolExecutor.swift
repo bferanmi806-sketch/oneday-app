@@ -76,6 +76,17 @@ final class ClientToolExecutor {
         prompt: RunClientToolPrompt, runID: String,
         sessionController: DeviceSessionController?
     ) async -> Outcome {
+        // 写外观不走设备数据源：不查 source、不索权（改的是用户自己的
+        // App 设置、且由用户在对话里亲口要求）；名册外仍回 unknown_tool。
+        if prompt.toolName == ClientToolName.setAppearance {
+            let callKey = Self.callKey(runID: runID, prompt: prompt)
+            if let cached = outcomeByCallKey[callKey] {
+                return cached
+            }
+            let outcome = await performAppearance(prompt: prompt)
+            outcomeByCallKey[callKey] = outcome
+            return outcome
+        }
         guard let source = ClientToolName.source(
             forToolName: prompt.toolName
         ) else {
@@ -105,6 +116,55 @@ final class ClientToolExecutor {
         )
         outcomeByCallKey[callKey] = outcome
         return outcome
+    }
+
+    /// 执行 `set_appearance`：模式／主题／强调色三者至少给一个；
+    /// 非法值回 execution_failed（不猜）；主题整包生效时清掉全部
+    /// 单项覆盖（与外观页点选主题同口径），强调色随后写覆盖。
+    private func performAppearance(
+        prompt: RunClientToolPrompt
+    ) async -> Outcome {
+        let modeRaw = prompt.stringArgument("mode")
+        let themeID = prompt.stringArgument("theme")
+        let accentHex = prompt.intArgument("accent_hex")
+        guard modeRaw != nil || themeID != nil || accentHex != nil else {
+            return .error(code: ClientToolErrorCode.executionFailed)
+        }
+        if let modeRaw, AppearanceMode(rawValue: modeRaw) == nil {
+            return .error(code: ClientToolErrorCode.executionFailed)
+        }
+        if let themeID, !ChatThemes.all.contains(where: { $0.id == themeID }) {
+            return .error(code: ClientToolErrorCode.executionFailed)
+        }
+        if let accentHex, !(0...0xFFFFFF).contains(accentHex) {
+            return .error(code: ClientToolErrorCode.executionFailed)
+        }
+        if let themeID {
+            AppearancePreferences.setChatTheme(id: themeID)
+            AppearancePreferences.setAccentOverride(nil)
+            AppearancePreferences.setAIBubbleOverride(nil)
+            AppearancePreferences.setUserBubbleOverride(nil)
+            AppearancePreferences.setBackgroundColorOverride(nil)
+            AppearancePreferences.setTextColorOverride(nil)
+            AppearancePreferences.setAITextColorOverride(nil)
+            AppearancePreferences.setMessageColorMode(nil)
+        }
+        if let accentHex {
+            AppearancePreferences.setAccentOverride(UInt32(accentHex))
+        }
+        var result: [String: JSONValue] = [:]
+        if let modeRaw {
+            AppearancePreferences.setAppearanceMode(modeRaw)
+            AppearanceWindowStyle.apply(modeRaw)
+            result["mode"] = .string(modeRaw)
+        }
+        if let themeID {
+            result["theme"] = .string(themeID)
+        }
+        if let accentHex {
+            result["accent_hex"] = .number(Double(accentHex))
+        }
+        return .result(result)
     }
 
     private func fetch(

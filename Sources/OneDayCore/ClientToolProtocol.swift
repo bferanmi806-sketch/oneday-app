@@ -14,16 +14,19 @@ import Foundation
 /// 段缺席/空集/该类目不在接受内）→ 才走带外注入。
 /// 不许双发、不许 accepted 后仍保险起见附带注入。
 
-// MARK: - 工具名册（v1 三件，只读）
+// MARK: - 工具名册（v1 四件：三件只读＋一件写外观）
 
 public enum ClientToolName {
     public static let location = "device_location"
     public static let calendar = "device_calendar"
     public static let reminders = "device_reminders"
+    /// 写外观：改模式／主题／强调色（2026-12-06 主题简化新增；
+    /// 不是设备数据源，执行器在 source() 守门之前单独分支）
+    public static let setAppearance = "set_appearance"
 
-    /// 声明顺序恒定（定位/日历/提醒），与注入器的
+    /// 声明顺序恒定（定位/日历/提醒/外观），与注入器的
     /// 类目序一致，抓包对账时一眼可比
-    public static let all: [String] = [location, calendar, reminders]
+    public static let all: [String] = [location, calendar, reminders, setAppearance]
 
     /// 工具名 → 本机数据源（执行器与分流判定共用
     /// 的唯一映射；名册外的工具名一律 nil，执行器

@@ -541,6 +541,10 @@ public struct RunClientToolPrompt: Sendable, Equatable, Identifiable {
         arguments[key]?.intValue
     }
 
+    public func stringArgument(_ key: String) -> String? {
+        arguments[key]?.stringValue
+    }
+
     public func boolArgument(_ key: String) -> Bool? {
         arguments[key]?.boolValue
     }
@@ -556,6 +560,8 @@ public struct RunClientToolPrompt: Sendable, Equatable, Identifiable {
             return "正在读取你的日历（今起 \(days) 天）"
         case ClientToolName.reminders:
             return "正在读取你的提醒事项"
+        case ClientToolName.setAppearance:
+            return "正在切换外观"
         default:
             return "正在读取你手机上的数据"
         }
