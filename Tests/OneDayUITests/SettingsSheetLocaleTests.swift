@@ -38,7 +38,7 @@ final class SettingsSheetLocaleTests: XCTestCase {
         usleep(800_000)
         tapSettingsRow("连接器", app: app)
         usleep(2_500_000)
-        let barsBefore = app.navigationBars.allElementsBoundByIndex.map(\.identifier)
+        let barsBefore = app.navigationBars.allElementsBoundByIndex.map { $0.identifier }
         let cellsBefore = app.cells.count
         print("DIAG_BEFORE bars=\(barsBefore) cells=\(cellsBefore)")
         guard cellsBefore > 0 else { print("DIAG_NO_CELLS"); return }
@@ -50,7 +50,7 @@ final class SettingsSheetLocaleTests: XCTestCase {
             .withOffset(CGVector(dx: app.frame.maxX - 250, dy: y))
         from.press(forDuration: 0.12, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
         usleep(2_000_000)
-        let barsAfter = app.navigationBars.allElementsBoundByIndex.map(\.identifier)
+        let barsAfter = app.navigationBars.allElementsBoundByIndex.map { $0.identifier }
         print("DIAG_AFTER bars=\(barsAfter) cells=\(app.cells.count)")
     }
 
