@@ -292,7 +292,8 @@ public enum IvoryTideTranscript {
         guard fullRange.length > 0 else { return result }
         // 2026-12-06 字号统一：用户/助手同档 17（App 现行字阶 .body 单源）。
         // 旧 23 semibold／22 regular 两档是截图里用户比助手大一圈的根因；
-        // 衬线随之退回无衬线——两条渲染路径（原生快路径／SwiftUI 回落）此前各走各的
+        // 2026-12-06 先生亲裁要衬线：两档同为 17 regular New York 衬线，只换字体族、不改字号；
+        // 两条渲染路径（原生快路径／SwiftUI 回落）此前各走各的
         // 字号（23/22 衬线 vs 17 无衬线），同条消息换路径就变大。
         let roleSize: CGFloat = 17
         let roleColor: UIColor = isUser ? IvoryTideColors.uiInk : IvoryTideColors.uiReply
@@ -300,9 +301,7 @@ public enum IvoryTideTranscript {
             let oldFont = attributes[.font] as? UIFont
             let traits = oldFont?.fontDescriptor.symbolicTraits ?? []
             let weight: UIFont.Weight = traits.contains(.traitBold) ? .semibold : .regular
-            var font = UIFontMetrics(forTextStyle: .body).scaledFont(
-                for: .systemFont(ofSize: roleSize, weight: weight)
-            )
+            var font = IvoryTideFonts.serif(size: roleSize, weight: weight, textStyle: .body)
             if traits.contains(.traitItalic),
                let italicDescriptor = font.fontDescriptor.withSymbolicTraits(
                    font.fontDescriptor.symbolicTraits.union(.traitItalic)

@@ -451,8 +451,18 @@ enum InlineTextFonts {
                 preferredContentSizeCategory: category
             )
         )
-        guard boldText else { return preferred }
-        let descriptor = preferred.fontDescriptor.addingAttributes([
+        // 2026-12-06 先生亲裁要衬线：回落路径正文与原生快路径同为 New York 衬线——
+        // 在此单点收口（全部 SelectableInlineText 消费面皆聊天正文：助手散文／引用／
+        // 任务列表、用户泡、选字 sheet；代码块走 monospaced 专路不在此列）。
+        // 量测（specLineHeight／firstBaseline）同走本函数，量测与呈现同源不变。
+        let serifPreferred: UIFont = {
+            guard let serifDescriptor = preferred.fontDescriptor.withDesign(.serif) else {
+                return preferred
+            }
+            return UIFont(descriptor: serifDescriptor, size: 0)
+        }()
+        guard boldText else { return serifPreferred }
+        let descriptor = serifPreferred.fontDescriptor.addingAttributes([
             UIFontDescriptor.AttributeName.traits: [
                 UIFontDescriptor.TraitKey.weight:
                     UIFont.Weight.semibold.rawValue,
