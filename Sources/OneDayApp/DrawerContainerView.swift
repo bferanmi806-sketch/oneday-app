@@ -451,7 +451,7 @@ final class DrawerContainerController: UIViewController,
         // 蒙层走白色口径（DrawerMotion.contentWashOpacity 单源）：
         // 只弱化前景页正文、不压暗页面底色——旧黑罩 0.5 把
         // 露出条带压到约 48% 亮度（真机对比定因，2026-12-05）
-        contentWash.backgroundColor = DesignTokens.highlightWhite
+        contentWash.backgroundColor = UIColor(DesignTokens.highlightWhite)
         contentWash.isUserInteractionEnabled = false
         contentWash.accessibilityElementsHidden = true
         // 2026-12-06 拖动中段卡顿定因之二：蒙层原先

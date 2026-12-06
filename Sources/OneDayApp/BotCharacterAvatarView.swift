@@ -1,5 +1,6 @@
 import OneDayCore
 import SwiftUI
+import OneDayDesign
 
 /// 头像运动态（对标 Muse Jolly 六态精简版）：
 /// 待机 / 连接 / 干活（手脚键帧）/ 创作 / 等待 / 达成。
