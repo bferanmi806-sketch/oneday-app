@@ -171,7 +171,9 @@ extension ChatView {
     /// 顶带（§449；2026-11-27 用户亲令改版）：
     /// 汉堡/查找/铃铛与居中身份区同带。
     /// 2026-11-27 改版：右侧查找/铃铛两按钮收进同一胶囊容器
-    /// 2026-12-06 顶栏归位：墨滴胶囊拆除，切换钮与铃铛各回右侧独立玻璃圆盘（铃铛最右，与 313 一致）。
+    /// 2026-12-06 顶栏归位：切换钮与铃铛一度各回右侧独立玻璃圆盘。
+    /// 2026-12-07 先生原话恢复：一颗胶囊装两钮（主题切换＋铃铛，
+    /// 铃铛最右），胶囊共用一个玻璃容器，两钮不再各戴圆盘。
     /// 左右按钮与头像顶缘由顶对齐容器直接对齐。
     var topBand: some View {
         ZStack(alignment: .top) {
@@ -179,9 +181,7 @@ extension ChatView {
             HStack(alignment: .top, spacing: 0) {
                 drawerButton
                 Spacer(minLength: OneDayMetrics.spacingS)
-                themeToggleButton
-                bellButton
-                    .padding(.leading, OneDayMetrics.spacingS)
+                headerRightCapsule
             }
             // 从顶栏宿主顶部量到两侧按钮下沿；头像与名字单独参与布局。
             .onGeometryChange(for: CGFloat.self) { geometry in
@@ -234,8 +234,18 @@ extension ChatView {
         .accessibilityIdentifier("drawer.open")
     }
 
+    /// 右上胶囊（2026-12-07 恢复）：主题切换＋铃铛同住一颗玻璃
+    /// 胶囊；两钮只出图形与点按，玻璃容器由胶囊统一提供。
+    var headerRightCapsule: some View {
+        HStack(spacing: 0) {
+            themeToggleButton
+            bellButton
+        }
+        .glassEffect(.regular, in: Capsule())
+    }
+
     /// 右钮：铃铛＋角标（角标＝未读通知＋待审批，总览桥聚合；2026-11-27 改版）
-    /// 2026-12-06 顶栏归位：铃铛回右侧独立玻璃圆盘（313 原位）。
+    /// 2026-12-07：玻璃容器改由右上胶囊统一提供，本钮不再自带圆盘。
     var bellButton: some View {
         Button {
             SheetCoordinator.shared.request(.notifications) { showNotifications = true }
@@ -243,7 +253,6 @@ extension ChatView {
             bellButtonLabel
         }
         .buttonStyle(.odPressable)
-        .glassEffect(.regular, in: Circle())
         .accessibilityLabel(bellAccessibilityLabel)
     }
 
@@ -288,7 +297,7 @@ extension ChatView {
 
     /// 墨滴切换钮：点按触发墨滴破屏翻页；图标映当前外观（深色月／浅色日，
     /// 与参考实现同口径）；中心经 inkDropRoot 坐标系量测，供墨滴原点。
-    /// 2026-12-06 顶栏归位：右置独立玻璃圆盘（与铃铛同形），墨滴原点随钮实测中心走。
+    /// 2026-12-07：与铃铛同住右上胶囊，玻璃由胶囊提供；墨滴原点随钮实测中心走。
     var themeToggleButton: some View {
         Button {
             inkFlipController.requestFlip()
@@ -306,7 +315,6 @@ extension ChatView {
                 }
         }
         .buttonStyle(.odPressable)
-        .glassEffect(.regular, in: Circle())
         .accessibilityLabel(
             inkFlipController.isDarkNow
                 ? L10n.string("切换到浅色模式")
