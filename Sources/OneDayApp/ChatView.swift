@@ -1743,7 +1743,10 @@ struct ChatView: View {
     /// chatScaffold 中段（键盘帧跟随＋枢纽请求＋呈示面群）：
     /// 自 chatScaffold 抽出——整段单表达式令类型检查器超时
     /// （315 构建实证），拆段各自求解；修饰顺序与语义逐字不变
-    private var chatScaffoldMid: some View {
+    /// chatScaffold 中段前半（挂载期生命周期收尾＋键盘帧跟随＋枢纽请求）：
+    /// 自 chatScaffoldMid 抽出——整段单表达式令类型检查器超时
+    /// （315 构建实证），拆段各自求解；修饰顺序与语义逐字不变
+    private var chatScaffoldMidA: some View {
         chatScaffoldBase
         .onChange(of: showAttachPanel) { _, presented in
             // 呈现边沿开窗触摸；收起边沿不在此关——面
@@ -1797,6 +1800,11 @@ struct ChatView: View {
                 presentHub()
             }
         }
+    }
+
+
+    private var chatScaffoldMid: some View {
+        chatScaffoldMidA
         // 0.4.1：「选择」纯文本 sheet（长按菜单发起，
         // 选型见 DESIGN-V4 §26）
         .sheet(item: $selectionPayload) { payload in
