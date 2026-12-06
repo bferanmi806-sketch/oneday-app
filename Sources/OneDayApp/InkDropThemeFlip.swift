@@ -18,11 +18,13 @@ import OneDayDesign
 // 垂滴 40pt、掐断点 0.90s、下落拉伸 1+0.75q、回弹 2.5*sin(q*π*2.2)）。
 //
 // 本项目适配（不改效果本体）：
-// - 参考的自动循环与「点任意处倾倒」不用；只由左上胶囊的切换钮触发一次
+// - 参考的自动循环与「点任意处倾倒」不用；只由右上胶囊里的切换钮触发一次
 //   完整墨滴脚本（tapDur 1.05s 属点任意处分支，不参与本次时序，见对照表）。
-// - 参考的 Palette 双屏渲染不用：本项目主题由窗口 overrideUserInterfaceStyle
-//   驱动、Palette 为 trait 动态色；改用新旧主题快照对（切换前后各拍一张，
-//   倾倒中以墨池遮罩揭示新主题快照），不复制整棵实时视图树、不引新依赖。
+// - 参考的 Palette 双屏渲染不用：本项目主题由 appearanceMode 驱动。
+//   2026-12-07 机制改版（对齐参考的「先翻状态、遮罩只负责露出」）：
+//   点按后先把 appearanceMode 翻到目标，实时树在旧快照罩下完成切换；
+//   倾倒中旧快照被墨形一点点挖空、露出底下已翻好的新主题，铺满即
+//   撤罩、没有「最后提交」。旧版「快照对＋铺满才提交」已废。
 // - 墨滴原点取切换钮中心（inkDropRoot 坐标系量测），落点为原点下 27% 屏高
 //   （与参考 I = (T.x, T.y + height*0.27) 同口径）。
 
@@ -215,16 +217,16 @@ struct InkDropCanvas: View {
 @Observable
 @MainActor
 final class InkDropThemeFlipController {
-    /// 一次倾倒的快照对与目标外观。
+    /// 一次倾倒：旧主题快照＋目标外观。状态在倾倒开始前就已
+    /// 翻好，倾倒只是把旧快照按墨形挖空、露出底下的新主题。
     struct Pour {
         let start: Date
         let origin: CGPoint
         let targetDark: Bool
         let oldImage: UIImage
-        let newImage: UIImage
     }
 
-    /// 遮罩准备期盖住实时树的旧主题快照（防临时翻转闪屏）。
+    /// 状态翻转期盖住实时树的旧主题快照（罩下翻状态，防闪屏）。
     private(set) var coveringImage: UIImage?
     /// 进行中的倾倒；nil 表示无倾倒。
     private(set) var pour: Pour?
@@ -234,9 +236,6 @@ final class InkDropThemeFlipController {
     var isOverlayVisible: Bool { coveringImage != nil || pour != nil }
 
     private var flipTask: Task<Void, Never>?
-    private var clearTask: Task<Void, Never>?
-    /// 备罩期暂存的切换前外观档，供 cancelFlip() 在备罩期取消时恢复。
-    private var flipPreviousRaw: String?
 
     /// 当前生效外观（窗口 trait 解析后，system 档已落到实值）。
     var isDarkNow: Bool {
@@ -265,40 +264,17 @@ final class InkDropThemeFlipController {
         }
     }
 
-    /// H4 取消入口：进行中的墨滴可随时取消等待，直接落到目标
-    /// 外观，不许用户干等 2.28s。重复点按切换钮仍直接忽略
-    /// （requestFlip 的 guard 不变）；遮罩点按即调本方法。
+    /// H4 取消入口：进行中的墨滴可随时取消等待——状态在倾倒前
+    /// 就已翻到目标，取消只是撤罩、立即见新主题，不许用户干等
+    /// 2.28s。重复点按切换钮仍直接忽略（requestFlip 的 guard
+    /// 不变）；遮罩点按即调本方法。备罩期（状态未翻）取消则
+    /// 撤罩留在原主题，结算由 runFlip 的取消守卫兜底。
     @MainActor
     func cancelFlip() {
-        let hadPour = pour
         flipTask?.cancel()
         flipTask = nil
-        clearTask?.cancel()
-        clearTask = nil
-        if let pour = hadPour {
-            // 已在倾倒：直接提交目标外观，不等墨池铺满。
-            UserDefaults.standard.set(
-                pour.targetDark ? AppearanceMode.dark.rawValue : AppearanceMode.light.rawValue,
-                forKey: "appearanceMode"
-            )
-            coveringImage = pour.newImage
-            self.pour = nil
-            flipPreviousRaw = nil
-            // 新主题快照多留一拍再撤，等实时树追上。
-            clearTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(200))
-                self?.coveringImage = nil
-                self?.clearTask = nil
-            }
-        } else if coveringImage != nil {
-            // 还在备罩期：撤罩并恢复备罩前的外观档（未临时翻转
-            // 时 flipPreviousRaw 为 nil，只撤罩，不动窗口）。
-            if let previousRaw = flipPreviousRaw {
-                AppearanceWindowStyle.apply(previousRaw)
-            }
-            coveringImage = nil
-            flipPreviousRaw = nil
-        }
+        pour = nil
+        coveringImage = nil
     }
 
     /// 倾倒帧的纯几何：u = 脚本起点起算秒数。
@@ -308,60 +284,37 @@ final class InkDropThemeFlipController {
         return inkDropSequence(u: u, toggle: pour.origin, impact: impact, size: size, seed: 0.7)
     }
 
-    /// 墨池铺满时提交：只写 appearanceMode 一处，窗口样式由 RootView
-    /// 的 onChange 接力；遮罩多留一张新主题快照，等实时树追上再撤，
-    /// 避免撤罩瞬间闪回旧主题。
-    func commitPour(_ pour: Pour) {
+    /// 墨池铺满：状态在倾倒前已经翻好，这里只撤罩——没有
+    /// 「扩散完再提交」这一步，撤罩前后是同一棵实时树。
+    func finishPour(_ pour: Pour) {
         guard self.pour?.start == pour.start else { return }
-        UserDefaults.standard.set(
-            pour.targetDark ? AppearanceMode.dark.rawValue : AppearanceMode.light.rawValue,
-            forKey: "appearanceMode"
-        )
-        coveringImage = pour.newImage
         self.pour = nil
-        clearTask?.cancel()
-        clearTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            self?.coveringImage = nil
-            self?.clearTask = nil
-        }
     }
 
-    // MARK: - 私有：快照对与临时翻转
+    // MARK: - 私有：翻状态与倾倒
 
     @MainActor
     private func runFlip(from origin: CGPoint) async {
         guard let window = Self.keyWindow else { commitDirect(); return }
         let targetDark = !isDarkNow
         guard let oldImage = Self.snapshot(window) else { commitDirect(); return }
-        // 先盖旧快照，再在罩后做两次临时翻转：实时树闪两次，用户看不见。
+        // 先盖旧快照，在罩下把状态翻到目标：实时树先完成切换，
+        // 倾倒只负责把旧快照按墨形挖空、露出底下的新主题。
         coveringImage = oldImage
-        try? await Task.sleep(for: .milliseconds(100))
-        // H4：被 cancelFlip() 取消时直接返回，结算（恢复旧档／
-        // 落到目标）由 cancelFlip() 负责，不许已取消的任务继续
-        // 往下走、把状态再翻一次。
+        try? await Task.sleep(for: .milliseconds(60))
+        // H4：备罩期被 cancelFlip() 取消时直接返回——它已撤罩，
+        // 状态还没翻，留在原主题即可，不许继续往下翻。
         guard !Task.isCancelled else { return }
-        let previousRaw = UserDefaults.standard.string(forKey: "appearanceMode")
-            ?? AppearanceMode.system.rawValue
-        flipPreviousRaw = previousRaw
-        AppearanceWindowStyle.apply(
-            targetDark ? AppearanceMode.dark.rawValue : AppearanceMode.light.rawValue
+        UserDefaults.standard.set(
+            targetDark ? AppearanceMode.dark.rawValue : AppearanceMode.light.rawValue,
+            forKey: "appearanceMode"
         )
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled else { return }
-        guard let newImage = Self.snapshot(window) else {
-            AppearanceWindowStyle.apply(previousRaw)
-            coveringImage = nil
-            flipPreviousRaw = nil
-            commitDirect()
-            return
-        }
-        AppearanceWindowStyle.apply(previousRaw)
         coveringImage = nil
-        flipPreviousRaw = nil
         pour = Pour(
             start: Date(), origin: origin, targetDark: targetDark,
-            oldImage: oldImage, newImage: newImage
+            oldImage: oldImage
         )
     }
 
@@ -405,26 +358,34 @@ struct InkDropThemeFlipOverlay: View {
                 if let pour = controller.pour {
                     let geo = controller.geometry(for: pour, now: now, size: size)
                     ZStack {
-                        Image(uiImage: pour.oldImage)
-                            .resizable()
-                            .frame(width: size.width, height: size.height)
                         if !geo.shapes.isEmpty || geo.full {
-                            // 柔和接触阴影：给墨汁一点厚度
+                            // 柔和接触阴影：压在已露出的新主题上，给墨汁一点厚度
                             InkDropCanvas(geo: geo)
                                 .colorMultiply(DesignTokens.scrimBlack)
                                 .blur(radius: 9)
                                 .opacity(geo.full ? 0 : 0.30)
                                 .offset(y: 5)
                                 .allowsHitTesting(false)
-                            Image(uiImage: pour.newImage)
-                                .resizable()
-                                .frame(width: size.width, height: size.height)
-                                .mask(InkDropCanvas(geo: geo).blur(radius: 0.5))
-                                .allowsHitTesting(false)
                         }
+                        // 旧主题快照盖在最上：墨形所到之处从快照里
+                        // 挖空，露出底下已经翻好的实时新主题（与
+                        // 参考同机制：状态先翻、遮罩只负责露出）。
+                        Image(uiImage: pour.oldImage)
+                            .resizable()
+                            .frame(width: size.width, height: size.height)
+                            .mask {
+                                Rectangle()
+                                    .fill(.white)
+                                    .overlay {
+                                        InkDropCanvas(geo: geo)
+                                            .blendMode(.destinationOut)
+                                    }
+                                    .compositingGroup()
+                            }
+                            .allowsHitTesting(false)
                     }
                     .onChange(of: geo.full) { _, full in
-                        if full { controller.commitPour(pour) }
+                        if full { controller.finishPour(pour) }
                     }
                 } else if let cover = controller.coveringImage {
                     Image(uiImage: cover)
