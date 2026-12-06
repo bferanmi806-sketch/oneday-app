@@ -168,153 +168,7 @@ struct FeedView: View {
             isSearching: isSearching
         )
         return NavigationStack(path: $path) {
-            VStack(alignment: .leading, spacing: 0) {
-                if store.loadState != .ready {
-                    Text("动态")
-                        .font(.ivoryPageTitle)
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, OneDayMetrics.pageGutter)
-                        .padding(.vertical, OneDayMetrics.spacingS)
-                }
-                loadStateContent(snapshot)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaBar(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    feedTopHeader
-                    ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
-                }
-            }
-            .coordinateSpace(name: "feedPage")
-            .overlay(alignment: .topLeading) {
-                // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
-                // 只留点子/动态页）：挂在页根，顶簇画在其上，水滴颈部
-                // 藏进胶囊底缘之后；不接命中。
-                CapsuleDripOverlay(
-                    controller: capsuleDripController,
-                    capsuleBottomY: topHeaderBottomY,
-                    scrollHandle: listScrollHandle,
-                    onRefresh: { await capsuleRefresh() }
-                )
-            }
-            .background {
-                ZStack(alignment: .bottom) {
-                    IvoryTideColors.paper
-                        .ignoresSafeArea()
-                    TideBackgroundView(state: .idle, heightFraction: 0.16)
-                }
-                .ignoresSafeArea()
-            }
-            // §486：页头整簇改页内自持（ContentPage-
-            // Header＋大标题＋字段槽，见 feedPageHead），
-            // 系统导航栏在本页根隐藏——推入的详情页
-            // 各自声明栏可见性（与文件页同式）；§126
-            // 的工具栏滑杆钮与 .searchable 工具栏落点
-            // 随之退役（滑杆进页头簇、搜索进字段槽）
-            .toolbar(.hidden, for: .navigationBar)
-            .onChange(of: isSearching) { _, searching in
-                if !searching {
-                    searchText = ""
-                }
-            }
-            // §208：聊天里点动态引用块的原帖回跳——请
-            // 求在此消费（清零先行防重入），落点判定走
-            // resolveFeedOpen（在名单直达详情、名单就
-            // 绪而查无给诚实提示、未就绪挂起等名单）
-            .onChange(of: appState.router.feedOpenPostRequest) { _, id in
-                if let id {
-                    appState.router.feedOpenPostRequest = nil
-                    pendingFeedOpenPostID = id
-                    resolveFeedOpen()
-                }
-            }
-            .onChange(of: store.posts) { _, _ in
-                resolveFeedOpen()
-            }
-            .alert(
-                "这篇动态已不在了",
-                isPresented: $feedPostGoneNotice
-            ) {
-                Button("好", role: .cancel) {}
-            }
-            // 2026-12-06 动态删除二次确认：只删这篇
-            // 动态本身；已转成的讨论不受影响；不可逆
-            // 才写「无法撤销」（见 ConfirmAction 规矩）
-            .confirmAlert(
-                isPresented: Binding(
-                    get: { deletePostCandidate != nil },
-                    set: { if !$0 { deletePostCandidate = nil } }
-                ),
-                title: L10n.string("删除这篇动态？"),
-                message: L10n.string("只删这篇动态；已经转成的讨论不受影响。此操作无法撤销。"),
-                actionTitle: L10n.string("删除")
-            ) {
-                if let post = deletePostCandidate {
-                    // 触感矩阵：删除确认落锤＝impact heavy
-                    //（与点子删除同式）
-                    Haptics.impact(.heavy)
-                    Task {
-                        await store.deletePost(
-                            appState: appState, post: post
-                        )
-                    }
-                }
-            }
-            // §233：点赞乐观翻心被后台否掉的轻提醒
-            // （心已恢复原状，这里只告知一声）
-            .alert(
-                "点赞没成功，请稍后再试。",
-                isPresented: Binding(
-                    get: { store.likeNotice != nil },
-                    set: { if !$0 { store.clearLikeNotice() } }
-                )
-            ) {
-                Button("好", role: .cancel) {
-                    store.clearLikeNotice()
-                }
-            }
-            .task {
-                async let feedTask: Void = loadIfNeeded()
-                async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
-                _ = await (feedTask, proactiveTask)
-            }
-            .onChange(of: store.posts.count) { oldCount, newCount in
-                if newCount > oldCount {
-                    ProactiveAutomationStore.shared.markGenerationCompleted(for: .feed)
-                }
-            }
-            .onChange(of: appState.serverTruthGeneration) { _, _ in
-                store.discardLocalProjection()
-                Task { await store.load(appState: appState) }
-            }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .post(let id):
-                    FeedPostDetailView(
-                        store: store, postID: id,
-                        refInfo: { ref in
-                            // §459：事件帖来源行存亡判据
-                            // 与列表同源（就绪＋解析不到
-                            // 才算已删除）
-                            guard let type = ref.refType
-                            else { return (nil, false) }
-                            let title = refResolvedTitle(ref)
-                            return (
-                                title,
-                                refSourceReady(type)
-                                    && title == nil
-                            )
-                        },
-                        onOpenImageGallery: {
-                            imageViewerSession = $0
-                        }
-                    ) { ref in
-                        path.append(Route.ref(ref))
-                    }
-                case .ref(let ref):
-                    refDestination(ref)
-                }
-            }
+            feedRootStack(snapshot)
         }
         .fullscreenPopBridge()
         .blur(radius: 14 * imageZoomProgress)
@@ -346,6 +200,134 @@ struct FeedView: View {
             flushPendingReads()
         }
     }
+
+    /// 动态页根栈：自 body 抽出——整段单表达式令类型检查器超时
+    /// （315 构建实证），拆段各自求解；内容与修饰顺序逐字不变
+    private func feedRootStack(_ snapshot: FeedListSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if store.loadState != .ready {
+                Text("动态")
+                    .font(.ivoryPageTitle)
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, OneDayMetrics.pageGutter)
+                    .padding(.vertical, OneDayMetrics.spacingS)
+            }
+            loadStateContent(snapshot)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                feedTopHeader
+                ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
+            }
+        }
+        .coordinateSpace(name: "feedPage")
+        .overlay(alignment: .topLeading) {
+            // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
+            // 只留点子/动态页）：挂在页根，顶簇画在其上，水滴颈部
+            // 藏进胶囊底缘之后；不接命中。
+            CapsuleDripOverlay(
+                controller: capsuleDripController,
+                capsuleBottomY: topHeaderBottomY,
+                scrollHandle: listScrollHandle,
+                onRefresh: { await capsuleRefresh() }
+            )
+        }
+        .background {
+            ZStack(alignment: .bottom) {
+                IvoryTideColors.paper
+                    .ignoresSafeArea()
+                TideBackgroundView(state: .idle, heightFraction: 0.16)
+            }
+            .ignoresSafeArea()
+        }
+        // §486：页头整簇改页内自持（ContentPage-
+        // Header＋大标题＋字段槽，见 feedPageHead），
+        // 系统导航栏在本页根隐藏——推入的详情页
+        // 各自声明栏可见性（与文件页同式）；§126
+        // 的工具栏滑杆钮与 .searchable 工具栏落点
+        // 随之退役（滑杆进页头簇、搜索进字段槽）
+        .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: isSearching) { _, searching in
+            if !searching {
+                searchText = ""
+            }
+        }
+        // §208：聊天里点动态引用块的原帖回跳——请
+        // 求在此消费（清零先行防重入），落点判定走
+        // resolveFeedOpen（在名单直达详情、名单就
+        // 绪而查无给诚实提示、未就绪挂起等名单）
+        .onChange(of: appState.router.feedOpenPostRequest) { _, id in
+            if let id {
+                appState.router.feedOpenPostRequest = nil
+                pendingFeedOpenPostID = id
+                resolveFeedOpen()
+            }
+        }
+        .onChange(of: store.posts) { _, _ in
+            resolveFeedOpen()
+        }
+        .alert(
+            "这篇动态已不在了",
+            isPresented: $feedPostGoneNotice
+        ) {
+            Button("好", role: .cancel) {}
+        }
+        // 2026-12-06 动态删除二次确认：只删这篇
+        // 动态本身；已转成的讨论不受影响；不可逆
+        // 才写「无法撤销」（见 ConfirmAction 规矩）
+        .confirmAlert(
+            isPresented: Binding(
+                get: { deletePostCandidate != nil },
+                set: { if !$0 { deletePostCandidate = nil } }
+            ),
+            title: L10n.string("删除这篇动态？"),
+            message: L10n.string("只删这篇动态；已经转成的讨论不受影响。此操作无法撤销。"),
+            actionTitle: L10n.string("删除")
+        ) {
+            if let post = deletePostCandidate {
+                // 触感矩阵：删除确认落锤＝impact heavy
+                //（与点子删除同式）
+                Haptics.impact(.heavy)
+                Task {
+                    await store.deletePost(
+                        appState: appState, post: post
+                    )
+                }
+            }
+        }
+        // §233：点赞乐观翻心被后台否掉的轻提醒
+        // （心已恢复原状，这里只告知一声）
+        .alert(
+            "点赞没成功，请稍后再试。",
+            isPresented: Binding(
+                get: { store.likeNotice != nil },
+                set: { if !$0 { store.clearLikeNotice() } }
+            )
+        ) {
+            Button("好", role: .cancel) {
+                store.clearLikeNotice()
+            }
+        }
+        .task {
+            async let feedTask: Void = loadIfNeeded()
+            async let proactiveTask: Void = ProactiveAutomationStore.shared.refreshIfNeeded(appState: appState)
+            _ = await (feedTask, proactiveTask)
+        }
+        .onChange(of: store.posts.count) { oldCount, newCount in
+            if newCount > oldCount {
+                ProactiveAutomationStore.shared.markGenerationCompleted(for: .feed)
+            }
+        }
+        .onChange(of: appState.serverTruthGeneration) { _, _ in
+            store.discardLocalProjection()
+            Task { await store.load(appState: appState) }
+        }
+        .navigationDestination(for: Route.self) { route in
+            routeDestination(route)
+        }
+    }
+
 
     /// 强制重拉（下拉刷新/错误态重试专用）：只拉本
     /// 面——跨面联动已拆（§367.5）：点子/目标/看板/
@@ -573,7 +555,6 @@ struct FeedView: View {
     @ViewBuilder
     /// 加载态分发：自 body 抽出——整段单表达式令类型检查器超时
     /// （315 构建实证），拆段各自求解；分支与语义逐字不变
-    @ViewBuilder
     private func loadStateContent(_ snapshot: FeedListSnapshot) -> some View {
         switch store.loadState {
         case .loading:
@@ -607,6 +588,39 @@ struct FeedView: View {
         }
     }
 
+    /// 路由目的地：自 body 的 navigationDestination 抽出——整段单表达式
+    /// 令类型检查器超时（315 构建实证），拆段各自求解；分支与语义逐字不变
+    @ViewBuilder
+    private func routeDestination(_ route: Route) -> some View {
+        switch route {
+        case .post(let id):
+            FeedPostDetailView(
+                store: store, postID: id,
+                refInfo: { ref in
+                    // §459：事件帖来源行存亡判据
+                    // 与列表同源（就绪＋解析不到
+                    // 才算已删除）
+                    guard let type = ref.refType
+                    else { return (nil, false) }
+                    let title = refResolvedTitle(ref)
+                    return (
+                        title,
+                        refSourceReady(type)
+                            && title == nil
+                    )
+                },
+                onOpenImageGallery: {
+                    imageViewerSession = $0
+                }
+            ) { ref in
+                path.append(Route.ref(ref))
+            }
+        case .ref(let ref):
+            refDestination(ref)
+        }
+    }
+
+    @ViewBuilder
     private func readyContent(
         _ snapshot: FeedListSnapshot
     ) -> some View {

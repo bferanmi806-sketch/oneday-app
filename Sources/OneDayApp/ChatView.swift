@@ -1329,80 +1329,7 @@ struct ChatView: View {
     }
 
     var chatScaffold: some View {
-        // 0.4.5（§30）：抽屉覆盖层退役——抽屉承载已提
-        // 到壳层（ContentView 根的推式结构），本页只剩
-        // 聊天主面本体；旧结构里的 GeometryReader/ZStack
-        // /drawerOverlay 与「开抽屉藏底栏」的 toolbar-
-        // Visibility 绑定（0.4.1 第 8 修）一并撤销：推
-        // 式下底栏坞是页卡的一部分、随卡同走，不需要
-        // 也不应该再隐藏（口径变化见 §30）
-        chatSurface
-        .background {
-            chatSurfaceBackground
-        }
-        // 基础止血包（P6）：服务端会话导入的等待呈现
-        // ——旧口径 importingSessionID 只作防重入闸、
-        // 无任何视图消费，导入期间页面零反馈（停在
-        // 旧对话干等、弱网像点不动）；导入中挂一张安
-        // 静的载入卡（不挡操作、尺寸恒定）
-        .overlay {
-            if importingSessionID != nil {
-                importingOverlay
-                    .transition(.opacity)
-            }
-        }
-        // 2026-12-05（层级修复线）：附件面板覆盖层改
-        // 托管窗口级宿主——原动画线挂本脚手架
-        // .overlay，覆盖层被聊天页帧封顶、层级上够不
-        // 到 TabView 原生底栏（面板收底于底栏之上、
-        // 压暗不到底栏，先生 305 真机截图点名；定因
-        // 与口径见 AttachmentPanelWindowHost 头注）。
-        // 覆盖层本体与五条动作接线逐字不变；本页首
-        // 现安装（其开关动画由自身 onChange 驱动，须
-        // 在呈现旗翻转前已在活层级里）、呈现边沿亮
-        // 窗；收起真完成点承接原 sheet onDismiss 两
-        // 件事（登记动作执行 §317＋锚重解析 台账
-        // 182），先关窗触摸再执行——后续呈现在主窗
-        // 升起，不被本窗触摸压住
-        .onAppear {
-            attachPanelWindowHost.install(
-                rootView: AnyView(
-                    AttachmentPanelOverlay(
-                        isPresented: $showAttachPanel,
-                        onCamera: {
-                            afterAttachPanelDismiss { showCamera = true }
-                        },
-                        onConfirmPhotos: { assetIDs in
-                            showAttachPanel = false
-                            Task { await loadStripPhotos(assetIDs: assetIDs) }
-                        },
-                        onViewAll: {
-                            afterAttachPanelDismiss { showPhotoPicker = true }
-                        },
-                        onAddFile: {
-                            afterAttachPanelDismiss {
-                                showDocumentPicker = true
-                            }
-                        },
-                        onAddVideo: {
-                            afterAttachPanelDismiss { showVideoPicker = true }
-                        },
-                        onDismissed: {
-                            attachPanelWindowHost.hide()
-                            // §317：收起真完成信号——登记的面板
-                            // 行动作在此刻才执行，呈现型动作不再
-                            // 与收起动画竞速
-                            let action = attachPanelPendingAction
-                            attachPanelPendingAction = nil
-                            action?()
-                            // 台账 182：面板收起真完成点——原生面
-                            // 静息锚离散重解析
-                            nativeHandle.reresolveAnchorsAfterPresentation()
-                        }
-                    )
-                )
-            )
-        }
+        chatScaffoldBase
         .onChange(of: showAttachPanel) { _, presented in
             // 呈现边沿开窗触摸；收起边沿不在此关——面
             // 板还在窗内走退场动画，关窗触摸在真完成
@@ -1879,6 +1806,87 @@ struct ChatView: View {
                             .existence(for: $0) == .exists
                     },
                 isUser: false
+            )
+        }
+    }
+
+
+    /// chatScaffold 前段（基视图＋背景＋载入遮罩＋挂载期生命周期）：
+    /// 自 chatScaffold 抽出——整段单表达式令类型检查器超时
+    /// （315 构建实证），拆段各自求解；修饰顺序与语义逐字不变
+    private var chatScaffoldBase: some View {
+        // 0.4.5（§30）：抽屉覆盖层退役——抽屉承载已提
+        // 到壳层（ContentView 根的推式结构），本页只剩
+        // 聊天主面本体；旧结构里的 GeometryReader/ZStack
+        // /drawerOverlay 与「开抽屉藏底栏」的 toolbar-
+        // Visibility 绑定（0.4.1 第 8 修）一并撤销：推
+        // 式下底栏坞是页卡的一部分、随卡同走，不需要
+        // 也不应该再隐藏（口径变化见 §30）
+        chatSurface
+        .background {
+            chatSurfaceBackground
+        }
+        // 基础止血包（P6）：服务端会话导入的等待呈现
+        // ——旧口径 importingSessionID 只作防重入闸、
+        // 无任何视图消费，导入期间页面零反馈（停在
+        // 旧对话干等、弱网像点不动）；导入中挂一张安
+        // 静的载入卡（不挡操作、尺寸恒定）
+        .overlay {
+            if importingSessionID != nil {
+                importingOverlay
+                    .transition(.opacity)
+            }
+        }
+        // 2026-12-05（层级修复线）：附件面板覆盖层改
+        // 托管窗口级宿主——原动画线挂本脚手架
+        // .overlay，覆盖层被聊天页帧封顶、层级上够不
+        // 到 TabView 原生底栏（面板收底于底栏之上、
+        // 压暗不到底栏，先生 305 真机截图点名；定因
+        // 与口径见 AttachmentPanelWindowHost 头注）。
+        // 覆盖层本体与五条动作接线逐字不变；本页首
+        // 现安装（其开关动画由自身 onChange 驱动，须
+        // 在呈现旗翻转前已在活层级里）、呈现边沿亮
+        // 窗；收起真完成点承接原 sheet onDismiss 两
+        // 件事（登记动作执行 §317＋锚重解析 台账
+        // 182），先关窗触摸再执行——后续呈现在主窗
+        // 升起，不被本窗触摸压住
+        .onAppear {
+            attachPanelWindowHost.install(
+                rootView: AnyView(
+                    AttachmentPanelOverlay(
+                        isPresented: $showAttachPanel,
+                        onCamera: {
+                            afterAttachPanelDismiss { showCamera = true }
+                        },
+                        onConfirmPhotos: { assetIDs in
+                            showAttachPanel = false
+                            Task { await loadStripPhotos(assetIDs: assetIDs) }
+                        },
+                        onViewAll: {
+                            afterAttachPanelDismiss { showPhotoPicker = true }
+                        },
+                        onAddFile: {
+                            afterAttachPanelDismiss {
+                                showDocumentPicker = true
+                            }
+                        },
+                        onAddVideo: {
+                            afterAttachPanelDismiss { showVideoPicker = true }
+                        },
+                        onDismissed: {
+                            attachPanelWindowHost.hide()
+                            // §317：收起真完成信号——登记的面板
+                            // 行动作在此刻才执行，呈现型动作不再
+                            // 与收起动画竞速
+                            let action = attachPanelPendingAction
+                            attachPanelPendingAction = nil
+                            action?()
+                            // 台账 182：面板收起真完成点——原生面
+                            // 静息锚离散重解析
+                            nativeHandle.reresolveAnchorsAfterPresentation()
+                        }
+                    )
+                )
             )
         }
     }
