@@ -44,7 +44,7 @@ struct LoginView: View {
                 .foregroundStyle(Palette.inkSecondary)
             Text("Hodie")
                 .font(.largeTitle.bold())
-            Text("连接你的 Hermes 服务器，开始在 Mac 上用 OneDay。")
+            Text("连接你的 Hermes 服务器，开始在 Mac 上用 有天。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

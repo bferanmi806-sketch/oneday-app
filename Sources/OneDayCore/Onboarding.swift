@@ -358,7 +358,7 @@ public enum NotificationGuideSegment {
         locale: Locale = AppLocale.uiLocale
     ) -> String {
         L10n.string(
-            "没有通知，其他一切照常可用。想开时，在 iOS 设置 → OneDay 里随时开启。",
+            "没有通知，其他一切照常可用。想开时，在 iOS 设置 → 有天 里随时开启。",
             locale: locale
         )
     }

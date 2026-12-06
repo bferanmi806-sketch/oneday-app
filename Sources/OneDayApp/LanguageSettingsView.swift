@@ -23,7 +23,7 @@ struct LanguageSettingsView: View {
                 .pickerStyle(.menu)
                 .accessibilityLabel(L10n.string("应用语言"))
             } footer: {
-                Text(L10n.string("更改后会立即应用到 OneDay。"))
+                Text(L10n.string("更改后会立即应用到 有天。"))
             }
             .listRowBackground(Palette.surface)
         }

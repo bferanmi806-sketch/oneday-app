@@ -330,7 +330,7 @@ struct ConnectView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.string("OneDay，直连你的 Hermes 个人 AI 工作台"))
+        .accessibilityLabel(L10n.string("有天，直连你的 Hermes 个人 AI 工作台"))
     }
 
     private var connectLegalConsent: some View {

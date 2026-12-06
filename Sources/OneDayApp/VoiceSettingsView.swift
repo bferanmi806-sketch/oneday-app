@@ -130,7 +130,7 @@ struct VoiceSettingsView: View {
                     Haptics.impact(.soft)
                     speechPlayer.toggle(
                         entryID: UUID(),
-                        content: L10n.format("你好，这是 OneDay 语音试听。当前音色为 %@。", voiceName),
+                        content: L10n.format("你好，这是 有天 语音试听。当前音色为 %@。", voiceName),
                         appState: appState
                     )
                 } label: {

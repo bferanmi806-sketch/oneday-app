@@ -264,7 +264,7 @@ struct ExternalSessionImportView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Text("导入选中的 \(selectedIDs.count) 条会话到 OneDay")
+                            Text("导入选中的 \(selectedIDs.count) 条会话到 有天")
                                 .font(.rowTitleL.weight(.semibold))
                                 .foregroundStyle(.white)
                             Spacer()

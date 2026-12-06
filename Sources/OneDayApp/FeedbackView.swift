@@ -527,7 +527,7 @@ struct FeedbackView: View {
                 Text("已收到你的反馈")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(Palette.ink)
-                Text("感谢你花时间帮助 OneDay 变得更好。每一条反馈我们都会认真阅读并跟进处理。")
+                Text("感谢你花时间帮助 有天 变得更好。每一条反馈我们都会认真阅读并跟进处理。")
                     .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
                     .multilineTextAlignment(.center)

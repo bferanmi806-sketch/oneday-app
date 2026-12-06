@@ -546,7 +546,7 @@ public enum SettingsCatalog {
         ),
         SettingsCatalogEntry(
             id: "about", group: .support,
-            title: "关于 OneDay",
+            title: "关于 有天",
             summary: "版本、隐私与开源",
             keywords: ["版本", "隐私", "协议", "开源", "about"],
             destination: .about
@@ -561,7 +561,7 @@ public enum SettingsCatalog {
         SettingsCatalogEntry(
             id: "terms", group: .support,
             title: "用户协议",
-            summary: "使用 OneDay 的条款",
+            summary: "使用 有天 的条款",
             keywords: ["协议", "条款", "terms"],
             destination: .terms, showsInBrowse: false
         ),

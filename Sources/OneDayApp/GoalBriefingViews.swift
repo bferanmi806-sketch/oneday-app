@@ -213,7 +213,7 @@ struct GoalBriefingLetterView: View {
                                 now: Date()
                             )
                         )
-                        Text("OneDay 目标简报")
+                        Text("有天 目标简报")
                     }
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)

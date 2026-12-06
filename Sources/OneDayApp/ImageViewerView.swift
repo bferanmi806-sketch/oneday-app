@@ -449,7 +449,7 @@ struct ImageViewerView: View {
            case .remotePath(let path) = item.source {
             name = (path as NSString).lastPathComponent
         } else {
-            name = "OneDay图片.png"
+            name = "Hodie图片.png"
         }
         if let item = try? FileShareItem.write(data: data, name: name) {
             shareItem = item

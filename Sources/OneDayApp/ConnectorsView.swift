@@ -1435,7 +1435,7 @@ private struct MCPCatalogInstallSheet: View {
                     // 底部细分隔线 + 隐私说明
                     VStack(alignment: .leading, spacing: 10) {
                         Divider()
-                        Text("连接后，OneDay 会通过你的 Hermes 服务器与 \(displayName) 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。")
+                        Text("连接后，有天 会通过你的 Hermes 服务器与 \(displayName) 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)

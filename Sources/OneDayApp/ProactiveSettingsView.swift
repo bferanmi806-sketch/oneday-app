@@ -892,7 +892,7 @@ struct ProactiveSettingsView: View {
         let thread = ChatThread()
         modelContext.insert(thread)
         try? modelContext.save()
-        appState.sideChats.setDraft(L10n.string("帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。"), for: thread.id
+        appState.sideChats.setDraft(L10n.string("帮我调整一下 有天 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。"), for: thread.id
         )
         appState.router.drawerThreadSelection = thread.id
         appState.router.mainTabSwitchRequest = .chat
@@ -973,7 +973,7 @@ struct ProactiveConsentSheet: View {
                     // 底部细分隔线 + 隐私与控制权说明（同连接器页）
                     VStack(alignment: .leading, spacing: 10) {
                         Divider()
-                        Text("开启后，OneDay 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。")
+                        Text("开启后，有天 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。")
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)

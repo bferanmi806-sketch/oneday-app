@@ -49,7 +49,7 @@ public enum LedgerText {
         _ source: LedgerSource, locale: Locale = AppLocale.uiLocale
     ) -> String {
         switch source {
-        case .app: return L10n.string("OneDay 发起", locale: locale)
+        case .app: return L10n.string("有天 发起", locale: locale)
         case .dashboard: return L10n.string("控制台", locale: locale)
         case .cron: return L10n.string("定时任务", locale: locale)
         case .api: return L10n.string("其他应用", locale: locale)

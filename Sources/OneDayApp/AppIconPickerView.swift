@@ -97,7 +97,7 @@ struct AppIconPickerView: View {
                         .foregroundStyle(Palette.ink)
                         .id(index)
                         .transition(.opacity)
-                    Text("在主屏幕上以所选图标呈现 OneDay，点按下方按钮生效。")
+                    Text("在主屏幕上以所选图标呈现 有天，点按下方按钮生效。")
                         .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                         .multilineTextAlignment(.center)

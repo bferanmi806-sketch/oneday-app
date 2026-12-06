@@ -95,7 +95,7 @@ struct AgentShareCardView: View {
                         .foregroundStyle(Palette.inkSecondary)
                         .lineLimit(1)
                 }
-                Text("OneDay 智能体")
+                Text("有天 智能体")
                     .font(.system(size: 22))
                     .foregroundStyle(Palette.inkSecondary)
             }

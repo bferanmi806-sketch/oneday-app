@@ -27019,7 +27019,7 @@
         }
       }
     },
-    "没有通知，其他一切照常可用。想开时，在 iOS 设置 → OneDay 里随时开启。": {
+    "没有通知，其他一切照常可用。想开时，在 iOS 设置 → 有天 里随时开启。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -35138,7 +35138,7 @@
         }
       }
     },
-    "OneDay 目标简报": {
+    "有天 目标简报": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -42180,7 +42180,7 @@
         }
       }
     },
-    "OneDay 智能体": {
+    "有天 智能体": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -65393,7 +65393,7 @@
         }
       }
     },
-    "OneDay 发起": {
+    "有天 发起": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -70177,7 +70177,7 @@
         }
       }
     },
-    "OneDay图片.png": {
+    "Hodie图片.png": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -78753,7 +78753,7 @@
         }
       }
     },
-    "使用 OneDay 的条款": {
+    "使用 有天 的条款": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -85069,7 +85069,7 @@
         }
       }
     },
-    "关于 OneDay": {
+    "关于 有天": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -99721,13 +99721,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "OSV 供應鏈安全掃描" } }
       }
     },
-    "OneDay，直连你的 Hermes 个人 AI 工作台" : {
+    "有天，直连你的 Hermes 个人 AI 工作台" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Hodie — connect directly to your Hermes personal AI workspace" } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Hodie — connectez-vous directement à votre espace de travail IA personnel Hermes" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "OneDay，直连你的 Hermes 个人 AI 工作台" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "OneDay，直連你的 Hermes 個人 AI 工作台" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "有天，直连你的 Hermes 个人 AI 工作台" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "有天，直連你的 Hermes 個人 AI 工作台" } }
       }
     },
     "Responses 接口" : {
@@ -104428,13 +104428,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "在中間列表裡點選，詳情在這裡打開。" } }
       }
     },
-    "在主屏幕上以所选图标呈现 OneDay，点按下方按钮生效。" : {
+    "在主屏幕上以所选图标呈现 有天，点按下方按钮生效。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Hodie will appear on the Home Screen with the selected icon. Tap the button below to apply." } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Hodie apparaîtra sur l'écran d'accueil avec l'icône choisie. Touchez le bouton ci-dessous pour appliquer." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在主屏幕上以所选图标呈现 OneDay，点按下方按钮生效。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "在主畫面上以所選圖示呈現 OneDay，點按下方按鈕生效。" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在主屏幕上以所选图标呈现 有天，点按下方按钮生效。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "在主畫面上以所選圖示呈現 有天，點按下方按鈕生效。" } }
       }
     },
     "在主窗打开" : {
@@ -105697,13 +105697,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "對話介面" } }
       }
     },
-    "导入选中的 %@ 条会话到 OneDay" : {
+    "导入选中的 %@ 条会话到 有天" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Import %@ selected sessions into Hodie" } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Importer %@ sessions sélectionnées dans Hodie" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导入选中的 %@ 条会话到 OneDay" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "匯入所選的 %@ 條工作階段到 OneDay" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导入选中的 %@ 条会话到 有天" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "匯入所選的 %@ 條工作階段到 有天" } }
       }
     },
     "导出" : {
@@ -107317,13 +107317,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "開啟後，Hermes 修改 MEMORY/USER 前將生成 Diff 供你確認" } }
       }
     },
-    "开启后，OneDay 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。" : {
+    "开启后，有天 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "When on, Hodie configures skills and scheduled tasks in your own Hermes instance only via official APIs. You can change times or pause anytime in “Schedule & proactive reminders.”" } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois activé, Hodie configure les compétences et tâches planifiées dans votre propre instance Hermes uniquement via les API officielles. Vous pouvez modifier les horaires ou mettre en pause à tout moment dans « Planification et rappels proactifs »." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开启后，OneDay 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "開啟後，OneDay 僅透過官方介面在你自己的 Hermes 執行個體中設定技能與定時任務。你可以隨時在「定時與主動提醒」中修改時間或一鍵暫停。" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开启后，有天 仅通过官方接口在你自己的 Hermes 实例中配置技能与定时任务。你可以随时在「定时与主动提醒」中修改时间或一键暂停。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "開啟後，有天 僅透過官方介面在你自己的 Hermes 執行個體中設定技能與定時任務。你可以隨時在「定時與主動提醒」中修改時間或一鍵暫停。" } }
       }
     },
     "开启外部事件" : {
@@ -108028,13 +108028,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "意見回饋" } }
       }
     },
-    "感谢你花时间帮助 OneDay 变得更好。每一条反馈我们都会认真阅读并跟进处理。" : {
+    "感谢你花时间帮助 有天 变得更好。每一条反馈我们都会认真阅读并跟进处理。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Thanks for helping make Hodie better. We read and follow up on every piece of feedback." } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Merci d'aider à améliorer Hodie. Nous lisons chaque retour et y donnons suite." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "感谢你花时间帮助 OneDay 变得更好。每一条反馈我们都会认真阅读并跟进处理。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "感謝你花時間幫助 OneDay 變得更好。每一條回饋我們都會認真閱讀並跟進處理。" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "感谢你花时间帮助 有天 变得更好。每一条反馈我们都会认真阅读并跟进处理。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "感謝你花時間幫助 有天 變得更好。每一條回饋我們都會認真閱讀並跟進處理。" } }
       }
     },
     "成功 %@" : {
@@ -110611,13 +110611,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "更換密碼" } }
       }
     },
-    "更改后会立即应用到 OneDay。" : {
+    "更改后会立即应用到 有天。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Changes apply to Hodie immediately." } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les modifications s'appliquent immédiatement à Hodie." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更改后会立即应用到 OneDay。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "更改後會立即套用到 OneDay。" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更改后会立即应用到 有天。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "更改後會立即套用到 有天。" } }
       }
     },
     "更新了一条记忆" : {
@@ -117811,13 +117811,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連不上伺服器" } }
       }
     },
-    "连接你的 Hermes 服务器，开始在 Mac 上用 OneDay。" : {
+    "连接你的 Hermes 服务器，开始在 Mac 上用 有天。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect your Hermes server to start using Hodie on Mac." } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connectez votre serveur Hermes pour commencer à utiliser Hodie sur Mac." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接你的 Hermes 服务器，开始在 Mac 上用 OneDay。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連接你的 Hermes 伺服器，開始在 Mac 上用 OneDay。" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接你的 Hermes 服务器，开始在 Mac 上用 有天。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連接你的 Hermes 伺服器，開始在 Mac 上用 有天。" } }
       }
     },
     "连接即表示已阅读并同意" : {
@@ -117838,13 +117838,13 @@
         "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連線後將即時推播伺服器端任務、工具與狀態事件。" } }
       }
     },
-    "连接后，OneDay 会通过你的 Hermes 服务器与 %@ 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。" : {
+    "连接后，有天 会通过你的 Hermes 服务器与 %@ 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Once connected, Hodie will exchange authorization information with %@ through your Hermes server. You can view permissions, test connectivity, or disconnect anytime in the Connected list." } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois connecté, Hodie échangera des informations d'autorisation avec %@ via votre serveur Hermes. Vous pouvez afficher les autorisations, tester la connectivité ou vous déconnecter à tout moment dans la liste Connectés." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接后，OneDay 会通过你的 Hermes 服务器与 %@ 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。" } },
-        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連線後，OneDay 會透過你的 Hermes 伺服器與 %@ 交換授權資訊。你可以隨時在「已連線」清單中查看權限、測試連通性或中斷連線。" } }
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "连接后，有天 会通过你的 Hermes 服务器与 %@ 交换授权信息。你可以随时在「已连接」列表中查看权限、测试连通性或断开连接。" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "連線後，有天 會透過你的 Hermes 伺服器與 %@ 交換授權資訊。你可以隨時在「已連線」清單中查看權限、測試連通性或中斷連線。" } }
       }
     },
     "连接指南" : {
@@ -119390,12 +119390,12 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "NAS 發布目錄" } }
       }
     },
-    "OneDay 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。": {
+    "有天 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "The Hodie client is released as open source in a GitHub repository, and its use and distribution are governed by the licence included in the repository. Hermes is an open-source project maintained by Nous Research, and all rights belong to their respective owners. Other third-party names and marks mentioned in this agreement belong to their respective owners and do not imply affiliation or endorsement." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Le client Hodie est publié en open source dans un dépôt GitHub, et son utilisation et sa distribution sont régies par la licence jointe au dépôt. Hermes est un projet open source maintenu par Nous Research, et tous les droits appartiennent à leurs titulaires respectifs. Les autres noms et marques de tiers mentionnés dans le présent accord appartiennent à leurs titulaires respectifs et n'impliquent aucune affiliation ni approbation." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有天 客户端以开源形式发布于 GitHub 仓库，其使用与分发遵循仓库所附许可证。Hermes 为 Nous Research 维护的开源项目，权利归其权利人所有。本协议提及的其他第三方名称与标识归各自权利人所有，不表示隶属或背书关系。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 用戶端以開源形式發布於 GitHub 儲存庫，其使用與散布遵循儲存庫所附授權條款。Hermes 為 Nous Research 維護的開源專案，權利歸其權利人所有。本協議提及的其他第三方名稱與標識歸各自權利人所有，不表示隸屬或背書關係。" } }
       }
     },
@@ -119408,39 +119408,39 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 開源" } }
       }
     },
-    "OneDay 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。OneDay 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。": {
+    "有天 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。有天 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Hodie is native client software developed by Zhihe Shuzhi for connecting to a Hermes service that you deploy yourself or are legally authorised to access (Hermes is an open-source project maintained by Nous Research). Hodie itself does not provide hosted cloud services or model computing power: none of our servers handles your everyday conversations, files, or device data." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Hodie est un logiciel client natif développé par Zhihe Shuzhi, destiné à se connecter à un service Hermes que vous déployez vous-même ou auquel vous êtes légalement autorisé à accéder (Hermes est un projet open source maintenu par Nous Research). Hodie lui-même ne fournit ni service cloud hébergé ni puissance de calcul pour les modèles : aucun de nos serveurs ne prend en charge vos conversations quotidiennes, vos fichiers ou les données de vos appareils." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。OneDay 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有天 是由知和数智开发的原生客户端软件，用于连接你自己部署或合法授权访问的 Hermes 服务（由 Nous Research 维护的开源项目）。有天 本身不提供托管云服务或模型算力：没有我们的服务器承接你的日常对话、文件或设备数据。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 是由知和數智開發的原生用戶端軟體，用於連接你自行部署或經合法授權存取的 Hermes 服務（由 Nous Research 維護的開源專案）。Hodie 本身不提供託管雲端服務或模型運算能力：沒有我們的伺服器承接你的日常對話、檔案或裝置資料。" } }
       }
     },
-    "OneDay 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。": {
+    "有天 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Hodie has no account system, does not require registration, and does not create a cloud profile linked to your personal identity; the app does not integrate any advertising SDK, cross-app tracking SDK (it does not request the IDFA), or silent analytics SDK." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Hodie n'a pas de système de compte, n'exige aucune inscription et ne crée aucun profil cloud lié à votre identité personnelle ; l'app n'intègre aucun SDK publicitaire, aucun SDK de suivi inter-apps (elle ne demande pas l'IDFA) ni aucun SDK d'analyse silencieux." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有天 没有账号体系，不要求注册，也不建立与你个人身份绑定的云端档案；App 内不集成任何广告 SDK、跨应用追踪 SDK（不申请 IDFA）或静默统计分析 SDK。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 沒有帳號體系，不要求註冊，也不建立與你個人身分綁定的雲端檔案；App 內不整合任何廣告 SDK、跨 App 追蹤 SDK（不申請 IDFA）或靜默統計分析 SDK。" } }
       }
     },
-    "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。": {
+    "有天 由知和数智（下称「我们」）开发并维护。本政策说明 有天 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Hodie is developed and maintained by Zhihe Shuzhi (referred to below as “we”). This policy explains how Hodie processes, stores, and protects information while you use it. If you have any questions or suggestions, you can contact us through “Settings → Help & Feedback → Submit Feedback” in the app, by email at inkroot001@gmail.com, or via our official website at oneday.didichou.site/support." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Hodie est développé et maintenu par Zhihe Shuzhi (ci-après « nous »). La présente politique explique comment Hodie traite, stocke et protège les informations pendant votre utilisation. Pour toute question ou suggestion, vous pouvez nous contacter via « Réglages → Aide et commentaires → Envoyer un commentaire » dans l'app, par e-mail à inkroot001@gmail.com, ou via notre site officiel oneday.didichou.site/support." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 由知和数智（下称「我们」）开发并维护。本政策说明 OneDay 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有天 由知和数智（下称「我们」）开发并维护。本政策说明 有天 在你使用过程中如何处理、存储与保护信息。如有疑问或建议，可通过 App 内「设置 → 帮助与反馈 → 提交意见反馈」、发送邮件至 inkroot001@gmail.com，或访问官网 oneday.didichou.site/support 联系我们。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 由知和數智（下稱「我們」）開發並維護。本政策說明 Hodie 在你使用過程中如何處理、儲存與保護資訊。如有疑問或建議，可透過 App 內「設定 → 說明與意見反應 → 提交意見反應」、寄送電子郵件至 inkroot001@gmail.com，或造訪官方網站 oneday.didichou.site/support 與我們聯絡。" } }
       }
     },
-    "OneDay 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。": {
+    "有天 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Hodie is intended for users who can deploy and manage their own personal server. Minors should use it under the guidance of a guardian; if a guardian discovers that a minor has submitted feedback without consent, please contact us at the email address above and we will promptly handle and delete it." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Hodie s'adresse aux utilisateurs capables de déployer et de gérer leur propre serveur personnel. Les mineurs doivent l'utiliser sous la supervision d'un tuteur ; si un tuteur découvre qu'un mineur a envoyé un commentaire sans consentement, veuillez nous contacter à l'adresse e-mail ci-dessus et nous traiterons et supprimerons ces informations sans délai." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "OneDay 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有天 面向能够自行部署与管理个人服务器的用户。未成年人应在监护人指导下使用；监护人如发现未成年人未经同意提交了反馈信息，请通过上方邮箱联系我们，我们将及时处理与删除。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hodie 面向能夠自行部署與管理個人伺服器的使用者。未成年人應在監護人指導下使用；監護人如發現未成年人未經同意提交了意見反應資訊，請透過上方電子郵件與我們聯絡，我們將及時處理與刪除。" } }
       }
     },
@@ -119507,12 +119507,12 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "「%@」已調整為每天 %02d:%02d。" } }
       }
     },
-    "不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。": {
+    "不会。有天 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "No. Hodie has no account system; your conversations and credentials exist only between this device and your own Hermes server. Local permissions such as Calendar and Reminders are also read only as needed, after you grant each one individually." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Non. Hodie n'a pas de système de compte ; vos conversations et vos identifiants n'existent qu'entre cet appareil et votre propre serveur Hermes. Les autorisations locales telles que Calendrier et Rappels ne sont également lues qu'en cas de besoin, après que vous les avez accordées une par une." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不会。OneDay 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不会。有天 没有账号体系，你的对话与凭据只存在于本机和你自己的 Hermes 服务器之间；日历、提醒事项等本机权限也仅在你逐项授权后按需读取。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "不會。Hodie 沒有帳號體系，你的對話與憑證只存在於本機和你自己的 Hermes 伺服器之間；行事曆、提醒事項等本機權限也僅在你逐項授權後按需讀取。" } }
       }
     },
@@ -119615,12 +119615,12 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "工作階段工具集" } }
       }
     },
-    "你可以随时停止使用、断开连接或卸载 OneDay，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。": {
+    "你可以随时停止使用、断开连接或卸载 有天，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "You may stop using, disconnect, or uninstall Hodie at any time; uninstalling the client will not affect the data on your own server. When we update this agreement, we will update this page and our official website at oneday.didichou.site/terms at the same time and note the new effective date; material changes will be prominently flagged in the app, and continued use after an update constitutes acceptance." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Vous pouvez cesser d'utiliser Hodie, vous déconnecter ou désinstaller l'app à tout moment ; la désinstallation du client n'affectera pas les données sur votre propre serveur. Lorsque nous mettrons à jour le présent accord, nous mettrons à jour cette page et notre site officiel oneday.didichou.site/terms en même temps et indiquerons la nouvelle date d'entrée en vigueur ; les changements importants seront signalés de manière bien visible dans l'app, et la poursuite de l'utilisation après une mise à jour vaut acceptation." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你可以随时停止使用、断开连接或卸载 OneDay，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你可以随时停止使用、断开连接或卸载 有天，卸载客户端不会影响你自有服务器上的数据。我们更新协议时会同步更新本页与官网 oneday.didichou.site/terms 并注明新的生效日期；重大变更会在 App 内显著提示，更新后继续使用即视为接受。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "你可以隨時停止使用、斷開連接或解除安裝 Hodie，解除安裝用戶端不會影響你自有伺服器上的資料。我們更新協議時會同步更新本頁與官方網站 oneday.didichou.site/terms 並註明新的生效日期；重大變更會在 App 內顯著提示，更新後繼續使用即視為接受。" } }
       }
     },
@@ -119642,21 +119642,21 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "你填寫的 Hermes 伺服器位址與登入憑證（面板帳號密碼或 API 金鑰）僅儲存在這台裝置的系統鑰匙圈（Keychain）中，用於直連你自己的 Hermes 伺服器。我們無法讀取你的憑證，憑證也不會同步至我們的伺服器或任何第三方雲端服務。" } }
       }
     },
-    "你好，这是 OneDay 语音试听。当前音色为 %@。": {
+    "你好，这是 有天 语音试听。当前音色为 %@。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Hello, this is a Hodie voice preview. The current voice is %@." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Bonjour, ceci est un aperçu vocal de Hodie. La voix actuelle est %@." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你好，这是 OneDay 语音试听。当前音色为 %@。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你好，这是 有天 语音试听。当前音色为 %@。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "你好，這是 Hodie 語音試聽。目前音色為 %@。" } }
       }
     },
-    "你承诺遵守所在地适用法律法规，不利用 OneDay 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。": {
+    "你承诺遵守所在地适用法律法规，不利用 有天 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "You undertake to comply with the laws and regulations applicable where you are located, not to use Hodie to engage in illegal or non-compliant activities, infringe rights, or endanger public safety, not to attack or interfere with other people's systems and services without authorisation, and not to maliciously abuse the feedback interface." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Vous vous engagez à respecter les lois et réglementations applicables là où vous vous trouvez, à ne pas utiliser Hodie pour des activités illégales ou non conformes, porter atteinte aux droits d'autrui ou mettre en danger la sécurité publique, à ne pas attaquer ni perturber les systèmes et services d'autrui sans autorisation, et à ne pas abuser de manière malveillante de l'interface de commentaires." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你承诺遵守所在地适用法律法规，不利用 OneDay 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "你承诺遵守所在地适用法律法规，不利用 有天 从事违法违规、侵权或危害公共安全的活动，不未经授权攻击或干扰他人系统与服务，不恶意滥用意见反馈接口。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "你承諾遵守所在地適用法律法規，不利用 Hodie 從事違法違規、侵權或危害公共安全的活動，不未經授權攻擊或干擾他人系統與服務，不惡意濫用意見反應介面。" } }
       }
     },
@@ -119876,12 +119876,12 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "在你的 Hermes 上啟用點子提煉功能，從近期上下文與目標中篩選真正可落地的建議。" } }
       }
     },
-    "在法律允许的最大范围内，OneDay 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 OneDay 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。": {
+    "在法律允许的最大范围内，有天 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 有天 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "To the maximum extent permitted by law, Hodie is provided \"as is\" and \"as available\", and we make no express or implied warranty that the software will be completely error-free or uninterrupted; we are not liable for indirect, incidental or consequential losses arising from the use of or inability to use Hodie. This clause does not exclude any liability that cannot be excluded by law." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Dans la mesure maximale permise par la loi, Hodie est fourni « tel quel » et « selon disponibilité », et nous ne donnons aucune garantie expresse ou implicite que le logiciel sera totalement exempt d'erreurs ou ininterrompu ; nous ne sommes pas responsables des pertes indirectes, accessoires ou consécutives résultant de l'utilisation ou de l'impossibilité d'utiliser Hodie. La présente clause n'exclut pas les responsabilités qui ne peuvent être exclues en vertu de la loi." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在法律允许的最大范围内，OneDay 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 OneDay 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在法律允许的最大范围内，有天 按「现状」和「现有」提供，我们不对软件完全无错误或无中断作出明示或默示保证；对于因使用或无法使用 有天 引起的间接、偶然或后果性损失，我们不承担责任。本条不排除依法不得排除的责任。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "在法律允許的最大範圍內，Hodie 按「現狀」和「現有」提供，我們不對軟體完全無錯誤或無中斷作出明示或默示保證；對於因使用或無法使用 Hodie 引起的間接、偶然或後果性損失，我們不承擔責任。本條不排除依法不得排除的責任。" } }
       }
     },
@@ -120011,12 +120011,12 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "已隱藏預設服務商" } }
       }
     },
-    "帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。": {
+    "帮我调整一下 有天 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。": {
       "extractionState": "manual",
       "localizations": {
         "en": { "stringUnit": { "state": "translated", "value": "Help me adjust Hodie's \"Daily Feed\" and \"Daily Ideas\" plans: what time I want them delivered each day and which topics to focus on. Please update my workspace preferences and scheduled tasks directly." } },
         "fr": { "stringUnit": { "state": "translated", "value": "Aide-moi à ajuster les plans « Fil quotidien » et « Idées quotidiennes » de Hodie : à quelle heure je souhaite les recevoir chaque jour et sur quels sujets me concentrer. Mets directement à jour mes préférences d'espace de travail et mes tâches planifiées." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "帮我调整一下 OneDay 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "帮我调整一下 有天 的「每日动态」和「每日点子」计划：我希望每天几点推送、重点关注哪些主题，请你直接帮我更新工作区偏好和定时任务。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "幫我調整一下 Hodie 的「每日動態」和「每日點子」計畫：我希望每天幾點推送、重點關注哪些主題，請你直接幫我更新工作區偏好和定時任務。" } }
       }
     },
