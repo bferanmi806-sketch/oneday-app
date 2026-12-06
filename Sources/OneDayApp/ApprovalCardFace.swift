@@ -208,7 +208,7 @@ private struct ApprovalCardButton: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, OneDayMetrics.spacingM)
+                .padding(.horizontal, OneDayMetrics.spacingSM)
                 .frame(maxWidth: .infinity)
                 .frame(
                     height: ApprovalCardSpec.buttonHeight(

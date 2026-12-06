@@ -53,11 +53,11 @@ public enum ApprovalCardAction: String, CaseIterable, Sendable {
 /// 审批卡动作栈规格：几何落值与栈的构成判定。
 /// 几何口径：参照 Muse 审批卡真机量测（钮高约
 /// 50pt、钮间纵距约 10pt，审计 style-audit-2 S2-01），
-/// 落值钮高 48。数值由 ApprovalCardSpecTests 钉住。
+/// 落值钮高 36（a11y H2 统一规格：钮行内 36pt）。数值由 ApprovalCardSpecTests 钉住。
 public enum ApprovalCardSpec {
     /// 裁决钮高（通栏胶囊档：填充主钮与描边次
     /// 钮同高；文字级驳回走 textButtonHeight）
-    public static let buttonHeight: CGFloat = 48
+    public static let buttonHeight: CGFloat = 36
     /// 裁决钮纵距
     public static let buttonSpacing: CGFloat = 10
     /// 文字级钮高（D10 定版④）：驳回无填充、只

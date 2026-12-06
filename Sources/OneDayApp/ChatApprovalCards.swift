@@ -158,7 +158,7 @@ struct ChatApprovalZone: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.primary)
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
+        .padding(.horizontal, OneDayMetrics.spacingSM)
         .frame(height: 44)
         .background(
             Palette.surface,
@@ -185,7 +185,7 @@ struct ChatApprovalZone: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Palette.primary)
         }
-        .padding(.horizontal, OneDayMetrics.spacingM)
+        .padding(.horizontal, OneDayMetrics.spacingSM)
         .padding(.vertical, OneDayMetrics.spacingS)
         .background(
             Palette.surface,
@@ -347,7 +347,7 @@ struct ChatApprovalCard: View {
                 detailArea
             }
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .background(
             Palette.surface,
             in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)

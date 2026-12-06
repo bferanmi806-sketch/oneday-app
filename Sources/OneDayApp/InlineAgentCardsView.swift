@@ -497,7 +497,7 @@ struct CloudComputerActionCardView: View {
             }
             .buttonStyle(.odPressable)
         }
-        .padding(16)
+        .padding(12)
         .background(
             Palette.surface,
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
