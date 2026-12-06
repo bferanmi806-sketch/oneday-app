@@ -21,7 +21,7 @@ struct CloudComputerListView: View {
         List {
             SettingsHeroCard(
                 symbol: "desktopcomputer",
-                tint: .blue,
+                tint: Palette.tintBlue,
                 title: "云电脑",
                 subtitle: "内置 Hermes 宿主机与外部远程主机。",
                 statusText: appState.config != nil

@@ -585,7 +585,7 @@ struct ConnectorsView: View {
         actions.append(SpringSwipeAction(
             current.enabled ? "停用" : "启用",
             systemImage: current.enabled ? "pause.circle.fill" : "play.circle.fill",
-            tint: current.enabled ? .orange : Palette.primary,
+            tint: current.enabled ? Palette.warning : Palette.primary,
             doneTitle: current.enabled ? "已停用" : "已启用",
             isEnabled: !facade.toggling.contains(current.name)
         ) {

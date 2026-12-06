@@ -269,7 +269,7 @@ struct AuthSessionsView: View {
         List {
             SettingsHeroCard(
                 symbol: "key.radiowaves.forward",
-                tint: .indigo,
+                tint: Palette.tintIndigo,
                 title: "登录会话",
                 subtitle: "短时票据，可单独撤销。",
                 statusText: appState.shortLivedTokenActive ? "短时票据已启用" : "使用登录会话",
@@ -280,7 +280,7 @@ struct AuthSessionsView: View {
                 if let pair = appState.shortLivedTokenPair {
                     SettingsValueRow(
                         symbol: "person.badge.shield.checkmark",
-                        tint: .green,
+                        tint: Palette.tintGreen,
                         title: "当前会话",
                         value: pair.sessionID,
                         monospaced: true,
@@ -288,13 +288,13 @@ struct AuthSessionsView: View {
                     )
                     SettingsValueRow(
                         symbol: "clock",
-                        tint: .blue,
+                        tint: Palette.tintBlue,
                         title: "访问票据有效期至",
                         value: Self.formatTimestamp(pair.accessExpiresAt)
                     )
                     SettingsValueRow(
                         symbol: "arrow.triangle.2.circlepath",
-                        tint: .teal,
+                        tint: Palette.tintTeal,
                         title: "换票凭据有效期至",
                         value: Self.formatTimestamp(pair.refreshExpiresAt)
                     )

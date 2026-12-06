@@ -112,7 +112,7 @@ struct AppIconPickerView: View {
                 if let errorText {
                     Text(errorText)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Palette.danger)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                 }

@@ -1183,6 +1183,16 @@ public enum Palette {
     public static let accent = IvoryTideColors.accent
     public static let success = Color(UIColor.systemGreen)
     public static let warning = Color(UIColor.systemOrange)
+    /// 行图标 tint（设置行图标装饰色，系统色单源收口；视觉与系统色一致，仅换引用处）
+    public static let tintBlue = Color(UIColor.systemBlue)
+    public static let tintIndigo = Color(UIColor.systemIndigo)
+    public static let tintTeal = Color(UIColor.systemTeal)
+    public static let tintPurple = Color(UIColor.systemPurple)
+    public static let tintOrange = Color(UIColor.systemOrange)
+    public static let tintGreen = Color(UIColor.systemGreen)
+    public static let tintRed = Color(UIColor.systemRed)
+    public static let tintMint = Color(UIColor.systemMint)
+    public static let tintYellow = Color(UIColor.systemYellow)
     /// 状态文字绿（2026-11-15，第 85 条对比度收口）：
     /// success 本职是状态点/图标色，浅档 systemGreen
     /// 作可读文字仅 2.22:1——一切要读的状态字（「通

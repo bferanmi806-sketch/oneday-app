@@ -691,7 +691,7 @@ struct PadlockLockScreen: View {
                         Text(failureText)
                             .font(.system(size: 13 * s))
                             .multilineTextAlignment(.center)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.danger)
                             .padding(.top, 14 * s)
                     }
                     Text("点按旋转 · 拖动查看")

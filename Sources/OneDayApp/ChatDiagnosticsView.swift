@@ -30,7 +30,7 @@ struct ChatDiagnosticsView: View {
         List {
             SettingsHeroCard(
                 symbol: "doc.text.magnifyingglass",
-                tint: .indigo,
+                tint: Palette.tintIndigo,
                 title: "诊断",
                 subtitle: "列表流畅度和本机诊断。"
             )

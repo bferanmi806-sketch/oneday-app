@@ -300,7 +300,7 @@ struct MemoryRewindSheet: View {
             List {
                 SettingsHeroCard(
                     symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90",
-                    tint: .purple,
+                    tint: Palette.tintPurple,
                     title: "记忆版本回滚与后端",
                     subtitle: "回到某个记忆版本。",
                     statusText: selectedBackend,
@@ -310,7 +310,7 @@ struct MemoryRewindSheet: View {
                 Section {
                     ForEach(snapshots) { snap in
                         HStack(spacing: OneDayMetrics.spacingSM) {
-                            SettingsRowIcon(symbol: "clock.badge.checkmark", color: .purple)
+                            SettingsRowIcon(symbol: "clock.badge.checkmark", color: Palette.tintPurple)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(snap.label)
                                     .font(.rowTitleL)
