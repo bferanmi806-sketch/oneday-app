@@ -380,7 +380,7 @@ public enum PushNotificationRouteResolver {
             return .approval(
                 requestID: (userInfo["request_id"] as? String) ?? refID
             )
-        case "run", "task_completed", "run_completed", "run_failed":
+        case "run", "task_completed", "run_completed", "run_failed", "reply_completed":
             let sessionID = (userInfo["session_id"] as? String) ?? refID
             if let sessionID, !sessionID.isEmpty {
                 return .session(sessionID: sessionID)
