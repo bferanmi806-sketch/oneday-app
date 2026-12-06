@@ -110,6 +110,42 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "已處理（用時 %@）" } }
       }
     },
+    "从不" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Never" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Jamais" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "从不" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "從不" } }
+      }
+    },
+    "仅后台" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Background only" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "En arrière-plan uniquement" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅后台" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "僅後台" } }
+      }
+    },
+    "始终" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Always" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Toujours" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "始终" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "始終" } }
+      }
+    },
+    "回复完成通知" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reply completed notifications" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Notifications de réponse terminée" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "回复完成通知" } },
+        "zh-Hant" : { "stringUnit" : { "state" : "translated", "value" : "回覆完成通知" } }
+      }
+    },
     "天天": {
       "extractionState": "manual",
       "localizations": {
