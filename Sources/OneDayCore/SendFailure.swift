@@ -40,6 +40,9 @@ public enum SendFailureKind: String, Codable, CaseIterable,
     case rateLimited
     /// 队列满（409 queue_full）
     case queueFull
+    /// 发送冲突（409 非 queue_full：与排队无关
+    /// 的冲突——准入／世代／幂等／运行态冲突等）
+    case sendConflict
     /// 凭据/会话失效（401/403/会话过期）
     case authRejected
     /// 欠费（402）
@@ -73,7 +76,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
         case .offlineNotSent, .transportInterrupted,
              .hostUnreachable:
             return true
-        case .rateLimited, .queueFull, .authRejected,
+        case .rateLimited, .queueFull, .sendConflict, .authRejected,
              .billingRejected, .modelRejected,
              .serverRejected, .businessRejected,
              .prepareFailed,
@@ -178,7 +181,7 @@ public enum SendFailureKind: String, Codable, CaseIterable,
         case 402:
             return .billingRejected
         case 409:
-            return .queueFull
+            return classifyConflict(code: code)
         case 429:
             return .rateLimited
         case 500...599:
@@ -187,6 +190,40 @@ public enum SendFailureKind: String, Codable, CaseIterable,
             return .businessRejected
         default:
             return .unknown
+        }
+    }
+
+    /// 409 按码分型（只报真因：除 queue_full 外，
+    /// 409 不再一律进队列满一档——码表见服务端
+    /// 409 清单：store 拒因默认 409（code＝reason，
+    /// _STORE_ERROR_STATUS 仅改 400/503），其余
+    /// 为各端点显式码）
+    private static func classifyConflict(
+        code: String?
+    ) -> SendFailureKind {
+        switch code {
+        case "session_busy", "session_active_turn":
+            return .businessRejected
+        case "model_lock_unavailable":
+            return .modelRejected
+        case "producer_not_started", "worker_not_live",
+             "unsupported_producer":
+            return .serverRejected
+        case "permission_denied", "not_found",
+             "session_deleted", "session_exists",
+             "approval_not_active", "approval_not_pending",
+             "run_not_active", "run_not_accepting_steer",
+             "steer_not_accepted":
+            return .businessRejected
+        default:
+            // 其余 409（admission_conflict、
+            // admission_started、revision_conflict、
+            // ownership_conflict、idempotency_key_conflict、
+            // stale_epoch、stale_generation、session_idle、
+            // runtime_coordination_required、runtime_retired、
+            // unknown_execution、无码／未知码）：冲突
+            // 本身，与排队无关
+            return .sendConflict
         }
     }
 }
@@ -230,6 +267,11 @@ public enum SendFailureCopy {
         case .queueFull:
             return L10n.string(
                 "这条会话的排队已满，这条还没发出去。等前面的处理完，再点「重新发送」再试。",
+                locale: locale
+            )
+        case .sendConflict:
+            return L10n.string(
+                "发送冲突，这条没发出去，请再试一次。",
                 locale: locale
             )
         case .authRejected:
