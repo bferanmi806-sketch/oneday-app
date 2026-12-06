@@ -154,7 +154,7 @@ struct ConnectView: View {
                 }
             }
         }
-        .sheet(isPresented: $showSelfCheck) {
+        .blurScaleSheet(isPresented: $showSelfCheck) {
             NavigationStack {
                 ConnectionSelfCheckView(target: selfCheckTarget)
                     .toolbar {
@@ -165,7 +165,7 @@ struct ConnectView: View {
             }
             .fullscreenPopBridge()
         }
-        .sheet(item: $legalSheet) { kind in
+        .blurScaleSheet(item: $legalSheet) { kind in
             NavigationStack {
                 LegalDocumentView(kind: kind)
                     .toolbar {

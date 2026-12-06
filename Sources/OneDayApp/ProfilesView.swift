@@ -168,7 +168,7 @@ struct ProfilesView: View {
                 }
             )
         }
-        .sheet(item: $exportingProfile) { profile in
+        .blurScaleSheet(item: $exportingProfile) { profile in
             ProfileExportSheet(profile: profile)
         }
         .sheet(item: $editingProfile) { profile in

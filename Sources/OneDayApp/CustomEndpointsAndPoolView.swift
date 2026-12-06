@@ -80,12 +80,12 @@ struct CustomEndpointsAndPoolView: View {
         .task {
             await loadAll()
         }
-        .sheet(isPresented: $showAddEndpointSheet) {
+        .blurScaleSheet(isPresented: $showAddEndpointSheet) {
             AddCustomEndpointSheet {
                 await loadAll()
             }
         }
-        .sheet(isPresented: $showAddPoolKeySheet) {
+        .blurScaleSheet(isPresented: $showAddPoolKeySheet) {
             AddCredentialPoolKeySheet {
                 await loadAll()
             }

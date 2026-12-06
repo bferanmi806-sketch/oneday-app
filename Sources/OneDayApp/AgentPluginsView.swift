@@ -115,7 +115,7 @@ struct AgentPluginsView: View {
                 .accessibilityLabel("通过地址安装插件")
             }
         }
-        .sheet(isPresented: $showCustomInstall) {
+        .blurScaleSheet(isPresented: $showCustomInstall) {
             InstallCustomPluginSheet { identifier in
                 await installCustom(identifier: identifier)
             }

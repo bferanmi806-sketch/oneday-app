@@ -184,7 +184,7 @@ struct LedgerDetailView: View {
                 await refreshWhileActive()
             }
         }
-        .sheet(item: $diffTarget) { record in
+        .blurScaleSheet(item: $diffTarget) { record in
             NavigationStack {
                 HubDiffView(store: hubStore, record: record)
             }

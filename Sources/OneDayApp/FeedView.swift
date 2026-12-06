@@ -212,24 +212,23 @@ struct FeedView: View {
             .onChange(of: store.posts) { _, _ in
                 resolveFeedOpen()
             }
-            .alert(
-                "这篇动态已不在了",
-                isPresented: $feedPostGoneNotice
-            ) {
-                Button("好", role: .cancel) {}
-            }
+            .blurScaleNotice(
+                isPresented: $feedPostGoneNotice,
+                title: "这篇动态已不在了",
+                buttonTitle: "好"
+            )
             // §233：点赞乐观翻心被后台否掉的轻提醒
             // （心已恢复原状，这里只告知一声）
-            .alert(
-                "点赞没成功，请稍后再试。",
+            .blurScaleNotice(
                 isPresented: Binding(
                     get: { store.likeNotice != nil },
                     set: { if !$0 { store.clearLikeNotice() } }
-                )
+                ),
+                title: "点赞没成功，请稍后再试。",
+                buttonTitle: "好"
             ) {
-                Button("好", role: .cancel) {
-                    store.clearLikeNotice()
-                }
+                store.clearLikeNotice()
+
             }
             .task {
                 async let feedTask: Void = loadIfNeeded()
@@ -1883,21 +1882,20 @@ struct FeedBriefEditorView: View {
                 )
             }
         }
-        .confirmationDialog(
-            "有未保存的修改",
+        .blurScaleAlert(
             isPresented: $draftConflictShown,
-            titleVisibility: .visible
-        ) {
-            Button("继续编辑未保存的内容") {}
-            Button(
-                "用服务器上的版本", role: .destructive
-            ) {
-                text = baselineText
-                store.discardBriefDraft()
-            }
-        } message: {
-            Text("上次写的内容还没保存，和服务器上的简报不一样。")
-        }
+            titleVisibility: .visible,
+            title: "有未保存的修改",
+            message: "上次写的内容还没保存，和服务器上的简报不一样。",
+            actions: [
+                BlurScaleAlertAction(title: "继续编辑未保存的内容", role: .normal) {},
+                BlurScaleAlertAction(title: "用服务器上的版本", role: .destructive) {
+                    text = baselineText
+                    store.discardBriefDraft()
+
+                },
+            ]
+        )
     }
 
     /// 编辑卡：页头两行钉住（标题＋一句说明，错误回

@@ -756,7 +756,7 @@ struct ProactiveSettingsView: View {
             feedTime = store.scheduledTime(for: .feed)
             ideasTime = store.scheduledTime(for: .ideas)
         }
-        .sheet(item: $pendingConsent) { kind in
+        .blurScaleSheet(item: $pendingConsent) { kind in
             ProactiveConsentSheet(
                 kind: kind,
                 isWorking: store.isToggling(kind),

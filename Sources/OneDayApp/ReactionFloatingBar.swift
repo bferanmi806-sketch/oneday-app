@@ -120,7 +120,7 @@ struct ReactionFloatingBarView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, OneDayMetrics.spacingXS)
         .glassEffect(.regular, in: Capsule())
-        .sheet(
+        .blurScaleSheet(
             isPresented: $showsAllEmojis,
             onDismiss: deliverPendingPick
         ) {

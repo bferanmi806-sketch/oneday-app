@@ -224,11 +224,12 @@ struct NotificationsView: View {
             ) { tick in
                 now = tick
             }
-            .alert("没有全部标上已读", isPresented: $markAllFailed) {
-                Button("知道了", role: .cancel) {}
-            } message: {
-                Text("有几条通知的已读状态还没同步成功，下拉刷新后再确认一次。")
-            }
+            .blurScaleNotice(
+                isPresented: $markAllFailed,
+                title: "没有全部标上已读",
+                message: "有几条通知的已读状态还没同步成功，下拉刷新后再确认一次。",
+                buttonTitle: "知道了"
+            )
         }
         .fullscreenPopBridge()
         .presentationDragIndicator(.visible)

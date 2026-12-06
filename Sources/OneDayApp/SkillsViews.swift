@@ -127,7 +127,7 @@ struct SkillsView: View {
                 .accessibilityLabel("新建技能")
             }
         }
-        .sheet(isPresented: $showCreateSkill) {
+        .blurScaleSheet(isPresented: $showCreateSkill) {
             CreateSkillSheet {
                 Task { await loadInstalled() }
             }

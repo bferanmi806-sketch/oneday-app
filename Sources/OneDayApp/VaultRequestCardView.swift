@@ -145,7 +145,7 @@ struct VaultRequestCardView: View {
                 await fetchRequestStatus()
             }
         }
-        .sheet(isPresented: $showSheet) {
+        .blurScaleSheet(isPresented: $showSheet) {
             if let block = resolvedBlock {
                 VaultCredentialSheet(
                     request: block,
