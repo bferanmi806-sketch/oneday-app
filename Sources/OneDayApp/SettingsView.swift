@@ -835,7 +835,6 @@ struct SettingsView: View {
                 }
             } label: {
                 HStack(spacing: OneDayMetrics.iconTextGap) {
-                    AppIconView(size: 19, cornerRadius: 5)
                     if footerVersionCopied {
                         Label(L10n.string("已复制版本信息"), systemImage: "checkmark")
                             .font(.caption.weight(.medium))
