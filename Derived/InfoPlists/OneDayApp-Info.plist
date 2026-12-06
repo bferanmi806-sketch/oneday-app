@@ -30,7 +30,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>313</string>
+	<string>315</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationQueriesSchemes</key>
@@ -52,6 +52,8 @@
 	<string>OneDay 读取日历来显示日程、回答日程问题，也可添加事件。授权后，日程摘要可同步到你配置的 Hermes 服务器。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>OneDay 需要使用相机：只有你在对话中主动拍照或由你确认的拍照请求时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不自动写入系统相册。</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>OneDay 使用面容 ID 确认是你本人在打开 App：只在本地验证解锁，不会上传面容信息。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>OneDay 使用本地网络连接你填写的局域网 Hermes 服务器，以便聊天、读取工作区和管理任务。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -61,7 +63,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>OneDay 需要把图片存入你的相册：只在你在图片查看器里点「下载」时保存你选中的那一张图片，不会读取你的相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>允许后，OneDay 会在附件面板显示最近照片，供你选择要发送的图片。</string>
+	<string>允许后，OneDay 会在附件面板显��最近照片，供你选择要发送的图片。</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>OneDay 读取提醒事项来显示待办、回答待办问题，也可添加提醒。授权后，未完成提醒可同步到你配置的 Hermes 服务器。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

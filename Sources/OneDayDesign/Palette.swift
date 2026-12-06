@@ -1,5 +1,20 @@
 import OneDayCore
 import SwiftUI
+
+/// Color 十六进制便捷构造（0xRRGGBB、不透明；UInt32 为唯一规范型，
+/// 全仓变量调用点本就全是 UInt32，字面量随签名绑定、不设 Int 重载免歧义）。
+/// 单源：原住 OneDayApp/DeviceViews.swift（internal，仅 App 目标可见），
+/// OneDayDesign 内 Palette 等调用点不可见导致 315 构建报 no exact matches；
+/// 2026-12-06 315 修线迁至此公开定义，全仓唯一一份。
+public extension Color {
+    init(hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        )
+    }
+}
 #if os(iOS)
 import UIKit
 #elseif os(macOS)

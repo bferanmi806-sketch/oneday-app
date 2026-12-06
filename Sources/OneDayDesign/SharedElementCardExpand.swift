@@ -59,7 +59,7 @@ public enum CardExpandMetrics {
 // MARK: - 卡片帧偏好键
 
 private struct CardExpandFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
+    static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         value = nextValue()
     }

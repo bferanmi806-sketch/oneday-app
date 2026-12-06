@@ -291,7 +291,7 @@ private struct MultiDetentSheetHost<Content: View>: View {
     }
 
     private func settleAnimation(for d: MultiDetent) -> Animation {
-        if reduceMotion { return .none }
+        if reduceMotion { return .linear(duration: 0) }
         return d == .peek ? MultiDetentMotion.drop : MultiDetentMotion.snap
     }
 
