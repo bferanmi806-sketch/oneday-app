@@ -316,7 +316,7 @@ struct ProcessInlineContentView: View {
                 }
             } else if visibleSteps.isEmpty {
                 Text(emptyText)
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
             } else {
                 VStack(
@@ -395,7 +395,7 @@ private struct ProcessSummarySectionBlock: View {
             spacing: OneDayMetrics.spacingXS
         ) {
             Text(section.title)
-                .font(.footnote.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.inkSecondary)
             ForEach(
                 Array(
@@ -405,7 +405,7 @@ private struct ProcessSummarySectionBlock: View {
                 id: \.offset
             ) { _, paragraph in
                 Text(paragraph)
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -438,7 +438,7 @@ struct ProcessInlineStepBlock: View {
                 spacing: Self.bulletSpacing
             ) {
                 Text(verbatim: "•")
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
                     .frame(width: Self.bulletWidth)
                     .accessibilityHidden(true)
@@ -458,12 +458,12 @@ struct ProcessInlineStepBlock: View {
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(step.text)
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(Palette.inkSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail = step.detail, !detail.isEmpty {
                         Text(detail)
-                            .font(.footnote)
+                            .font(.subheadline)
                             .foregroundStyle(Palette.inkSecondary)
                             .lineSpacing(2)
                             .fixedSize(
@@ -490,7 +490,7 @@ struct ProcessInlineStepBlock: View {
                     id: \.offset
                 ) { _, paragraph in
                     Text(paragraph)
-                        .font(.footnote)
+                        .font(.subheadline)
                         // 旁白是说出口的话、思考是心里的话：
                         // 同列灰字区内以墨色深浅分开
                         .foregroundStyle(

@@ -277,8 +277,9 @@ public enum IvoryTideFonts {
 #endif
 
 /// 转录富文本重染（气泡全拆的文本侧）：把一段 NSAttributedString
-/// 的字重/字号按说话人重映射为 Ivory 衬线（粗体 run → semibold、
-/// 其余 → regular），前景色重映射为墨／回复灰；链接 run 的颜色
+/// 的字重/字号按统一口径重映射（2026-12-06：用户/助手同档 .body 17 regular，
+/// 粗体 run → semibold；旧 23 semibold／22 regular 两档是截图里用户比助手大一圈的根因），
+/// 前景色重映射为墨／回复灰；链接 run 的颜色
 /// 不动（仍走 payload 的 linkColor），搜索高亮底色不动。
 /// 非 UIKit 平台（macOS）原样返回。
 public enum IvoryTideTranscript {
@@ -289,13 +290,19 @@ public enum IvoryTideTranscript {
         let result = NSMutableAttributedString(attributedString: attributed)
         let fullRange = NSRange(location: 0, length: result.length)
         guard fullRange.length > 0 else { return result }
-        let roleSize: CGFloat = isUser ? 23 : 22
+        // 2026-12-06 字号统一：用户/助手同档 17（App 现行字阶 .body 单源）。
+        // 旧 23 semibold／22 regular 两档是截图里用户比助手大一圈的根因；
+        // 衬线随之退回无衬线——两条渲染路径（原生快路径／SwiftUI 回落）此前各走各的
+        // 字号（23/22 衬线 vs 17 无衬线），同条消息换路径就变大。
+        let roleSize: CGFloat = 17
         let roleColor: UIColor = isUser ? IvoryTideColors.uiInk : IvoryTideColors.uiReply
         result.enumerateAttributes(in: fullRange, options: []) { attributes, range, _ in
             let oldFont = attributes[.font] as? UIFont
             let traits = oldFont?.fontDescriptor.symbolicTraits ?? []
             let weight: UIFont.Weight = traits.contains(.traitBold) ? .semibold : .regular
-            var font = IvoryTideFonts.serif(size: roleSize, weight: weight, textStyle: .body)
+            var font = UIFontMetrics(forTextStyle: .body).scaledFont(
+                for: .systemFont(ofSize: roleSize, weight: weight)
+            )
             if traits.contains(.traitItalic),
                let italicDescriptor = font.fontDescriptor.withSymbolicTraits(
                    font.fontDescriptor.symbolicTraits.union(.traitItalic)
