@@ -6241,6 +6241,7 @@ struct ChatView: View {
                 } label: {
                     row
                 }
+                .accessibilityLabel("刷新")
                 .buttonStyle(.odPressable)
             } else {
                 row

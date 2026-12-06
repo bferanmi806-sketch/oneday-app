@@ -97,6 +97,7 @@ struct MacChatView: View {
             } label: {
                 Image(systemName: "magnifyingglass")
             }
+            .accessibilityLabel("搜索")
             .help("聊天内查找（⌘F）")
             .keyboardShortcut("f", modifiers: .command)
         }
@@ -162,12 +163,14 @@ struct MacChatView: View {
             } label: {
                 Image(systemName: "chevron.up")
             }
+            .accessibilityLabel("上一个")
             .disabled(conversation.findMatchIDs.isEmpty)
             Button {
                 conversation.findNext()
             } label: {
                 Image(systemName: "chevron.down")
             }
+            .accessibilityLabel("下一个")
             .disabled(conversation.findMatchIDs.isEmpty)
             Button {
                 findVisible = false
@@ -176,6 +179,7 @@ struct MacChatView: View {
             } label: {
                 Image(systemName: "xmark")
             }
+            .accessibilityLabel("关闭")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -228,6 +232,7 @@ struct MacChatView: View {
                         Image(systemName: "chevron.down")
                             .padding(8)
                     }
+                    .accessibilityLabel("下一个")
                     .buttonStyle(.bordered)
                     .clipShape(Circle())
                     .padding(12)
@@ -345,6 +350,7 @@ struct MacChatView: View {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
             }
+            .accessibilityLabel("清除")
             .buttonStyle(.borderless)
             .help("取消引用")
         }
@@ -375,6 +381,7 @@ struct MacChatView: View {
                     Image(systemName: "paperclip")
                         .font(.title3)
                 }
+                .accessibilityLabel("添加附件")
                 .buttonStyle(.borderless)
                 .help("添加附件")
                 ZStack(alignment: .topLeading) {
@@ -423,6 +430,7 @@ struct MacChatView: View {
                         Image(systemName: "stop.circle.fill")
                             .font(.title2)
                     }
+                    .accessibilityLabel("停止")
                     .buttonStyle(.borderless)
                     .help("停止生成（⌘.）")
                     .keyboardShortcut(".", modifiers: .command)
@@ -435,6 +443,7 @@ struct MacChatView: View {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.title2)
                     }
+                    .accessibilityLabel("发送")
                     .buttonStyle(.borderless)
                     .disabled(!conversation.canSend)
                     .help("发送")
@@ -463,6 +472,7 @@ struct MacChatView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityLabel("清除")
                         .buttonStyle(.borderless)
                     }
                     .padding(.horizontal, 8)

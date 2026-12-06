@@ -128,6 +128,7 @@ struct SecurityGuardrailsView: View {
                                     .font(.caption)
                                     .foregroundStyle(Palette.inkMuted)
                             }
+                            .accessibilityLabel("删除")
                             .buttonStyle(.plain)
                         }
                         .frame(minHeight: OneDayMetrics.settingsRowHeight)

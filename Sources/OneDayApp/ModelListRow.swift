@@ -29,6 +29,7 @@ struct ModelListRow: View {
                 Haptics.selection()
                 onSelect()
             } label: { content }
+            .accessibilityLabel("确认")
                 .buttonStyle(.odPressable)
 
         } else {

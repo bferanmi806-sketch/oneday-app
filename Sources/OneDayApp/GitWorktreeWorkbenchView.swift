@@ -131,6 +131,7 @@ struct GitWorktreeWorkbenchView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .accessibilityLabel("刷新")
             }
         }
         .refreshable { await refreshAll() }

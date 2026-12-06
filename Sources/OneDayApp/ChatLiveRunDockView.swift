@@ -206,6 +206,7 @@ struct ChatLiveRunDockView: View {
                                             .font(.caption)
                                             .foregroundStyle(Palette.inkMuted)
                                     }
+                                    .accessibilityLabel("清除")
                                     .buttonStyle(.plain)
                                 }
                             }

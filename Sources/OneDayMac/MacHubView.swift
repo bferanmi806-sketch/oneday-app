@@ -80,6 +80,7 @@ struct MacHubDetailView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .accessibilityLabel("刷新")
                 .buttonStyle(.borderless)
                 .help("刷新（回读服务端真值）")
             }

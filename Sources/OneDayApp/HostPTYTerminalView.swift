@@ -294,6 +294,7 @@ struct HostPTYTerminalView: View {
                     .font(.title2)
                     .foregroundStyle(connectionState == .connected ? Palette.primary : Palette.inkMuted)
             }
+            .accessibilityLabel("发送")
             .disabled(connectionState != .connected)
         }
         .padding(.horizontal, 12)

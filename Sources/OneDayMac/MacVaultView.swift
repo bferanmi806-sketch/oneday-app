@@ -51,6 +51,7 @@ struct MacVaultView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .accessibilityLabel("刷新")
                 .help("刷新")
             }
         }
