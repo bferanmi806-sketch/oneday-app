@@ -13,9 +13,23 @@ final class ServerPageCrashProbeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
         app.launch()
-        XCTAssertTrue(app.buttons["drawer.open"].firstMatch.waitForExistence(timeout: 15), "抽屉钮未出现")
-        app.buttons["drawer.open"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["设置"].firstMatch.waitForExistence(timeout: 10), "设置入口未出现")
+        // 抽屉钮存在≠点得到：等可点再点，否则 tap 会打空。
+        let drawerButton = app.buttons["drawer.open"].firstMatch
+        XCTAssertTrue(drawerButton.waitForExistence(timeout: 15), "抽屉钮未出现")
+        var opened = false
+        for _ in 0..<20 {
+            if drawerButton.isHittable {
+                drawerButton.tap()
+                opened = true
+                break
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(opened, "抽屉钮 10 秒内一直点不到")
+        if !app.buttons["设置"].firstMatch.waitForExistence(timeout: 10) {
+            print("DIAG_DRAWER_FAIL debug=\(app.debugDescription)")
+            XCTFail("设置入口未出现")
+        }
         app.buttons["设置"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10), "设置页未打开")
         tapSettingsRow("服务器", app: app)
