@@ -54,7 +54,7 @@ struct AgentShareItem {
                 at: dir, withIntermediateDirectories: true
             )
             let url = dir.appendingPathComponent(
-                "OneDay-Agent-Card.png"
+                "Hodie-Agent-Card.png"
             )
             try png.write(to: url, options: .atomic)
             return url

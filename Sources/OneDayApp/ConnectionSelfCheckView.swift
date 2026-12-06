@@ -245,7 +245,7 @@ struct ConnectionSelfCheckView: View {
 enum SelfCheckReportText {
     static func make(_ report: SelfCheckReport) -> String {
         var lines = [
-            "OneDay 连接自检报告",
+            "Hodie 连接自检报告",
             "结论：\(report.overallWord)",
             "",
         ]

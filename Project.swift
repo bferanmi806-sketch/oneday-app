@@ -74,33 +74,33 @@ let project = Project(
                     "NSAllowsLocalNetworking": true,
                 ],
                 // 本机上下文按实际功能分别说明用途。
-                "NSLocalNetworkUsageDescription": "OneDay 使用本地网络连接你填写的局域网 Hermes 服务器，以便聊天、读取工作区和管理任务。",
-                "NSCalendarsFullAccessUsageDescription": "OneDay 读取日历来显示日程、回答日程问题，也可添加事件。授权后，日程摘要可同步到你配置的 Hermes 服务器。",
-                "NSRemindersFullAccessUsageDescription": "OneDay 读取提醒事项来显示待办、回答待办问题，也可添加提醒。授权后，未完成提醒可同步到你配置的 Hermes 服务器。",
-                "NSPhotoLibraryUsageDescription": "允许后，OneDay 会在附件面板显示最近照片，供你选择要发送的图片。",
+                "NSLocalNetworkUsageDescription": "Hodie 使用本地网络连接你填写的局域网 Hermes 服务器，以便聊天、读取工作区和管理任务。",
+                "NSCalendarsFullAccessUsageDescription": "Hodie 读取日历来显示日程、回答日程问题，也可添加事件。授权后，日程摘要可同步到你配置的 Hermes 服务器。",
+                "NSRemindersFullAccessUsageDescription": "Hodie 读取提醒事项来显示待办、回答待办问题，也可添加提醒。授权后，未完成提醒可同步到你配置的 Hermes 服务器。",
+                "NSPhotoLibraryUsageDescription": "允许后，Hodie 会在附件面板显示最近照片，供你选择要发送的图片。",
                 // 图片查看器保存（0.36.4）：只在用户在查
                 // 看器里点「下载」时申请 addOnly、只保存
                 // 用户选中的那一张；不读相册、不作其他用
-                "NSPhotoLibraryAddUsageDescription": "OneDay 需要把图片存入你的相册：只在你在图片查看器里点「下载」时保存你选中的那一张图片，不会读取你的相册。",
+                "NSPhotoLibraryAddUsageDescription": "Hodie 需要把图片存入你的相册：只在你在图片查看器里点「下载」时保存你选中的那一张图片，不会读取你的相册。",
                 // 语音输入（0.36.6）：端上识别——只在用
                 // 户点麦克风时申请；文案说清录音只在本
                 // 机处理、不出手机（规格 §3.4 定版文案）
-                "NSMicrophoneUsageDescription": "OneDay 使用麦克风在 iPhone 上将听写内容转成文字。",
+                "NSMicrophoneUsageDescription": "Hodie 使用麦克风在 iPhone 上将听写内容转成文字。",
                 // 应用锁（设置 → 服务与安全 → 应用锁）：面容只在本地验证
                 // 解锁，不上传面容信息；缺此键 evaluatePolicy 直接失败。
-                "NSFaceIDUsageDescription": "OneDay 使用面容 ID 确认是你本人在打开 App：只在本地验证解锁，不会上传面容信息。",
-                "NSSpeechRecognitionUsageDescription": "OneDay 使用语音识别把你的话转成文字；识别在你的 iPhone 本机完成，录音不会离开手机。",
+                "NSFaceIDUsageDescription": "Hodie 使用面容 ID 确认是你本人在打开 App：只在本地验证解锁，不会上传面容信息。",
+                "NSSpeechRecognitionUsageDescription": "Hodie 使用语音识别把你的话转成文字；识别在你的 iPhone 本机完成，录音不会离开手机。",
                 // 相机（设备扩容批三）：拍照与文档扫
                 // 描都由用户当面取景完成，文案说清发
                 // 起方与落点——图片只存进 OneDay 自
                 // 己文件夹、不进系统相册；缺此键取景
                 // 界面打不开
-                "NSCameraUsageDescription": "OneDay 需要使用相机：只有你在对话中主动拍照或由你确认的拍照请求时才会打开取景框；拍到的图片只存进 OneDay 自己的文件夹，不自动写入系统相册。",
+                "NSCameraUsageDescription": "Hodie 需要使用相机：只有你在对话中主动拍照或由你确认的拍照请求时才会打开取景框；拍到的图片只存进 Hodie 自己的文件夹，不自动写入系统相册。",
                 // 定位（设备扩容批四）：只有「使用
                 // 时」一档——文案钉死不做后台定位、
                 // 不存位置副本；缺此键定位请求直接
                 // 失败
-                "NSLocationWhenInUseUsageDescription": "OneDay 需要在你使用 App 期间读取你的位置，仅在你询问当前位置、天气或附近地点时按需附带给你的自托管 AI 助手，不做后台定位，不保存历史轨迹。",
+                "NSLocationWhenInUseUsageDescription": "Hodie 需要在你使用 App 期间读取你的位置，仅在你询问当前位置、天气或附近地点时按需附带给你的自托管 AI 助手，不做后台定位，不保存历史轨迹。",
                 // 快捷指令回执的 URL scheme（设备扩
                 // 容批四）：x-callback-url 运行完一条
                 // 快捷指令后，系统按 oneday://shortcut-

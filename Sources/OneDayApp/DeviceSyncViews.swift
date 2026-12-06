@@ -345,7 +345,7 @@ struct DeviceSyncSection: View {
     /// 同步诊断全文（导出口）：诊断三行＋同步记录
     /// 全条（时间＋事由，与屏上同源呈现函数）
     private func syncDiagnosticsText() -> String {
-        var lines = ["OneDay 设备同步诊断"]
+        var lines = ["Hodie 设备同步诊断"]
         if let check = sync.lastSelfChecks[dataset] {
             lines.append(
                 "最近自检：\(check.outcomeLine) · "

@@ -31,7 +31,7 @@ enum FeedbackCategory: String, CaseIterable, Identifiable, Codable, Sendable, Ha
         case .bug:
             return "描述遇到了什么问题，以及大致的操作步骤…"
         case .feature:
-            return "希望 OneDay 增加什么能力，或在什么场景下更好用？"
+            return "希望有天增加什么能力，或在什么场景下更好用？"
         case .connection:
             return "描述连接 Hermes 时的现象或报错提示…"
         case .other:
@@ -91,7 +91,7 @@ struct FeedbackDiagnosticSnapshot: Codable, Sendable, Equatable {
 
     var formattedPlainText: String {
         var lines: [String] = [
-            "App 版本：OneDay v\(appVersion) (\(buildNumber))",
+            "App 版本：Hodie v\(appVersion) (\(buildNumber))",
             "系统版本：\(iosVersion)",
             "设备型号：\(deviceModel)",
             "语言区域：\(localeIdentifier)",

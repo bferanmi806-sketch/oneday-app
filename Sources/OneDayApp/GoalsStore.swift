@@ -1303,7 +1303,7 @@ final class GoalsStore: TenantResettable {
         let body = ([shortSummary] + filePaths.map { "交付文件：\($0)" })
             .filter { !$0.isEmpty }.joined(separator: "\n")
         do {
-            let marker = "[OneDay 完成回执：\(runID ?? "当前回合")]"
+            let marker = "[Hodie 完成回执：\(runID ?? "当前回合")]"
             try await appState.performAdmin { client, cfg in
                 let detail = try await client.kanbanTaskDetail(config: cfg, board: board, id: taskID)
                 if detail.task.status != "done" {

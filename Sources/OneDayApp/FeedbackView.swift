@@ -113,7 +113,7 @@ struct FeedbackView: View {
         .sheet(isPresented: $showMailComposer) {
             FeedbackMailComposer(
                 recipient: FeedbackEndpointConfig.supportEmail,
-                subject: "【OneDay 反馈】\(category.title)",
+                subject: "【Hodie 反馈】\(category.title)",
                 body: FeedbackService.buildPlainTextReport(
                     category: category,
                     message: message,
