@@ -199,11 +199,12 @@ struct IdeasView: View {
                 }
                 resolveIdeaOpen()
             }
-            .blurScaleNotice(
-                isPresented: $ideaGoneNotice,
-                title: "这个点子已不在了",
-                buttonTitle: "好"
-            )
+            .alert(
+                "这个点子已不在了",
+                isPresented: $ideaGoneNotice
+            ) {
+                Button("好", role: .cancel) {}
+            }
         }
         .fullscreenPopBridge()
     }

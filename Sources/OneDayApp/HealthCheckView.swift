@@ -1192,15 +1192,10 @@ struct HealthCheckView: View {
                 .frame(minHeight: OneDayMetrics.settingsRowHeight)
             }
             .disabled(runningOpsAction != nil)
-            .blurScaleTextFieldAlert(
-                isPresented: $showImportAlert,
-                title: "从存档恢复",
-                message: "输入宿主机上的 Hermes 备份归档路径以执行恢复。",
-                placeholder: "服务端 .zip 存档路径",
-                text: $importArchivePath,
-                cancelTitle: "取消",
-                confirmTitle: "开始恢复",
-                onConfirm: {
+            .alert("从存档恢复", isPresented: $showImportAlert) {
+                TextField("服务端 .zip 存档路径", text: $importArchivePath)
+                Button("取消", role: .cancel) {}
+                Button("开始恢复") {
                     let target = importArchivePath.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !target.isEmpty else { return }
                     Task {
@@ -1210,10 +1205,10 @@ struct HealthCheckView: View {
                             }
                         }
                     }
-
-                },
-                onCancel: {}
-            )
+                }
+            } message: {
+                Text("输入宿主机上的 Hermes 备份归档路径以执行恢复。")
+            }
 
             if let opsShareURL, !opsShareURL.isEmpty {
                 SettingsValueRow(
