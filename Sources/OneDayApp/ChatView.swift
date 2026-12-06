@@ -2443,6 +2443,9 @@ struct ChatView: View {
                         case "preview":
                             input = ""
                             showInteractivePreviewSheet = true
+                        case "retry":
+                            input = ""
+                            retryLastAnswer()
                         default:
                             input = item.insertText
                             composerFocusHandle.focusAtEnd()
@@ -4258,6 +4261,22 @@ struct ChatView: View {
                 seedSnapshot: seedSnapshot, context: context
             )
         }
+    }
+
+    /// H3 Retry 入口（/retry，与 /rewind 同在斜杠
+    /// 面板）：对本线程最后一条可重新生成的助手
+    /// 条目走既有 regenerateLastTurn；无可生成条
+    /// 目时提示一句，不静默。
+    func retryLastAnswer() {
+        guard let thread = currentThread,
+              let assistant = RewindTurnSlicing.lastSettledAssistant(
+                  in: thread.sortedEntries
+              )
+        else {
+            showNotice(L10n.string("没有可以重新生成的回答。"))
+            return
+        }
+        regenerateLastTurn(from: assistant)
     }
 
     /// 重新生成（D2，DESIGN §352）：一键、不确

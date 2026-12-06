@@ -450,6 +450,18 @@ struct ChatBottomBarView: View {
                 onComposerTap: onComposerTap,
                 composerCapsuleHeight: $composerCapsuleHeight
             )
+            // H3 常驻 AI 披露：聊天内常驻一行，提醒
+            // AI 生成内容可能有误（generative-ai.md
+            // Transparency），不随消息滚动消失。次墨
+            // #6E6E73 对比 5.07:1，过 4.5 文字线。
+            Text(L10n.string("AI 生成内容可能有误，请注意甄别"))
+                .font(.caption2)
+                .foregroundStyle(Palette.inkSecondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 2)
+                .accessibilityLabel(
+                    L10n.string("AI 生成内容可能有误，请注意甄别")
+                )
         }
         .fixedSize(horizontal: false, vertical: true)
         // 辅助条向上占位。父级事务不移动底部输入行；引用、附件和按钮各自在局部过渡。
