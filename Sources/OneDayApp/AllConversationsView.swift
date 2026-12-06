@@ -669,12 +669,22 @@ struct AllConversationsView: View {
 
     /// 主线行（钦定保护）：纯打开按钮、无长按菜单
     private func mainRowButton(_ session: ServerSession) -> some View {
-        Button {
-            onOpenSession(session.id)
-        } label: {
+        SharedElementCard(
+            accessibilityLabel: rowTitle(session)
+        ) {
             rowLabel(session)
+        } detail: { dismiss in
+            VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                rowLabel(session)
+                Button("打开对话") {
+                    dismiss()
+                    onOpenSession(session.id)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal, OneDayMetrics.pageGutter)
+            .padding(.vertical, OneDayMetrics.spacingSM)
         }
-        .buttonStyle(.odPressable)
         // 0.43.0（A11Y-V7）：Rotor 行标记
         .accessibilityRotorEntry(id: session.id, in: rotorNamespace)
     }

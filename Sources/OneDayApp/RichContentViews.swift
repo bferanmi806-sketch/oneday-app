@@ -1124,12 +1124,38 @@ struct FileChip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
-            Button {
-                tap()
-            } label: {
+            SharedElementCard(
+                accessibilityLabel: name
+            ) {
                 cardBody
+            } detail: { dismiss in
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                    HStack(alignment: .center, spacing: FileCardMetrics.columnSpacing) {
+                        visualSlot
+                        VStack(alignment: .leading, spacing: OneDayMetrics.spacingXS) {
+                            Text(name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(2)
+                            Text(subtitle)
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button("打开") {
+                        dismiss()
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 600_000_000)
+                            tap()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+                .padding(.vertical, OneDayMetrics.spacingSM)
             }
-            .buttonStyle(.odPressable)
             .contextMenu {
                 actionItems
             }

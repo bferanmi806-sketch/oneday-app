@@ -713,28 +713,53 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
             postMetaLine(post)
 
-            Button {
-                openPost(post)
-            } label: {
-                Text(post.title)
-                    .font(.contentListTitle)
-                    .foregroundStyle(Palette.ink)
-                    .multilineTextAlignment(.leading)
-                    .a11yLineLimit(3, ax: 5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+            SharedElementCard(
+                accessibilityLabel: post.title
+            ) {
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                    Text(post.title)
+                        .font(.contentListTitle)
+                        .foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .a11yLineLimit(3, ax: 5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ArticleBody(
+                        post: post, compact: true,
+                        onOpen: { session in
+                            markRead(post)
+                            imageViewerSession = session
+                        },
+                        onOpenArticle: nil
+                    )
+                    if !post.refs.isEmpty { refsRow(post) }
+                }
+            } detail: { dismiss in
+                VStack(alignment: .leading, spacing: OneDayMetrics.spacingSM) {
+                    Text(post.title)
+                        .font(.contentListTitle)
+                        .foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.leading)
+                    ArticleBody(
+                        post: post, compact: false,
+                        onOpen: { session in
+                            dismiss()
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 600_000_000)
+                                imageViewerSession = session
+                            }
+                        },
+                        onOpenArticle: { dismiss(); openPost(post) }
+                    )
+                    if !post.refs.isEmpty { refsRow(post) }
+                    Button("查看详情") {
+                        dismiss()
+                        openPost(post)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+                .padding(.vertical, OneDayMetrics.spacingSM)
             }
-            .buttonStyle(.odPressable)
-
-            ArticleBody(
-                post: post, compact: true,
-                onOpen: { session in
-                    markRead(post)
-                    imageViewerSession = session
-                },
-                onOpenArticle: { openPost(post) }
-            )
-            if !post.refs.isEmpty { refsRow(post) }
             if expandedAboutID == post.id { aboutSection(post) }
             actionRow(post)
         }
