@@ -1,6 +1,6 @@
 import XCTest
 
-/// 探针：设置 → 服务与安全 →「当前服务器」行，点开是否闪退。
+/// 探针：设置 → 服务与安全 →「服务器」行，点开是否闪退。
 /// 先生 2026-12-06 15:29 报真机 315/314 包点开此页即卡退。
 /// 判定：点行后 10 秒内导航栏「服务器」出现＝页活着；App 进程消失＝崩。
 final class ServerPageCrashProbeTests: XCTestCase {
@@ -18,13 +18,13 @@ final class ServerPageCrashProbeTests: XCTestCase {
         XCTAssertTrue(app.buttons["设置"].firstMatch.waitForExistence(timeout: 10), "设置入口未出现")
         app.buttons["设置"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10), "设置页未打开")
-        tapSettingsRow("当前服务器", app: app)
+        tapSettingsRow("服务器", app: app)
         // 崩溃点：若 App 在此闪退，下一行 waitForExistence 会因进程消失而超时失败，
         // 测试日志里会带 crash 报告路径。
         let serverBar = app.navigationBars["服务器"]
         let appeared = serverBar.waitForExistence(timeout: 10)
         print("DIAG_SERVER_BAR appeared=\(appeared) state=\(app.state.rawValue) bars=\(app.navigationBars.allElementsBoundByIndex.map(\\.identifier))")
-        XCTAssertTrue(appeared, "点「当前服务器」后 10 秒未见「服务器」导航栏（可能已闪退）")
+        XCTAssertTrue(appeared, "点「服务器」后 10 秒未见「服务器」导航栏（可能已闪退）")
         XCTAssertGreaterThan(app.cells.count, 0, "服务器页打开但无任何行")
         print("DIAG_SERVER_PAGE cells=\(app.cells.count)")
     }
