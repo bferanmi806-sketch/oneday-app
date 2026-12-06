@@ -26,7 +26,7 @@ private extension UIColor {
     }
 }
 
-/// 浅/暗双值动态平台色（iOS 走 traits，macOS 走 appearance）。
+/// 浅/暗双值动态平台色（iOS 走 traits）。
 private func ivoryDynamicPlatformColor(light: UInt32, dark: UInt32) -> UIColor {
     return UIColor { traits in
         traits.userInterfaceStyle == .dark
@@ -252,7 +252,7 @@ public enum IvoryTideFonts {
 /// 粗体 run → semibold；旧 23 semibold／22 regular 两档是截图里用户比助手大一圈的根因），
 /// 前景色重映射为墨／回复灰；链接 run 的颜色
 /// 不动（仍走 payload 的 linkColor），搜索高亮底色不动。
-/// 非 UIKit 平台（macOS）原样返回。
+/// 非 UIKit 平台原样返回。
 public enum IvoryTideTranscript {
     public static func restyled(
         _ attributed: NSAttributedString, isUser: Bool
