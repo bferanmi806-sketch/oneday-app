@@ -132,7 +132,6 @@ final class ServerNotificationLedgerTests: XCTestCase {
         )
     }
 
-    #if os(iOS)
     func testLiveActivityPhasesAndStartedAtFallback() throws {
         XCTAssertTrue(RunLiveActivityAttributes.Phase.completed.isTerminal)
         XCTAssertTrue(RunLiveActivityAttributes.Phase.failed.isTerminal)
@@ -148,5 +147,4 @@ final class ServerNotificationLedgerTests: XCTestCase {
         XCTAssertEqual(state.startedAt, state.phaseStartedAt)
         XCTAssertEqual(state.displayStatus, "搜索中")
     }
-    #endif
 }

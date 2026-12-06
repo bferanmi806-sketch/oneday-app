@@ -93,9 +93,7 @@ public final class ExpandingSearchPillModel: NSObject, ObservableObject {
     public func start() {
         guard link == nil else { return }
         let l = CADisplayLink(target: self, selector: #selector(step(_:)))
-        #if os(iOS)
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
-        #endif
         l.add(to: .main, forMode: .common)
         link = l
     }
