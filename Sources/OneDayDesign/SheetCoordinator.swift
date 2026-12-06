@@ -17,8 +17,8 @@ import SwiftUI
 //   `onDismiss` 在关闭动画完成后才触发，故下一张可立即激活、无抢帧。
 // - 唯一例外：BlurScale 外部置 `showX = false` 的路径不调 `onDismiss`
 //   （BlurScaleModalHost 的 onChange 分支明文如此）。这类关闭按钮
-//   （如 ChatView 里三处「完成」）改调
-//   `SheetCoordinator.shared.close(.quickProfiles) { showQuickProfilesSheet = false }`，
+//   （如 BlurScale 面里的「完成」按钮）改调
+//   `SheetCoordinator.shared.close(sheet) { showFlag = false }`，
 //   先清旗再推进，不会漏推、不会重推。
 // - 协调器本身不持有任何视图状态，只记 id 与激活闭包；@State 旗仍归各面所有，
 //   故旧的 onDismiss 接力（如通知关后开枢纽）原样保留，只在前面先调 dismiss。
@@ -30,18 +30,13 @@ public final class SheetCoordinator: ObservableObject {
 
     public typealias SheetID = String
 
-    /// ChatView 主面 11 张 Bool sheet 的 id（与 H5 接线清单一一对应）。
+    /// ChatView 主面 6 张 Bool sheet 的 id（与 H5 接线清单一一对应）。
     public enum ChatSheet: String, CaseIterable {
         case notifications
         case pendingApproval
-        case quickProfiles
-        case spawnResident
-        case quickConnectors
         case contextMeter
-        case reasoningEffort
         case checkpointHistory
         case sessionExport
-        case skillBundles
         case interactivePreview
     }
 

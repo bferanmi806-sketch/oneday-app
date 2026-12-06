@@ -266,7 +266,6 @@ struct ResidentSubagentBarView: View {
     let agents: [ResidentSubagent]
     let onTapMention: (ResidentSubagent) -> Void
     let onDismiss: (ResidentSubagent) -> Void
-    let onAddNew: () -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -322,22 +321,6 @@ struct ResidentSubagentBarView: View {
                     )
                 }
 
-                Button {
-                    Haptics.selection()
-                    onAddNew()
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("开分身")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .foregroundStyle(Palette.primary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(Palette.primary.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, OneDayMetrics.pageGutter)
             .padding(.vertical, 6)
@@ -347,74 +330,3 @@ struct ResidentSubagentBarView: View {
     }
 }
 
-// MARK: - 轻量「开启常驻分身」弹窗
-
-struct SpawnResidentSubagentSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var roleSummary = ""
-    let onConfirm: (String, String) -> Void
-
-    private let presets: [(name: String, role: String)] = [
-        ("编码分身", "负责代码编写、Bug 排查与架构评审"),
-        ("研究分身", "负责深度资料检索、竞品调研与方案对比"),
-        ("产品分身", "负责需求拆解、交互设计与大厂体验把关"),
-        ("运维分身", "负责服务器部署、日志排查与脚本自动化")
-    ]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("一键常驻预设") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(presets, id: \.name) { preset in
-                                Button {
-                                    name = preset.name
-                                    roleSummary = preset.role
-                                } label: {
-                                    Text(preset.name)
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(Palette.fillPrimary, in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-
-                Section("分身信息") {
-                    TextField("分身名称（如：编码分身）", text: $name)
-                    TextField("职责说明（其他 AI 也会看到它的分工）", text: $roleSummary, axis: .vertical)
-                        .lineLimit(2...4)
-                }
-
-                Section {
-                    Text("开启后该分身会常驻当前对话，随时可敲 @ 派活，主助手与所有分身共享上下文并互相可见；不需要时点卡片 × 或发送「/close @分身名」即可关闭。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("开启常驻分身")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("常驻进群") {
-                        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !cleanName.isEmpty else { return }
-                        onConfirm(cleanName, roleSummary.trimmingCharacters(in: .whitespacesAndNewlines))
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-}

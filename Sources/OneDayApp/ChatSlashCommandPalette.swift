@@ -20,15 +20,6 @@ struct HermesSlashCommand: Identifiable, Equatable {
 
     static let catalog: [HermesSlashCommand] = [
         HermesSlashCommand(
-            id: "spawn",
-            command: "/spawn",
-            insertText: "/spawn ",
-            title: "开启常驻分身",
-            subtitle: "创建常驻本对话的分身，可随时 @ 派活与共享上下文",
-            symbol: "person.badge.plus",
-            category: .mode
-        ),
-        HermesSlashCommand(
             id: "close",
             command: "/close",
             insertText: "/close ",
@@ -83,15 +74,6 @@ struct HermesSlashCommand: Identifiable, Equatable {
             category: .session
         ),
         HermesSlashCommand(
-            id: "reasoning",
-            command: "/reasoning",
-            insertText: "/reasoning ",
-            title: "切换推理强度",
-            subtitle: "设置思考深度（low / medium / high）",
-            symbol: "brain.head.profile",
-            category: .mode
-        ),
-        HermesSlashCommand(
             id: "yolo",
             command: "/yolo",
             insertText: "/yolo",
@@ -107,15 +89,6 @@ struct HermesSlashCommand: Identifiable, Equatable {
             title: "沉淀为新技能",
             subtitle: "将当前对话流程提炼为可复用 Skill",
             symbol: "sparkles",
-            category: .skill
-        ),
-        HermesSlashCommand(
-            id: "bundle",
-            command: "/bundle",
-            insertText: "",
-            title: "Skill Bundles 技能组合",
-            subtitle: "一键装载场景化技能套件或提炼新技能",
-            symbol: "shippingbox.fill",
             category: .skill
         ),
         HermesSlashCommand(
@@ -152,24 +125,6 @@ struct HermesSlashCommand: Identifiable, Equatable {
             title: "交互预览与画布批注",
             subtitle: "打开网页预览，可批注",
             symbol: "rectangle.and.pencil.and.ellipsis",
-            category: .mode
-        ),
-        HermesSlashCommand(
-            id: "profiles",
-            command: "/profiles",
-            insertText: "",
-            title: "管理与切换分身",
-            subtitle: "直达分身档案页：新建、克隆、导入导出",
-            symbol: "person.2.crop.square.stack.fill",
-            category: .mode
-        ),
-        HermesSlashCommand(
-            id: "connectors",
-            command: "/connectors",
-            insertText: "",
-            title: "连接器与 MCP 中心",
-            subtitle: "直达本机权限、官方 MCP 目录与自定义 MCP",
-            symbol: "puzzlepiece.extension.fill",
             category: .mode
         ),
         HermesSlashCommand(
