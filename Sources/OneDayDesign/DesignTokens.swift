@@ -393,7 +393,7 @@ public enum DesignTokens {
     // MARK: - 文件类型色（分类色，集中定义）
 
     /// 文件类型双色（底／折角）。
-    public struct FileTypePalette {
+    public struct FileTypePalette: Sendable {
         public let base: Color
         public let fold: Color
     }
@@ -496,10 +496,6 @@ extension DesignTokens {
 }
 
 extension DesignTokens {
-    /// 四级文字：Color(.quaternaryLabel)。
-    public static var quaternaryText: Color { Color(.quaternaryLabel) }
-    /// 潮汐深色：聆听深 #9DB9DC。
-    public static var tideListeningDeep: Color { Color(hex: 0x9DB9DC) }
     /// 代码面：浅 #E2E4E7／暗 secondarySystemFill。
     public static var codeFill: Color { dynamicColor(light: 0xE2E4E7, dark: .secondarySystemFill) }
     /// 代码关键词：浅 #A626A4／暗 #D0A6F0。
