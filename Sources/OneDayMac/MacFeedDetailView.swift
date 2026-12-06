@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 动态详情（棒 3，对位 #34）：正文 Markdown 全文＋

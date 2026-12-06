@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 想法详情（棒 3，对位 #35）：全文＋依据＋交付物清

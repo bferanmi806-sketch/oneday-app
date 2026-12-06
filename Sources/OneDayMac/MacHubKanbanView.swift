@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 看板面（棒 4，对位 #58，兼想法采纳 #35 的建卡

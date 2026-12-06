@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import AppKit
 import Carbon
 import OneDayCore

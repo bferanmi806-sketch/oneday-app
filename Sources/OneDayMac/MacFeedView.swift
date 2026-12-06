@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 动态列表（棒 3，对位 #2/#34）：近 30 天帖流中栏

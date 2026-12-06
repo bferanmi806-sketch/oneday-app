@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 动态简报（棒 3，对位 #34）：当前生效全文查看/编

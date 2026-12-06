@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 连接器面（棒 4，对位 #51）：目录走 Core 静态目

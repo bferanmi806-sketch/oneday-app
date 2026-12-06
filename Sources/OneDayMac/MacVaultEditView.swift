@@ -1,4 +1,5 @@
 import SwiftUI
+import OneDayDesign
 import OneDayCore
 
 /// 凭据条目编辑表（棒 2，对位 #71）：新建与整条替
