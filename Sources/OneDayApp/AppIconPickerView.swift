@@ -18,7 +18,7 @@ struct AppIconOption: Identifiable {
     var id: String { iconName ?? "__default" }
 
     static let all: [AppIconOption] = [
-        .init(iconName: nil, displayName: "默认", thumbAsset: "IconThumb-Default"),
+        .init(iconName: nil, displayName: "品牌蓝", thumbAsset: "IconThumb-Default"),
         .init(iconName: "AppIcon-MorningBlue", displayName: "晨蓝", thumbAsset: "IconThumb-MorningBlue"),
         .init(iconName: "AppIcon-SunriseOrange", displayName: "旭橙", thumbAsset: "IconThumb-SunriseOrange"),
         .init(iconName: "AppIcon-NightGold", displayName: "夜金", thumbAsset: "IconThumb-NightGold"),
