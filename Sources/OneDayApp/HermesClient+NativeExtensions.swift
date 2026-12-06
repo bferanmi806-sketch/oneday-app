@@ -910,7 +910,7 @@ extension HermesClient {
     func opsImportUpload(
         config: ServerConfig, fileName: String, data: Data
     ) async throws -> OpsDiagnosticResult {
-        let boundary = "OneDayBackup-\(UUID().uuidString)"
+        let boundary = "HodieBackup-\(UUID().uuidString)"
         var body = Data()
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n".data(using: .utf8)!)

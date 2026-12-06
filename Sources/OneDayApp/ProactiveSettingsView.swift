@@ -34,8 +34,8 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
 
     var jobName: String {
         switch self {
-        case .feed: return "OneDay 每日动态"
-        case .ideas: return "OneDay 每日点子"
+        case .feed: return "Hodie 每日动态"
+        case .ideas: return "Hodie 每日点子"
         }
     }
 
@@ -43,17 +43,18 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
     func scheduledJob(in jobs: [CronJob]) -> CronJob? {
         let current = jobs.filter { $0.name?.caseInsensitiveCompare(jobName) == .orderedSame }
         if !current.isEmpty { return current.count == 1 ? current[0] : nil }
+        // 旧名留作历史别名：服务端改名前旧任务仍能认出，不重复创建
         let aliases = self == .feed
-            ? ["每日早报（平替旧动态页）", "每日早报", "daily-briefing", "oneday-daily-briefing", "动态调研"]
-            : ["每日点子生成", "每日点子", "idea-harvester", "oneday-idea-harvester"]
+            ? ["每日早报（平替旧动态页）", "每日早报", "daily-briefing", "oneday-daily-briefing", "动态调研", "oneday 每日动态"]
+            : ["每日点子生成", "每日点子", "idea-harvester", "oneday-idea-harvester", "oneday 每日点子"]
         let matches = jobs.filter { aliases.contains($0.name?.lowercased() ?? "") }
         return matches.count == 1 ? matches[0] : nil
     }
 
     var skillName: String {
         switch self {
-        case .feed: return "oneday-daily-briefing"
-        case .ideas: return "oneday-idea-harvester"
+        case .feed: return "hodie-daily-briefing"
+        case .ideas: return "hodie-idea-harvester"
         }
     }
 
@@ -93,10 +94,10 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
         case .feed:
             return """
             ---
-            name: oneday-daily-briefing
-            description: 读取口味账与关注偏好，联网检索后按一帖一条硬规格生成每日简报写入 briefings/ 目录，供 OneDay 动态页展示。
+            name: hodie-daily-briefing
+            description: 读取口味账与关注偏好，联网检索后按一帖一条硬规格生成每日简报写入 briefings/ 目录，供 Hodie 动态页展示。
             ---
-            # OneDay 每日动态简报技能
+            # Hodie 每日动态简报技能
 
             ## 步骤
             0. 先读工作区 `taste/signals.md` 口味账（不存在跳过）：点赞过的主题本轮抬权；取消点赞、讨论里说不要的主题降权避开；点赞帖若源自某个点子主题，围绕该主题深挖。
@@ -116,10 +117,10 @@ enum ProactiveFeatureKind: String, Identifiable, Sendable {
         case .ideas:
             return """
             ---
-            name: oneday-idea-harvester
-            description: 结合口味账、用户目标与近期对话提炼扎在真实事务上的点子，按结构化行格式写入 ideas/INBOX.md，供 OneDay 点子页展示。
+            name: hodie-idea-harvester
+            description: 结合口味账、用户目标与近期对话提炼扎在真实事务上的点子，按结构化行格式写入 ideas/INBOX.md，供 Hodie 点子页展示。
             ---
-            # OneDay 每日点子提炼技能
+            # Hodie 每日点子提炼技能
 
             ## 步骤
             0. 先读工作区 `taste/signals.md` 口味账（不存在跳过）：点赞主题方向抬权、讨论说不要的避开；点赞帖主题对应 INBOX 里某个点子的，同类点子优先（已验证受欢迎）。
