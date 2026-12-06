@@ -108,7 +108,15 @@ final class FileDownloadStore: NSObject {
            !resumeData.isEmpty {
             task = session.downloadTask(withResumeData: resumeData)
         } else {
-            guard let url = file.downloadURL else {
+            guard let url = file.downloadURL,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  url.host != nil
+            else {
+                // 无地址，或地址仍是相对形态（未经呈
+                // 现层按服务器配置解析）：明确置失败
+                // 态，不把相对地址喂 URLSession（必
+                // -1002 且无从续传），不静默吞。
                 states[file.fileID] = .failed
                 return
             }

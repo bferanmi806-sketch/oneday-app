@@ -33,6 +33,18 @@ struct FilePartCardView: View {
 
     private var store: FileDownloadStore { .shared }
 
+    /// 按当前服务器配置解析后的部件（C-1）：服务端
+    /// download_url 是相对地址，不拼成绝对地址，下
+    /// 载必 -1002、文字链接也打不开。无配置（未连
+    /// 接）或拼不出时退回原部件——票据形态判不过自
+    /// 动走文字链接卡，不白屏、不报错。
+    private var resolvedPart: FilePart {
+        guard let config = appState.config,
+              let resolved = part.resolvingDownloadURL(using: config)
+        else { return part }
+        return resolved
+    }
+
     private var phase: FileDownloadStore.Phase {
         store.state(for: part.fileID)
     }
@@ -73,7 +85,7 @@ struct FilePartCardView: View {
 
     var body: some View {
         Group {
-            if degraded || !part.isFirstPartyTicketURL {
+            if degraded || !resolvedPart.isFirstPartyTicketURL {
                 linkCard
             } else {
                 downloadCard
@@ -141,7 +153,7 @@ struct FilePartCardView: View {
             }
             if case .failed = phase {
                 Button(L10n.string("重试")) {
-                    store.start(part)
+                    store.start(resolvedPart)
                 }
             }
         }
@@ -181,12 +193,12 @@ struct FilePartCardView: View {
     private func tap() {
         switch phase {
         case .idle, .failed:
-            store.start(part)
+            store.start(resolvedPart)
         case .downloading:
             // 点按暂停（续传数据落盘，下次点按续传）
             store.pause(part.fileID)
         case .downloaded:
-            guard let url = store.localURL(for: part) else { return }
+            guard let url = store.localURL(for: resolvedPart) else { return }
             if QLPreviewController.canPreview(url as NSURL) {
                 if let onPreview {
                     onPreview(url)
@@ -204,7 +216,7 @@ struct FilePartCardView: View {
     }
 
     private func openShareSheet() {
-        guard let url = store.localURL(for: part) else { return }
+        guard let url = store.localURL(for: resolvedPart) else { return }
         shareItem = FileShareItem(url: url)
     }
 
@@ -215,7 +227,7 @@ struct FilePartCardView: View {
     /// 不白屏、不报错、不进后台下载器
     private var linkCard: some View {
         Group {
-            if let url = part.downloadURL {
+            if let url = resolvedPart.downloadURL {
                 Link(destination: url) {
                     linkBody
                 }

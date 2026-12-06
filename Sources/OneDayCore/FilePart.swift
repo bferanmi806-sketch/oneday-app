@@ -114,4 +114,25 @@ public struct FilePart: Codable, Equatable, Sendable, Hashable {
         return URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.contains { $0.name == "ticket" } == true
     }
+
+    /// 按当前服务器配置解析出的绝对下载地址：已是
+    /// 绝对地址原样；相对地址（服务端现行形态）走
+    /// config 的网关面拼装；无地址或拼不出返回 nil
+    /// ——呈现层据此不成下载卡、下载器据此置失败
+    /// 态，不把相对地址直接喂 URLSession。
+    public func resolvedDownloadURL(using config: ServerConfig) -> URL? {
+        downloadURL.flatMap { config.absoluteFileURL(from: $0) }
+    }
+
+    /// 换上解析后绝对地址的部件副本（其余元数据原
+    /// 样）：呈现层与下载器统一消费解析后的部件，
+    /// meta 落盘与续传对账也以解析后地址为准。拼不
+    /// 出返回 nil。
+    public func resolvingDownloadURL(using config: ServerConfig) -> FilePart? {
+        guard let url = resolvedDownloadURL(using: config) else { return nil }
+        return FilePart(
+            fileID: fileID, fileName: fileName, fileSize: fileSize,
+            mimeType: mimeType, sha256: sha256, downloadURL: url
+        )
+    }
 }
