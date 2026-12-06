@@ -487,7 +487,10 @@ struct IdeasView: View {
                 .monospacedDigit()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
-                .background(Palette.fieldFill, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(Palette.hairline, lineWidth: 1)
+                }
                 .accessibilityLabel("\(section.ideas.count) 条")
             Spacer(minLength: 0)
         }
