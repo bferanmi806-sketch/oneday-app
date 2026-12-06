@@ -37,15 +37,8 @@ public extension View {
     func odGroup() -> some View {
         self
             .background(
-                GhostGlyph.Color.surface,
+                IvoryTideColors.paper,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.containerCorner)
-            )
-            // Ghost Glyph 数据卡柔影：#1F3A6E 7%、半径 18、纵向 8（DESIGN.md §4）
-            .shadow(
-                color: GhostGlyph.hex(GhostGlyph.Hex.shadowTint)
-                    .opacity(GhostGlyph.Shadow.cardOpacity),
-                radius: GhostGlyph.Shadow.cardRadius,
-                y: GhostGlyph.Shadow.cardY
             )
             // 0.41.0（收口批 C3）：0.5pt 发丝描边整段退
             // 役——定版 §3.4 原文即「surface 底、零描边
@@ -70,14 +63,8 @@ public extension View {
     func odSettingsGroup() -> some View {
         self
             .background(
-                GhostGlyph.Color.surface,
+                IvoryTideColors.paper,
                 in: RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner)
-            )
-            .shadow(
-                color: GhostGlyph.hex(GhostGlyph.Hex.shadowTint)
-                    .opacity(GhostGlyph.Shadow.cardOpacity),
-                radius: GhostGlyph.Shadow.cardRadius,
-                y: GhostGlyph.Shadow.cardY
             )
             .clipShape(RoundedRectangle(cornerRadius: OneDayMetrics.settingsGroupCorner))
     }
@@ -428,7 +415,25 @@ public struct FieldRow<Content: View>: View {
 
 /// 主按钮：填充深档＋白字，每屏至多一个（定版 §3.5）。
 /// 禁用态＝填充降至 35%，不整钮降透明。
+/// 渐变源：Ivory 强调蓝（uiAccent）；原 Ghost Glyph CTA 渐变已退役。
 public struct PrimaryButtonStyle: ButtonStyle {
+    /// Ivory CTA 渐变：强调蓝 → 强调蓝 82%（自上而下）。
+    fileprivate static let ivoryCTAGradient = LinearGradient(
+        colors: [
+            IvoryTideColors.accent,
+            IvoryTideColors.accent.opacity(0.82),
+        ],
+        startPoint: .top, endPoint: .bottom
+    )
+    /// 禁用态 CTA：同一渐变降至 35% 不透明。
+    fileprivate static let ivoryCTAGradientDisabled = LinearGradient(
+        colors: [
+            IvoryTideColors.accent.opacity(0.35),
+            IvoryTideColors.accent.opacity(0.35 * 0.82),
+        ],
+        startPoint: .top, endPoint: .bottom
+    )
+
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -442,24 +447,25 @@ public struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(GhostGlyph.Font.button)
+                .font(.headline)
                 .foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: OneDayMetrics.primaryButtonHeight)
                 .background(
-                    // Ghost Glyph 主操作：蓝色渐变胶囊＋蓝色光晕＋顶部高光
-                    // （DESIGN.md §4「Glow capsule」），每屏至多一个
+                    // Ivory 主操作：强调蓝渐变胶囊＋强调蓝光晕（每屏至多一个）；
+                    // 禁用态＝填充降至 35%，不整钮降透明（原 Ghost 规则照搬）。
                     isEnabled
-                        ? AnyShapeStyle(GhostGlyph.ctaGradient)
-                        : AnyShapeStyle(GhostGlyph.ctaGradientDisabled),
+                        ? AnyShapeStyle(PrimaryButtonStyle.ivoryCTAGradient)
+                        : AnyShapeStyle(PrimaryButtonStyle.ivoryCTAGradientDisabled),
                     in: Capsule(style: .continuous)
                 )
                 .shadow(
-                    color: GhostGlyph.Color.signal.opacity(
-                        isEnabled ? GhostGlyph.Shadow.ctaOpacity : 0
+                    // 光晕数值沿用原值（不透明度 0.42／半径 18／纵向 10，Ivory 无阴影令牌）
+                    color: IvoryTideColors.accent.opacity(
+                        isEnabled ? 0.42 : 0
                     ),
-                    radius: GhostGlyph.Shadow.ctaRadius,
-                    y: GhostGlyph.Shadow.ctaY
+                    radius: 18,
+                    y: 10
                 )
                 .opacity(configuration.isPressed ? 0.85 : 1)
                 // 0.25.0（动效专包）：按压透明原为无动画

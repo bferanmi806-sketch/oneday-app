@@ -83,7 +83,7 @@ struct AttachmentPanelView: View {
         VStack(alignment: .leading, spacing: OneDayMetrics.spacingM) {
             librarySection
             actionRows
-                .padding(.horizontal, OneDayMetrics.spacingM)
+                .padding(.horizontal, OneDayMetrics.spacingSM)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: OneDayMetrics.radiusCard))
             if let confirmTitle = AttachmentPanel.addSelectedTitle(
                 count: selectedIDs.count
@@ -91,7 +91,7 @@ struct AttachmentPanelView: View {
                 confirmButton(title: confirmTitle)
             }
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         // 2026-12-05（动画线）：高度自持——标准字阶
         // 钉 Core 贴合高、内容顶锚（确认行增减时高经
         // .animation 随呈现弹簧跟随，见 fittedHeight）；

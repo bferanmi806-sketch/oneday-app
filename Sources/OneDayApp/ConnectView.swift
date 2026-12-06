@@ -28,13 +28,13 @@ struct ConnectView: View {
     private var indigoAccent: Color {
         colorScheme == .dark
             ? Color(red: 0.212, green: 0.482, blue: 0.965) // #367BF6
-            : GhostGlyph.Color.signal
+            : IvoryTideColors.accent
     }
 
     private var indigoTextAccent: Color {
         colorScheme == .dark
             ? Color(red: 0.337, green: 0.584, blue: 1.000) // #5695FF
-            : GhostGlyph.Color.signal
+            : IvoryTideColors.accent
     }
 
     @State private var page: Page = .login
@@ -494,7 +494,7 @@ struct ConnectView: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.88),
@@ -520,7 +520,7 @@ struct ConnectView: View {
                 .foregroundStyle(Palette.inkSecondary)
                 .lineSpacing(2)
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             indigoAccent.opacity(colorScheme == .dark ? 0.14 : 0.06),
@@ -679,7 +679,7 @@ struct ConnectView: View {
                     .foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(OneDayMetrics.spacingM)
+            .padding(OneDayMetrics.spacingSM)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 Palette.errorSurface.opacity(colorScheme == .dark ? 0.35 : 0.85),
@@ -1104,7 +1104,7 @@ private struct HelpIndigoCardModifier: ViewModifier {
                     style: .continuous
                 )
                 .strokeBorder(
-                    GhostGlyph.Color.signal
+                    IvoryTideColors.accent
                         .opacity(colorScheme == .dark ? 0.26 : 0.12),
                     lineWidth: 1
                 )

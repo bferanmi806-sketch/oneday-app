@@ -9,20 +9,20 @@ import XCTest
 /// 住，验收靠真机看三钮等宽满宽（同 §116 验收口径）。
 final class ApprovalCardSpecTests: XCTestCase {
 
-    /// 几何落值：钮高 48、钮距 10（参照 Muse 审批
+    /// 几何落值：钮高 36、钮距 10（a11y H2 统一规格；原参照 Muse 审批
     /// 卡真机量测带内，审计 S2-01 落值）；D10 定
     /// 版④文字级高 36、栈总高按角色合成（全栈
-    /// 48＋48＋36＋距 10×2＝152、防呆单驳回＝
+    /// 36＋36＋36＋距 10×2＝128、防呆单驳回＝
     /// 36、空栈＝0）
     func testButtonGeometry() {
-        XCTAssertEqual(ApprovalCardSpec.buttonHeight, 48)
+        XCTAssertEqual(ApprovalCardSpec.buttonHeight, 36)
         XCTAssertEqual(ApprovalCardSpec.buttonSpacing, 10)
         XCTAssertEqual(ApprovalCardSpec.textButtonHeight, 36)
         XCTAssertEqual(
-            ApprovalCardSpec.buttonHeight(for: .approve), 48
+            ApprovalCardSpec.buttonHeight(for: .approve), 36
         )
         XCTAssertEqual(
-            ApprovalCardSpec.buttonHeight(for: .alwaysAllow), 48
+            ApprovalCardSpec.buttonHeight(for: .alwaysAllow), 36
         )
         XCTAssertEqual(
             ApprovalCardSpec.buttonHeight(for: .reject), 36
@@ -31,7 +31,7 @@ final class ApprovalCardSpecTests: XCTestCase {
             ApprovalCardSpec.actionStackHeight(
                 [.approve, .alwaysAllow, .reject]
             ),
-            152
+            128
         )
         XCTAssertEqual(
             ApprovalCardSpec.actionStackHeight([.reject]), 36

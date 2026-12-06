@@ -93,7 +93,7 @@ struct HubIdentitySection: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity)
-            .frame(height: OneDayMetrics.minTapTarget)
+            .frame(height: 36)
             .background(Palette.fillSecondary, in: Capsule())
         }
         .buttonStyle(.odPressable)
@@ -163,12 +163,12 @@ struct HubIdentitySection: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(OneDayMetrics.spacingM)
+        .padding(OneDayMetrics.spacingSM)
         .frame(maxWidth: .infinity)
         // §155（准入四问④）：最小高自适应——大字号时卡
         // 随内容长高不裁字（定高在大字号档装不下三行
         // 文本）；§222 常态高 128→150 对基准量测
-        .frame(minHeight: 163)
+        .frame(minHeight: 120)
         // §449 圆角规范核：补 .continuous——连续圆
         // 角（squircle）是 iOS 系统标准形态，Roun-
         // dedRectangle 默认 .circular 不合规范口径；

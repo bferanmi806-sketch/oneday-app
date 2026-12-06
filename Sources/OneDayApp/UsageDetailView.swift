@@ -107,7 +107,7 @@ struct UsageDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
@@ -154,7 +154,7 @@ struct UsageDetailView: View {
                 .padding(.leading, 16)
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -184,15 +184,15 @@ struct UsageDetailView: View {
                     selectedDay = nil
                 }), in: earliestDate...Date.now, displayedComponents: .date)
                 .accessibilityIdentifier("usage.startDate")
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
                 .frame(minHeight: 48)
                 Divider().padding(.leading, 16)
                 DatePicker(L10n.string("结束日期"), selection: $endDate, in: startDate...max(startDate, Date.now), displayedComponents: .date)
                     .accessibilityIdentifier("usage.endDate")
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 48)
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Text("按服务端每日记录汇总，起止日期均计入。")
                 .font(.caption)
                 .foregroundStyle(Palette.inkSecondary)
@@ -208,9 +208,9 @@ struct UsageDetailView: View {
             .contentShape(Rectangle())
             .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var loadingCard: some View {
@@ -220,9 +220,9 @@ struct UsageDetailView: View {
                 .font(.footnote)
                 .foregroundStyle(Palette.inkSecondary)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - 服务器状态（参照 MachineUsageSummary：36pt 环＋14pt 图标＋百分比＋名称）
@@ -234,7 +234,7 @@ struct UsageDetailView: View {
                     Text("还没连上服务器，连上后这里会显示服务器状态。")
                         .font(.footnote)
                         .foregroundStyle(Palette.inkSecondary)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 12)
                 } else if let status = serverStatus {
                     // 参照 MachineUsageSummary：段内只有一行——每项 flex-1 居中，
@@ -262,7 +262,7 @@ struct UsageDetailView: View {
                         Text("服务器没返回内存 / 磁盘读数。")
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 12)
                     }
                 } else if serverStatusFailed {
@@ -276,7 +276,7 @@ struct UsageDetailView: View {
                         .contentShape(Rectangle())
                         .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                 } else {
                     HStack(spacing: OneDayMetrics.spacingS) {
@@ -285,7 +285,7 @@ struct UsageDetailView: View {
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSecondary)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: OneDayMetrics.settingsRowHeight)
                 }
             }
@@ -438,8 +438,8 @@ struct UsageDetailView: View {
                 .frame(height: totalValueLineHeight)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(12)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.22), value: value)
     }
 
@@ -565,7 +565,7 @@ struct UsageDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSecondary)
             }
-            .padding(16)
+            .padding(12)
         }
     }
 
@@ -578,7 +578,7 @@ struct UsageDetailView: View {
                     Divider().padding(.leading, 16)
                 }
                 LabeledContent(row.0, value: row.1)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 48)
             }
         }
@@ -644,7 +644,7 @@ struct UsageDetailView: View {
                             .font(.caption)
                             .foregroundStyle(Palette.inkSecondary)
                     }
-                    .padding(16)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

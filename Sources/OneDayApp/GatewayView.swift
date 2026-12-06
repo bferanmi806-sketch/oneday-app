@@ -25,7 +25,7 @@ struct GatewayView: View {
 
                 SettingsHeroCard(
                     symbol: "network",
-                    tint: running ? Color(hex: 0x34C759) : Color(hex: 0xFF9500),
+                    tint: running ? Palette.success : Color(hex: 0xFF9500),
                     title: "网关",
                     subtitle: status.version.map { "服务端 v\($0) · \(status.platforms.count) 个接入平台" } ?? "管理宿主机网关生命周期与系统资源。",
                     statusText: stateWord(status),

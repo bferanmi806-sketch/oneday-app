@@ -1400,7 +1400,7 @@ public enum OneDayMetrics {
     // 圆角梯队（同心推导的锚点，内层走 CornerRadius.concentric）
     /// 分组容器（0.6.1 改挂 OpenMuse card 圆角 23，
     /// ui.tsx:49）
-    public static let containerCorner: CGFloat = 24
+    public static let containerCorner: CGFloat = 12
     /// 侧边抽屉面板右侧圆角（0.3.6 立宪大圆角，§22）
     public static let drawerCorner: CGFloat = 28
     /// 抽屉内容左右边距（0.3.6：名字/组标签/行标题/
@@ -1468,7 +1468,7 @@ public enum OneDayMetrics {
     /// 设置段卡圆角（样式线 2026-12-05：对齐参照 grouped
     /// 圆角 16；全 App 通用 odGroup 的 containerCorner
     /// 23 不动，本值只供 odSettingsGroup 消费）
-    public static let settingsGroupCorner: CGFloat = 16
+    public static let settingsGroupCorner: CGFloat = 12
     /// 分区外距（组节奏定版，DESIGN-V4「分区标题
     /// 上 28 下 8」）：手搓页 SectionLabel 之上的留白
     /// 与页末最后一组之下的收尾留白同值同族——下 8
@@ -1494,7 +1494,7 @@ public enum OneDayMetrics {
     public static let drawerBarButton: CGFloat = 45
     /// 输入字段（0.6.1 改挂 OpenMuse input 圆角 19，
     /// ui.tsx:58）
-    public static let fieldCorner: CGFloat = 19
+    public static let fieldCorner: CGFloat = 12
     /// 按钮（0.6.1 改挂 OpenMuse button 圆角 24 近胶囊，
     /// ui.tsx:74）
     public static let buttonCorner: CGFloat = 24
@@ -1535,7 +1535,7 @@ public enum OneDayMetrics {
     public static let radiusCard: CGFloat = 12
     /// 大卡/预览面（文档预览卡/横幅行/终端卡；图片查
     /// 看器卡圆角 16 与此同值、走 ImageViewerSpec）
-    public static let radiusPreview: CGFloat = 16
+    public static let radiusPreview: CGFloat = 12
     /// 勾选框（24pt 方框的形状圆角，与 AppSymbolTile
     /// 的 size×0.26 比例画法同源量级）
     public static let radiusCheckbox: CGFloat = 6
@@ -1605,7 +1605,7 @@ public enum OneDayMetrics {
     public static let primaryButtonHeight: CGFloat = 58
     /// 卡内边距（0.6.1 新增：OpenMuse card padding 20，
     /// ui.tsx:52）
-    public static let cardPadding: CGFloat = 20
+    public static let cardPadding: CGFloat = 12
     /// 枢纽分段条高（§222，2026-11-14 对 Muse 智能
     /// 体页真机图量测：整条胶囊 ≈48；系统 segmented
     /// 轨道 32 不可调、自绘条按此值落）

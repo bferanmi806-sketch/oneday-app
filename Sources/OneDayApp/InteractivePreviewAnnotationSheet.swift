@@ -47,9 +47,10 @@ struct InteractivePreviewAnnotationSheet: View {
             urlString: nil,
             htmlContent: """
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:#1c1c1e;background:#f8f9fa}
-            .card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
-            h2{margin-top:0}p{color:#636366;line-height:1.6}</style></head>
+            <style>body{font-family:-apple-system,sans-serif;padding:24px;color:\(PaletteCSS.hex(Palette.ink, dark: false));background:\(PaletteCSS.hex(Palette.pageBG, dark: false))}
+            .card{background:\(PaletteCSS.hex(Palette.surface, dark: false));border-radius:16px;padding:20px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+            h2{margin-top:0}p{color:\(PaletteCSS.hex(Palette.inkSecondary, dark: false));line-height:1.6}
+            @media (prefers-color-scheme: dark){body{color:\(PaletteCSS.hex(Palette.ink, dark: true));background:\(PaletteCSS.hex(Palette.pageBG, dark: true))}.card{background:\(PaletteCSS.hex(Palette.surface, dark: true))}p{color:\(PaletteCSS.hex(Palette.inkSecondary, dark: true))}}</style></head>
             <body><div class="card"><h2>OneDay 交互预览与批注</h2>
             <p>可在顶部输入预览地址，或直接预览对话中生成的 HTML/页面产物。切换到「落点批注」后点击画布任意位置添加修改批注，一键发回 Hermes 迭代。</p></div></body></html>
             """

@@ -71,7 +71,7 @@ public struct FloatingToastView: View {
             .contentShape(Rectangle())
             .frame(minWidth: OneDayMetrics.minTapTarget, minHeight: OneDayMetrics.minTapTarget)
         }
-        .padding(.leading, OneDayMetrics.spacingM)
+        .padding(.leading, OneDayMetrics.spacingSM)
         .padding(.trailing, OneDayMetrics.spacingS)
         .padding(.vertical, 10)
         .glassEffect(.regular, in: Capsule())

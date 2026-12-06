@@ -182,7 +182,7 @@ struct HubIdentityCapsule: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, effectiveActivityText != nil ? 7 : 6)
                 .frame(minWidth: 56)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous)), active: avatar == nil && characterPresetID == nil)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous)), active: avatar == nil && characterPresetID == nil)
                 .contentShape(Capsule())
 
             }

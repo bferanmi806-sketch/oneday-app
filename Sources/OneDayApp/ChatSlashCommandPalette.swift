@@ -249,7 +249,7 @@ struct ChatSlashCommandPaletteView: View {
                     .font(.caption2)
                     .foregroundStyle(Palette.inkSecondary)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 6)
 
@@ -298,7 +298,7 @@ struct ChatSlashCommandPaletteView: View {
                                     .padding(.vertical, 3)
                                     .background(Palette.fillTertiary, in: Capsule())
                             }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 9)
                             .contentShape(Rectangle())
                         }

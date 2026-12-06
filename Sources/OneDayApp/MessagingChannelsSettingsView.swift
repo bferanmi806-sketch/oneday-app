@@ -48,7 +48,7 @@ struct MessagingChannelsSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "bubble.left.and.bubble.right.fill",
-                tint: Color(hex: 0x34C759),
+                tint: Palette.success,
                 title: L10n.string("消息渠道"),
                 subtitle: L10n.string("把消息平台接到同一套记忆。"),
                 statusText: L10n.format("已连 %@ 个", connectedCount),
@@ -300,7 +300,7 @@ struct MessagingChannelsSettingsView: View {
     static func fallbackTint(for id: String) -> Color {
         switch id.lowercased() {
         case "email", "mail": return Color(hex: 0x007AFF)
-        case "sms", "line", "wecom", "weixin": return Color(hex: 0x34C759)
+        case "sms", "line", "wecom", "weixin": return Palette.success
         case "matrix", "signal": return Color(hex: 0x5856D6)
         case "mattermost", "teams": return Color(hex: 0xFF9500)
         default: return Color(hex: 0x0A84FF)
