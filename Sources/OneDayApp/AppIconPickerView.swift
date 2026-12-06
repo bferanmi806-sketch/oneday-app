@@ -19,7 +19,6 @@ struct AppIconOption: Identifiable {
 
     static let all: [AppIconOption] = [
         .init(iconName: nil, displayName: "品牌蓝", thumbAsset: "IconThumb-Default"),
-        .init(iconName: "AppIcon-MorningBlue", displayName: "晨蓝", thumbAsset: "IconThumb-MorningBlue"),
         .init(iconName: "AppIcon-SunriseOrange", displayName: "旭橙", thumbAsset: "IconThumb-SunriseOrange"),
         .init(iconName: "AppIcon-NightGold", displayName: "夜金", thumbAsset: "IconThumb-NightGold"),
         .init(iconName: "AppIcon-InkBlack", displayName: "墨黑", thumbAsset: "IconThumb-InkBlack"),
@@ -43,8 +42,8 @@ struct AppIconOption: Identifiable {
 /// SNAP 弹簧（400ms／阻尼比 0.8）吸附、跨档发
 /// selection 震、底部按钮点按才真切换（impact
 /// soft；失败 notification error；当前项禁用显
-/// 「当前图标」）。图标本体换咱们 9 个真实图标
-/// （主图标＋8 备用），名字用咱们的。此前「轮播
+/// 「当前图标」）。图标本体换咱们 8 个真实图标
+/// （主图标＋7 备用），名字用咱们的。此前「轮播
 /// 不适配咱们」的判断经先生 2026-12-05 口径作废。
 struct AppIconPickerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
