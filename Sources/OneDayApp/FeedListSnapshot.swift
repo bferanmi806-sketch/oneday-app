@@ -35,10 +35,11 @@ struct FeedListSnapshot {
     /// 帖的展示类别名（category 原文，缺省 kind.label）——
     /// 分节头唯一出处，不许他处各算一份
     static func displayCategoryLabel(for post: BridgeFeedPost) -> String {
-        post.category?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .flatMap { $0.isEmpty ? nil : $0 }
-            ?? post.kind.label
+        let trimmed = post.category?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let trimmed, !trimmed.isEmpty {
+            return trimmed
+        }
+        return post.kind.label
     }
 
     static func make(
