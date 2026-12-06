@@ -781,7 +781,7 @@ struct FeedView: View {
             if !FeedSeedPosts.isSeed(post.id) {
                 Text(FeedBoard.relativeShortText(for: post.createdAt, now: Date()))
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                     .monospacedDigit()
             }
         }

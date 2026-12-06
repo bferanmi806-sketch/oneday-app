@@ -770,7 +770,7 @@ struct DrawerView: View {
                                 if let count = hit.messageCount {
                                     Text("\(count) 轮")
                                         .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(Palette.inkMuted)
+                                        .foregroundStyle(Palette.inkSecondary)
                                 }
                             }
                             if let rawSnippet = hit.snippet ?? hit.preview, !rawSnippet.isEmpty {

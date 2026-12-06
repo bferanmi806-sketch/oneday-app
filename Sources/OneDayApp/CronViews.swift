@@ -981,7 +981,7 @@ struct CronJobFormView: View {
                         }
                         Text(schedule)
                             .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.inkSecondary)
                     } else {
                         fieldRow("计划（cron 表达式）") {
                             TextField("0 9 * * *", text: $schedule)

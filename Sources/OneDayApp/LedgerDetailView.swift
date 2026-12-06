@@ -694,7 +694,7 @@ struct LedgerDetailView: View {
                 Text(detailClockTime)
                     .font(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                 // Muse Activity：总结是卡首正文段落，无底色盒
                 if let paragraph = summaryProse(
                     distinctFrom: displaySubtitle,
@@ -714,7 +714,7 @@ struct LedgerDetailView: View {
                     Text(elapsed)
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                 }
                 if current.isReconciled {
                     Text("这条是后来补记的：它开始的时候，台账还没记上。")
@@ -806,7 +806,7 @@ struct LedgerDetailView: View {
                 sessionStepsContent(sessionToolCards)
             }
         } else if current.origin == "task_receipt", !current.status.isActive {
-            Text("本次任务没有记录工具步骤").font(.subheadline).foregroundStyle(Palette.inkMuted)
+            Text("本次任务没有记录工具步骤").font(.subheadline).foregroundStyle(Palette.inkSecondary)
         } else if !sessionQA.isEmpty {
             VStack(alignment: .leading, spacing: OneDayMetrics.spacingS) {
                 segmentLabel("MAIN")
@@ -840,7 +840,7 @@ struct LedgerDetailView: View {
         Text(text)
             .font(.caption2.weight(.bold))
             .tracking(0.8)
-            .foregroundStyle(Palette.inkMuted)
+            .foregroundStyle(Palette.inkSecondary)
     }
 
     private func sessionStepsContent(_ cards: [ToolCard]) -> some View {
@@ -941,7 +941,7 @@ struct LedgerDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.role == "user" ? "你" : appState.agentDisplayName)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkSecondary)
                     MarkdownText(entry.text)
                         .font(.subheadline)
                         .foregroundStyle(Palette.ink)
@@ -1028,7 +1028,7 @@ struct LedgerDetailView: View {
             if sessionTarget != nil {
                 Text("也可以点下方「打开会话」看现场流水。")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
         }
     }

@@ -53,7 +53,7 @@ struct HubIdentitySection: View {
                     .padding(.top, OneDayMetrics.spacingS)
                     if let style = fields["vibe"] ?? presentation.styleParagraphs.first {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("风格").font(.caption).foregroundStyle(Palette.inkMuted)
+                            Text("风格").font(.caption).foregroundStyle(Palette.inkSecondary)
                             Text(MemoryEntryPresentation.cleanedPlainText(style))
                                 .font(.body).foregroundStyle(Palette.ink).lineLimit(4)
                         }.padding(.horizontal, OneDayMetrics.hubGutter).padding(.top, 10)

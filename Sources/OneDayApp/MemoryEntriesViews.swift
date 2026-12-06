@@ -299,7 +299,7 @@ struct MemoryEntriesSection: View {
                     Date(timeIntervalSince1970: entry.updatedAt)
                 ))
                 .font(.caption)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
                 }
             }
             Spacer(minLength: OneDayMetrics.spacingS)

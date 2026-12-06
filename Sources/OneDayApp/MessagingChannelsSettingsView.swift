@@ -546,7 +546,7 @@ struct DynamicMessagingChannelConfigView: View {
 
             Text(envVar.description?.nilIfBlank ?? envVar.key)
                 .font(.caption2)
-                .foregroundStyle(Palette.inkMuted)
+                .foregroundStyle(Palette.inkSecondary)
                 .lineLimit(2)
         }
         .padding(.vertical, 4)

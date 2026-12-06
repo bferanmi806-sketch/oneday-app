@@ -6044,7 +6044,7 @@ struct ChatView: View {
                     .lineLimit(1)
                 Text("·")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
                 Text(item.isRuleApproved
                     ? L10n.string("已按规则放行")
                     : item.decisionLabel)

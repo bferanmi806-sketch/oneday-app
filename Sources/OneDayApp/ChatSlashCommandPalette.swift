@@ -238,7 +238,7 @@ struct ChatSlashCommandPaletteView: View {
                 Spacer()
                 Text("点击填入")
                     .font(.caption2)
-                    .foregroundStyle(Palette.inkMuted)
+                    .foregroundStyle(Palette.inkSecondary)
             }
             .padding(.horizontal, 14)
             .padding(.top, 10)

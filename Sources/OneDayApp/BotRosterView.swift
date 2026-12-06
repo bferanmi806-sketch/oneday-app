@@ -193,7 +193,7 @@ struct BotRosterView: View {
                     if let provider = profile.provider, !provider.isEmpty {
                         Text("· \(provider)")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkMuted)
+                            .foregroundStyle(Palette.inkSecondary)
                             .lineLimit(1)
                     }
                 }

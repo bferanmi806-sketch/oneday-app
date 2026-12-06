@@ -804,7 +804,7 @@ struct SkillBundlesSheet: View {
                                     .lineLimit(2)
                                 Text(bundle.skills.joined(separator: " · "))
                                     .font(.caption2.monospaced())
-                                    .foregroundStyle(Palette.inkMuted)
+                                    .foregroundStyle(Palette.inkSecondary)
                             }
                             Spacer(minLength: 6)
                             Button("启用") {
