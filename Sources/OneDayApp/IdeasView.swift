@@ -73,6 +73,49 @@ struct IdeasView: View {
     /// 顶簇（ContentPageHeader 身份胶囊）底缘 Y（页坐标系，实测回写）
     @State private var topHeaderBottomY: CGFloat = 0
 
+    /// 点子加载态内容（自 body 抽出——整段单表达式令
+    /// 类型检查器超时，拆段各自求解）。
+    private func ideasLoadStateContent() -> some View {
+        switch store.loadState {
+        case .loading:
+            ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, OneDayMetrics.pageGutter)
+        case .notConnected(let message):
+            ContentUnavailableView {
+                Label("还没连上你的服务", systemImage: "link.badge.plus")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("重新检查") {
+                    Task { await store.load(appState: appState) }
+                }
+                .buttonStyle(.bordered)
+            }
+        case .failed(let message):
+            ContentUnavailableView {
+                Label("点子没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("重试") {
+                    Task { await store.load(appState: appState) }
+                }
+                .buttonStyle(.bordered)
+            }
+        case .ready:
+            readyContent
+        }
+    }
+
+    /// 点子页顶栏（safeAreaBar 内）：自 body 抽出。
+    private func ideasTopBar(dripActive: Bool) -> some View {
+        VStack(spacing: 0) {
+            ideasTopHeader
+            ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
+        }
+    }
+
     var body: some View {
         // 水滴活动态先取局部量：直接写进 safeAreaBar 链会令
         // 类型检查器超时（FeedView 同式），拆段各自求解。
@@ -86,44 +129,10 @@ struct IdeasView: View {
                         .padding(.horizontal, OneDayMetrics.pageGutter)
                         .padding(.vertical, OneDayMetrics.spacingS)
                 }
-                switch store.loadState {
-                case .loading:
-                    ListSkeletonPlaceholder(rows: 5, showsAvatar: false)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, OneDayMetrics.pageGutter)
-                case .notConnected(let message):
-                    ContentUnavailableView {
-                        Label("还没连上你的服务", systemImage: "link.badge.plus")
-                    } description: {
-                        Text(message)
-                    } actions: {
-                        Button("重新检查") {
-                            Task { await store.load(appState: appState) }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                case .failed(let message):
-                    ContentUnavailableView {
-                        Label("点子没读出来，可能是网络或服务暂时没响应", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(message)
-                    } actions: {
-                        Button("重试") {
-                            Task { await store.load(appState: appState) }
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                case .ready:
-                    readyContent
-                }
+                ideasLoadStateContent()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaBar(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    ideasTopHeader
-                    ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
-                }
-            }
+            .safeAreaBar(edge: .top, spacing: 0) { ideasTopBar(dripActive: dripActive) }
             .coordinateSpace(name: "ideasPage")
             .overlay(alignment: .topLeading) {
                 // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，

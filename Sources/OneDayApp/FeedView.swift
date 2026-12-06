@@ -203,10 +203,7 @@ struct FeedView: View {
 
     /// 动态页根栈：自 body 抽出——整段单表达式令类型检查器超时
     /// （315 构建实证），拆段各自求解；内容与修饰顺序逐字不变
-    private func feedRootStack(_ snapshot: FeedListSnapshot) -> some View {
-        // 水滴活动态先取局部量：直接写进 safeAreaBar 链会令
-        // 类型检查器超时（315 构建实证同类），拆段各自求解。
-        let dripActive = capsuleDripController.isActive
+    private func feedRootStackBase(_ snapshot: FeedListSnapshot, dripActive: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if store.loadState != .ready {
                 Text("动态")
@@ -218,12 +215,7 @@ struct FeedView: View {
             loadStateContent(snapshot)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaBar(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                feedTopHeader
-                ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
-            }
-        }
+        .safeAreaBar(edge: .top, spacing: 0) { feedTopBar(dripActive: dripActive) }
         .coordinateSpace(name: "feedPage")
         .overlay(alignment: .topLeading) {
             // 胶囊底部液态水滴下拉刷新（与聊天页已摘的挂载同口径，
@@ -251,6 +243,22 @@ struct FeedView: View {
         // 的工具栏滑杆钮与 .searchable 工具栏落点
         // 随之退役（滑杆进页头簇、搜索进字段槽）
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// 动态页顶栏（safeAreaBar 内）：自 feedRootStack 抽出——
+    /// 整链单表达式令类型检查器超时，拆段各自求解。
+    private func feedTopBar(dripActive: Bool) -> some View {
+        VStack(spacing: 0) {
+            feedTopHeader
+            ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: dripActive) { store.startPullRefresh(appState: appState) }
+        }
+    }
+
+    /// 动态页根栈后半：事件与弹窗修饰——与 feedRootStackBase
+    /// 拆段（315 chatScaffold 拆分同式），各段独自求解。
+    private func feedRootStack(_ snapshot: FeedListSnapshot) -> some View {
+        let dripActive = capsuleDripController.isActive
+        feedRootStackBase(snapshot, dripActive: dripActive)
         .onChange(of: isSearching) { _, searching in
             if !searching {
                 searchText = ""
