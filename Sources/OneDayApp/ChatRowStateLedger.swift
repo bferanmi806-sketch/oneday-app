@@ -58,6 +58,13 @@ final class ChatRowStateLedger {
         expansionOverrides[key] = expanded
     }
 
+    /// 清展开覆盖（322）：落定入口清本轮思考键——
+    /// 直播期用户点开的展开态不许一路带到落定；落
+    /// 定默认收起，落定后用户亲手点开才重新记账
+    func clearExpansion(for key: String) {
+        expansionOverrides.removeValue(forKey: key)
+    }
+
     /// NEW 未读分界线已演过入场动画的锚键（台账
     /// 148）：分界线入场只演一次——行随滚动重建时
     /// 查本账，已演过的直接静态呈现（与 OB 以 Set

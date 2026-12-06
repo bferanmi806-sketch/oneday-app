@@ -229,12 +229,13 @@ struct ProcessInlineContentView: View {
         return total
     }
     /// H3：流式期隐藏思考原文。true 时思考步不
-    /// 渲染原文，只留占位（emptyText）；工具步与
-    /// 旁白段照常。落定行默认 false——用户主动点
-    /// 开且摘要缺失时才显原文。
+    /// 渲染原文，只留占位（emptyText）；工具步照
+    /// 常（旁白段已不进过程区）。落定行默认
+    /// false——用户主动点开且摘要缺失时才显原文。
     var hideThoughtText: Bool = false
 
-    /// 摘要替思考原文后，工具步与旁白段仍同列原序
+    /// 摘要替思考原文后，工具步仍同列原序（旁白段
+    /// 已不进过程区）
     private var progressSteps: [ProcessInlineStep] {
         steps.filter { $0.kind != .thought }
     }
