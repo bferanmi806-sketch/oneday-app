@@ -118,7 +118,7 @@ struct IdeasView: View {
             .safeAreaBar(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     ideasTopHeader
-                    ContentRefreshNotice(feedback: store.refreshFeedback) { store.startPullRefresh(appState: appState) }
+                    ContentRefreshNotice(feedback: store.refreshFeedback, suppressInProgress: capsuleDripController.isActive) { store.startPullRefresh(appState: appState) }
                 }
             }
             .coordinateSpace(name: "ideasPage")

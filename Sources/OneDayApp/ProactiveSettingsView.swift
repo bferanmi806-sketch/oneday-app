@@ -1278,10 +1278,16 @@ final class ContentRefreshFeedback {
 struct ContentRefreshNotice: View {
     let feedback: ContentRefreshFeedback
     var onRetry: () -> Void = {}
+    /// 水滴指示期间压住进行中行：下拉刷新由胶囊水滴自带
+    /// 「正在刷新…」指示，提示条的「正在请求更新…／正在读取
+    /// 最新内容…」再同时出现即两套提示重叠。只压进行中行；
+    /// 落定行（已更新／失败）仍由提示条报。
+    var suppressInProgress: Bool = false
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @ViewBuilder var body: some View {
-        if let phase = feedback.phase {
+        if let phase = feedback.phase,
+           !(suppressInProgress && (phase == .requesting || phase == .reading)) {
             HStack(spacing: 10) {
                 switch phase {
                 case .requesting, .reading:

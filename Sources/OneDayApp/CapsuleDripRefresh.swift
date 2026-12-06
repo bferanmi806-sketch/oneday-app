@@ -9,8 +9,9 @@ import UIKit
 // 源码与 60fps 实录已拉取核对（workspace/drip-refresh-20261206/，
 // 实录 600×376 / 600fps / 5.31s，与参考 period 5.5s 同环）。
 //
-// 落点改动（先生定）：不从系统灵动岛下，改从聊天顶部胶囊
-// （左上主题切换＋通知胶囊，墨滴线在建）底部下来；系统灵动岛不动。
+// 落点改动（先生定）：不从系统灵动岛下，改从顶部身份胶囊底部下来；
+// 2026-12-06 15:30 先生再定：锚点为顶栏中间的「天天」身份胶囊正下方
+// （居中，overlay 实测页宽一半），旧左簇预估 70 作废；系统灵动岛不动。
 //
 // 搬运口径：水滴本体物理全搬（拉伸、脱落、阻尼回落、吸回、果冻、
 // 转圈、触感）；演示专用的整机取景／镜头推近／纸面点阵／内容位移
@@ -24,14 +25,13 @@ import UIKit
 // 文案四语入 Localizable.xcstrings（下拉刷新／松开刷新／正在刷新…／已更新）。
 
 // MARK: - 锚点
-
-/// 胶囊锚点常量。底缘 Y 由 ChatView 实测回写（topClusterBottomInWindow，
-/// 经 nativeFedTopInset）；X 为左上胶囊中心——胶囊尚未落盘（墨滴线在建），
-/// 现按双钮胶囊预估宽 100（44＋44＋间距）自 pageGutter 起算：20＋50＝70；
-/// 墨滴线落胶囊后把本值改指胶囊实测中心，单点改动。
-enum CapsuleDripAnchor {
-    static let capsuleCenterX: CGFloat = OneDayMetrics.pageGutter + 50
-}
+//
+// 横向锚点：身份胶囊居中（ContentPageHeader 以 maxWidth 居中
+// HubIdentityCapsule），水滴自顶栏中间的「天天」身份胶囊正下方垂下，
+// 锚点 X 取 overlay 实测页宽一半（CapsuleDripOverlay 内按
+// GeometryReader 现算，见下）。旧共享常量 capsuleCenterX＝70
+// （左簇预估，2026-12-06 15:30 先生截图定为错位）已退役。
+// 纵向底缘 Y 仍由各页实测回写（topHeaderBottomY）。
 
 // MARK: - 参考参数（逐字照搬，坐标系换成窗口系）
 
@@ -96,6 +96,13 @@ final class CapsuleDripController: ObservableObject {
 
     /// 减弱动态：只留文案，不画水滴。
     var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    /// 水滴是否在活动（下拉／刷新／收尾任一非空闲相位）——
+    /// 供点子/动态页在水滴指示期间压住提示条的进行中行，免两套提示重叠。
+    var isActive: Bool {
+        if case .idle = phase { return false }
+        return true
+    }
 
     // MARK: 相位推进（每拍调用）
 
@@ -367,12 +374,14 @@ struct CapsuleDripOverlay: View {
         TimelineView(.animation(minimumInterval: 1.0 / 120.0)) { timeline in
             let now = timeline.date
             let snap = controller.snapshot(at: now, capsuleBottomY: Double(capsuleBottomY))
-            GeometryReader { _ in
+            GeometryReader { proxy in
+                // 锚点 X＝本页实测宽一半：身份胶囊居中，水滴自其中央正下方垂下。
+                let anchorX = proxy.size.width / 2
                 ZStack(alignment: .topLeading) {
                     Canvas { ctx, _ in
                         CapsuleDripRenderer.draw(
                             &ctx, snap: snap,
-                            anchorX: Double(CapsuleDripAnchor.capsuleCenterX),
+                            anchorX: Double(anchorX),
                             capsuleBottomY: Double(capsuleBottomY),
                             ink: Palette.ink,
                             spinnerColor: colorScheme == .dark ? .black : .white
@@ -385,7 +394,7 @@ struct CapsuleDripOverlay: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Palette.inkSecondary)
                             .position(
-                                x: CapsuleDripAnchor.capsuleCenterX,
+                                x: anchorX,
                                 y: snap.dropR > 0 ? snap.dropY + snap.dropR + 18 : capsuleBottomY + 30
                             )
                     }
