@@ -153,7 +153,6 @@ private struct CardExpandOverlay<Collapsed: View, Detail: View>: View {
             let detailT = min(1, max(0, (progress - CardExpandMetrics.detailStart) / CardExpandMetrics.detailSpan))
             let radius = CardExpandMetrics.collapsedRadius
                 + (CardExpandMetrics.expandedRadius - CardExpandMetrics.collapsedRadius) * progress
-            let detailHeight = max(0, rect.height - from.height - 8)
 
             ZStack {
                 Color.black
@@ -171,6 +170,14 @@ private struct CardExpandOverlay<Collapsed: View, Detail: View>: View {
                                 .strokeBorder(Color.black.opacity(0.07), lineWidth: 0.5)
                         )
 
+                    // 展开卡高度跟内容走：外框定死面板高，收起态取自
+                    // 身理想高，详情 ScrollView 吃剩余空间、装不下
+                    // 就卡内滚。不再用 rect.height - from.height
+                    // 减法算详情高——收起态在面板里重排后的实际高
+                    // 与锚点一次实测高未必相等，减法一错详情就被
+                    // 裁成一条缝（2026-12-06 点子展开卡正文拦腰
+                    // 裁断：标题全显、正文首行只剩上半截、下方
+                    // 大片空白）。
                     VStack(alignment: .leading, spacing: 0) {
                         // 收起态内容原样复现（禁交互，点按走遮罩/关闭钮）；
                         // 宽度锁死卡片宽，展开过程不重排（参考：摘要同量不换行）。
@@ -184,9 +191,9 @@ private struct CardExpandOverlay<Collapsed: View, Detail: View>: View {
                             detail { close() }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(height: detailHeight)
                         .opacity(Double(detailT))
                     }
+                    .frame(width: rect.width, height: rect.height)
                     .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
 
                 }
