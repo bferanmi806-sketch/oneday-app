@@ -2,15 +2,36 @@ import XCTest
 
 /// 探针：设置 → 服务与安全 →「服务器」行，点开是否闪退。
 /// 先生 2026-12-06 15:29 报真机 315/314 包点开此页即卡退。
-/// 已证实：对照行「账号授权」点按可进（DIAG_CONTROL bars=["账号授权"]），
-/// 服务器行点按后仍在「设置」。本轮改每 0.5 秒采样导航栏，
-/// 分辨「从没推上去」还是「推上去又立刻弹回来」。
+/// 已证实：对照行「账号授权」点按可进，服务器行点按后 5 秒采样
+/// 10 次导航栏始终是「设置」（从没推上去，不是推后弹回）。
+/// 本轮加启动参数直开法，绕开行点按，直接验目的地本身：
+/// -odOpenServerPage → App 内置钩子置 pendingSettingsRoute +
+/// settingsSheetRequested，设置 sheet 打开即落位服务器页。
 final class ServerPageCrashProbeTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
+    /// 直开法：不点抽屉、不点行，只看服务器页本身能不能起来。
+    func testOpenServerPageViaLaunchArg() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-odDemoMode", "-odOpenServerPage", "-appLanguage", "zh-Hans"]
+        app.launch()
+        for i in 0..<10 {
+            Thread.sleep(forTimeInterval: 1)
+            print("DIAG_DIRECT \(i) bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
+            if app.navigationBars["服务器"].exists { break }
+        }
+        XCTAssertTrue(
+            app.navigationBars["服务器"].waitForExistence(timeout: 10),
+            "直开法：15 秒未见「服务器」导航栏"
+        )
+        XCTAssertGreaterThan(app.cells.count, 0, "服务器页打开但无任何行")
+        print("DIAG_DIRECT_PAGE cells=\(app.cells.count)")
+    }
+
+    /// 行点按法：保留作对照——服务器行点按不导航的原始现象。
     func testOpenCurrentServerPage() {
         let app = XCUIApplication()
         app.launchArguments = ["-odDemoMode", "-appLanguage", "zh-Hans"]
@@ -34,7 +55,6 @@ final class ServerPageCrashProbeTests: XCTestCase {
         }
         app.buttons["设置"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10), "设置页未打开")
-        // 目标行：服务器（对照已证实同机制行可进，此轮不再重跑对照）
         tapSettingsRow("服务器", app: app)
         for i in 0..<10 {
             Thread.sleep(forTimeInterval: 0.5)
