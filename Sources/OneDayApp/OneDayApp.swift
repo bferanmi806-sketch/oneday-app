@@ -786,7 +786,7 @@ private struct InteractiveDemoBanner: View {
         }
         .padding(.horizontal, OneDayMetrics.pageGutter)
         .padding(.vertical, 7)
-        .background(.ultraThinMaterial)
+        .background(DesignTokens.pageBackground)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(DesignTokens.separator)

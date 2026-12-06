@@ -198,11 +198,12 @@ private struct BlurScaleModalHost<Content: View>: View {
             .shadow(color: DesignTokens.shadowBase.opacity(0.28), radius: 34, x: 0, y: 22)
     }
 
-    /// 磨砂玻璃：材质在 blur/opacity 组之外，保证实时底衬持续采样
-    /// （与参考 GlassModal 的 frost 做法一致）。
+    /// 卡面：令牌实色（DesignTokens.sheetBackground）。原磨砂材质
+    /// （.ultraThinMaterial）盖在浅色纸底上发白，审计 U-1 定案换掉；
+    /// sheet 底不许手铺 material（令牌文件同口径）。
     private var cardBackground: some View {
         RoundedRectangle(cornerRadius: BlurScaleMotion.cornerRadius, style: .continuous)
-            .fill(.ultraThinMaterial)
+            .fill(DesignTokens.sheetBackground)
     }
 
     private var cardRim: some View {
