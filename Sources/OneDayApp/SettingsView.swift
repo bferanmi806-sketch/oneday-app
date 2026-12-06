@@ -278,7 +278,10 @@ struct SettingsView: View {
         case .quickDeploy:
             QuickDeployView()
         case .feedback(let initialCategory):
-            FeedbackView(initialCategory: initialCategory)
+            // PROBE-AB: 反馈目的页换成空白占位，判别崩溃在 FeedbackView 里还是在 .feedback 值本身。
+            // 若占位不崩 → 病在 FeedbackView 内；若占位仍崩 → 病在 .feedback 值／路由层。
+            let _ = initialCategory
+            Text("反馈占位")
                 .onAppear {
                     if ProcessInfo.processInfo.arguments.contains("-odDiagNavPath") {
                         diagLog("DIAG_DEST feedback appeared")
