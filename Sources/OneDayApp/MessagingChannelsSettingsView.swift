@@ -48,7 +48,7 @@ struct MessagingChannelsSettingsView: View {
         List {
             SettingsHeroCard(
                 symbol: "bubble.left.and.bubble.right.fill",
-                tint: Color(hex: 0x34C759),
+                tint: Palette.success,
                 title: L10n.string("消息渠道"),
                 subtitle: L10n.string("把消息平台接到同一套记忆。"),
                 statusText: L10n.format("已连 %@ 个", connectedCount),
