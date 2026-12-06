@@ -1,5 +1,6 @@
 import OneDayDesign
 import OneDayCore
+import OSLog
 import SwiftUI
 
 /// 设置 sheet 使用原生导航栈和分组列表。首页按智能体、应用偏好、连接与扩展、
@@ -324,7 +325,7 @@ struct SettingsView: View {
     // MARK: - 用量与预算
 
     private var overviewSection: some View {
-        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true, onOpenUsage: { path.append(.usage) })
+        MonthlyTokenBudgetSection(server: appState.config?.baseString, scope: TokenBudgetPolicy.scope(appState), opensUsageDetail: true, onOpenUsage: { pushSettingsRoute(.usage) })
     }
 
     /// 风格胶囊文案：当前默认模型短名；未配置时回落
@@ -873,6 +874,17 @@ struct SettingsView: View {
         SettingsRowIcon(symbol: name, color: color == Palette.danger ? Palette.danger : nil)
     }
 
+    /// 设置栈唯一安全入队口：防重——栈顶已是同一路由时不再入队。
+    /// 服务器行双击即此病：path 里塞进 [.serverDetail, .serverDetail]，
+    /// SwiftUI 导航列状态无法区分两个相同值，boundPathChange 抛错陷阱
+    /// （2026-12-06 真机 .ips＋模拟器复现双实证）。
+    /// 只拦栈顶重复（连续两次点同一行），不拦栈内已有的非栈顶值，
+    /// 合法往返（回退后再进同一页）不受影响。
+    private func pushSettingsRoute(_ route: SettingsRoute) {
+        guard path.last != route else { return }
+        path.append(route)
+    }
+
     /// 导航行（唯一行组件，2026-12-04 收敛）：图标＋
     /// 题＋可选副行＋可选值位，披露箭头显式补。
     /// 此前 navRow／valueNavRow／statusNavRow 三件各写
@@ -889,7 +901,7 @@ struct SettingsView: View {
     ) -> some View {
         Button {
             Haptics.impact(.soft)
-            path.append(route)
+            pushSettingsRoute(route)
         } label: {
             HStack(spacing: OneDayMetrics.spacingSM) {
                 rowIcon(icon, color: color)
