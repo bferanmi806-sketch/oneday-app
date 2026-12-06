@@ -364,9 +364,13 @@ struct ChatNativeRowHeightComposer {
     /// 超 150pt 封顶（2026-12-06 块内滚动，量测与
     /// 视图同 cap，托管回报纠到同一实测高）。
     /// 托管尺寸回报随后纠到实测高，本式管首帧不跳。
+    /// thoughtAsPlaceholder：直播占位口径——思考步
+    /// 只按一行占位量高（与步块占位渲染同口径），
+    /// 思考原文再长也不改展开区行高；落定调用不传
     func processInlineContentHeight(
         steps: [ProcessInlineStep],
-        summarySections: [ThinkingSummarySection]?
+        summarySections: [ThinkingSummarySection]?,
+        thoughtAsPlaceholder: Bool = false
     ) -> CGFloat {
         let textWidth = contentWidth
             - OneDayMetrics.bubblePaddingH
@@ -471,8 +475,12 @@ struct ChatNativeRowHeightComposer {
             for step in steps {
                 switch step.kind {
                 case .thought:
+                    // 直播占位口径只占一行；落定（原文/
+                    // 摘要替身）仍按全文量高
                     blocks.append(
-                        thoughtHeight(step.text, indented: true)
+                        thoughtAsPlaceholder
+                            ? swiftLineHeight(plainFont(.footnote))
+                            : thoughtHeight(step.text, indented: true)
                     )
                 case .narration:
                     blocks.append(thoughtHeight(step.text))
