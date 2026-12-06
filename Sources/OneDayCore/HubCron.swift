@@ -14,20 +14,24 @@ private func isSystemTask(_ job: CronJob) -> Bool {
     // 启发式兜底：对齐服务端 _SYSTEM_NAME_PATTERNS
     guard let name = job.name else { return false }
 
-    // 模式 1: "OneDay 系统轮" 开头（服务端 "^OneDay\s+系统轮"）
-    if name.hasPrefix("OneDay 系统轮") {
+    // 模式 1: "Hodie 系统轮" 开头（服务端 "^Hodie\s+系统轮"；
+    // 旧名 "OneDay 系统轮" 保留作兼容兜底，服务端改名未全量前旧任务仍认得出）
+    if name.hasPrefix("Hodie 系统轮") || name.hasPrefix("OneDay 系统轮") {
         return true
     }
 
-    // 模式 2: "OneDay 记忆" 或 "OneDay memory" 开头（大小写不敏感）
+    // 模式 2: "Hodie 记忆" 或 "Hodie memory" 开头（大小写不敏感；
+    // 旧名 "OneDay 记忆" 同上兜底）
     let lowerName = name.lowercased()
-    if lowerName.hasPrefix("oneday 记忆") || lowerName.hasPrefix("oneday memory") {
+    if lowerName.hasPrefix("hodie 记忆") || lowerName.hasPrefix("hodie memory")
+        || lowerName.hasPrefix("oneday 记忆") || lowerName.hasPrefix("oneday memory") {
         return true
     }
 
-    // 模式 3: "OneDay 目标" 开头且含 "提炼" 或 "distill"
-    // （服务端 "^OneDay\s+(?:目标|goal).*(?:提炼|distill)"）
-    if (name.hasPrefix("OneDay 目标") || lowerName.hasPrefix("oneday goal")) &&
+    // 模式 3: "Hodie 目标" 开头且含 "提炼" 或 "distill"
+    // （服务端 "^Hodie\s+(?:目标|goal).*(?:提炼|distill)"；旧名同上兜底）
+    if (name.hasPrefix("Hodie 目标") || lowerName.hasPrefix("hodie goal")
+        || name.hasPrefix("OneDay 目标") || lowerName.hasPrefix("oneday goal")) &&
        (name.contains("提炼") || lowerName.contains("distill")) {
         return true
     }
