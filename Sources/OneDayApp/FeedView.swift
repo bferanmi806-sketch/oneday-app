@@ -234,12 +234,8 @@ struct FeedView: View {
             )
         }
         .background {
-            ZStack(alignment: .bottom) {
-                IvoryTideColors.paper
-                    .ignoresSafeArea()
-                TideBackgroundView(state: .idle, heightFraction: 0.16)
-            }
-            .ignoresSafeArea()
+            IvoryTideColors.paper
+                .ignoresSafeArea()
         }
         // §486：页头整簇改页内自持（ContentPage-
         // Header＋大标题＋字段槽，见 feedPageHead），
@@ -709,7 +705,7 @@ struct FeedView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Color.clear)
+            .background(Palette.pageBG)
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.top, topMargin, for: .scrollContent)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)
@@ -841,7 +837,7 @@ struct FeedView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(Color.clear)
+            .background(Palette.pageBG)
             .listSectionSpacing(OneDayMetrics.spacingL)
             .contentMargins(.top, topMargin, for: .scrollContent)
             .contentMargins(.bottom, OneDayMetrics.spacingL, for: .scrollContent)

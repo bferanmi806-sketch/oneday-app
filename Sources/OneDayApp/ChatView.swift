@@ -930,10 +930,6 @@ struct ChatView: View {
 
     var isStreaming: Bool { streamingText != nil }
 
-
-    /// Ivory Tide 潮汐态：流式生成中＝说话（陶土），其余＝聆听（粉蓝）。
-    var ivoryTideState: IvoryTideState { isStreaming ? .speaking : .listening }
-
     /// 助手当前活动状态短语（状态行用）：按优先级判定当前状态，
     /// 返回人话短语；nil＝空闲或由其他机制（needsApproval）呈现
     /// 只在本轮真在飞时出词——落定后相位偶发残留
@@ -1253,15 +1249,8 @@ struct ChatView: View {
     /// 整段单表达式令类型检查器超时（315 构建实证），拆段各自求解；
     /// 修饰顺序与语义逐字不变
     private var chatSurfaceBackground: some View {
-        ZStack(alignment: .bottom) {
-            IvoryTideColors.paper
-                .ignoresSafeArea()
-            TideBackgroundView(
-                state: ivoryTideState,
-                heightFraction: 0.45
-            )
-        }
-        .ignoresSafeArea()
+        IvoryTideColors.paper
+            .ignoresSafeArea()
     }
 
     var chatScaffold: some View {

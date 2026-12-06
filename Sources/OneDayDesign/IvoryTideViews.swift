@@ -6,54 +6,6 @@ import SwiftUI
 // 不许卡片／气泡／分组列表。本文件组件只做 Ivory 形态，
 // 不接业务数据——状态与动作由宿主传入。
 
-// MARK: - 潮汐底
-
-/// 底部潮汐：自底缘升起的柔和垂直渐变（潮顶透明→底部全饱和），
-/// 下方一枚模糊深色椭圆 swell（blur 20），颜色即状态。
-/// 会话面高 ~45%，浏览面 12–20%；暗态 α0.7 由令牌层承担（IvoryTideColors 潮汐色），本视图不再叠加 opacity。
-/// 换色 0.6s ease-in-out，永不硬切。
-public struct TideBackgroundView: View {
-    public let state: IvoryTideState
-    /// 潮高占屏高比例（0–0.5，原文禁令：不许爬过一半）。
-    public let heightFraction: CGFloat
-
-    /// H4：减弱动效开启时潮汐换色直接切色，不走 0.6s 渐变。
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    public init(state: IvoryTideState, heightFraction: CGFloat) {
-        self.state = state
-        self.heightFraction = min(max(heightFraction, 0), 0.5)
-    }
-
-    public var body: some View {
-        GeometryReader { proxy in
-            let height = proxy.size.height * heightFraction
-            ZStack(alignment: .bottom) {
-                LinearGradient(
-                    colors: [
-                        state.crest.opacity(0),
-                        state.crest.opacity(0.55),
-                        state.base,
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                Ellipse()
-                    .fill(state.deep)
-                    .blur(radius: 20)
-                    .frame(
-                        width: proxy.size.width * 1.2,
-                        height: height * 0.55
-                    )
-                    .offset(y: height * 0.28)
-            }
-            .frame(height: height, alignment: .bottom)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-			.animation(reduceMotion ? nil : IvoryTideMotion.tideHue, value: state)
-        }
-    }
-}
-
 // MARK: - 胶囊（三钮主控）
 
 /// 语音面主胶囊：半透明白壳＋三枚 66pt 圆钮（白＋／墨色实心主钮／白×），
