@@ -10,6 +10,10 @@ import XCTest
 /// - 注意：本文件不与 317 的 ServerDoubleTapProbeTests 冲突
 ///   （不同文件名、不同用例）；双击用坐标连点，复现「第二下
 ///   落在推页过渡期内」的真机场景。
+/// - 寻址修正（318 合流首轮实跑后）：「部署包」「本地模型」不在
+///   设置根页，在「开发者」页（运行组／工作台组）；反馈入口在
+///   设置根页「帮助」→「反馈与支持」主题→「提交反馈」。
+///   演示模式不播种动态数据，动态帖用例无帖时跳过。
 final class NavCrashSweepProbeTests: XCTestCase {
 
     // MARK: - 行文案（漂移时只改这里）
@@ -18,8 +22,11 @@ final class NavCrashSweepProbeTests: XCTestCase {
         static let settingsGear = "设置"
         static let closeSettings = "关闭设置"
         static let serverRow = "服务器"
-        static let feedbackRowCandidates = ["意见反馈", "提交反馈"]
-        static let quickDeployRow = "快速部署"
+        static let developerRow = "开发者"
+        static let helpRow = "帮助"
+        static let supportSegment = "反馈与支持"
+        static let submitFeedbackRow = "提交反馈"
+        static let quickDeployRow = "部署包"
         static let localModelsRow = "本地模型"
         static let feedTab = "动态"
     }
@@ -50,27 +57,30 @@ final class NavCrashSweepProbeTests: XCTestCase {
 
     /// 反馈页单点：复现 315「点一下就崩」（NavigationLink 推页，
     /// 体内诊断预览 sheet 嵌 NavigationStack 被 eager 构造）。
+    /// 路径：设置 → 帮助 →「反馈与支持」主题 →「提交反馈」。
     /// 断言：反馈页出现、App 活着。
     func testFeedbackSingleTapNoCrash() {
         let app = launchDemo()
         defer { app.terminate() }
         openSettings(app)
-        var row: XCUIElement?
-        for label in LABEL.feedbackRowCandidates {
-            let candidate = scrollToRow(app, label: label)
-            if candidate.exists {
-                row = candidate
-                break
-            }
-        }
-        guard let row else {
-            XCTFail("意见反馈行应在场（候选文案均未命中）")
-            return
-        }
+        let helpRow = scrollToRow(app, label: LABEL.helpRow)
+        XCTAssertTrue(helpRow.exists, "帮助行应在场")
+        helpRow.tap()
+        XCTAssertTrue(
+            app.navigationBars[LABEL.helpRow].waitForExistence(timeout: 10),
+            "帮助页应出现"
+        )
+        let supportSegment = app.buttons[LABEL.supportSegment].firstMatch
+        XCTAssertTrue(
+            supportSegment.waitForExistence(timeout: 10),
+            "帮助页未见「反馈与支持」主题切换"
+        )
+        supportSegment.tap()
+        let row = scrollToRow(app, label: LABEL.submitFeedbackRow)
+        XCTAssertTrue(row.exists, "提交反馈行应在场")
         row.tap()
         XCTAssertTrue(
-            app.staticTexts["意见反馈"].waitForExistence(timeout: 10)
-                || app.staticTexts["提交反馈"].waitForExistence(timeout: 5),
+            app.navigationBars["意见反馈"].waitForExistence(timeout: 10),
             "反馈页应出现"
         )
         assertAlive(app)
@@ -78,31 +88,32 @@ final class NavCrashSweepProbeTests: XCTestCase {
 
     /// 快速部署推页：同病页（体内安装范围表单／日志／待决 sheet
     /// 均含 NavigationStack，推页时即被 eager 构造）。不断言
-    /// 开 sheet——推页本身就是回归点。
+    /// 开 sheet——推页本身就是回归点。路径：设置 → 开发者 → 部署包。
     func testQuickDeployPushNoCrash() {
         let app = launchDemo()
         defer { app.terminate() }
-        openSettings(app)
+        openDeveloperTools(app)
         let row = scrollToRow(app, label: LABEL.quickDeployRow)
-        XCTAssertTrue(row.exists, "快速部署行应在场")
+        XCTAssertTrue(row.exists, "部署包行应在场")
         row.tap()
         XCTAssertTrue(
-            app.staticTexts[LABEL.quickDeployRow].waitForExistence(timeout: 10),
+            app.navigationBars[LABEL.quickDeployRow].waitForExistence(timeout: 10),
             "快速部署页应出现"
         )
         assertAlive(app)
     }
 
     /// 本地模型推页：同病页（体内仓库文件列表含 NavigationStack）。
+    /// 路径：设置 → 开发者 → 本地模型。
     func testLocalModelsPushNoCrash() {
         let app = launchDemo()
         defer { app.terminate() }
-        openSettings(app)
+        openDeveloperTools(app)
         let row = scrollToRow(app, label: LABEL.localModelsRow)
         XCTAssertTrue(row.exists, "本地模型行应在场")
         row.tap()
         XCTAssertTrue(
-            app.staticTexts[LABEL.localModelsRow].waitForExistence(timeout: 10),
+            app.navigationBars[LABEL.localModelsRow].waitForExistence(timeout: 10),
             "本地模型页应出现"
         )
         assertAlive(app)
@@ -110,7 +121,8 @@ final class NavCrashSweepProbeTests: XCTestCase {
 
     /// 动态帖双击：动态栈同样可能塞重复值（appendFeedRoute
     /// 0.6s 防抖兜底）。断言：帖详情出现一次、App 活着。
-    func testFeedPostDoubleTapNoCrash() {
+    /// 演示模式不播种动态数据，无帖时跳过（非 App 缺陷）。
+    func testFeedPostDoubleTapNoCrash() throws {
         let app = launchDemo()
         defer { app.terminate() }
         let tabBar = app.tabBars.firstMatch
@@ -122,7 +134,9 @@ final class NavCrashSweepProbeTests: XCTestCase {
             tabBar.buttons.element(boundBy: 0).tap()
         }
         let firstCell = app.cells.firstMatch
-        XCTAssertTrue(firstCell.waitForExistence(timeout: 15), "动态首帖应在场")
+        guard firstCell.waitForExistence(timeout: 15) else {
+            throw XCTSkip("动态无帖：演示模式不播种动态数据，无帖可点")
+        }
         doubleTap(firstCell)
         XCTAssertTrue(
             app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 10),
@@ -176,6 +190,18 @@ final class NavCrashSweepProbeTests: XCTestCase {
                 "设置页应打开（关闭钮在场）", line: line
             )
         }
+    }
+
+    /// 进开发者页：设置根页点「开发者」行，等导航栏出现。
+    private func openDeveloperTools(_ app: XCUIApplication, line: UInt = #line) {
+        openSettings(app)
+        let row = scrollToRow(app, label: LABEL.developerRow)
+        XCTAssertTrue(row.exists, "开发者行应在场", line: line)
+        row.tap()
+        XCTAssertTrue(
+            app.navigationBars[LABEL.developerRow].waitForExistence(timeout: 10),
+            "开发者页应出现", line: line
+        )
     }
 
     /// 在设置类列表里滚动直到行可点（List 在 XCUI 侧或作 table
