@@ -3,6 +3,9 @@ import XCTest
 /// 探针：设置 → 服务与安全 →「服务器」行，点开是否闪退。
 /// 先生 2026-12-06 15:29 报真机 315/314 包点开此页即卡退。
 /// 判定：点行后 10 秒内导航栏「服务器」出现＝页活着；App 进程消失＝崩。
+/// 对照：先点「账号授权」行（同机制 Button + path.append），
+/// 若对照能进、服务器进不去＝服务器目的地有问题；
+/// 若对照也进不去＝本环境点按/导航本身有问题。
 final class ServerPageCrashProbeTests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -32,9 +35,16 @@ final class ServerPageCrashProbeTests: XCTestCase {
         }
         app.buttons["设置"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10), "设置页未打开")
+        // 对照行：账号授权
+        tapSettingsRow("账号授权", app: app)
+        Thread.sleep(forTimeInterval: 2)
+        print("DIAG_CONTROL bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
+        let controlBar = app.navigationBars["账号授权"]
+        XCTAssertTrue(controlBar.waitForExistence(timeout: 10), "对照：点「账号授权」后未见导航栏")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 10), "对照：返回后未见「设置」导航栏")
+        // 目标行：服务器
         tapSettingsRow("服务器", app: app)
-        // 崩溃点：若 App 在此闪退，下一行 waitForExistence 会因进程消失而超时失败，
-        // 测试日志里会带 crash 报告路径。
         Thread.sleep(forTimeInterval: 2)
         print("DIAG_AFTER_TAP bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) state=\(app.state.rawValue)")
         let serverBar = app.navigationBars["服务器"]
