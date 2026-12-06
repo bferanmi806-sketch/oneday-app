@@ -1633,7 +1633,28 @@ struct ArticleBody: View {
     init(post: BridgeFeedPost, compact: Bool,
          onOpen: @escaping (ImageViewerSession) -> Void,
          onOpenSingleImage: ((ChatImageViewerItem) -> Void)? = nil) {
-        text = post.body
+        // 卡片摘要走结构化字段（大厂模型）：compact 时优先 why
+        // （简短介绍），why 缺失才回退正文；正文若混入孤儿「配图：」
+        // 标记行（旧数据），卡面先剥掉——图片由 images 字段承载。
+        var resolved = post.body
+        if compact,
+           let why = post.why?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !why.isEmpty {
+            resolved = why
+        }
+        if compact {
+            var t = resolved.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.hasPrefix("配图：") || t.hasPrefix("配图:") {
+                if let nl = t.firstIndex(of: "\n") {
+                    t = String(t[t.index(after: nl)...])
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                } else {
+                    t = ""
+                }
+            }
+            resolved = t
+        }
+        text = resolved
         self.compact = compact
         self.onOpen = onOpen
         self.onOpenSingleImage = onOpenSingleImage
