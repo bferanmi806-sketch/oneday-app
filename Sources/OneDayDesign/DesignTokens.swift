@@ -1080,7 +1080,7 @@ public enum BadgeGradient {
 /// 即按当前令牌重渲，不再逐页漏键（目标／设置不跟主题的病根）。
 public struct ThemedPageBackground: View {
     @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = "system"
     @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var backgroundOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
@@ -1100,7 +1100,7 @@ public struct ThemedPageBackground: View {
 /// 与背景视图共用同一组键，不再各页各读各的。
 public struct ThemeRefreshModifier: ViewModifier {
     @AppStorage(AppearanceStorageKeys.chatTheme) private var chatThemeID = ChatThemes.defaultID
-    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = AppearanceMode.system.rawValue
+    @AppStorage(AppearanceStorageKeys.appearanceMode) private var appearanceModeRaw = "system"
     @AppStorage(AppearanceStorageKeys.chatBackgroundColorOverride) private var backgroundOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatUserBubbleOverride) private var userBubbleOverrideRaw = -1
     @AppStorage(AppearanceStorageKeys.chatAIBubbleOverride) private var aiBubbleOverrideRaw = -1
